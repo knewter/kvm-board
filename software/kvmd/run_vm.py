@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#     "aiohttp>=3.9",
+#     "asyncvnc>=1.3",
+#     "pillow>=10.0",
+# ]
+# ///
 """KVM Daemon entry point — QEMU VM mode.
 
 Connects to a QEMU VM via QMP for HID injection and VNC for video capture.

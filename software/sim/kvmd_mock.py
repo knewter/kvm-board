@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#     "websockets>=12.0",
+# ]
+# ///
 """KVMD Mock Server.
 
 A lightweight mock of the GL-KVM/PiKVM KVMD daemon for integration testing.

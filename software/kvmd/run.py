@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#     "aiohttp>=3.9",
+# ]
+# ///
 """KVM Daemon entry point."""
 import argparse
 import asyncio
