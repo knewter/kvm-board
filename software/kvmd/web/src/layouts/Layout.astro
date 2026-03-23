@@ -2,7 +2,7 @@
 // Layout.astro — base HTML shell with theme init
 ---
 <!DOCTYPE html>
-<html lang="en" data-theme="catppuccin">
+<html lang="en" data-theme="catppuccin" class="h-full overflow-hidden">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -15,7 +15,7 @@
     })();
   </script>
 </head>
-<body class="bg-base-100 text-base-content h-screen flex flex-col">
+<body class="bg-base-100 text-base-content h-full flex flex-col overflow-hidden">
   <slot />
 </body>
 </html>
