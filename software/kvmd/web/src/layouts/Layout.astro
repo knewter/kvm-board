@@ -1,0 +1,21 @@
+---
+// Layout.astro — base HTML shell with theme init
+---
+<!DOCTYPE html>
+<html lang="en" data-theme="catppuccin">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KVM Control</title>
+  <link rel="stylesheet" href="/src/styles/global.css" />
+  <script is:inline>
+    (function() {
+      const theme = localStorage.getItem('kvm-theme') || 'catppuccin';
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+</head>
+<body class="bg-base-100 text-base-content h-screen flex flex-col">
+  <slot />
+</body>
+</html>
