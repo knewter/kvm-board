@@ -1,6 +1,7 @@
 """aiohttp web server + WebSocket handler for the KVM daemon."""
 import json
 import logging
+import os
 from pathlib import Path
 
 from aiohttp import web
@@ -94,13 +95,59 @@ async def _video_snapshot(request):
     return web.Response(body=video.latest_frame, content_type="image/jpeg")
 
 
-def create_app(hid, atx, video=None) -> web.Application:
+async def _media_list(request):
+    """List available ISO files."""
+    media = request.app.get("media")
+    if not media:
+        return web.json_response({"isos": [], "mounted": None})
+    return web.json_response(await media.list_media())
+
+
+async def _media_upload(request):
+    """Upload an ISO file."""
+    media = request.app.get("media")
+    if not media:
+        return web.json_response({"error": "virtual media not available"}, status=501)
+    reader = await request.multipart()
+    field = await reader.next()
+    if not field or field.name != "file":
+        return web.json_response({"error": "no file field"}, status=400)
+    filename = field.filename or "upload.iso"
+    result = await media.upload(filename, field)
+    return web.json_response(result)
+
+
+async def _media_mount(request):
+    """Mount an ISO by filename."""
+    media = request.app.get("media")
+    if not media:
+        return web.json_response({"error": "virtual media not available"}, status=501)
+    data = await request.json()
+    filename = data.get("filename")
+    if not filename:
+        return web.json_response({"error": "filename required"}, status=400)
+    result = await media.mount(filename)
+    return web.json_response(result)
+
+
+async def _media_eject(request):
+    """Eject (unmount) current media."""
+    media = request.app.get("media")
+    if not media:
+        return web.json_response({"error": "virtual media not available"}, status=501)
+    result = await media.eject()
+    return web.json_response(result)
+
+
+def create_app(hid, atx, video=None, media=None) -> web.Application:
     """Create and return the aiohttp Application with all routes configured."""
     app = web.Application()
     app["hid"] = hid
     app["atx"] = atx
     if video:
         app["video"] = video
+    if media:
+        app["media"] = media
 
     # Serve from Astro dist/ if built, otherwise fall back to legacy web/
     if DIST_DIR.exists() and (DIST_DIR / "index.html").exists():
@@ -116,6 +163,10 @@ def create_app(hid, atx, video=None) -> web.Application:
     app.router.add_post("/api/atx/reset", _atx_reset)
     app.router.add_get("/api/video/stream", _video_stream)
     app.router.add_get("/api/video/snapshot", _video_snapshot)
+    app.router.add_get("/api/media", _media_list)
+    app.router.add_post("/api/media/upload", _media_upload)
+    app.router.add_post("/api/media/mount", _media_mount)
+    app.router.add_post("/api/media/eject", _media_eject)
     app.router.add_get("/", _index)
     # Catch-all static — must be last. Serves _astro/ (dist) or static/ (legacy)
     app.router.add_static("/", web_dir)

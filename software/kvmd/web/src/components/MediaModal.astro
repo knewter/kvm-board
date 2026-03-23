@@ -1,0 +1,111 @@
+---
+// MediaModal.astro — virtual media (ISO upload, mount, eject)
+---
+<dialog id="media-modal" class="modal">
+  <div class="modal-box bg-base-200 border border-base-300 max-w-md">
+    <h3 class="text-xs font-bold uppercase tracking-[0.15em] mb-3">Virtual Media</h3>
+
+    <div id="media-mounted" class="mb-3 hidden">
+      <div class="flex items-center justify-between bg-base-100 border border-base-300 p-2">
+        <div>
+          <span class="text-[0.55rem] uppercase tracking-[0.1em] opacity-50">Mounted</span>
+          <div id="media-mounted-name" class="text-sm font-semibold"></div>
+        </div>
+        <button id="media-eject" class="btn btn-error btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-bold min-h-0 h-6">Eject</button>
+      </div>
+    </div>
+
+    <div id="media-list" class="space-y-1 mb-3"></div>
+
+    <div class="border border-dashed border-base-300 p-3">
+      <label class="text-[0.55rem] uppercase tracking-[0.1em] opacity-50 block mb-1">Upload ISO</label>
+      <input id="media-file" type="file" accept=".iso,.img" class="file-input file-input-bordered file-input-xs w-full bg-base-100 border-base-300" />
+      <div id="media-upload-progress" class="hidden mt-1 text-[0.55rem] uppercase tracking-[0.1em] opacity-50">Uploading...</div>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<script>
+  const modal = document.getElementById('media-modal') as HTMLDialogElement;
+  const listEl = document.getElementById('media-list')!;
+  const mountedEl = document.getElementById('media-mounted')!;
+  const mountedName = document.getElementById('media-mounted-name')!;
+  const ejectBtn = document.getElementById('media-eject')!;
+  const fileInput = document.getElementById('media-file') as HTMLInputElement;
+  const uploadProgress = document.getElementById('media-upload-progress')!;
+
+  // Open from toolbar — add a media button
+  const toolbar = document.getElementById('toolbar')!;
+  const pasteBtn = document.getElementById('btn-paste')!;
+  const mediaBtn = document.createElement('button');
+  mediaBtn.id = 'btn-media';
+  mediaBtn.className = pasteBtn.className;
+  mediaBtn.textContent = 'Media';
+  pasteBtn.parentElement!.insertBefore(mediaBtn, pasteBtn.nextSibling);
+
+  mediaBtn.addEventListener('click', () => {
+    refreshList();
+    modal.showModal();
+  });
+
+  async function refreshList() {
+    try {
+      const r = await fetch('/api/media');
+      if (!r.ok) return;
+      const data = await r.json();
+
+      // Mounted status
+      if (data.mounted) {
+        mountedEl.classList.remove('hidden');
+        mountedName.textContent = data.mounted;
+      } else {
+        mountedEl.classList.add('hidden');
+      }
+
+      // ISO list
+      listEl.innerHTML = '';
+      for (const iso of data.isos) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between bg-base-100 border border-base-300 p-2';
+        const name = document.createElement('span');
+        name.className = 'text-sm';
+        name.textContent = iso;
+        const mountBtn = document.createElement('button');
+        mountBtn.className = 'btn btn-primary btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-bold min-h-0 h-6';
+        mountBtn.textContent = iso === data.mounted ? 'Mounted' : 'Mount';
+        mountBtn.disabled = iso === data.mounted;
+        mountBtn.addEventListener('click', async () => {
+          await fetch('/api/media/mount', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: iso }),
+          });
+          refreshList();
+        });
+        row.appendChild(name);
+        row.appendChild(mountBtn);
+        listEl.appendChild(row);
+      }
+    } catch (_) {}
+  }
+
+  ejectBtn.addEventListener('click', async () => {
+    await fetch('/api/media/eject', { method: 'POST' });
+    refreshList();
+  });
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    uploadProgress.classList.remove('hidden');
+
+    const form = new FormData();
+    form.append('file', file);
+    await fetch('/api/media/upload', { method: 'POST', body: form });
+
+    uploadProgress.classList.add('hidden');
+    fileInput.value = '';
+    refreshList();
+  });
+</script>

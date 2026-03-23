@@ -63,6 +63,14 @@ def main():
         atx = MockATXBackend()
         log.info("ATX backend: Mock (no --qmp provided)")
 
+    # Virtual media backend (shares QMP connection with ATX)
+    media = None
+    if qmp_for_atx:
+        from kvmd.media import QemuMediaBackend
+        media_dir = str(Path(args.qmp).parent / "media")
+        media = QemuMediaBackend(qmp_for_atx, media_dir)
+        log.info(f"Virtual media: {media_dir}")
+
     video = VNCVideoCapture(
         host=args.vnc_host,
         port=args.vnc_port,
@@ -80,7 +88,7 @@ def main():
         await video.start()
         log.info(f"VNC capture: {args.vnc_host}:{args.vnc_port}")
 
-        app = create_app(hid=hid, atx=atx, video=video)
+        app = create_app(hid=hid, atx=atx, video=video, media=media)
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, args.host, args.port)
