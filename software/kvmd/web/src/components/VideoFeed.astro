@@ -1,0 +1,122 @@
+---
+// VideoFeed.astro — MJPEG stream + capture overlay
+---
+<div id="video-container" class="flex-1 bg-base-100 relative cursor-pointer outline-none overflow-hidden" tabindex="0">
+  <img
+    id="video-stream"
+    src="/api/video/stream"
+    alt="KVM Video"
+    class="w-full h-full object-contain block"
+  />
+  <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center">
+    <span class="text-[0.7rem] uppercase tracking-[0.15em] opacity-30">No video — connect HDMI</span>
+  </div>
+  <div id="video-overlay" class="absolute inset-0 flex items-end justify-center pb-4 pointer-events-none transition-opacity duration-300">
+    <span class="text-[0.6rem] uppercase tracking-[0.08em] opacity-30">Click to capture keyboard &amp; mouse</span>
+  </div>
+</div>
+
+<script>
+  import { wsConnect, setStatusCallback, initCapture, isCaptured } from '../scripts/kvm';
+
+  const videoBox = document.getElementById('video-container')!;
+  const videoImg = document.getElementById('video-stream') as HTMLImageElement;
+  const videoPlaceholder = document.getElementById('video-placeholder')!;
+  const videoOverlay = document.getElementById('video-overlay')!;
+  const wsDot = document.getElementById('ws-dot')!;
+  const wsLabel = document.getElementById('ws-label')!;
+  const captureStatus = document.getElementById('capture-status')!;
+
+  // WebSocket status
+  setStatusCallback((connected) => {
+    wsDot.className = `inline-block w-1.5 h-1.5 ${connected ? 'bg-success shadow-[0_0_4px_oklch(var(--color-success))]' : 'bg-error animate-pulse'}`;
+    wsLabel.className = `text-[0.55rem] uppercase tracking-[0.1em] font-bold ${connected ? 'text-success' : 'text-error'}`;
+    wsLabel.textContent = connected ? 'Connected' : 'Disconnected';
+  });
+
+  // Capture
+  initCapture(videoBox);
+
+  // Update capture status text and video border
+  const observer = new MutationObserver(() => {
+    const cap = isCaptured();
+    captureStatus.textContent = cap ? 'Captured — Esc to release' : 'Click to capture';
+    captureStatus.style.opacity = cap ? '1' : '';
+    captureStatus.style.color = cap ? 'oklch(var(--color-primary))' : '';
+    videoBox.style.boxShadow = cap ? '0 0 0 2px oklch(var(--color-primary))' : '';
+    videoOverlay.style.opacity = cap ? '0' : '';
+  });
+  observer.observe(videoBox, { attributes: true, attributeFilter: ['class'] });
+
+  // Video stream check
+  function checkVideo() {
+    fetch('/api/video/snapshot').then(r => {
+      if (r.ok) {
+        videoImg.style.display = 'block';
+        videoPlaceholder.style.display = 'none';
+        if (!videoImg.src.includes('/api/video/stream')) {
+          videoImg.src = '/api/video/stream?' + Date.now();
+        }
+      }
+    }).catch(() => {});
+  }
+
+  // Fullscreen
+  document.getElementById('btn-fullscreen')!.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(console.error);
+    } else {
+      document.exitFullscreen();
+    }
+  });
+
+  // Fullscreen toolbar auto-hide
+  let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  const toolbar = document.getElementById('toolbar')!;
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) {
+      toolbar.style.transform = '';
+      toolbar.style.position = '';
+      if (hideTimer) clearTimeout(hideTimer);
+    }
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!document.fullscreenElement) return;
+    if (e.clientY < 40) {
+      toolbar.style.transform = 'translateY(0)';
+      toolbar.style.position = 'fixed';
+      toolbar.style.top = '0';
+      toolbar.style.left = '0';
+      toolbar.style.right = '0';
+      toolbar.style.zIndex = '9999';
+    }
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (document.fullscreenElement) {
+        toolbar.style.transform = 'translateY(-100%)';
+      }
+    }, 2000);
+  });
+
+  // Screenshot
+  document.getElementById('btn-screenshot')!.addEventListener('click', async () => {
+    try {
+      const r = await fetch('/api/video/snapshot');
+      if (!r.ok) return;
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kvm-screenshot-${Date.now()}.jpg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (_) {}
+  });
+
+  // Init
+  wsConnect();
+  checkVideo();
+  setInterval(checkVideo, 5000);
+</script>

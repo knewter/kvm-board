@@ -1,0 +1,41 @@
+---
+// AtxControls.astro — Power/ForceOff/Reset buttons + LED indicators
+---
+<div class="flex items-center gap-3">
+  <div class="flex items-center gap-2">
+    <span id="power-led" class="inline-block w-2 h-2 bg-neutral"></span>
+    <span class="text-[0.55rem] uppercase tracking-[0.12em] opacity-50 hidden sm:inline">PWR</span>
+  </div>
+  <div class="flex items-center gap-2">
+    <span id="hdd-led" class="inline-block w-2 h-2 bg-neutral"></span>
+    <span class="text-[0.55rem] uppercase tracking-[0.12em] opacity-50 hidden sm:inline">HDD</span>
+  </div>
+  <div class="w-px h-4 bg-base-300"></div>
+  <button id="btn-power" class="btn btn-primary btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-bold min-h-0 h-6">
+    <span class="hidden sm:inline">Power</span><span class="sm:hidden">PWR</span>
+  </button>
+  <button id="btn-force-off" class="btn btn-error btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-bold min-h-0 h-6">
+    <span class="hidden sm:inline">Force Off</span><span class="sm:hidden">OFF</span>
+  </button>
+  <button id="btn-reset" class="btn btn-warning btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-bold min-h-0 h-6">
+    <span class="hidden sm:inline">Reset</span><span class="sm:hidden">RST</span>
+  </button>
+</div>
+
+<script>
+  import { setLedCallback, startPolling, powerPress, forceOff, resetPress } from '../scripts/atx';
+
+  const powerLed = document.getElementById('power-led')!;
+  const hddLed = document.getElementById('hdd-led')!;
+
+  setLedCallback((power, hdd) => {
+    powerLed.className = `inline-block w-2 h-2 ${power ? 'bg-success shadow-[0_0_6px_oklch(var(--color-success))]' : 'bg-neutral'}`;
+    hddLed.className = `inline-block w-2 h-2 ${hdd ? 'bg-warning shadow-[0_0_6px_oklch(var(--color-warning))]' : 'bg-neutral'}`;
+  });
+
+  startPolling();
+
+  document.getElementById('btn-power')!.addEventListener('click', powerPress);
+  document.getElementById('btn-force-off')!.addEventListener('click', forceOff);
+  document.getElementById('btn-reset')!.addEventListener('click', resetPress);
+</script>

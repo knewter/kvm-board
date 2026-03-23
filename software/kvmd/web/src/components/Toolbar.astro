@@ -1,0 +1,55 @@
+---
+// Toolbar.astro — single top bar with all controls
+import AtxControls from './AtxControls.astro';
+---
+<header id="toolbar" class="h-9 min-h-9 bg-base-200 border-b border-base-300 flex items-center px-3 gap-3 flex-shrink-0 z-50">
+  <!-- Brand -->
+  <span class="text-xs font-bold uppercase tracking-[0.12em]">KVM</span>
+  <div class="w-px h-4 bg-base-300"></div>
+
+  <!-- ATX -->
+  <AtxControls />
+  <div class="w-px h-4 bg-base-300"></div>
+
+  <!-- Tools -->
+  <div class="flex items-center gap-2">
+    <button id="btn-paste" class="btn btn-ghost btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-semibold min-h-0 h-6 opacity-60 hover:opacity-100">
+      Paste
+    </button>
+    <button id="btn-screenshot" class="btn btn-ghost btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-semibold min-h-0 h-6 opacity-60 hover:opacity-100">
+      Screenshot
+    </button>
+  </div>
+
+  <!-- Spacer -->
+  <div class="flex-1"></div>
+
+  <!-- Capture status -->
+  <span id="capture-status" class="text-[0.55rem] uppercase tracking-[0.1em] opacity-40 hidden md:inline">
+    Click to capture
+  </span>
+
+  <div class="w-px h-4 bg-base-300"></div>
+
+  <!-- Fullscreen -->
+  <button id="btn-fullscreen" class="btn btn-ghost btn-xs min-h-0 h-6 px-1 opacity-60 hover:opacity-100" title="Fullscreen">
+    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+    </svg>
+  </button>
+
+  <!-- Theme -->
+  <button id="btn-theme" class="btn btn-ghost btn-xs min-h-0 h-6 px-1 opacity-60 hover:opacity-100" title="Theme">
+    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"/><path d="M12 2a7 7 0 0 0 0 20 4 4 0 0 1 0-8 4 4 0 0 0 0-8"/><circle cx="12" cy="9" r="1"/><circle cx="8" cy="13" r="1"/><circle cx="16" cy="13" r="1"/>
+    </svg>
+  </button>
+
+  <div class="w-px h-4 bg-base-300"></div>
+
+  <!-- Connection status -->
+  <div id="ws-status" class="flex items-center gap-1.5">
+    <span id="ws-dot" class="inline-block w-1.5 h-1.5 bg-error"></span>
+    <span id="ws-label" class="text-[0.55rem] uppercase tracking-[0.1em] font-bold text-error">Disconnected</span>
+  </div>
+</header>
