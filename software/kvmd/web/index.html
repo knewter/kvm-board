@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KVM Control</title>
+  <link rel="stylesheet" href="/static/kvm.css" />
+</head>
+<body>
+  <header>
+    <h1>KVM Control</h1>
+    <span id="ws-status" class="status disconnected">Disconnected</span>
+  </header>
+
+  <main>
+    <section class="video-section">
+      <div id="video-placeholder" class="video-box">
+        No video — connect HDMI
+      </div>
+    </section>
+
+    <section class="capture-section">
+      <div id="capture-area" class="capture-area" title="Click to capture mouse">
+        Click here to capture mouse
+      </div>
+      <p class="capture-hint">Press <kbd>Esc</kbd> to release mouse</p>
+    </section>
+
+    <section class="atx-section">
+      <h2>ATX Power</h2>
+      <div class="led-indicators">
+        <span class="led" id="power-led-indicator">
+          <span class="led-dot" id="power-led-dot"></span> Power LED
+        </span>
+        <span class="led" id="hdd-led-indicator">
+          <span class="led-dot" id="hdd-led-dot"></span> HDD LED
+        </span>
+      </div>
+      <div class="atx-buttons">
+        <button id="btn-power" class="btn btn-power" onclick="atxPower()">Power</button>
+        <button id="btn-force-off" class="btn btn-danger" onclick="atxForceOff()">Force Off</button>
+        <button id="btn-reset" class="btn btn-warn" onclick="atxReset()">Reset</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/kvm.js"></script>
+</body>
+</html>

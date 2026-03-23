@@ -1,0 +1,79 @@
+"""aiohttp web server + WebSocket handler for the KVM daemon."""
+import json
+import logging
+from pathlib import Path
+
+from aiohttp import web
+
+log = logging.getLogger("kvmd.server")
+WEB_DIR = Path(__file__).parent.parent / "web"
+
+
+async def _ws_handler(request):
+    hid = request.app["hid"]
+    ws = web.WebSocketResponse()
+    await ws.prepare(request)
+    async for msg in ws:
+        if msg.type == web.WSMsgType.TEXT:
+            try:
+                data = json.loads(msg.data)
+                t = data.get("type")
+                if t == "key":
+                    keycode = int(data.get("keycode", 0))
+                    modifier = int(data.get("modifier", 0))
+                    if data.get("state", True):
+                        await hid.key_press(keycode=keycode, modifier=modifier)
+                    else:
+                        await hid.key_release(keycode=keycode, modifier=modifier)
+                elif t == "mouse_move":
+                    await hid.mouse_move(dx=int(data.get("dx", 0)), dy=int(data.get("dy", 0)))
+                elif t == "mouse_button":
+                    await hid.mouse_button(buttons=int(data.get("buttons", 0)))
+                elif t == "mouse_scroll":
+                    await hid.mouse_scroll(delta=int(data.get("delta", 0)))
+                elif t == "reset":
+                    await hid.reset()
+                await ws.send_json({"ok": True})
+            except Exception as e:
+                log.exception("WebSocket handler error")
+                await ws.send_json({"error": str(e)})
+    return ws
+
+
+async def _atx_state(request):
+    state = await request.app["atx"].get_state()
+    return web.json_response(state)
+
+
+async def _atx_power(request):
+    await request.app["atx"].power_short_press()
+    return web.json_response({"ok": True})
+
+
+async def _atx_power_long(request):
+    await request.app["atx"].power_long_press()
+    return web.json_response({"ok": True})
+
+
+async def _atx_reset(request):
+    await request.app["atx"].reset_press()
+    return web.json_response({"ok": True})
+
+
+async def _index(request):
+    return web.FileResponse(WEB_DIR / "index.html")
+
+
+def create_app(hid, atx) -> web.Application:
+    """Create and return the aiohttp Application with all routes configured."""
+    app = web.Application()
+    app["hid"] = hid
+    app["atx"] = atx
+    app.router.add_get("/", _index)
+    app.router.add_get("/ws", _ws_handler)
+    app.router.add_get("/api/atx", _atx_state)
+    app.router.add_post("/api/atx/power", _atx_power)
+    app.router.add_post("/api/atx/power-long", _atx_power_long)
+    app.router.add_post("/api/atx/reset", _atx_reset)
+    app.router.add_static("/static", WEB_DIR / "static")
+    return app
