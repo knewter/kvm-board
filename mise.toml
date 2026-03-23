@@ -227,6 +227,17 @@ export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
 
 mkdir -p "$VM_DIR"
 
+# Kill stale QEMU if PID file exists
+if [ -f "$VM_DIR/qemu.pid" ]; then
+  OLD_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
+  if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+    echo "Killing stale QEMU (PID $OLD_PID)..."
+    kill "$OLD_PID" 2>/dev/null
+    sleep 1
+  fi
+  rm -f "$VM_DIR/qemu.pid" "$QMP_SOCK" "$QMP_ATX_SOCK"
+fi
+
 # Download Alpine ISO if needed
 if [ ! -f "$ISO" ]; then
   echo "Downloading Alpine Linux ISO..."
