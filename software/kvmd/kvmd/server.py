@@ -75,9 +75,12 @@ async def _video_stream(request):
         headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"},
     )
     await response.prepare(request)
-    async for chunk in video.mjpeg_stream():
-        if chunk:
-            await response.write(chunk)
+    try:
+        async for chunk in video.mjpeg_stream():
+            if chunk:
+                await response.write(chunk)
+    except (ConnectionResetError, ConnectionError):
+        pass  # Client disconnected — normal for MJPEG streams
     return response
 
 

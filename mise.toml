@@ -90,9 +90,6 @@ ROOT="{{config_root}}"
 SIM_DIR="$ROOT/software/sim"
 KVMD_DIR="$ROOT/software/kvmd"
 
-# Ensure dependencies are installed
-uv pip install --system aiohttp 2>/dev/null || pip install --break-system-packages aiohttp 2>/dev/null || true
-
 # protocol.py lives in software/sim — make it importable everywhere
 export PYTHONPATH="$SIM_DIR:$KVMD_DIR:${PYTHONPATH:-}"
 
@@ -102,10 +99,10 @@ socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_D
 SOCAT_PID=$!
 sleep 1
 
-python3 "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
+uv run "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
 HID_PID=$!
 
-python3 "$KVMD_DIR/run.py" --uart "$SIM_DIR/uart-kvmd" --port 8080 &
+uv run "$KVMD_DIR/run.py" --uart "$SIM_DIR/uart-kvmd" --port 8080 &
 KVMD_PID=$!
 
 echo ""
@@ -160,7 +157,7 @@ echo "QEMU VM started (VNC :0, QMP: $QMP_SOCK)"
 sleep 2
 
 # Start kvmd in VM mode
-python3 "$KVMD_DIR/run_vm.py" \
+uv run "$KVMD_DIR/run_vm.py" \
   --qmp-socket "$QMP_SOCK" \
   --vnc-host 127.0.0.1 \
   --vnc-port 5900 \
@@ -266,11 +263,11 @@ echo "  ESP32 side: $SIM_DIR/uart-esp32"
 echo ""
 
 # Launch the HID protocol simulator (reads from ESP32 side)
-python3 "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
+uv run "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
 HID_PID=$!
 
 # Launch KVMD with mock video and virtual UART
-python3 "$SIM_DIR/kvmd_mock.py" --uart "$SIM_DIR/uart-duos" --port 8080 &
+uv run "$SIM_DIR/kvmd_mock.py" --uart "$SIM_DIR/uart-duos" --port 8080 &
 KVMD_PID=$!
 
 echo "Integration sim running:"
