@@ -1,12 +1,12 @@
 ---
 // VideoFeed.astro — MJPEG stream + capture overlay
 ---
-<div id="video-container" class="flex-1 bg-base-100 relative cursor-pointer outline-none overflow-hidden" tabindex="0">
+<div id="video-container" class="flex-1 min-h-0 bg-base-100 relative cursor-pointer outline-none overflow-hidden" tabindex="0">
   <img
     id="video-stream"
     src="/api/video/stream"
     alt="KVM Video"
-    class="w-full h-full object-contain block"
+    class="max-w-full max-h-full object-contain block mx-auto"
   />
   <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center">
     <span class="text-[0.7rem] uppercase tracking-[0.15em] opacity-30">No video — connect HDMI</span>
