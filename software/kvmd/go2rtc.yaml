@@ -1,6 +1,6 @@
 streams:
   kvm:
-    - ffmpeg:rtsp://fake#video=h264#hardware#input=-f vnc -i tcp://127.0.0.1:5900
+    - exec:bash vnc2rtsp.sh#video=h264
 
 api:
   listen: ":1984"

@@ -9,7 +9,7 @@ export default defineConfig({
       proxy: {
         '/api': 'http://localhost:8080',
         '/ws': { target: 'ws://localhost:8080', ws: true },
-        '/rtc': { target: 'http://localhost:1984', rewrite: (path: string) => path.replace(/^\/rtc/, '') },
+        '/rtc': { target: 'http://localhost:1984', rewrite: (path) => path.replace(/^\/rtc/, '') },
       },
     },
   },

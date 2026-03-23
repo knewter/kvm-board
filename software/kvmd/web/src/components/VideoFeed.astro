@@ -93,7 +93,7 @@
         setTimeout(resolve, 2000); // timeout fallback
       });
 
-      // Send offer to go2rtc via its HTTP API
+      // Send offer to go2rtc — proxied via /rtc/ (Vite dev or production reverse proxy)
       const resp = await fetch('/rtc/api/webrtc?src=kvm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

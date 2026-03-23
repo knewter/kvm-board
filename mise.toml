@@ -197,7 +197,7 @@ if [ ! -f "$GO2RTC" ]; then
   chmod +x "$GO2RTC"
 fi
 
-"$GO2RTC" -config "$KVMD_DIR/go2rtc.yaml" &
+(cd "$KVMD_DIR" && "$GO2RTC" -config go2rtc.yaml) &
 GO2RTC_PID=$!
 
 echo ""
@@ -295,7 +295,7 @@ if [ ! -f "$GO2RTC" ]; then
 fi
 
 # Start go2rtc for WebRTC video
-"$GO2RTC" -config "$KVMD_DIR/go2rtc.yaml" &
+(cd "$KVMD_DIR" && "$GO2RTC" -config go2rtc.yaml) &
 GO2RTC_PID=$!
 
 # Start Astro dev server
