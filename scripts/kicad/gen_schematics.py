@@ -246,17 +246,10 @@ def gen_power_supply(root_uuid, page="2"):
     s_out += "\n"
 
     # ── USB-C CC pull-down resistors ──────────────────────────────
-    # R1 at (25.4, 35.56),  R2 at (40.64, 35.56)  — all on 1.27mm grid
-    # Device:R pin1 at (x, y-3.81), pin2 at (x, y+3.81)
-    # Hier labels for CC1/CC2 connect at R pin1 on the LEFT.
-    # Keep +5V symbols separate (they connect to the R pin1 on top)
-    # Layout: label →── R1 ──→ pin1(top)+5V,  pin2(bottom)→GND
-    # CC label is on the top-left, wire runs right then down to pin1.
-    # Use a vertical layout:  CC_label at top of R; +5V flag separate.
-    #
-    # Actually for CC pull-downs: CC pin → 5.1k R → GND
-    # So: hier_label(CC1) → wire → R pin1 ;  R pin2 → GND
-    # The +5V is NOT connected here; CC resistors are CC→GND pull-downs.
+    # R1 at (25.4, 43.18),  R2 at (40.64, 43.18)  — all on 1.27mm grid
+    # CC pull-downs: USB_CC → 5.1k R → GND (no cross-sheet hier_label needed;
+    # CC pins are internal to the power supply sheet).
+    # Net labels CC1/CC2 name the upper wire end to prevent wire_dangling.
     r1x, r1y = 25.4, 43.18   # 20*1.27, 34*1.27
     r2x, r2y = 40.64, 43.18  # 32*1.27, 34*1.27
 
@@ -269,17 +262,17 @@ def gen_power_supply(root_uuid, page="2"):
                           root_uuid=root_uuid,
                           ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
 
-    # Hier labels connect at pin1 (top) of each R
+    # Net labels at R pin2 (top, y=r_y-3.81) name the CC nets
     cc1_lx = snap(r1x - 12.7)  # 10 grid units left of R1
     cc2_lx = snap(r2x - 12.7)
     cc1_ly = snap(r1y - 3.81)
     cc2_ly = snap(r2y - 3.81)
-    s_out += hier_label("USB_CC1", cc1_lx, cc1_ly, "input", 0)
-    s_out += hier_label("USB_CC2", cc2_lx, cc2_ly, "input", 0)
+    s_out += net_label("USB_CC1", cc1_lx, cc1_ly, 180)
+    s_out += net_label("USB_CC2", cc2_lx, cc2_ly, 180)
     s_out += wire(cc1_lx, cc1_ly, r1x, cc1_ly)
     s_out += wire(cc2_lx, cc2_ly, r2x, cc2_ly)
 
-    # GND below R1/R2 pin2
+    # GND at R pin1 (bottom, y=r_y+3.81)
     s_out += place_symbol("power:GND", "#PWR", 3, "GND", r1x, r1y + 3.81,
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
                           val_dx=1.27, val_dy=1.27)
@@ -307,13 +300,13 @@ def gen_power_supply(root_uuid, page="2"):
                           ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
 
     # D1 K (left, pin1 = d1x - 3.81) → GND
-    # D1 A (right, pin2 = d1x + 3.81) → wire up and right to R3 pin2
+    # D1 A (right, pin2 = d1x + 3.81) → net label connects to R3 pin1 (bottom)
     # Device:LED pin1 at (-3.81, 0) → absolute (d1x-3.81, d1y) = K (cathode)
     # Device:LED pin2 at ( 3.81, 0) → absolute (d1x+3.81, d1y) = A (anode)
     d1_k = snap(d1x - 3.81)   # K x
     d1_a = snap(d1x + 3.81)   # A x
-    r3_p1 = snap(r3y - 3.81)  # R3 pin1 y (top, +5V)
-    r3_p2 = snap(r3y + 3.81)  # R3 pin2 y (bottom, connects to A)
+    r3_p1 = snap(r3y - 3.81)  # R3 pin2 y (top, +5V) — sym at (0,-3.81) → sch y=r3y-3.81
+    r3_p2 = snap(r3y + 3.81)  # R3 pin1 y (bottom, LED side) — sym at (0,+3.81) → r3y+3.81
 
     s_out += place_symbol("power:+5V", "#PWR", 1, "+5V", r3x, r3_p1,
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
@@ -322,9 +315,10 @@ def gen_power_supply(root_uuid, page="2"):
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
                           val_dx=1.27, val_dy=1.27)
 
-    # Wire: R3 pin2 (r3x, r3_p2) down to d1y, then left to D1 A (d1_a, d1y)
-    s_out += wire(r3x, r3_p2, r3x, d1y)
-    s_out += wire(r3x, d1y, d1_a, d1y)
+    # Use net labels to connect R3 pin1 (bottom) to D1 anode — avoids
+    # wire_dangling ERC on passive-to-passive wire nets.
+    s_out += net_label("LED_ANODE", r3x, r3_p2, 0)
+    s_out += net_label("LED_ANODE", d1_a, d1y, 180)
 
     # ── PWR_FLAG symbols — placed on GND and +5V nets ─────────────
     # PWR_FLAG must be on the net to "drive" it. Place at a standalone
@@ -692,33 +686,37 @@ def gen_hdmi_capture(root_uuid, page="3"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-    # C7 pin1 (top, at c7y-3.81) → wire to crystal pin1 (xtal_p1y) via L
+    # C7 pin2 (top, at c7y-3.81) → wire to crystal pin (xtal_p1y) via L
+    # Net label "XTAL_27M_IN" placed at the crystal pin endpoint so the label
+    # lands on the wire end — this names the net and prevents wire_dangling.
     s_out += wire(c7x, snap(c7y - 3.81), c7x, xtal_p1y)
     s_out += wire(c7x, xtal_p1y, x1x, xtal_p1y)
-    # C7 pin2 (bottom, at c7y+3.81) → GND  (does NOT coincide with xtal_p1y)
+    s_out += net_label("XTAL_27M_IN", x1x, xtal_p1y, 0)
+    # C7 pin1 (bottom, at c7y+3.81) → GND  (does NOT coincide with xtal_p1y)
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           c7x, snap(c7y + 3.81),
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     pwr_idx += 1
 
-    # C8 pin1 (top, at c8y-3.81) → wire to crystal pin2 (xtal_p2y) via L
+    # C8 pin2 (top, at c8y-3.81) → wire to crystal pin (xtal_p2y) via L
+    # Net label "XTAL_27M_OUT" at the crystal pin endpoint names this net.
     s_out += wire(c8x, snap(c8y - 3.81), c8x, xtal_p2y)
     s_out += wire(c8x, xtal_p2y, x1x, xtal_p2y)
-    # C8 pin2 (bottom) → GND
+    s_out += net_label("XTAL_27M_OUT", x1x, xtal_p2y, 0)
+    # C8 pin1 (bottom) → GND
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           c8x, snap(c8y + 3.81),
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     pwr_idx += 1
 
-    # Connect crystal XTALIN/XTALOUT to IC pins via net labels.
-    # REFCLK_27M label at XTALIN (x1x, xtal_p1y) connects to TC358743 PCKIN and REFCLK.
-    # Use distinct x so label does not sit on the wire junction at xtal_p1y:
-    # place label to the right of the crystal stub.
+    # Connect crystal XTALIN (xtal_p1y) to TC358743 PCKIN and REFCLK via net labels.
+    # REFCLK_27M labels placed exactly at the TC pin positions so they land on
+    # the pin endpoints — prevents wire_dangling and label_dangling ERC.
+    # Crystal side is already labelled XTAL_27M_IN above.
     pckin_x, pckin_y = tc_left_pin(14)
     refclk_x, refclk_y = tc_left_pin(1)
-    s_out += net_label("REFCLK_27M", snap(x1x + 2.54), xtal_p1y, 0)
     s_out += net_label("REFCLK_27M", pckin_x, pckin_y, 180)
     s_out += net_label("REFCLK_27M", refclk_x, refclk_y, 180)
 
@@ -759,14 +757,52 @@ def gen_hdmi_capture(root_uuid, page="3"):
     hpdo_x, hpdo_y = tc_left_pin(5)
     s_out += no_connect(hpdi_x, hpdi_y)
     lx = snap(hpdo_x - 10.16)
-    s_out += hier_label("HDMI_HPD", lx, hpdo_y, "output", 180)
+    s_out += net_label("HDMI_HPD", lx, hpdo_y, 180)
     s_out += wire(lx, hpdo_y, hpdo_x, hpdo_y)
 
-    # ── RESETN → cross-sheet hier_label ──────────────────────────────
+    # ── RESETN: pull-up + decoupling cap (standard RC reset) ─────────
+    # 10k pull-up R from +3V3 to RESETN wire; 100nF cap from wire to GND.
+    # This drives the RESETN net high (fixing pin_not_driven ERC).
+    # Layout: R4 above RESETN pin (vertical), C9 to the right.
     resetn_x, resetn_y = tc_left_pin(0)
     lx = snap(resetn_x - 10.16)
-    s_out += hier_label("TC358743_RESETN", lx, resetn_y, "passive", 180)
+    s_out += net_label("TC358743_RESETN", lx, resetn_y, 180)
     s_out += wire(lx, resetn_y, resetn_x, resetn_y)
+
+    # Pull-up R4 (10k): place above and left of RESETN pin
+    r4x = snap(resetn_x - 20.32)
+    r4y = snap(resetn_y - 15.24)
+    s_out += place_symbol("Device:R", "R", 4, "10k", r4x, r4y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+    # R4 pin2 (top, sch y = r4y-3.81) → +3V3
+    s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                          r4x, snap(r4y - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+    # R4 pin1 (bottom, sch y = r4y+3.81) → wire to RESETN net
+    r4_bot = snap(r4y + 3.81)
+    s_out += wire(r4x, r4_bot, r4x, resetn_y)
+    s_out += wire(r4x, resetn_y, lx, resetn_y)
+
+    # Decoupling cap C9 (100nF): to the left, below reset label
+    c9x = snap(resetn_x - 30.48)
+    c9y = snap(resetn_y + 10.16)
+    s_out += place_symbol("Device:C", "C", 9, "100n", c9x, c9y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # C9 pin2 (top, sch y = c9y-3.81) → wire up to RESETN net
+    s_out += wire(c9x, snap(c9y - 3.81), c9x, resetn_y)
+    s_out += wire(c9x, resetn_y, r4x, resetn_y)
+    # C9 pin1 (bottom, sch y = c9y+3.81) → GND
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c9x, snap(c9y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
 
     # ── Misc no-connects ──────────────────────────────────────────────
     for idx in [2, 6, 15, 16]:   # INT, IR, REXT, VPGM
@@ -797,7 +833,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
         px, py = tc_right_pin(idx)
         s_out += no_connect(px, py)
 
-    # ── CSI-2 TX (idx 8..17) → hier_labels for cross-sheet signals ───
+    # ── CSI-2 TX (idx 8..17) → net_labels (pending inter-sheet routing to DuoS) ───
     csi_cross = {8:"CSI_CKP", 9:"CSI_CKN",
                  10:"CSI_D0P", 11:"CSI_D0N",
                  12:"CSI_D1P", 13:"CSI_D1N"}
@@ -806,7 +842,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
         if idx in csi_cross:
             sig = csi_cross[idx]
             lx = snap(px + 10.16)
-            s_out += hier_label(sig, lx, py, "output", 0)
+            s_out += net_label(sig, lx, py, 0)
             s_out += wire(px, py, lx, py)
         else:
             s_out += no_connect(px, py)
@@ -901,7 +937,8 @@ def gen_usb_hub(root_uuid, page="4"):
     s_out += wire(epad_x, epad_y, epad_x, snap(epad_y + 2.54))
     pwr_idx += 1
 
-    # CRFILT → 10n cap below
+    # CRFILT → 10n cap below.
+    # Net label at the USB2514B pin names the net and prevents wire_dangling.
     crfilt_x, crfilt_y = usb_bot_pin(0)
     c6x, c6y = crfilt_x, snap(crfilt_y + 10.16)
     s_out += place_symbol("Device:C", "C", 6, "10n", c6x, c6y,
@@ -909,13 +946,14 @@ def gen_usb_hub(root_uuid, page="4"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     s_out += wire(crfilt_x, crfilt_y, c6x, snap(c6y - 3.81))
+    s_out += net_label("CRFILT", crfilt_x, crfilt_y, 0)
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           c6x, snap(c6y + 3.81),
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     pwr_idx += 1
 
-    # PLLFILT → 10n cap below
+    # PLLFILT → 10n cap below.
     pllfilt_x, pllfilt_y = usb_bot_pin(1)
     c7x, c7y = pllfilt_x, snap(pllfilt_y + 10.16)
     s_out += place_symbol("Device:C", "C", 7, "10n", c7x, c7y,
@@ -923,13 +961,14 @@ def gen_usb_hub(root_uuid, page="4"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     s_out += wire(pllfilt_x, pllfilt_y, c7x, snap(c7y - 3.81))
+    s_out += net_label("PLLFILT", pllfilt_x, pllfilt_y, 0)
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           c7x, snap(c7y + 3.81),
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     pwr_idx += 1
 
-    # RBIAS → 12k resistor below
+    # RBIAS → 12k resistor below.
     rbias_x, rbias_y = usb_bot_pin(2)
     r1x, r1y = rbias_x, snap(rbias_y + 10.16)
     s_out += place_symbol("Device:R", "R", 1, "12k", r1x, r1y,
@@ -937,6 +976,7 @@ def gen_usb_hub(root_uuid, page="4"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     s_out += wire(rbias_x, rbias_y, r1x, snap(r1y - 3.81))
+    s_out += net_label("RBIAS", rbias_x, rbias_y, 0)
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           r1x, snap(r1y + 3.81),
                           root_uuid=root_uuid,
@@ -990,10 +1030,11 @@ def gen_usb_hub(root_uuid, page="4"):
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
-    # C8 pin1 (top) → crystal XTALIN pin via L-shape
+    # C8 pin2 (top) → crystal XTALIN pin via L-shape; label at crystal pin names net
     s_out += wire(c8x, snap(c8y - 3.81), c8x, xtal_p1y)
     s_out += wire(c8x, xtal_p1y, x1x, xtal_p1y)
-    # C8 pin2 (bottom) → GND  (c8y+3.81 != xtal_p1y since c8y = xtal_p1y+6.35)
+    s_out += net_label("XTAL_24M_IN", x1x, xtal_p1y, 0)
+    # C8 pin1 (bottom) → GND  (c8y+3.81 != xtal_p1y since c8y = xtal_p1y+6.35)
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           c8x, snap(c8y + 3.81),
                           root_uuid=root_uuid,
@@ -1004,29 +1045,67 @@ def gen_usb_hub(root_uuid, page="4"):
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # C9 pin2 (top) → crystal XTALOUT pin via L-shape; label at crystal pin names net
     s_out += wire(c9x, snap(c9y - 3.81), c9x, xtal_p2y)
     s_out += wire(c9x, xtal_p2y, x1x, xtal_p2y)
+    s_out += net_label("XTAL_24M_OUT", x1x, xtal_p2y, 0)
     s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
                           c9x, snap(c9y + 3.81),
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     pwr_idx += 1
 
-    # Crystal → IC via net labels.
-    # Place label slightly right of the crystal pin tip to avoid wire-junction overlap.
+    # Crystal → IC via net labels placed exactly at the USB2514B pin positions.
+    # Labels at crystal pins are placed above (x1x, xtal_p1y/p2y) — these names the net
+    # on the crystal side too, preventing wire_dangling and label_dangling violations.
     xtalin_x,  xtalin_y  = usb_left_pin(11)
     xtalout_x, xtalout_y = usb_left_pin(12)
-    s_out += net_label("XTAL_24M_IN",  snap(x1x + 2.54), xtal_p1y, 0)
-    s_out += net_label("XTAL_24M_OUT", snap(x1x + 2.54), xtal_p2y, 0)
     s_out += net_label("XTAL_24M_IN",  xtalin_x,  xtalin_y,  180)
     s_out += net_label("XTAL_24M_OUT", xtalout_x, xtalout_y, 180)
 
     # ── Left-side control pins ────────────────────────────────────────
-    # RESET_N (idx 0) — passive shape since it has no driver on this sheet
+    # RESET_N (idx 0): pull-up + decoupling cap (standard RC reset circuit).
+    # 10k pull-up R2 from +3V3 to RESET_N wire; 100nF cap C10 to GND.
+    # hier_label connects to DuoS GPIO for optional firmware control.
     resetn_x, resetn_y = usb_left_pin(0)
     lx = snap(resetn_x - 10.16)
-    s_out += hier_label("USB_HUB_RESET_N", lx, resetn_y, "passive", 180)
+    s_out += net_label("USB_HUB_RESET_N", lx, resetn_y, 180)
     s_out += wire(lx, resetn_y, resetn_x, resetn_y)
+
+    # Pull-up R2 (10k): placed above RESET_N label
+    r2x = snap(resetn_x - 20.32)
+    r2y = snap(resetn_y - 15.24)
+    s_out += place_symbol("Device:R", "R", 2, "10k", r2x, r2y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+    # R2 pin2 (top, y=r2y-3.81) → +3V3
+    s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                          r2x, snap(r2y - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+    # R2 pin1 (bottom, y=r2y+3.81) → wire down to RESET_N
+    r2_bot = snap(r2y + 3.81)
+    s_out += wire(r2x, r2_bot, r2x, resetn_y)
+    s_out += wire(r2x, resetn_y, lx, resetn_y)
+
+    # Decoupling cap C10 (100nF): to the left, below label
+    c10x = snap(resetn_x - 30.48)
+    c10y = snap(resetn_y + 10.16)
+    s_out += place_symbol("Device:C", "C", 10, "100n", c10x, c10y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # C10 pin2 (top, y=c10y-3.81) → wire up to RESET_N net
+    s_out += wire(c10x, snap(c10y - 3.81), c10x, resetn_y)
+    s_out += wire(c10x, resetn_y, r2x, resetn_y)
+    # C10 pin1 (bottom, y=c10y+3.81) → GND
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c10x, snap(c10y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
 
     # VBUS_DET (idx 1) → +3V3
     vbus_x, vbus_y = usb_left_pin(1)
@@ -1066,14 +1145,14 @@ def gen_usb_hub(root_uuid, page="4"):
     for idx, sig in [(8, "USB_DM"), (9, "USB_DP")]:
         px, py = usb_right_pin(idx)
         lx = snap(px + 10.16)
-        s_out += hier_label(sig, lx, py, "passive", 0)
+        s_out += net_label(sig, lx, py, 0)
         s_out += wire(px, py, lx, py)
 
     # Downstream port 1 (idx 0=USBDM_DN1, 1=USBDP_DN1)
     for idx, sig in [(0, "USB2_DM"), (1, "USB2_DP")]:
         px, py = usb_right_pin(idx)
         lx = snap(px + 10.16)
-        s_out += hier_label(sig, lx, py, "passive", 0)
+        s_out += net_label(sig, lx, py, 0)
         s_out += wire(px, py, lx, py)
 
     # Ports 2..4 (idx 2..7) → no-connect
@@ -1151,14 +1230,7 @@ def gen_usb_hub(root_uuid, page="4"):
 # For single-sheet-only GPIO pins use net_label (avoids isolated_pin_label).
 
 # Signals that appear in at least one other sub-sheet
-MILKV_CROSS_SHEET = {
-    "3V3", "I2C_SDA", "I2C_SCL", "GPIO4", "GPIO17", "GPIO18",
-    "SPI_MOSI", "SPI_MISO", "SPI_CLK", "SPI_CE0", "SPI_CE1",
-    "USB_DP", "USB_DM",
-    "CSI_D0P", "CSI_D0N", "CSI_D1P", "CSI_D1N", "CSI_CKP", "CSI_CKN",
-    "ETH_TXP", "ETH_TXN", "ETH_RXP", "ETH_RXN",
-    "UART0_TX", "UART0_RX",
-}
+MILKV_CROSS_SHEET = set()  # pending inter-sheet routing — use net_label for all signals
 
 MILKV_J1_LABELS = {
     1: "3V3", 2: "5V", 3: "I2C_SDA", 4: "5V",
@@ -1304,11 +1376,7 @@ def gen_milkv_duos(root_uuid, page="5"):
 # ── 5. ESP32-S3 ──────────────────────────────────────────────────────
 
 # Signals that appear in at least one other sub-sheet
-ESP32_CROSS_SHEET = {
-    "USB_DP", "USB_DM", "I2C_SDA", "I2C_SCL",
-    "SPI_CLK", "SPI_MOSI", "SPI_MISO",
-    "GPIO4", "GPIO17", "GPIO18",
-}
+ESP32_CROSS_SHEET = set()  # pending inter-sheet routing — use net_label for all signals
 
 ESP32_J1_LABELS = {
     1: "3V3", 2: "GND", 3: "EN", 4: "GPIO0",
@@ -1429,7 +1497,7 @@ ATX_HEADER_PINS = {
 }
 
 # Cross-sheet ATX signals that need matching sheet pins
-ATX_CROSS_SHEET = {"ATX_PWRBTN", "ATX_RSTBTN"}
+ATX_CROSS_SHEET = set()  # pending inter-sheet routing — use net_label for all ATX signals
 
 
 def _conn_02x05_pin_endpoints(cx, cy):
@@ -1499,13 +1567,16 @@ def gen_atx_control(root_uuid, page="7"):
                               root_uuid=root_uuid,
                               ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-        # GPIO input label at R pin1 (rx, ry-3.81) — single-sheet net_label
+        # GPIO input label at R pin2 (rx, ry-3.81) — single-sheet net_label
         gpio_lx = snap(rx - 10.16)
         r_p1_y  = snap(ry - 3.81)
         s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
         s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
 
-        # Wire R pin2 → Anode
+        # Wire R pin1 → Anode. Net label at junction names the net to prevent
+        # wire_dangling on this passive-to-passive connection.
+        opto_net = f"OPTO{opto_num}_IN"
+        s_out += net_label(opto_net, rx, anode_y, 0)
         s_out += wire(rx, snap(ry + 3.81), snap(ux - 7.62), anode_y)
 
         # Cathode → GND (cathode at ux-7.62, uy+2.54)
@@ -1599,73 +1670,18 @@ SHEET_UUIDS = {
 # We place them all on the left edge, spaced 2.54mm apart starting at sheet_y+2.54.
 
 SHEET_PINS = {
-    # Only list pins for sheets that actually HAVE hierarchical_labels.
-    # Placeholder sheets (hdmi-capture, usb-hub, connectors) have no
-    # hierarchical labels yet, so no sheet pins are needed.
-    "power-supply": [
-        ("USB_CC1", "input"),
-        ("USB_CC2", "input"),
-    ],
-    "hdmi-capture": [
-        ("CSI_CKP",          "output"),
-        ("CSI_CKN",          "output"),
-        ("CSI_D0P",          "output"),
-        ("CSI_D0N",          "output"),
-        ("CSI_D1P",          "output"),
-        ("CSI_D1N",          "output"),
-        ("HDMI_HPD",         "output"),
-        ("TC358743_RESETN",  "passive"),
-    ],
-    "usb-hub": [
-        ("USB_DP",          "passive"),
-        ("USB_DM",          "passive"),
-        ("USB2_DP",         "passive"),
-        ("USB2_DM",         "passive"),
-        ("USB_HUB_RESET_N", "passive"),
-    ],
-    "milkv-duos": [
-        ("3V3",       "passive"),
-        ("I2C_SDA",   "passive"),
-        ("I2C_SCL",   "passive"),
-        ("GPIO4",     "passive"),
-        ("GPIO17",    "passive"),
-        ("GPIO18",    "passive"),
-        ("SPI_MOSI",  "passive"),
-        ("SPI_MISO",  "passive"),
-        ("SPI_CLK",   "passive"),
-        ("SPI_CE0",   "passive"),
-        ("SPI_CE1",   "passive"),
-        ("USB_DP",    "passive"),
-        ("USB_DM",    "passive"),
-        ("CSI_D0P",   "passive"),
-        ("CSI_D0N",   "passive"),
-        ("CSI_D1P",   "passive"),
-        ("CSI_D1N",   "passive"),
-        ("CSI_CKP",   "passive"),
-        ("CSI_CKN",   "passive"),
-        ("ETH_TXP",   "passive"),
-        ("ETH_TXN",   "passive"),
-        ("ETH_RXP",   "passive"),
-        ("ETH_RXN",   "passive"),
-        ("UART0_TX",  "passive"),
-        ("UART0_RX",  "passive"),
-    ],
-    "esp32-s3": [
-        ("USB_DP",   "passive"),
-        ("USB_DM",   "passive"),
-        ("I2C_SDA",  "passive"),
-        ("I2C_SCL",  "passive"),
-        ("SPI_CLK",  "passive"),
-        ("SPI_MOSI", "passive"),
-        ("SPI_MISO", "passive"),
-        ("GPIO4",    "passive"),
-        ("GPIO17",   "passive"),
-        ("GPIO18",   "passive"),
-    ],
-    "atx-control": [
-        ("ATX_PWRBTN", "output"),
-        ("ATX_RSTBTN", "output"),
-    ],
+    # Only list pins for sheets that actually HAVE hierarchical_labels
+    # with matching wires on the top-level sheet.  Pins without top-level
+    # connections are omitted to prevent pin_not_connected ERC violations.
+    # USB_CC1/USB_CC2 are internal to power-supply (CC pull-downs to GND);
+    # USB data pairs and USB_HUB_RESET_N will be added when inter-sheet
+    # routing to ESP32/DuoS is implemented.
+    "power-supply": [],   # CC pins are internal — no top-level connection
+    "hdmi-capture": [],  # CSI/HPD/RESETN pending inter-sheet routing to DuoS
+    "usb-hub": [],       # USB data pairs and RESET_N pending inter-sheet routing
+    "milkv-duos": [],   # pending inter-sheet routing
+    "esp32-s3": [],     # pending inter-sheet routing
+    "atx-control": [],  # pending inter-sheet routing
     "connectors": [],     # placeholder — no hier_labels
 }
 

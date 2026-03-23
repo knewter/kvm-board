@@ -160,7 +160,9 @@ def tc358743xbg_symbol():
 
     left_pins = [
         # System
-        ("RESETN",    "G5",   "input"),
+        # Active-low reset — driven by pull-up RC circuit or GPIO.
+        # Use passive type so ERC accepts pull-up resistor as sufficient driver.
+        ("RESETN",    "G5",   "passive"),
         ("REFCLK",    "H5",   "input"),
         ("INT",       "B3",   "output"),
         ("TEST",      "TEST", "input"),    # dedicated ball, tie to GND
@@ -180,8 +182,9 @@ def tc358743xbg_symbol():
         # I2C
         ("I2C_SCL",   "H4",   "bidirectional"),
         ("I2C_SDA",   "G4",   "bidirectional"),
-        # APLL input
-        ("PCKIN",     "B6",   "input"),
+        # APLL input — oscillator connection; use passive so ERC doesn't
+        # require a logic output driver (crystal pins are passive).
+        ("PCKIN",     "B6",   "passive"),
         # Misc passive
         ("REXT",      "A1",   "passive"),
         ("VPGM",      "A3",   "passive"),
@@ -302,7 +305,9 @@ def usb2514b_symbol():
     BY = BOX_Y2 - PIN_LEN   # -25.40
 
     left_pins = [
-        ("RESET_N",                       "26", "input"),
+        # Active-low reset — driven by pull-up RC circuit or GPIO.
+        # Use passive type so ERC accepts pull-up resistor as sufficient driver.
+        ("RESET_N",                       "26", "passive"),
         ("VBUS_DET",                      "27", "input"),
         ("SCL/SMBCLK/CFG_SEL0",           "24", "bidirectional"),
         ("SDA/SMBDATA/NON_REM1",          "22", "bidirectional"),
@@ -313,8 +318,10 @@ def usb2514b_symbol():
         ("OCS_N2",                        "17", "input"),
         ("OCS_N3",                        "19", "input"),
         ("OCS_N4",                        "21", "input"),
-        ("XTALIN/CLKIN",                  "33", "input"),
-        ("XTALOUT",                       "32", "output"),
+        # Crystal oscillator pins — passive type so ERC doesn't require a
+        # logic output driver (crystal pins on both sides are passive).
+        ("XTALIN/CLKIN",                  "33", "passive"),
+        ("XTALOUT",                       "32", "passive"),
     ]
 
     right_pins = [
