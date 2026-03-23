@@ -19,10 +19,21 @@ Browser ← KVMD (MJPEG via VNC) ←──── QEMU/TC358743 ←── Target 
 
 - `firmware/esp32-hid/` — ESP32-S3 firmware (ESP-IDF + TinyUSB)
 - `software/kvmd/` — KVM daemon (Python, aiohttp)
+- `software/kvmd/web/` — Frontend (Astro + Tailwind + DaisyUI), built to `web/dist/`
 - `software/sim/` — Shared protocol module + simulation mocks
 - `hardware/` — KiCad 10 project (hierarchical schematics)
 - `docs/superpowers/specs/` — Design spec
 - `docs/superpowers/plans/` — Implementation plans
+
+## Frontend Design
+
+**All frontend work must follow `docs/design-aesthetic.md`.** Key points:
+
+- USGC-inspired industrial-catalog functionalism (see [usgraphics.com](https://usgraphics.com))
+- DaisyUI v5 + Tailwind v4, Astro build pipeline
+- JetBrains Mono everywhere, zero border-radius, uppercase tracked labels
+- 17 omfreebdy themes supported (from `~/src/gitlab.daringbit.com/josh/omfreebdy`)
+- Never hard-code colors — use DaisyUI semantic tokens only
 
 ## Shared Protocol
 
