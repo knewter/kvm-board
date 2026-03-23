@@ -137,11 +137,11 @@ if [[ -f "$VM_DIR/qemu.pid" ]]; then
   rm -f "$VM_DIR/qemu.pid" "$QMP_SOCK"
 fi
 
-# Download Alpine Linux ISO if not present (~70MB)
+# Download Tiny Core Linux ISO if not present (~23MB) — auto-logs in to shell
 if [[ ! -f "$ISO" ]]; then
-  echo "Downloading Alpine Linux ISO (~70MB)..."
+  echo "Downloading Tiny Core Linux ISO (~23MB)..."
   curl -L --progress-bar -o "$ISO" \
-    "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso"
+    "http://tinycorelinux.net/15.x/x86_64/release/TinyCorePure64-15.0.iso"
 fi
 
 # Start QEMU VM with:
