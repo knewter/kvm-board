@@ -100,10 +100,11 @@
       // DEBUG: draw sizing info on canvas (remove after diagnosis)
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(0, 0, 420, 20);
+      ctx.fillRect(0, 0, 600, 36);
       ctx.fillStyle = '#0f0';
-      ctx.font = '12px monospace';
-      ctx.fillText(`container:${cw}x${ch} img:${iw}x${ih} scale:${scale.toFixed(3)} draw:${Math.round(dw)}x${Math.round(dh)}@${Math.round(dx)},${Math.round(dy)} dpr:${dpr}`, 4, 14);
+      ctx.font = '11px monospace';
+      ctx.fillText(`container:${cw}x${ch} bmp:${iw}x${ih} scale:${scale.toFixed(3)} draw:${Math.round(dw)}x${Math.round(dh)}@${Math.round(dx)},${Math.round(dy)} dpr:${dpr}`, 4, 12);
+      ctx.fillText(`blob:${blob.size}bytes canvas.buf:${canvas.width}x${canvas.height} css:${canvas.style.width}x${canvas.style.height}`, 4, 26);
       ctx.restore();
 
       bmp.close();
