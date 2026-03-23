@@ -74,12 +74,10 @@ class VNCVideoCapture:
                     log.info(f"VNC connected: {client.video.width}x{client.video.height}")
                     while self._running:
                         t0 = time.monotonic()
-                        # Request framebuffer update
-                        client.video.refresh()
-                        await asyncio.sleep(0.05)  # Give VNC time to update
-
-                        # Get framebuffer as numpy array (RGBA)
-                        screen = client.video.as_rgba()
+                        # screenshot() handles refresh + read loop internally
+                        screen = await asyncio.wait_for(
+                            client.screenshot(), timeout=2.0
+                        )
                         if screen is not None:
                             img = Image.fromarray(screen, "RGBA").convert("RGB")
                             buf = io.BytesIO()
