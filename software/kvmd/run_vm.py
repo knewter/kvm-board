@@ -18,6 +18,7 @@ Video always comes from VNC (QEMU's built-in VNC server).
 import argparse
 import asyncio
 import logging
+from pathlib import Path
 from aiohttp import web
 
 from kvmd.video import VNCVideoCapture
