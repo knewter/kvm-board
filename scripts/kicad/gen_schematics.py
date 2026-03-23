@@ -522,10 +522,10 @@ def gen_hdmi_capture(root_uuid, page="3"):
 
     KiCad Y-inversion rule: symbol pin 'at (sx, sy)' → schematic position
     (cx + sx, cy - sy).  For our custom symbol (centred at origin):
-      left  pin tip: (u1x - 15.24,  u1y - sym_y)
-      right pin tip: (u1x + 15.24,  u1y - sym_y)
-      top   pin tip: (u1x + sym_x,  u1y - 33.02)   — ABOVE IC on screen
-      bottom pin tip:(u1x + sym_x,  u1y + 33.02)   — BELOW IC on screen
+      left  pin tip: (u1x - 17.78,  u1y - sym_y)   [LX=-17.78]
+      right pin tip: (u1x + 17.78,  u1y - sym_y)   [RX=+17.78]
+      top   pin tip: (u1x + sym_x,  u1y - 45.72)   — ABOVE IC on screen [TY=+45.72]
+      bottom pin tip:(u1x + sym_x,  u1y + 45.72)   — BELOW IC on screen [BY=-45.72]
     Note: top pins have rotation=270 in the symbol so their tips point upward
     (decreasing y) in schematic space; power symbols connect at py - 2.54.
     Bottom pins have rotation=90, tips point downward; GND at py + 2.54.
@@ -546,29 +546,34 @@ def gen_hdmi_capture(root_uuid, page="3"):
 
     u1x, u1y = snap(139.7), snap(104.14)   # centered on A4 page
 
-    def _ys(n, pitch=2.54):
+    # TC358743XBG box is now ±15.24 X, ±43.18 Y; pin pitch 3.81mm.
+    # LX=-17.78, RX=+17.78, TY=+45.72, BY=-45.72 (symbol coords).
+    # Schematic tip = (u1x + sym_x, u1y - sym_y)  [KiCad Y-inversion].
+    def _ys(n, pitch=3.81):
         total = (n - 1) * pitch
         start = total / 2.0
+        # Snap start to 1.27mm grid — must match _pin_ys() in custom_symbols.py
+        start = round(round(start / 1.27) * 1.27, 4)
         return [round(start - i * pitch, 4) for i in range(n)]
 
     # Pin tip positions (applying KiCad Y-inversion: sch_y = u1y - sym_y)
     def tc_left_pin(idx):
         ys = _ys(17)
-        return snap(u1x - 15.24), snap(u1y - ys[idx])
+        return snap(u1x - 17.78), snap(u1y - ys[idx])
 
     def tc_right_pin(idx):
         ys = _ys(25)
-        return snap(u1x + 15.24), snap(u1y - ys[idx])
+        return snap(u1x + 17.78), snap(u1y - ys[idx])
 
     def tc_top_pin(idx):
-        """Top pin: sym at (x, +33.02, 270) → sch tip at (u1x+x, u1y-33.02)."""
+        """Top pin: sym at (x, +45.72, 270) → sch tip at (u1x+x, u1y-45.72)."""
         xs = _ys(12)
-        return snap(u1x + xs[idx]), snap(u1y - 33.02)
+        return snap(u1x + xs[idx]), snap(u1y - 45.72)
 
     def tc_bot_pin(idx):
-        """Bottom pin: sym at (x, -33.02, 90) → sch tip at (u1x+x, u1y+33.02)."""
+        """Bottom pin: sym at (x, -45.72, 90) → sch tip at (u1x+x, u1y+45.72)."""
         xs = _ys(10)
-        return snap(u1x + xs[idx]), snap(u1y + 33.02)
+        return snap(u1x + xs[idx]), snap(u1y + 45.72)
 
     # BGA pin numbers (must match usb2514b_symbol left/right/top/bot order)
     tc_left_nums  = ["G5","H5","B3","TEST","H2","H1","B4",
@@ -585,12 +590,12 @@ def gen_hdmi_capture(root_uuid, page="3"):
                           u1x, u1y,
                           "Package_BGA:TFBGA-64_6x6mm_Layout8x8_P0.65mm",
                           root_uuid=root_uuid,
-                          ref_dx=2.54, ref_dy=-37, val_dx=2.54, val_dy=37,
+                          ref_dx=2.54, ref_dy=-47, val_dx=2.54, val_dy=47,
                           extra_pins=tc_extra)
 
     pwr_idx = 1
 
-    # ── Top-pin power (tip is ABOVE IC: u1y - 33.02; power sym at py - 2.54) ─
+    # ── Top-pin power (tip is ABOVE IC: u1y - 45.72; power sym at py - 2.54) ─
     top_net_names = ["VDDC1","VDDC2","VDDC2","VDDIO1","VDDIO2",
                      "VDD_MIPI","VDD_MIPI","AVDD12","AVDD12","AVDD25","AVDD33","AVDD33"]
     pwr_map = {
@@ -614,7 +619,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
         s_out += wire(px, pwr_y, px, py)
         pwr_idx += 1
 
-    # ── Bottom-pin GND (tip is BELOW IC: u1y + 33.02; GND sym at py + 2.54) ─
+    # ── Bottom-pin GND (tip is BELOW IC: u1y + 45.72; GND sym at py + 2.54) ─
     for i in range(10):
         px, py = tc_bot_pin(i)   # tip is below IC (larger y)
         gnd_y = snap(py + 2.54)  # GND sym further below
@@ -626,8 +631,8 @@ def gen_hdmi_capture(root_uuid, page="3"):
         pwr_idx += 1
 
     # ── Decoupling caps (placed above IC so they don't overlap with IC body) ─
-    # Caps above the top-pin row: y = u1y - 33.02 - 15.24
-    dcap_y   = snap(u1y - 33.02 - 20.32)   # more space above IC
+    # Caps above the top-pin row: y = u1y - 45.72 - 15.24
+    dcap_y   = snap(u1y - 45.72 - 20.32)   # more space above IC
     dcap_xs  = [snap(u1x + (i - 2.5) * 13.97) for i in range(6)]  # wider spacing
     dcap_rails = ["+1V2", "+1V2", "+3V3", "+3V3", "+1V2", "+3V3"]
     cap_idx = 1
@@ -654,7 +659,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
     # Crystal rotation=90 (CCW): pin1 at sym(-3.81,0) → sch(x1x, x1y+3.81) [below]
     #                             pin2 at sym(+3.81,0) → sch(x1x, x1y-3.81) [above]
     # Device:Crystal has 4 pins: 1,2 (signal), 3,4 (GND/case at same coords as 1,2).
-    x1x, x1y = snap(u1x), snap(u1y + 33.02 + 25.4)   # below bottom pins, more clearance
+    x1x, x1y = snap(u1x), snap(u1y + 45.72 + 20.32)   # below bottom pins, more clearance
     s_out += place_symbol("Device:Crystal", "X", 1, "27MHz", x1x, x1y,
                           "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
                           rotation=90,
@@ -854,9 +859,10 @@ def gen_hdmi_capture(root_uuid, page="3"):
 # ── 3. USB Hub ───────────────────────────────────────────────────────
 #
 # Same Y-inversion rules as HDMI Capture sheet.
-# USB2514B box: x: -12.7..+12.7,  y: +22.86..-22.86 (symbol coords)
-# Top pin tip (rotation=270): sym at (x, +25.40) → sch at (u1x+x, u1y-25.40)
-# Bottom pin tip (rotation=90): sym at (x, -25.40) → sch at (u1x+x, u1y+25.40)
+# USB2514B box: x: -15.24..+15.24,  y: +30.48..-30.48 (symbol coords)
+# LX=-17.78, RX=+17.78, TY=+33.02, BY=-33.02; pin pitch 3.81mm
+# Top pin tip (rotation=270): sym at (x, +33.02) → sch at (u1x+x, u1y-33.02)
+# Bottom pin tip (rotation=90): sym at (x, -33.02) → sch at (u1x+x, u1y+33.02)
 
 def gen_usb_hub(root_uuid, page="4"):
     """USB Hub sheet: USB2514B 4-port USB 2.0 hub controller."""
@@ -875,28 +881,33 @@ def gen_usb_hub(root_uuid, page="4"):
 
     u1x, u1y = snap(139.7), snap(93.98)   # centered on A4 page
 
-    def _ys(n, pitch=2.54):
+    # USB2514B box is now ±15.24 X, ±30.48 Y; pin pitch 3.81mm.
+    # LX=-17.78, RX=+17.78, TY=+33.02, BY=-33.02 (symbol coords).
+    # Schematic tip = (u1x + sym_x, u1y - sym_y)  [KiCad Y-inversion].
+    def _ys(n, pitch=3.81):
         total = (n - 1) * pitch
         start = total / 2.0
+        # Snap start to 1.27mm grid — must match _pin_ys() in custom_symbols.py
+        start = round(round(start / 1.27) * 1.27, 4)
         return [round(start - i * pitch, 4) for i in range(n)]
 
     def usb_left_pin(idx):
         ys = _ys(13)
-        return snap(u1x - 15.24), snap(u1y - ys[idx])
+        return snap(u1x - 17.78), snap(u1y - ys[idx])
 
     def usb_right_pin(idx):
         ys = _ys(14)
-        return snap(u1x + 15.24), snap(u1y - ys[idx])
+        return snap(u1x + 17.78), snap(u1y - ys[idx])
 
     def usb_top_pin(idx):
-        """Top pin: sym at (x, +25.40, 270) → sch tip at (u1x+x, u1y-25.40)."""
+        """Top pin: sym at (x, +33.02, 270) → sch tip at (u1x+x, u1y-33.02)."""
         xs = _ys(6)
-        return snap(u1x + xs[idx]), snap(u1y - 25.40)
+        return snap(u1x + xs[idx]), snap(u1y - 33.02)
 
     def usb_bot_pin(idx):
-        """Bottom pin: sym at (x, -25.40, 90) → sch tip at (u1x+x, u1y+25.40)."""
+        """Bottom pin: sym at (x, -33.02, 90) → sch tip at (u1x+x, u1y+33.02)."""
         xs = _ys(4)
-        return snap(u1x + xs[idx]), snap(u1y + 25.40)
+        return snap(u1x + xs[idx]), snap(u1y + 33.02)
 
     usb_left_nums  = ["26","27","24","22","25","28","11","13","17","19","21","33","32"]
     usb_right_nums = ["1","2","3","4","6","7","8","9","30","31","12","16","18","20"]
@@ -909,13 +920,13 @@ def gen_usb_hub(root_uuid, page="4"):
                           u1x, u1y,
                           "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.4x3.4mm",
                           root_uuid=root_uuid,
-                          ref_dx=2.54, ref_dy=-28, val_dx=2.54, val_dy=28,
+                          ref_dx=2.54, ref_dy=-35, val_dx=2.54, val_dy=35,
                           extra_pins=usb_extra)
 
     pwr_idx = 1
     cap_idx = 1
 
-    # ── Top pins → +3V3 (tips above IC: u1y-25.40; power sym at py-2.54) ────
+    # ── Top pins → +3V3 (tips above IC: u1y-33.02; power sym at py-2.54) ────
     for i in range(6):
         px, py = usb_top_pin(i)
         pwr_y = snap(py - 2.54)
@@ -926,7 +937,7 @@ def gen_usb_hub(root_uuid, page="4"):
         s_out += wire(px, pwr_y, px, py)
         pwr_idx += 1
 
-    # ── Bottom pins (tips below IC: u1y+25.40) ────────────────────────
+    # ── Bottom pins (tips below IC: u1y+33.02) ────────────────────────
     # Bot idx: 0=CRFILT, 1=PLLFILT, 2=RBIAS, 3=GND(ePad)
     # ePad: GND sym at py+2.54
     epad_x, epad_y = usb_bot_pin(3)
@@ -984,7 +995,7 @@ def gen_usb_hub(root_uuid, page="4"):
     pwr_idx += 1
 
     # ── Decoupling caps above IC ──────────────────────────────────────
-    dcap_y  = snap(u1y - 25.40 - 20.32)   # more space above IC
+    dcap_y  = snap(u1y - 33.02 - 20.32)   # more space above IC
     dcap_xs = [snap(u1x + (i - 2) * 12.7) for i in range(5)]  # wider spacing
     for i, (cx, val) in enumerate(zip(dcap_xs, ["100n","100n","100n","100n","1u"])):
         cy  = dcap_y
@@ -1007,7 +1018,7 @@ def gen_usb_hub(root_uuid, page="4"):
 
     # ── 24 MHz crystal below IC ───────────────────────────────────────
     # Crystal rotation=90: pin1 at sch(x1x, x1y+3.81), pin2 at sch(x1x, x1y-3.81)
-    x1x, x1y = snap(u1x), snap(u1y + 25.40 + 25.4)   # more clearance below IC
+    x1x, x1y = snap(u1x), snap(u1y + 33.02 + 20.32)   # more clearance below IC
     s_out += place_symbol("Device:Crystal", "X", 1, "24MHz", x1x, x1y,
                           "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
                           rotation=90,
@@ -1961,16 +1972,19 @@ def gen_top_level():
   (lib_symbols)
 
 """
-    # Row 1: power, hdmi, usb-hub  (y=100, spread to avoid pin collisions)
-    s_out += _sheet_entry("power-supply", "Power Supply",  30, 100, 50, 12, "2")
-    s_out += _sheet_entry("hdmi-capture", "HDMI Capture",  90, 100, 50, 30, "3")
-    s_out += _sheet_entry("usb-hub",      "USB Hub",      155, 100, 50, 20, "4")
-    # Row 2: milkv, esp32, atx  (y=160 — give plenty of room for pins)
-    s_out += _sheet_entry("milkv-duos",   "Milk-V Duo S",  30, 165, 50, 75, "5")
-    s_out += _sheet_entry("esp32-s3",     "ESP32-S3",      90, 165, 50, 35, "6")
-    s_out += _sheet_entry("atx-control",  "ATX Control",  155, 165, 50, 12, "7")
-    # Row 3: connectors
-    s_out += _sheet_entry("connectors",   "Connectors",    30, 265, 50, 35, "8")
+    # 2x4 grid layout on A3 page (420x297mm). Usable: ~370x250mm.
+    # Each sheet block is 70x20mm, arranged in a clean grid.
+    col1, col2 = 40, 220
+    row1, row2, row3, row4 = 40, 80, 120, 160
+    bw, bh = 70, 20
+
+    s_out += _sheet_entry("power-supply", "Power Supply",  col1, row1, bw, bh, "2")
+    s_out += _sheet_entry("hdmi-capture", "HDMI Capture",  col2, row1, bw, bh, "3")
+    s_out += _sheet_entry("usb-hub",      "USB Hub",       col1, row2, bw, bh, "4")
+    s_out += _sheet_entry("milkv-duos",   "Milk-V Duo S",  col2, row2, bw, bh, "5")
+    s_out += _sheet_entry("esp32-s3",     "ESP32-S3",      col1, row3, bw, bh, "6")
+    s_out += _sheet_entry("atx-control",  "ATX Control",   col2, row3, bw, bh, "7")
+    s_out += _sheet_entry("connectors",   "Connectors",    col1, row4, bw, bh, "8")
 
     # sheet_instances with stable paths
     s_out += """  (sheet_instances

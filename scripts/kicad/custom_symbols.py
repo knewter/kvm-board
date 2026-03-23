@@ -106,10 +106,18 @@ def _rect(x1, y1, x2, y2):
     )
 
 
-def _pin_ys(n, pitch=2.54):
-    """Return n Y (or X) coords centred around 0, spaced pitch apart."""
+def _pin_ys(n, pitch=3.81):
+    """Return n Y (or X) coords centred around 0, spaced pitch apart.
+    Default 3.81mm (3x1.27) gives readable labels for dense ICs.
+
+    The start value is snapped to the nearest 1.27mm grid point so that
+    every returned coordinate lands on KiCad's 1.27mm connection grid,
+    regardless of whether n is odd or even.
+    """
     total = (n - 1) * pitch
     start = total / 2.0
+    # Snap start to 1.27mm grid to ensure all pin tips are on-grid
+    start = round(round(start / 1.27) * 1.27, 4)
     return [round(start - i * pitch, 4) for i in range(n)]
 
 
@@ -151,12 +159,13 @@ def _pin_ys(n, pitch=2.54):
 def tc358743xbg_symbol():
     """Return the lib_symbols S-expression entry for custom:TC358743XBG."""
 
-    BOX_X1, BOX_Y1 = -12.7,  30.48
-    BOX_X2, BOX_Y2 =  12.7, -30.48
-    LX = BOX_X1 - PIN_LEN   # -15.24
-    RX = BOX_X2 + PIN_LEN   # +15.24
-    TY = BOX_Y1 + PIN_LEN   # +33.02
-    BY = BOX_Y2 - PIN_LEN   # -33.02
+    # TC358743: ~20 pins on left/right sides → need ~80mm tall box at 3.81mm pitch
+    BOX_X1, BOX_Y1 = -15.24,  43.18
+    BOX_X2, BOX_Y2 =  15.24, -43.18
+    LX = BOX_X1 - PIN_LEN   # left pin x
+    RX = BOX_X2 + PIN_LEN   # right pin x
+    TY = BOX_Y1 + PIN_LEN   # top pin y
+    BY = BOX_Y2 - PIN_LEN   # bottom pin y
 
     left_pins = [
         # System
@@ -297,12 +306,13 @@ def tc358743xbg_symbol():
 def usb2514b_symbol():
     """Return the lib_symbols S-expression entry for custom:USB2514B."""
 
-    BOX_X1, BOX_Y1 = -12.7,  22.86
-    BOX_X2, BOX_Y2 =  12.7, -22.86
-    LX = BOX_X1 - PIN_LEN   # -15.24
-    RX = BOX_X2 + PIN_LEN   # +15.24
-    TY = BOX_Y1 + PIN_LEN   # +25.40
-    BY = BOX_Y2 - PIN_LEN   # -25.40
+    # USB2514B: ~14 pins on left/right → need ~55mm tall box at 3.81mm pitch
+    BOX_X1, BOX_Y1 = -15.24,  30.48
+    BOX_X2, BOX_Y2 =  15.24, -30.48
+    LX = BOX_X1 - PIN_LEN   # left pin x
+    RX = BOX_X2 + PIN_LEN   # right pin x
+    TY = BOX_Y1 + PIN_LEN   # top pin y
+    BY = BOX_Y2 - PIN_LEN   # bottom pin y
 
     left_pins = [
         # Active-low reset — driven by pull-up RC circuit or GPIO.
