@@ -1631,19 +1631,284 @@ def gen_atx_control(root_uuid, page="7"):
 
 
 # ── 7. Connectors ───────────────────────────────────────────────────
+#
+# External connectors:
+#   J1  HDMI Type-A receptacle   — HDMI input from target
+#   J2  USB-A receptacle         — USB output to target (upstream of USB hub)
+#   J3  RJ45 / 8-pin FPC generic — Ethernet pairs (magnetics selected at layout)
+#   J4  15-pin FPC connector     — CSI ribbon cable TC358743 → Duo S
+#
+# Pin endpoint formula (KiCad Y-inversion):
+#   sch_x = cx + sym_x,   sch_y = cy - sym_y
+# where (sym_x, sym_y) is the library 'at' value for the pin.
+#
+# HDMI_A left-side pins (rotation=0): tip at (cx - 10.16, cy - sym_y)
+# HDMI_A bottom pins (rotation=90):   tip at (cx + sym_x, cy + 27.94)
+# HDMI_A top   pins (rotation=270):   tip at (cx + sym_x, cy - 27.94)
+# USB_A  right-side pins (rotation=180): tip at (cx + 7.62, cy - sym_y)
+# USB_A  bottom pins (rotation=90):   tip at (cx + sym_x, cy + 10.16)
+# Conn_01xNN left-side pins (rotation=0): tip at (cx - 5.08, cy - sym_y)
 
 def gen_connectors(root_uuid, page="8"):
-    """Connectors placeholder sheet.
+    """Connectors sheet — external I/O receptacles."""
+    s_out = sch_header("Connectors", "External I/O receptacles")
+    s_out += extract_symbols(
+        ("Connector",         "HDMI_A"),
+        ("Connector",         "USB_A"),
+        ("Connector_Generic", "Conn_01x08"),
+        ("Connector_Generic", "Conn_01x15"),
+        ("power",             "GND"),
+        ("power",             "+5V"),
+        ("power",             "PWR_FLAG"),
+    )
+    s_out += "\n"
 
-    Hierarchical labels are omitted (no components to connect to yet).
-    When actual connector footprints are added, re-add hier_labels here.
-    """
-    s_out = sch_header("Connectors", "External connector summary")
-    s_out += "  (lib_symbols)\n\n"
-    s_out += text_note("External Connector Summary", 50.8, 25.4)
-    s_out += text_note("Add USB-C, HDMI, and other external connectors here", 50.8, 30.48)
-    s_out += text_note("USB signals: USB_VBUS, USB_CC1, USB_CC2, USB_DP, USB_DM", 50.8, 40.64)
-    s_out += text_note("Other: HDMI_HPD, I2C_SDA, I2C_SCL, ATX_PWRBTN, ATX_RSTBTN", 50.8, 45.72)
+    pwr_idx = 1
+
+    # ── J1: HDMI Type-A receptacle (HDMI input from target) ──────────
+    #
+    # Symbol body spans y: cy-27.94 (top, +5V pin) … cy+27.94 (bottom, GND/shield)
+    # Left-side signal pins: tip at (cx - 10.16, cy - sym_y)
+    # Bottom shield/GND pins (rotation=90): tip at (cx + sym_x, cy + 27.94)
+    # Top +5V pin (rotation=270): tip at (cx + sym_x, cy - 27.94)
+    #
+    # HDMI pin → TC358743 net name mapping:
+    #   1  D2+  → HDMID2P      3  D2-  → HDMID2N
+    #   4  D1+  → HDMID1P      6  D1-  → HDMID1N
+    #   7  D0+  → HDMID0P      9  D0-  → HDMID0N
+    #  10  CK+  → HDMICP      12  CK-  → HDMICN
+    #  13  CEC  → CEC         15  SCL  → DDC_SCL
+    #  16  SDA  → DDC_SDA     19  HPD  → HPD
+    #  14  UTILITY → no-connect
+    #  18  +5V  → HDMI_5V power rail
+    #  17  GND  → GND
+    #  2,5,8,11 shield GNDs   SH → GND
+
+    j1x, j1y = snap(50.8), snap(76.2)   # 40*1.27, 60*1.27
+
+    hdmi_extra = {str(n): uid() for n in range(1, 20)}
+    hdmi_extra["SH"] = uid()
+
+    s_out += place_symbol(
+        "Connector:HDMI_A", "J", 1, "HDMI_A", j1x, j1y,
+        "Connector_Video:HDMI_A_Amphenol_10029449-x01xLF_Horizontal",
+        root_uuid=root_uuid,
+        ref_dx=2.54, ref_dy=-30, val_dx=2.54, val_dy=30,
+        extra_pins=hdmi_extra,
+    )
+
+    # Helper: left-side pin tip (sym rotation=0, tip at left edge)
+    def hdmi_left(sym_y):
+        return snap(j1x - 10.16), snap(j1y - sym_y)
+
+    # Signal pins — net labels on left side (rotation=180 = label text to the left)
+    hdmi_signal_pins = {
+        # sym_y: net_name
+        20.32:  "HDMID2P",
+        17.78:  "HDMID2N",
+        15.24:  "HDMID1P",
+        12.70:  "HDMID1N",
+        10.16:  "HDMID0P",
+         7.62:  "HDMID0N",
+         5.08:  "HDMICP",
+         2.54:  "HDMICN",
+        -2.54:  "CEC",
+        -7.62:  "DDC_SCL",
+       -10.16:  "DDC_SDA",
+       -17.78:  "HPD",
+    }
+    label_offset = 10.16
+    for sym_y, net in hdmi_signal_pins.items():
+        px, py = hdmi_left(sym_y)
+        lx = snap(px - label_offset)
+        s_out += net_label(net, lx, py, 180)
+        s_out += wire(lx, py, px, py)
+
+    # UTILITY (pin 14, sym_y=-15.24) → no-connect
+    nc_x, nc_y = hdmi_left(-15.24)
+    s_out += no_connect(nc_x, nc_y)
+
+    # Bottom shield/GND pins (rotation=90): sch tip at (j1x + sym_x, j1y + 27.94)
+    # sym_x values: D2S=-5.08, D1S=-2.54, D0S=0, CKS=2.54, GND=5.08, SH=7.62
+    bot_gnd_xs = [-5.08, -2.54, 0, 2.54, 5.08, 7.62]
+    for sx in bot_gnd_xs:
+        gx = snap(j1x + sx)
+        gy = snap(j1y + 27.94)
+        s_out += place_symbol(
+            "power:GND", "#PWR", pwr_idx, "GND", gx, gy,
+            root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+        )
+        pwr_idx += 1
+
+    # Top +5V pin (rotation=270): sch tip at (j1x + 0, j1y - 27.94)
+    hdmi_5v_x = snap(j1x)
+    hdmi_5v_y = snap(j1y - 27.94)
+    # HDMI_5V is supplied by the target machine via the HDMI cable (not by
+    # the board's own supply).  Place a PWR_FLAG at the pin tip to satisfy
+    # KiCad's power_pin_not_driven ERC — this marks the net as externally
+    # driven.  A net label names the net for cross-sheet traceability.
+    s_out += place_symbol(
+        "power:PWR_FLAG", "#PWR", pwr_idx, "PWR_FLAG",
+        hdmi_5v_x, hdmi_5v_y,
+        root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+    )
+    pwr_idx += 1
+    s_out += net_label("HDMI_5V", snap(hdmi_5v_x + label_offset), hdmi_5v_y, 0)
+    s_out += wire(hdmi_5v_x, hdmi_5v_y, snap(hdmi_5v_x + label_offset), hdmi_5v_y)
+
+    s_out += text_note("ESD: TPD12S016 (see BOM)", snap(j1x + 15.24), snap(j1y - 20.32))
+
+    # ── J2: USB-A receptacle (USB output to target) ───────────────────
+    #
+    # Symbol pins (rotation=180, tips at right):
+    #   VBUS  pin1: sym(7.62, 5.08)  → tip at (j2x+7.62, j2y-5.08)
+    #   D-    pin2: sym(7.62,-2.54)  → tip at (j2x+7.62, j2y+2.54)
+    #   D+    pin3: sym(7.62, 0)     → tip at (j2x+7.62, j2y)
+    #   GND   pin4: sym(0, -10.16, 90) → tip at (j2x,     j2y+10.16)
+    #   Shield SH:  sym(-2.54,-10.16,90) → tip at (j2x-2.54, j2y+10.16)
+
+    j2x, j2y = snap(140.0), snap(38.1)   # right column, row 1
+
+    usb_extra = {"1": uid(), "2": uid(), "3": uid(), "4": uid(), "SH": uid()}
+    s_out += place_symbol(
+        "Connector:USB_A", "J", 2, "USB_A", j2x, j2y,
+        "Connector_USB:USB_A_Molex_67643_Horizontal",
+        root_uuid=root_uuid,
+        ref_dx=2.54, ref_dy=-13, val_dx=2.54, val_dy=13,
+        extra_pins=usb_extra,
+    )
+
+    # VBUS tip: (j2x+7.62, j2y-5.08) — connect to +5V power symbol
+    vbus_tx = snap(j2x + 7.62)
+    vbus_ty = snap(j2y - 5.08)
+    s_out += place_symbol(
+        "power:+5V", "#PWR", pwr_idx, "+5V", vbus_tx, vbus_ty,
+        root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+    )
+    pwr_idx += 1
+
+    # D- tip: (j2x+7.62, j2y+2.54) → net label USB_UP_DM
+    dm_tx = snap(j2x + 7.62)
+    dm_ty = snap(j2y + 2.54)
+    s_out += net_label("USB_UP_DM", snap(dm_tx + label_offset), dm_ty, 0)
+    s_out += wire(dm_tx, dm_ty, snap(dm_tx + label_offset), dm_ty)
+
+    # D+ tip: (j2x+7.62, j2y) → net label USB_UP_DP
+    dp_tx = snap(j2x + 7.62)
+    dp_ty = snap(j2y)
+    s_out += net_label("USB_UP_DP", snap(dp_tx + label_offset), dp_ty, 0)
+    s_out += wire(dp_tx, dp_ty, snap(dp_tx + label_offset), dp_ty)
+
+    # GND tip: (j2x, j2y+10.16) — GND power symbol
+    gnd_tx = snap(j2x)
+    gnd_ty = snap(j2y + 10.16)
+    s_out += place_symbol(
+        "power:GND", "#PWR", pwr_idx, "GND", gnd_tx, gnd_ty,
+        root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+    )
+    pwr_idx += 1
+
+    # Shield/GND tip: (j2x-2.54, j2y+10.16) — GND power symbol
+    sh_tx = snap(j2x - 2.54)
+    sh_ty = snap(j2y + 10.16)
+    s_out += place_symbol(
+        "power:GND", "#PWR", pwr_idx, "GND", sh_tx, sh_ty,
+        root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+    )
+    pwr_idx += 1
+
+    # ── J3: RJ45 Ethernet (generic 8-pin, magnetics at layout) ────────
+    #
+    # Conn_01x08 left-side pins (rotation=0):
+    #   pin N tip at (j3x - 5.08, j3y - sym_y)
+    #   sym_y values: 7.62, 5.08, 2.54, 0, -2.54, -5.08, -7.62, -10.16
+    #
+    # Ethernet pair assignment (T568B):
+    #   1=ETH_TXP  2=ETH_TXN  3=ETH_RXP  4=ETH_PAD1
+    #   5=ETH_PAD2 6=ETH_RXN  7=ETH_PAD3 8=ETH_PAD4
+
+    j3x, j3y = snap(140.0), snap(88.9)   # right column, row 2
+
+    eth_extra = {str(n): uid() for n in range(1, 9)}
+    s_out += place_symbol(
+        "Connector_Generic:Conn_01x08", "J", 3, "RJ45",
+        j3x, j3y,
+        "Connector_RJ:RJ45_Amphenol_RJHSE538X",
+        root_uuid=root_uuid,
+        ref_dx=2.54, ref_dy=-12, val_dx=2.54, val_dy=12,
+        extra_pins=eth_extra,
+    )
+
+    # Conn_01x08 pin sym_y values (pin1=top → sym_y=7.62, step -2.54)
+    eth_pin_symy = [7.62, 5.08, 2.54, 0.0, -2.54, -5.08, -7.62, -10.16]
+    eth_nets = [
+        "ETH_TXP", "ETH_TXN", "ETH_RXP", "ETH_PAD1",
+        "ETH_PAD2", "ETH_RXN", "ETH_PAD3", "ETH_PAD4",
+    ]
+    for sym_y, net in zip(eth_pin_symy, eth_nets):
+        px = snap(j3x - 5.08)
+        py = snap(j3y - sym_y)
+        lx = snap(px - label_offset)
+        s_out += net_label(net, lx, py, 180)
+        s_out += wire(lx, py, px, py)
+
+    s_out += text_note("RJ45 magnetics selected at PCB layout", snap(j3x + 5.08), snap(j3y - 15.24))
+
+    # ── J4: 15-pin FPC connector (CSI ribbon, TC358743 → Duo S) ───────
+    #
+    # Conn_01x15 left-side pins (rotation=0):
+    #   pin N tip at (j4x - 5.08, j4y - sym_y)
+    #   sym_y values: 17.78, 15.24, 12.70, 10.16, 7.62, 5.08, 2.54,
+    #                  0, -2.54, -5.08, -7.62, -10.16, -12.70, -15.24, -17.78
+    #
+    # CSI-2 lane assignment (matching TC358743 right-side labels):
+    #   1=GND  2=CSI_D0P  3=CSI_D0N  4=GND   5=CSI_D1P
+    #   6=CSI_D1N  7=GND  8=CSI_CKP  9=CSI_CKN  10=GND
+    #  11=GND  12=GND  13=GND  14=GND  15=GND
+
+    j4x, j4y = snap(140.0), snap(152.4)  # right column, row 3
+
+    fpc_extra = {str(n): uid() for n in range(1, 16)}
+    s_out += place_symbol(
+        "Connector_Generic:Conn_01x15", "J", 4, "CSI_FPC_15",
+        j4x, j4y,
+        "Connector_FFC-FPC:Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal",
+        root_uuid=root_uuid,
+        ref_dx=2.54, ref_dy=-22, val_dx=2.54, val_dy=22,
+        extra_pins=fpc_extra,
+    )
+
+    fpc_pin_symy = [
+        17.78, 15.24, 12.70, 10.16,  7.62,
+         5.08,  2.54,  0.00, -2.54, -5.08,
+        -7.62, -10.16, -12.70, -15.24, -17.78,
+    ]
+    fpc_nets = [
+        "GND",     "CSI_D0P", "CSI_D0N", "GND",     "CSI_D1P",
+        "CSI_D1N", "GND",     "CSI_CKP", "CSI_CKN", "GND",
+        "GND",     "GND",     "GND",     "GND",     "GND",
+    ]
+    for sym_y, net in zip(fpc_pin_symy, fpc_nets):
+        px = snap(j4x - 5.08)
+        py = snap(j4y - sym_y)
+        lx = snap(px - label_offset)
+        if net == "GND":
+            s_out += place_symbol(
+                "power:GND", "#PWR", pwr_idx, "GND",
+                snap(lx - 2.54), py,
+                root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                val_dx=1.27, val_dy=1.27,
+            )
+            s_out += wire(snap(lx - 2.54), py, px, py)
+            pwr_idx += 1
+        else:
+            s_out += net_label(net, lx, py, 180)
+            s_out += wire(lx, py, px, py)
+
+    # ── Notes ────────────────────────────────────────────────────────
+    s_out += text_note("M3 mounting holes x4 — no electrical connection", snap(15.24), snap(230.0))
+    s_out += text_note("ESD protection: TPD12S016 (see BOM) on HDMI lines", snap(15.24), snap(235.0))
+
     s_out += sheet_footer(page)
     return s_out
 
