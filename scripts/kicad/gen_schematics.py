@@ -672,7 +672,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
                                       + tc_top_nums + tc_bot_nums)}
     s_out += place_symbol("custom:TC358743XBG", next_ref("U"), None, "TC358743XBG",
                           u1x, u1y,
-                          "Package_BGA:TFBGA-64_6x6mm_Layout8x8_P0.65mm",
+                          "Package_BGA:csBGA-64_5x5mm_Layout8x8_P0.5mm",
                           root_uuid=root_uuid,
                           ref_dx=2.54, ref_dy=-47, val_dx=2.54, val_dy=47,
                           extra_pins=tc_extra,
@@ -1204,7 +1204,7 @@ def gen_usb_hub(root_uuid, page="4"):
                                     + usb_top_nums + usb_bot_nums)}
     s_out += place_symbol("custom:USB2514B", next_ref("U"), None, "USB2514B",
                           u1x, u1y,
-                          "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.4x3.4mm",
+                          "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.7x3.7mm",
                           root_uuid=root_uuid,
                           ref_dx=2.54, ref_dy=-35, val_dx=2.54, val_dy=35,
                           extra_pins=usb_extra,
@@ -1825,7 +1825,7 @@ def gen_atx_control(root_uuid, page="7"):
         #   Pin 3 (Collector):library ( 7.62,-2.54) → schematic (ux+7.62, uy+2.54)
         #   Pin 4 (Emitter):  library ( 7.62, 2.54) → schematic (ux+7.62, uy-2.54)
         s_out += place_symbol("Isolator:PC817", next_ref("U"), None, "PC817", ux, uy,
-                              "Package_SO:SOP-4_4.4x2.8mm_P1.27mm",
+                              "Package_SO:SOP-4_4.4x2.6mm_P1.27mm",
                               root_uuid=root_uuid,
                               ref_dx=-5.08, ref_dy=-5.08, val_dx=0, val_dy=-5.08,
                               extra_pins={"1": uid(), "2": uid(), "3": uid(), "4": uid()},

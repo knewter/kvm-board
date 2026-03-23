@@ -1,6 +1,9 @@
 """ATX power control backend: abstract base and concrete implementations."""
 import abc
+import logging
 import os
+
+log = logging.getLogger("kvmd.atx")
 
 
 class ATXBackend(abc.ABC):
@@ -50,6 +53,34 @@ class MockATXBackend(ATXBackend):
     async def get_state(self) -> dict:
         """Return current LED state."""
         return {"power_led": self.power_led, "hdd_led": self.hdd_led}
+
+
+class QemuATXBackend(ATXBackend):
+    """ATX backend that controls a QEMU VM via QMP."""
+
+    def __init__(self, qmp):
+        self._qmp = qmp
+        self._power_on = True  # QEMU VM starts powered on
+
+    async def power_short_press(self) -> None:
+        log.info("ATX: system_powerdown (short press)")
+        await self._qmp._execute({"execute": "system_powerdown"})
+        self._power_on = not self._power_on
+
+    async def power_long_press(self, duration: float = 5.0) -> None:
+        log.info("ATX: stop + reset (force off)")
+        await self._qmp._execute({"execute": "stop"})
+        self._power_on = False
+
+    async def reset_press(self) -> None:
+        log.info("ATX: system_reset")
+        await self._qmp._execute({"execute": "system_reset"})
+
+    async def get_state(self) -> dict:
+        resp = await self._qmp._execute({"execute": "query-status"})
+        running = resp.get("return", {}).get("running", False)
+        self._power_on = running
+        return {"power_led": running, "hdd_led": running}
 
 
 class GPIOATXBackend(ATXBackend):

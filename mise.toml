@@ -134,7 +134,7 @@ mkdir -p "$VM_DIR"
 if [[ -f "$VM_DIR/qemu.pid" ]]; then
   OLD_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
   kill "$OLD_PID" 2>/dev/null && echo "Killed leftover QEMU (PID $OLD_PID)" && sleep 1
-  rm -f "$VM_DIR/qemu.pid" "$QMP_SOCK"
+  rm -f "$VM_DIR/qemu.pid" "$QMP_SOCK" "$QMP_ATX_SOCK"
 fi
 
 # Download Tiny Core Linux ISO if not present (~23MB) — auto-logs in to shell
@@ -147,7 +147,9 @@ fi
 # Start QEMU VM with:
 #   - VNC display on :0 (port 5900)
 #   - QMP unix socket for HID injection
+#   - Second QMP socket for ATX control (reset, powerdown)
 #   - 512MB RAM, 1 CPU
+QMP_ATX_SOCK="$VM_DIR/qmp-atx.sock"
 echo "Starting QEMU VM..."
 qemu-system-x86_64 \
   -m 512M \
@@ -157,6 +159,7 @@ qemu-system-x86_64 \
   -display none \
   -vnc :0 \
   -qmp unix:"$QMP_SOCK",server,nowait \
+  -qmp unix:"$QMP_ATX_SOCK",server,nowait \
   -daemonize \
   -pidfile "$VM_DIR/qemu.pid"
 
@@ -181,6 +184,7 @@ BRIDGE_PID=$!
 # Uses the same HIDBackend (UART protocol) as hardware mode
 uv run "$KVMD_DIR/run_vm.py" \
   --uart "$SIM_DIR/uart-kvmd" \
+  --qmp "$QMP_ATX_SOCK" \
   --vnc-host 127.0.0.1 \
   --vnc-port 5900 \
   --port 8080 &
@@ -198,7 +202,7 @@ trap '
   kill $KVMD_PID $BRIDGE_PID $SOCAT_PID 2>/dev/null
   QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
   kill $QEMU_PID 2>/dev/null
-  rm -f "$QMP_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
+  rm -f "$QMP_SOCK" "$QMP_ATX_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
   exit
 ' INT TERM
 
@@ -216,6 +220,7 @@ KVMD_DIR="$ROOT/software/kvmd"
 WEB_DIR="$KVMD_DIR/web"
 VM_DIR="$ROOT/.tools/vm"
 QMP_SOCK="$VM_DIR/qmp.sock"
+QMP_ATX_SOCK="$VM_DIR/qmp-atx.sock"
 ISO="$VM_DIR/alpine.iso"
 
 export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
@@ -228,7 +233,7 @@ if [ ! -f "$ISO" ]; then
   curl -L -o "$ISO" "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.3-x86_64.iso"
 fi
 
-# Start QEMU VM
+# Start QEMU VM (two QMP sockets: one for HID bridge, one for ATX control)
 qemu-system-x86_64 \
   -m 256 -smp 1 \
   -cdrom "$ISO" \
@@ -236,6 +241,7 @@ qemu-system-x86_64 \
   -display none \
   -vnc :0 \
   -qmp unix:"$QMP_SOCK",server,nowait \
+  -qmp unix:"$QMP_ATX_SOCK",server,nowait \
   -daemonize \
   -pidfile "$VM_DIR/qemu.pid"
 
@@ -253,6 +259,7 @@ BRIDGE_PID=$!
 
 uv run "$KVMD_DIR/run_vm.py" \
   --uart "$SIM_DIR/uart-kvmd" \
+  --qmp "$QMP_ATX_SOCK" \
   --vnc-host 127.0.0.1 \
   --vnc-port 5900 \
   --port 8080 &
@@ -271,7 +278,7 @@ cleanup() {
   kill $SOCAT_PID $BRIDGE_PID $KVMD_PID $ASTRO_PID 2>/dev/null
   QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
   [ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2>/dev/null
-  rm -f "$QMP_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
+  rm -f "$QMP_SOCK" "$QMP_ATX_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
 }
 trap cleanup INT TERM
 wait

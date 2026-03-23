@@ -285,7 +285,7 @@ def tc358743xbg_symbol():
 
     return _sym_header(
         "custom:TC358743XBG", "U", "TC358743XBG",
-        "Package_BGA:TFBGA-64_6x6mm_Layout8x8_P0.65mm",
+        "Package_BGA:csBGA-64_5x5mm_Layout8x8_P0.5mm",
         "https://toshiba.semicon-storage.com/us/semiconductor/product/interface-bridge-ics-for-storage-peripheral-devices/hdmir-interface-bridge-ics/detail.TC358743XBG.html",
         "HDMI to CSI-2 bridge, BGA-64",
     ) + body
@@ -394,7 +394,7 @@ def usb2514b_symbol():
 
     return _sym_header(
         "custom:USB2514B", "U", "USB2514B",
-        "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.4x3.4mm",
+        "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.7x3.7mm",
         "https://ww1.microchip.com/downloads/aemDocuments/documents/UNG/ProductDocuments/DataSheets/USB2514B-USB2514Bi-USB2512B-USB2512Bi-Data-Sheet-DS00001692.pdf",
         "USB 2.0 Hi-Speed 4-Port Hub Controller, QFN-36",
     ) + body

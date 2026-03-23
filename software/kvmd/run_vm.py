@@ -21,7 +21,6 @@ import logging
 from aiohttp import web
 
 from kvmd.video import VNCVideoCapture
-from kvmd.atx import MockATXBackend
 from kvmd.server import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
@@ -33,6 +32,7 @@ def main():
     hid_group = parser.add_mutually_exclusive_group(required=True)
     hid_group.add_argument("--uart", help="UART device path (real protocol path)")
     hid_group.add_argument("--qmp-socket", help="QMP socket path (direct injection, bypasses UART)")
+    parser.add_argument("--qmp", help="QMP socket path for ATX control (system_reset, etc.)")
     parser.add_argument("--vnc-host", default="127.0.0.1", help="VNC server host")
     parser.add_argument("--vnc-port", type=int, default=5900, help="VNC server port")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port")
@@ -50,7 +50,19 @@ def main():
         hid = QemuHIDBackend(qmp_socket=args.qmp_socket)
         hid_desc = f"QMP: {args.qmp_socket}"
 
-    atx = MockATXBackend()
+    # ATX backend: use QMP if --qmp provided, else mock
+    qmp_for_atx = None
+    if args.qmp:
+        from kvmd.qemu_hid import QMPConnection
+        from kvmd.atx import QemuATXBackend
+        qmp_for_atx = QMPConnection(args.qmp)
+        atx = QemuATXBackend(qmp_for_atx)
+        log.info(f"ATX backend: QMP ({args.qmp})")
+    else:
+        from kvmd.atx import MockATXBackend
+        atx = MockATXBackend()
+        log.info("ATX backend: Mock (no --qmp provided)")
+
     video = VNCVideoCapture(
         host=args.vnc_host,
         port=args.vnc_port,
@@ -60,6 +72,10 @@ def main():
     async def start():
         await hid.connect()
         log.info(f"HID backend: {hid_desc}")
+
+        if qmp_for_atx:
+            await qmp_for_atx.connect()
+            log.info("ATX QMP connected")
 
         await video.start()
         log.info(f"VNC capture: {args.vnc_host}:{args.vnc_port}")
