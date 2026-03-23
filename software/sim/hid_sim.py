@@ -5,18 +5,7 @@ Reads HID commands from a virtual UART (socat pty) and simulates
 what the real ESP32-S3 firmware would do: parse the command, generate
 a USB HID report, and log it.
 
-This lets you test the full KVMD → UART → HID pipeline without hardware.
-
-Protocol (matching firmware/esp32-hid):
-  [type:1][length:1][payload:N][checksum:1]
-
-Types:
-  0x01 = KEY_DOWN
-  0x02 = KEY_UP
-  0x03 = MOUSE_MOVE (payload: dx:2, dy:2)
-  0x04 = MOUSE_BUTTON (payload: buttons:1)
-  0x05 = MOUSE_SCROLL (payload: delta:1)
-  0x06 = RESET
+This lets you test the full KVMD -> UART -> HID pipeline without hardware.
 """
 
 import argparse
@@ -25,73 +14,61 @@ import struct
 import sys
 import time
 
-CMD_TYPES = {
-    0x01: "KEY_DOWN",
-    0x02: "KEY_UP",
-    0x03: "MOUSE_MOVE",
-    0x04: "MOUSE_BUTTON",
-    0x05: "MOUSE_SCROLL",
-    0x06: "RESET",
+from protocol import (
+    CMD_KEY_DOWN,
+    CMD_KEY_UP,
+    CMD_MOUSE_MOVE,
+    CMD_MOUSE_BUTTON,
+    CMD_MOUSE_SCROLL,
+    CMD_RESET,
+    CMD_NAMES,
+    parse_packet,
+    compute_checksum,
+)
+
+# KEY_DOWN/KEY_UP payload: [modifier:1][keycode:1]
+# modifier byte bit-flags (USB HID spec)
+MODIFIER_NAMES = {
+    0x01: "L_CTRL",
+    0x02: "L_SHIFT",
+    0x04: "L_ALT",
+    0x08: "L_GUI",
+    0x10: "R_CTRL",
+    0x20: "R_SHIFT",
+    0x40: "R_ALT",
+    0x80: "R_GUI",
 }
 
-# USB HID keyboard modifier keys
-MODIFIERS = {
-    0xE0: "L_CTRL",
-    0xE1: "L_SHIFT",
-    0xE2: "L_ALT",
-    0xE3: "L_GUI",
-    0xE4: "R_CTRL",
-    0xE5: "R_SHIFT",
-    0xE6: "R_ALT",
-    0xE7: "R_GUI",
-}
+
+def format_modifiers(mod_byte: int) -> str:
+    if mod_byte == 0:
+        return "NONE"
+    active = [name for bit, name in MODIFIER_NAMES.items() if mod_byte & bit]
+    return "+".join(active)
 
 
-def compute_checksum(data: bytes) -> int:
-    return sum(data) & 0xFF
+def format_hid_report(packet: dict) -> str:
+    t = packet["type"]
+    p = packet["payload"]
 
+    if t in (CMD_KEY_DOWN, CMD_KEY_UP):
+        modifier = p[0] if len(p) >= 1 else 0
+        keycode = p[1] if len(p) >= 2 else 0
+        action = "PRESS" if t == CMD_KEY_DOWN else "RELEASE"
+        mod_str = format_modifiers(modifier)
+        return f"KB {action}: keycode=0x{keycode:02X} modifier={mod_str}"
 
-def parse_command(data: bytes) -> dict | None:
-    if len(data) < 3:
-        return None
-
-    cmd_type = data[0]
-    length = data[1]
-    if len(data) < 2 + length + 1:
-        return None
-
-    payload = data[2 : 2 + length]
-    checksum = data[2 + length]
-    expected = compute_checksum(data[: 2 + length])
-
-    if checksum != expected:
-        print(f"  CHECKSUM ERROR: got 0x{checksum:02X}, expected 0x{expected:02X}")
-        return None
-
-    return {
-        "type": CMD_TYPES.get(cmd_type, f"UNKNOWN(0x{cmd_type:02X})"),
-        "type_id": cmd_type,
-        "payload": payload,
-    }
-
-
-def format_hid_report(cmd: dict) -> str:
-    t = cmd["type_id"]
-    p = cmd["payload"]
-
-    if t in (0x01, 0x02):
-        keycode = p[0] if p else 0
-        mod = MODIFIERS.get(keycode, f"0x{keycode:02X}")
-        action = "PRESS" if t == 0x01 else "RELEASE"
-        return f"KB {action}: {mod}"
-
-    if t == 0x03 and len(p) >= 4:
-        dx = struct.unpack("<h", p[0:2])[0]
-        dy = struct.unpack("<h", p[2:4])[0]
+    if t == CMD_MOUSE_MOVE:
+        if len(p) >= 4:
+            dx, dy = struct.unpack("<hh", p[0:4])
+        elif len(p) >= 2:
+            dx, dy = struct.unpack("<hh", p[0:2] + b"\x00\x00")
+        else:
+            dx, dy = 0, 0
         return f"MOUSE MOVE: dx={dx}, dy={dy}"
 
-    if t == 0x04 and len(p) >= 1:
-        buttons = p[0]
+    if t == CMD_MOUSE_BUTTON:
+        buttons = p[0] if len(p) >= 1 else 0
         btns = []
         if buttons & 0x01:
             btns.append("LEFT")
@@ -101,11 +78,11 @@ def format_hid_report(cmd: dict) -> str:
             btns.append("MIDDLE")
         return f"MOUSE BUTTON: {', '.join(btns) or 'NONE'}"
 
-    if t == 0x05 and len(p) >= 1:
-        delta = struct.unpack("<b", p[0:1])[0]
+    if t == CMD_MOUSE_SCROLL:
+        delta = struct.unpack("<b", p[0:1])[0] if len(p) >= 1 else 0
         return f"MOUSE SCROLL: delta={delta}"
 
-    if t == 0x06:
+    if t == CMD_RESET:
         return "DEVICE RESET"
 
     return f"RAW: {p.hex()}"
@@ -117,31 +94,58 @@ def main():
     args = parser.parse_args()
 
     print(f"HID Simulator listening on {args.uart}")
-    print("Waiting for commands...\n")
+    print("Waiting for device...\n")
 
     while not os.path.exists(args.uart):
         time.sleep(0.1)
 
-    with open(args.uart, "rb") as uart:
-        buf = bytearray()
+    fd = os.open(args.uart, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+    print(f"Device ready: {args.uart}\n")
+
+    buf = bytearray()
+    try:
         while True:
-            data = uart.read(1)
+            try:
+                data = os.read(fd, 64)
+            except BlockingIOError:
+                time.sleep(0.005)
+                continue
+
             if not data:
-                time.sleep(0.01)
+                time.sleep(0.005)
                 continue
 
             buf.extend(data)
 
-            if len(buf) >= 3:
+            # Attempt to parse complete packets from the accumulated buffer
+            while len(buf) >= 3:
                 length = buf[1]
                 packet_size = 2 + length + 1
-                if len(buf) >= packet_size:
-                    cmd = parse_command(bytes(buf[:packet_size]))
-                    if cmd:
-                        report = format_hid_report(cmd)
-                        ts = time.strftime("%H:%M:%S")
-                        print(f"[{ts}] {cmd['type']:15s} → {report}")
-                    buf = buf[packet_size:]
+                if len(buf) < packet_size:
+                    break
+
+                raw = bytes(buf[:packet_size])
+                packet = parse_packet(raw)
+                if packet is None:
+                    # Checksum mismatch or bad packet — log and skip one byte
+                    print(
+                        f"[{time.strftime('%H:%M:%S')}] BAD PACKET (checksum error): "
+                        f"{raw.hex()}"
+                    )
+                    buf = buf[1:]
+                    continue
+
+                cmd_name = CMD_NAMES.get(packet["type"], f"UNKNOWN(0x{packet['type']:02X})")
+                report = format_hid_report(packet)
+                ts = time.strftime("%H:%M:%S")
+                print(f"[{ts}] {cmd_name:15s} -> {report}")
+
+                buf = buf[packet_size:]
+
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        os.close(fd)
 
 
 if __name__ == "__main__":
