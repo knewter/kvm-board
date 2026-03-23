@@ -1,0 +1,73 @@
+---
+// PasteModal.astro — paste text as HID keystrokes
+---
+<dialog id="paste-modal" class="modal">
+  <div class="modal-box bg-base-200 border border-base-300 max-w-md">
+    <h3 class="text-xs font-bold uppercase tracking-[0.15em] mb-3">Paste as Keystrokes</h3>
+    <textarea
+      id="paste-text"
+      class="textarea textarea-bordered w-full h-32 bg-base-100 border-base-300 text-sm font-mono resize-none focus:border-primary focus:outline-none"
+      placeholder="Paste text here..."
+    ></textarea>
+    <div class="flex items-center gap-3 mt-3">
+      <label class="text-[0.6rem] uppercase tracking-[0.1em] opacity-50">Delay (ms)</label>
+      <input
+        id="paste-delay"
+        type="number"
+        value="50"
+        min="10"
+        max="500"
+        class="input input-bordered input-xs w-20 bg-base-100 border-base-300 text-sm focus:border-primary focus:outline-none"
+      />
+      <div class="flex-1"></div>
+      <button id="paste-cancel" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.6rem] font-bold">Cancel</button>
+      <button id="paste-send" class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.6rem] font-bold">Send</button>
+    </div>
+    <div id="paste-progress" class="hidden mt-2">
+      <div class="text-[0.55rem] uppercase tracking-[0.1em] opacity-50">Typing...</div>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+
+<script>
+  import { pasteText, cancelPaste, isPasting } from '../scripts/paste';
+
+  const modal = document.getElementById('paste-modal') as HTMLDialogElement;
+  const textArea = document.getElementById('paste-text') as HTMLTextAreaElement;
+  const delayInput = document.getElementById('paste-delay') as HTMLInputElement;
+  const sendBtn = document.getElementById('paste-send')!;
+  const cancelBtn = document.getElementById('paste-cancel')!;
+  const progress = document.getElementById('paste-progress')!;
+
+  document.getElementById('btn-paste')!.addEventListener('click', () => {
+    textArea.value = '';
+    progress.classList.add('hidden');
+    modal.showModal();
+    textArea.focus();
+  });
+
+  sendBtn.addEventListener('click', async () => {
+    const text = textArea.value;
+    if (!text) return;
+    const delay = parseInt(delayInput.value) || 50;
+
+    sendBtn.classList.add('hidden');
+    progress.classList.remove('hidden');
+
+    await pasteText(text, delay);
+
+    sendBtn.classList.remove('hidden');
+    progress.classList.add('hidden');
+    modal.close();
+  });
+
+  cancelBtn.addEventListener('click', () => {
+    if (isPasting()) {
+      cancelPaste();
+    }
+    modal.close();
+  });
+</script>
