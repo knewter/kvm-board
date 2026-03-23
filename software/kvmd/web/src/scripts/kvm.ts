@@ -24,7 +24,20 @@ export function modBits(e: KeyboardEvent): number {
   return m;
 }
 
-const MOUSE_SENSITIVITY = 1.0;
+let MOUSE_SENSITIVITY = 0.75;
+
+export function setMouseSensitivity(val: number) {
+  MOUSE_SENSITIVITY = val;
+  localStorage.setItem('kvm-mouse-sensitivity', String(val));
+}
+
+export function getMouseSensitivity(): number {
+  return MOUSE_SENSITIVITY;
+}
+
+// Restore from localStorage
+const saved = localStorage.getItem('kvm-mouse-sensitivity');
+if (saved) MOUSE_SENSITIVITY = parseFloat(saved) || 0.75;
 
 // ---- WebSocket ----
 let ws: WebSocket | null = null;

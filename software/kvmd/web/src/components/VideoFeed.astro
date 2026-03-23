@@ -17,7 +17,7 @@
 </div>
 
 <script>
-  import { wsConnect, setStatusCallback, initCapture, isCaptured } from '../scripts/kvm';
+  import { wsConnect, setStatusCallback, initCapture, isCaptured, setMouseSensitivity, getMouseSensitivity } from '../scripts/kvm';
 
   const videoBox = document.getElementById('video-container')!;
   const videoImg = document.getElementById('video-stream') as HTMLImageElement;
@@ -114,6 +114,15 @@
       URL.revokeObjectURL(url);
     } catch (_) {}
   });
+
+  // Mouse sensitivity slider
+  const sensSlider = document.getElementById('mouse-sens') as HTMLInputElement;
+  if (sensSlider) {
+    sensSlider.value = String(getMouseSensitivity());
+    sensSlider.addEventListener('input', () => {
+      setMouseSensitivity(parseFloat(sensSlider.value));
+    });
+  }
 
   // Init
   wsConnect();

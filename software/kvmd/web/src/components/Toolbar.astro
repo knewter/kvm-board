@@ -21,6 +21,12 @@ import AtxControls from './AtxControls.astro';
     </button>
   </div>
 
+  <!-- Mouse sensitivity -->
+  <div class="hidden md:flex items-center gap-1.5 opacity-50 hover:opacity-100 transition-opacity">
+    <span class="text-[0.5rem] uppercase tracking-[0.1em]">Mouse</span>
+    <input id="mouse-sens" type="range" min="0.25" max="2" step="0.25" value="0.75" class="range range-xs w-16 h-3" title="Mouse sensitivity" />
+  </div>
+
   <!-- Spacer -->
   <div class="flex-1"></div>
 
