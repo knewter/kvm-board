@@ -1,0 +1,77 @@
+(kicad_sch
+  (version 20250114)
+  (generator "kicad_sch")
+  (generator_version "10.0")
+  (uuid "hc000001-0000-0000-0000-000000000001")
+  (paper "A4")
+  (title_block
+    (title "HDMI Capture")
+    (date "2026-03-22")
+    (rev "0.1")
+    (comment 1 "TC358743XBG HDMI 1.4 to MIPI CSI-2 bridge")
+  )
+  (lib_symbols)
+
+  (text "HDMI Capture Subsystem"
+    (exclude_from_sim no)
+    (at 100 30 0)
+    (effects (font (size 3 3) (bold yes)))
+    (uuid "hc-t001")
+  )
+
+  (text "TODO: TC358743XBG (BGA-80) — HDMI receiver to CSI-2 transmitter"
+    (exclude_from_sim no)
+    (at 30 50 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t002")
+  )
+
+  (text "TODO: 27MHz crystal oscillator for TC358743 reference clock"
+    (exclude_from_sim no)
+    (at 30 58 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t003")
+  )
+
+  (text "TODO: TPD12S016 HDMI ESD protection + level shifter"
+    (exclude_from_sim no)
+    (at 30 66 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t004")
+  )
+
+  (text "TODO: HDMI Type-A receptacle with shield grounding"
+    (exclude_from_sim no)
+    (at 30 74 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t005")
+  )
+
+  (text "TODO: CSI-2 output — 2 data lanes + clock, 15-pin FPC connector (RPi compat)"
+    (exclude_from_sim no)
+    (at 30 82 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t006")
+  )
+
+  (text "TODO: I2C pull-ups (4.7k) for EDID/config bus"
+    (exclude_from_sim no)
+    (at 30 90 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t007")
+  )
+
+  (text "TODO: Decoupling caps per TC358743 datasheet (1.2V, 1.8V, 3.3V rails)"
+    (exclude_from_sim no)
+    (at 30 98 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t008")
+  )
+
+  (text "TODO: HDMI 5V detect input for hot-plug detection"
+    (exclude_from_sim no)
+    (at 30 106 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "hc-t009")
+  )
+)

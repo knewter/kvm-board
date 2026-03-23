@@ -1,0 +1,70 @@
+(kicad_sch
+  (version 20250114)
+  (generator "kicad_sch")
+  (generator_version "10.0")
+  (uuid "ps000001-0000-0000-0000-000000000001")
+  (paper "A4")
+  (title_block
+    (title "Power Supply")
+    (date "2026-03-22")
+    (rev "0.1")
+    (comment 1 "5V USB-C input, 3.3V / 1.8V / 1.2V regulation")
+  )
+  (lib_symbols)
+
+  (text "Power Supply Subsystem"
+    (exclude_from_sim no)
+    (at 100 30 0)
+    (effects (font (size 3 3) (bold yes)))
+    (uuid "ps-t001")
+  )
+
+  (text "TODO: USB-C power input with CC resistors (5.1k to GND for 5V)"
+    (exclude_from_sim no)
+    (at 30 50 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t002")
+  )
+
+  (text "TODO: AMS1117-3.3 — 5V to 3.3V (TC358743 I/O, USB hub, optocouplers)"
+    (exclude_from_sim no)
+    (at 30 58 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t003")
+  )
+
+  (text "TODO: AMS1117-1.8 — 3.3V to 1.8V (TC358743 core)"
+    (exclude_from_sim no)
+    (at 30 66 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t004")
+  )
+
+  (text "TODO: AMS1117-1.2 — 3.3V to 1.2V (TC358743 PLL)"
+    (exclude_from_sim no)
+    (at 30 74 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t005")
+  )
+
+  (text "TODO: Bulk capacitors on 5V input (47uF + 100nF)"
+    (exclude_from_sim no)
+    (at 30 82 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t006")
+  )
+
+  (text "TODO: Ferrite beads between analog and digital 3.3V domains"
+    (exclude_from_sim no)
+    (at 30 90 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t007")
+  )
+
+  (text "TODO: Power LED with current limiting resistor"
+    (exclude_from_sim no)
+    (at 30 98 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "ps-t008")
+  )
+)

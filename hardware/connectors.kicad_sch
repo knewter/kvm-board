@@ -1,0 +1,70 @@
+(kicad_sch
+  (version 20250114)
+  (generator "kicad_sch")
+  (generator_version "10.0")
+  (uuid "cn000001-0000-0000-0000-000000000001")
+  (paper "A4")
+  (title_block
+    (title "Connectors")
+    (date "2026-03-22")
+    (rev "0.1")
+    (comment 1 "External connectors — HDMI, USB, Ethernet, power, ATX")
+  )
+  (lib_symbols)
+
+  (text "External Connectors"
+    (exclude_from_sim no)
+    (at 100 30 0)
+    (effects (font (size 3 3) (bold yes)))
+    (uuid "cn-t001")
+  )
+
+  (text "TODO: HDMI Type-A receptacle (19-pin) — input from target, to TC358743"
+    (exclude_from_sim no)
+    (at 30 50 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t002")
+  )
+
+  (text "TODO: USB-A receptacle — output to target (upstream of USB2514B hub)"
+    (exclude_from_sim no)
+    (at 30 58 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t003")
+  )
+
+  (text "TODO: USB-C receptacle — 5V power input with CC resistors"
+    (exclude_from_sim no)
+    (at 30 66 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t004")
+  )
+
+  (text "TODO: RJ45 jack with integrated magnetics — 100Mbps Ethernet from Duo S"
+    (exclude_from_sim no)
+    (at 30 74 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t005")
+  )
+
+  (text "TODO: 2x5 2.54mm header — ATX front panel (directly from ATX control sheet)"
+    (exclude_from_sim no)
+    (at 30 82 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t006")
+  )
+
+  (text "TODO: 4x M3 mounting holes for DIN-rail enclosure"
+    (exclude_from_sim no)
+    (at 30 90 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t007")
+  )
+
+  (text "TODO: Status LEDs — Power (green), Network (yellow), HDMI (blue), Activity (red)"
+    (exclude_from_sim no)
+    (at 30 98 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "cn-t008")
+  )
+)

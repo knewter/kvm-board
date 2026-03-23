@@ -1,0 +1,21 @@
+# Local tools (KiCad AppImage, etc.)
+.tools/
+
+# Brainstorming sessions
+.superpowers/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# KiCad backups
+*-backups/
+*.kicad_prl
+fp-info-cache
+
+# ESP-IDF build
+firmware/esp32-hid/build/
+
+# Manufacturing outputs (regenerated from source)
+hardware/manufacturing/

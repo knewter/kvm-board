@@ -1,0 +1,249 @@
+(kicad_sch
+  (version 20250114)
+  (generator "kicad_sch")
+  (generator_version "10.0")
+  (uuid "a1b2c3d4-e5f6-7890-abcd-ef1234567890")
+  (paper "A3")
+  (title_block
+    (title "KVM Carrier Board")
+    (date "2026-03-22")
+    (rev "0.1")
+    (company "daringbit")
+    (comment 1 "Milk-V Duo S + ESP32-S3 KVM-over-IP")
+    (comment 2 "HDMI Capture + USB Hub + ATX Control")
+  )
+
+  (lib_symbols)
+
+  ;; Top-level schematic with hierarchical sheet references
+  ;; Each subsystem gets its own sheet for clarity
+
+  (text "KVM Carrier Board - Top Level"
+    (exclude_from_sim no)
+    (at 50 30 0)
+    (effects
+      (font (size 3 3) (bold yes))
+    )
+    (uuid "t0000001")
+  )
+
+  (text "Subsystem Sheets:"
+    (exclude_from_sim no)
+    (at 50 40 0)
+    (effects
+      (font (size 2 2))
+    )
+    (uuid "t0000002")
+  )
+
+  (text "1. Power Supply - 5V input, 3.3V/1.8V/1.2V regulation"
+    (exclude_from_sim no)
+    (at 55 48 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000003")
+  )
+
+  (text "2. HDMI Capture - TC358743XBG HDMI-to-CSI bridge"
+    (exclude_from_sim no)
+    (at 55 54 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000004")
+  )
+
+  (text "3. USB Hub - USB2514B 4-port hub"
+    (exclude_from_sim no)
+    (at 55 60 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000005")
+  )
+
+  (text "4. Milk-V Duo S - Module socket and connections"
+    (exclude_from_sim no)
+    (at 55 66 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000006")
+  )
+
+  (text "5. ESP32-S3 - Module socket, UART, USB"
+    (exclude_from_sim no)
+    (at 55 72 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000007")
+  )
+
+  (text "6. ATX Control - Optocouplers for power/reset/LEDs"
+    (exclude_from_sim no)
+    (at 55 78 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000008")
+  )
+
+  (text "7. Connectors - HDMI, USB-A, USB-C, RJ45, ATX header"
+    (exclude_from_sim no)
+    (at 55 84 0)
+    (effects
+      (font (size 1.5 1.5))
+    )
+    (uuid "t0000009")
+  )
+
+  ;; Sheet instances for hierarchical design
+  (sheet
+    (at 30 100 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 255 255 200 1))
+    (uuid "s0000001")
+    (property "Sheetname" "Power Supply"
+      (at 30 99 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "power-supply.kicad_sch"
+      (at 30 111 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  (sheet
+    (at 80 100 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 200 255 200 1))
+    (uuid "s0000002")
+    (property "Sheetname" "HDMI Capture"
+      (at 80 99 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "hdmi-capture.kicad_sch"
+      (at 80 111 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  (sheet
+    (at 130 100 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 200 200 255 1))
+    (uuid "s0000003")
+    (property "Sheetname" "USB Hub"
+      (at 130 99 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "usb-hub.kicad_sch"
+      (at 130 111 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  (sheet
+    (at 30 120 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 255 200 200 1))
+    (uuid "s0000004")
+    (property "Sheetname" "Milk-V Duo S"
+      (at 30 119 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "milkv-duos.kicad_sch"
+      (at 30 131 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  (sheet
+    (at 80 120 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 255 220 180 1))
+    (uuid "s0000005")
+    (property "Sheetname" "ESP32-S3"
+      (at 80 119 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "esp32-s3.kicad_sch"
+      (at 80 131 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  (sheet
+    (at 130 120 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 220 180 255 1))
+    (uuid "s0000006")
+    (property "Sheetname" "ATX Control"
+      (at 130 119 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "atx-control.kicad_sch"
+      (at 130 131 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  (sheet
+    (at 30 140 0)
+    (size 40 10)
+    (fields_autoplaced yes)
+    (stroke (width 0.2) (type solid) (color 0 0 0 1))
+    (fill (color 200 255 255 1))
+    (uuid "s0000007")
+    (property "Sheetname" "Connectors"
+      (at 30 139 0)
+      (effects (font (size 1.5 1.5)) (justify left bottom))
+    )
+    (property "Sheetfile" "connectors.kicad_sch"
+      (at 30 151 0)
+      (effects (font (size 1 1)) (justify left top))
+    )
+  )
+
+  ;; Sheet instances
+  (sheet_instances
+    (path "/"
+      (page "1")
+    )
+    (path "/s0000001"
+      (page "2")
+    )
+    (path "/s0000002"
+      (page "3")
+    )
+    (path "/s0000003"
+      (page "4")
+    )
+    (path "/s0000004"
+      (page "5")
+    )
+    (path "/s0000005"
+      (page "6")
+    )
+    (path "/s0000006"
+      (page "7")
+    )
+    (path "/s0000007"
+      (page "8")
+    )
+  )
+)

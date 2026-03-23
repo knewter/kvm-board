@@ -1,0 +1,77 @@
+(kicad_sch
+  (version 20250114)
+  (generator "kicad_sch")
+  (generator_version "10.0")
+  (uuid "mv000001-0000-0000-0000-000000000001")
+  (paper "A4")
+  (title_block
+    (title "Milk-V Duo S Module")
+    (date "2026-03-22")
+    (rev "0.1")
+    (comment 1 "Module socket and carrier board connections")
+  )
+  (lib_symbols)
+
+  (text "Milk-V Duo S Module Socket"
+    (exclude_from_sim no)
+    (at 100 30 0)
+    (effects (font (size 3 3) (bold yes)))
+    (uuid "mv-t001")
+  )
+
+  (text "TODO: 2x 26-pin headers (2.54mm) for Duo S GPIO pinout"
+    (exclude_from_sim no)
+    (at 30 50 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t002")
+  )
+
+  (text "TODO: CSI input — 15-pin FPC connector (J2, RPi compatible) from TC358743"
+    (exclude_from_sim no)
+    (at 30 58 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t003")
+  )
+
+  (text "TODO: USB-C gadget connection routed to USB hub downstream port 2"
+    (exclude_from_sim no)
+    (at 30 66 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t004")
+  )
+
+  (text "TODO: UART TX/RX to ESP32-S3 (GPIO for HID serial protocol)"
+    (exclude_from_sim no)
+    (at 30 74 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t005")
+  )
+
+  (text "TODO: 4x GPIO to ATX control optocouplers"
+    (exclude_from_sim no)
+    (at 30 82 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t006")
+  )
+
+  (text "TODO: I2C SCL/SDA to TC358743 (shared with CSI config)"
+    (exclude_from_sim no)
+    (at 30 90 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t007")
+  )
+
+  (text "TODO: RJ45 Ethernet jack connected via Duo S built-in PHY"
+    (exclude_from_sim no)
+    (at 30 98 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t008")
+  )
+
+  (text "TODO: 5V power from carrier board to module VIN"
+    (exclude_from_sim no)
+    (at 30 106 0)
+    (effects (font (size 1.5 1.5)))
+    (uuid "mv-t009")
+  )
+)

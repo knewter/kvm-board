@@ -1,0 +1,199 @@
+[env]
+KICAD_VERSION = "10.0.0"
+KICAD_APPIMAGE = "{{config_root}}/.tools/kicad/kicad-{{env.KICAD_VERSION}}-x86_64.AppImage"
+
+[tools]
+python = "3.12"
+
+[tasks."kicad:install"]
+description = "Download and install KiCad 10 AppImage locally"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="${KICAD_VERSION}"
+TOOLS_DIR="{{config_root}}/.tools/kicad"
+APPIMAGE="${TOOLS_DIR}/kicad-${VERSION}-x86_64.AppImage"
+TAR_URL="https://downloads.kicad.org/kicad/linux/explore/stable/download/kicad-${VERSION}-x86_64.AppImage.tar"
+
+mkdir -p "$TOOLS_DIR"
+
+if [[ -f "$APPIMAGE" ]] && [[ $(stat -c%s "$APPIMAGE") -gt 1000000 ]]; then
+  echo "KiCad ${VERSION} already installed at ${APPIMAGE}"
+  exit 0
+fi
+
+echo "Downloading KiCad ${VERSION} AppImage (~468MB)..."
+curl -L --progress-bar -o "${APPIMAGE}.tar" "$TAR_URL"
+
+echo "Extracting..."
+tar xf "${APPIMAGE}.tar" -C "$TOOLS_DIR"
+rm "${APPIMAGE}.tar"
+chmod +x "$APPIMAGE"
+
+echo "KiCad ${VERSION} installed at ${APPIMAGE}"
+echo "Run with: mise run kicad"
+"""
+
+[tasks.kicad]
+description = "Launch KiCad 10"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPIMAGE="${KICAD_APPIMAGE}"
+
+if [[ ! -f "$APPIMAGE" ]]; then
+  echo "KiCad not installed. Run: mise run kicad:install"
+  exit 1
+fi
+
+exec "$APPIMAGE" "$@"
+"""
+
+[tasks."kicad:pcbnew"]
+description = "Launch KiCad PCB editor directly"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPIMAGE="${KICAD_APPIMAGE}"
+
+if [[ ! -f "$APPIMAGE" ]]; then
+  echo "KiCad not installed. Run: mise run kicad:install"
+  exit 1
+fi
+
+exec "$APPIMAGE" pcbnew "$@"
+"""
+
+[tasks."kicad:cli"]
+description = "Run KiCad CLI commands (export, drc, etc.)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPIMAGE="${KICAD_APPIMAGE}"
+
+if [[ ! -f "$APPIMAGE" ]]; then
+  echo "KiCad not installed. Run: mise run kicad:install"
+  exit 1
+fi
+
+exec "$APPIMAGE" kicad-cli "$@"
+"""
+
+[tasks."kicad:python"]
+description = "Install kicad-python API bindings"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+pip install kicad-python
+echo "kicad-python installed. Use with a running KiCad instance for IPC API access."
+"""
+
+# ── Simulation tasks ──
+
+[tasks."sim:power"]
+description = "Run ngspice simulation on power supply subcircuit"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+SPICE_DIR="{{config_root}}/hardware/sim"
+if [[ ! -f "$SPICE_DIR/power-supply.cir" ]]; then
+  echo "No power supply netlist yet. Export from KiCad schematic first."
+  exit 1
+fi
+
+ngspice -b "$SPICE_DIR/power-supply.cir" -o "$SPICE_DIR/power-supply.log"
+echo "Simulation complete. Results in $SPICE_DIR/power-supply.log"
+"""
+
+[tasks."sim:atx"]
+description = "Run ngspice simulation on ATX optocoupler circuit"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+SPICE_DIR="{{config_root}}/hardware/sim"
+if [[ ! -f "$SPICE_DIR/atx-control.cir" ]]; then
+  echo "No ATX control netlist yet. Export from KiCad schematic first."
+  exit 1
+fi
+
+ngspice -b "$SPICE_DIR/atx-control.cir" -o "$SPICE_DIR/atx-control.log"
+echo "Simulation complete. Results in $SPICE_DIR/atx-control.log"
+"""
+
+[tasks."sim:esp32"]
+description = "Build and run ESP32-S3 HID firmware in QEMU"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+FIRMWARE_DIR="{{config_root}}/firmware/esp32-hid"
+
+echo "Building ESP32-S3 firmware..."
+cd "$FIRMWARE_DIR"
+
+if ! command -v idf.py &>/dev/null; then
+  echo "ESP-IDF not found. Install it or source export.sh first."
+  echo "See: https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/"
+  exit 1
+fi
+
+idf.py set-target esp32s3
+idf.py build
+
+echo "Launching QEMU simulation..."
+idf.py qemu monitor
+"""
+
+[tasks."sim:integration"]
+description = "Run full integration test — KVMD + UART mock + HID simulator"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+SIM_DIR="{{config_root}}/software/sim"
+
+echo "Starting integration simulation..."
+echo "  - UART mock (virtual serial pair)"
+echo "  - KVMD with mock video source"
+echo "  - ESP32 HID protocol simulator"
+echo ""
+
+# Create virtual serial pair for UART simulation
+socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-duos" pty,raw,echo=0,link="$SIM_DIR/uart-esp32" &
+SOCAT_PID=$!
+sleep 1
+
+echo "Virtual UART pair created:"
+echo "  Duo S side: $SIM_DIR/uart-duos"
+echo "  ESP32 side: $SIM_DIR/uart-esp32"
+echo ""
+
+# Launch the HID protocol simulator (reads from ESP32 side)
+python3 "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
+HID_PID=$!
+
+# Launch KVMD with mock video and virtual UART
+python3 "$SIM_DIR/kvmd_mock.py" --uart "$SIM_DIR/uart-duos" --port 8080 &
+KVMD_PID=$!
+
+echo "Integration sim running:"
+echo "  Web UI:  http://localhost:8080"
+echo "  HID sim: PID $HID_PID"
+echo "  KVMD:    PID $KVMD_PID"
+echo ""
+echo "Press Ctrl+C to stop."
+
+trap "kill $SOCAT_PID $HID_PID $KVMD_PID 2>/dev/null; exit" INT TERM
+wait
+"""
+
+[tasks."sim:all"]
+description = "Run all simulations (power, ATX, integration)"
+depends = ["sim:power", "sim:atx", "sim:integration"]
