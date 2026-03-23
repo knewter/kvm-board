@@ -130,6 +130,13 @@ export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
 
 mkdir -p "$VM_DIR"
 
+# Kill any leftover QEMU from a previous run
+if [[ -f "$VM_DIR/qemu.pid" ]]; then
+  OLD_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
+  kill "$OLD_PID" 2>/dev/null && echo "Killed leftover QEMU (PID $OLD_PID)" && sleep 1
+  rm -f "$VM_DIR/qemu.pid" "$QMP_SOCK"
+fi
+
 # Download Alpine Linux ISO if not present (~70MB)
 if [[ ! -f "$ISO" ]]; then
   echo "Downloading Alpine Linux ISO (~70MB)..."
