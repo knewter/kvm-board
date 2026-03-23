@@ -4,9 +4,11 @@
 
 let ws = null;
 let pointerLocked = false;
+let keyboardActive = false;
 
 const statusEl = document.getElementById("ws-status");
 const captureArea = document.getElementById("capture-area");
+const videoContainer = document.getElementById("video-container");
 const powerLedDot = document.getElementById("power-led-dot");
 const hddLedDot = document.getElementById("hdd-led-dot");
 
@@ -35,18 +37,93 @@ function wsSend(obj) {
   }
 }
 
-// ---- Keyboard capture (only when pointer is locked) ----
+// ---- Browser keyCode → USB HID keycode mapping ----
+
+const KEY_MAP = {
+  65: 0x04, 66: 0x05, 67: 0x06, 68: 0x07, 69: 0x08, // a-e
+  70: 0x09, 71: 0x0A, 72: 0x0B, 73: 0x0C, 74: 0x0D, // f-j
+  75: 0x0E, 76: 0x0F, 77: 0x10, 78: 0x11, 79: 0x12, // k-o
+  80: 0x13, 81: 0x14, 82: 0x15, 83: 0x16, 84: 0x17, // p-t
+  85: 0x18, 86: 0x19, 87: 0x1A, 88: 0x1B, 89: 0x1C, // u-y
+  90: 0x1D,                                            // z
+  49: 0x1E, 50: 0x1F, 51: 0x20, 52: 0x21, 53: 0x22, // 1-5
+  54: 0x23, 55: 0x24, 56: 0x25, 57: 0x26, 48: 0x27, // 6-0
+  13: 0x28,  // Enter
+  27: 0x29,  // Escape
+  8:  0x2A,  // Backspace
+  9:  0x2B,  // Tab
+  32: 0x2C,  // Space
+  189: 0x2D, 187: 0x2E,                               // - =
+  219: 0x2F, 221: 0x30, 220: 0x31,                    // [ ] backslash
+  186: 0x33, 222: 0x34, 192: 0x35,                    // ; ' `
+  188: 0x36, 190: 0x37, 191: 0x38,                    // , . /
+  20: 0x39,  // CapsLock
+  112: 0x3A, 113: 0x3B, 114: 0x3C, 115: 0x3D,        // F1-F4
+  116: 0x3E, 117: 0x3F, 118: 0x40, 119: 0x41,        // F5-F8
+  120: 0x42, 121: 0x43, 122: 0x44, 123: 0x45,        // F9-F12
+  45: 0x49, 36: 0x4A, 33: 0x4B,                       // Insert Home PageUp
+  46: 0x4C, 35: 0x4D, 34: 0x4E,                       // Delete End PageDown
+  39: 0x4F, 37: 0x50, 40: 0x51, 38: 0x52,            // Right Left Down Up
+};
+
+function hidKeycode(browserKeyCode) {
+  return KEY_MAP[browserKeyCode] || 0;
+}
+
+// ---- Keyboard capture ----
+// Active when: pointer is locked OR video/capture area was clicked
+
+function activateKeyboard() {
+  keyboardActive = true;
+  captureArea.textContent = "Keyboard active — click elsewhere to deactivate";
+  captureArea.classList.add("locked");
+}
+
+function deactivateKeyboard() {
+  if (pointerLocked) return; // Don't deactivate while pointer is locked
+  keyboardActive = false;
+  captureArea.textContent = "Click here to capture mouse";
+  captureArea.classList.remove("locked");
+}
+
+// Click on video or capture area activates keyboard
+if (videoContainer) {
+  videoContainer.addEventListener("click", activateKeyboard);
+}
+captureArea.addEventListener("click", () => {
+  activateKeyboard();
+  captureArea.requestPointerLock();
+});
+
+// Click outside deactivates (but not on our controls)
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".video-section, .capture-section")) return;
+  if (e.target.closest("button, a")) {
+    deactivateKeyboard();
+  }
+});
 
 document.addEventListener("keydown", (e) => {
-  if (!pointerLocked) return;
+  if (!keyboardActive && !pointerLocked) return;
+  // Don't capture Escape when not pointer-locked (let it deactivate keyboard)
+  if (e.key === "Escape" && !pointerLocked) {
+    deactivateKeyboard();
+    return;
+  }
   e.preventDefault();
-  wsSend({ type: "key", keycode: e.keyCode, modifier: modifierBits(e), state: true });
+  const hid = hidKeycode(e.keyCode);
+  if (hid) {
+    wsSend({ type: "key", keycode: hid, modifier: modifierBits(e), state: true });
+  }
 });
 
 document.addEventListener("keyup", (e) => {
-  if (!pointerLocked) return;
+  if (!keyboardActive && !pointerLocked) return;
   e.preventDefault();
-  wsSend({ type: "key", keycode: e.keyCode, modifier: modifierBits(e), state: false });
+  const hid = hidKeycode(e.keyCode);
+  if (hid) {
+    wsSend({ type: "key", keycode: hid, modifier: modifierBits(e), state: false });
+  }
 });
 
 function modifierBits(e) {
@@ -60,12 +137,11 @@ function modifierBits(e) {
 
 // ---- Mouse capture (pointer lock) ----
 
-captureArea.addEventListener("click", () => {
-  captureArea.requestPointerLock();
-});
-
 document.addEventListener("pointerlockchange", () => {
   pointerLocked = document.pointerLockElement === captureArea;
+  if (pointerLocked) {
+    activateKeyboard();
+  }
   captureArea.classList.toggle("locked", pointerLocked);
 });
 

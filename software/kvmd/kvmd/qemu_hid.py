@@ -82,14 +82,24 @@ class QMPConnection:
             self._writer.write(data)
             await self._writer.drain()
             while True:
-                line = await self._reader.readline()
+                try:
+                    line = await asyncio.wait_for(self._reader.readline(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    log.error(f"QMP timeout waiting for response to: {cmd.get('execute')}")
+                    return {"error": "timeout"}
+                if not line:
+                    log.error("QMP connection closed")
+                    return {"error": "connection closed"}
                 resp = json.loads(line)
                 if "return" in resp or "error" in resp:
+                    if "error" in resp:
+                        log.error(f"QMP error: {resp['error']}")
                     return resp
-                # Skip events
+                # Skip events (e.g. STOP, RESUME, etc.)
+                log.debug(f"QMP event (skipped): {resp.get('event', 'unknown')}")
 
     async def input_send_event(self, events: list[dict]):
-        await self._execute({
+        resp = await self._execute({
             "execute": "input-send-event",
             "arguments": {"events": events},
         })
@@ -125,7 +135,10 @@ class QemuHIDBackend:
         qcode = _HID_TO_QCODE.get(keycode)
         if qcode:
             events.append(self._key_event(qcode, True))
+        else:
+            log.warning(f"No qcode mapping for HID keycode 0x{keycode:02X}")
         if events:
+            log.info(f"Key press: {[e['data']['key']['data'] for e in events]}")
             await self._qmp.input_send_event(events)
 
     async def key_release(self, keycode: int, modifier: int = 0):
