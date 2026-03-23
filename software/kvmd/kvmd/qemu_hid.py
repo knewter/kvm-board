@@ -167,18 +167,14 @@ class QemuHIDBackend:
             if pressed != was_pressed:
                 events.append({
                     "type": "btn",
-                    "data": {"down": pressed, "button": f"mouse-{['left', 'right', 'middle'][qemu_btn]}"},
+                    "data": {"down": pressed, "button": ["left", "right", "middle"][qemu_btn]},
                 })
         self._pressed_buttons = buttons
         if events:
+            log.info(f"Mouse button: {[e['data'] for e in events]}")
             await self._qmp.input_send_event(events)
 
     async def mouse_scroll(self, delta: int):
-        events = [
-            {"type": "rel", "data": {"axis": "y", "value": delta * 120}},
-        ]
-        # Scroll uses the "wheel" type in QMP — but it's actually btn events
-        # Use QEMU's wheel-down/wheel-up button press approach
         if delta < 0:
             for _ in range(abs(delta)):
                 await self._qmp.input_send_event([
