@@ -124,6 +124,23 @@
     });
   }
 
+  // Track resolution changes — browsers don't re-layout MJPEG streams
+  // when the intrinsic size changes, so we force a src reload
+  let lastW = 0, lastH = 0;
+  function checkResolutionChange() {
+    const w = videoImg.naturalWidth;
+    const h = videoImg.naturalHeight;
+    if (w && h && (w !== lastW || h !== lastH)) {
+      if (lastW !== 0) {
+        // Resolution changed mid-stream — reload to force re-layout
+        videoImg.src = '/api/video/stream?' + Date.now();
+      }
+      lastW = w;
+      lastH = h;
+    }
+  }
+  setInterval(checkResolutionChange, 1000);
+
   // Init
   wsConnect();
   checkVideo();
