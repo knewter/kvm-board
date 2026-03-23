@@ -13,7 +13,9 @@ const powerLedDot = document.getElementById("power-led-dot");
 const hddLedDot = document.getElementById("hdd-led-dot");
 
 function wsConnect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  // Use location.host but fix 0.0.0.0 → localhost (0.0.0.0 isn't a valid WS target)
+  const host = location.hostname === "0.0.0.0" ? "localhost" : location.hostname;
+  ws = new WebSocket(`ws://${host}:${location.port}/ws`);
 
   ws.onopen = () => {
     statusEl.textContent = "Connected";
