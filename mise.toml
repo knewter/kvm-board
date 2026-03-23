@@ -86,8 +86,15 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-SIM_DIR="{{config_root}}/software/sim"
-KVMD_DIR="{{config_root}}/software/kvmd"
+ROOT="{{config_root}}"
+SIM_DIR="$ROOT/software/sim"
+KVMD_DIR="$ROOT/software/kvmd"
+
+# Ensure dependencies are installed
+uv pip install --system aiohttp 2>/dev/null || pip install --break-system-packages aiohttp 2>/dev/null || true
+
+# protocol.py lives in software/sim — make it importable everywhere
+export PYTHONPATH="$SIM_DIR:$KVMD_DIR:${PYTHONPATH:-}"
 
 echo "Starting KVM daemon in simulation mode..."
 
