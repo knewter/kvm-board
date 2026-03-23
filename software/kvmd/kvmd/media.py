@@ -73,7 +73,7 @@ class QemuMediaBackend:
         resp = await self._qmp._execute({
             "execute": "blockdev-change-medium",
             "arguments": {
-                "device": "ide0-cd0",
+                "id": "cdrom0",
                 "filename": str(path.resolve()),
             },
         })
@@ -86,7 +86,7 @@ class QemuMediaBackend:
     async def eject(self) -> dict:
         resp = await self._qmp._execute({
             "execute": "eject",
-            "arguments": {"device": "ide0-cd0"},
+            "arguments": {"id": "cdrom0"},
         })
         if "error" in resp:
             return {"error": resp["error"]}

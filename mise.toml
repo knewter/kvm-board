@@ -154,7 +154,7 @@ echo "Starting QEMU VM..."
 qemu-system-x86_64 \
   -m 512M \
   -smp 1 \
-  -cdrom "$ISO" \
+  -drive file="$ISO",media=cdrom,id=cdrom0 \
   -boot d \
   -display none \
   -vnc :0 \
@@ -258,7 +258,7 @@ fi
 # Start QEMU VM (two QMP sockets: one for HID bridge, one for ATX control)
 qemu-system-x86_64 \
   -m 256 -smp 1 \
-  -cdrom "$ISO" \
+  -drive file="$ISO",media=cdrom,id=cdrom0 \
   -boot d \
   -display none \
   -vnc :0 \
