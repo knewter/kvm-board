@@ -6,20 +6,23 @@ KICAD_APPIMAGE = "{{config_root}}/.tools/kicad/kicad-{{env.KICAD_VERSION}}-x86_6
 python = "3.12"
 
 [tasks."kicad:install"]
-description = "Install KiCad 10 via flatpak"
+description = "Install KiCad 10 via flatpak (beta channel)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-if flatpak info org.kicad.KiCad &>/dev/null; then
-  VERSION=$(flatpak info org.kicad.KiCad --show-version 2>/dev/null || echo "installed")
-  echo "KiCad already installed via flatpak (version: ${VERSION})"
+# KiCad 10 is on the flathub-beta branch
+flatpak remote-add --user --if-not-exists flathub-beta https://flathub.org/beta-repo/flathub-beta.flatpakrepo 2>/dev/null || true
+
+if flatpak info --user org.kicad.KiCad//beta &>/dev/null; then
+  VERSION=$(flatpak info --user org.kicad.KiCad//beta --show-version 2>/dev/null || echo "installed")
+  echo "KiCad 10 already installed via flatpak beta (version: ${VERSION})"
   exit 0
 fi
 
-echo "Installing KiCad 10 via flatpak..."
-flatpak install -y --user flathub org.kicad.KiCad
-echo "KiCad installed. Run with: mise run kicad"
+echo "Installing KiCad 10 via flatpak beta channel..."
+flatpak install -y --user flathub-beta org.kicad.KiCad//beta
+echo "KiCad 10 installed. Run with: mise run kicad"
 """
 
 [tasks.kicad]
@@ -28,44 +31,43 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! flatpak info org.kicad.KiCad &>/dev/null; then
-  echo "KiCad not installed. Run: mise run kicad:install"
+if ! flatpak info --user org.kicad.KiCad//beta &>/dev/null; then
+  echo "KiCad 10 not installed. Run: mise run kicad:install"
   exit 1
 fi
 
-# Grant filesystem access to project directory and pass absolute path
 PROJECT_DIR="{{config_root}}"
-exec flatpak run --filesystem="$PROJECT_DIR" org.kicad.KiCad "$@"
+exec flatpak run --user --branch=beta --filesystem="$PROJECT_DIR" org.kicad.KiCad "$@"
 """
 
 [tasks."kicad:pcbnew"]
-description = "Launch KiCad PCB editor directly"
+description = "Launch KiCad 10 PCB editor directly"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! flatpak info org.kicad.KiCad &>/dev/null; then
-  echo "KiCad not installed. Run: mise run kicad:install"
+if ! flatpak info --user org.kicad.KiCad//beta &>/dev/null; then
+  echo "KiCad 10 not installed. Run: mise run kicad:install"
   exit 1
 fi
 
 PROJECT_DIR="{{config_root}}"
-exec flatpak run --filesystem="$PROJECT_DIR" --command=pcbnew org.kicad.KiCad "$@"
+exec flatpak run --user --branch=beta --filesystem="$PROJECT_DIR" --command=pcbnew org.kicad.KiCad "$@"
 """
 
 [tasks."kicad:cli"]
-description = "Run KiCad CLI commands (export, drc, etc.)"
+description = "Run KiCad 10 CLI commands (export, drc, etc.)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! flatpak info org.kicad.KiCad &>/dev/null; then
-  echo "KiCad not installed. Run: mise run kicad:install"
+if ! flatpak info --user org.kicad.KiCad//beta &>/dev/null; then
+  echo "KiCad 10 not installed. Run: mise run kicad:install"
   exit 1
 fi
 
 PROJECT_DIR="{{config_root}}"
-exec flatpak run --filesystem="$PROJECT_DIR" --command=kicad-cli org.kicad.KiCad "$@"
+exec flatpak run --user --branch=beta --filesystem="$PROJECT_DIR" --command=kicad-cli org.kicad.KiCad "$@"
 """
 
 [tasks."kicad:python"]
