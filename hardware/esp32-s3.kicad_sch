@@ -1,56 +1,17 @@
 (kicad_sch
-  (version 20250114)
-  (generator "kicad_sch")
-  (generator_version "10.0")
-  (uuid "es000001-0000-0000-0000-000000000001")
+  (version 20231120)
+  (generator "eeschema")
+  (generator_version "9.0")
+  (uuid "03bf153c-9df2-4ab4-9387-3a9f251b443a")
   (paper "A4")
   (title_block
-    (title "ESP32-S3 Module")
+    (title "ESP32-S3")
     (date "2026-03-22")
     (rev "0.1")
-    (comment 1 "Module socket, UART from Duo S, USB to hub")
+    (comment 1 "Module socket, UART, USB")
   )
   (lib_symbols)
-
-  (text "ESP32-S3 Module Socket"
-    (exclude_from_sim no)
-    (at 100 30 0)
-    (effects (font (size 3 3) (bold yes)))
-    (uuid "es-t001")
-  )
-
-  (text "TODO: 2x 20-pin headers (2.54mm) for ESP32-S3-DevKitC-1 pinout"
-    (exclude_from_sim no)
-    (at 30 50 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "es-t002")
-  )
-
-  (text "TODO: USB D+/D- from module to USB hub downstream port 1"
-    (exclude_from_sim no)
-    (at 30 58 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "es-t003")
-  )
-
-  (text "TODO: UART RX/TX from Duo S for HID command reception"
-    (exclude_from_sim no)
-    (at 30 66 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "es-t004")
-  )
-
-  (text "TODO: 5V power from carrier board to module VIN"
-    (exclude_from_sim no)
-    (at 30 74 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "es-t005")
-  )
-
-  (text "TODO: BOOT/RESET buttons accessible (or directly from Duo S GPIO for programming)"
-    (exclude_from_sim no)
-    (at 30 82 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "es-t006")
+  (sheet_instances
+    (path "/" (page "6"))
   )
 )

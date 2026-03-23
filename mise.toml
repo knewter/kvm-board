@@ -6,33 +6,20 @@ KICAD_APPIMAGE = "{{config_root}}/.tools/kicad/kicad-{{env.KICAD_VERSION}}-x86_6
 python = "3.12"
 
 [tasks."kicad:install"]
-description = "Download and install KiCad 10 AppImage locally"
+description = "Install KiCad 10 via flatpak"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${KICAD_VERSION}"
-TOOLS_DIR="{{config_root}}/.tools/kicad"
-APPIMAGE="${TOOLS_DIR}/kicad-${VERSION}-x86_64.AppImage"
-TAR_URL="https://downloads.kicad.org/kicad/linux/explore/stable/download/kicad-${VERSION}-x86_64.AppImage.tar"
-
-mkdir -p "$TOOLS_DIR"
-
-if [[ -f "$APPIMAGE" ]] && [[ $(stat -c%s "$APPIMAGE") -gt 1000000 ]]; then
-  echo "KiCad ${VERSION} already installed at ${APPIMAGE}"
+if flatpak info org.kicad.KiCad &>/dev/null; then
+  VERSION=$(flatpak info org.kicad.KiCad --show-version 2>/dev/null || echo "installed")
+  echo "KiCad already installed via flatpak (version: ${VERSION})"
   exit 0
 fi
 
-echo "Downloading KiCad ${VERSION} AppImage (~468MB)..."
-curl -L --progress-bar -o "${APPIMAGE}.tar" "$TAR_URL"
-
-echo "Extracting..."
-tar xf "${APPIMAGE}.tar" -C "$TOOLS_DIR"
-rm "${APPIMAGE}.tar"
-chmod +x "$APPIMAGE"
-
-echo "KiCad ${VERSION} installed at ${APPIMAGE}"
-echo "Run with: mise run kicad"
+echo "Installing KiCad 10 via flatpak..."
+flatpak install -y --user flathub org.kicad.KiCad
+echo "KiCad installed. Run with: mise run kicad"
 """
 
 [tasks.kicad]
@@ -41,14 +28,14 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-APPIMAGE="${KICAD_APPIMAGE}"
-
-if [[ ! -f "$APPIMAGE" ]]; then
+if ! flatpak info org.kicad.KiCad &>/dev/null; then
   echo "KiCad not installed. Run: mise run kicad:install"
   exit 1
 fi
 
-exec "$APPIMAGE" "$@"
+# Grant filesystem access to project directory and pass absolute path
+PROJECT_DIR="{{config_root}}"
+exec flatpak run --filesystem="$PROJECT_DIR" org.kicad.KiCad "$@"
 """
 
 [tasks."kicad:pcbnew"]
@@ -57,14 +44,13 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-APPIMAGE="${KICAD_APPIMAGE}"
-
-if [[ ! -f "$APPIMAGE" ]]; then
+if ! flatpak info org.kicad.KiCad &>/dev/null; then
   echo "KiCad not installed. Run: mise run kicad:install"
   exit 1
 fi
 
-exec "$APPIMAGE" pcbnew "$@"
+PROJECT_DIR="{{config_root}}"
+exec flatpak run --filesystem="$PROJECT_DIR" --command=pcbnew org.kicad.KiCad "$@"
 """
 
 [tasks."kicad:cli"]
@@ -73,14 +59,13 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-APPIMAGE="${KICAD_APPIMAGE}"
-
-if [[ ! -f "$APPIMAGE" ]]; then
+if ! flatpak info org.kicad.KiCad &>/dev/null; then
   echo "KiCad not installed. Run: mise run kicad:install"
   exit 1
 fi
 
-exec "$APPIMAGE" kicad-cli "$@"
+PROJECT_DIR="{{config_root}}"
+exec flatpak run --filesystem="$PROJECT_DIR" --command=kicad-cli org.kicad.KiCad "$@"
 """
 
 [tasks."kicad:python"]

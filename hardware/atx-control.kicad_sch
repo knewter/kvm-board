@@ -1,70 +1,17 @@
 (kicad_sch
-  (version 20250114)
-  (generator "kicad_sch")
-  (generator_version "10.0")
-  (uuid "at000001-0000-0000-0000-000000000001")
+  (version 20231120)
+  (generator "eeschema")
+  (generator_version "9.0")
+  (uuid "61d1b0e9-e104-4e7b-8aeb-aec82702d430")
   (paper "A4")
   (title_block
     (title "ATX Control")
     (date "2026-03-22")
     (rev "0.1")
-    (comment 1 "Optocoupler-isolated ATX front panel control")
+    (comment 1 "Optocouplers for power/reset/LEDs")
   )
   (lib_symbols)
-
-  (text "ATX Power Control Subsystem"
-    (exclude_from_sim no)
-    (at 100 30 0)
-    (effects (font (size 3 3) (bold yes)))
-    (uuid "at-t001")
-  )
-
-  (text "TODO: PC817 optocoupler — Power Switch output (normally open, Duo S GPIO drives LED side)"
-    (exclude_from_sim no)
-    (at 30 50 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t002")
-  )
-
-  (text "TODO: PC817 optocoupler — Reset Switch output (same topology as power)"
-    (exclude_from_sim no)
-    (at 30 58 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t003")
-  )
-
-  (text "TODO: PC817 optocoupler — Power LED sense input (target LED drives opto, Duo S reads)"
-    (exclude_from_sim no)
-    (at 30 66 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t004")
-  )
-
-  (text "TODO: PC817 optocoupler — HDD LED sense input (same topology as power LED)"
-    (exclude_from_sim no)
-    (at 30 74 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t005")
-  )
-
-  (text "TODO: Current limiting resistors for optocoupler LED inputs (330-470 ohm)"
-    (exclude_from_sim no)
-    (at 30 82 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t006")
-  )
-
-  (text "TODO: Pull-up resistors on Duo S GPIO inputs for LED sense lines"
-    (exclude_from_sim no)
-    (at 30 90 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t007")
-  )
-
-  (text "TODO: 2x5 2.54mm ATX front panel header"
-    (exclude_from_sim no)
-    (at 30 98 0)
-    (effects (font (size 1.5 1.5)))
-    (uuid "at-t008")
+  (sheet_instances
+    (path "/" (page "7"))
   )
 )
