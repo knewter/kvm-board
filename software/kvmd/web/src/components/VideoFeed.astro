@@ -1,7 +1,7 @@
 ---
 // VideoFeed.astro — WebRTC video via go2rtc
 ---
-<div id="video-container" class="bg-base-100 relative cursor-pointer outline-none overflow-hidden" style="position:absolute;top:36px;left:0;right:0;bottom:0;" tabindex="0">
+<div id="video-container" class="bg-base-100 relative cursor-pointer outline-none overflow-hidden" style="position:absolute;left:0;right:0;bottom:0;" tabindex="0">
   <video
     id="video-stream"
     autoplay
@@ -193,6 +193,14 @@
       setMouseSensitivity(parseFloat(sensSlider.value));
     });
   }
+
+  // Position video below toolbar
+  function positionVideo() {
+    const tb = document.getElementById('toolbar');
+    if (tb) videoBox.style.top = tb.offsetHeight + 'px';
+  }
+  positionVideo();
+  window.addEventListener('resize', positionVideo);
 
   // Init
   wsConnect();
