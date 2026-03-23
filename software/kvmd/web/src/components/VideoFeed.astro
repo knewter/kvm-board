@@ -1,10 +1,16 @@
 ---
-// VideoFeed.astro — Video via canvas (reliable scaling at any resolution)
+// VideoFeed.astro — WebRTC video via go2rtc
 ---
 <div id="video-container" class="bg-base-100 relative cursor-pointer outline-none overflow-hidden" style="position:absolute;top:36px;left:0;right:0;bottom:0;" tabindex="0">
-  <canvas id="video-canvas" style="display:block;"></canvas>
+  <video
+    id="video-stream"
+    autoplay
+    muted
+    playsinline
+    style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#000;"
+  ></video>
   <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center z-10">
-    <span class="text-[0.7rem] uppercase tracking-[0.15em] opacity-30">No video — connect HDMI</span>
+    <span class="text-[0.7rem] uppercase tracking-[0.15em] opacity-30">Connecting video...</span>
   </div>
   <div id="video-overlay" class="absolute inset-0 flex items-end justify-center pb-4 pointer-events-none transition-opacity duration-300 z-10">
     <span class="text-[0.6rem] uppercase tracking-[0.08em] opacity-30">Click to capture keyboard &amp; mouse</span>
@@ -15,8 +21,7 @@
   import { wsConnect, setStatusCallback, initCapture, isCaptured, setMouseSensitivity, getMouseSensitivity } from '../scripts/kvm';
 
   const videoBox = document.getElementById('video-container')!;
-  const canvas = document.getElementById('video-canvas') as HTMLCanvasElement;
-  const ctx = canvas.getContext('2d')!;
+  const videoEl = document.getElementById('video-stream') as HTMLVideoElement;
   const videoPlaceholder = document.getElementById('video-placeholder')!;
   const videoOverlay = document.getElementById('video-overlay')!;
   const wsDot = document.getElementById('ws-dot')!;
@@ -44,87 +49,84 @@
   });
   observer.observe(videoBox, { attributes: true, attributeFilter: ['class'] });
 
-  // Video frame loop — fetch snapshots and draw to canvas
-  let drawing = false;
-  let hasVideo = false;
-  let frameTimer: ReturnType<typeof setInterval> | null = null;
+  // ---- WebRTC via go2rtc ----
+  let pc: RTCPeerConnection | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function resizeCanvas() {
-    const cw = videoBox.clientWidth;
-    const ch = videoBox.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(cw * dpr);
-    canvas.height = Math.round(ch * dpr);
-    canvas.style.width = cw + 'px';
-    canvas.style.height = ch + 'px';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
+  async function connectWebRTC() {
+    if (pc) {
+      pc.close();
+      pc = null;
+    }
 
-  async function frameLoop() {
-    if (drawing) return;
-    drawing = true;
+    pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+    });
+
+    pc.addTransceiver('video', { direction: 'recvonly' });
+
+    pc.ontrack = (event) => {
+      videoEl.srcObject = event.streams[0] || new MediaStream([event.track]);
+      videoPlaceholder.style.display = 'none';
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc?.connectionState === 'failed' || pc?.connectionState === 'disconnected') {
+        scheduleReconnect();
+      }
+    };
+
     try {
-      const r = await fetch('/api/video/snapshot?t=' + Date.now(), { cache: 'no-store' });
-      if (!r.ok) { drawing = false; return; }
-      const blob = await r.blob();
-      const bmp = await createImageBitmap(blob);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
 
-      if (!hasVideo) {
-        hasVideo = true;
-        videoPlaceholder.style.display = 'none';
+      // Wait for ICE gathering to complete (or timeout)
+      await new Promise<void>((resolve) => {
+        if (pc!.iceGatheringState === 'complete') { resolve(); return; }
+        const check = () => {
+          if (pc!.iceGatheringState === 'complete') {
+            pc!.removeEventListener('icegatheringstatechange', check);
+            resolve();
+          }
+        };
+        pc!.addEventListener('icegatheringstatechange', check);
+        setTimeout(resolve, 2000); // timeout fallback
+      });
+
+      // Send offer to go2rtc via its HTTP API
+      const resp = await fetch('/rtc/api/webrtc?src=kvm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: pc.localDescription!.type,
+          sdp: pc.localDescription!.sdp,
+        }),
+      });
+
+      if (!resp.ok) {
+        throw new Error(`go2rtc signaling failed: ${resp.status}`);
       }
 
-      const cw = videoBox.clientWidth;
-      const ch = videoBox.clientHeight;
-
-      // Resize canvas buffer if container changed
-      const dpr = window.devicePixelRatio || 1;
-      const bufW = Math.round(cw * dpr);
-      const bufH = Math.round(ch * dpr);
-      if (canvas.width !== bufW || canvas.height !== bufH) {
-        resizeCanvas();
-      }
-
-      // Contain-fit: scale to fit, center, letterbox
-      const iw = bmp.width;
-      const ih = bmp.height;
-      const scale = Math.min(cw / iw, ch / ih);
-      const dw = iw * scale;
-      const dh = ih * scale;
-      const dx = (cw - dw) / 2;
-      const dy = (ch - dh) / 2;
-
-      ctx.clearRect(0, 0, cw, ch);
-      ctx.drawImage(bmp, dx, dy, dw, dh);
-
-      // DEBUG: draw sizing info on canvas (remove after diagnosis)
-      ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(0, 0, 600, 36);
-      ctx.fillStyle = '#0f0';
-      ctx.font = '11px monospace';
-      ctx.fillText(`container:${cw}x${ch} bmp:${iw}x${ih} scale:${scale.toFixed(3)} draw:${Math.round(dw)}x${Math.round(dh)}@${Math.round(dx)},${Math.round(dy)} dpr:${dpr}`, 4, 12);
-      ctx.fillText(`blob:${blob.size}bytes canvas.buf:${canvas.width}x${canvas.height} css:${canvas.style.width}x${canvas.style.height}`, 4, 26);
-      ctx.restore();
-
-      bmp.close();
-    } catch (_) {}
-    drawing = false;
+      const answer = await resp.json();
+      await pc.setRemoteDescription(answer);
+    } catch (e) {
+      console.error('WebRTC connect failed:', e);
+      scheduleReconnect();
+    }
   }
 
-  function startFrameLoop() {
-    if (frameTimer) clearInterval(frameTimer);
-    hasVideo = false;
-    videoPlaceholder.style.display = '';
-    resizeCanvas();
-    frameTimer = setInterval(frameLoop, 66);
+  function scheduleReconnect() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connectWebRTC();
+    }, 3000);
   }
-
-  window.addEventListener('resize', resizeCanvas);
 
   // Reconnect button
   document.getElementById('btn-reconnect')?.addEventListener('click', () => {
-    startFrameLoop();
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    connectWebRTC();
   });
 
   // Fullscreen
@@ -166,9 +168,13 @@
     }, 2000);
   });
 
-  // Screenshot — grab current canvas content
+  // Screenshot — grab frame from video element
   document.getElementById('btn-screenshot')!.addEventListener('click', () => {
-    canvas.toBlob((blob) => {
+    const c = document.createElement('canvas');
+    c.width = videoEl.videoWidth;
+    c.height = videoEl.videoHeight;
+    c.getContext('2d')!.drawImage(videoEl, 0, 0);
+    c.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -190,5 +196,5 @@
 
   // Init
   wsConnect();
-  startFrameLoop();
+  connectWebRTC();
 </script>

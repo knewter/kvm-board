@@ -21,7 +21,6 @@ import logging
 from pathlib import Path
 from aiohttp import web
 
-from kvmd.video import VNCVideoCapture
 from kvmd.server import create_app
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
@@ -34,11 +33,8 @@ def main():
     hid_group.add_argument("--uart", help="UART device path (real protocol path)")
     hid_group.add_argument("--qmp-socket", help="QMP socket path (direct injection, bypasses UART)")
     parser.add_argument("--qmp", help="QMP socket path for ATX control (system_reset, etc.)")
-    parser.add_argument("--vnc-host", default="127.0.0.1", help="VNC server host")
-    parser.add_argument("--vnc-port", type=int, default=5900, help="VNC server port")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port")
     parser.add_argument("--host", default="0.0.0.0", help="Listen address")
-    parser.add_argument("--fps", type=int, default=15, help="Video capture FPS")
     args = parser.parse_args()
 
     # Select HID backend
@@ -72,12 +68,6 @@ def main():
         media = QemuMediaBackend(qmp_for_atx, media_dir)
         log.info(f"Virtual media: {media_dir}")
 
-    video = VNCVideoCapture(
-        host=args.vnc_host,
-        port=args.vnc_port,
-        fps=args.fps,
-    )
-
     async def start():
         await hid.connect()
         log.info(f"HID backend: {hid_desc}")
@@ -86,10 +76,7 @@ def main():
             await qmp_for_atx.connect()
             log.info("ATX QMP connected")
 
-        await video.start()
-        log.info(f"VNC capture: {args.vnc_host}:{args.vnc_port}")
-
-        app = create_app(hid=hid, atx=atx, video=video, media=media)
+        app = create_app(hid=hid, atx=atx, media=media)
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, args.host, args.port)

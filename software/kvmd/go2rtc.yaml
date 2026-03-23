@@ -1,0 +1,9 @@
+streams:
+  kvm:
+    - ffmpeg:rtsp://fake#video=h264#hardware#input=-f vnc -i tcp://127.0.0.1:5900
+
+api:
+  listen: ":1984"
+
+webrtc:
+  listen: ":8555/tcp"

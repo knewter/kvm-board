@@ -67,33 +67,6 @@ async def _index(request):
     return web.FileResponse(web_dir / "index.html")
 
 
-async def _video_stream(request):
-    """MJPEG stream from VNC capture."""
-    video = request.app.get("video")
-    if not video or not video.has_frame:
-        return web.Response(text="No video available", status=503)
-
-    response = web.StreamResponse(
-        status=200,
-        headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"},
-    )
-    await response.prepare(request)
-    try:
-        async for chunk in video.mjpeg_stream():
-            if chunk:
-                await response.write(chunk)
-    except (ConnectionResetError, ConnectionError):
-        pass  # Client disconnected — normal for MJPEG streams
-    return response
-
-
-async def _video_snapshot(request):
-    """Single JPEG frame."""
-    video = request.app.get("video")
-    if not video or not video.latest_frame:
-        return web.Response(text="No video available", status=503)
-    return web.Response(body=video.latest_frame, content_type="image/jpeg")
-
 
 async def _media_list(request):
     """List available ISO files."""
@@ -153,13 +126,11 @@ async def _media_eject(request):
     return web.json_response(result)
 
 
-def create_app(hid, atx, video=None, media=None) -> web.Application:
+def create_app(hid, atx, media=None) -> web.Application:
     """Create and return the aiohttp Application with all routes configured."""
     app = web.Application()
     app["hid"] = hid
     app["atx"] = atx
-    if video:
-        app["video"] = video
     if media:
         app["media"] = media
 
@@ -175,8 +146,6 @@ def create_app(hid, atx, video=None, media=None) -> web.Application:
     app.router.add_post("/api/atx/power", _atx_power)
     app.router.add_post("/api/atx/power-long", _atx_power_long)
     app.router.add_post("/api/atx/reset", _atx_reset)
-    app.router.add_get("/api/video/stream", _video_stream)
-    app.router.add_get("/api/video/snapshot", _video_snapshot)
     app.router.add_get("/api/media", _media_list)
     app.router.add_post("/api/media/upload", _media_upload)
     app.router.add_post("/api/media/mount", _media_mount)

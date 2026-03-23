@@ -185,21 +185,32 @@ BRIDGE_PID=$!
 uv run "$KVMD_DIR/run_vm.py" \
   --uart "$SIM_DIR/uart-kvmd" \
   --qmp "$QMP_ATX_SOCK" \
-  --vnc-host 127.0.0.1 \
-  --vnc-port 5900 \
   --port 8080 &
 KVMD_PID=$!
+
+# Download go2rtc if needed
+GO2RTC="$ROOT/.tools/go2rtc/go2rtc"
+if [ ! -f "$GO2RTC" ]; then
+  echo "Downloading go2rtc..."
+  mkdir -p "$(dirname "$GO2RTC")"
+  curl -sL "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_linux_amd64" -o "$GO2RTC"
+  chmod +x "$GO2RTC"
+fi
+
+"$GO2RTC" -config "$KVMD_DIR/go2rtc.yaml" &
+GO2RTC_PID=$!
 
 echo ""
 echo "Full simulation pipeline:"
 echo "  Browser → KVMD(:8080) → UART → HID Bridge → QMP → QEMU VM"
-echo "  Browser ← KVMD(MJPEG) ← VNC ← QEMU VM"
+echo "  Browser ← WebRTC(go2rtc :1984) ← FFmpeg ← VNC ← QEMU VM"
 echo ""
 echo "  KVM UI: http://localhost:8080"
+echo "  Video:  http://localhost:1984"
 echo "Press Ctrl+C to stop."
 
 trap '
-  kill $KVMD_PID $BRIDGE_PID $SOCAT_PID 2>/dev/null
+  kill $KVMD_PID $BRIDGE_PID $SOCAT_PID $GO2RTC_PID 2>/dev/null
   QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
   kill $QEMU_PID 2>/dev/null
   rm -f "$QMP_SOCK" "$QMP_ATX_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
@@ -271,10 +282,21 @@ BRIDGE_PID=$!
 uv run "$KVMD_DIR/run_vm.py" \
   --uart "$SIM_DIR/uart-kvmd" \
   --qmp "$QMP_ATX_SOCK" \
-  --vnc-host 127.0.0.1 \
-  --vnc-port 5900 \
   --port 8080 &
 KVMD_PID=$!
+
+# Download go2rtc if needed
+GO2RTC="$ROOT/.tools/go2rtc/go2rtc"
+if [ ! -f "$GO2RTC" ]; then
+  echo "Downloading go2rtc..."
+  mkdir -p "$(dirname "$GO2RTC")"
+  curl -sL "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_linux_amd64" -o "$GO2RTC"
+  chmod +x "$GO2RTC"
+fi
+
+# Start go2rtc for WebRTC video
+"$GO2RTC" -config "$KVMD_DIR/go2rtc.yaml" &
+GO2RTC_PID=$!
 
 # Start Astro dev server
 cd "$WEB_DIR" && npm run dev &
@@ -282,11 +304,12 @@ ASTRO_PID=$!
 
 echo ""
 echo "Backend: http://localhost:8080"
+echo "Video (go2rtc): http://localhost:1984"
 echo "Frontend dev: http://localhost:4321 (use this for development)"
 echo "Press Ctrl+C to stop all."
 
 cleanup() {
-  kill $SOCAT_PID $BRIDGE_PID $KVMD_PID $ASTRO_PID 2>/dev/null
+  kill $SOCAT_PID $BRIDGE_PID $KVMD_PID $ASTRO_PID $GO2RTC_PID 2>/dev/null
   QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
   [ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2>/dev/null
   rm -f "$QMP_SOCK" "$QMP_ATX_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
