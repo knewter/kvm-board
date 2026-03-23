@@ -62,17 +62,27 @@ class QemuATXBackend(ATXBackend):
         self._qmp = qmp
         self._power_on = True  # QEMU VM starts powered on
 
+    async def _is_running(self) -> bool:
+        resp = await self._qmp._execute({"execute": "query-status"})
+        return resp.get("return", {}).get("running", False)
+
     async def power_short_press(self) -> None:
-        log.info("ATX: system_powerdown (short press)")
-        await self._qmp._execute({"execute": "system_powerdown"})
-        self._power_on = not self._power_on
+        if await self._is_running():
+            log.info("ATX: system_powerdown (short press — VM running)")
+            await self._qmp._execute({"execute": "system_powerdown"})
+        else:
+            log.info("ATX: cont (short press — VM stopped, powering on)")
+            await self._qmp._execute({"execute": "cont"})
 
     async def power_long_press(self, duration: float = 5.0) -> None:
-        log.info("ATX: stop + reset (force off)")
+        log.info("ATX: stop (force off)")
         await self._qmp._execute({"execute": "stop"})
-        self._power_on = False
 
     async def reset_press(self) -> None:
+        running = await self._is_running()
+        if not running:
+            log.info("ATX: cont + system_reset (VM was stopped)")
+            await self._qmp._execute({"execute": "cont"})
         log.info("ATX: system_reset")
         await self._qmp._execute({"execute": "system_reset"})
 
