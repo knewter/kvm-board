@@ -1,0 +1,67 @@
+/*
+ * Device tree overlay for TC358743 HDMI-to-CSI bridge on Milk-V Duo S.
+ *
+ * The TC358743 connects to the Duo S via:
+ *   - MIPI CSI-2 (2 data lanes + clock) on CAM1 (J2, RPi-compatible)
+ *   - I2C for configuration and EDID control
+ *   - HDMI hot-plug detect GPIO
+ *
+ * Reference: drivers/media/i2c/tc358743.c (mainline Linux)
+ * Based on: Raspberry Pi TC358743 overlay
+ *
+ * NOTE: This overlay needs to be adapted to the actual SG2000 device tree
+ * once we have the Duo S SDK's base DTS. Pin numbers and CSI controller
+ * node names will vary from the RPi reference.
+ */
+
+/* Placeholder — adapt to SG2000 DTS structure */
+
+/*
+ * Expected SG2000 CSI controller path: TBD
+ * Expected I2C bus: i2c1 or i2c2 (check Duo S pinout)
+ *
+ * On the carrier board:
+ *   TC358743 I2C addr: 0x0F (default)
+ *   CSI lanes: 2 data + 1 clock
+ *   HDMI HPD GPIO: TBD (from Duo S GPIO header)
+ *   Interrupt GPIO: TBD
+ */
+
+/*
+&i2c1 {
+    status = "okay";
+    clock-frequency = <400000>;
+
+    tc358743: hdmi-bridge@0f {
+        compatible = "toshiba,tc358743";
+        reg = <0x0f>;
+
+        clocks = <&tc358743_clk>;
+        clock-names = "refclk";
+
+        reset-gpios = <&gpio TBD GPIO_ACTIVE_LOW>;
+        interrupt-parent = <&gpio>;
+        interrupts = <TBD IRQ_TYPE_LEVEL_LOW>;
+
+        port {
+            tc358743_out: endpoint {
+                remote-endpoint = <&csi_in>;
+                data-lanes = <1 2>;
+                clock-noncontinuous;
+                link-frequencies = /bits/ 64 <297000000>;
+            };
+        };
+    };
+};
+
+&csi {
+    status = "okay";
+
+    port {
+        csi_in: endpoint {
+            remote-endpoint = <&tc358743_out>;
+            data-lanes = <1 2>;
+        };
+    };
+};
+*/

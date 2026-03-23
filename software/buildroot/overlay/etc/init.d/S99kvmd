@@ -1,0 +1,51 @@
+#!/bin/sh
+#
+# Start the KVM daemon (kvmd).
+# Connects to ESP32-S3 over UART, serves web UI, captures video.
+#
+
+KVMD_DIR="/opt/kvmd"
+KVMD_LOG="/var/log/kvmd.log"
+KVMD_PID="/var/run/kvmd.pid"
+
+# UART to ESP32-S3 (UART1 on Duo S GPIO header)
+UART_DEV="/dev/ttyS1"
+UART_BAUD=115200
+
+# Web server
+HTTP_PORT=80
+HTTP_HOST="0.0.0.0"
+
+start() {
+    echo "Starting KVMD..."
+
+    # Set UART baud rate
+    stty -F "$UART_DEV" "$UART_BAUD" raw -echo 2>/dev/null
+
+    export PYTHONPATH="/opt/kvmd/lib"
+
+    python3 /opt/kvmd/run.py \
+        --uart "$UART_DEV" \
+        --baud "$UART_BAUD" \
+        --port "$HTTP_PORT" \
+        --host "$HTTP_HOST" \
+        >> "$KVMD_LOG" 2>&1 &
+
+    echo $! > "$KVMD_PID"
+    echo "KVMD started (PID $(cat $KVMD_PID))"
+}
+
+stop() {
+    if [ -f "$KVMD_PID" ]; then
+        kill "$(cat $KVMD_PID)" 2>/dev/null
+        rm -f "$KVMD_PID"
+        echo "KVMD stopped"
+    fi
+}
+
+case "$1" in
+    start)   start ;;
+    stop)    stop ;;
+    restart) stop; sleep 1; start ;;
+    *)       echo "Usage: $0 {start|stop|restart}" ;;
+esac

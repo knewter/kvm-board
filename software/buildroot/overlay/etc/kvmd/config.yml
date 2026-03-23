@@ -1,0 +1,31 @@
+# KVMD Configuration for KVM Board (Milk-V Duo S)
+
+hid:
+  uart_device: /dev/ttyS1
+  baud_rate: 115200
+
+atx:
+  # GPIO pin numbers on the Duo S — adjust to match carrier board routing
+  power_pin: 440     # GPIO to PC817 power switch optocoupler
+  reset_pin: 441     # GPIO to PC817 reset switch optocoupler
+  power_led_pin: 442 # GPIO from PC817 power LED sense
+  hdd_led_pin: 443   # GPIO from PC817 HDD LED sense
+
+video:
+  # TC358743 V4L2 device — appears after CSI driver loads
+  device: /dev/video0
+  width: 1920
+  height: 1080
+  fps: 30
+
+web:
+  host: 0.0.0.0
+  port: 80
+
+msd:
+  images_dir: /var/lib/kvmd/images
+  gadget_dir: /sys/kernel/config/usb_gadget/kvmboard
+
+network:
+  # Duo S has both Ethernet and WiFi
+  hostname: kvmboard

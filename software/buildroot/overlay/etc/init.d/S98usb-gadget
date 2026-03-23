@@ -1,0 +1,95 @@
+#!/bin/sh
+#
+# Configure USB gadget for mass storage (ISO mounting).
+# The Duo S USB-C port is routed through the USB2514B hub
+# on the carrier board to the target machine.
+#
+
+GADGET_DIR="/sys/kernel/config/usb_gadget/kvmboard"
+ISO_DIR="/var/lib/kvmd/images"
+DUMMY_IMG="/var/lib/kvmd/images/empty.img"
+
+start() {
+    echo "Configuring USB mass storage gadget..."
+
+    # Ensure configfs is mounted
+    mount -t configfs none /sys/kernel/config 2>/dev/null || true
+
+    # Create gadget
+    mkdir -p "$GADGET_DIR"
+    cd "$GADGET_DIR"
+
+    # Device descriptor
+    echo 0x1d6b > idVendor   # Linux Foundation
+    echo 0x0104 > idProduct  # Composite Gadget
+    echo 0x0100 > bcdDevice
+    echo 0x0200 > bcdUSB
+
+    # Strings
+    mkdir -p strings/0x409
+    echo "daringbit"        > strings/0x409/manufacturer
+    echo "KVM Board MSD"    > strings/0x409/product
+    echo "000000000001"     > strings/0x409/serialnumber
+
+    # Mass Storage function
+    mkdir -p functions/mass_storage.0
+    echo 1 > functions/mass_storage.0/stall
+    echo 1 > functions/mass_storage.0/lun.0/removable
+    echo 1 > functions/mass_storage.0/lun.0/cdrom
+
+    # Create empty image if no ISO is mounted
+    mkdir -p "$ISO_DIR"
+    if [ ! -f "$DUMMY_IMG" ]; then
+        dd if=/dev/zero of="$DUMMY_IMG" bs=1M count=1 2>/dev/null
+    fi
+    echo "$DUMMY_IMG" > functions/mass_storage.0/lun.0/file
+
+    # Configuration
+    mkdir -p configs/c.1/strings/0x409
+    echo "Mass Storage" > configs/c.1/strings/0x409/configuration
+    echo 250 > configs/c.1/MaxPower
+
+    # Link function to configuration
+    ln -sf functions/mass_storage.0 configs/c.1/
+
+    # Bind to UDC (USB Device Controller)
+    UDC=$(ls /sys/class/udc/ 2>/dev/null | head -1)
+    if [ -n "$UDC" ]; then
+        echo "$UDC" > UDC
+        echo "USB gadget bound to $UDC"
+    else
+        echo "WARNING: No UDC found — USB gadget not bound"
+    fi
+}
+
+stop() {
+    if [ -d "$GADGET_DIR" ]; then
+        echo "" > "$GADGET_DIR/UDC" 2>/dev/null
+        rm -f "$GADGET_DIR/configs/c.1/mass_storage.0"
+        rmdir "$GADGET_DIR/configs/c.1/strings/0x409" 2>/dev/null
+        rmdir "$GADGET_DIR/configs/c.1" 2>/dev/null
+        rmdir "$GADGET_DIR/functions/mass_storage.0" 2>/dev/null
+        rmdir "$GADGET_DIR/strings/0x409" 2>/dev/null
+        rmdir "$GADGET_DIR" 2>/dev/null
+        echo "USB gadget removed"
+    fi
+}
+
+mount_iso() {
+    ISO_PATH="$1"
+    if [ -f "$ISO_PATH" ]; then
+        echo "$ISO_PATH" > "$GADGET_DIR/functions/mass_storage.0/lun.0/file"
+        echo "Mounted ISO: $ISO_PATH"
+    else
+        echo "ERROR: ISO not found: $ISO_PATH"
+        return 1
+    fi
+}
+
+case "$1" in
+    start)   start ;;
+    stop)    stop ;;
+    restart) stop; start ;;
+    mount)   mount_iso "$2" ;;
+    *)       echo "Usage: $0 {start|stop|restart|mount <iso>}" ;;
+esac
