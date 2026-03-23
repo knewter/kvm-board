@@ -2,7 +2,7 @@
   (version 20231120)
   (generator "eeschema")
   (generator_version "9.0")
-  (uuid "b80af51a-6068-4f2e-9315-00f15afa7841")
+  (uuid "8299e58b-2c04-4502-aa3d-d561c0664725")
   (paper "A4")
   (title_block
     (title "ATX Control")
@@ -1128,7 +1128,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "6aecdce5-f4a3-4e70-8b5f-06aea93d78cd")
+    (uuid "f55f795d-e05d-48bd-8119-fcbfeaeae604")
     (property "Reference" "U1"
       (at 58.42 33.02 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1145,13 +1145,13 @@
       (at 63.5 38.1 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "674fb1de-699a-44ab-ba1a-203fbcd52392"))
-    (pin "2" (uuid "23a6b70e-0b9e-4b08-930f-4ffa0a8880dd"))
-    (pin "3" (uuid "b7d22a4b-9bd6-4ae9-b0e0-fe69acc1869b"))
-    (pin "4" (uuid "07ac0d9b-751c-4c6d-9267-2bba376f1c3d"))
+    (pin "1" (uuid "c1dc5167-e82b-4158-a601-b8bf8a04c07f"))
+    (pin "2" (uuid "d21a91ee-b1cb-4074-b4cb-3a83b431514b"))
+    (pin "3" (uuid "5447e596-885a-48c6-8987-37807bdae254"))
+    (pin "4" (uuid "45f29c5a-b6b7-4e09-8b4c-8607f05a9b16"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "U1")
           (unit 1)
         )
@@ -1166,7 +1166,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "b6efaae8-adc2-403c-a387-cde2e11a52eb")
+    (uuid "952b9c2a-ef5a-4d10-a553-aed3db7fcab8")
     (property "Reference" "R1"
       (at 44.45 30.48 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1183,13 +1183,13 @@
       (at 43.18 31.75 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "3e248e8b-de6d-4b0a-a1ba-1cdbbc58dc7d"))
-    (pin "2" (uuid "53ce6715-7870-408c-945e-80c921933b06"))
-    (pin "3" (uuid "afccdcd1-c843-4463-860f-0481cf015568"))
-    (pin "4" (uuid "d2d24454-461c-42df-9463-9c834a3aec88"))
+    (pin "1" (uuid "1f647083-fa2a-4397-b348-3148727d2039"))
+    (pin "2" (uuid "7776fc24-bcb7-4107-a90d-a1d1485fe93b"))
+    (pin "3" (uuid "595d362b-bb8d-430c-bd0d-9bfec7334669"))
+    (pin "4" (uuid "929144f0-6428-4b9e-884d-dc5a4426f489"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "R1")
           (unit 1)
         )
@@ -1199,17 +1199,17 @@
   (label "PWR_BTN"
     (at 33.02 27.94 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "b0038670-7dc1-476b-8891-342994f0b5fd")
+    (uuid "897b3607-8cf7-4148-b77e-60d0871c87cf")
   )
   (wire
     (pts (xy 33.02 27.94) (xy 43.18 27.94))
     (stroke (width 0) (type default))
-    (uuid "6479d810-5e0f-4fa7-86bd-741141bcc32d")
+    (uuid "33d2d41b-9bd9-4691-a7fd-e47b1b2b2a8a")
   )
   (wire
     (pts (xy 43.18 35.56) (xy 55.88 35.56))
     (stroke (width 0) (type default))
-    (uuid "a6f9cc78-885d-453d-8e63-b23895f20ecb")
+    (uuid "839c6fe4-ce7e-448c-8d53-6a972a978d7e")
   )
   (symbol
     (lib_id "power:GND")
@@ -1219,7 +1219,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "5a314784-bee2-45c2-9ccb-6ce55d355fa8")
+    (uuid "20a76d98-96c7-4cfd-ba2a-957b03c1e9bb")
     (property "Reference" "#PWR1"
       (at 57.15 39.37 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1232,13 +1232,13 @@
       (at 55.88 40.64 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "f5a0150b-e993-414d-9a9e-cfbefb4df3c1"))
-    (pin "2" (uuid "b5078184-c3a4-4107-96b0-75f28cfca325"))
-    (pin "3" (uuid "a5c80dda-3a55-46fb-a0e8-d554c23f6e32"))
-    (pin "4" (uuid "3a8b5cad-806b-4b62-aeff-54d068ba6838"))
+    (pin "1" (uuid "f40a7874-631f-4c67-9b1d-e196f2fa62f2"))
+    (pin "2" (uuid "8ab45b58-6ce3-42e3-9406-3b45985ca684"))
+    (pin "3" (uuid "3be9ef73-0f31-48e3-88c4-47524b7c29e9"))
+    (pin "4" (uuid "fcc7faa0-3476-4987-86f6-029d67b7dc22"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR1")
           (unit 1)
         )
@@ -1249,12 +1249,12 @@
     (shape output)
     (at 81.28 40.64 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "d8fdbd0b-af89-43ff-a54e-50e7316d804b")
+    (uuid "1122d0c9-942b-4639-b615-41c7b5095bfe")
   )
   (wire
     (pts (xy 71.12 40.64) (xy 81.28 40.64))
     (stroke (width 0) (type default))
-    (uuid "13347361-d23b-4aff-87d4-0bf47e2be017")
+    (uuid "6ae6df55-41d1-43ff-a01b-ff0be7a60019")
   )
   (symbol
     (lib_id "power:GND")
@@ -1264,7 +1264,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "0faa71df-964a-45fb-9aaf-5a96d0624d9e")
+    (uuid "743af87c-da57-40fb-8bda-2dbd3de69f05")
     (property "Reference" "#PWR2"
       (at 72.39 34.29 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1277,13 +1277,13 @@
       (at 71.12 35.56 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "1ccabb76-fda7-43cc-856e-8ec706e27417"))
-    (pin "2" (uuid "2287e273-acdb-43c3-9d7c-1c5591f0d3d1"))
-    (pin "3" (uuid "cc306bf2-797e-450f-b200-93cda73a0cfe"))
-    (pin "4" (uuid "62cd1378-5157-4079-9280-d17d8763db3c"))
+    (pin "1" (uuid "fad2bea9-5972-451c-9d95-c9f2fa7c6cc4"))
+    (pin "2" (uuid "64834526-51eb-4a8b-a0a0-52c20ef5cfea"))
+    (pin "3" (uuid "b7ee28b9-3816-4fa4-947d-274dfba8c3f0"))
+    (pin "4" (uuid "6f24dbe7-ab84-4ab4-930e-50bf1a9e569c"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR2")
           (unit 1)
         )
@@ -1298,7 +1298,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "230a4773-befe-4b03-a7a2-a20e878c7c7d")
+    (uuid "b7372cea-afe1-43e7-8ff4-a869d7bac4f1")
     (property "Reference" "U2"
       (at 58.42 63.5 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1315,13 +1315,13 @@
       (at 63.5 68.58 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "ea1210a6-83b1-44fc-aecb-ccdf6b06d8fa"))
-    (pin "2" (uuid "ebd47d95-c83b-42e4-b87f-23c8f6b7dcee"))
-    (pin "3" (uuid "23d1485c-b63f-46e1-ac53-dde8b5831fe0"))
-    (pin "4" (uuid "fd4c92f7-df61-45ea-81d5-e2e46d26f114"))
+    (pin "1" (uuid "66129772-3030-4608-bae6-e7fdbca717b9"))
+    (pin "2" (uuid "6d80bb69-56ec-40f7-a664-1f5862784479"))
+    (pin "3" (uuid "dfb46eb6-be27-43f8-b124-5ba9b1f4ed32"))
+    (pin "4" (uuid "24cc1457-42db-4831-8c9b-fd10d0b3f75d"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "U2")
           (unit 1)
         )
@@ -1336,7 +1336,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "ad298573-12b8-4786-9dfe-0d89de8143a6")
+    (uuid "c834d3aa-5773-4ffe-bea5-fb52e775a99f")
     (property "Reference" "R2"
       (at 44.45 60.96 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1353,13 +1353,13 @@
       (at 43.18 62.23 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "a047be14-a5fe-4234-8226-81db59f6be53"))
-    (pin "2" (uuid "e9c9de33-4e6b-4096-ab1a-858eaa999052"))
-    (pin "3" (uuid "6486c93c-bc2f-4c81-9f04-4d4e3dd48183"))
-    (pin "4" (uuid "2001b4f3-b2ba-46f6-9958-bf7566ffb25b"))
+    (pin "1" (uuid "abdaf278-d6a3-4fa7-952b-7f61db1d154b"))
+    (pin "2" (uuid "afbcc74d-92ff-4d89-b9db-8f48776a8fe2"))
+    (pin "3" (uuid "60610335-7714-45ff-8984-7aa06fb3aa22"))
+    (pin "4" (uuid "0f8bc5a8-3bdd-4bb7-95d6-d4c9a64a6b23"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "R2")
           (unit 1)
         )
@@ -1369,17 +1369,17 @@
   (label "RST_BTN"
     (at 33.02 58.42 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "7ca9296b-7ffd-4bdf-9c5e-6c075803f050")
+    (uuid "ea22dc76-0372-4296-8ffb-c6b4f16e0f5f")
   )
   (wire
     (pts (xy 33.02 58.42) (xy 43.18 58.42))
     (stroke (width 0) (type default))
-    (uuid "d478161f-b010-4160-a353-8441ffb37810")
+    (uuid "23719d80-89a8-4de3-b62a-e4c6874bd1d7")
   )
   (wire
     (pts (xy 43.18 66.04) (xy 55.88 66.04))
     (stroke (width 0) (type default))
-    (uuid "44e1d754-212c-42f4-a2e6-b93f45830bc6")
+    (uuid "d4fc9ac2-4448-426f-b494-c1b164695bdc")
   )
   (symbol
     (lib_id "power:GND")
@@ -1389,7 +1389,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "ac36023f-ab5a-492b-afda-198943b291b0")
+    (uuid "4fe20ac4-b471-4260-b121-d37ae4662534")
     (property "Reference" "#PWR3"
       (at 57.15 69.85 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1402,13 +1402,13 @@
       (at 55.88 71.12 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "b08e263a-e35d-46fb-a7e3-d76fd05c82e1"))
-    (pin "2" (uuid "bab94eda-4cfe-4f6a-969f-3676f7e292fd"))
-    (pin "3" (uuid "949c3727-300b-4856-a807-a775d7b23bfb"))
-    (pin "4" (uuid "a27f8311-621a-4205-8bdb-c74b3335211f"))
+    (pin "1" (uuid "ca25f8c4-1e0b-4d7f-8f24-3b465fbcb02f"))
+    (pin "2" (uuid "9007f003-2d69-4808-8862-e397303fe032"))
+    (pin "3" (uuid "1e7d2f65-236c-45e3-9dbd-3bf3560a151f"))
+    (pin "4" (uuid "d55630dc-1855-4081-8d11-590f6b8d1f0c"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR3")
           (unit 1)
         )
@@ -1419,12 +1419,12 @@
     (shape output)
     (at 81.28 71.12 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "8b7df0eb-9231-4f29-a991-05881577d3c2")
+    (uuid "b07439d6-ec8f-478b-962e-24a3f737a0cc")
   )
   (wire
     (pts (xy 71.12 71.12) (xy 81.28 71.12))
     (stroke (width 0) (type default))
-    (uuid "da274282-193f-4ecb-adb4-ff7d92e3567e")
+    (uuid "bdd5bf6e-e694-4fea-9b61-60e3f781d703")
   )
   (symbol
     (lib_id "power:GND")
@@ -1434,7 +1434,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "237b48b6-ceb0-4814-a2ba-04e2e79c2b0a")
+    (uuid "70923c77-5fea-4540-89b0-101c750a0e59")
     (property "Reference" "#PWR4"
       (at 72.39 64.77 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1447,13 +1447,13 @@
       (at 71.12 66.04 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "b16cec6f-a6d1-4b81-83cf-af7f9aba87ee"))
-    (pin "2" (uuid "ea8f5bc0-21c1-4a37-8305-e45fbb97ea8c"))
-    (pin "3" (uuid "87b64bb5-1ba2-48aa-82db-e41db8ec2a47"))
-    (pin "4" (uuid "f85893f7-7ad5-4163-a1ae-06f415d748e7"))
+    (pin "1" (uuid "ee36b642-850d-43c9-ac0a-cdc9d9eb7dbf"))
+    (pin "2" (uuid "b108e3a8-ee07-40e4-a735-88b771794fd3"))
+    (pin "3" (uuid "f986338e-2b35-43e8-8ffb-5eacc94e3bb9"))
+    (pin "4" (uuid "2f8e8dd4-56a8-4ca8-9e7e-6f84f0dc6f2f"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR4")
           (unit 1)
         )
@@ -1468,7 +1468,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "2aa74bd6-85b9-4c2b-8060-41692bf79354")
+    (uuid "f5818a08-2dae-43f2-b53a-1c4f859016d0")
     (property "Reference" "U3"
       (at 58.42 93.98 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1485,13 +1485,13 @@
       (at 63.5 99.06 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "798c7f27-3756-432f-a462-594113871f84"))
-    (pin "2" (uuid "c001f45f-c72e-4807-82db-05587ea2d6cb"))
-    (pin "3" (uuid "33d4a2aa-c7a3-4223-baed-987fc5b375df"))
-    (pin "4" (uuid "6bd15ed4-4894-4440-9621-1d09907b9a30"))
+    (pin "1" (uuid "95a011ab-2f39-49fe-9ca9-c6f8ab9f40b1"))
+    (pin "2" (uuid "029b1acd-43bd-425a-83ba-92714e30cb95"))
+    (pin "3" (uuid "4fd254ff-9938-4eda-8c2e-9585de19258b"))
+    (pin "4" (uuid "41f9b99e-aff2-43dd-815e-fee5bbc8f5fe"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "U3")
           (unit 1)
         )
@@ -1506,7 +1506,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "d5968d15-40a4-4fb9-a3d3-f3a6395b16ef")
+    (uuid "9f8e2c58-0dd7-4386-bb2d-84c2e2305ff6")
     (property "Reference" "R3"
       (at 44.45 91.44 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1523,13 +1523,13 @@
       (at 43.18 92.71 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "a10ba2d8-6ca2-43d7-b729-8e6115292a88"))
-    (pin "2" (uuid "d85e81bc-6cbf-4a88-995d-a656fe25d67a"))
-    (pin "3" (uuid "154799c9-e824-4d9a-b19b-721ecf9ec77e"))
-    (pin "4" (uuid "3590fa32-59c1-465c-a184-1c25e935ea9f"))
+    (pin "1" (uuid "f7970911-6824-4457-b450-4e9a26868b3e"))
+    (pin "2" (uuid "b806bd99-5c4e-4d53-8cb8-113ef38b54f2"))
+    (pin "3" (uuid "489dbed3-73d6-417c-a978-709855470250"))
+    (pin "4" (uuid "ff3264a0-eeeb-4ba5-bda9-e2bb1b477344"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "R3")
           (unit 1)
         )
@@ -1539,17 +1539,17 @@
   (label "PWR_LED"
     (at 33.02 88.9 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "8e9b089e-1d01-4074-b3c8-ec034257ae6b")
+    (uuid "c7d03d27-d750-421c-89d6-493c20ee73b2")
   )
   (wire
     (pts (xy 33.02 88.9) (xy 43.18 88.9))
     (stroke (width 0) (type default))
-    (uuid "3d8322f2-ac00-4288-abba-b645beeec30a")
+    (uuid "6566e344-6ce9-412d-b935-9cf27dff10f1")
   )
   (wire
     (pts (xy 43.18 96.52) (xy 55.88 96.52))
     (stroke (width 0) (type default))
-    (uuid "c7331948-a8e4-4026-8be3-351a24d85d8c")
+    (uuid "0edb715b-67d1-47bb-b40f-e778ee206706")
   )
   (symbol
     (lib_id "power:GND")
@@ -1559,7 +1559,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "b35571b9-83b6-4f13-9f48-11ca625b6264")
+    (uuid "f1fd6d26-f96a-429c-8321-2a84d6045efb")
     (property "Reference" "#PWR5"
       (at 57.15 100.33 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1572,13 +1572,13 @@
       (at 55.88 101.6 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "4c7f1e39-fdcc-488f-92bc-c26e50b7e094"))
-    (pin "2" (uuid "1c984a06-b1b1-454d-9ae7-dac9afe95e39"))
-    (pin "3" (uuid "501d8f1b-9ba7-4519-ba9c-29c0f614525f"))
-    (pin "4" (uuid "3d1f6de1-a174-4c4f-bd40-d5014eaeb934"))
+    (pin "1" (uuid "88776097-5c60-4448-8d0c-66be3e0c4c69"))
+    (pin "2" (uuid "5760a84b-e483-4d10-ab2f-d0831fe6dc67"))
+    (pin "3" (uuid "165a8b40-4101-4c57-baec-9e2d46a384bf"))
+    (pin "4" (uuid "617afe82-c5ef-4489-8ea9-989833bdb0fd"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR5")
           (unit 1)
         )
@@ -1588,12 +1588,12 @@
   (label "ATX_PWRLED"
     (at 81.28 101.6 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "fe756ce7-b02e-4d7f-9005-7fb26ea0c863")
+    (uuid "38ee70a4-99ad-463e-8280-76b4fa869224")
   )
   (wire
     (pts (xy 71.12 101.6) (xy 81.28 101.6))
     (stroke (width 0) (type default))
-    (uuid "0aee1d3d-a046-445c-86b2-8029a781114c")
+    (uuid "ab798310-d30a-4397-ab0b-ba50ad01940f")
   )
   (symbol
     (lib_id "power:GND")
@@ -1603,7 +1603,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "5dc86b61-97fc-4bfc-aeb8-fcbcb1debbdb")
+    (uuid "79ae31fe-27dd-4105-a0f1-dc7835e12a8c")
     (property "Reference" "#PWR6"
       (at 72.39 95.25 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1616,13 +1616,13 @@
       (at 71.12 96.52 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "077e6f94-bbcc-4426-a4eb-d31725c4c4db"))
-    (pin "2" (uuid "bb35828e-15a4-4880-9474-c41cc5b2f124"))
-    (pin "3" (uuid "7bc377fc-1201-4d74-b726-2a76981faf88"))
-    (pin "4" (uuid "160e89a6-8c2a-42ce-8dc0-1a85ec70bcd7"))
+    (pin "1" (uuid "c5416907-0588-4d97-bbf3-fc3657cd7cca"))
+    (pin "2" (uuid "bbdb5f8c-aafa-4201-99b8-24bd85060b22"))
+    (pin "3" (uuid "33996bdd-2c12-4988-9090-170b981d3cf4"))
+    (pin "4" (uuid "43ba1463-9577-4cc8-a0d8-a227785fb06b"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR6")
           (unit 1)
         )
@@ -1637,7 +1637,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "3b9ac726-edd7-48ac-a84d-c93bf2d2b366")
+    (uuid "ee324cd8-49d0-482e-b145-6b1927ccb796")
     (property "Reference" "U4"
       (at 58.42 124.46 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1654,13 +1654,13 @@
       (at 63.5 129.54 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "87bbf39d-0e36-46d5-aac6-435e0785cf94"))
-    (pin "2" (uuid "67fabbb1-8292-44c5-86d9-cfbda717fa8b"))
-    (pin "3" (uuid "b1561e4e-60f1-47e2-9537-27026a9a7780"))
-    (pin "4" (uuid "5b799274-2a76-4067-9bf4-0a9dbaa3339c"))
+    (pin "1" (uuid "c9b626c0-0fb8-4d6a-ab6a-d521766e2d49"))
+    (pin "2" (uuid "7b773566-6b38-4645-b80e-7ed9cae81d32"))
+    (pin "3" (uuid "183397c6-de58-4152-8578-9ef3fad95c9a"))
+    (pin "4" (uuid "633722b8-cc76-4b27-8976-32848ef667c9"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "U4")
           (unit 1)
         )
@@ -1675,7 +1675,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "924e552e-96b7-48a1-97fc-b4d509ffe6a2")
+    (uuid "cf21876d-af5a-4be4-9c9e-4c8196be3510")
     (property "Reference" "R4"
       (at 44.45 121.92 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1692,13 +1692,13 @@
       (at 43.18 123.19 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "f77397e0-6815-496e-9d41-42646e20e592"))
-    (pin "2" (uuid "155cafb2-5409-40b7-8e5e-62f7de9d2ebd"))
-    (pin "3" (uuid "a733fc19-de51-43a6-b4b3-ccaa020df3cb"))
-    (pin "4" (uuid "341fd3c2-7aba-4ab1-b2bd-6cf0ef4249d8"))
+    (pin "1" (uuid "f8541e1b-c1fb-44d6-a056-e3ab2307ec9c"))
+    (pin "2" (uuid "6327ac2f-5207-49d3-8c75-4ab21f0e70fb"))
+    (pin "3" (uuid "83796982-7cc9-40b6-bf85-fe0067b020fa"))
+    (pin "4" (uuid "bfad1c01-8c83-4fef-90ed-7683d0d5f3f8"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "R4")
           (unit 1)
         )
@@ -1708,17 +1708,17 @@
   (label "HDD_LED"
     (at 33.02 119.38 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "ed9495de-4a5e-496e-8662-d27b4d969fdd")
+    (uuid "bb47ae0c-6831-4241-bbc0-9fe7186fc121")
   )
   (wire
     (pts (xy 33.02 119.38) (xy 43.18 119.38))
     (stroke (width 0) (type default))
-    (uuid "b0d169f9-616c-4673-b963-bffefe07c458")
+    (uuid "3d4a07e6-736f-437f-b87f-faf30108e011")
   )
   (wire
     (pts (xy 43.18 127) (xy 55.88 127))
     (stroke (width 0) (type default))
-    (uuid "d278a81b-0b3e-4792-9570-aaafb7d1a903")
+    (uuid "b72915db-cdbb-4247-b587-6d7967bc8723")
   )
   (symbol
     (lib_id "power:GND")
@@ -1728,7 +1728,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "e5391789-7eef-413e-8c23-2ad12909662a")
+    (uuid "aa59b3ce-fae4-49ab-a54f-e7e87141676c")
     (property "Reference" "#PWR7"
       (at 57.15 130.81 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1741,13 +1741,13 @@
       (at 55.88 132.08 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "ef712877-4e82-46eb-bbdd-43de223c9de7"))
-    (pin "2" (uuid "e448be35-fd72-44f8-b4f3-6e6e5fb9f448"))
-    (pin "3" (uuid "e8f53455-095c-4af9-9f62-08a0590ca2e5"))
-    (pin "4" (uuid "8e4d387d-b5b0-473f-a9fe-1459f6a3ba05"))
+    (pin "1" (uuid "44c67e75-3758-4d12-b137-cc0fad14985d"))
+    (pin "2" (uuid "bb42d9bd-f9ec-4bee-b80b-0154d3c55c42"))
+    (pin "3" (uuid "f749832a-e892-46c3-99b1-51260ecb55dd"))
+    (pin "4" (uuid "30d9b90d-ee4c-4c47-b7fd-1d6e3745c0aa"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR7")
           (unit 1)
         )
@@ -1757,12 +1757,12 @@
   (label "ATX_HDDLED"
     (at 81.28 132.08 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "e14ab11f-1c55-42cc-87d1-6057b2d31b93")
+    (uuid "6f6d1684-a0a4-4212-8702-0df60b890e13")
   )
   (wire
     (pts (xy 71.12 132.08) (xy 81.28 132.08))
     (stroke (width 0) (type default))
-    (uuid "05d0a198-7b98-4347-bd72-4c4ed869118d")
+    (uuid "bd6cdd6f-5e2c-4ec3-8621-d9b4abac053b")
   )
   (symbol
     (lib_id "power:GND")
@@ -1772,7 +1772,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "dd30a576-19df-481f-8d63-14da5f6a4c79")
+    (uuid "4c8f1576-fd32-4bdc-9537-0d43de1ab7ea")
     (property "Reference" "#PWR8"
       (at 72.39 125.73 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1785,13 +1785,13 @@
       (at 71.12 127 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "dfd58e8c-569d-412c-890a-3a75aa71e895"))
-    (pin "2" (uuid "2743cc68-9857-4046-91ac-331c2ded85bf"))
-    (pin "3" (uuid "addf3c9c-8895-4c00-b57a-d6b4442d6fe6"))
-    (pin "4" (uuid "40e0fc89-899b-4b17-866a-8258820315fc"))
+    (pin "1" (uuid "bb057722-dece-4d2b-a247-6c13918a1791"))
+    (pin "2" (uuid "738b1cff-b110-4b39-95ce-0461740322ad"))
+    (pin "3" (uuid "4f6e5cba-f220-4af4-817f-4ba9932f37b1"))
+    (pin "4" (uuid "dea724a2-97bd-4e68-bfa7-06f78b227ccc"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "#PWR8")
           (unit 1)
         )
@@ -1806,7 +1806,7 @@
     (in_bom yes)
     (on_board yes)
     (dnp no)
-    (uuid "b641e2b1-44fd-4208-9071-2d6828ba84ca")
+    (uuid "e8451e2c-1ace-424d-933c-eae69c6c71bb")
     (property "Reference" "J1"
       (at 128.27 74.93 0)
       (effects (font (size 1.27 1.27)) (justify left))
@@ -1823,19 +1823,19 @@
       (at 127 83.82 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (pin "1" (uuid "1537adc3-2463-466c-8152-2c492841b9e3"))
-    (pin "2" (uuid "5333f61f-dfb3-4793-afe7-39f9c9ae8d33"))
-    (pin "3" (uuid "daf2ea42-3aef-42ae-984f-6301f3043139"))
-    (pin "4" (uuid "f20a1531-fd20-4900-800c-8aa7f3dbcf63"))
-    (pin "5" (uuid "36ecd1e6-1a5d-4660-9a1b-61f2e678f3e9"))
-    (pin "6" (uuid "dc44d9bd-21bb-4aeb-91aa-c5428a34d35e"))
-    (pin "7" (uuid "ef797ed7-1fd0-45da-8424-781c3ea8da19"))
-    (pin "8" (uuid "509c9e14-5754-4fbc-ba0d-e75539eb2828"))
-    (pin "9" (uuid "c14fbadb-abf3-4e09-b8d3-2f049c339d64"))
-    (pin "10" (uuid "c155b8ca-54d6-4f11-b9c5-b1c8b5386328"))
+    (pin "1" (uuid "d1987ec6-874a-49ba-96a7-496b3f8aa950"))
+    (pin "2" (uuid "e6263591-0da2-46d9-bc52-41d6be7f3ce4"))
+    (pin "3" (uuid "5121d7c5-e1be-4556-b41b-9ae190bf56e8"))
+    (pin "4" (uuid "979c1886-0135-4900-acca-3df2dcd3f4f5"))
+    (pin "5" (uuid "2d2a07cd-f8f4-4831-a3e3-d86e624d50ed"))
+    (pin "6" (uuid "d0442552-0dc5-4adb-8d6c-812f0ee85816"))
+    (pin "7" (uuid "8a88f9d4-df8b-4e35-8a69-a4e3fbfb29d7"))
+    (pin "8" (uuid "06fca64a-afb1-448a-a828-7bb50334ce1a"))
+    (pin "9" (uuid "065748d1-cf74-49c7-93b4-3bb1c5afb4fb"))
+    (pin "10" (uuid "c7031da8-6b65-43fd-8b60-ee838c64f6e3"))
     (instances
       (project "kvm-carrier"
-        (path "/0c21b29b-3f80-4af7-976d-bf2b3bff441c"
+        (path "/045ed282-6509-4654-9664-c7b0fa155053"
           (reference "J1")
           (unit 1)
         )
@@ -1845,102 +1845,102 @@
   (label "PWR_BTN_L"
     (at 111.76 78.74 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "1320c2e0-2871-4f29-8c94-8e55ba3f5b74")
+    (uuid "63f77962-d8ce-4c33-b155-33dad176eea8")
   )
   (wire
     (pts (xy 111.76 78.74) (xy 121.92 78.74))
     (stroke (width 0) (type default))
-    (uuid "2ccb8c57-9f53-4d89-8ae5-74d81d8784ad")
+    (uuid "0fd05576-540a-40c8-bef3-83c70302e34a")
   )
   (label "GND"
     (at 144.78 78.74 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "a0238d7b-7d44-421f-bfc9-cfb876a46909")
+    (uuid "2814a1ea-f932-467f-b64d-30117d1dd59f")
   )
   (wire
     (pts (xy 134.62 78.74) (xy 144.78 78.74))
     (stroke (width 0) (type default))
-    (uuid "dfe11f15-5904-4f26-9442-9846e6a27747")
+    (uuid "990e406e-62fe-4289-b5ef-fcc28933db8c")
   )
   (label "RST_BTN_L"
     (at 111.76 81.28 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "0aa04fea-36f7-484a-af77-cf1a14a5c585")
+    (uuid "4179b9c2-b0a1-4db4-ad4a-7637a8a99727")
   )
   (wire
     (pts (xy 111.76 81.28) (xy 121.92 81.28))
     (stroke (width 0) (type default))
-    (uuid "d28f9e5e-8139-4f9e-bceb-1e5588d4d553")
+    (uuid "431e7fc2-49b1-49c5-9d7a-323df15deef0")
   )
   (label "GND"
     (at 144.78 81.28 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "34725ce7-4159-4fcb-88d5-1c8803a2e218")
+    (uuid "8fabc1ae-0e1f-47aa-9a01-03ee35c58ab7")
   )
   (wire
     (pts (xy 134.62 81.28) (xy 144.78 81.28))
     (stroke (width 0) (type default))
-    (uuid "c0fa2a63-3e10-46ec-a7f6-49c1d02bb4d8")
+    (uuid "71f8682f-ff71-4cae-8274-97dd0d775fd3")
   )
   (label "PWR_LED+"
     (at 111.76 83.82 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "0bb37728-07d5-4099-a1ef-e0dc7e49a9a2")
+    (uuid "2e1fd53e-3d83-4f0b-9425-b6609d2645e9")
   )
   (wire
     (pts (xy 111.76 83.82) (xy 121.92 83.82))
     (stroke (width 0) (type default))
-    (uuid "db140e56-a757-490a-88a3-faf56847c28e")
+    (uuid "21de29ce-6b07-46a0-afb2-8b82dbed5cb2")
   )
   (label "PWR_LED-"
     (at 144.78 83.82 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "d830e048-5cbb-4a20-90bc-e0c042789ac2")
+    (uuid "56405648-3e5f-4f53-b908-42b6bcb99f36")
   )
   (wire
     (pts (xy 134.62 83.82) (xy 144.78 83.82))
     (stroke (width 0) (type default))
-    (uuid "a4a57fcf-fe59-4ac1-a935-e32aaa942689")
+    (uuid "dec2d10f-5f1e-4c0f-b245-6e814e5bb326")
   )
   (label "HDD_LED+"
     (at 111.76 86.36 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "22ac4a93-c4d4-4a8a-81b4-34f5b292888a")
+    (uuid "e3ae72b1-98bd-4fb8-8267-af5be69589d3")
   )
   (wire
     (pts (xy 111.76 86.36) (xy 121.92 86.36))
     (stroke (width 0) (type default))
-    (uuid "18407f9f-b892-4db1-bbc8-b24a2dcc1a27")
+    (uuid "2140518f-941c-4358-b11f-986b01baae5e")
   )
   (label "HDD_LED-"
     (at 144.78 86.36 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "a0c6fa6e-b33d-4928-87a2-1c55620f5f02")
+    (uuid "decd521b-d1ab-4e9f-9ee2-23624deaa9b9")
   )
   (wire
     (pts (xy 134.62 86.36) (xy 144.78 86.36))
     (stroke (width 0) (type default))
-    (uuid "c3704c8e-c313-42ac-9e57-6a62808514b7")
+    (uuid "e30f4648-80cf-4483-bbb3-ccef769cb2c7")
   )
   (label "GND"
     (at 111.76 88.9 180)
     (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "b15a1f0b-3b1b-4b42-81d7-8570d926b59c")
+    (uuid "b5dca87d-3425-4444-b2a6-b009f4e0b35c")
   )
   (wire
     (pts (xy 111.76 88.9) (xy 121.92 88.9))
     (stroke (width 0) (type default))
-    (uuid "0b500b19-fe8a-4f72-a22e-03f58de13429")
+    (uuid "f0601da7-8ddd-4efb-905d-3391772b7750")
   )
   (label "5VSB"
     (at 144.78 88.9 0)
     (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "67ec906d-f085-4510-9044-878fc1ff42c7")
+    (uuid "e0c7e6de-f313-4b4e-b7d4-baf7e5fd31a1")
   )
   (wire
     (pts (xy 134.62 88.9) (xy 144.78 88.9))
     (stroke (width 0) (type default))
-    (uuid "43edc639-ee2f-47f9-9122-10c881fbfe21")
+    (uuid "3d5796c5-336b-487e-8590-9bd1f06b2960")
   )
   (sheet_instances
     (path "/" (page "7"))

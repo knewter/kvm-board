@@ -20,7 +20,34 @@ import uuid
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _SCRIPT_DIR)
 
-from sexpr import extract_symbols  # noqa: E402
+from sexpr import extract_symbols, extract_symbol  # noqa: E402
+from custom_symbols import custom_symbol_text      # noqa: E402
+
+
+def mixed_lib_symbols(custom_names, std_specs):
+    """Build a lib_symbols block containing both custom and standard symbols.
+
+    Args:
+        custom_names: list of custom symbol names, e.g. ["TC358743XBG"]
+        std_specs:    list of (lib, sym) tuples for extract_symbol()
+
+    Returns:
+        Complete ``  (lib_symbols ...)\n`` block string.
+    """
+    parts = ["  (lib_symbols\n"]
+    seen = set()
+    for name in custom_names:
+        parts.append(custom_symbol_text(name))
+        parts.append("\n")
+    for lib_name, sym_name in std_specs:
+        key = f"{lib_name}:{sym_name}"
+        if key in seen:
+            continue
+        seen.add(key)
+        parts.append(extract_symbol(lib_name, sym_name))
+        parts.append("\n")
+    parts.append("  )\n")
+    return "".join(parts)
 
 PROJECT_NAME = "kvm-carrier"
 
@@ -467,34 +494,654 @@ def gen_power_supply(root_uuid, page="2"):
     return s_out
 
 
-# ── 2. HDMI Capture (placeholder) ───────────────────────────────────
-# Placeholder sheet — no components yet.  Hierarchical labels are
-# omitted to avoid label_dangling ERC violations.  Signal interface
-# will be defined when the TC358743 symbol is added.
+# ── 2. HDMI Capture ─────────────────────────────────────────────────
+#
+# Components:
+#   U1  TC358743XBG     HDMI-to-CSI-2 bridge
+#   X1  27 MHz crystal  REFCLK input
+#   C1..C6  100n decoupling caps on power rails
+#   C7,C8   22p crystal load caps
+#   R1  4.7k I2C_SCL pull-up
+#   R2  4.7k I2C_SDA pull-up
+#
+# Cross-sheet hierarchical labels:
+#   CSI_CKP/N, CSI_D0P/N, CSI_D1P/N  (CSI-2 lanes to Milk-V)
+#   HDMI_HPD (HPD output from TC358743)
+#   TC358743_RESETN (reset input)
+#
+# Coordinate conventions:
+#   Symbol coords: Y increases downward (same as KiCad schematic).
+#   For a pin with rotation=270 (top of IC body):
+#     pin tip y = u1y + 33.02  (below centre, since Y increases downward)
+#     power symbol placed ABOVE tip: py_sym = u1y + 33.02 - 2.54
+#     wire from tip (py) to py_sym (going up, decreasing y).
+#   For bottom pins (rotation=90):
+#     pin tip y = u1y - 33.02  (above centre)
+#     GND symbol below tip: py_sym = u1y - 33.02 + 2.54
+#     wire from tip going down (increasing y).
+#   Device:Crystal rotation=90 (CCW):
+#     pin1 at (-3.81,0) rotates to (0, +3.81) → tip at (x1x, x1y+3.81) — below
+#     pin2 at (+3.81,0) rotates to (0, -3.81) → tip at (x1x, x1y-3.81) — above
 
 def gen_hdmi_capture(root_uuid, page="3"):
-    s_out = sch_header("HDMI Capture", "TC358743 HDMI-to-CSI bridge (custom symbol TBD)")
-    s_out += "  (lib_symbols)\n\n"
-    s_out += text_note("TC358743 HDMI-to-CSI2 Bridge", 50.8, 30.48)
-    s_out += text_note("Custom symbol required — add in KiCad GUI", 50.8, 35.56)
-    s_out += text_note("Signals: CSI_D0P/N, CSI_D1P/N, CSI_CKP/N, I2C_SDA, I2C_SCL, HDMI_HPD",
-                       50.8, 40.64)
+    """HDMI Capture sheet: TC358743XBG HDMI-to-CSI-2 bridge.
+
+    KiCad Y-inversion rule: symbol pin 'at (sx, sy)' → schematic position
+    (cx + sx, cy - sy).  For our custom symbol (centred at origin):
+      left  pin tip: (u1x - 15.24,  u1y - sym_y)
+      right pin tip: (u1x + 15.24,  u1y - sym_y)
+      top   pin tip: (u1x + sym_x,  u1y - 33.02)   — ABOVE IC on screen
+      bottom pin tip:(u1x + sym_x,  u1y + 33.02)   — BELOW IC on screen
+    Note: top pins have rotation=270 in the symbol so their tips point upward
+    (decreasing y) in schematic space; power symbols connect at py - 2.54.
+    Bottom pins have rotation=90, tips point downward; GND at py + 2.54.
+    """
+    s_out = sch_header("HDMI Capture", "TC358743XBG HDMI-to-CSI-2 bridge")
+    s_out += mixed_lib_symbols(
+        ["TC358743XBG"],
+        [
+            ("Device", "C"),
+            ("Device", "R"),
+            ("Device", "Crystal"),
+            ("power", "GND"),
+            ("power", "+3V3"),
+            ("power", "+1V2"),
+        ],
+    )
+    s_out += "\n"
+
+    u1x, u1y = snap(119.38), snap(119.38)   # snapped 120.0
+
+    def _ys(n, pitch=2.54):
+        total = (n - 1) * pitch
+        start = total / 2.0
+        return [round(start - i * pitch, 4) for i in range(n)]
+
+    # Pin tip positions (applying KiCad Y-inversion: sch_y = u1y - sym_y)
+    def tc_left_pin(idx):
+        ys = _ys(17)
+        return snap(u1x - 15.24), snap(u1y - ys[idx])
+
+    def tc_right_pin(idx):
+        ys = _ys(25)
+        return snap(u1x + 15.24), snap(u1y - ys[idx])
+
+    def tc_top_pin(idx):
+        """Top pin: sym at (x, +33.02, 270) → sch tip at (u1x+x, u1y-33.02)."""
+        xs = _ys(12)
+        return snap(u1x + xs[idx]), snap(u1y - 33.02)
+
+    def tc_bot_pin(idx):
+        """Bottom pin: sym at (x, -33.02, 90) → sch tip at (u1x+x, u1y+33.02)."""
+        xs = _ys(10)
+        return snap(u1x + xs[idx]), snap(u1y + 33.02)
+
+    # BGA pin numbers (must match usb2514b_symbol left/right/top/bot order)
+    tc_left_nums  = ["G5","H5","B3","TEST","H2","H1","B4",
+                     "H3","G3","H6","G6","G1","H4","G4","B6","A1","A3"]
+    tc_right_nums = ["C1","C2","D1","D2","E1","E2","F1","F2",
+                     "C8","C7","E8","E7","D8","D7","B8","B7","A8","A7",
+                     "F7","G7","F8","G8","A4","A5","A6"]
+    tc_top_nums   = ["G2","C3","F5","F4","H7","C6","F6","B2","D3","B5","B1","F3"]
+    tc_bot_nums   = ["A2","C4","C5","D4","D5","D6","E3","E4","E5","H8"]
+
+    tc_extra = {n: uid() for n in set(tc_left_nums + tc_right_nums
+                                      + tc_top_nums + tc_bot_nums)}
+    s_out += place_symbol("custom:TC358743XBG", "U", 1, "TC358743XBG",
+                          u1x, u1y,
+                          "Package_BGA:TFBGA-64_6x6mm_Layout8x8_P0.65mm",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-37, val_dx=2.54, val_dy=37,
+                          extra_pins=tc_extra)
+
+    pwr_idx = 1
+
+    # ── Top-pin power (tip is ABOVE IC: u1y - 33.02; power sym at py - 2.54) ─
+    top_net_names = ["VDDC1","VDDC2","VDDC2","VDDIO1","VDDIO2",
+                     "VDD_MIPI","VDD_MIPI","AVDD12","AVDD12","AVDD25","AVDD33","AVDD33"]
+    pwr_map = {
+        "VDDC1":    ("power:+1V2", "+1V2"),
+        "VDDC2":    ("power:+1V2", "+1V2"),
+        "VDDIO1":   ("power:+3V3", "+3V3"),
+        "VDDIO2":   ("power:+3V3", "+3V3"),
+        "VDD_MIPI": ("power:+1V2", "+1V2"),
+        "AVDD12":   ("power:+1V2", "+1V2"),
+        "AVDD25":   ("power:+3V3", "+3V3"),
+        "AVDD33":   ("power:+3V3", "+3V3"),
+    }
+    for i, net in enumerate(top_net_names):
+        px, py = tc_top_pin(i)   # tip is above IC (smaller y)
+        lib_id, val = pwr_map[net]
+        pwr_y = snap(py - 2.54)  # power sym further above (even smaller y)
+        s_out += place_symbol(lib_id, "#PWR", pwr_idx, val,
+                              px, pwr_y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += wire(px, pwr_y, px, py)
+        pwr_idx += 1
+
+    # ── Bottom-pin GND (tip is BELOW IC: u1y + 33.02; GND sym at py + 2.54) ─
+    for i in range(10):
+        px, py = tc_bot_pin(i)   # tip is below IC (larger y)
+        gnd_y = snap(py + 2.54)  # GND sym further below
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                              px, gnd_y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += wire(px, py, px, gnd_y)
+        pwr_idx += 1
+
+    # ── Decoupling caps (placed above IC so they don't overlap with IC body) ─
+    # Caps above the top-pin row: y = u1y - 33.02 - 15.24
+    dcap_y   = snap(u1y - 33.02 - 15.24)
+    dcap_xs  = [snap(u1x + (i - 2.5) * 10.16) for i in range(6)]
+    dcap_rails = ["+1V2", "+1V2", "+3V3", "+3V3", "+1V2", "+3V3"]
+    cap_idx = 1
+    for cx, rail in zip(dcap_xs, dcap_rails):
+        cy  = dcap_y
+        p1y = snap(cy - 3.81)  # pin1 (top)
+        p2y = snap(cy + 3.81)  # pin2 (bottom)
+        s_out += place_symbol("Device:C", "C", cap_idx, "100n", cx, cy,
+                              "Capacitor_SMD:C_0402_1005Metric",
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol(f"power:{rail}", "#PWR", pwr_idx, rail,
+                              cx, p1y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 1, "GND",
+                              cx, p2y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        pwr_idx += 2
+        cap_idx += 1
+
+    # ── 27 MHz crystal below IC ───────────────────────────────────────
+    # Crystal rotation=90 (CCW): pin1 at sym(-3.81,0) → sch(x1x, x1y+3.81) [below]
+    #                             pin2 at sym(+3.81,0) → sch(x1x, x1y-3.81) [above]
+    # Device:Crystal has 4 pins: 1,2 (signal), 3,4 (GND/case at same coords as 1,2).
+    x1x, x1y = snap(u1x), snap(u1y + 33.02 + 20.32)  # below bottom pins
+    s_out += place_symbol("Device:Crystal", "X", 1, "27MHz", x1x, x1y,
+                          "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+                          rotation=90,
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54,
+                          extra_pins={"1": uid(), "2": uid(), "3": uid(), "4": uid()})
+
+    xtal_p1y = snap(x1y + 3.81)   # pin1 (XTALIN)  — below body, rotation=90 → tip below
+    xtal_p2y = snap(x1y - 3.81)   # pin2 (XTALOUT) — above body, rotation=90 → tip above
+
+    # Crystal load caps placed below each crystal pin (not at the same y as the pin).
+    # C7 connects to XTALIN (pin1 at xtal_p1y):
+    #   cap centred at xtal_p1y + 6.35 → pin1 tip at xtal_p1y + 2.54
+    #   A short stub wire connects cap pin1 to crystal pin1.
+    # C8 connects to XTALOUT (pin2 at xtal_p2y):
+    #   cap centred at xtal_p2y + 6.35 (below XTALOUT stub)
+    # Both caps share the same x (crystal x, stacked below)
+    c7x = snap(x1x - 10.16)   # left of crystal
+    c7y = snap(xtal_p1y + 6.35)
+    c8x = snap(x1x + 10.16)   # right of crystal
+    c8y = snap(xtal_p2y + 6.35)
+
+    s_out += place_symbol("Device:C", "C", 7, "22p", c7x, c7y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += place_symbol("Device:C", "C", 8, "22p", c8x, c8y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+
+    # C7 pin1 (top, at c7y-3.81) → wire to crystal pin1 (xtal_p1y) via L
+    s_out += wire(c7x, snap(c7y - 3.81), c7x, xtal_p1y)
+    s_out += wire(c7x, xtal_p1y, x1x, xtal_p1y)
+    # C7 pin2 (bottom, at c7y+3.81) → GND  (does NOT coincide with xtal_p1y)
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c7x, snap(c7y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    # C8 pin1 (top, at c8y-3.81) → wire to crystal pin2 (xtal_p2y) via L
+    s_out += wire(c8x, snap(c8y - 3.81), c8x, xtal_p2y)
+    s_out += wire(c8x, xtal_p2y, x1x, xtal_p2y)
+    # C8 pin2 (bottom) → GND
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c8x, snap(c8y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    # Connect crystal XTALIN/XTALOUT to IC pins via net labels.
+    # REFCLK_27M label at XTALIN (x1x, xtal_p1y) connects to TC358743 PCKIN and REFCLK.
+    # Use distinct x so label does not sit on the wire junction at xtal_p1y:
+    # place label to the right of the crystal stub.
+    pckin_x, pckin_y = tc_left_pin(14)
+    refclk_x, refclk_y = tc_left_pin(1)
+    s_out += net_label("REFCLK_27M", snap(x1x + 2.54), xtal_p1y, 0)
+    s_out += net_label("REFCLK_27M", pckin_x, pckin_y, 180)
+    s_out += net_label("REFCLK_27M", refclk_x, refclk_y, 180)
+
+    # ── I2C pull-up resistors ─────────────────────────────────────────
+    r1x, r1y = snap(u1x - 40), snap(u1y - 20)
+    r2x, r2y = snap(u1x - 40), snap(u1y - 10)
+    s_out += place_symbol("Device:R", "R", 1, "4.7k", r1x, r1y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+    s_out += place_symbol("Device:R", "R", 2, "4.7k", r2x, r2y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+    s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                          r1x, snap(r1y - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += place_symbol("power:+3V3", "#PWR", pwr_idx + 1, "+3V3",
+                          r2x, snap(r2y - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 2
+    i2c_scl_x, i2c_scl_y = tc_left_pin(12)
+    i2c_sda_x, i2c_sda_y = tc_left_pin(13)
+    s_out += net_label("I2C_SCL", r1x, snap(r1y + 3.81), 0)
+    s_out += net_label("I2C_SDA", r2x, snap(r2y + 3.81), 0)
+    s_out += net_label("I2C_SCL", i2c_scl_x, i2c_scl_y, 180)
+    s_out += net_label("I2C_SDA", i2c_sda_x, i2c_sda_y, 180)
+
+    # ── DDC / EDID / CEC → no-connect (HDMI connector not placed) ────
+    for idx in [7, 8, 9, 10, 11]:
+        px, py = tc_left_pin(idx)
+        s_out += no_connect(px, py)
+
+    # ── HPD ───────────────────────────────────────────────────────────
+    hpdi_x, hpdi_y = tc_left_pin(4)
+    hpdo_x, hpdo_y = tc_left_pin(5)
+    s_out += no_connect(hpdi_x, hpdi_y)
+    lx = snap(hpdo_x - 10.16)
+    s_out += hier_label("HDMI_HPD", lx, hpdo_y, "output", 180)
+    s_out += wire(lx, hpdo_y, hpdo_x, hpdo_y)
+
+    # ── RESETN → cross-sheet hier_label ──────────────────────────────
+    resetn_x, resetn_y = tc_left_pin(0)
+    lx = snap(resetn_x - 10.16)
+    s_out += hier_label("TC358743_RESETN", lx, resetn_y, "passive", 180)
+    s_out += wire(lx, resetn_y, resetn_x, resetn_y)
+
+    # ── Misc no-connects ──────────────────────────────────────────────
+    for idx in [2, 6, 15, 16]:   # INT, IR, REXT, VPGM
+        px, py = tc_left_pin(idx)
+        s_out += no_connect(px, py)
+
+    # ── TEST (idx 3) → GND ───────────────────────────────────────────
+    test_x, test_y = tc_left_pin(3)
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          snap(test_x - 5.08), test_y,
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(snap(test_x - 5.08), test_y, test_x, test_y)
+    pwr_idx += 1
+
+    # ── APLL outputs (idx 22,23,24) → no-connect ─────────────────────
+    for idx in [22, 23, 24]:
+        px, py = tc_right_pin(idx)
+        s_out += no_connect(px, py)
+
+    # ── Audio outputs (idx 18..21) → no-connect ──────────────────────
+    for idx in [18, 19, 20, 21]:
+        px, py = tc_right_pin(idx)
+        s_out += no_connect(px, py)
+
+    # ── HDMI RX inputs (idx 0..7) → no-connect ───────────────────────
+    for idx in range(8):
+        px, py = tc_right_pin(idx)
+        s_out += no_connect(px, py)
+
+    # ── CSI-2 TX (idx 8..17) → hier_labels for cross-sheet signals ───
+    csi_cross = {8:"CSI_CKP", 9:"CSI_CKN",
+                 10:"CSI_D0P", 11:"CSI_D0N",
+                 12:"CSI_D1P", 13:"CSI_D1N"}
+    for idx in range(8, 18):
+        px, py = tc_right_pin(idx)
+        if idx in csi_cross:
+            sig = csi_cross[idx]
+            lx = snap(px + 10.16)
+            s_out += hier_label(sig, lx, py, "output", 0)
+            s_out += wire(px, py, lx, py)
+        else:
+            s_out += no_connect(px, py)
+
     s_out += sheet_footer(page)
     return s_out
 
 
-# ── 3. USB Hub (placeholder) ─────────────────────────────────────────
-# Placeholder sheet — no components yet.
+# ── 3. USB Hub ───────────────────────────────────────────────────────
+#
+# Same Y-inversion rules as HDMI Capture sheet.
+# USB2514B box: x: -12.7..+12.7,  y: +22.86..-22.86 (symbol coords)
+# Top pin tip (rotation=270): sym at (x, +25.40) → sch at (u1x+x, u1y-25.40)
+# Bottom pin tip (rotation=90): sym at (x, -25.40) → sch at (u1x+x, u1y+25.40)
 
 def gen_usb_hub(root_uuid, page="4"):
-    s_out = sch_header("USB Hub", "USB2514B USB 2.0 hub (custom symbol TBD)")
-    s_out += "  (lib_symbols)\n\n"
-    s_out += text_note("USB2514B USB 2.0 Hub Controller", 50.8, 30.48)
-    s_out += text_note("Custom symbol required — add in KiCad GUI", 50.8, 35.56)
-    s_out += text_note("Signals: USB_UP_DP/DM, USB_DN1_DP/DM, USB_DN2_DP/DM",
-                       50.8, 40.64)
+    """USB Hub sheet: USB2514B 4-port USB 2.0 hub controller."""
+    s_out = sch_header("USB Hub", "USB2514B USB 2.0 hub controller")
+    s_out += mixed_lib_symbols(
+        ["USB2514B"],
+        [
+            ("Device", "C"),
+            ("Device", "R"),
+            ("Device", "Crystal"),
+            ("power", "GND"),
+            ("power", "+3V3"),
+        ],
+    )
+    s_out += "\n"
+
+    u1x, u1y = snap(119.38), snap(88.9)
+
+    def _ys(n, pitch=2.54):
+        total = (n - 1) * pitch
+        start = total / 2.0
+        return [round(start - i * pitch, 4) for i in range(n)]
+
+    def usb_left_pin(idx):
+        ys = _ys(13)
+        return snap(u1x - 15.24), snap(u1y - ys[idx])
+
+    def usb_right_pin(idx):
+        ys = _ys(14)
+        return snap(u1x + 15.24), snap(u1y - ys[idx])
+
+    def usb_top_pin(idx):
+        """Top pin: sym at (x, +25.40, 270) → sch tip at (u1x+x, u1y-25.40)."""
+        xs = _ys(6)
+        return snap(u1x + xs[idx]), snap(u1y - 25.40)
+
+    def usb_bot_pin(idx):
+        """Bottom pin: sym at (x, -25.40, 90) → sch tip at (u1x+x, u1y+25.40)."""
+        xs = _ys(4)
+        return snap(u1x + xs[idx]), snap(u1y + 25.40)
+
+    usb_left_nums  = ["26","27","24","22","25","28","11","13","17","19","21","33","32"]
+    usb_right_nums = ["1","2","3","4","6","7","8","9","30","31","12","16","18","20"]
+    usb_top_nums   = ["5","10","15","23","29","36"]
+    usb_bot_nums   = ["14","34","35","37"]
+
+    usb_extra = {n: uid() for n in (usb_left_nums + usb_right_nums
+                                    + usb_top_nums + usb_bot_nums)}
+    s_out += place_symbol("custom:USB2514B", "U", 1, "USB2514B",
+                          u1x, u1y,
+                          "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.4x3.4mm",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-28, val_dx=2.54, val_dy=28,
+                          extra_pins=usb_extra)
+
+    pwr_idx = 1
+    cap_idx = 1
+
+    # ── Top pins → +3V3 (tips above IC: u1y-25.40; power sym at py-2.54) ────
+    for i in range(6):
+        px, py = usb_top_pin(i)
+        pwr_y = snap(py - 2.54)
+        s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                              px, pwr_y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += wire(px, pwr_y, px, py)
+        pwr_idx += 1
+
+    # ── Bottom pins (tips below IC: u1y+25.40) ────────────────────────
+    # Bot idx: 0=CRFILT, 1=PLLFILT, 2=RBIAS, 3=GND(ePad)
+    # ePad: GND sym at py+2.54
+    epad_x, epad_y = usb_bot_pin(3)
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          epad_x, snap(epad_y + 2.54),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(epad_x, epad_y, epad_x, snap(epad_y + 2.54))
+    pwr_idx += 1
+
+    # CRFILT → 10n cap below
+    crfilt_x, crfilt_y = usb_bot_pin(0)
+    c6x, c6y = crfilt_x, snap(crfilt_y + 10.16)
+    s_out += place_symbol("Device:C", "C", 6, "10n", c6x, c6y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(crfilt_x, crfilt_y, c6x, snap(c6y - 3.81))
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c6x, snap(c6y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    # PLLFILT → 10n cap below
+    pllfilt_x, pllfilt_y = usb_bot_pin(1)
+    c7x, c7y = pllfilt_x, snap(pllfilt_y + 10.16)
+    s_out += place_symbol("Device:C", "C", 7, "10n", c7x, c7y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(pllfilt_x, pllfilt_y, c7x, snap(c7y - 3.81))
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c7x, snap(c7y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    # RBIAS → 12k resistor below
+    rbias_x, rbias_y = usb_bot_pin(2)
+    r1x, r1y = rbias_x, snap(rbias_y + 10.16)
+    s_out += place_symbol("Device:R", "R", 1, "12k", r1x, r1y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(rbias_x, rbias_y, r1x, snap(r1y - 3.81))
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          r1x, snap(r1y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    # ── Decoupling caps above IC ──────────────────────────────────────
+    dcap_y  = snap(u1y - 25.40 - 15.24)
+    dcap_xs = [snap(u1x + (i - 2) * 8.89) for i in range(5)]
+    for i, (cx, val) in enumerate(zip(dcap_xs, ["100n","100n","100n","100n","1u"])):
+        cy  = dcap_y
+        p1y = snap(cy - 3.81)
+        p2y = snap(cy + 3.81)
+        s_out += place_symbol("Device:C", "C", cap_idx, val, cx, cy,
+                              "Capacitor_SMD:C_0402_1005Metric",
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                              cx, p1y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 1, "GND",
+                              cx, p2y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        pwr_idx += 2
+        cap_idx += 1
+
+    # ── 24 MHz crystal below IC ───────────────────────────────────────
+    # Crystal rotation=90: pin1 at sch(x1x, x1y+3.81), pin2 at sch(x1x, x1y-3.81)
+    x1x, x1y = snap(u1x), snap(u1y + 25.40 + 20.32)
+    s_out += place_symbol("Device:Crystal", "X", 1, "24MHz", x1x, x1y,
+                          "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+                          rotation=90,
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54,
+                          extra_pins={"1": uid(), "2": uid(), "3": uid(), "4": uid()})
+
+    xtal_p1y = snap(x1y + 3.81)   # XTALIN pin tip (below body)
+    xtal_p2y = snap(x1y - 3.81)   # XTALOUT pin tip (above body)
+
+    # Load caps: stagger x so cap GND pin2 does not land on the crystal pin wire.
+    # C8 (XTALIN side): centre at (x1x-10.16, xtal_p1y+6.35) — below XTALIN tip.
+    # C9 (XTALOUT side): centre at (x1x+10.16, xtal_p2y+6.35).
+    c8x = snap(x1x - 10.16)
+    c8y = snap(xtal_p1y + 6.35)
+    c9x = snap(x1x + 10.16)
+    c9y = snap(xtal_p2y + 6.35)
+
+    s_out += place_symbol("Device:C", "C", 8, "22p", c8x, c8y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # C8 pin1 (top) → crystal XTALIN pin via L-shape
+    s_out += wire(c8x, snap(c8y - 3.81), c8x, xtal_p1y)
+    s_out += wire(c8x, xtal_p1y, x1x, xtal_p1y)
+    # C8 pin2 (bottom) → GND  (c8y+3.81 != xtal_p1y since c8y = xtal_p1y+6.35)
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c8x, snap(c8y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    s_out += place_symbol("Device:C", "C", 9, "22p", c9x, c9y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(c9x, snap(c9y - 3.81), c9x, xtal_p2y)
+    s_out += wire(c9x, xtal_p2y, x1x, xtal_p2y)
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          c9x, snap(c9y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    pwr_idx += 1
+
+    # Crystal → IC via net labels.
+    # Place label slightly right of the crystal pin tip to avoid wire-junction overlap.
+    xtalin_x,  xtalin_y  = usb_left_pin(11)
+    xtalout_x, xtalout_y = usb_left_pin(12)
+    s_out += net_label("XTAL_24M_IN",  snap(x1x + 2.54), xtal_p1y, 0)
+    s_out += net_label("XTAL_24M_OUT", snap(x1x + 2.54), xtal_p2y, 0)
+    s_out += net_label("XTAL_24M_IN",  xtalin_x,  xtalin_y,  180)
+    s_out += net_label("XTAL_24M_OUT", xtalout_x, xtalout_y, 180)
+
+    # ── Left-side control pins ────────────────────────────────────────
+    # RESET_N (idx 0) — passive shape since it has no driver on this sheet
+    resetn_x, resetn_y = usb_left_pin(0)
+    lx = snap(resetn_x - 10.16)
+    s_out += hier_label("USB_HUB_RESET_N", lx, resetn_y, "passive", 180)
+    s_out += wire(lx, resetn_y, resetn_x, resetn_y)
+
+    # VBUS_DET (idx 1) → +3V3
+    vbus_x, vbus_y = usb_left_pin(1)
+    s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                          snap(vbus_x - 5.08), vbus_y,
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(snap(vbus_x - 5.08), vbus_y, vbus_x, vbus_y)
+    pwr_idx += 1
+
+    # SCL/SDA/HS_IND/SUSP_IND (idx 2..5) → no-connect (cfg via config straps)
+    for idx in [2, 3, 4, 5]:
+        px, py = usb_left_pin(idx)
+        s_out += no_connect(px, py)
+
+    # TEST (idx 6) → GND
+    test_x, test_y = usb_left_pin(6)
+    s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                          snap(test_x - 5.08), test_y,
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(snap(test_x - 5.08), test_y, test_x, test_y)
+    pwr_idx += 1
+
+    # OCS_N1..4 (idx 7..10) → +3V3 (no current limiting hardware)
+    for idx in [7, 8, 9, 10]:
+        px, py = usb_left_pin(idx)
+        s_out += place_symbol("power:+3V3", "#PWR", pwr_idx, "+3V3",
+                              snap(px - 5.08), py,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += wire(snap(px - 5.08), py, px, py)
+        pwr_idx += 1
+
+    # ── Right-side USB pairs ──────────────────────────────────────────
+    # Upstream (idx 8=USBDM_UP, 9=USBDP_UP)
+    for idx, sig in [(8, "USB_DM"), (9, "USB_DP")]:
+        px, py = usb_right_pin(idx)
+        lx = snap(px + 10.16)
+        s_out += hier_label(sig, lx, py, "passive", 0)
+        s_out += wire(px, py, lx, py)
+
+    # Downstream port 1 (idx 0=USBDM_DN1, 1=USBDP_DN1)
+    for idx, sig in [(0, "USB2_DM"), (1, "USB2_DP")]:
+        px, py = usb_right_pin(idx)
+        lx = snap(px + 10.16)
+        s_out += hier_label(sig, lx, py, "passive", 0)
+        s_out += wire(px, py, lx, py)
+
+    # Ports 2..4 (idx 2..7) → no-connect
+    for idx in range(2, 8):
+        px, py = usb_right_pin(idx)
+        s_out += no_connect(px, py)
+
+    # PRTPWR (idx 10..13) → no-connect
+    for idx in range(10, 14):
+        px, py = usb_right_pin(idx)
+        s_out += no_connect(px, py)
+
     s_out += sheet_footer(page)
     return s_out
+
+
+
+    s_out = sch_header("Milk-V Duo S", "Module socket headers — 2x 26-pin")
+    s_out += extract_symbols(
+        ("Connector_Generic", "Conn_02x13_Odd_Even"),
+        ("power", "GND"),
+        ("power", "+3V3"),
+        ("power", "+5V"),
+    )
+    s_out += "\n"
+
+    # Place headers on 1.27-grid
+    j1x, j1y = 50.8,  60.96   # 40*1.27, 48*1.27
+    j2x, j2y = 101.6, 60.96   # 80*1.27, 48*1.27
+
+    j1_pins = {str(n): uid() for n in range(1, 27)}
+    j2_pins = {str(n): uid() for n in range(1, 27)}
+
+    s_out += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 1,
+                          "MilkV-DuoS-Header1", j1x, j1y,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
+                          extra_pins=j1_pins)
+    s_out += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 2,
+                          "MilkV-DuoS-Header2", j2x, j2y,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
+                          extra_pins=j2_pins)
+
+    eps1 = _conn_02x13_pin_endpoints(j1x, j1y)
+    eps2 = _conn_02x13_pin_endpoints(j2x, j2y)
+
+    label_offset = 10.16   # 8*1.27
+    parts = []
+    pwr_counter = 1
+
+    for pin_num, sig in MILKV_J1_LABELS.items():
+        ex, ey = eps1[pin_num]
+        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
+                                         label_offset, root_uuid,
+                                         pwr_counter, MILKV_CROSS_SHEET, parts)
+    for pin_num, sig in MILKV_J2_LABELS.items():
+        ex, ey = eps2[pin_num]
+        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
+                                         label_offset, root_uuid,
+                                         pwr_counter, MILKV_CROSS_SHEET, parts)
+
+    s_out += "".join(parts)
+    s_out += sheet_footer(page)
+    return s_out
+
 
 
 # ── 4. Milk-V Duo S ──────────────────────────────────────────────────
@@ -651,6 +1298,7 @@ def gen_milkv_duos(root_uuid, page="5"):
     s_out += "".join(parts)
     s_out += sheet_footer(page)
     return s_out
+
 
 
 # ── 5. ESP32-S3 ──────────────────────────────────────────────────────
@@ -958,8 +1606,23 @@ SHEET_PINS = {
         ("USB_CC1", "input"),
         ("USB_CC2", "input"),
     ],
-    "hdmi-capture": [],   # placeholder — no hier_labels
-    "usb-hub": [],        # placeholder — no hier_labels
+    "hdmi-capture": [
+        ("CSI_CKP",          "output"),
+        ("CSI_CKN",          "output"),
+        ("CSI_D0P",          "output"),
+        ("CSI_D0N",          "output"),
+        ("CSI_D1P",          "output"),
+        ("CSI_D1N",          "output"),
+        ("HDMI_HPD",         "output"),
+        ("TC358743_RESETN",  "passive"),
+    ],
+    "usb-hub": [
+        ("USB_DP",          "passive"),
+        ("USB_DM",          "passive"),
+        ("USB2_DP",         "passive"),
+        ("USB2_DM",         "passive"),
+        ("USB_HUB_RESET_N", "passive"),
+    ],
     "milkv-duos": [
         ("3V3",       "passive"),
         ("I2C_SDA",   "passive"),
