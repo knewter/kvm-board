@@ -150,10 +150,19 @@ fi
 #   - Second QMP socket for ATX control (reset, powerdown)
 #   - 512MB RAM, 1 CPU
 QMP_ATX_SOCK="$VM_DIR/qmp-atx.sock"
+DISK="$VM_DIR/disk.qcow2"
+
+# Create virtual disk if needed (20GB thin-provisioned)
+if [ ! -f "$DISK" ]; then
+  echo "Creating 20GB virtual disk..."
+  qemu-img create -f qcow2 "$DISK" 20G
+fi
+
 echo "Starting QEMU VM..."
 qemu-system-x86_64 \
   -m 512M \
   -smp 1 \
+  -drive file="$DISK",format=qcow2,if=virtio \
   -drive file="$ISO",media=cdrom,id=cdrom0 \
   -boot d \
   -display none \
@@ -255,9 +264,18 @@ if [ ! -f "$ISO" ]; then
   curl -L -o "$ISO" "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.3-x86_64.iso"
 fi
 
+DISK="$VM_DIR/disk.qcow2"
+
+# Create virtual disk if needed (20GB thin-provisioned)
+if [ ! -f "$DISK" ]; then
+  echo "Creating 20GB virtual disk..."
+  qemu-img create -f qcow2 "$DISK" 20G
+fi
+
 # Start QEMU VM (two QMP sockets: one for HID bridge, one for ATX control)
 qemu-system-x86_64 \
   -m 2G -smp 2 \
+  -drive file="$DISK",format=qcow2,if=virtio \
   -drive file="$ISO",media=cdrom,id=cdrom0 \
   -boot d \
   -display none \
