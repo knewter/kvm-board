@@ -7,51 +7,52 @@
   <link rel="stylesheet" href="/static/kvm.css" />
 </head>
 <body>
-  <header>
-    <h1>KVM Control</h1>
-    <div class="header-controls">
-      <button id="btn-fullscreen" class="btn btn-sm" onclick="toggleFullscreen()">Fullscreen</button>
-      <span id="ws-status" class="status disconnected">Disconnected</span>
-    </div>
-  </header>
+  <div id="kvm-app">
+    <header>
+      <h1>KVM Control</h1>
+      <div class="header-controls">
+        <button id="btn-fullscreen" class="btn btn-sm">Fullscreen</button>
+        <span id="ws-status" class="status disconnected">Disconnected</span>
+      </div>
+    </header>
 
-  <main>
-    <section id="video-section" class="video-section">
-      <div id="video-container" class="video-box">
-        <img id="video-stream" src="/api/video/stream" alt="KVM Video"
-             style="display:none;" />
-        <div id="video-placeholder">No video — connect HDMI</div>
-      </div>
-      <div id="fullscreen-toolbar" class="fullscreen-toolbar" style="display:none;">
-        <button class="btn btn-sm" onclick="toggleFullscreen()">Exit Fullscreen</button>
-        <span id="fs-ws-status" class="status connected">Connected</span>
-      </div>
-    </section>
+    <main>
+      <section id="video-section" class="video-section">
+        <div id="video-container" class="video-box" tabindex="0">
+          <img id="video-stream" src="/api/video/stream" alt="KVM Video" />
+          <div id="video-placeholder">No video — connect HDMI</div>
+          <div id="video-overlay" class="video-overlay">
+            <span>Click video to capture keyboard &amp; mouse</span>
+          </div>
+        </div>
+      </section>
 
-    <section class="capture-section">
-      <div id="capture-area" class="capture-area" title="Click to capture mouse">
-        Click here to capture mouse
-      </div>
-      <p class="capture-hint">Press <kbd>Esc</kbd> to release mouse</p>
-    </section>
+      <section class="controls-row">
+        <div class="atx-section">
+          <h2>ATX Power</h2>
+          <div class="led-indicators">
+            <span class="led">
+              <span class="led-dot" id="power-led-dot"></span> Power
+            </span>
+            <span class="led">
+              <span class="led-dot" id="hdd-led-dot"></span> HDD
+            </span>
+          </div>
+          <div class="atx-buttons">
+            <button id="btn-power" class="btn btn-power">Power</button>
+            <button id="btn-force-off" class="btn btn-danger">Force Off</button>
+            <button id="btn-reset" class="btn btn-warn">Reset</button>
+          </div>
+        </div>
 
-    <section class="atx-section">
-      <h2>ATX Power</h2>
-      <div class="led-indicators">
-        <span class="led" id="power-led-indicator">
-          <span class="led-dot" id="power-led-dot"></span> Power LED
-        </span>
-        <span class="led" id="hdd-led-indicator">
-          <span class="led-dot" id="hdd-led-dot"></span> HDD LED
-        </span>
-      </div>
-      <div class="atx-buttons">
-        <button id="btn-power" class="btn btn-power" onclick="atxPower()">Power</button>
-        <button id="btn-force-off" class="btn btn-danger" onclick="atxForceOff()">Force Off</button>
-        <button id="btn-reset" class="btn btn-warn" onclick="atxReset()">Reset</button>
-      </div>
-    </section>
-  </main>
+        <div class="info-section">
+          <div class="capture-status" id="capture-status">
+            <kbd>Click video</kbd> to capture &mdash; <kbd>Esc</kbd> to release
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script src="/static/kvm.js"></script>
 </body>

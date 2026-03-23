@@ -19,3 +19,9 @@ firmware/esp32-hid/build/
 
 # Manufacturing outputs (regenerated from source)
 hardware/manufacturing/
+hardware/exports/
+
+**/*.lck
+hardware/.history/
+kvm-carrier-erc.rpt
+software/sim/uart-*
