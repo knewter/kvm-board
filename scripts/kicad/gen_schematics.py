@@ -1996,7 +1996,7 @@ def gen_connectors(root_uuid, page="8"):
     s_out += extract_symbols(
         ("Connector",         "HDMI_A"),
         ("Connector",         "USB_A"),
-        ("Connector",         "USB_C_Receptacle"),
+        ("Connector",         "USB_C_Receptacle_USB2.0_16P"),
         ("Connector_Generic", "Conn_01x08"),
         ("Connector_Generic", "Conn_01x15"),
         ("power",             "GND"),
@@ -2175,12 +2175,12 @@ def gen_connectors(root_uuid, page="8"):
     #   A6..A12 (D+,D-,SBU,SS): various right-side pins — all no_connect
     j5x, j5y = snap(190.5), snap(88.9)  # below J2 USB-A
 
-    # USB_C_Receptacle has pins A1..A12, B1..B12, SH
-    usbc_extra = {f"A{n}": uid() for n in range(1, 13)}
-    usbc_extra.update({f"B{n}": uid() for n in range(1, 13)})
-    usbc_extra["SH"] = uid()
+    # USB_C_Receptacle_USB2.0_16P has pins: A1,A4-A9,A12, B1,B4-B9,B12, S1
+    usbc_pins = ["A1", "A4", "A5", "A6", "A7", "A8", "A9", "A12",
+                 "B1", "B4", "B5", "B6", "B7", "B8", "B9", "B12", "S1"]
+    usbc_extra = {p: uid() for p in usbc_pins}
     s_out += place_symbol(
-        "Connector:USB_C_Receptacle", next_ref("J"), None, "USB_C",
+        "Connector:USB_C_Receptacle_USB2.0_16P", next_ref("J"), None, "USB_C",
         j5x, j5y,
         "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
         root_uuid=root_uuid,
@@ -2218,11 +2218,9 @@ def gen_connectors(root_uuid, page="8"):
     for nc_sym_y in [7.62, 5.08, 12.7, 10.16]:
         s_out += no_connect(snap(j5x + 15.24), snap(j5y - nc_sym_y))
 
-    # Superspeed/SBU pins → no_connect
-    # A2 TX1+ (sym_y=-10.16), A3 TX1- (-7.62), B2 TX2+ (-25.4), B3 TX2- (-22.86)
-    # B10 RX1- (0), B11 RX1+ (-2.54), A10 RX2- (-15.24), A11 RX2+ (-17.78)
-    # A8 SBU1 (-30.48), B8 SBU2 (-33.02)
-    for nc_sym_y in [-10.16, -7.62, -25.4, -22.86, 0.0, -2.54, -15.24, -17.78, -30.48, -33.02]:
+    # USB 2.0 16P: SBU1 A8 and SBU2 B8 still exist → no_connect
+    # A8 SBU1 (sym_y=2.54), B8 SBU2 (sym_y=0)
+    for nc_sym_y in [2.54, 0.0]:
         s_out += no_connect(snap(j5x + 15.24), snap(j5y - nc_sym_y))
 
     # GND pins A1/A12/B1/B12 at bottom: connect at (j5x, j5y+40.64) → GND power symbol
@@ -2233,7 +2231,7 @@ def gen_connectors(root_uuid, page="8"):
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # SHIELD at (-7.62, -40.64, 90): connect at (j5x-7.62, j5y+40.64) → GND
+    # S1 (SHIELD) at (-7.62, -40.64, 90): connect at (j5x-7.62, j5y+40.64) → GND
     usbc_sh_x = snap(j5x - 7.62)
     usbc_sh_y = snap(j5y + 40.64)
     s_out += place_symbol(

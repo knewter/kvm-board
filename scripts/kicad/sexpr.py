@@ -105,20 +105,9 @@ def _find_sym_dir():
     if KICAD_SYM_DIR:
         return KICAD_SYM_DIR
 
-    # Check flatpak beta first, then stable
-    for branch in ["beta", "stable"]:
-        base = os.path.expanduser(
-            f"~/.local/share/flatpak/runtime/org.kicad.KiCad.Library.Symbols/x86_64/{branch}"
-        )
-        if os.path.isdir(base):
-            for d in os.listdir(base):
-                sym_dir = os.path.join(base, d, "files", "symbols")
-                if os.path.isdir(sym_dir):
-                    KICAD_SYM_DIR = sym_dir
-                    return sym_dir
-
-    # Check system paths
-    for path in ["/usr/share/kicad/symbols", "/usr/local/share/kicad/symbols"]:
+    # Check system paths first (native install)
+    for path in ["/usr/share/kicad/symbols", "/usr/share/kicad-nightly/symbols",
+                 "/usr/local/share/kicad/symbols"]:
         if os.path.isdir(path):
             KICAD_SYM_DIR = path
             return path
