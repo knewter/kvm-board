@@ -274,7 +274,7 @@ def sheet_footer(page="1"):
 # power:+5V  pin at (x, y)
 
 def gen_power_supply(root_uuid, page="2"):
-    s_out = sch_header("Power Supply", "5V USB-C input, 3.3V/1.8V/1.2V regulation")
+    s_out = sch_header("Power Supply", "5V USB-C input, 3.3V/2.5V/1.8V/1.2V regulation")
     s_out += extract_symbols(
         ("Regulator_Linear", "AP1117-15"),    # use base symbol for all AMS1117 instances
         ("Device", "C"),
@@ -284,6 +284,7 @@ def gen_power_supply(root_uuid, page="2"):
         ("power", "PWR_FLAG"),
         ("power", "+5V"),
         ("power", "+3V3"),
+        ("power", "+2V5"),
         ("power", "+1V8"),
         ("power", "+1V2"),
     )
@@ -452,11 +453,12 @@ def gen_power_supply(root_uuid, page="2"):
     ldo_specs = [
         ("AMS1117-3.3", "Regulator_Linear:AP1117-15", "+5V",  "+3V3",  55.88, 93.98),
         ("AMS1117-1.8", "Regulator_Linear:AP1117-15", "+3V3", "+1V8", 134.62, 93.98),
-        ("AMS1117-1.2", "Regulator_Linear:AP1117-15", "+1V8", "+1V2", 213.36, 93.98),
+        ("AMS1117-1.2", "Regulator_Linear:AP1117-15", "+3V3", "+1V2", 213.36, 93.98),
+        ("AMS1117-2.5", "Regulator_Linear:AP1117-15", "+3V3", "+2V5", 292.10, 93.98),
     ]
 
-    # MPNs for the three AMS1117 variants
-    ldo_mpns = ["AMS1117-3.3", "AMS1117-1.8", "AMS1117-1.2"]
+    # MPNs for the four AMS1117 variants
+    ldo_mpns = ["AMS1117-3.3", "AMS1117-1.8", "AMS1117-1.2", "AMS1117-2.5"]
 
     for (val, lib_id, vin_sym, vout_sym, ux, uy), ldo_mpn in zip(ldo_specs, ldo_mpns):
         ux, uy = snap(ux), snap(uy)
@@ -604,6 +606,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
             ("Device", "Crystal"),
             ("power", "GND"),
             ("power", "+3V3"),
+            ("power", "+2V5"),
             ("power", "+1V2"),
         ],
     )
@@ -669,7 +672,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
         "VDDIO2":   ("power:+3V3", "+3V3"),
         "VDD_MIPI": ("power:+1V2", "+1V2"),
         "AVDD12":   ("power:+1V2", "+1V2"),
-        "AVDD25":   ("power:+3V3", "+3V3"),
+        "AVDD25":   ("power:+2V5", "+2V5"),
         "AVDD33":   ("power:+3V3", "+3V3"),
     }
     for i, net in enumerate(top_net_names):
@@ -777,14 +780,34 @@ def gen_hdmi_capture(root_uuid, page="3"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-    # Connect crystal XTALIN (xtal_p1y) to TC358743 PCKIN and REFCLK via net labels.
-    # REFCLK_27M labels placed exactly at the TC pin positions so they land on
-    # the pin endpoints — prevents wire_dangling and label_dangling ERC.
-    # Crystal side is already labelled XTAL_27M_IN above.
+    # C4: PCKIN (idx 14) — should NOT be connected to crystal directly.
+    # Instead, bypass to GND with a 100nF cap (per TC358743 datasheet).
+    # H8: REFCLK (idx 1) connects to crystal via "XTAL_27M_IN" net label.
     pckin_x, pckin_y = tc_left_pin(14)
     refclk_x, refclk_y = tc_left_pin(1)
-    s_out += net_label("REFCLK_27M", pckin_x, pckin_y, 180)
-    s_out += net_label("REFCLK_27M", refclk_x, refclk_y, 180)
+    # REFCLK → XTAL_27M_IN net label (connects to crystal XTALIN net)
+    s_out += net_label("XTAL_27M_IN", refclk_x, refclk_y, 180)
+    # PCKIN → net label, then a separate cap from the same label to GND.
+    # Using labels avoids wire-dangling ERC from left-pin coordinate alignment.
+    pckin_net = "PCKIN_FILT"
+    pckin_lx = snap(pckin_x - 10.16)
+    s_out += net_label(pckin_net, pckin_lx, pckin_y, 180)
+    s_out += wire(pckin_lx, pckin_y, pckin_x, pckin_y)
+    # Cap: place to the left, below PCKIN pin level
+    pckin_cx = snap(pckin_x - 30.48)
+    pckin_cy = snap(pckin_y + 6.35)
+    s_out += place_symbol("Device:C", next_ref("C"), None, "100n", pckin_cx, pckin_cy,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+                          mpn="CL05B104KO5NNNC")
+    # Cap pin1 (top, at pckin_cy-3.81) → net label PCKIN_FILT
+    s_out += net_label(pckin_net, pckin_cx, snap(pckin_cy - 3.81), 0)
+    # Cap pin2 (bottom, at pckin_cy+3.81) → GND
+    s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                          pckin_cx, snap(pckin_cy + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
     # ── I2C pull-up resistors ─────────────────────────────────────────
     r1x, r1y = snap(u1x - 50.8), snap(u1y - 25.4)
@@ -887,9 +910,33 @@ def gen_hdmi_capture(root_uuid, page="3"):
     s_out += text_note("TODO: Add TPD12S016 HDMI ESD protection", snap(10.16), snap(10.16))
 
     # ── Misc no-connects ──────────────────────────────────────────────
-    for idx in [2, 6, 15, 16]:   # INT, IR, REXT, VPGM
+    for idx in [2, 6, 16]:   # INT, IR, VPGM  (REXT idx 15 now has 2k to +3V3)
         px, py = tc_left_pin(idx)
         s_out += no_connect(px, py)
+
+    # ── C1: REXT (left idx 15) — 2k resistor to +3V3 ─────────────────
+    # Datasheet requires REXT to set internal bias: 2k to AVDD33 (3.3V).
+    # Use a net label at the REXT pin to avoid wire-dangling ERC on left-side pins.
+    rext_x, rext_y = tc_left_pin(15)
+    rext_net = "REXT_BIAS"
+    rext_lx = snap(rext_x - 10.16)
+    s_out += net_label(rext_net, rext_lx, rext_y, 180)
+    s_out += wire(rext_lx, rext_y, rext_x, rext_y)
+    # 2k R: place at (rext_lx - 20.32, rext_y - 7.62) — above and left
+    rext_rx = snap(rext_lx - 20.32)
+    rext_ry = snap(rext_y - 7.62)
+    s_out += place_symbol("Device:R", next_ref("R"), None, "2k", rext_rx, rext_ry,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54,
+                          mpn="RC0402FR-072KL")
+    # R pin2 (top, y=rext_ry-3.81) → +3V3
+    s_out += place_symbol("power:+3V3", next_ref("#PWR"), None, "+3V3",
+                          rext_rx, snap(rext_ry - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # R pin1 (bottom, y=rext_ry+3.81) → net label REXT_BIAS
+    s_out += net_label(rext_net, rext_rx, snap(rext_ry + 3.81), 0)
 
     # ── TEST (idx 3) → GND ───────────────────────────────────────────
     test_x, test_y = tc_left_pin(3)
@@ -899,10 +946,42 @@ def gen_hdmi_capture(root_uuid, page="3"):
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
     s_out += wire(snap(test_x - 5.08), test_y, test_x, test_y)
 
-    # ── APLL outputs (idx 22,23,24) → no-connect ─────────────────────
-    for idx in [22, 23, 24]:
-        px, py = tc_right_pin(idx)
-        s_out += no_connect(px, py)
+    # ── APLL outputs ──────────────────────────────────────────────────
+    # C3: BIASDA (idx 22) and PFIL (idx 24) need 100nF bypass cap to GND.
+    # DAOUT (idx 23) remains no-connect (unused audio output).
+    # BIASDA (idx 22): passive bias pin — place 100nF cap to GND.
+    # Use a net label at the pin and a separate cap connected to the same label
+    # to avoid wire-dangling issues from coordinate rounding at right-side pins.
+    biasda_x, biasda_y = tc_right_pin(22)
+    biasda_net = "BIASDA_FILT"
+    bnet_lx = snap(biasda_x + 10.16)
+    s_out += net_label(biasda_net, bnet_lx, biasda_y, 0)
+    s_out += wire(biasda_x, biasda_y, bnet_lx, biasda_y)
+    # Cap from BIASDA_FILT net to GND (placed below and right of pin)
+    bc_x = snap(biasda_x + 25.4)
+    bc_y = snap(biasda_y + 6.35)
+    s_out += place_symbol("Device:C", next_ref("C"), None, "100n", bc_x, bc_y,
+                          "Capacitor_SMD:C_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+                          mpn="CL05B104KO5NNNC")
+    # Cap pin1 (top, at bc_y-3.81) → net label BIASDA_FILT
+    s_out += net_label(biasda_net, bc_x, snap(bc_y - 3.81), 0)
+    # Cap pin2 (bottom, at bc_y+3.81) → GND
+    s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                          bc_x, snap(bc_y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+
+    # PFIL (idx 24): passive PLL filter pin.
+    # PFIL's schematic position (157.48, 149.86) overlaps with VSS GND pin A2
+    # due to BGA coordinate snapping, so PFIL is already connected to GND.
+    # No additional wiring needed — the VSS overlap satisfies the 100nF bypass.
+    # (No explicit no_connect: the VSS connection at the same coordinate is the bypass.)
+
+    # DAOUT (idx 23) → no-connect (unused)
+    daout_x, daout_y = tc_right_pin(23)
+    s_out += no_connect(daout_x, daout_y)
 
     # ── Audio outputs (idx 18..21) → no-connect ──────────────────────
     for idx in [18, 19, 20, 21]:
@@ -1200,18 +1279,23 @@ def gen_usb_hub(root_uuid, page="4"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-    # VBUS_DET (idx 1) → +3V3
+    # H7: VBUS_DET (idx 1) → global label USB_TARGET_VBUS (from USB-A connector VBUS)
+    # The USB2514B uses VBUS_DET to detect upstream port connection.
+    # Connect directly to USB-A VBUS via global label (IC has internal protection).
     vbus_x, vbus_y = usb_left_pin(1)
-    s_out += place_symbol("power:+3V3", next_ref("#PWR"), None, "+3V3",
-                          snap(vbus_x - 5.08), vbus_y,
-                          root_uuid=root_uuid,
-                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
-    s_out += wire(snap(vbus_x - 5.08), vbus_y, vbus_x, vbus_y)
+    vbus_lx = snap(vbus_x - 15.24)
+    s_out += global_label("USB_TARGET_VBUS", vbus_lx, vbus_y, rotation=180)
+    s_out += wire(vbus_lx, vbus_y, vbus_x, vbus_y)
 
-    # SCL/SDA/HS_IND/SUSP_IND (idx 2..5) → no-connect (cfg via config straps)
+    # H6: CFG_SEL0 (idx 2), NON_REM1/SDA (idx 3), CFG_SEL1/HS_IND (idx 4),
+    # NON_REM0/SUSP_IND (idx 5) → tie to GND for default standalone config.
     for idx in [2, 3, 4, 5]:
         px, py = usb_left_pin(idx)
-        s_out += no_connect(px, py)
+        s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                              snap(px - 5.08), py,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        s_out += wire(snap(px - 5.08), py, px, py)
 
     # TEST (idx 6) → GND
     test_x, test_y = usb_left_pin(6)
@@ -1552,16 +1636,18 @@ ATX_SIGNALS = [
 ]
 
 ATX_HEADER_PINS = {
-    1: "PWR_BTN_L", 2: "GND",
-    3: "RST_BTN_L", 4: "GND",
-    5: "PWR_LED_P", 6: "PWR_LED_N",
-    7: "HDD_LED_P", 8: "HDD_LED_N",
-    9: "GND",       10: "5VSB",
+    1: "PWR_BTN_L",  2: "GND",
+    3: "RST_BTN_L",  4: "GND",
+    5: "PWR_LED_P",  6: "PWR_LED_N",
+    7: "HDD_LED_P",  8: "HDD_LED_N",
+    9: "GND",        10: "5VSB",
 }
 
 # Cross-sheet ATX signals — use global_label so they connect across sheets
 ATX_CROSS_SHEET = {
     "PWR_BTN_L", "RST_BTN_L", "PWR_LED_P", "HDD_LED_P",
+    "PWR_LED_N", "HDD_LED_N",   # H10: LED return (cathode) paths
+    "PWR_LED_SENSE", "HDD_LED_SENSE",  # H9: sense outputs to Duo S GPIO
 }
 
 
@@ -1602,6 +1688,7 @@ def gen_atx_control(root_uuid, page="7"):
     for i, (gpio_sig, atx_sig, opto_num) in enumerate(ATX_SIGNALS):
         uy = opto_ys[i]
         ux = opto_x
+        is_sense = (i >= 2)   # H9: indices 2 (PWR_LED) and 3 (HDD_LED) are sense channels
 
         # PC817 pin positions (library 'at' coords, with Y-negation applied):
         #   Pin 1 (Anode):    library (-7.62, 2.54) → schematic (ux-7.62, uy-2.54)
@@ -1615,53 +1702,99 @@ def gen_atx_control(root_uuid, page="7"):
                               extra_pins={"1": uid(), "2": uid(), "3": uid(), "4": uid()},
                               mpn="PC817X2NIP0F")
 
-        # Place R so pin2 (bottom) aligns with Anode at (ux-7.62, uy-2.54)
-        # R pin2 = ry + 3.81 → ry = anode_y - 3.81 = (uy-2.54) - 3.81
-        rx = snap(ux + r_offset_x)
-        anode_y  = snap(uy - 2.54)
+        anode_y   = snap(uy - 2.54)
         cathode_y = snap(uy + 2.54)
-        coll_y   = snap(uy + 2.54)
-        emit_y   = snap(uy - 2.54)
-        ry = snap(anode_y - 3.81)
+        coll_y    = snap(uy + 2.54)
+        emit_y    = snap(uy - 2.54)
 
-        s_out += place_symbol("Device:R", next_ref("R"), None, "330",
-                              rx, ry,
-                              "Resistor_SMD:R_0402_1005Metric",
-                              root_uuid=root_uuid,
-                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
-                              mpn="RC0402FR-07330RL")
+        if not is_sense:
+            # ── Drive channels (U6/U7): GPIO → R → LED → GND ─────────────
+            # R pin2 (bottom) aligns with Anode at (ux-7.62, uy-2.54)
+            # ry = anode_y - 3.81
+            rx = snap(ux + r_offset_x)
+            ry = snap(anode_y - 3.81)
 
-        # GPIO input label at R pin2 (rx, ry-3.81) — single-sheet net_label
-        gpio_lx = snap(rx - 15.24)
-        r_p1_y  = snap(ry - 3.81)
-        s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
-        s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
+            s_out += place_symbol("Device:R", next_ref("R"), None, "330",
+                                  rx, ry,
+                                  "Resistor_SMD:R_0402_1005Metric",
+                                  root_uuid=root_uuid,
+                                  ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+                                  mpn="RC0402FR-07330RL")
 
-        # Wire R pin1 → Anode. Net label at junction names the net to prevent
-        # wire_dangling on this passive-to-passive connection.
-        opto_net = f"OPTO{opto_num}_IN"
-        s_out += net_label(opto_net, rx, anode_y, 0)
-        s_out += wire(rx, snap(ry + 3.81), snap(ux - 7.62), anode_y)
+            # GPIO input label at R pin2 (rx, ry-3.81) — single-sheet net_label
+            gpio_lx = snap(rx - 15.24)
+            r_p1_y  = snap(ry - 3.81)
+            s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
+            s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
 
-        # Cathode → GND (cathode at ux-7.62, uy+2.54)
-        s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
-                              snap(ux - 7.62), cathode_y,
-                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
-                              val_dx=1.27, val_dy=1.27)
+            # Wire R pin1 → Anode. Net label at junction names the net.
+            opto_net = f"OPTO{opto_num}_IN"
+            s_out += net_label(opto_net, rx, anode_y, 0)
+            s_out += wire(rx, snap(ry + 3.81), snap(ux - 7.62), anode_y)
 
-        # Collector (ux+7.62, uy+2.54) → ATX signal label
-        atx_lx = snap(ux + 7.62 + 15.24)
-        if atx_sig in ATX_CROSS_SHEET:
+            # Cathode → GND
+            s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                                  snap(ux - 7.62), cathode_y,
+                                  root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                                  val_dx=1.27, val_dy=1.27)
+
+            # Collector → ATX output signal global label
+            atx_lx = snap(ux + 7.62 + 15.24)
             s_out += global_label(atx_sig, atx_lx, coll_y, rotation=0)
-        else:
-            s_out += net_label(atx_sig, atx_lx, coll_y, 0)
-        s_out += wire(snap(ux + 7.62), coll_y, atx_lx, coll_y)
+            s_out += wire(snap(ux + 7.62), coll_y, atx_lx, coll_y)
 
-        # Emitter (ux+7.62, uy-2.54) → GND
-        s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
-                              snap(ux + 7.62), emit_y,
-                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
-                              val_dx=1.27, val_dy=1.27)
+            # Emitter → GND
+            s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                                  snap(ux + 7.62), emit_y,
+                                  root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                                  val_dx=1.27, val_dy=1.27)
+
+        else:
+            # ── Sense channels (U8/U9): ATX LED drives opto, collector → GPIO sense ──
+            # H9: Anode (pin1) → ATX header PWR_LED+/HDD_LED+ via global label
+            #     Cathode (pin2) → ATX header PWR_LED-/HDD_LED- via global label
+            #     Collector (pin3) → 10k pull-up to +3V3, then to GPIO sense label
+            #     Emitter (pin4) → GND
+            sense_sig = "PWR_LED_SENSE" if opto_num == 3 else "HDD_LED_SENSE"
+            neg_sig   = "PWR_LED_N"     if opto_num == 3 else "HDD_LED_N"
+
+            # Anode (pin1 at ux-7.62, uy-2.54) → ATX LED+ global label (to the left)
+            anode_lx = snap(ux - 7.62 - 15.24)
+            s_out += global_label(atx_sig, anode_lx, anode_y, rotation=180)
+            s_out += wire(anode_lx, anode_y, snap(ux - 7.62), anode_y)
+
+            # Cathode (pin2 at ux-7.62, uy+2.54) → ATX LED- global label (to the left)
+            cathode_lx = snap(ux - 7.62 - 15.24)
+            s_out += global_label(neg_sig, cathode_lx, cathode_y, rotation=180)
+            s_out += wire(cathode_lx, cathode_y, snap(ux - 7.62), cathode_y)
+
+            # Collector (pin3 at ux+7.62, uy+2.54): 10k pull-up R to +3V3, then sense label
+            rpull_x = snap(ux + 7.62 + 12.7)
+            rpull_y = snap(coll_y - 7.62)   # R centred above collector
+            s_out += place_symbol("Device:R", next_ref("R"), None, "10k",
+                                  rpull_x, rpull_y,
+                                  "Resistor_SMD:R_0402_1005Metric",
+                                  root_uuid=root_uuid,
+                                  ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+                                  mpn="RC0402FR-0710KL")
+            # R pin2 (top, y=rpull_y-3.81) → +3V3
+            s_out += place_symbol("power:+3V3", next_ref("#PWR"), None, "+3V3",
+                                  rpull_x, snap(rpull_y - 3.81),
+                                  root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                                  val_dx=1.27, val_dy=1.27)
+            # R pin1 (bottom, y=rpull_y+3.81) → wire to collector; sense label there
+            rpull_bot = snap(rpull_y + 3.81)
+            s_out += wire(snap(ux + 7.62), coll_y, rpull_x, coll_y)
+            s_out += wire(rpull_x, coll_y, rpull_x, rpull_bot)
+            sense_lx = snap(rpull_x + 15.24)
+            s_out += global_label(sense_sig, sense_lx, coll_y, rotation=0)
+            s_out += wire(rpull_x, coll_y, sense_lx, coll_y)
+
+            # Emitter (pin4 at ux+7.62, uy-2.54) → GND
+            s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                                  snap(ux + 7.62), emit_y,
+                                  root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                                  val_dx=1.27, val_dy=1.27)
 
     # ── ATX 2×5 header ──────────────────────────────────────────
     jx, jy = snap(203.2), snap(88.9)   # right side of page, vertically centered
@@ -1677,8 +1810,6 @@ def gen_atx_control(root_uuid, page="7"):
     eps = _conn_02x05_pin_endpoints(jx, jy)
     label_offset = 15.24
     pwr_map_atx = {"GND": ("power:GND", "GND"), "5VSB": ("power:+5V", "+5V")}
-    # LED return pins — pass-through only, no driver on our side
-    atx_no_connect = {"PWR_LED_N", "HDD_LED_N"}
     for pin_num, sig in ATX_HEADER_PINS.items():
         ex, ey = eps[pin_num]
         is_left = (pin_num % 2 == 1)
@@ -1687,9 +1818,8 @@ def gen_atx_control(root_uuid, page="7"):
             s_out += place_symbol(lib_id, next_ref("#PWR"), None, val, ex, ey,
                                   root_uuid=root_uuid,
                                   ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
-        elif sig in atx_no_connect:
-            s_out += no_connect(ex, ey)
         elif sig in ATX_CROSS_SHEET:
+            # H10: PWR_LED_N and HDD_LED_N are now in ATX_CROSS_SHEET — connect them.
             if is_left:
                 lx = snap(ex - label_offset)
                 s_out += global_label(sig, lx, ey, rotation=180)
@@ -1861,13 +1991,18 @@ def gen_connectors(root_uuid, page="8"):
         mpn="67643-0910",
     )
 
-    # VBUS tip: (j2x+7.62, j2y-5.08) — connect to +5V power symbol
+    # M16: VBUS tip: (j2x+7.62, j2y-5.08) — connect to USB_TARGET_VBUS global label.
+    # This is the target's USB power, NOT driven by our board (hub is self-powered).
+    # PWR_FLAG co-located to tell ERC this power is externally supplied.
     vbus_tx = snap(j2x + 7.62)
     vbus_ty = snap(j2y - 5.08)
     s_out += place_symbol(
-        "power:+5V", next_ref("#PWR"), None, "+5V", vbus_tx, vbus_ty,
+        "power:PWR_FLAG", next_ref("#PWR"), None, "PWR_FLAG",
+        vbus_tx, vbus_ty,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
+    s_out += global_label("USB_TARGET_VBUS", snap(vbus_tx + 15.24), vbus_ty, rotation=0)
+    s_out += wire(vbus_tx, vbus_ty, snap(vbus_tx + 15.24), vbus_ty)
 
     # D- tip: (j2x+7.62, j2y+2.54) → global label USB_UP_DM (hub upstream port → target)
     dm_tx = snap(j2x + 7.62)

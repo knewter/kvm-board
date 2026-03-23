@@ -225,10 +225,10 @@ def tc358743xbg_symbol():
         ("A_WFS",     "G7",   "output"),
         ("A_SD",      "F8",   "output"),
         ("A_OSCK",    "G8",   "output"),
-        # APLL outputs
-        ("BIASDA",    "A4",   "output"),
+        # APLL bias/filter — passive type so ERC accepts GND/cap connections
+        ("BIASDA",    "A4",   "passive"),
         ("DAOUT",     "A5",   "output"),
-        ("PFIL",      "A6",   "output"),
+        ("PFIL",      "A6",   "passive"),
     ]
 
     # Power rails -- multiple balls share the same net.
