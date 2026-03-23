@@ -64,7 +64,7 @@
     if (drawing) return;
     drawing = true;
     try {
-      const r = await fetch('/api/video/snapshot');
+      const r = await fetch('/api/video/snapshot?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) { drawing = false; return; }
       const blob = await r.blob();
       const bmp = await createImageBitmap(blob);
@@ -96,6 +96,16 @@
 
       ctx.clearRect(0, 0, cw, ch);
       ctx.drawImage(bmp, dx, dy, dw, dh);
+
+      // DEBUG: draw sizing info on canvas (remove after diagnosis)
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0, 0, 420, 20);
+      ctx.fillStyle = '#0f0';
+      ctx.font = '12px monospace';
+      ctx.fillText(`container:${cw}x${ch} img:${iw}x${ih} scale:${scale.toFixed(3)} draw:${Math.round(dw)}x${Math.round(dh)}@${Math.round(dx)},${Math.round(dy)} dpr:${dpr}`, 4, 14);
+      ctx.restore();
+
       bmp.close();
     } catch (_) {}
     drawing = false;
