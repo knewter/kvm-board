@@ -152,12 +152,21 @@ document.addEventListener("mousemove", (e) => {
 
 document.addEventListener("mousedown", (e) => {
   if (!pointerLocked) return;
+  e.preventDefault();
   wsSend({ type: "mouse_button", buttons: e.buttons });
 });
 
 document.addEventListener("mouseup", (e) => {
   if (!pointerLocked) return;
+  e.preventDefault();
   wsSend({ type: "mouse_button", buttons: e.buttons });
+});
+
+// Block browser context menu when pointer is locked
+document.addEventListener("contextmenu", (e) => {
+  if (pointerLocked || keyboardActive) {
+    e.preventDefault();
+  }
 });
 
 document.addEventListener("wheel", (e) => {
