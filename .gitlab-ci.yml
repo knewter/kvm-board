@@ -2,37 +2,45 @@ stages:
   - build
   - pages
 
-# Generate schematic SVGs from KiCad files
-generate-schematics:
+# Generate schematic SVGs and PCB renders from KiCad files
+generate-assets:
   stage: build
   image: kicad/kicad:10.0
   script:
     - mkdir -p site/schematics
+
+    # Export schematic SVGs
     - |
       for sheet in kvm-carrier power-supply hdmi-capture usb-hub milkv-duos esp32-s3 atx-control connectors; do
         kicad-cli sch export svg "hardware/${sheet}.kicad_sch" -o "site/schematics/${sheet}.svg" || true
-        # kicad-cli creates a subdirectory — flatten it
         if [ -f "site/schematics/${sheet}.svg/${sheet}.svg" ]; then
           mv "site/schematics/${sheet}.svg/${sheet}.svg" "site/schematics/${sheet}.svg.tmp"
           rm -rf "site/schematics/${sheet}.svg"
           mv "site/schematics/${sheet}.svg.tmp" "site/schematics/${sheet}.svg"
         fi
       done
-    - ls -la site/schematics/
+
+    # Export PCB renders
+    - kicad-cli pcb render hardware/kvm-carrier.kicad_pcb -o site/pcb-3d-top.png --width 1920 --height 1080 || true
+    - kicad-cli pcb render hardware/kvm-carrier.kicad_pcb -o site/pcb-3d-bottom.png --width 1920 --height 1080 --side bottom || true
+    - kicad-cli pcb export svg hardware/kvm-carrier.kicad_pcb -o site/pcb-copper.svg --layers "F.Cu,B.Cu,Edge.Cuts" || true
+
+    - ls -la site/
   artifacts:
     paths:
-      - site/schematics/
+      - site/
     expire_in: 1 hour
 
 # Deploy to GitLab Pages
 pages:
   stage: pages
   dependencies:
-    - generate-schematics
+    - generate-assets
   script:
     - mkdir -p public
     - cp site/index.html public/
     - cp -r site/schematics public/ 2>/dev/null || true
+    - cp site/pcb-*.png site/pcb-*.svg public/ 2>/dev/null || true
   artifacts:
     paths:
       - public

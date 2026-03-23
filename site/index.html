@@ -236,8 +236,27 @@ Target ATX  ◄── Optocouplers ◄── Duo S GPIO</div>
 </section>
 
 <section>
+  <h2>PCB Layout</h2>
+  <p style="color: var(--text-muted); margin-bottom: 16px;">4-layer board, 100 x 80mm. 78 components, 1042 traces, 235 vias. Autorouted with FreeRouting.</p>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px;">
+    <div class="schematic-card">
+      <h3>PCB — Front (3D Render)</h3>
+      <img src="pcb-3d-top.png" alt="PCB 3D render — front" loading="lazy" style="background: #1a1a1a;">
+    </div>
+    <div class="schematic-card">
+      <h3>PCB — Back (3D Render)</h3>
+      <img src="pcb-3d-bottom.png" alt="PCB 3D render — back" loading="lazy" style="background: #1a1a1a;">
+    </div>
+  </div>
+  <div class="schematic-card" style="margin-bottom: 24px;">
+    <h3>Copper Layers</h3>
+    <img src="pcb-copper.svg" alt="PCB copper layers" loading="lazy" style="background: #fff;">
+  </div>
+</section>
+
+<section>
   <h2>Schematics</h2>
-  <p style="color: var(--text-muted); margin-bottom: 16px;">7 hierarchical sheets designed in KiCad 10. 61 components, 0 ERC errors.</p>
+  <p style="color: var(--text-muted); margin-bottom: 16px;">7 hierarchical sheets designed in KiCad 10. 78 components, 0 ERC errors.</p>
   <div class="schematic-grid">
     <div class="schematic-card">
       <h3>Power Supply</h3>
@@ -308,7 +327,7 @@ Target ATX  ◄── Optocouplers ◄── Duo S GPIO</div>
     <li>KiCad 10 schematics (7 sheets, 61 components, 0 ERC errors)</li>
     <li>Full UART protocol path in sim (identical to hardware)</li>
     <li>27 passing tests</li>
-    <li class="pending">PCB layout</li>
+    <li>PCB layout — autorouted, 4-layer, 1042 traces</li>
     <li class="pending">Hardware prototype</li>
     <li class="pending">Duo S Linux image + device tree</li>
   </ul>
