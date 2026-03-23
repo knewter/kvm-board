@@ -910,10 +910,11 @@ def gen_hdmi_capture(root_uuid, page="3"):
         s_out += no_connect(px, py)
 
     # ── HDMI RX inputs (idx 0..7) → global labels (connect to HDMI connector) ─
-    # tc_right_nums: C1=HDMID2P, C2=HDMID2N, D1=HDMID1P, D2=HDMID1N,
-    #               E1=HDMID0P, E2=HDMID0N, F1=HDMICP, F2=HDMICN
-    hdmi_rx_map = {0:"HDMID2P", 1:"HDMID2N", 2:"HDMID1P", 3:"HDMID1N",
-                   4:"HDMID0P", 5:"HDMID0N", 6:"HDMICP",  7:"HDMICN"}
+    # tc_right_nums order matches custom_symbols.py right_pins order:
+    #   idx 0=C1=HDMICP, 1=C2=HDMICN, 2=D1=HDMID0P, 3=D2=HDMID0N,
+    #       4=E1=HDMID1P, 5=E2=HDMID1N, 6=F1=HDMID2P, 7=F2=HDMID2N
+    hdmi_rx_map = {0:"HDMICP",  1:"HDMICN",  2:"HDMID0P", 3:"HDMID0N",
+                   4:"HDMID1P", 5:"HDMID1N", 6:"HDMID2P", 7:"HDMID2N"}
     for idx in range(8):
         px, py = tc_right_pin(idx)
         sig = hdmi_rx_map[idx]
@@ -1230,22 +1231,29 @@ def gen_usb_hub(root_uuid, page="4"):
         s_out += wire(snap(px - 5.08), py, px, py)
 
     # ── Right-side USB pairs ──────────────────────────────────────────
-    # Upstream (idx 8=USBDM_UP, 9=USBDP_UP)
-    for idx, sig in [(8, "USB_DM"), (9, "USB_DP")]:
+    # Upstream (idx 8=USBDM_UP, 9=USBDP_UP) — upstream port goes to target via USB-A
+    for idx, sig in [(8, "USB_UP_DM"), (9, "USB_UP_DP")]:
         px, py = usb_right_pin(idx)
         lx = snap(px + 15.24)
         s_out += global_label(sig, lx, py, rotation=0)
         s_out += wire(px, py, lx, py)
 
-    # Downstream port 1 (idx 0=USBDM_DN1, 1=USBDP_DN1)
-    for idx, sig in [(0, "USB2_DM"), (1, "USB2_DP")]:
+    # Downstream port 1 (idx 0=USBDM_DN1, 1=USBDP_DN1) — ESP32-S3 USB HID
+    for idx, sig in [(0, "USB_DN1_DM"), (1, "USB_DN1_DP")]:
         px, py = usb_right_pin(idx)
         lx = snap(px + 15.24)
         s_out += global_label(sig, lx, py, rotation=0)
         s_out += wire(px, py, lx, py)
 
-    # Ports 2..4 (idx 2..7) → no-connect
-    for idx in range(2, 8):
+    # Downstream port 2 (idx 2=USBDM_DN2, 3=USBDP_DN2) — Duo S USB gadget
+    for idx, sig in [(2, "USB_DN2_DM"), (3, "USB_DN2_DP")]:
+        px, py = usb_right_pin(idx)
+        lx = snap(px + 15.24)
+        s_out += global_label(sig, lx, py, rotation=0)
+        s_out += wire(px, py, lx, py)
+
+    # Ports 3..4 (idx 4..7) → no-connect (ports 3 and 4 unused)
+    for idx in range(4, 8):
         px, py = usb_right_pin(idx)
         s_out += no_connect(px, py)
 
@@ -1270,17 +1278,17 @@ MILKV_CROSS_SHEET = {
     "CSI_D0P", "CSI_D0N",           # CSI-2 lanes from TC358743
     "CSI_D1P", "CSI_D1N",
     "CSI_CKP", "CSI_CKN",
-    "UART_TX", "UART_RX",           # to/from ESP32-S3
+    "DUOS_TO_ESP32", "ESP32_TO_DUOS",  # UART: named from source perspective
     "ETH_TXP", "ETH_TXN",           # Ethernet pairs (to connectors)
     "ETH_RXP", "ETH_RXN",
-    "USB_DP",  "USB_DM",            # USB to hub upstream
+    "USB_DN2_DP", "USB_DN2_DM",     # USB to hub downstream port 2
     "HDMI_HPD",                     # HPD output from TC358743 to Duo S GPIO
 }
 
 MILKV_J1_LABELS = {
     1: "3V3", 2: "5V", 3: "I2C_SDA", 4: "5V",
-    5: "I2C_SCL", 6: "GND", 7: "GPIO4", 8: "UART0_TX",
-    9: "GND", 10: "UART0_RX", 11: "GPIO17", 12: "GPIO18",
+    5: "I2C_SCL", 6: "GND", 7: "GPIO4", 8: "DUOS_TO_ESP32",
+    9: "GND", 10: "ESP32_TO_DUOS", 11: "GPIO17", 12: "GPIO18",
     13: "GPIO27", 14: "GND", 15: "GPIO22", 16: "GPIO23",
     17: "3V3", 18: "GPIO24", 19: "SPI_MOSI", 20: "GND",
     21: "SPI_MISO", 22: "GPIO25", 23: "SPI_CLK", 24: "SPI_CE0",
@@ -1289,7 +1297,7 @@ MILKV_J1_LABELS = {
 
 MILKV_J2_LABELS = {
     1: "CSI_D0P", 2: "CSI_D0N", 3: "CSI_D1P", 4: "CSI_D1N",
-    5: "CSI_CKP", 6: "CSI_CKN", 7: "USB_DP", 8: "USB_DM",
+    5: "CSI_CKP", 6: "CSI_CKN", 7: "USB_DN2_DP", 8: "USB_DN2_DM",
     9: "ETH_TXP", 10: "ETH_TXN", 11: "ETH_RXP", 12: "ETH_RXN",
     13: "HDMI_HPD", 14: "GND", 15: "GPIO_B", 16: "GPIO_C",
     17: "GND", 18: "GPIO_D", 19: "GPIO_E", 20: "GND",
@@ -1426,9 +1434,9 @@ def gen_milkv_duos(root_uuid, page="5"):
 
 # Signals that appear in at least one other sub-sheet — use global_label
 ESP32_CROSS_SHEET = {
-    "UART_TX", "UART_RX",   # to/from Milk-V Duo S
-    "USB_DP",  "USB_DM",    # USB to hub upstream port
-    "I2C_SDA", "I2C_SCL",  # shared I2C bus (optional)
+    "DUOS_TO_ESP32", "ESP32_TO_DUOS",  # UART: named from source perspective
+    "USB_DN1_DP", "USB_DN1_DM",        # USB to hub downstream port 1
+    "I2C_SDA", "I2C_SCL",             # shared I2C bus (optional)
 }
 
 ESP32_J1_LABELS = {
@@ -1438,10 +1446,10 @@ ESP32_J1_LABELS = {
     13: "GPIO9", 14: "GPIO10", 15: "GPIO11", 16: "GPIO12",
     17: "GPIO13", 18: "GPIO14", 19: "GPIO15", 20: "GPIO16",
     21: "GPIO17", 22: "GPIO18", 23: "GPIO19", 24: "GPIO20",
-    25: "USB_DM", 26: "USB_DP", 27: "GPIO21", 28: "GND",
+    25: "USB_DN1_DM", 26: "USB_DN1_DP", 27: "GPIO21", 28: "GND",
     29: "GPIO35", 30: "GPIO36", 31: "GPIO37", 32: "GPIO38",
     33: "GPIO39", 34: "GPIO40", 35: "GPIO41", 36: "GPIO42",
-    37: "UART_TX", 38: "UART_RX", 39: "GND", 40: "3V3",
+    37: "ESP32_TO_DUOS", 38: "DUOS_TO_ESP32", 39: "GND", 40: "3V3",
 }
 
 ESP32_J2_LABELS = {
@@ -1537,23 +1545,23 @@ def gen_esp32_s3(root_uuid, page="6"):
 # The ATX header connector signals are internal only.
 
 ATX_SIGNALS = [
-    ("PWR_BTN",  "ATX_PWRBTN",  1),
-    ("RST_BTN",  "ATX_RSTBTN",  2),
-    ("PWR_LED",  "ATX_PWRLED",  3),
-    ("HDD_LED",  "ATX_HDDLED",  4),
+    ("PWR_BTN",  "PWR_BTN_L",  1),
+    ("RST_BTN",  "RST_BTN_L",  2),
+    ("PWR_LED",  "PWR_LED_P",  3),
+    ("HDD_LED",  "HDD_LED_P",  4),
 ]
 
 ATX_HEADER_PINS = {
     1: "PWR_BTN_L", 2: "GND",
     3: "RST_BTN_L", 4: "GND",
-    5: "PWR_LED+",  6: "PWR_LED-",
-    7: "HDD_LED+",  8: "HDD_LED-",
+    5: "PWR_LED_P", 6: "PWR_LED_N",
+    7: "HDD_LED_P", 8: "HDD_LED_N",
     9: "GND",       10: "5VSB",
 }
 
 # Cross-sheet ATX signals — use global_label so they connect across sheets
 ATX_CROSS_SHEET = {
-    "ATX_PWRBTN", "ATX_RSTBTN", "ATX_PWRLED", "ATX_HDDLED",
+    "PWR_BTN_L", "RST_BTN_L", "PWR_LED_P", "HDD_LED_P",
 }
 
 
@@ -1668,17 +1676,37 @@ def gen_atx_control(root_uuid, page="7"):
 
     eps = _conn_02x05_pin_endpoints(jx, jy)
     label_offset = 15.24
+    pwr_map_atx = {"GND": ("power:GND", "GND"), "5VSB": ("power:+5V", "+5V")}
+    # LED return pins — pass-through only, no driver on our side
+    atx_no_connect = {"PWR_LED_N", "HDD_LED_N"}
     for pin_num, sig in ATX_HEADER_PINS.items():
         ex, ey = eps[pin_num]
         is_left = (pin_num % 2 == 1)
-        if is_left:
-            lx = snap(ex - label_offset)
-            s_out += net_label(sig, lx, ey, 180)
-            s_out += wire(lx, ey, ex, ey)
+        if sig in pwr_map_atx:
+            lib_id, val = pwr_map_atx[sig]
+            s_out += place_symbol(lib_id, next_ref("#PWR"), None, val, ex, ey,
+                                  root_uuid=root_uuid,
+                                  ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        elif sig in atx_no_connect:
+            s_out += no_connect(ex, ey)
+        elif sig in ATX_CROSS_SHEET:
+            if is_left:
+                lx = snap(ex - label_offset)
+                s_out += global_label(sig, lx, ey, rotation=180)
+                s_out += wire(lx, ey, ex, ey)
+            else:
+                lx = snap(ex + label_offset)
+                s_out += global_label(sig, lx, ey, rotation=0)
+                s_out += wire(ex, ey, lx, ey)
         else:
-            lx = snap(ex + label_offset)
-            s_out += net_label(sig, lx, ey, 0)
-            s_out += wire(ex, ey, lx, ey)
+            if is_left:
+                lx = snap(ex - label_offset)
+                s_out += net_label(sig, lx, ey, 180)
+                s_out += wire(lx, ey, ex, ey)
+            else:
+                lx = snap(ex + label_offset)
+                s_out += net_label(sig, lx, ey, 0)
+                s_out += wire(ex, ey, lx, ey)
 
     s_out += sheet_footer(page)
     return s_out
@@ -1841,16 +1869,16 @@ def gen_connectors(root_uuid, page="8"):
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # D- tip: (j2x+7.62, j2y+2.54) → global label USB2_DM (hub downstream port 1 → target)
+    # D- tip: (j2x+7.62, j2y+2.54) → global label USB_UP_DM (hub upstream port → target)
     dm_tx = snap(j2x + 7.62)
     dm_ty = snap(j2y + 2.54)
-    s_out += global_label("USB2_DM", snap(dm_tx + 15.24), dm_ty, rotation=0)
+    s_out += global_label("USB_UP_DM", snap(dm_tx + 15.24), dm_ty, rotation=0)
     s_out += wire(dm_tx, dm_ty, snap(dm_tx + 15.24), dm_ty)
 
-    # D+ tip: (j2x+7.62, j2y) → global label USB2_DP (hub downstream port 1 → target)
+    # D+ tip: (j2x+7.62, j2y) → global label USB_UP_DP (hub upstream port → target)
     dp_tx = snap(j2x + 7.62)
     dp_ty = snap(j2y)
-    s_out += global_label("USB2_DP", snap(dp_tx + 15.24), dp_ty, rotation=0)
+    s_out += global_label("USB_UP_DP", snap(dp_tx + 15.24), dp_ty, rotation=0)
     s_out += wire(dp_tx, dp_ty, snap(dp_tx + 15.24), dp_ty)
 
     # GND tip: (j2x, j2y+10.16) — GND power symbol
