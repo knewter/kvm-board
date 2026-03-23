@@ -80,6 +80,36 @@ pip install kicad-python
 echo "kicad-python installed. Use with a running KiCad instance for IPC API access."
 """
 
+[tasks."kvmd:sim"]
+description = "Run kvmd in simulation mode (socat + hid_sim)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+SIM_DIR="{{config_root}}/software/sim"
+KVMD_DIR="{{config_root}}/software/kvmd"
+
+echo "Starting KVM daemon in simulation mode..."
+
+socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_DIR/uart-esp32" &
+SOCAT_PID=$!
+sleep 1
+
+python3 "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
+HID_PID=$!
+
+python3 "$KVMD_DIR/run.py" --uart "$SIM_DIR/uart-kvmd" --port 8080 &
+KVMD_PID=$!
+
+echo ""
+echo "KVM daemon: http://localhost:8080"
+echo "HID sim: PID $HID_PID"
+echo "Press Ctrl+C to stop."
+
+trap "kill $SOCAT_PID $HID_PID $KVMD_PID 2>/dev/null; exit" INT TERM
+wait
+"""
+
 # ── Simulation tasks ──
 
 [tasks."sim:power"]
