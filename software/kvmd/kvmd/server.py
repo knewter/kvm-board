@@ -4,6 +4,7 @@ import logging
 import os
 from pathlib import Path
 
+import aiohttp
 from aiohttp import web
 
 log = logging.getLogger("kvmd.server")
@@ -126,6 +127,35 @@ async def _media_eject(request):
     return web.json_response(result)
 
 
+GO2RTC_URL = os.environ.get("GO2RTC_URL", "http://127.0.0.1:1984")
+
+
+async def _rtc_proxy(request):
+    """Reverse proxy /rtc/* to go2rtc."""
+    path = request.match_info.get("path", "")
+    target = f"{GO2RTC_URL}/{path}"
+    if request.query_string:
+        target += f"?{request.query_string}"
+
+    async with aiohttp.ClientSession() as session:
+        try:
+            async with session.request(
+                method=request.method,
+                url=target,
+                headers={k: v for k, v in request.headers.items()
+                         if k.lower() not in ("host", "content-length")},
+                data=await request.read(),
+            ) as resp:
+                body = await resp.read()
+                return web.Response(
+                    body=body,
+                    status=resp.status,
+                    content_type=resp.content_type,
+                )
+        except aiohttp.ClientError as e:
+            return web.json_response({"error": f"go2rtc unreachable: {e}"}, status=502)
+
+
 def create_app(hid, atx, media=None) -> web.Application:
     """Create and return the aiohttp Application with all routes configured."""
     app = web.Application()
@@ -151,6 +181,8 @@ def create_app(hid, atx, media=None) -> web.Application:
     app.router.add_post("/api/media/mount", _media_mount)
     app.router.add_post("/api/media/download", _media_download)
     app.router.add_post("/api/media/eject", _media_eject)
+    # Reverse proxy /rtc/* to go2rtc (WebRTC signaling)
+    app.router.add_route("*", "/rtc/{path:.*}", _rtc_proxy)
     app.router.add_get("/", _index)
     # Catch-all static — must be last. Serves _astro/ (dist) or static/ (legacy)
     app.router.add_static("/", web_dir)
