@@ -9,15 +9,22 @@
 <body>
   <header>
     <h1>KVM Control</h1>
-    <span id="ws-status" class="status disconnected">Disconnected</span>
+    <div class="header-controls">
+      <button id="btn-fullscreen" class="btn btn-sm" onclick="toggleFullscreen()">Fullscreen</button>
+      <span id="ws-status" class="status disconnected">Disconnected</span>
+    </div>
   </header>
 
   <main>
-    <section class="video-section">
+    <section id="video-section" class="video-section">
       <div id="video-container" class="video-box">
         <img id="video-stream" src="/api/video/stream" alt="KVM Video"
              style="display:none;" />
         <div id="video-placeholder">No video — connect HDMI</div>
+      </div>
+      <div id="fullscreen-toolbar" class="fullscreen-toolbar" style="display:none;">
+        <button class="btn btn-sm" onclick="toggleFullscreen()">Exit Fullscreen</button>
+        <span id="fs-ws-status" class="status connected">Connected</span>
       </div>
     </section>
 

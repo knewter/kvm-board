@@ -202,3 +202,61 @@ kbd {
   font-size: 0.8rem;
   font-family: monospace;
 }
+
+/* --- Header controls --- */
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.btn-sm {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8rem;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.btn-sm:hover {
+  background: var(--accent2);
+}
+
+/* --- Fullscreen mode --- */
+.video-section:fullscreen {
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-section:fullscreen .video-box {
+  border: none;
+  border-radius: 0;
+  max-height: calc(100vh - 40px);
+  width: 100%;
+}
+
+.video-section:fullscreen .video-box img {
+  max-height: calc(100vh - 40px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.fullscreen-toolbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0.4rem 1rem;
+  background: rgba(22, 33, 62, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  z-index: 100;
+}

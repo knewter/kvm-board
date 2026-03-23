@@ -147,9 +147,15 @@ document.addEventListener("pointerlockchange", () => {
   captureArea.classList.toggle("locked", pointerLocked);
 });
 
+const MOUSE_SENSITIVITY = 0.5; // Reduce mouse speed (1.0 = raw, 0.5 = half)
+
 document.addEventListener("mousemove", (e) => {
   if (!pointerLocked) return;
-  wsSend({ type: "mouse_move", dx: e.movementX, dy: e.movementY });
+  const dx = Math.round(e.movementX * MOUSE_SENSITIVITY);
+  const dy = Math.round(e.movementY * MOUSE_SENSITIVITY);
+  if (dx !== 0 || dy !== 0) {
+    wsSend({ type: "mouse_move", dx, dy });
+  }
 });
 
 document.addEventListener("mousedown", (e) => {
@@ -232,6 +238,31 @@ function checkVideoStream() {
     }
   }).catch(() => {});
 }
+
+// ---- Fullscreen ----
+
+function toggleFullscreen() {
+  const section = document.getElementById("video-section");
+  const toolbar = document.getElementById("fullscreen-toolbar");
+
+  if (!document.fullscreenElement) {
+    section.requestFullscreen().then(() => {
+      toolbar.style.display = "flex";
+      // Auto-capture mouse in fullscreen
+      activateKeyboard();
+      captureArea.requestPointerLock();
+    }).catch(() => {});
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+document.addEventListener("fullscreenchange", () => {
+  const toolbar = document.getElementById("fullscreen-toolbar");
+  if (!document.fullscreenElement) {
+    toolbar.style.display = "none";
+  }
+});
 
 // ---- Init ----
 wsConnect();

@@ -28,7 +28,7 @@ class VNCVideoCapture:
     """Captures VNC framebuffer and provides JPEG frames."""
 
     def __init__(self, host: str = "127.0.0.1", port: int = 5900,
-                 fps: int = 15, quality: int = 60):
+                 fps: int = 15, quality: int = 80):
         self._host = host
         self._port = port
         self._fps = fps
