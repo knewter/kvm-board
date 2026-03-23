@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""KVM Daemon entry point — QEMU VM mode.
+
+Connects to a QEMU VM via QMP for HID injection and VNC for video capture.
+"""
+import argparse
+import asyncio
+import logging
+from aiohttp import web
+
+from kvmd.qemu_hid import QemuHIDBackend
+from kvmd.video import VNCVideoCapture
+from kvmd.atx import MockATXBackend
+from kvmd.server import create_app
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
+log = logging.getLogger("kvmd")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="KVM Daemon (QEMU VM mode)")
+    parser.add_argument("--qmp-socket", required=True, help="Path to QEMU QMP unix socket")
+    parser.add_argument("--vnc-host", default="127.0.0.1", help="VNC server host")
+    parser.add_argument("--vnc-port", type=int, default=5900, help="VNC server port")
+    parser.add_argument("--port", type=int, default=8080, help="HTTP port")
+    parser.add_argument("--host", default="0.0.0.0", help="Listen address")
+    parser.add_argument("--fps", type=int, default=15, help="Video capture FPS")
+    args = parser.parse_args()
+
+    hid = QemuHIDBackend(qmp_socket=args.qmp_socket)
+    atx = MockATXBackend()
+    video = VNCVideoCapture(
+        host=args.vnc_host,
+        port=args.vnc_port,
+        fps=args.fps,
+    )
+
+    async def start():
+        await hid.connect()
+        log.info(f"QMP connected: {args.qmp_socket}")
+
+        await video.start()
+        log.info(f"VNC capture: {args.vnc_host}:{args.vnc_port}")
+
+        app = create_app(hid=hid, atx=atx, video=video)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, args.host, args.port)
+        await site.start()
+        log.info(f"KVM daemon (VM mode) running on http://{args.host}:{args.port}")
+        await asyncio.Event().wait()
+
+    try:
+        asyncio.run(start())
+    except KeyboardInterrupt:
+        log.info("Stopped.")
+
+
+if __name__ == "__main__":
+    main()

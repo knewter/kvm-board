@@ -64,16 +64,45 @@ async def _index(request):
     return web.FileResponse(WEB_DIR / "index.html")
 
 
-def create_app(hid, atx) -> web.Application:
+async def _video_stream(request):
+    """MJPEG stream from VNC capture."""
+    video = request.app.get("video")
+    if not video or not video.has_frame:
+        return web.Response(text="No video available", status=503)
+
+    response = web.StreamResponse(
+        status=200,
+        headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"},
+    )
+    await response.prepare(request)
+    async for chunk in video.mjpeg_stream():
+        if chunk:
+            await response.write(chunk)
+    return response
+
+
+async def _video_snapshot(request):
+    """Single JPEG frame."""
+    video = request.app.get("video")
+    if not video or not video.latest_frame:
+        return web.Response(text="No video available", status=503)
+    return web.Response(body=video.latest_frame, content_type="image/jpeg")
+
+
+def create_app(hid, atx, video=None) -> web.Application:
     """Create and return the aiohttp Application with all routes configured."""
     app = web.Application()
     app["hid"] = hid
     app["atx"] = atx
+    if video:
+        app["video"] = video
     app.router.add_get("/", _index)
     app.router.add_get("/ws", _ws_handler)
     app.router.add_get("/api/atx", _atx_state)
     app.router.add_post("/api/atx/power", _atx_power)
     app.router.add_post("/api/atx/power-long", _atx_power_long)
     app.router.add_post("/api/atx/reset", _atx_reset)
+    app.router.add_get("/api/video/stream", _video_stream)
+    app.router.add_get("/api/video/snapshot", _video_snapshot)
     app.router.add_static("/static", WEB_DIR / "static")
     return app

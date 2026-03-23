@@ -14,8 +14,10 @@
 
   <main>
     <section class="video-section">
-      <div id="video-placeholder" class="video-box">
-        No video — connect HDMI
+      <div id="video-container" class="video-box">
+        <img id="video-stream" src="/api/video/stream" alt="KVM Video"
+             style="display:none; width:100%; height:100%; object-fit:contain;" />
+        <div id="video-placeholder">No video — connect HDMI</div>
       </div>
     </section>
 

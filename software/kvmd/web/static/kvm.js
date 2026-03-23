@@ -130,6 +130,24 @@ function setLed(el, on) {
 
 setInterval(pollAtxState, 2000);
 
+// ---- Video stream detection ----
+
+function checkVideoStream() {
+  const img = document.getElementById("video-stream");
+  const ph = document.getElementById("video-placeholder");
+  if (!img || !ph) return;
+
+  fetch("/api/video/snapshot").then(resp => {
+    if (resp.ok) {
+      img.style.display = "block";
+      ph.style.display = "none";
+      img.src = "/api/video/stream?" + Date.now();
+    }
+  }).catch(() => {});
+}
+
 // ---- Init ----
 wsConnect();
 pollAtxState();
+checkVideoStream();
+setInterval(checkVideoStream, 5000);

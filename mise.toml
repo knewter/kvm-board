@@ -3,7 +3,7 @@ KICAD_VERSION = "10.0.0"
 KICAD_APPIMAGE = "{{config_root}}/.tools/kicad/kicad-{{env.KICAD_VERSION}}-x86_64.AppImage"
 
 [tools]
-python = "3.12"
+# Using system Python — mise-managed Python has symlink path issues with uv on MediaVolume
 
 [tasks."kicad:install"]
 description = "Install KiCad 10 via flatpak (beta channel)"
@@ -114,6 +114,72 @@ echo "HID sim: PID $HID_PID"
 echo "Press Ctrl+C to stop."
 
 trap "kill $SOCAT_PID $HID_PID $KVMD_PID 2>/dev/null; exit" INT TERM
+wait
+"""
+
+[tasks."kvmd:vm"]
+description = "Run kvmd with a QEMU VM (boots Alpine Linux, full KVM simulation)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="{{config_root}}"
+KVMD_DIR="$ROOT/software/kvmd"
+VM_DIR="$ROOT/.tools/vm"
+QMP_SOCK="$VM_DIR/qmp.sock"
+ISO="$VM_DIR/alpine.iso"
+
+export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
+
+mkdir -p "$VM_DIR"
+
+# Download Alpine Linux ISO if not present (~70MB)
+if [[ ! -f "$ISO" ]]; then
+  echo "Downloading Alpine Linux ISO (~70MB)..."
+  curl -L --progress-bar -o "$ISO" \
+    "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.0-x86_64.iso"
+fi
+
+# Start QEMU VM with:
+#   - VNC display on :0 (port 5900)
+#   - QMP unix socket for HID injection
+#   - 512MB RAM, 1 CPU
+echo "Starting QEMU VM..."
+qemu-system-x86_64 \
+  -m 512M \
+  -smp 1 \
+  -cdrom "$ISO" \
+  -boot d \
+  -display none \
+  -vnc :0 \
+  -qmp unix:"$QMP_SOCK",server,nowait \
+  -daemonize \
+  -pidfile "$VM_DIR/qemu.pid"
+
+echo "QEMU VM started (VNC :0, QMP: $QMP_SOCK)"
+sleep 2
+
+# Start kvmd in VM mode
+python3 "$KVMD_DIR/run_vm.py" \
+  --qmp-socket "$QMP_SOCK" \
+  --vnc-host 127.0.0.1 \
+  --vnc-port 5900 \
+  --port 8080 &
+KVMD_PID=$!
+
+echo ""
+echo "KVM daemon (VM mode): http://localhost:8080"
+echo "QEMU VNC: localhost:5900"
+echo "Press Ctrl+C to stop."
+
+trap '
+  kill $KVMD_PID 2>/dev/null
+  QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
+  kill $QEMU_PID 2>/dev/null
+  rm -f "$QMP_SOCK" "$VM_DIR/qemu.pid"
+  exit
+' INT TERM
+
 wait
 """
 
