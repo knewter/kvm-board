@@ -1,17 +1,13 @@
 ---
-// VideoFeed.astro — MJPEG stream + capture overlay
+// VideoFeed.astro — Video via canvas (reliable scaling at any resolution)
 ---
 <div id="video-container" class="bg-base-100 relative cursor-pointer outline-none overflow-hidden" style="position:absolute;top:36px;left:0;right:0;bottom:0;" tabindex="0">
-  <img
-    id="video-stream"
-    src="/api/video/stream"
-    alt="KVM Video"
-    style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;"
-  />
-  <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center">
+  <canvas id="video-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;"></canvas>
+  <img id="video-stream" style="display:none;" />
+  <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center z-10">
     <span class="text-[0.7rem] uppercase tracking-[0.15em] opacity-30">No video — connect HDMI</span>
   </div>
-  <div id="video-overlay" class="absolute inset-0 flex items-end justify-center pb-4 pointer-events-none transition-opacity duration-300">
+  <div id="video-overlay" class="absolute inset-0 flex items-end justify-center pb-4 pointer-events-none transition-opacity duration-300 z-10">
     <span class="text-[0.6rem] uppercase tracking-[0.08em] opacity-30">Click to capture keyboard &amp; mouse</span>
   </div>
 </div>
@@ -20,7 +16,8 @@
   import { wsConnect, setStatusCallback, initCapture, isCaptured, setMouseSensitivity, getMouseSensitivity } from '../scripts/kvm';
 
   const videoBox = document.getElementById('video-container')!;
-  const videoImg = document.getElementById('video-stream') as HTMLImageElement;
+  const canvas = document.getElementById('video-canvas') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
   const videoPlaceholder = document.getElementById('video-placeholder')!;
   const videoOverlay = document.getElementById('video-overlay')!;
   const wsDot = document.getElementById('ws-dot')!;
@@ -48,18 +45,75 @@
   });
   observer.observe(videoBox, { attributes: true, attributeFilter: ['class'] });
 
-  // Video stream check
-  function checkVideo() {
-    fetch('/api/video/snapshot').then(r => {
-      if (r.ok) {
-        videoImg.style.display = 'block';
-        videoPlaceholder.style.display = 'none';
-        if (!videoImg.src.includes('/api/video/stream')) {
-          videoImg.src = '/api/video/stream?' + Date.now();
-        }
-      }
-    }).catch(() => {});
+  // Video frame loop — fetch snapshots and draw to canvas
+  // This avoids all MJPEG <img> browser quirks with object-fit
+  let drawing = false;
+  let hasVideo = false;
+
+  function drawFrame(img: HTMLImageElement) {
+    const cw = videoBox.clientWidth;
+    const ch = videoBox.clientHeight;
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    if (!iw || !ih || !cw || !ch) return;
+
+    // Set canvas buffer to container size for crisp rendering
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+
+    // Calculate contain-fit dimensions
+    const scale = Math.min(cw / iw, ch / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = (cw - dw) / 2;
+    const dy = (ch - dh) / 2;
+
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(img, dx, dy, dw, dh);
   }
+
+  async function frameLoop() {
+    if (drawing) return;
+    drawing = true;
+    try {
+      const r = await fetch('/api/video/snapshot');
+      if (!r.ok) { drawing = false; return; }
+      const blob = await r.blob();
+      const bmp = await createImageBitmap(blob);
+
+      if (!hasVideo) {
+        hasVideo = true;
+        videoPlaceholder.style.display = 'none';
+      }
+
+      const cw = videoBox.clientWidth;
+      const ch = videoBox.clientHeight;
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+
+      const iw = bmp.width;
+      const ih = bmp.height;
+      const scale = Math.min(cw / iw, ch / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (cw - dw) / 2;
+      const dy = (ch - dh) / 2;
+
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(bmp, dx, dy, dw, dh);
+      bmp.close();
+    } catch (_) {}
+    drawing = false;
+  }
+
+  // Redraw on resize
+  window.addEventListener('resize', () => {
+    // Canvas redraws on next frame fetch automatically
+  });
 
   // Fullscreen
   document.getElementById('btn-fullscreen')!.addEventListener('click', () => {
@@ -100,19 +154,17 @@
     }, 2000);
   });
 
-  // Screenshot
-  document.getElementById('btn-screenshot')!.addEventListener('click', async () => {
-    try {
-      const r = await fetch('/api/video/snapshot');
-      if (!r.ok) return;
-      const blob = await r.blob();
+  // Screenshot — grab current canvas content
+  document.getElementById('btn-screenshot')!.addEventListener('click', () => {
+    canvas.toBlob((blob) => {
+      if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `kvm-screenshot-${Date.now()}.jpg`;
+      a.download = `kvm-screenshot-${Date.now()}.png`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch (_) {}
+    });
   });
 
   // Mouse sensitivity slider
@@ -124,25 +176,8 @@
     });
   }
 
-  // Track resolution changes — browsers don't re-layout MJPEG streams
-  // when the intrinsic size changes, so we force a src reload
-  let lastW = 0, lastH = 0;
-  function checkResolutionChange() {
-    const w = videoImg.naturalWidth;
-    const h = videoImg.naturalHeight;
-    if (w && h && (w !== lastW || h !== lastH)) {
-      if (lastW !== 0) {
-        // Resolution changed mid-stream — reload to force re-layout
-        videoImg.src = '/api/video/stream?' + Date.now();
-      }
-      lastW = w;
-      lastH = h;
-    }
-  }
-  setInterval(checkResolutionChange, 1000);
-
   // Init
   wsConnect();
-  checkVideo();
-  setInterval(checkVideo, 5000);
+  // Poll snapshots at ~15fps
+  setInterval(frameLoop, 66);
 </script>
