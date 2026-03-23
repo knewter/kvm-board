@@ -6,7 +6,8 @@ from pathlib import Path
 from aiohttp import web
 
 log = logging.getLogger("kvmd.server")
-WEB_DIR = Path(__file__).parent.parent / "web"
+DIST_DIR = Path(__file__).parent.parent / "web" / "dist"
+LEGACY_WEB_DIR = Path(__file__).parent.parent / "web"
 
 
 async def _ws_handler(request):
@@ -61,7 +62,8 @@ async def _atx_reset(request):
 
 
 async def _index(request):
-    return web.FileResponse(WEB_DIR / "index.html")
+    web_dir = request.app["web_dir"]
+    return web.FileResponse(web_dir / "index.html")
 
 
 async def _video_stream(request):
@@ -99,7 +101,14 @@ def create_app(hid, atx, video=None) -> web.Application:
     app["atx"] = atx
     if video:
         app["video"] = video
-    app.router.add_get("/", _index)
+
+    # Serve from Astro dist/ if built, otherwise fall back to legacy web/
+    if DIST_DIR.exists() and (DIST_DIR / "index.html").exists():
+        web_dir = DIST_DIR
+    else:
+        web_dir = LEGACY_WEB_DIR
+    app["web_dir"] = web_dir
+
     app.router.add_get("/ws", _ws_handler)
     app.router.add_get("/api/atx", _atx_state)
     app.router.add_post("/api/atx/power", _atx_power)
@@ -107,5 +116,7 @@ def create_app(hid, atx, video=None) -> web.Application:
     app.router.add_post("/api/atx/reset", _atx_reset)
     app.router.add_get("/api/video/stream", _video_stream)
     app.router.add_get("/api/video/snapshot", _video_snapshot)
-    app.router.add_static("/static", WEB_DIR / "static")
+    app.router.add_get("/", _index)
+    # Catch-all static — must be last. Serves _astro/ (dist) or static/ (legacy)
+    app.router.add_static("/", web_dir)
     return app
