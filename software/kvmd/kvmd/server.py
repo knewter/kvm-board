@@ -130,6 +130,20 @@ async def _media_mount(request):
     return web.json_response(result)
 
 
+async def _media_download(request):
+    """Download an ISO from a URL."""
+    media = request.app.get("media")
+    if not media:
+        return web.json_response({"error": "virtual media not available"}, status=501)
+    data = await request.json()
+    url = data.get("url")
+    filename = data.get("filename")
+    if not url or not filename:
+        return web.json_response({"error": "url and filename required"}, status=400)
+    result = await media.download(url, filename)
+    return web.json_response(result)
+
+
 async def _media_eject(request):
     """Eject (unmount) current media."""
     media = request.app.get("media")
@@ -166,6 +180,7 @@ def create_app(hid, atx, video=None, media=None) -> web.Application:
     app.router.add_get("/api/media", _media_list)
     app.router.add_post("/api/media/upload", _media_upload)
     app.router.add_post("/api/media/mount", _media_mount)
+    app.router.add_post("/api/media/download", _media_download)
     app.router.add_post("/api/media/eject", _media_eject)
     app.router.add_get("/", _index)
     # Catch-all static — must be last. Serves _astro/ (dist) or static/ (legacy)

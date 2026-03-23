@@ -1,6 +1,8 @@
-"""Virtual media backend: ISO upload, mount, eject via QEMU QMP."""
+"""Virtual media backend: ISO upload, download, mount, eject via QEMU QMP."""
+import asyncio
 import logging
 import os
+import subprocess
 from pathlib import Path
 
 log = logging.getLogger("kvmd.media")
@@ -36,6 +38,31 @@ class QemuMediaBackend:
                 size += len(chunk)
         log.info(f"Uploaded: {safe_name} ({size} bytes)")
         return {"ok": True, "filename": safe_name, "size": size}
+
+    async def download(self, url: str, filename: str) -> dict:
+        """Download an ISO from a URL using curl."""
+        safe_name = Path(filename).name
+        dest = self._media_dir / safe_name
+        if dest.exists():
+            log.info(f"Already downloaded: {safe_name}")
+            return {"ok": True, "filename": safe_name, "cached": True}
+        log.info(f"Downloading: {url} → {safe_name}")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "curl", "-L", "--progress-bar", "-o", str(dest), url,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _, stderr = await proc.communicate()
+            if proc.returncode != 0:
+                dest.unlink(missing_ok=True)
+                return {"error": f"download failed: {stderr.decode().strip()}"}
+            size = dest.stat().st_size
+            log.info(f"Downloaded: {safe_name} ({size} bytes)")
+            return {"ok": True, "filename": safe_name, "size": size}
+        except Exception as e:
+            dest.unlink(missing_ok=True)
+            return {"error": str(e)}
 
     async def mount(self, filename: str) -> dict:
         safe_name = Path(filename).name
