@@ -71,7 +71,8 @@ class VNCVideoCapture:
         while self._running:
             try:
                 async with asyncvnc.connect(self._host, self._port) as client:
-                    log.info(f"VNC connected: {client.video.width}x{client.video.height}")
+                    last_w, last_h = client.video.width, client.video.height
+                    log.info(f"VNC connected: {last_w}x{last_h}")
                     while self._running:
                         t0 = time.monotonic()
                         # screenshot() handles refresh + read loop internally
@@ -79,6 +80,12 @@ class VNCVideoCapture:
                             client.screenshot(), timeout=2.0
                         )
                         if screen is not None:
+                            # Check if resolution changed — reconnect if so
+                            h, w = screen.shape[:2]
+                            if w != last_w or h != last_h:
+                                log.info(f"VNC resolution changed: {last_w}x{last_h} → {w}x{h}, reconnecting")
+                                break  # exit inner loop to reconnect
+
                             img = Image.fromarray(screen, "RGBA").convert("RGB")
                             buf = io.BytesIO()
                             img.save(buf, format="JPEG", quality=self._quality)
