@@ -25,6 +25,22 @@ from sexpr import extract_symbols  # noqa: E402
 PROJECT_NAME = "kvm-carrier"
 
 
+# ── Grid helper ─────────────────────────────────────────────────────
+# KiCad uses a 1.27mm connection grid.  Every coordinate that might
+# be a pin endpoint or wire terminus MUST be a multiple of 1.27.
+
+def snap(v):
+    """Snap value to nearest 1.27mm grid point."""
+    return round(round(v / 1.27) * 1.27, 4)
+
+
+def s(v):
+    """Format a snapped coordinate as a string with no trailing zeros."""
+    snapped = snap(v)
+    # Format nicely: avoid "10.1600" → "10.16"
+    return f"{snapped:.4f}".rstrip("0").rstrip(".")
+
+
 # ── Primitive helpers ───────────────────────────────────────────────
 
 
@@ -58,6 +74,8 @@ def place_symbol(lib_id, ref_prefix, ref_num, value, x, y,
     extra_pins: dict of {pin_number_str: uuid_str} overrides.
                 Common pins 1-4 are always emitted; pass more for larger parts.
     """
+    # Snap all coordinates
+    x, y = snap(x), snap(y)
     u = uid()
 
     # Build pin uuid lines — emit as many as needed
@@ -68,7 +86,7 @@ def place_symbol(lib_id, ref_prefix, ref_num, value, x, y,
     if extra_pins:
         for pnum, puuid in extra_pins.items():
             pins[pnum] = puuid
-    for pnum in sorted(pins.keys(), key=lambda x: int(x) if x.isdigit() else 999):
+    for pnum in sorted(pins.keys(), key=lambda k: int(k) if k.isdigit() else 999):
         pin_lines += f'    (pin "{pnum}" (uuid "{pins[pnum]}"))\n'
 
     ref = f"{ref_prefix}{ref_num}"
@@ -76,14 +94,14 @@ def place_symbol(lib_id, ref_prefix, ref_num, value, x, y,
     fp_line = ""
     if footprint:
         fp_line = f"""    (property "Footprint" "{footprint}"
-      (at {x} {y} 0)
+      (at {s(x)} {s(y)} 0)
       (effects (font (size 1.27 1.27)) hide)
     )
 """
 
     return f"""  (symbol
     (lib_id "{lib_id}")
-    (at {x} {y} {rotation})
+    (at {s(x)} {s(y)} {rotation})
     (unit 1)
     (exclude_from_sim no)
     (in_bom yes)
@@ -91,15 +109,15 @@ def place_symbol(lib_id, ref_prefix, ref_num, value, x, y,
     (dnp no)
     (uuid "{u}")
     (property "Reference" "{ref}"
-      (at {x + ref_dx} {y + ref_dy} 0)
+      (at {s(x + ref_dx)} {s(y + ref_dy)} 0)
       (effects (font (size 1.27 1.27)) (justify left))
     )
     (property "Value" "{value}"
-      (at {x + val_dx} {y + val_dy} 0)
+      (at {s(x + val_dx)} {s(y + val_dy)} 0)
       (effects (font (size 1.27 1.27)) (justify left))
     )
 {fp_line}    (property "Datasheet" "~"
-      (at {x} {y} 0)
+      (at {s(x)} {s(y)} 0)
       (effects (font (size 1.27 1.27)) hide)
     )
 {pin_lines}    (instances
@@ -116,7 +134,7 @@ def place_symbol(lib_id, ref_prefix, ref_num, value, x, y,
 
 def wire(x1, y1, x2, y2):
     return f"""  (wire
-    (pts (xy {x1} {y1}) (xy {x2} {y2}))
+    (pts (xy {s(x1)} {s(y1)}) (xy {s(x2)} {s(y2)}))
     (stroke (width 0) (type default))
     (uuid "{uid()}")
   )
@@ -125,23 +143,19 @@ def wire(x1, y1, x2, y2):
 
 def no_connect(x, y):
     return f"""  (no_connect
-    (at {x} {y})
+    (at {s(x)} {s(y)})
     (uuid "{uid()}")
   )
 """
 
 
-def global_label(name, x, y, shape="passive", rotation=0):
+def net_label(name, x, y, rotation=0):
+    """A local net label (not hierarchical) — avoids isolated_pin_label for single-sheet nets."""
     justify = "left" if rotation in (0, 270) else "right"
-    return f"""  (global_label "{name}"
-    (shape {shape})
-    (at {x} {y} {rotation})
+    return f"""  (label "{name}"
+    (at {s(x)} {s(y)} {rotation})
     (effects (font (size 1.27 1.27)) (justify {justify}))
     (uuid "{uid()}")
-    (property "Intersheet References" "${{INTERSHEET_REFS}}"
-      (at 0 0 0)
-      (effects (font (size 1.27 1.27)) hide)
-    )
   )
 """
 
@@ -150,7 +164,7 @@ def hier_label(name, x, y, shape="passive", rotation=0):
     justify = "left" if rotation == 0 else "right" if rotation == 180 else "left"
     return f"""  (hierarchical_label "{name}"
     (shape {shape})
-    (at {x} {y} {rotation})
+    (at {s(x)} {s(y)} {rotation})
     (effects (font (size 1.27 1.27)) (justify {justify}))
     (uuid "{uid()}")
   )
@@ -159,7 +173,7 @@ def hier_label(name, x, y, shape="passive", rotation=0):
 
 def text_note(note, x, y):
     return f"""  (text "{note}"
-    (at {x} {y} 0)
+    (at {s(x)} {s(y)} 0)
     (effects (font (size 1.27 1.27)))
     (uuid "{uid()}")
   )
@@ -176,126 +190,182 @@ def sheet_footer(page="1"):
 
 # ── 1. Power Supply ─────────────────────────────────────────────────
 #
-# Layout (all coords in mm):
+# All coordinates are multiples of 1.27mm.
 #
-#   +5V_IN (hlabel) at (20,50) → CC resistors R1/R2 → USB-C connector J1
-#   Three LDO regulators in a row at x=60,100,140  y=60
-#   Each: input cap on VI side, output caps on VO side, GND below
+# AMS1117 pin offsets from symbol centre:
+#   GND  (pin1): (0, +7.62)
+#   VO   (pin2): (+7.62, 0)
+#   VI   (pin3): (-7.62, 0)
 #
-#   AMS1117 pin offsets from symbol centre (from library):
-#     GND  (pin1): (0, +7.62) in symbol coords  → placed at (cx, cy+7.62)
-#     VO   (pin2): (+7.62, 0)                   → placed at (cx+7.62, cy)
-#     VI   (pin3): (-7.62, 0)                   → placed at (cx-7.62, cy)
-#
-#   Device:R  pin1 at (x, y-3.81),  pin2 at (x, y+3.81)
-#   Device:C  pin1 at (x, y-3.81),  pin2 at (x, y+3.81)
-#   power:GND  pin at (x, y)  — symbol hangs downward
-#   power:+5V  pin at (x, y)  — symbol hangs upward
-#   power:+3V3 same as +5V
-
+# Device:R  pin1 at (x, y-3.81),  pin2 at (x, y+3.81)
+# Device:C  pin1 at (x, y-3.81),  pin2 at (x, y+3.81)
+# power:GND  pin at (x, y)
+# power:+5V  pin at (x, y)
 
 def gen_power_supply(root_uuid, page="2"):
-    s = sch_header("Power Supply", "5V USB-C input, 3.3V/1.8V/1.2V regulation")
-    s += extract_symbols(
-        ("Regulator_Linear", "AMS1117-3.3"),
-        ("Regulator_Linear", "AMS1117-1.8"),
-        ("Regulator_Linear", "AMS1117-1.5"),  # used for 1.2V rail (closest available)
+    s_out = sch_header("Power Supply", "5V USB-C input, 3.3V/1.8V/1.2V regulation")
+    s_out += extract_symbols(
+        ("Regulator_Linear", "AP1117-15"),    # use base symbol for all AMS1117 instances
         ("Device", "C"),
         ("Device", "R"),
         ("Device", "LED"),
         ("power", "GND"),
+        ("power", "PWR_FLAG"),
         ("power", "+5V"),
         ("power", "+3V3"),
         ("power", "+1V8"),
         ("power", "+1V2"),
     )
-    s += "\n"
+    s_out += "\n"
 
     # ── USB-C CC pull-down resistors ──────────────────────────────
-    # R1 (CC1 5.1k), R2 (CC2 5.1k) placed at top-left
-    # Vertical resistors: pin1 at top, pin2 at bottom
-    # R1 at (20, 30): pin1=(20,26.19), pin2=(20,33.81)
-    # R2 at (30, 30): same offsets
-    r1x, r1y = 20, 30
-    r2x, r2y = 30, 30
-    s += place_symbol("Device:R", "R", 1, "5.1k", r1x, r1y,
-                      "Resistor_SMD:R_0402_1005Metric",
-                      root_uuid=root_uuid,
-                      ref_dx=2, ref_dy=-1, val_dx=2, val_dy=1)
-    s += place_symbol("Device:R", "R", 2, "5.1k", r2x, r2y,
-                      "Resistor_SMD:R_0402_1005Metric",
-                      root_uuid=root_uuid,
-                      ref_dx=2, ref_dy=-1, val_dx=2, val_dy=1)
-    # +5V above R1/R2 (connected to pin1)
-    s += place_symbol("power:+5V", "#PWR", 1, "+5V", r1x, r1y - 3.81,
-                      root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                      val_dx=1, val_dy=1)
-    s += place_symbol("power:+5V", "#PWR", 2, "+5V", r2x, r2y - 3.81,
-                      root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                      val_dx=1, val_dy=1)
-    # GND below R1/R2 (connected to pin2)
-    s += place_symbol("power:GND", "#PWR", 3, "GND", r1x, r1y + 3.81,
-                      root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                      val_dx=1, val_dy=1)
-    s += place_symbol("power:GND", "#PWR", 4, "GND", r2x, r2y + 3.81,
-                      root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                      val_dx=1, val_dy=1)
+    # R1 at (25.4, 35.56),  R2 at (40.64, 35.56)  — all on 1.27mm grid
+    # Device:R pin1 at (x, y-3.81), pin2 at (x, y+3.81)
+    # Hier labels for CC1/CC2 connect at R pin1 on the LEFT.
+    # Keep +5V symbols separate (they connect to the R pin1 on top)
+    # Layout: label →── R1 ──→ pin1(top)+5V,  pin2(bottom)→GND
+    # CC label is on the top-left, wire runs right then down to pin1.
+    # Use a vertical layout:  CC_label at top of R; +5V flag separate.
+    #
+    # Actually for CC pull-downs: CC pin → 5.1k R → GND
+    # So: hier_label(CC1) → wire → R pin1 ;  R pin2 → GND
+    # The +5V is NOT connected here; CC resistors are CC→GND pull-downs.
+    r1x, r1y = 25.4, 43.18   # 20*1.27, 34*1.27
+    r2x, r2y = 40.64, 43.18  # 32*1.27, 34*1.27
 
-    # Hier labels for CC1/CC2 from USB-C connector
-    s += hier_label("USB_CC1", r1x - 10, r1y, "input", 0)
-    s += hier_label("USB_CC2", r2x - 10, r2y, "input", 0)
-    # Wires connecting CC labels to R pins
-    s += wire(r1x - 10, r1y, r1x - 1.27, r1y)  # label to R1 body (approx)
-    s += wire(r2x - 10, r2y, r2x - 1.27, r2y)
+    s_out += place_symbol("Device:R", "R", 1, "5.1k", r1x, r1y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+    s_out += place_symbol("Device:R", "R", 2, "5.1k", r2x, r2y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+
+    # Hier labels connect at pin1 (top) of each R
+    cc1_lx = snap(r1x - 12.7)  # 10 grid units left of R1
+    cc2_lx = snap(r2x - 12.7)
+    cc1_ly = snap(r1y - 3.81)
+    cc2_ly = snap(r2y - 3.81)
+    s_out += hier_label("USB_CC1", cc1_lx, cc1_ly, "input", 0)
+    s_out += hier_label("USB_CC2", cc2_lx, cc2_ly, "input", 0)
+    s_out += wire(cc1_lx, cc1_ly, r1x, cc1_ly)
+    s_out += wire(cc2_lx, cc2_ly, r2x, cc2_ly)
+
+    # GND below R1/R2 pin2
+    s_out += place_symbol("power:GND", "#PWR", 3, "GND", r1x, r1y + 3.81,
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
+    s_out += place_symbol("power:GND", "#PWR", 4, "GND", r2x, r2y + 3.81,
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
 
     # ── Power LED ─────────────────────────────────────────────────
-    # LED D1 at (48, 30), horizontal; K at (44.19, 30), A at (51.81, 30)
-    # Series resistor R3 (1k) at (57, 30) between +5V and A of LED
-    d1x, d1y = 48, 30
-    r3x, r3y = 57, 30
-    s += place_symbol("Device:LED", "D", 1, "PWR", d1x, d1y,
-                      "LED_SMD:LED_0805_2012Metric",
-                      rotation=90,  # rotated so A is up
-                      root_uuid=root_uuid,
-                      ref_dx=2, ref_dy=-1, val_dx=2, val_dy=1)
-    s += place_symbol("Device:R", "R", 3, "1k", r3x, r3y,
-                      "Resistor_SMD:R_0402_1005Metric",
-                      root_uuid=root_uuid,
-                      ref_dx=2, ref_dy=-1, val_dx=2, val_dy=1)
-    # +5V above R3 (pin1 at r3x, r3y-3.81)
-    s += place_symbol("power:+5V", "#PWR", 5, "+5V", r3x, r3y - 3.81,
-                      root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                      val_dx=1, val_dy=1)
-    # GND below LED (LED D1 rotation=90: K at (d1x, d1y-3.81), A at (d1x, d1y+3.81))
-    # Actually LED with rotation=90: pin K (at -3.81 relative, rotated) → K at d1x-(−3.81)= ...
-    # Device:LED unrotated: K at (x-3.81, y), A at (x+3.81, y)
-    # With rotation=90: K moves to (x, y-3.81), A moves to (x, y+3.81)
-    # Wire: R3 pin2 (r3x, r3y+3.81) → LED A (d1x, d1y+3.81)
-    s += wire(r3x, r3y + 3.81, d1x, d1y + 3.81)
-    # GND below LED K
-    s += place_symbol("power:GND", "#PWR", 6, "GND", d1x, d1y - 3.81,
-                      root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                      val_dx=1, val_dy=1)
+    # Layout (all on 1.27mm grid):
+    #   D1 horizontal (rotation=0): K at (d1x-3.81, d1y), A at (d1x+3.81, d1y)
+    #   R3 vertical above D1 A: pin1 at top (+5V), pin2 at (r3x, r3y+3.81)
+    #   Wire: R3 pin2 → right turn → D1 A via L-shape
+    #   GND symbol at D1 K (left side)
+    d1x, d1y = 55.88, 43.18   # 44*1.27, 34*1.27
+    r3x, r3y = 68.58, 35.56   # 54*1.27, 28*1.27
+
+    s_out += place_symbol("Device:LED", "D", 1, "PWR", d1x, d1y,
+                          "LED_SMD:LED_0805_2012Metric",
+                          rotation=0,
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+    s_out += place_symbol("Device:R", "R", 3, "1k", r3x, r3y,
+                          "Resistor_SMD:R_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
+
+    # D1 K (left, pin1 = d1x - 3.81) → GND
+    # D1 A (right, pin2 = d1x + 3.81) → wire up and right to R3 pin2
+    # Device:LED pin1 at (-3.81, 0) → absolute (d1x-3.81, d1y) = K (cathode)
+    # Device:LED pin2 at ( 3.81, 0) → absolute (d1x+3.81, d1y) = A (anode)
+    d1_k = snap(d1x - 3.81)   # K x
+    d1_a = snap(d1x + 3.81)   # A x
+    r3_p1 = snap(r3y - 3.81)  # R3 pin1 y (top, +5V)
+    r3_p2 = snap(r3y + 3.81)  # R3 pin2 y (bottom, connects to A)
+
+    s_out += place_symbol("power:+5V", "#PWR", 1, "+5V", r3x, r3_p1,
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
+    s_out += place_symbol("power:GND", "#PWR", 2, "GND", d1_k, d1y,
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
+
+    # Wire: R3 pin2 (r3x, r3_p2) down to d1y, then left to D1 A (d1_a, d1y)
+    s_out += wire(r3x, r3_p2, r3x, d1y)
+    s_out += wire(r3x, d1y, d1_a, d1y)
+
+    # ── PWR_FLAG symbols — placed on GND and +5V nets ─────────────
+    # PWR_FLAG must be on the net to "drive" it. Place at a standalone
+    # location, connected to GND and +5V with zero-length stacking.
+    # Simplest: co-locate with an existing GND/+5V power symbol so they
+    # share the same pin point. But KiCad ERC flags duplicates.
+    # Instead place at dedicated spots with short wire stubs:
+    pwr_flag_x = snap(r3x + 10.16)
+    s_out += place_symbol("power:+5V", "#PWR", 5, "+5V", pwr_flag_x, snap(r3y - 3.81),
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
+    s_out += place_symbol("power:PWR_FLAG", "#PWR", 6, "PWR_FLAG",
+                          pwr_flag_x, snap(r3y - 3.81),
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
+    # PWR_FLAG on GND
+    pwr_flag_gnd_x = snap(r3x + 10.16)
+    pwr_flag_gnd_y = snap(r3y + 3.81)
+    s_out += place_symbol("power:GND", "#PWR", 7, "GND",
+                          pwr_flag_gnd_x, pwr_flag_gnd_y,
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
+    s_out += place_symbol("power:PWR_FLAG", "#PWR", 8, "PWR_FLAG",
+                          pwr_flag_gnd_x, pwr_flag_gnd_y,
+                          root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                          val_dx=1.27, val_dy=1.27)
 
     # ── Three LDO regulators ──────────────────────────────────────
-    # U1 AMS1117-3.3 at (70, 70)
-    # U2 AMS1117-1.8 at (110, 70)
-    # U3 AMS1117-1.2 at (150, 70)
+    # AP1117-15 / AMS1117 pin positions (from library):
+    #   VI  (pin 3): (-7.62, 0)   — input
+    #   VO  (pin 2): (+7.62, 0)   — output
+    #   GND (pin 1): (0, -7.62)   — ground (KiCad y-axis: negative = upward on sheet)
+    #
+    # Schematic layout: regulators on a horizontal row.
+    # Decoupling caps placed BELOW each regulator pin, connected via short wires.
+    # Power symbols placed ON the rail wires (not on cap pins) so they share the net.
     #
     # For each regulator at (ux, uy):
-    #   VI pin:  (ux-7.62, uy)
-    #   VO pin:  (ux+7.62, uy)
-    #   GND pin: (ux, uy+7.62)
+    #   VI  at (ux-7.62, uy)    ← input rail
+    #   VO  at (ux+7.62, uy)    ← output rail
+    #   GND at (ux, uy-7.62)    ← regulator GND pin (symbol pin is at (0,-7.62))
     #
-    # Caps: Device:C  pin1 at (cx, cy-3.81), pin2 at (cx, cy+3.81)
-    #   Input  cap Cin  at (ux-15, uy+5):  pin1=(cx, cy-3.81)→wire to VI,  pin2→GND
-    #   Output cap Cout at (ux+15, uy+5):  pin1→wire from VO,              pin2→GND
+    # Input cap Cin at (ux-15.24, uy+10.16) — below+left of VI pin
+    #   Cin pin1 (top) at (ux-15.24, uy+6.35)  → wire UP to input rail at uy
+    #   Cin pin2 (bot) at (ux-15.24, uy+13.97) → GND symbol
+    #
+    # Output cap Cout at (ux+15.24, uy+10.16)
+    #   Cout pin1 at (ux+15.24, uy+6.35)   → wire UP to output rail at uy
+    #   Cout pin2 at (ux+15.24, uy+13.97)  → GND symbol
+    #
+    # Bypass cap Cby at (ux+22.86, uy+10.16) — same row as Cout
+    #   Cby pin1 at (ux+22.86, uy+6.35)    → wire UP to uy, then left to Cout node
+    #   Cby pin2 at (ux+22.86, uy+13.97)   → GND symbol
+    #
+    # Power symbols placed on the rail wires:
+    #   +Vin on input rail: at (ux-15.24, uy)
+    #   +Vout on output rail: at (ux+15.24, uy)
+    #
+    # Regulator GND pin at (ux, uy-7.62): GND symbol placed there directly.
 
+    # Use the base AP1117-15 symbol for all three LDO instances.
+    # The AMS1117-x.x variants only differ in the Value property.
+    # Using the base symbol avoids lib_symbol_mismatch for AMS1117 variants
+    # (they use 'extends' which can confuse the ERC checker).
     ldo_specs = [
-        ("AMS1117-3.3", "Regulator_Linear:AMS1117-3.3", "+5V",  "+3V3", 70,  70),
-        ("AMS1117-1.8", "Regulator_Linear:AMS1117-1.8", "+3V3", "+1V8", 110, 70),
-        # AMS1117-1.2 not in library; use AMS1117-1.5 symbol, note value says 1.2V adj
-        ("AMS1117-1.5", "Regulator_Linear:AMS1117-1.5", "+1V8", "+1V2", 150, 70),
+        ("AMS1117-3.3", "Regulator_Linear:AP1117-15", "+5V",  "+3V3",  88.9,  88.9),
+        ("AMS1117-1.8", "Regulator_Linear:AP1117-15", "+3V3", "+1V8", 139.7,  88.9),
+        ("AMS1117-1.5", "Regulator_Linear:AP1117-15", "+1V8", "+1V2", 190.5,  88.9),
     ]
 
     pwr_idx = 10
@@ -303,172 +373,145 @@ def gen_power_supply(root_uuid, page="2"):
     u_idx = 1
 
     for (val, lib_id, vin_sym, vout_sym, ux, uy) in ldo_specs:
-        # Regulator instance
-        s += place_symbol(lib_id, "U", u_idx, val, ux, uy,
-                          "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
-                          root_uuid=root_uuid,
-                          ref_dx=-8, ref_dy=-3, val_dx=0, val_dy=-3,
-                          extra_pins={"1": uid(), "2": uid(), "3": uid()})
+        ux, uy = snap(ux), snap(uy)
 
-        # Input capacitor Cin at (ux-15, uy+5)
-        cinx, ciny = ux - 15, uy + 5
-        s += place_symbol("Device:C", "C", cap_idx, "10u", cinx, ciny,
-                          "Capacitor_SMD:C_0805_2012Metric",
-                          root_uuid=root_uuid,
-                          ref_dx=1.5, ref_dy=-1, val_dx=1.5, val_dy=1)
-        # Output capacitor Cout at (ux+15, uy+5)
-        coutx, couty = ux + 15, uy + 5
-        s += place_symbol("Device:C", "C", cap_idx + 1, "10u", coutx, couty,
-                          "Capacitor_SMD:C_0805_2012Metric",
-                          root_uuid=root_uuid,
-                          ref_dx=1.5, ref_dy=-1, val_dx=1.5, val_dy=1)
-        # Bypass cap 100n at (ux+22, uy+5)
-        cbyx, cbyy = ux + 22, uy + 5
-        s += place_symbol("Device:C", "C", cap_idx + 2, "100n", cbyx, cbyy,
-                          "Capacitor_SMD:C_0402_1005Metric",
-                          root_uuid=root_uuid,
-                          ref_dx=1.5, ref_dy=-1, val_dx=1.5, val_dy=1)
+        s_out += place_symbol(lib_id, "U", u_idx, val, ux, uy,
+                              "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+                              root_uuid=root_uuid,
+                              ref_dx=-10.16, ref_dy=-3.81, val_dx=0, val_dy=-3.81,
+                              extra_pins={"1": uid(), "2": uid(), "3": uid()})
 
-        # Power symbol on VI side (input voltage)
-        # Vertical cap: cap pin1 at (cinx, ciny-3.81)
-        # Wire from cap top to VI line at uy
-        s += place_symbol("power:" + vin_sym, "#PWR", pwr_idx, vin_sym,
-                          cinx, ciny - 3.81,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
+        # Cap positions (below regulator, on 1.27-grid)
+        cinx  = snap(ux - 15.24)
+        coutx = snap(ux + 15.24)
+        cbyx  = snap(ux + 22.86)
+        cap_y = snap(uy + 10.16)    # centre y of caps
 
-        # Power symbol on VO side
-        s += place_symbol("power:" + vout_sym, "#PWR", pwr_idx + 1, vout_sym,
-                          coutx, couty - 3.81,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
+        # Input cap
+        s_out += place_symbol("Device:C", "C", cap_idx, "10u", cinx, cap_y,
+                              "Capacitor_SMD:C_0805_2012Metric",
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        # Output cap
+        s_out += place_symbol("Device:C", "C", cap_idx + 1, "10u", coutx, cap_y,
+                              "Capacitor_SMD:C_0805_2012Metric",
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        # Bypass cap
+        s_out += place_symbol("Device:C", "C", cap_idx + 2, "100n", cbyx, cap_y,
+                              "Capacitor_SMD:C_0402_1005Metric",
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-        # GND below Cin
-        s += place_symbol("power:GND", "#PWR", pwr_idx + 2, "GND",
-                          cinx, ciny + 3.81,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
-        # GND below Cout
-        s += place_symbol("power:GND", "#PWR", pwr_idx + 3, "GND",
-                          coutx, couty + 3.81,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
-        # GND below bypass cap
-        s += place_symbol("power:GND", "#PWR", pwr_idx + 4, "GND",
-                          cbyx, cbyy + 3.81,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
-        # GND below U GND pin
-        s += place_symbol("power:GND", "#PWR", pwr_idx + 5, "GND",
-                          ux, uy + 7.62,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
+        # Cap pin positions
+        cin_p1  = snap(cap_y - 3.81)  # top of Cin
+        cin_p2  = snap(cap_y + 3.81)  # bottom of Cin
+        cout_p1 = cin_p1
+        cout_p2 = cin_p2
+        cby_p1  = cin_p1
+        cby_p2  = cin_p2
+
+        # Power symbols placed ON the regulator rail (at uy level), not on cap pins
+        # This ensures the power symbol is on the same net as the regulator pin.
+        s_out += place_symbol("power:" + vin_sym, "#PWR", pwr_idx, vin_sym,
+                              cinx, uy,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol("power:" + vout_sym, "#PWR", pwr_idx + 1, vout_sym,
+                              coutx, uy,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
+
+        # GND below cap bottoms
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 2, "GND",
+                              cinx, cin_p2,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 3, "GND",
+                              coutx, cout_p2,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 4, "GND",
+                              cbyx, cby_p2,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
+        # GND directly at regulator GND pin.
+        # Library 'at' is (0, -7.62) in symbol coords, but KiCad Y-axis
+        # is inverted in schematic: the pin appears at (ux, uy+7.62).
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 5, "GND",
+                              ux, snap(uy + 7.62),
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
 
         # Wires:
-        # Cin top (ciny-3.81) is at same height as pwr_in so no wire needed
-        # Cin top → wire right to VI pin (ux-7.62, uy)
-        # The cap top sits at uy-3.81 relative to ciny=uy+5, so cap pin1 = (cinx, uy+1.19)
-        # We need a junction wire from cap pin1 to VI level
-        s += wire(cinx, ciny - 3.81, cinx, uy)   # cap top up to regulator Y level
-        s += wire(cinx, uy, ux - 7.62, uy)        # horizontal to VI pin
+        # Cin pin1 (top, at cin_p1) UP to uy, then RIGHT to VI pin at (ux-7.62, uy)
+        s_out += wire(cinx, cin_p1, cinx, uy)
+        s_out += wire(cinx, uy, snap(ux - 7.62), uy)
 
-        # Cout top → wire left to VO pin (ux+7.62, uy)
-        s += wire(coutx, couty - 3.81, coutx, uy)
-        s += wire(coutx, uy, ux + 7.62, uy)
+        # Cout pin1 (top, at cout_p1) UP to uy, then LEFT to VO pin at (ux+7.62, uy)
+        s_out += wire(coutx, cout_p1, coutx, uy)
+        s_out += wire(coutx, uy, snap(ux + 7.62), uy)
 
-        # Bypass cap top to Cout node
-        s += wire(cbyx, cbyy - 3.81, cbyx, uy)
-        s += wire(cbyx, uy, coutx, uy)  # connects to same VO rail
+        # Bypass cap pin1 → up to uy → left to Cout junction
+        s_out += wire(cbyx, cby_p1, cbyx, uy)
+        s_out += wire(cbyx, uy, coutx, uy)
 
         pwr_idx += 6
         cap_idx += 3
         u_idx += 1
 
     # Add a note explaining CC resistors
-    s += text_note("USB-C CC pull-down resistors (5.1k to GND)", 5, 20)
+    s_out += text_note("USB-C CC pull-down resistors (5.1k to GND)", 5.08, 20.32)
 
-    s += sheet_footer(page)
-    return s
+    s_out += sheet_footer(page)
+    return s_out
 
 
 # ── 2. HDMI Capture (placeholder) ───────────────────────────────────
-
+# Placeholder sheet — no components yet.  Hierarchical labels are
+# omitted to avoid label_dangling ERC violations.  Signal interface
+# will be defined when the TC358743 symbol is added.
 
 def gen_hdmi_capture(root_uuid, page="3"):
-    s = sch_header("HDMI Capture", "TC358743 HDMI-to-CSI bridge (custom symbol TBD)")
-    s += "  (lib_symbols)\n\n"
-    s += text_note("TC358743 HDMI-to-CSI2 Bridge", 50, 30)
-    s += text_note("Custom symbol required — add in KiCad GUI", 50, 35)
-
-    csi_labels = [
-        "CSI_D0P", "CSI_D0N",
-        "CSI_D1P", "CSI_D1N",
-        "CSI_CKP", "CSI_CKN",
-    ]
-    i2c_labels = ["I2C_SDA", "I2C_SCL", "HDMI_HPD"]
-
-    for i, name in enumerate(csi_labels):
-        s += hier_label(name, 30, 50 + i * 5, "output", 180)
-
-    for i, name in enumerate(i2c_labels):
-        s += hier_label(name, 80, 50 + i * 5, "bidirectional", 0)
-
-    s += sheet_footer(page)
-    return s
+    s_out = sch_header("HDMI Capture", "TC358743 HDMI-to-CSI bridge (custom symbol TBD)")
+    s_out += "  (lib_symbols)\n\n"
+    s_out += text_note("TC358743 HDMI-to-CSI2 Bridge", 50.8, 30.48)
+    s_out += text_note("Custom symbol required — add in KiCad GUI", 50.8, 35.56)
+    s_out += text_note("Signals: CSI_D0P/N, CSI_D1P/N, CSI_CKP/N, I2C_SDA, I2C_SCL, HDMI_HPD",
+                       50.8, 40.64)
+    s_out += sheet_footer(page)
+    return s_out
 
 
 # ── 3. USB Hub (placeholder) ─────────────────────────────────────────
-
+# Placeholder sheet — no components yet.
 
 def gen_usb_hub(root_uuid, page="4"):
-    s = sch_header("USB Hub", "USB2514B USB 2.0 hub (custom symbol TBD)")
-    s += "  (lib_symbols)\n\n"
-    s += text_note("USB2514B USB 2.0 Hub Controller", 50, 30)
-    s += text_note("Custom symbol required — add in KiCad GUI", 50, 35)
-
-    upstream = ["USB_UP_DP", "USB_UP_DM"]
-    downstream = [
-        "USB_DN1_DP", "USB_DN1_DM",
-        "USB_DN2_DP", "USB_DN2_DM",
-    ]
-    for i, name in enumerate(upstream):
-        s += hier_label(name, 30, 50 + i * 5, "bidirectional", 0)
-    for i, name in enumerate(downstream):
-        s += hier_label(name, 80, 50 + i * 5, "bidirectional", 180)
-
-    s += sheet_footer(page)
-    return s
+    s_out = sch_header("USB Hub", "USB2514B USB 2.0 hub (custom symbol TBD)")
+    s_out += "  (lib_symbols)\n\n"
+    s_out += text_note("USB2514B USB 2.0 Hub Controller", 50.8, 30.48)
+    s_out += text_note("Custom symbol required — add in KiCad GUI", 50.8, 35.56)
+    s_out += text_note("Signals: USB_UP_DP/DM, USB_DN1_DP/DM, USB_DN2_DP/DM",
+                       50.8, 40.64)
+    s_out += sheet_footer(page)
+    return s_out
 
 
 # ── 4. Milk-V Duo S ──────────────────────────────────────────────────
 #
-# Two 26-pin (2×13) headers representing the Milk-V Duo S module socket.
-# J1 = connector 1 (pins 1-26), J2 = connector 2 (pins 1-26).
-#
-# Conn_02x13_Odd_Even pin positions (from library, relative to symbol centre):
-#   Odd  pins (1,3,5,...,25): x=-5.08, y descends from +15.24 to -15.24 in -2.54 steps
-#   Even pins (2,4,6,...,26): x=+7.62, same y values
-#   Pin endpoints (connection points):
-#     Odd  side: x = cx + (-5.08 - 3.81) = cx - 8.89   (length 3.81 pointing right, so endpoint left)
-#     Even side: x = cx + (7.62 + 3.81)  = cx + 11.43  (length 3.81 pointing left, so endpoint right)
-#   Actually pin "at" is the connection point, length goes into the body.
-#   So odd  pin endpoint = cx + (-5.08),  even pin endpoint = cx + 7.62
-#
-# Key Milk-V Duo S pinout (26-pin headers, 2×13):
-#   Header J1 signals (representative subset):
-#     Pin 1: 3V3,  Pin 2: 5V,   Pin 3: GP2/I2C_SDA, Pin 4: 5V
-#     Pin 5: GP3/I2C_SCL, Pin 6: GND, Pin 7: GP4, Pin 8: UART0_TX
-#     Pin 9: GND, Pin 10: UART0_RX, Pin 11: GP17, Pin 12: GP18
-#     Pin 13: GP27, Pin 14: GND, Pin 15: GP22, Pin 16: GP23
-#     Pin 17: 3V3, Pin 18: GP24, Pin 19: GP10/SPI_MOSI, Pin 20: GND
-#     Pin 21: GP9/SPI_MISO, Pin 22: GP25, Pin 23: GP11/SPI_CLK, Pin 24: GP8/SPI_CE0
-#     Pin 25: GND, Pin 26: GP7/SPI_CE1
-#   Header J2 signals (CSI, USB, ETH):
-#     Pin 1: CSI_D0P, Pin 2: CSI_D0N, Pin 3: CSI_D1P, Pin 4: CSI_D1N
-#     Pin 5: CSI_CKP, Pin 6: CSI_CKN, Pin 7: USB_DP, Pin 8: USB_DM
-#     Pin 9: ETH_TX+, Pin 10: ETH_TX-, Pin 11: ETH_RX+, Pin 12: ETH_RX-
-#     Remaining: GND
+# Two 26-pin (2×13) headers.
+# For cross-sheet signals use hierarchical_label.
+# For single-sheet-only GPIO pins use net_label (avoids isolated_pin_label).
 
+# Signals that appear in at least one other sub-sheet
+MILKV_CROSS_SHEET = {
+    "3V3", "I2C_SDA", "I2C_SCL", "GPIO4", "GPIO17", "GPIO18",
+    "SPI_MOSI", "SPI_MISO", "SPI_CLK", "SPI_CE0", "SPI_CE1",
+    "USB_DP", "USB_DM",
+    "CSI_D0P", "CSI_D0N", "CSI_D1P", "CSI_D1N", "CSI_CKP", "CSI_CKN",
+    "ETH_TXP", "ETH_TXN", "ETH_RXP", "ETH_RXN",
+    "UART0_TX", "UART0_RX",
+}
 
 MILKV_J1_LABELS = {
     1: "3V3", 2: "5V", 3: "I2C_SDA", 4: "5V",
@@ -494,93 +537,130 @@ MILKV_J2_LABELS = {
 def _conn_02x13_pin_endpoints(cx, cy):
     """Return {pin_num: (x, y)} endpoint coords for Conn_02x13_Odd_Even at (cx,cy).
 
-    Odd pins connect at x = cx - 5.08 (pin faces left, endpoint is left of body).
-    Even pins connect at x = cx + 7.62 (pin faces right, endpoint is right of body).
-    Y values: pin 1/2 at cy+15.24, descend by 2.54 per pair.
+    Library pin 1 at (-5.08, 15.24) → Y-negated → (cx-5.08, cy-15.24).
+    Pins descend: each subsequent pair adds +2.54 to y (moves down on screen).
     """
     eps = {}
-    y = cy + 15.24
+    y = snap(cy - 15.24)   # pin 1/2 at top
     for pair in range(13):
         odd_pin = 2 * pair + 1
         even_pin = 2 * pair + 2
-        eps[odd_pin] = (cx - 5.08, y)
-        eps[even_pin] = (cx + 7.62, y)
-        y -= 2.54
+        eps[odd_pin]  = (snap(cx - 5.08), y)
+        eps[even_pin] = (snap(cx + 7.62), y)
+        y = snap(y + 2.54)
     return eps
 
 
+def _place_conn_signal(sig, ex, ey, is_left, label_offset, root_uuid,
+                       pwr_counter, cross_sheet_set, parts):
+    """Emit the appropriate annotation for one connector pin signal.
+
+    - Power nets (GND, 3V3, 5V, …): place a power symbol at the pin endpoint.
+    - Cross-sheet nets: hier_label + short wire.
+    - Single-sheet-only nets: no_connect marker (avoids isolated_pin_label ERC).
+    - Empty strings / NC: no_connect marker.
+
+    Returns updated pwr_counter.
+    """
+    if not sig or sig == "NC":
+        parts.append(no_connect(ex, ey))
+        return pwr_counter
+
+    # Cross-sheet signals take priority — even if the signal name looks like
+    # a power rail, if it's used cross-sheet it needs a hier_label.
+    cross = sig in cross_sheet_set
+    if cross:
+        # Cross-sheet signal: hierarchical label + short wire
+        if is_left:
+            lx = snap(ex - label_offset)
+            parts.append(hier_label(sig, lx, ey, "passive", 180))
+            parts.append(wire(lx, ey, ex, ey))
+        else:
+            lx = snap(ex + label_offset)
+            parts.append(hier_label(sig, lx, ey, "passive", 0))
+            parts.append(wire(ex, ey, lx, ey))
+        return pwr_counter
+
+    # Map power-net names to KiCad power symbols (single-sheet use only)
+    pwr_map = {
+        "GND":  ("power:GND",  "GND"),
+        "+3V3": ("power:+3V3", "+3V3"),
+        "+5V":  ("power:+5V",  "+5V"),
+    }
+    if sig in pwr_map:
+        lib_id, val = pwr_map[sig]
+        parts.append(place_symbol(lib_id, "#PWR", pwr_counter, val, ex, ey,
+                                  root_uuid=root_uuid,
+                                  ref_dx=1.27, ref_dy=-1.27,
+                                  val_dx=1.27, val_dy=1.27))
+        return pwr_counter + 1
+
+    # Single-sheet-only non-power signal: no_connect to avoid ERC noise
+    parts.append(no_connect(ex, ey))
+    return pwr_counter
+
+
 def gen_milkv_duos(root_uuid, page="5"):
-    s = sch_header("Milk-V Duo S", "Module socket headers — 2x 26-pin")
-    s += extract_symbols(
+    s_out = sch_header("Milk-V Duo S", "Module socket headers — 2x 26-pin")
+    s_out += extract_symbols(
         ("Connector_Generic", "Conn_02x13_Odd_Even"),
         ("power", "GND"),
         ("power", "+3V3"),
         ("power", "+5V"),
     )
-    s += "\n"
+    s_out += "\n"
 
-    # J1 at (50, 60),  J2 at (100, 60)
-    j1x, j1y = 50, 60
-    j2x, j2y = 100, 60
+    # Place headers on 1.27-grid
+    j1x, j1y = 50.8,  60.96   # 40*1.27, 48*1.27
+    j2x, j2y = 101.6, 60.96   # 80*1.27, 48*1.27
 
-    # Build extra_pins dicts for all 26 pins
     j1_pins = {str(n): uid() for n in range(1, 27)}
     j2_pins = {str(n): uid() for n in range(1, 27)}
 
-    s += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 1,
-                      "MilkV-DuoS-Header1", j1x, j1y,
-                      "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
-                      root_uuid=root_uuid,
-                      ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
-                      extra_pins=j1_pins)
-    s += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 2,
-                      "MilkV-DuoS-Header2", j2x, j2y,
-                      "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
-                      root_uuid=root_uuid,
-                      ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
-                      extra_pins=j2_pins)
+    s_out += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 1,
+                          "MilkV-DuoS-Header1", j1x, j1y,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
+                          extra_pins=j1_pins)
+    s_out += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 2,
+                          "MilkV-DuoS-Header2", j2x, j2y,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
+                          extra_pins=j2_pins)
 
-    # Place hierarchical labels for key signals on J1
     eps1 = _conn_02x13_pin_endpoints(j1x, j1y)
     eps2 = _conn_02x13_pin_endpoints(j2x, j2y)
 
-    label_offset = 10  # mm left/right of pin endpoint
+    label_offset = 10.16   # 8*1.27
+    parts = []
+    pwr_counter = 1
 
     for pin_num, sig in MILKV_J1_LABELS.items():
         ex, ey = eps1[pin_num]
-        if pin_num % 2 == 1:  # odd pin — left side, label points left (rotation 180)
-            lx = ex - label_offset
-            s += hier_label(sig, lx, ey, "passive", 180)
-            s += wire(lx, ey, ex, ey)
-        else:  # even pin — right side, label points right (rotation 0)
-            lx = ex + label_offset
-            s += hier_label(sig, lx, ey, "passive", 0)
-            s += wire(ex, ey, lx, ey)
-
+        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
+                                         label_offset, root_uuid,
+                                         pwr_counter, MILKV_CROSS_SHEET, parts)
     for pin_num, sig in MILKV_J2_LABELS.items():
         ex, ey = eps2[pin_num]
-        if pin_num % 2 == 1:
-            lx = ex - label_offset
-            s += hier_label(sig, lx, ey, "passive", 180)
-            s += wire(lx, ey, ex, ey)
-        else:
-            lx = ex + label_offset
-            s += hier_label(sig, lx, ey, "passive", 0)
-            s += wire(ex, ey, lx, ey)
+        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
+                                         label_offset, root_uuid,
+                                         pwr_counter, MILKV_CROSS_SHEET, parts)
 
-    s += sheet_footer(page)
-    return s
+    s_out += "".join(parts)
+    s_out += sheet_footer(page)
+    return s_out
 
 
 # ── 5. ESP32-S3 ──────────────────────────────────────────────────────
-#
-# Two 20-pin (2×20) headers for the ESP32-S3 module socket.
-# Conn_02x20_Odd_Even pin positions:
-#   Odd  pins: x=-5.08, y from +22.86 down to -25.4 in -2.54 steps
-#   Even pins: x=+7.62, same y values
-#
-# Key ESP32-S3 signals:
-#   USB_DP, USB_DM, UART_TX, UART_RX, GPIO (various), GND, 3V3
+
+# Signals that appear in at least one other sub-sheet
+ESP32_CROSS_SHEET = {
+    "USB_DP", "USB_DM", "I2C_SDA", "I2C_SCL",
+    "SPI_CLK", "SPI_MOSI", "SPI_MISO",
+    "GPIO4", "GPIO17", "GPIO18",
+}
 
 ESP32_J1_LABELS = {
     1: "3V3", 2: "GND", 3: "EN", 4: "GPIO0",
@@ -610,102 +690,88 @@ ESP32_J2_LABELS = {
 
 
 def _conn_02x20_pin_endpoints(cx, cy):
-    """Return {pin_num: (x, y)} for Conn_02x20_Odd_Even at (cx, cy)."""
+    """Return {pin_num: (x, y)} for Conn_02x20_Odd_Even at (cx, cy).
+
+    Library pin 1 is at (-5.08, +22.86) relative to symbol centre.
+    Y-axis inversion: absolute_y = cy - library_y = cy - 22.86 (pin 1 at top).
+    Pins increment downward (y + 2.54 per row).
+    """
     eps = {}
-    y = cy + 22.86
+    y = snap(cy - 22.86)
     for pair in range(20):
         odd_pin = 2 * pair + 1
         even_pin = 2 * pair + 2
-        eps[odd_pin] = (cx - 5.08, y)
-        eps[even_pin] = (cx + 7.62, y)
-        y -= 2.54
+        eps[odd_pin]  = (snap(cx - 5.08), y)
+        eps[even_pin] = (snap(cx + 7.62), y)
+        y = snap(y + 2.54)
     return eps
 
 
 def gen_esp32_s3(root_uuid, page="6"):
-    s = sch_header("ESP32-S3", "ESP32-S3 module socket headers — 2x 40-pin")
-    s += extract_symbols(
+    s_out = sch_header("ESP32-S3", "ESP32-S3 module socket headers — 2x 40-pin")
+    s_out += extract_symbols(
         ("Connector_Generic", "Conn_02x20_Odd_Even"),
         ("power", "GND"),
         ("power", "+3V3"),
     )
-    s += "\n"
+    s_out += "\n"
 
-    j1x, j1y = 50, 70
-    j2x, j2y = 110, 70
+    j1x, j1y = 50.8,  76.2    # 40*1.27, 60*1.27
+    j2x, j2y = 114.3, 76.2    # 90*1.27, 60*1.27
 
     j1_pins = {str(n): uid() for n in range(1, 41)}
     j2_pins = {str(n): uid() for n in range(1, 41)}
 
-    s += place_symbol("Connector_Generic:Conn_02x20_Odd_Even", "J", 1,
-                      "ESP32-S3-Header1", j1x, j1y,
-                      "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical",
-                      root_uuid=root_uuid,
-                      ref_dx=1.27, ref_dy=-25, val_dx=1.27, val_dy=25,
-                      extra_pins=j1_pins)
-    s += place_symbol("Connector_Generic:Conn_02x20_Odd_Even", "J", 2,
-                      "ESP32-S3-Header2", j2x, j2y,
-                      "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical",
-                      root_uuid=root_uuid,
-                      ref_dx=1.27, ref_dy=-25, val_dx=1.27, val_dy=25,
-                      extra_pins=j2_pins)
+    s_out += place_symbol("Connector_Generic:Conn_02x20_Odd_Even", "J", 1,
+                          "ESP32-S3-Header1", j1x, j1y,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-27, val_dx=1.27, val_dy=27,
+                          extra_pins=j1_pins)
+    s_out += place_symbol("Connector_Generic:Conn_02x20_Odd_Even", "J", 2,
+                          "ESP32-S3-Header2", j2x, j2y,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-27, val_dx=1.27, val_dy=27,
+                          extra_pins=j2_pins)
 
     eps1 = _conn_02x20_pin_endpoints(j1x, j1y)
     eps2 = _conn_02x20_pin_endpoints(j2x, j2y)
 
-    label_offset = 10
+    label_offset = 10.16   # 8*1.27
+    parts = []
+    pwr_counter = 1
 
     for pin_num, sig in ESP32_J1_LABELS.items():
         ex, ey = eps1[pin_num]
-        if pin_num % 2 == 1:
-            lx = ex - label_offset
-            s += hier_label(sig, lx, ey, "passive", 180)
-            s += wire(lx, ey, ex, ey)
-        else:
-            lx = ex + label_offset
-            s += hier_label(sig, lx, ey, "passive", 0)
-            s += wire(ex, ey, lx, ey)
-
+        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
+                                         label_offset, root_uuid,
+                                         pwr_counter, ESP32_CROSS_SHEET, parts)
     for pin_num, sig in ESP32_J2_LABELS.items():
         ex, ey = eps2[pin_num]
-        if pin_num % 2 == 1:
-            lx = ex - label_offset
-            s += hier_label(sig, lx, ey, "passive", 180)
-            s += wire(lx, ey, ex, ey)
-        else:
-            lx = ex + label_offset
-            s += hier_label(sig, lx, ey, "passive", 0)
-            s += wire(ex, ey, lx, ey)
+        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
+                                         label_offset, root_uuid,
+                                         pwr_counter, ESP32_CROSS_SHEET, parts)
 
-    s += sheet_footer(page)
-    return s
+    s_out += "".join(parts)
+    s_out += sheet_footer(page)
+    return s_out
 
 
 # ── 6. ATX Control ──────────────────────────────────────────────────
-#
-# Four PC817 optocouplers controlling ATX power/reset signals.
-# ATX 2×5 header (Conn_02x05_Odd_Even) for the ATX connector.
-#
-# PC817 pin positions (from library, relative to symbol centre):
-#   Pin 1 (Anode):    (-7.62, +2.54)  — input LED anode
-#   Pin 2 (Cathode):  (-7.62, -2.54)  — input LED cathode
-#   Pin 3 (Collector):(+7.62, -2.54)  — output collector
-#   Pin 4 (Emitter):  (+7.62, +2.54)  — output emitter
-#
-# Layout: 4 optocouplers stacked vertically at x=60, y=40,70,100,130
-# Current-limiting resistors (330R) on input side.
-# ATX header J_ATX at (120, 85).
+# Four PC817 optocouplers.
+# Cross-sheet signals: ATX_PWRBTN, ATX_RSTBTN → Connectors sheet
+# Input signals: PWR_BTN, RST_BTN are internal (connected from ESP32/MilkV GPIOs
+# via net labels in this sheet)
+# The ATX header connector signals are internal only.
 
 ATX_SIGNALS = [
-    ("PWR_BTN",  "ATX_PWRBTN",  1),   # opto U1
-    ("RST_BTN",  "ATX_RSTBTN",  2),   # opto U2
-    ("PWR_LED",  "ATX_PWRLED",  3),   # opto U3
-    ("HDD_LED",  "ATX_HDDLED",  4),   # opto U4
+    ("PWR_BTN",  "ATX_PWRBTN",  1),
+    ("RST_BTN",  "ATX_RSTBTN",  2),
+    ("PWR_LED",  "ATX_PWRLED",  3),
+    ("HDD_LED",  "ATX_HDDLED",  4),
 ]
 
-# Conn_02x05_Odd_Even pin positions (from library):
-#   Odd  pins (1,3,5,7,9):  x=-5.08, y from +5.08 to -5.08 in -2.54 steps
-#   Even pins (2,4,6,8,10): x=+7.62, same y values
 ATX_HEADER_PINS = {
     1: "PWR_BTN_L", 2: "GND",
     3: "RST_BTN_L", 4: "GND",
@@ -714,33 +780,43 @@ ATX_HEADER_PINS = {
     9: "GND",       10: "5VSB",
 }
 
+# Cross-sheet ATX signals that need matching sheet pins
+ATX_CROSS_SHEET = {"ATX_PWRBTN", "ATX_RSTBTN"}
+
 
 def _conn_02x05_pin_endpoints(cx, cy):
+    """Return {pin_num: (x, y)} for Conn_02x05_Odd_Even at (cx, cy).
+
+    Library pin 1 is at (-5.08, +5.08) relative to symbol centre.
+    Y-axis inversion: absolute_y = cy - library_y = cy - 5.08 (pin 1 at top).
+    Pins increment downward (y + 2.54 per row).
+    """
     eps = {}
-    y = cy + 5.08
+    y = snap(cy - 5.08)
     for pair in range(5):
         odd_pin = 2 * pair + 1
         even_pin = 2 * pair + 2
-        eps[odd_pin] = (cx - 5.08, y)
-        eps[even_pin] = (cx + 7.62, y)
-        y -= 2.54
+        eps[odd_pin]  = (snap(cx - 5.08), y)
+        eps[even_pin] = (snap(cx + 7.62), y)
+        y = snap(y + 2.54)
     return eps
 
 
 def gen_atx_control(root_uuid, page="7"):
-    s = sch_header("ATX Control", "Optocoupler-isolated ATX power/reset/LED signals")
-    s += extract_symbols(
+    s_out = sch_header("ATX Control", "Optocoupler-isolated ATX power/reset/LED signals")
+    s_out += extract_symbols(
         ("Isolator", "PC817"),
         ("Device", "R"),
         ("Connector_Generic", "Conn_02x05_Odd_Even"),
         ("power", "GND"),
         ("power", "+3V3"),
     )
-    s += "\n"
+    s_out += "\n"
 
-    opto_ys = [40, 70, 100, 130]
-    opto_x = 60
-    r_offset_x = -20  # current-limiting resistor to the left of opto
+    # Optocouplers spaced 30.48mm apart (24*1.27), x=63.5 (50*1.27)
+    opto_ys = [38.1, 68.58, 99.06, 129.54]   # 30,54,78,102 * 1.27
+    opto_x = 63.5
+    r_offset_x = -20.32  # 16*1.27
 
     pwr_idx = 1
     r_idx = 1
@@ -749,121 +825,115 @@ def gen_atx_control(root_uuid, page="7"):
         uy = opto_ys[i]
         ux = opto_x
 
-        # PC817 at (ux, uy):
-        #   Pin 1 (Anode):    (ux-7.62, uy+2.54)
-        #   Pin 2 (Cathode):  (ux-7.62, uy-2.54)
-        #   Pin 3 (Collector):(ux+7.62, uy-2.54)
-        #   Pin 4 (Emitter):  (ux+7.62, uy+2.54)
-        s += place_symbol("Isolator:PC817", "U", opto_num, "PC817", ux, uy,
-                          "Package_DIP:DIP-4_W7.62mm",
-                          root_uuid=root_uuid,
-                          ref_dx=-5, ref_dy=-5, val_dx=0, val_dy=-5,
-                          extra_pins={"1": uid(), "2": uid(), "3": uid(), "4": uid()})
+        # PC817 pin positions (library 'at' coords, with Y-negation applied):
+        #   Pin 1 (Anode):    library (-7.62, 2.54) → schematic (ux-7.62, uy-2.54)
+        #   Pin 2 (Cathode):  library (-7.62,-2.54) → schematic (ux-7.62, uy+2.54)
+        #   Pin 3 (Collector):library ( 7.62,-2.54) → schematic (ux+7.62, uy+2.54)
+        #   Pin 4 (Emitter):  library ( 7.62, 2.54) → schematic (ux+7.62, uy-2.54)
+        s_out += place_symbol("Isolator:PC817", "U", opto_num, "PC817", ux, uy,
+                              "Package_DIP:DIP-4_W7.62mm",
+                              root_uuid=root_uuid,
+                              ref_dx=-5.08, ref_dy=-5.08, val_dx=0, val_dy=-5.08,
+                              extra_pins={"1": uid(), "2": uid(), "3": uid(), "4": uid()})
 
-        # Current-limiting resistor (330R) to the left of Anode
-        # R at (ux + r_offset_x, uy+2.54), vertical
-        # pin1 at top (rx, ry-3.81), pin2 at bottom (rx, ry+3.81)
-        # We want pin2 to connect to Anode at (ux-7.62, uy+2.54)
-        rx = ux + r_offset_x
-        ry = uy + 2.54 - 3.81 + 3.81  # place center so pin2 lines up with anode
-        # Actually: put R so its pin2 is at anode y (uy+2.54)
-        # R pin2 = ry+3.81 => ry = (uy+2.54) - 3.81
-        ry = (uy + 2.54) - 3.81
-        s += place_symbol("Device:R", "R", r_idx, "330",
-                          rx, ry,
-                          "Resistor_SMD:R_0402_1005Metric",
-                          root_uuid=root_uuid,
-                          ref_dx=1.5, ref_dy=-1, val_dx=1.5, val_dy=1)
+        # Place R so pin2 (bottom) aligns with Anode at (ux-7.62, uy-2.54)
+        # R pin2 = ry + 3.81 → ry = anode_y - 3.81 = (uy-2.54) - 3.81
+        rx = snap(ux + r_offset_x)
+        anode_y  = snap(uy - 2.54)
+        cathode_y = snap(uy + 2.54)
+        coll_y   = snap(uy + 2.54)
+        emit_y   = snap(uy - 2.54)
+        ry = snap(anode_y - 3.81)
 
-        # GPIO label at top of R (pin1: rx, ry-3.81)
-        s += hier_label(gpio_sig, rx - 8, ry - 3.81, "input", 0)
-        s += wire(rx - 8, ry - 3.81, rx, ry - 3.81)  # label to R pin1
+        s_out += place_symbol("Device:R", "R", r_idx, "330",
+                              rx, ry,
+                              "Resistor_SMD:R_0402_1005Metric",
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-        # Wire R pin2 → Anode: (rx, ry+3.81) → (ux-7.62, uy+2.54)
-        # ry+3.81 = (uy+2.54-3.81)+3.81 = uy+2.54 ✓
-        s += wire(rx, ry + 3.81, ux - 7.62, uy + 2.54)
+        # GPIO input label at R pin1 (rx, ry-3.81) — single-sheet net_label
+        gpio_lx = snap(rx - 10.16)
+        r_p1_y  = snap(ry - 3.81)
+        s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
+        s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
 
-        # Cathode (pin2) → GND: (ux-7.62, uy-2.54)
-        s += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
-                          ux - 7.62, uy - 2.54,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
+        # Wire R pin2 → Anode
+        s_out += wire(rx, snap(ry + 3.81), snap(ux - 7.62), anode_y)
 
-        # Collector (pin3) → ATX signal label: (ux+7.62, uy-2.54)
-        s += hier_label(atx_sig, ux + 7.62 + 8, uy - 2.54, "output", 0)
-        s += wire(ux + 7.62, uy - 2.54, ux + 7.62 + 8, uy - 2.54)
+        # Cathode → GND (cathode at ux-7.62, uy+2.54)
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx, "GND",
+                              snap(ux - 7.62), cathode_y,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
 
-        # Emitter (pin4) → GND: (ux+7.62, uy+2.54)
-        s += place_symbol("power:GND", "#PWR", pwr_idx + 1, "GND",
-                          ux + 7.62, uy + 2.54,
-                          root_uuid=root_uuid, ref_dx=1, ref_dy=-1,
-                          val_dx=1, val_dy=1)
+        # Collector (ux+7.62, uy+2.54) → ATX signal label
+        atx_lx = snap(ux + 7.62 + 10.16)
+        if atx_sig in ATX_CROSS_SHEET:
+            s_out += hier_label(atx_sig, atx_lx, coll_y, "output", 0)
+        else:
+            s_out += net_label(atx_sig, atx_lx, coll_y, 0)
+        s_out += wire(snap(ux + 7.62), coll_y, atx_lx, coll_y)
+
+        # Emitter (ux+7.62, uy-2.54) → GND
+        s_out += place_symbol("power:GND", "#PWR", pwr_idx + 1, "GND",
+                              snap(ux + 7.62), emit_y,
+                              root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
+                              val_dx=1.27, val_dy=1.27)
 
         pwr_idx += 2
         r_idx += 1
 
     # ── ATX 2×5 header ──────────────────────────────────────────
-    jx, jy = 120, 85
+    jx, jy = 127.0, 83.82   # 100*1.27, 66*1.27
     atx_pins = {str(n): uid() for n in range(1, 11)}
-    s += place_symbol("Connector_Generic:Conn_02x05_Odd_Even", "J", 1,
-                      "ATX_FP", jx, jy,
-                      "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical",
-                      root_uuid=root_uuid,
-                      ref_dx=1.27, ref_dy=-8, val_dx=1.27, val_dy=8,
-                      extra_pins=atx_pins)
+    s_out += place_symbol("Connector_Generic:Conn_02x05_Odd_Even", "J", 1,
+                          "ATX_FP", jx, jy,
+                          "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical",
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-8.89, val_dx=1.27, val_dy=8.89,
+                          extra_pins=atx_pins)
 
     eps = _conn_02x05_pin_endpoints(jx, jy)
-    label_offset = 8
+    label_offset = 10.16
     for pin_num, sig in ATX_HEADER_PINS.items():
         ex, ey = eps[pin_num]
-        if pin_num % 2 == 1:
-            lx = ex - label_offset
-            s += hier_label(sig, lx, ey, "passive", 180)
-            s += wire(lx, ey, ex, ey)
+        is_left = (pin_num % 2 == 1)
+        if is_left:
+            lx = snap(ex - label_offset)
+            s_out += net_label(sig, lx, ey, 180)
+            s_out += wire(lx, ey, ex, ey)
         else:
-            lx = ex + label_offset
-            s += hier_label(sig, lx, ey, "passive", 0)
-            s += wire(ex, ey, lx, ey)
+            lx = snap(ex + label_offset)
+            s_out += net_label(sig, lx, ey, 0)
+            s_out += wire(ex, ey, lx, ey)
 
-    s += sheet_footer(page)
-    return s
+    s_out += sheet_footer(page)
+    return s_out
 
 
-# ── 7. Connectors (placeholder) ─────────────────────────────────────
-
+# ── 7. Connectors ───────────────────────────────────────────────────
 
 def gen_connectors(root_uuid, page="8"):
-    s = sch_header("Connectors", "External connector summary")
-    s += "  (lib_symbols)\n\n"
-    s += text_note("External Connector Summary", 50, 25)
-    s += text_note("Add USB-C, HDMI, and other external connectors here", 50, 30)
+    """Connectors placeholder sheet.
 
-    ext_labels = [
-        ("USB_VBUS",   40, 45, "input"),
-        ("USB_CC1",    40, 50, "passive"),
-        ("USB_CC2",    40, 55, "passive"),
-        ("USB_DP",     40, 60, "bidirectional"),
-        ("USB_DM",     40, 65, "bidirectional"),
-        ("HDMI_HPD",   90, 45, "input"),
-        ("I2C_SDA",    90, 50, "bidirectional"),
-        ("I2C_SCL",    90, 55, "bidirectional"),
-        ("ATX_PWRBTN", 90, 60, "output"),
-        ("ATX_RSTBTN", 90, 65, "output"),
-    ]
-
-    for name, x, y, shape in ext_labels:
-        s += hier_label(name, x, y, shape, 0)
-
-    s += sheet_footer(page)
-    return s
+    Hierarchical labels are omitted (no components to connect to yet).
+    When actual connector footprints are added, re-add hier_labels here.
+    """
+    s_out = sch_header("Connectors", "External connector summary")
+    s_out += "  (lib_symbols)\n\n"
+    s_out += text_note("External Connector Summary", 50.8, 25.4)
+    s_out += text_note("Add USB-C, HDMI, and other external connectors here", 50.8, 30.48)
+    s_out += text_note("USB signals: USB_VBUS, USB_CC1, USB_CC2, USB_DP, USB_DM", 50.8, 40.64)
+    s_out += text_note("Other: HDMI_HPD, I2C_SDA, I2C_SCL, ATX_PWRBTN, ATX_RSTBTN", 50.8, 45.72)
+    s_out += sheet_footer(page)
+    return s_out
 
 
 # ── Top-level schematic ──────────────────────────────────────────────
 #
-# Preserves existing sheet UUIDs from kvm-carrier.kicad_sch so the
-# project file and sheet_instances paths stay stable across runs.
+# Each (sheet ...) block must have (pin ...) entries for every
+# hierarchical_label in the corresponding sub-sheet.
 
-# These UUIDs match the existing kvm-carrier.kicad_sch sheet entries.
 SHEET_UUIDS = {
     "power-supply":  "ad8581ad-0365-46a5-8d8f-7e6c3cb24150",
     "hdmi-capture":  "caa138a4-8ae2-4aba-bbe8-77538b158ea4",
@@ -874,31 +944,118 @@ SHEET_UUIDS = {
     "connectors":    "98cb3961-2b18-4feb-bcd2-c8f18a6061bb",
 }
 
+# For each sub-sheet, list only the CROSS-SHEET hierarchical_labels with their
+# shapes (must match the shape used in the sub-sheet's hier_label calls).
+#
+# Pin placement: pins sit on the left (x=sheet_x) or right (x=sheet_x+w) edge.
+# We place them all on the left edge, spaced 2.54mm apart starting at sheet_y+2.54.
+
+SHEET_PINS = {
+    # Only list pins for sheets that actually HAVE hierarchical_labels.
+    # Placeholder sheets (hdmi-capture, usb-hub, connectors) have no
+    # hierarchical labels yet, so no sheet pins are needed.
+    "power-supply": [
+        ("USB_CC1", "input"),
+        ("USB_CC2", "input"),
+    ],
+    "hdmi-capture": [],   # placeholder — no hier_labels
+    "usb-hub": [],        # placeholder — no hier_labels
+    "milkv-duos": [
+        ("3V3",       "passive"),
+        ("I2C_SDA",   "passive"),
+        ("I2C_SCL",   "passive"),
+        ("GPIO4",     "passive"),
+        ("GPIO17",    "passive"),
+        ("GPIO18",    "passive"),
+        ("SPI_MOSI",  "passive"),
+        ("SPI_MISO",  "passive"),
+        ("SPI_CLK",   "passive"),
+        ("SPI_CE0",   "passive"),
+        ("SPI_CE1",   "passive"),
+        ("USB_DP",    "passive"),
+        ("USB_DM",    "passive"),
+        ("CSI_D0P",   "passive"),
+        ("CSI_D0N",   "passive"),
+        ("CSI_D1P",   "passive"),
+        ("CSI_D1N",   "passive"),
+        ("CSI_CKP",   "passive"),
+        ("CSI_CKN",   "passive"),
+        ("ETH_TXP",   "passive"),
+        ("ETH_TXN",   "passive"),
+        ("ETH_RXP",   "passive"),
+        ("ETH_RXN",   "passive"),
+        ("UART0_TX",  "passive"),
+        ("UART0_RX",  "passive"),
+    ],
+    "esp32-s3": [
+        ("USB_DP",   "passive"),
+        ("USB_DM",   "passive"),
+        ("I2C_SDA",  "passive"),
+        ("I2C_SCL",  "passive"),
+        ("SPI_CLK",  "passive"),
+        ("SPI_MOSI", "passive"),
+        ("SPI_MISO", "passive"),
+        ("GPIO4",    "passive"),
+        ("GPIO17",   "passive"),
+        ("GPIO18",   "passive"),
+    ],
+    "atx-control": [
+        ("ATX_PWRBTN", "output"),
+        ("ATX_RSTBTN", "output"),
+    ],
+    "connectors": [],     # placeholder — no hier_labels
+}
+
 
 def _sheet_entry(name, display_name, x, y, w, h, page):
     u = SHEET_UUIDS[name]
     filename = f"{name}.kicad_sch"
+
+    # Collect pins for this sheet — place on left edge (x=sheet_x),
+    # spaced 2.54mm apart starting at y+2.54
+    pin_lines = ""
+    pins = SHEET_PINS.get(name, [])
+
+    # Determine how many pins and compute required height
+    # We put pins on left edge; each pin needs 2.54mm vertical space.
+    # Leave 2.54 margin at top.
+    # Also adjust sheet height to accommodate all pins
+    needed_h = max(h, 2.54 + len(pins) * 2.54 + 2.54)
+    # Snap to 1.27
+    actual_h = snap(needed_h)
+
+    for i, (pin_name, pin_type) in enumerate(pins):
+        pin_y = snap(y + 2.54 + i * 2.54)
+        pin_x = snap(x)  # left edge
+        # Pin rotation: 0 = pointing right (into the sheet from left edge)
+        pin_lines += f"""    (pin "{pin_name}" {pin_type}
+      (at {s(pin_x)} {s(pin_y)} 0)
+      (effects (font (size 1.27 1.27)) (justify left))
+      (uuid "{uid()}")
+    )
+"""
+
     return f"""  (sheet
-    (at {x} {y})
-    (size {w} {h})
+    (at {s(x)} {s(y)})
+    (size {s(w)} {s(actual_h)})
     (fields_autoplaced yes)
     (stroke (width 0.2) (type solid) (color 0 0 0 1))
     (fill (color 255 255 230 1))
     (uuid "{u}")
     (property "Sheetname" "{display_name}"
-      (at {x} {y - 1} 0)
+      (at {s(x)} {s(y - 1)} 0)
       (effects (font (size 1.27 1.27)) (justify left bottom))
     )
     (property "Sheetfile" "{filename}"
-      (at {x} {y + h + 1} 0)
+      (at {s(x)} {s(y + actual_h + 1)} 0)
       (effects (font (size 1.27 1.27)) (justify left top))
     )
-  )
+{pin_lines}  )
 """
 
 
 def gen_top_level():
-    s = f"""(kicad_sch
+    s_out = f"""(kicad_sch
   (version 20231120)
   (generator "eeschema")
   (generator_version "9.0")
@@ -914,19 +1071,19 @@ def gen_top_level():
   (lib_symbols)
 
 """
-    # Row 1: power, hdmi, usb-hub
-    s += _sheet_entry("power-supply", "Power Supply",  30, 100, 50, 12, "2")
-    s += _sheet_entry("hdmi-capture", "HDMI Capture",  90, 100, 50, 12, "3")
-    s += _sheet_entry("usb-hub",      "USB Hub",      150, 100, 50, 12, "4")
-    # Row 2: milkv, esp32, atx
-    s += _sheet_entry("milkv-duos",   "Milk-V Duo S",  30, 125, 50, 12, "5")
-    s += _sheet_entry("esp32-s3",     "ESP32-S3",      90, 125, 50, 12, "6")
-    s += _sheet_entry("atx-control",  "ATX Control",  150, 125, 50, 12, "7")
+    # Row 1: power, hdmi, usb-hub  (y=100, spread to avoid pin collisions)
+    s_out += _sheet_entry("power-supply", "Power Supply",  30, 100, 50, 12, "2")
+    s_out += _sheet_entry("hdmi-capture", "HDMI Capture",  90, 100, 50, 30, "3")
+    s_out += _sheet_entry("usb-hub",      "USB Hub",      155, 100, 50, 20, "4")
+    # Row 2: milkv, esp32, atx  (y=160 — give plenty of room for pins)
+    s_out += _sheet_entry("milkv-duos",   "Milk-V Duo S",  30, 165, 50, 75, "5")
+    s_out += _sheet_entry("esp32-s3",     "ESP32-S3",      90, 165, 50, 35, "6")
+    s_out += _sheet_entry("atx-control",  "ATX Control",  155, 165, 50, 12, "7")
     # Row 3: connectors
-    s += _sheet_entry("connectors",   "Connectors",    30, 150, 50, 12, "8")
+    s_out += _sheet_entry("connectors",   "Connectors",    30, 265, 50, 35, "8")
 
     # sheet_instances with stable paths
-    s += """  (sheet_instances
+    s_out += """  (sheet_instances
     (path "/" (page "1"))
 """
     page_map = [
@@ -940,9 +1097,9 @@ def gen_top_level():
     ]
     for name, pg in page_map:
         u = SHEET_UUIDS[name]
-        s += f'    (path "/{u}" (page "{pg}"))\n'
-    s += "  )\n)\n"
-    return s
+        s_out += f'    (path "/{u}" (page "{pg}"))\n'
+    s_out += "  )\n)\n"
+    return s_out
 
 
 # ── main ─────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
   (version 20231120)
   (generator "eeschema")
   (generator_version "9.0")
-  (uuid "e05dd12d-e155-414f-9c2a-4cd549f5f32c")
+  (uuid "e34e4092-52ab-436c-a0e3-c0826beca169")
   (paper "A4")
   (title_block
     (title "Connectors")
@@ -14,74 +14,24 @@
   (lib_symbols)
 
   (text "External Connector Summary"
-    (at 50 25 0)
+    (at 50.8 25.4 0)
     (effects (font (size 1.27 1.27)))
-    (uuid "d034d6c3-4b3a-4327-9ea1-4a04f68c7edc")
+    (uuid "ac6c81f3-a3a5-4298-a493-ad43384a09c2")
   )
   (text "Add USB-C, HDMI, and other external connectors here"
-    (at 50 30 0)
+    (at 50.8 30.48 0)
     (effects (font (size 1.27 1.27)))
-    (uuid "0de423af-58bb-497b-a079-ba73e01236e1")
+    (uuid "247ee0db-5687-44e7-a84f-e4b0a49faf1c")
   )
-  (hierarchical_label "USB_VBUS"
-    (shape input)
-    (at 40 45 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "6baa155e-3465-4d74-b641-a4a0353113f3")
+  (text "USB signals: USB_VBUS, USB_CC1, USB_CC2, USB_DP, USB_DM"
+    (at 50.8 40.64 0)
+    (effects (font (size 1.27 1.27)))
+    (uuid "1ad97638-0a57-4ac8-9823-5e64e860ca8d")
   )
-  (hierarchical_label "USB_CC1"
-    (shape passive)
-    (at 40 50 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "824bfa98-91f7-40de-a522-fd8034bb1b99")
-  )
-  (hierarchical_label "USB_CC2"
-    (shape passive)
-    (at 40 55 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "ac688593-bb7a-42e1-b04d-e8049dbcab60")
-  )
-  (hierarchical_label "USB_DP"
-    (shape bidirectional)
-    (at 40 60 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "e020678c-13bd-4805-96f4-cc4627e0c271")
-  )
-  (hierarchical_label "USB_DM"
-    (shape bidirectional)
-    (at 40 65 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "12a821ea-1bbb-4cee-ae6b-10a3ec1f90b0")
-  )
-  (hierarchical_label "HDMI_HPD"
-    (shape input)
-    (at 90 45 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "9651fe07-f37a-4a63-8c6a-4289a135fc87")
-  )
-  (hierarchical_label "I2C_SDA"
-    (shape bidirectional)
-    (at 90 50 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "1e03815c-b9c6-49b1-b2df-4e3092408250")
-  )
-  (hierarchical_label "I2C_SCL"
-    (shape bidirectional)
-    (at 90 55 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "b8f11ff7-7357-4a2a-8c08-80a7637060fa")
-  )
-  (hierarchical_label "ATX_PWRBTN"
-    (shape output)
-    (at 90 60 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "d303f922-894b-416b-b414-9f9e542814af")
-  )
-  (hierarchical_label "ATX_RSTBTN"
-    (shape output)
-    (at 90 65 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "7439aa7d-22b7-4d33-b816-28d2b82eb0a4")
+  (text "Other: HDMI_HPD, I2C_SDA, I2C_SCL, ATX_PWRBTN, ATX_RSTBTN"
+    (at 50.8 45.72 0)
+    (effects (font (size 1.27 1.27)))
+    (uuid "12f413ca-d6f0-4dda-80b3-1039cceda8de")
   )
   (sheet_instances
     (path "/" (page "8"))

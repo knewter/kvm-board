@@ -2,7 +2,7 @@
   (version 20231120)
   (generator "eeschema")
   (generator_version "9.0")
-  (uuid "87be888b-0242-4ab8-bfaa-1fcdc1b01c15")
+  (uuid "13009f4d-a553-4f00-a440-c33ee82d8e1e")
   (paper "A4")
   (title_block
     (title "HDMI Capture")
@@ -14,68 +14,19 @@
   (lib_symbols)
 
   (text "TC358743 HDMI-to-CSI2 Bridge"
-    (at 50 30 0)
+    (at 50.8 30.48 0)
     (effects (font (size 1.27 1.27)))
-    (uuid "7cb4f180-0221-4a23-807c-c96628ed109c")
+    (uuid "12c82e0f-3f93-4518-bf5b-5b54bd01b2f6")
   )
   (text "Custom symbol required — add in KiCad GUI"
-    (at 50 35 0)
+    (at 50.8 35.56 0)
     (effects (font (size 1.27 1.27)))
-    (uuid "c6c1003a-2a43-427c-a05e-903dbd0c8bd9")
+    (uuid "706e3d0e-653f-4169-999d-c0430d87116d")
   )
-  (hierarchical_label "CSI_D0P"
-    (shape output)
-    (at 30 50 180)
-    (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "ae804ec8-a719-4981-82e7-1b9ff6f20572")
-  )
-  (hierarchical_label "CSI_D0N"
-    (shape output)
-    (at 30 55 180)
-    (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "5f260815-4950-45f0-9528-f5378bb55455")
-  )
-  (hierarchical_label "CSI_D1P"
-    (shape output)
-    (at 30 60 180)
-    (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "87169416-2d9b-45c7-910c-7c5a3af6d51e")
-  )
-  (hierarchical_label "CSI_D1N"
-    (shape output)
-    (at 30 65 180)
-    (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "2052cb3d-3a19-47c1-894c-1b687eae2c42")
-  )
-  (hierarchical_label "CSI_CKP"
-    (shape output)
-    (at 30 70 180)
-    (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "fccdcbf9-583d-4cef-876b-04526f8501d3")
-  )
-  (hierarchical_label "CSI_CKN"
-    (shape output)
-    (at 30 75 180)
-    (effects (font (size 1.27 1.27)) (justify right))
-    (uuid "f03833f9-7e9f-49d4-b5dc-877f141a00c7")
-  )
-  (hierarchical_label "I2C_SDA"
-    (shape bidirectional)
-    (at 80 50 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "c6db9e55-4374-4975-bef0-59ccdcd4b3c9")
-  )
-  (hierarchical_label "I2C_SCL"
-    (shape bidirectional)
-    (at 80 55 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "289cc1e5-3d2a-4790-9345-94cfb0ead0ed")
-  )
-  (hierarchical_label "HDMI_HPD"
-    (shape bidirectional)
-    (at 80 60 0)
-    (effects (font (size 1.27 1.27)) (justify left))
-    (uuid "81e9b7d4-b796-40ad-95bc-10079149c22b")
+  (text "Signals: CSI_D0P/N, CSI_D1P/N, CSI_CKP/N, I2C_SDA, I2C_SCL, HDMI_HPD"
+    (at 50.8 40.64 0)
+    (effects (font (size 1.27 1.27)))
+    (uuid "f64509c1-8cc7-4427-88ba-29ce0c83fe9c")
   )
   (sheet_instances
     (path "/" (page "3"))
