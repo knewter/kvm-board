@@ -82,8 +82,9 @@ class VNCVideoCapture:
                         if screen is not None:
                             h, w = screen.shape[:2]
                             if w != last_w or h != last_h:
-                                log.info(f"VNC resolution changed: {last_w}x{last_h} → {w}x{h}")
-                                last_w, last_h = w, h
+                                log.info(f"VNC resolution changed: {last_w}x{last_h} → {w}x{h}, reconnecting")
+                                self._frame = None  # clear stale frame
+                                break  # reconnect to get new framebuffer size
 
                             img = Image.fromarray(screen, "RGBA").convert("RGB")
                             buf = io.BytesIO()
