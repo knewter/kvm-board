@@ -163,24 +163,42 @@ qemu-system-x86_64 \
 echo "QEMU VM started (VNC :0, QMP: $QMP_SOCK)"
 sleep 2
 
-# Start kvmd in VM mode
+SIM_DIR="$ROOT/software/sim"
+
+# Create virtual serial pair (simulates Duo S ↔ ESP32 UART)
+socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_DIR/uart-esp32" &
+SOCAT_PID=$!
+sleep 1
+
+# Start HID bridge: reads UART protocol, injects into QEMU via QMP
+# This replaces the ESP32 firmware in simulation
+uv run "$SIM_DIR/hid_qemu_bridge.py" \
+  --uart "$SIM_DIR/uart-esp32" \
+  --qmp "$QMP_SOCK" &
+BRIDGE_PID=$!
+
+# Start KVMD with real UART HID path + VNC video
+# Uses the same HIDBackend (UART protocol) as hardware mode
 uv run "$KVMD_DIR/run_vm.py" \
-  --qmp-socket "$QMP_SOCK" \
+  --uart "$SIM_DIR/uart-kvmd" \
   --vnc-host 127.0.0.1 \
   --vnc-port 5900 \
   --port 8080 &
 KVMD_PID=$!
 
 echo ""
-echo "KVM daemon (VM mode): http://localhost:8080"
-echo "QEMU VNC: localhost:5900"
+echo "Full simulation pipeline:"
+echo "  Browser → KVMD(:8080) → UART → HID Bridge → QMP → QEMU VM"
+echo "  Browser ← KVMD(MJPEG) ← VNC ← QEMU VM"
+echo ""
+echo "  KVM UI: http://localhost:8080"
 echo "Press Ctrl+C to stop."
 
 trap '
-  kill $KVMD_PID 2>/dev/null
+  kill $KVMD_PID $BRIDGE_PID $SOCAT_PID 2>/dev/null
   QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
   kill $QEMU_PID 2>/dev/null
-  rm -f "$QMP_SOCK" "$VM_DIR/qemu.pid"
+  rm -f "$QMP_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
   exit
 ' INT TERM
 
