@@ -80,11 +80,10 @@ class VNCVideoCapture:
                             client.screenshot(), timeout=2.0
                         )
                         if screen is not None:
-                            # Check if resolution changed — reconnect if so
                             h, w = screen.shape[:2]
                             if w != last_w or h != last_h:
-                                log.info(f"VNC resolution changed: {last_w}x{last_h} → {w}x{h}, reconnecting")
-                                break  # exit inner loop to reconnect
+                                log.info(f"VNC resolution changed: {last_w}x{last_h} → {w}x{h}")
+                                last_w, last_h = w, h
 
                             img = Image.fromarray(screen, "RGBA").convert("RGB")
                             buf = io.BytesIO()
