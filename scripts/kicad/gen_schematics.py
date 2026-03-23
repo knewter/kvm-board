@@ -246,12 +246,12 @@ def gen_power_supply(root_uuid, page="2"):
     s_out += "\n"
 
     # ── USB-C CC pull-down resistors ──────────────────────────────
-    # R1 at (25.4, 43.18),  R2 at (40.64, 43.18)  — all on 1.27mm grid
+    # R1 at left side of page, R2 beside it — spread for readability.
     # CC pull-downs: USB_CC → 5.1k R → GND (no cross-sheet hier_label needed;
     # CC pins are internal to the power supply sheet).
     # Net labels CC1/CC2 name the upper wire end to prevent wire_dangling.
-    r1x, r1y = 25.4, 43.18   # 20*1.27, 34*1.27
-    r2x, r2y = 40.64, 43.18  # 32*1.27, 34*1.27
+    r1x, r1y = snap(30.48), snap(40.64)   # left area, row 1
+    r2x, r2y = snap(50.8),  snap(40.64)   # 20mm right of R1
 
     s_out += place_symbol("Device:R", "R", 1, "5.1k", r1x, r1y,
                           "Resistor_SMD:R_0402_1005Metric",
@@ -263,7 +263,7 @@ def gen_power_supply(root_uuid, page="2"):
                           ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54)
 
     # Net labels at R pin2 (top, y=r_y-3.81) name the CC nets
-    cc1_lx = snap(r1x - 12.7)  # 10 grid units left of R1
+    cc1_lx = snap(r1x - 12.7)  # label left of R1
     cc2_lx = snap(r2x - 12.7)
     cc1_ly = snap(r1y - 3.81)
     cc2_ly = snap(r2y - 3.81)
@@ -286,8 +286,8 @@ def gen_power_supply(root_uuid, page="2"):
     #   R3 vertical above D1 A: pin1 at top (+5V), pin2 at (r3x, r3y+3.81)
     #   Wire: R3 pin2 → right turn → D1 A via L-shape
     #   GND symbol at D1 K (left side)
-    d1x, d1y = 55.88, 43.18   # 44*1.27, 34*1.27
-    r3x, r3y = 68.58, 35.56   # 54*1.27, 28*1.27
+    d1x, d1y = snap(215.9), snap(40.64)   # right side of page, same row as CC
+    r3x, r3y = snap(228.6), snap(33.02)  # R3 above D1 anode
 
     s_out += place_symbol("Device:LED", "D", 1, "PWR", d1x, d1y,
                           "LED_SMD:LED_0805_2012Metric",
@@ -326,7 +326,7 @@ def gen_power_supply(root_uuid, page="2"):
     # Simplest: co-locate with an existing GND/+5V power symbol so they
     # share the same pin point. But KiCad ERC flags duplicates.
     # Instead place at dedicated spots with short wire stubs:
-    pwr_flag_x = snap(r3x + 10.16)
+    pwr_flag_x = snap(248.92)  # right of LED circuit
     s_out += place_symbol("power:+5V", "#PWR", 5, "+5V", pwr_flag_x, snap(r3y - 3.81),
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
                           val_dx=1.27, val_dy=1.27)
@@ -335,8 +335,8 @@ def gen_power_supply(root_uuid, page="2"):
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
                           val_dx=1.27, val_dy=1.27)
     # PWR_FLAG on GND
-    pwr_flag_gnd_x = snap(r3x + 10.16)
-    pwr_flag_gnd_y = snap(r3y + 3.81)
+    pwr_flag_gnd_x = snap(248.92)
+    pwr_flag_gnd_y = snap(r3y + 3.81)  # below the +5V PWR_FLAG
     s_out += place_symbol("power:GND", "#PWR", 7, "GND",
                           pwr_flag_gnd_x, pwr_flag_gnd_y,
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
@@ -384,9 +384,9 @@ def gen_power_supply(root_uuid, page="2"):
     # Using the base symbol avoids lib_symbol_mismatch for AMS1117 variants
     # (they use 'extends' which can confuse the ERC checker).
     ldo_specs = [
-        ("AMS1117-3.3", "Regulator_Linear:AP1117-15", "+5V",  "+3V3",  88.9,  88.9),
-        ("AMS1117-1.8", "Regulator_Linear:AP1117-15", "+3V3", "+1V8", 139.7,  88.9),
-        ("AMS1117-1.5", "Regulator_Linear:AP1117-15", "+1V8", "+1V2", 190.5,  88.9),
+        ("AMS1117-3.3", "Regulator_Linear:AP1117-15", "+5V",  "+3V3",  55.88, 93.98),
+        ("AMS1117-1.8", "Regulator_Linear:AP1117-15", "+3V3", "+1V8", 134.62, 93.98),
+        ("AMS1117-1.5", "Regulator_Linear:AP1117-15", "+1V8", "+1V2", 213.36, 93.98),
     ]
 
     pwr_idx = 10
@@ -482,7 +482,7 @@ def gen_power_supply(root_uuid, page="2"):
         u_idx += 1
 
     # Add a note explaining CC resistors
-    s_out += text_note("USB-C CC pull-down resistors (5.1k to GND)", 5.08, 20.32)
+    s_out += text_note("USB-C CC pull-down resistors (5.1k to GND)", snap(20.32), snap(27.94))
 
     s_out += sheet_footer(page)
     return s_out
@@ -544,7 +544,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
     )
     s_out += "\n"
 
-    u1x, u1y = snap(119.38), snap(119.38)   # snapped 120.0
+    u1x, u1y = snap(139.7), snap(104.14)   # centered on A4 page
 
     def _ys(n, pitch=2.54):
         total = (n - 1) * pitch
@@ -627,8 +627,8 @@ def gen_hdmi_capture(root_uuid, page="3"):
 
     # ── Decoupling caps (placed above IC so they don't overlap with IC body) ─
     # Caps above the top-pin row: y = u1y - 33.02 - 15.24
-    dcap_y   = snap(u1y - 33.02 - 15.24)
-    dcap_xs  = [snap(u1x + (i - 2.5) * 10.16) for i in range(6)]
+    dcap_y   = snap(u1y - 33.02 - 20.32)   # more space above IC
+    dcap_xs  = [snap(u1x + (i - 2.5) * 13.97) for i in range(6)]  # wider spacing
     dcap_rails = ["+1V2", "+1V2", "+3V3", "+3V3", "+1V2", "+3V3"]
     cap_idx = 1
     for cx, rail in zip(dcap_xs, dcap_rails):
@@ -654,7 +654,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
     # Crystal rotation=90 (CCW): pin1 at sym(-3.81,0) → sch(x1x, x1y+3.81) [below]
     #                             pin2 at sym(+3.81,0) → sch(x1x, x1y-3.81) [above]
     # Device:Crystal has 4 pins: 1,2 (signal), 3,4 (GND/case at same coords as 1,2).
-    x1x, x1y = snap(u1x), snap(u1y + 33.02 + 20.32)  # below bottom pins
+    x1x, x1y = snap(u1x), snap(u1y + 33.02 + 25.4)   # below bottom pins, more clearance
     s_out += place_symbol("Device:Crystal", "X", 1, "27MHz", x1x, x1y,
                           "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
                           rotation=90,
@@ -672,9 +672,9 @@ def gen_hdmi_capture(root_uuid, page="3"):
     # C8 connects to XTALOUT (pin2 at xtal_p2y):
     #   cap centred at xtal_p2y + 6.35 (below XTALOUT stub)
     # Both caps share the same x (crystal x, stacked below)
-    c7x = snap(x1x - 10.16)   # left of crystal
+    c7x = snap(x1x - 15.24)   # left of crystal, wider spacing
     c7y = snap(xtal_p1y + 6.35)
-    c8x = snap(x1x + 10.16)   # right of crystal
+    c8x = snap(x1x + 15.24)   # right of crystal, wider spacing
     c8y = snap(xtal_p2y + 6.35)
 
     s_out += place_symbol("Device:C", "C", 7, "22p", c7x, c7y,
@@ -721,8 +721,8 @@ def gen_hdmi_capture(root_uuid, page="3"):
     s_out += net_label("REFCLK_27M", refclk_x, refclk_y, 180)
 
     # ── I2C pull-up resistors ─────────────────────────────────────────
-    r1x, r1y = snap(u1x - 40), snap(u1y - 20)
-    r2x, r2y = snap(u1x - 40), snap(u1y - 10)
+    r1x, r1y = snap(u1x - 50.8), snap(u1y - 25.4)
+    r2x, r2y = snap(u1x - 50.8), snap(u1y - 12.7)
     s_out += place_symbol("Device:R", "R", 1, "4.7k", r1x, r1y,
                           "Resistor_SMD:R_0402_1005Metric",
                           root_uuid=root_uuid,
@@ -756,7 +756,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
     hpdi_x, hpdi_y = tc_left_pin(4)
     hpdo_x, hpdo_y = tc_left_pin(5)
     s_out += no_connect(hpdi_x, hpdi_y)
-    lx = snap(hpdo_x - 10.16)
+    lx = snap(hpdo_x - 15.24)
     s_out += net_label("HDMI_HPD", lx, hpdo_y, 180)
     s_out += wire(lx, hpdo_y, hpdo_x, hpdo_y)
 
@@ -765,13 +765,13 @@ def gen_hdmi_capture(root_uuid, page="3"):
     # This drives the RESETN net high (fixing pin_not_driven ERC).
     # Layout: R4 above RESETN pin (vertical), C9 to the right.
     resetn_x, resetn_y = tc_left_pin(0)
-    lx = snap(resetn_x - 10.16)
+    lx = snap(resetn_x - 15.24)
     s_out += net_label("TC358743_RESETN", lx, resetn_y, 180)
     s_out += wire(lx, resetn_y, resetn_x, resetn_y)
 
     # Pull-up R4 (10k): place above and left of RESETN pin
-    r4x = snap(resetn_x - 20.32)
-    r4y = snap(resetn_y - 15.24)
+    r4x = snap(resetn_x - 27.94)
+    r4y = snap(resetn_y - 17.78)
     s_out += place_symbol("Device:R", "R", 4, "10k", r4x, r4y,
                           "Resistor_SMD:R_0402_1005Metric",
                           root_uuid=root_uuid,
@@ -788,8 +788,8 @@ def gen_hdmi_capture(root_uuid, page="3"):
     s_out += wire(r4x, resetn_y, lx, resetn_y)
 
     # Decoupling cap C9 (100nF): to the left, below reset label
-    c9x = snap(resetn_x - 30.48)
-    c9y = snap(resetn_y + 10.16)
+    c9x = snap(resetn_x - 38.1)
+    c9y = snap(resetn_y + 12.7)
     s_out += place_symbol("Device:C", "C", 9, "100n", c9x, c9y,
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
@@ -841,7 +841,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
         px, py = tc_right_pin(idx)
         if idx in csi_cross:
             sig = csi_cross[idx]
-            lx = snap(px + 10.16)
+            lx = snap(px + 15.24)
             s_out += net_label(sig, lx, py, 0)
             s_out += wire(px, py, lx, py)
         else:
@@ -873,7 +873,7 @@ def gen_usb_hub(root_uuid, page="4"):
     )
     s_out += "\n"
 
-    u1x, u1y = snap(119.38), snap(88.9)
+    u1x, u1y = snap(139.7), snap(93.98)   # centered on A4 page
 
     def _ys(n, pitch=2.54):
         total = (n - 1) * pitch
@@ -984,8 +984,8 @@ def gen_usb_hub(root_uuid, page="4"):
     pwr_idx += 1
 
     # ── Decoupling caps above IC ──────────────────────────────────────
-    dcap_y  = snap(u1y - 25.40 - 15.24)
-    dcap_xs = [snap(u1x + (i - 2) * 8.89) for i in range(5)]
+    dcap_y  = snap(u1y - 25.40 - 20.32)   # more space above IC
+    dcap_xs = [snap(u1x + (i - 2) * 12.7) for i in range(5)]  # wider spacing
     for i, (cx, val) in enumerate(zip(dcap_xs, ["100n","100n","100n","100n","1u"])):
         cy  = dcap_y
         p1y = snap(cy - 3.81)
@@ -1007,7 +1007,7 @@ def gen_usb_hub(root_uuid, page="4"):
 
     # ── 24 MHz crystal below IC ───────────────────────────────────────
     # Crystal rotation=90: pin1 at sch(x1x, x1y+3.81), pin2 at sch(x1x, x1y-3.81)
-    x1x, x1y = snap(u1x), snap(u1y + 25.40 + 20.32)
+    x1x, x1y = snap(u1x), snap(u1y + 25.40 + 25.4)   # more clearance below IC
     s_out += place_symbol("Device:Crystal", "X", 1, "24MHz", x1x, x1y,
                           "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
                           rotation=90,
@@ -1021,9 +1021,9 @@ def gen_usb_hub(root_uuid, page="4"):
     # Load caps: stagger x so cap GND pin2 does not land on the crystal pin wire.
     # C8 (XTALIN side): centre at (x1x-10.16, xtal_p1y+6.35) — below XTALIN tip.
     # C9 (XTALOUT side): centre at (x1x+10.16, xtal_p2y+6.35).
-    c8x = snap(x1x - 10.16)
+    c8x = snap(x1x - 15.24)   # wider spacing from crystal
     c8y = snap(xtal_p1y + 6.35)
-    c9x = snap(x1x + 10.16)
+    c9x = snap(x1x + 15.24)   # wider spacing from crystal
     c9y = snap(xtal_p2y + 6.35)
 
     s_out += place_symbol("Device:C", "C", 8, "22p", c8x, c8y,
@@ -1068,13 +1068,13 @@ def gen_usb_hub(root_uuid, page="4"):
     # 10k pull-up R2 from +3V3 to RESET_N wire; 100nF cap C10 to GND.
     # hier_label connects to DuoS GPIO for optional firmware control.
     resetn_x, resetn_y = usb_left_pin(0)
-    lx = snap(resetn_x - 10.16)
+    lx = snap(resetn_x - 15.24)
     s_out += net_label("USB_HUB_RESET_N", lx, resetn_y, 180)
     s_out += wire(lx, resetn_y, resetn_x, resetn_y)
 
     # Pull-up R2 (10k): placed above RESET_N label
-    r2x = snap(resetn_x - 20.32)
-    r2y = snap(resetn_y - 15.24)
+    r2x = snap(resetn_x - 27.94)
+    r2y = snap(resetn_y - 17.78)
     s_out += place_symbol("Device:R", "R", 2, "10k", r2x, r2y,
                           "Resistor_SMD:R_0402_1005Metric",
                           root_uuid=root_uuid,
@@ -1091,8 +1091,8 @@ def gen_usb_hub(root_uuid, page="4"):
     s_out += wire(r2x, resetn_y, lx, resetn_y)
 
     # Decoupling cap C10 (100nF): to the left, below label
-    c10x = snap(resetn_x - 30.48)
-    c10y = snap(resetn_y + 10.16)
+    c10x = snap(resetn_x - 38.1)
+    c10y = snap(resetn_y + 12.7)
     s_out += place_symbol("Device:C", "C", 10, "100n", c10x, c10y,
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
@@ -1144,14 +1144,14 @@ def gen_usb_hub(root_uuid, page="4"):
     # Upstream (idx 8=USBDM_UP, 9=USBDP_UP)
     for idx, sig in [(8, "USB_DM"), (9, "USB_DP")]:
         px, py = usb_right_pin(idx)
-        lx = snap(px + 10.16)
+        lx = snap(px + 15.24)
         s_out += net_label(sig, lx, py, 0)
         s_out += wire(px, py, lx, py)
 
     # Downstream port 1 (idx 0=USBDM_DN1, 1=USBDP_DN1)
     for idx, sig in [(0, "USB2_DM"), (1, "USB2_DP")]:
         px, py = usb_right_pin(idx)
-        lx = snap(px + 10.16)
+        lx = snap(px + 15.24)
         s_out += net_label(sig, lx, py, 0)
         s_out += wire(px, py, lx, py)
 
@@ -1167,60 +1167,6 @@ def gen_usb_hub(root_uuid, page="4"):
 
     s_out += sheet_footer(page)
     return s_out
-
-
-
-    s_out = sch_header("Milk-V Duo S", "Module socket headers — 2x 26-pin")
-    s_out += extract_symbols(
-        ("Connector_Generic", "Conn_02x13_Odd_Even"),
-        ("power", "GND"),
-        ("power", "+3V3"),
-        ("power", "+5V"),
-    )
-    s_out += "\n"
-
-    # Place headers on 1.27-grid
-    j1x, j1y = 50.8,  60.96   # 40*1.27, 48*1.27
-    j2x, j2y = 101.6, 60.96   # 80*1.27, 48*1.27
-
-    j1_pins = {str(n): uid() for n in range(1, 27)}
-    j2_pins = {str(n): uid() for n in range(1, 27)}
-
-    s_out += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 1,
-                          "MilkV-DuoS-Header1", j1x, j1y,
-                          "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
-                          root_uuid=root_uuid,
-                          ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
-                          extra_pins=j1_pins)
-    s_out += place_symbol("Connector_Generic:Conn_02x13_Odd_Even", "J", 2,
-                          "MilkV-DuoS-Header2", j2x, j2y,
-                          "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
-                          root_uuid=root_uuid,
-                          ref_dx=1.27, ref_dy=-17, val_dx=1.27, val_dy=17,
-                          extra_pins=j2_pins)
-
-    eps1 = _conn_02x13_pin_endpoints(j1x, j1y)
-    eps2 = _conn_02x13_pin_endpoints(j2x, j2y)
-
-    label_offset = 10.16   # 8*1.27
-    parts = []
-    pwr_counter = 1
-
-    for pin_num, sig in MILKV_J1_LABELS.items():
-        ex, ey = eps1[pin_num]
-        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
-                                         label_offset, root_uuid,
-                                         pwr_counter, MILKV_CROSS_SHEET, parts)
-    for pin_num, sig in MILKV_J2_LABELS.items():
-        ex, ey = eps2[pin_num]
-        pwr_counter = _place_conn_signal(sig, ex, ey, pin_num % 2 == 1,
-                                         label_offset, root_uuid,
-                                         pwr_counter, MILKV_CROSS_SHEET, parts)
-
-    s_out += "".join(parts)
-    s_out += sheet_footer(page)
-    return s_out
-
 
 
 # ── 4. Milk-V Duo S ──────────────────────────────────────────────────
@@ -1329,9 +1275,9 @@ def gen_milkv_duos(root_uuid, page="5"):
     )
     s_out += "\n"
 
-    # Place headers on 1.27-grid
-    j1x, j1y = 50.8,  60.96   # 40*1.27, 48*1.27
-    j2x, j2y = 101.6, 60.96   # 80*1.27, 48*1.27
+    # Place headers centered on A4 page with ~50mm gap
+    j1x, j1y = snap(91.44),  snap(76.2)    # left header, centered
+    j2x, j2y = snap(182.88), snap(76.2)    # right header, ~90mm apart
 
     j1_pins = {str(n): uid() for n in range(1, 27)}
     j2_pins = {str(n): uid() for n in range(1, 27)}
@@ -1352,7 +1298,7 @@ def gen_milkv_duos(root_uuid, page="5"):
     eps1 = _conn_02x13_pin_endpoints(j1x, j1y)
     eps2 = _conn_02x13_pin_endpoints(j2x, j2y)
 
-    label_offset = 10.16   # 8*1.27
+    label_offset = 15.24   # wider labels for readability
     parts = []
     pwr_counter = 1
 
@@ -1432,8 +1378,8 @@ def gen_esp32_s3(root_uuid, page="6"):
     )
     s_out += "\n"
 
-    j1x, j1y = 50.8,  76.2    # 40*1.27, 60*1.27
-    j2x, j2y = 114.3, 76.2    # 90*1.27, 60*1.27
+    j1x, j1y = snap(81.28), snap(83.82)    # left header, centered on A4
+    j2x, j2y = snap(182.88), snap(83.82)  # right header, ~100mm apart
 
     j1_pins = {str(n): uid() for n in range(1, 41)}
     j2_pins = {str(n): uid() for n in range(1, 41)}
@@ -1454,7 +1400,7 @@ def gen_esp32_s3(root_uuid, page="6"):
     eps1 = _conn_02x20_pin_endpoints(j1x, j1y)
     eps2 = _conn_02x20_pin_endpoints(j2x, j2y)
 
-    label_offset = 10.16   # 8*1.27
+    label_offset = 15.24   # wider labels for readability
     parts = []
     pwr_counter = 1
 
@@ -1529,10 +1475,10 @@ def gen_atx_control(root_uuid, page="7"):
     )
     s_out += "\n"
 
-    # Optocouplers spaced 30.48mm apart (24*1.27), x=63.5 (50*1.27)
-    opto_ys = [38.1, 68.58, 99.06, 129.54]   # 30,54,78,102 * 1.27
-    opto_x = 63.5
-    r_offset_x = -20.32  # 16*1.27
+    # Optocouplers spaced 35mm apart, centered vertically on A4 page
+    opto_ys = [snap(35.56), snap(71.12), snap(106.68), snap(142.24)]
+    opto_x = snap(78.74)    # left-center of page
+    r_offset_x = -22.86    # R offset further left for label space
 
     pwr_idx = 1
     r_idx = 1
@@ -1568,7 +1514,7 @@ def gen_atx_control(root_uuid, page="7"):
                               ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
         # GPIO input label at R pin2 (rx, ry-3.81) — single-sheet net_label
-        gpio_lx = snap(rx - 10.16)
+        gpio_lx = snap(rx - 15.24)
         r_p1_y  = snap(ry - 3.81)
         s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
         s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
@@ -1586,7 +1532,7 @@ def gen_atx_control(root_uuid, page="7"):
                               val_dx=1.27, val_dy=1.27)
 
         # Collector (ux+7.62, uy+2.54) → ATX signal label
-        atx_lx = snap(ux + 7.62 + 10.16)
+        atx_lx = snap(ux + 7.62 + 15.24)
         if atx_sig in ATX_CROSS_SHEET:
             s_out += hier_label(atx_sig, atx_lx, coll_y, "output", 0)
         else:
@@ -1603,7 +1549,7 @@ def gen_atx_control(root_uuid, page="7"):
         r_idx += 1
 
     # ── ATX 2×5 header ──────────────────────────────────────────
-    jx, jy = 127.0, 83.82   # 100*1.27, 66*1.27
+    jx, jy = snap(203.2), snap(88.9)   # right side of page, vertically centered
     atx_pins = {str(n): uid() for n in range(1, 11)}
     s_out += place_symbol("Connector_Generic:Conn_02x05_Odd_Even", "J", 1,
                           "ATX_FP", jx, jy,
@@ -1613,7 +1559,7 @@ def gen_atx_control(root_uuid, page="7"):
                           extra_pins=atx_pins)
 
     eps = _conn_02x05_pin_endpoints(jx, jy)
-    label_offset = 10.16
+    label_offset = 15.24
     for pin_num, sig in ATX_HEADER_PINS.items():
         ex, ey = eps[pin_num]
         is_left = (pin_num % 2 == 1)
@@ -1684,7 +1630,7 @@ def gen_connectors(root_uuid, page="8"):
     #  17  GND  → GND
     #  2,5,8,11 shield GNDs   SH → GND
 
-    j1x, j1y = snap(50.8), snap(76.2)   # 40*1.27, 60*1.27
+    j1x, j1y = snap(63.5), snap(68.58)   # top-left quadrant for HDMI-A
 
     hdmi_extra = {str(n): uid() for n in range(1, 20)}
     hdmi_extra["SH"] = uid()
@@ -1717,7 +1663,7 @@ def gen_connectors(root_uuid, page="8"):
        -10.16:  "DDC_SDA",
        -17.78:  "HPD",
     }
-    label_offset = 10.16
+    label_offset = 15.24   # wider for readability
     for sym_y, net in hdmi_signal_pins.items():
         px, py = hdmi_left(sym_y)
         lx = snap(px - label_offset)
@@ -1753,10 +1699,10 @@ def gen_connectors(root_uuid, page="8"):
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
     pwr_idx += 1
-    s_out += net_label("HDMI_5V", snap(hdmi_5v_x + label_offset), hdmi_5v_y, 0)
-    s_out += wire(hdmi_5v_x, hdmi_5v_y, snap(hdmi_5v_x + label_offset), hdmi_5v_y)
+    s_out += net_label("HDMI_5V", snap(hdmi_5v_x + 15.24), hdmi_5v_y, 0)
+    s_out += wire(hdmi_5v_x, hdmi_5v_y, snap(hdmi_5v_x + 15.24), hdmi_5v_y)
 
-    s_out += text_note("ESD: TPD12S016 (see BOM)", snap(j1x + 15.24), snap(j1y - 20.32))
+    s_out += text_note("ESD: TPD12S016 (see BOM)", snap(j1x + 15.24), snap(j1y - 33.02))
 
     # ── J2: USB-A receptacle (USB output to target) ───────────────────
     #
@@ -1767,7 +1713,7 @@ def gen_connectors(root_uuid, page="8"):
     #   GND   pin4: sym(0, -10.16, 90) → tip at (j2x,     j2y+10.16)
     #   Shield SH:  sym(-2.54,-10.16,90) → tip at (j2x-2.54, j2y+10.16)
 
-    j2x, j2y = snap(140.0), snap(38.1)   # right column, row 1
+    j2x, j2y = snap(190.5), snap(50.8)   # top-right quadrant for USB-A
 
     usb_extra = {"1": uid(), "2": uid(), "3": uid(), "4": uid(), "SH": uid()}
     s_out += place_symbol(
@@ -1790,14 +1736,14 @@ def gen_connectors(root_uuid, page="8"):
     # D- tip: (j2x+7.62, j2y+2.54) → net label USB_UP_DM
     dm_tx = snap(j2x + 7.62)
     dm_ty = snap(j2y + 2.54)
-    s_out += net_label("USB_UP_DM", snap(dm_tx + label_offset), dm_ty, 0)
-    s_out += wire(dm_tx, dm_ty, snap(dm_tx + label_offset), dm_ty)
+    s_out += net_label("USB_UP_DM", snap(dm_tx + 15.24), dm_ty, 0)
+    s_out += wire(dm_tx, dm_ty, snap(dm_tx + 15.24), dm_ty)
 
     # D+ tip: (j2x+7.62, j2y) → net label USB_UP_DP
     dp_tx = snap(j2x + 7.62)
     dp_ty = snap(j2y)
-    s_out += net_label("USB_UP_DP", snap(dp_tx + label_offset), dp_ty, 0)
-    s_out += wire(dp_tx, dp_ty, snap(dp_tx + label_offset), dp_ty)
+    s_out += net_label("USB_UP_DP", snap(dp_tx + 15.24), dp_ty, 0)
+    s_out += wire(dp_tx, dp_ty, snap(dp_tx + 15.24), dp_ty)
 
     # GND tip: (j2x, j2y+10.16) — GND power symbol
     gnd_tx = snap(j2x)
@@ -1827,7 +1773,7 @@ def gen_connectors(root_uuid, page="8"):
     #   1=ETH_TXP  2=ETH_TXN  3=ETH_RXP  4=ETH_PAD1
     #   5=ETH_PAD2 6=ETH_RXN  7=ETH_PAD3 8=ETH_PAD4
 
-    j3x, j3y = snap(140.0), snap(88.9)   # right column, row 2
+    j3x, j3y = snap(63.5), snap(147.32)   # bottom-left quadrant for RJ45
 
     eth_extra = {str(n): uid() for n in range(1, 9)}
     s_out += place_symbol(
@@ -1852,7 +1798,7 @@ def gen_connectors(root_uuid, page="8"):
         s_out += net_label(net, lx, py, 180)
         s_out += wire(lx, py, px, py)
 
-    s_out += text_note("RJ45 magnetics selected at PCB layout", snap(j3x + 5.08), snap(j3y - 15.24))
+    s_out += text_note("RJ45 magnetics selected at PCB layout", snap(j3x + 10.16), snap(j3y - 15.24))
 
     # ── J4: 15-pin FPC connector (CSI ribbon, TC358743 → Duo S) ───────
     #
@@ -1866,7 +1812,7 @@ def gen_connectors(root_uuid, page="8"):
     #   6=CSI_D1N  7=GND  8=CSI_CKP  9=CSI_CKN  10=GND
     #  11=GND  12=GND  13=GND  14=GND  15=GND
 
-    j4x, j4y = snap(140.0), snap(152.4)  # right column, row 3
+    j4x, j4y = snap(190.5), snap(139.7)   # bottom-right quadrant for CSI FPC
 
     fpc_extra = {str(n): uid() for n in range(1, 16)}
     s_out += place_symbol(
@@ -1906,8 +1852,8 @@ def gen_connectors(root_uuid, page="8"):
             s_out += wire(lx, py, px, py)
 
     # ── Notes ────────────────────────────────────────────────────────
-    s_out += text_note("M3 mounting holes x4 — no electrical connection", snap(15.24), snap(230.0))
-    s_out += text_note("ESD protection: TPD12S016 (see BOM) on HDMI lines", snap(15.24), snap(235.0))
+    s_out += text_note("M3 mounting holes x4 — no electrical connection", snap(15.24), snap(190.5))
+    s_out += text_note("ESD protection: TPD12S016 (see BOM) on HDMI lines", snap(15.24), snap(195.58))
 
     s_out += sheet_footer(page)
     return s_out
