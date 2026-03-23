@@ -24,7 +24,7 @@ export function modBits(e: KeyboardEvent): number {
   return m;
 }
 
-const MOUSE_SENSITIVITY = 0.5;
+const MOUSE_SENSITIVITY = 1.0;
 
 // ---- WebSocket ----
 let ws: WebSocket | null = null;
