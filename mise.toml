@@ -205,6 +205,78 @@ trap '
 wait
 """
 
+[tasks."kvmd:dev"]
+description = "Run kvmd backend + Astro dev server for frontend development"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="{{config_root}}"
+KVMD_DIR="$ROOT/software/kvmd"
+WEB_DIR="$KVMD_DIR/web"
+VM_DIR="$ROOT/.tools/vm"
+QMP_SOCK="$VM_DIR/qmp.sock"
+ISO="$VM_DIR/alpine.iso"
+
+export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
+
+mkdir -p "$VM_DIR"
+
+# Download Alpine ISO if needed
+if [ ! -f "$ISO" ]; then
+  echo "Downloading Alpine Linux ISO..."
+  curl -L -o "$ISO" "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.3-x86_64.iso"
+fi
+
+# Start QEMU VM
+qemu-system-x86_64 \
+  -m 256 -smp 1 \
+  -cdrom "$ISO" \
+  -boot d \
+  -display none \
+  -vnc :0 \
+  -qmp unix:"$QMP_SOCK",server,nowait \
+  -daemonize \
+  -pidfile "$VM_DIR/qemu.pid"
+
+sleep 2
+
+SIM_DIR="$ROOT/software/sim"
+socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_DIR/uart-esp32" &
+SOCAT_PID=$!
+sleep 1
+
+uv run "$SIM_DIR/hid_qemu_bridge.py" \
+  --uart "$SIM_DIR/uart-esp32" \
+  --qmp "$QMP_SOCK" &
+BRIDGE_PID=$!
+
+uv run "$KVMD_DIR/run_vm.py" \
+  --uart "$SIM_DIR/uart-kvmd" \
+  --vnc-host 127.0.0.1 \
+  --vnc-port 5900 \
+  --port 8080 &
+KVMD_PID=$!
+
+# Start Astro dev server
+cd "$WEB_DIR" && npm run dev &
+ASTRO_PID=$!
+
+echo ""
+echo "Backend: http://localhost:8080"
+echo "Frontend dev: http://localhost:4321 (use this for development)"
+echo "Press Ctrl+C to stop all."
+
+cleanup() {
+  kill $SOCAT_PID $BRIDGE_PID $KVMD_PID $ASTRO_PID 2>/dev/null
+  QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
+  [ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2>/dev/null
+  rm -f "$QMP_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
+}
+trap cleanup INT TERM
+wait
+"""
+
 # ── Simulation tasks ──
 
 [tasks."sim:power"]
