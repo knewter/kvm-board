@@ -403,7 +403,7 @@ def gen_power_supply(root_uuid, page="2"):
                           "Capacitor_SMD:C_1206_3216Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
-                          mpn="UMK316ABJ476ML-T")
+                          mpn="GRM31CR61C476ME15L")  # 16V rated, ~47uF @ 5V DC bias
     s_out += place_symbol("power:+5V", next_ref("#PWR"), None, "+5V",
                           cbulk_x, snap(cbulk_y - 3.81),
                           root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27,
@@ -550,6 +550,17 @@ def gen_power_supply(root_uuid, page="2"):
 
     # Add a note explaining CC resistors
     s_out += text_note("USB-C CC pull-down resistors (5.1k to GND)", snap(20.32), snap(27.94))
+    # L18: bulk cap voltage rating note
+    s_out += text_note(
+        "C1: 16V-rated 47uF (GRM31CR61C476ME15L). Verify effective capacitance at 5V DC bias.",
+        snap(80.0), snap(55.88)
+    )
+    # L20: test points recommendation
+    s_out += text_note(
+        "Test points recommended: TP1=+5V, TP2=+3V3, TP3=+1V8, TP4=+1V2, TP5=+2V5, "
+        "TP6=I2C_SDA, TP7=I2C_SCL, TP8=UART_TX, TP9=UART_RX, TP10=GND",
+        snap(20.32), snap(162.56)
+    )
 
     s_out += sheet_footer(page)
     return s_out
@@ -604,7 +615,9 @@ def gen_hdmi_capture(root_uuid, page="3"):
             ("Device", "C"),
             ("Device", "R"),
             ("Device", "Crystal"),
+            ("Device", "FerriteBead"),
             ("power", "GND"),
+            ("power", "PWR_FLAG"),
             ("power", "+3V3"),
             ("power", "+2V5"),
             ("power", "+1V2"),
@@ -617,6 +630,9 @@ def gen_hdmi_capture(root_uuid, page="3"):
     # TC358743XBG box is now ±15.24 X, ±43.18 Y; pin pitch 3.81mm.
     # LX=-17.78, RX=+17.78, TY=+45.72, BY=-45.72 (symbol coords).
     # Schematic tip = (u1x + sym_x, u1y - sym_y)  [KiCad Y-inversion].
+    # Filtered analog rail net names (fed through ferrite beads FB1/FB2).
+    AVDD33_NET = "AVDD33_FILT"
+    AVDD12_NET = "AVDD12_FILT"
     def _ys(n, pitch=3.81):
         total = (n - 1) * pitch
         start = total / 2.0
@@ -663,6 +679,7 @@ def gen_hdmi_capture(root_uuid, page="3"):
                           mpn="TC358743XBG")
 
     # ── Top-pin power (tip is ABOVE IC: u1y - 45.72; power sym at py - 2.54) ─
+    # AVDD33 and AVDD12 use filtered analog rails (fed through FB1/FB2 ferrite beads).
     top_net_names = ["VDDC1","VDDC2","VDDC2","VDDIO1","VDDIO2",
                      "VDD_MIPI","VDD_MIPI","AVDD12","AVDD12","AVDD25","AVDD33","AVDD33"]
     pwr_map = {
@@ -671,19 +688,76 @@ def gen_hdmi_capture(root_uuid, page="3"):
         "VDDIO1":   ("power:+3V3", "+3V3"),
         "VDDIO2":   ("power:+3V3", "+3V3"),
         "VDD_MIPI": ("power:+1V2", "+1V2"),
-        "AVDD12":   ("power:+1V2", "+1V2"),
+        "AVDD12":   (None, AVDD12_NET),   # filtered 1.2V analog rail via FB2
         "AVDD25":   ("power:+2V5", "+2V5"),
-        "AVDD33":   ("power:+3V3", "+3V3"),
+        "AVDD33":   (None, AVDD33_NET),   # filtered 3.3V analog rail via FB1
     }
     for i, net in enumerate(top_net_names):
         px, py = tc_top_pin(i)   # tip is above IC (smaller y)
         lib_id, val = pwr_map[net]
-        pwr_y = snap(py - 2.54)  # power sym further above (even smaller y)
-        s_out += place_symbol(lib_id, next_ref("#PWR"), None, val,
-                              px, pwr_y,
-                              root_uuid=root_uuid,
-                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
-        s_out += wire(px, pwr_y, px, py)
+        if lib_id is None:
+            # Filtered analog rail: use a net label instead of a power symbol
+            lbl_y = snap(py - 2.54)
+            s_out += net_label(val, px, lbl_y, 0)
+            s_out += wire(px, lbl_y, px, py)
+        else:
+            pwr_y = snap(py - 2.54)  # power sym further above (even smaller y)
+            s_out += place_symbol(lib_id, next_ref("#PWR"), None, val,
+                                  px, pwr_y,
+                                  root_uuid=root_uuid,
+                                  ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+            s_out += wire(px, pwr_y, px, py)
+
+    # ── Ferrite beads FB1/FB2: digital → analog power filtering ──────────
+    # FB1: +3V3 → AVDD33_FILT  (600R @ 100MHz, 0402)
+    # FB2: +1V2 → AVDD12_FILT  (600R @ 100MHz, 0402)
+    # Placed to the left of IC, above the decoupling cap row.
+    # Device:FerriteBead pin positions (Y-inversion applied):
+    #   pin1 at sym(0, +3.81, 270) → sch connection tip at (fbx, fby - 3.81) [top]
+    #   pin2 at sym(0, -3.81,  90) → sch connection tip at (fbx, fby + 3.81) [bottom]
+    fb_x = snap(u1x - 60.96)   # far left, clear of I2C resistors
+    fb1_y = snap(u1y - 55.88)  # above IC top
+    fb2_y = snap(fb1_y + 15.24) # FB2 below FB1, enough clearance
+
+    # FB1 (+3V3 input at pin1/top, AVDD33_FILT output at pin2/bottom)
+    s_out += place_symbol("Device:FerriteBead", next_ref("FB"), None, "600R",
+                          fb_x, fb1_y,
+                          "Inductor_SMD:L_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54,
+                          mpn="BLM15AG601SH1D")
+    # FB1 pin1 tip (top, at fb1_y - 3.81) → +3V3 power sym
+    s_out += place_symbol("power:+3V3", next_ref("#PWR"), None, "+3V3",
+                          fb_x, snap(fb1_y - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # FB1 pin2 tip (bottom, at fb1_y + 3.81) → AVDD33_FILT net label
+    # PWR_FLAG co-located to drive the AVDD33_FILT net (satisfies power_pin_not_driven ERC)
+    s_out += net_label(AVDD33_NET, fb_x, snap(fb1_y + 3.81), 0)
+    s_out += place_symbol("power:PWR_FLAG", next_ref("#PWR"), None, "PWR_FLAG",
+                          fb_x, snap(fb1_y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+
+    # FB2 (+1V2 input at pin1/top, AVDD12_FILT output at pin2/bottom)
+    s_out += place_symbol("Device:FerriteBead", next_ref("FB"), None, "600R",
+                          fb_x, fb2_y,
+                          "Inductor_SMD:L_0402_1005Metric",
+                          root_uuid=root_uuid,
+                          ref_dx=2.54, ref_dy=-2.54, val_dx=2.54, val_dy=2.54,
+                          mpn="BLM15AG601SH1D")
+    # FB2 pin1 tip (top, at fb2_y - 3.81) → +1V2 power sym
+    s_out += place_symbol("power:+1V2", next_ref("#PWR"), None, "+1V2",
+                          fb_x, snap(fb2_y - 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    # FB2 pin2 tip (bottom, at fb2_y + 3.81) → AVDD12_FILT net label
+    # PWR_FLAG co-located to drive the AVDD12_FILT net (satisfies power_pin_not_driven ERC)
+    s_out += net_label(AVDD12_NET, fb_x, snap(fb2_y + 3.81), 0)
+    s_out += place_symbol("power:PWR_FLAG", next_ref("#PWR"), None, "PWR_FLAG",
+                          fb_x, snap(fb2_y + 3.81),
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
     # ── Bottom-pin GND (tip is BELOW IC: u1y + 45.72; GND sym at py + 2.54) ─
     for i in range(10):
@@ -718,6 +792,43 @@ def gen_hdmi_capture(root_uuid, page="3"):
                               root_uuid=root_uuid,
                               ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
+    # ── Additional bypass caps (M13) ─────────────────────────────────
+    # 2x 1uF on 1.2V core rail (VDDC), 1x 1uF on VDD_MIPI,
+    # 1x 10uF bulk on 1.2V rail, 1x 1uF on AVDD33, 1x 1uF on AVDD25.
+    # Place in a second row further above IC (dcap_y - 15.24).
+    extra_cap_y = snap(dcap_y - 15.24)
+    extra_caps = [
+        # (value, rail_or_net, is_power_sym, footprint, mpn)
+        ("1u",  "+1V2",     True,  "Capacitor_SMD:C_0402_1005Metric", "CL05A105KA5NNNC"),
+        ("1u",  "+1V2",     True,  "Capacitor_SMD:C_0402_1005Metric", "CL05A105KA5NNNC"),
+        ("1u",  "+1V2",     True,  "Capacitor_SMD:C_0402_1005Metric", "CL05A105KA5NNNC"),
+        ("10u", "+1V2",     True,  "Capacitor_SMD:C_0805_2012Metric", "CL21A106KAYNNNE"),
+        ("1u",  AVDD33_NET, False, "Capacitor_SMD:C_0402_1005Metric", "CL05A105KA5NNNC"),
+        ("1u",  "+2V5",     True,  "Capacitor_SMD:C_0402_1005Metric", "CL05A105KA5NNNC"),
+    ]
+    extra_xs = [snap(u1x + (i - 2.5) * 13.97) for i in range(len(extra_caps))]
+    for cx, (val, rail, is_pwr, fp, mpn) in zip(extra_xs, extra_caps):
+        cy  = extra_cap_y
+        p1y = snap(cy - 3.81)
+        p2y = snap(cy + 3.81)
+        s_out += place_symbol("Device:C", next_ref("C"), None, val, cx, cy,
+                              fp,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
+                              mpn=mpn)
+        if is_pwr:
+            s_out += place_symbol(f"power:{rail}", next_ref("#PWR"), None, rail,
+                                  cx, p1y,
+                                  root_uuid=root_uuid,
+                                  ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+        else:
+            # Filtered analog net label (AVDD33_FILT)
+            s_out += net_label(rail, cx, p1y, 0)
+        s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                              cx, p2y,
+                              root_uuid=root_uuid,
+                              ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+
     # ── 27 MHz crystal below IC ───────────────────────────────────────
     # Crystal rotation=90 (CCW): pin1 at sym(-3.81,0) → sch(x1x, x1y+3.81) [below]
     #                             pin2 at sym(+3.81,0) → sch(x1x, x1y-3.81) [above]
@@ -746,16 +857,16 @@ def gen_hdmi_capture(root_uuid, page="3"):
     c8x = snap(x1x + 15.24)   # right of crystal, wider spacing
     c8y = snap(xtal_p2y + 6.35)
 
-    s_out += place_symbol("Device:C", next_ref("C"), None, "22p", c7x, c7y,
+    s_out += place_symbol("Device:C", next_ref("C"), None, "10p", c7x, c7y,
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
-                          mpn="CL05C220JB5NNNC")
-    s_out += place_symbol("Device:C", next_ref("C"), None, "22p", c8x, c8y,
+                          mpn="CL05C100JB5NNNC")
+    s_out += place_symbol("Device:C", next_ref("C"), None, "10p", c8x, c8y,
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
-                          mpn="CL05C220JB5NNNC")
+                          mpn="CL05C100JB5NNNC")
 
     # C7 pin2 (top, at c7y-3.81) → wire to crystal pin (xtal_p1y) via L
     # Net label "XTAL_27M_IN" placed at the crystal pin endpoint so the label
@@ -906,13 +1017,25 @@ def gen_hdmi_capture(root_uuid, page="3"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-    # ── TODO note: TPD12S016 ESD protection ──────────────────────────
-    s_out += text_note("TODO: Add TPD12S016 HDMI ESD protection", snap(10.16), snap(10.16))
+    # ── ESD protection note (M15) ────────────────────────────────────
+    s_out += text_note(
+        "NOTE: Add TPD12S016 HDMI ESD protection between J6 HDMI connector and U4 TC358743. "
+        "Required for production. See TI datasheet SLVSA18.",
+        snap(10.16), snap(10.16)
+    )
 
     # ── Misc no-connects ──────────────────────────────────────────────
-    for idx in [2, 6, 16]:   # INT, IR, VPGM  (REXT idx 15 now has 2k to +3V3)
+    # INT (idx 2), IR (idx 6) → no-connect (unused)
+    for idx in [2, 6]:
         px, py = tc_left_pin(idx)
         s_out += no_connect(px, py)
+    # VPGM (idx 16, pin A3) → GND per TC358743 application notes (L17)
+    vpgm_x, vpgm_y = tc_left_pin(16)
+    s_out += place_symbol("power:GND", next_ref("#PWR"), None, "GND",
+                          snap(vpgm_x - 5.08), vpgm_y,
+                          root_uuid=root_uuid,
+                          ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
+    s_out += wire(snap(vpgm_x - 5.08), vpgm_y, vpgm_x, vpgm_y)
 
     # ── C1: REXT (left idx 15) — 2k resistor to +3V3 ─────────────────
     # Datasheet requires REXT to set internal bias: 2k to AVDD33 (3.3V).
@@ -1198,11 +1321,11 @@ def gen_usb_hub(root_uuid, page="4"):
     c9x = snap(x1x + 15.24)   # wider spacing from crystal
     c9y = snap(xtal_p2y + 6.35)
 
-    s_out += place_symbol("Device:C", next_ref("C"), None, "22p", c8x, c8y,
+    s_out += place_symbol("Device:C", next_ref("C"), None, "15p", c8x, c8y,
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
-                          mpn="CL05C220JB5NNNC")
+                          mpn="CL05C150JB5NNNC")
     # C8 pin2 (top) → crystal XTALIN pin via L-shape; label at crystal pin names net
     s_out += wire(c8x, snap(c8y - 3.81), c8x, xtal_p1y)
     s_out += wire(c8x, xtal_p1y, x1x, xtal_p1y)
@@ -1213,11 +1336,11 @@ def gen_usb_hub(root_uuid, page="4"):
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27)
 
-    s_out += place_symbol("Device:C", next_ref("C"), None, "22p", c9x, c9y,
+    s_out += place_symbol("Device:C", next_ref("C"), None, "15p", c9x, c9y,
                           "Capacitor_SMD:C_0402_1005Metric",
                           root_uuid=root_uuid,
                           ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
-                          mpn="CL05C220JB5NNNC")
+                          mpn="CL05C150JB5NNNC")
     # C9 pin2 (top) → crystal XTALOUT pin via L-shape; label at crystal pin names net
     s_out += wire(c9x, snap(c9y - 3.81), c9x, xtal_p2y)
     s_out += wire(c9x, xtal_p2y, x1x, xtal_p2y)
@@ -1617,6 +1740,12 @@ def gen_esp32_s3(root_uuid, page="6"):
                                          pwr_counter, ESP32_CROSS_SHEET, parts)
 
     s_out += "".join(parts)
+    # L19: ESP32-S3 Header2 placeholder note
+    s_out += text_note(
+        "J4: ESP32-S3-DevKitC-1 Header 2 — pin assignments are placeholders. "
+        "Update to match actual module pinout before PCB layout.",
+        snap(j2x - 30.48), snap(j2y + 30.48)
+    )
     s_out += sheet_footer(page)
     return s_out
 
