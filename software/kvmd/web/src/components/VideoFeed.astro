@@ -2,8 +2,7 @@
 // VideoFeed.astro — Video via canvas (reliable scaling at any resolution)
 ---
 <div id="video-container" class="bg-base-100 relative cursor-pointer outline-none overflow-hidden" style="position:absolute;top:36px;left:0;right:0;bottom:0;" tabindex="0">
-  <canvas id="video-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;"></canvas>
-  <img id="video-stream" style="display:none;" />
+  <canvas id="video-canvas" style="display:block;"></canvas>
   <div id="video-placeholder" class="absolute inset-0 flex items-center justify-center z-10">
     <span class="text-[0.7rem] uppercase tracking-[0.15em] opacity-30">No video — connect HDMI</span>
   </div>
@@ -46,32 +45,19 @@
   observer.observe(videoBox, { attributes: true, attributeFilter: ['class'] });
 
   // Video frame loop — fetch snapshots and draw to canvas
-  // This avoids all MJPEG <img> browser quirks with object-fit
   let drawing = false;
   let hasVideo = false;
+  let frameTimer: ReturnType<typeof setInterval> | null = null;
 
-  function drawFrame(img: HTMLImageElement) {
+  function resizeCanvas() {
     const cw = videoBox.clientWidth;
     const ch = videoBox.clientHeight;
-    const iw = img.naturalWidth;
-    const ih = img.naturalHeight;
-    if (!iw || !ih || !cw || !ch) return;
-
-    // Set canvas buffer to container size for crisp rendering
-    if (canvas.width !== cw || canvas.height !== ch) {
-      canvas.width = cw;
-      canvas.height = ch;
-    }
-
-    // Calculate contain-fit dimensions
-    const scale = Math.min(cw / iw, ch / ih);
-    const dw = iw * scale;
-    const dh = ih * scale;
-    const dx = (cw - dw) / 2;
-    const dy = (ch - dh) / 2;
-
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(img, dx, dy, dw, dh);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
+    canvas.style.width = cw + 'px';
+    canvas.style.height = ch + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   async function frameLoop() {
@@ -90,11 +76,16 @@
 
       const cw = videoBox.clientWidth;
       const ch = videoBox.clientHeight;
-      if (canvas.width !== cw || canvas.height !== ch) {
-        canvas.width = cw;
-        canvas.height = ch;
+
+      // Resize canvas buffer if container changed
+      const dpr = window.devicePixelRatio || 1;
+      const bufW = Math.round(cw * dpr);
+      const bufH = Math.round(ch * dpr);
+      if (canvas.width !== bufW || canvas.height !== bufH) {
+        resizeCanvas();
       }
 
+      // Contain-fit: scale to fit, center, letterbox
       const iw = bmp.width;
       const ih = bmp.height;
       const scale = Math.min(cw / iw, ch / ih);
@@ -110,9 +101,19 @@
     drawing = false;
   }
 
-  // Redraw on resize
-  window.addEventListener('resize', () => {
-    // Canvas redraws on next frame fetch automatically
+  function startFrameLoop() {
+    if (frameTimer) clearInterval(frameTimer);
+    hasVideo = false;
+    videoPlaceholder.style.display = '';
+    resizeCanvas();
+    frameTimer = setInterval(frameLoop, 66);
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+
+  // Reconnect button
+  document.getElementById('btn-reconnect')?.addEventListener('click', () => {
+    startFrameLoop();
   });
 
   // Fullscreen
@@ -178,6 +179,5 @@
 
   // Init
   wsConnect();
-  // Poll snapshots at ~15fps
-  setInterval(frameLoop, 66);
+  startFrameLoop();
 </script>
