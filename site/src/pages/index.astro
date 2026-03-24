@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import ScreenshotViewer from '../components/ScreenshotViewer.astro';
 ---
 <Layout>
   <div class="max-w-[960px] mx-auto px-6">
@@ -78,46 +79,9 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
 
     <!-- Screenshots -->
     <section id="screenshots">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Web Interface</div>
-
-      <!-- Hero screenshot -->
-      <div class="border border-base-300 mb-px">
-        <img src="/screenshots/kvm-desktop-1920.png" alt="KVM Control — Desktop" loading="lazy" class="w-full block" />
-        <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">KV-01 Desktop — 1920×1080</div>
-      </div>
-
-      <!-- Theme grid -->
-      <div class="grid grid-cols-2 border-l border-base-300">
-        {[
-          { src: '/screenshots/kvm-theme-catppuccin.png', label: 'Catppuccin' },
-          { src: '/screenshots/kvm-theme-gruvbox.png', label: 'Gruvbox' },
-          { src: '/screenshots/kvm-theme-tokyo-night.png', label: 'Tokyo Night' },
-          { src: '/screenshots/kvm-theme-nord.png', label: 'Nord' },
-        ].map(t => (
-          <div class="border-r border-b border-base-300">
-            <img src={t.src} alt={`Theme: ${t.label}`} loading="lazy" class="w-full block" />
-            <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">Theme: {t.label}</div>
-          </div>
-        ))}
-      </div>
-
-      <!-- Theme picker -->
-      <div class="border border-base-300 border-t-0">
-        <img src="/screenshots/kvm-theme-picker.png" alt="Theme picker" loading="lazy" class="w-full block" />
-        <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">KV-06 Theme Selector — 17 themes</div>
-      </div>
-
-      <!-- Modals -->
-      <div class="grid grid-cols-2 border-l border-base-300 border-t-0">
-        <div class="border-r border-b border-base-300">
-          <img src="/screenshots/kvm-media-modal.png" alt="Virtual media" loading="lazy" class="w-full block" />
-          <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">KV-05 Virtual Media</div>
-        </div>
-        <div class="border-r border-b border-base-300">
-          <img src="/screenshots/kvm-paste-modal.png" alt="Paste as keystrokes" loading="lazy" class="w-full block" />
-          <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">KV-04 Paste as Keystrokes</div>
-        </div>
-      </div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Web Interface — 17 Themes</div>
+      <p class="text-xs font-light opacity-50 mb-4">Click any thumbnail to view fullscreen. Arrow keys: left/right to navigate, up/down to cycle themes.</p>
+      <ScreenshotViewer />
     </section>
 
     <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>

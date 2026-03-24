@@ -1,0 +1,125 @@
+---
+import themesData from '../data/themes.json';
+
+interface Theme {
+  name: string;
+  label: string;
+  dark: boolean;
+  colors: { accent: string; background: string; foreground: string; };
+}
+
+const themes = themesData as Theme[];
+const themeNames = themes.map(t => t.name);
+
+// Build screenshot data: for each theme, the desktop screenshot path
+const screenshots = themes.map(t => ({
+  theme: t.name,
+  label: t.label,
+  src: `/screenshots/${t.name}/kvm-desktop.png`,
+  accent: t.colors.accent,
+  bg: t.colors.background,
+}));
+---
+
+<!-- Thumbnail grid -->
+<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 border-l border-t border-base-300">
+  {screenshots.map((s, i) => (
+    <button
+      class="screenshot-thumb border-r border-b border-base-300 overflow-hidden block w-full p-0 bg-transparent cursor-pointer text-left"
+      data-index={i}
+    >
+      <img src={s.src} alt={`KVM UI — ${s.label}`} loading="lazy" class="w-full block" />
+      <div class="p-1.5 px-2 border-t border-base-300 flex items-center gap-2">
+        <span class="w-2 h-2 inline-block flex-shrink-0" style={`background:${s.accent}`}></span>
+        <span class="text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-50">{s.label}</span>
+      </div>
+    </button>
+  ))}
+</div>
+
+<!-- Fullscreen viewer dialog -->
+<dialog id="screenshot-viewer" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
+  <div class="flex items-center justify-center w-full h-full" id="viewer-backdrop">
+    <img id="viewer-img" src="" alt="" class="max-w-[90vw] max-h-[85vh] object-contain" />
+  </div>
+
+  <!-- Theme strip at bottom -->
+  <div id="theme-strip" class="fixed bottom-6 left-1/2 -translate-x-1/2 flex gap-1 py-2 px-3 bg-black/70 backdrop-blur-sm border border-white/10 z-[10001]" style="border-radius:9999px;">
+    {themes.map((t, i) => (
+      <button
+        class="theme-dot w-4 h-4 border-2 border-transparent p-0 cursor-pointer"
+        style={`background:${t.colors.accent};border-radius:50%;`}
+        data-theme-index={i}
+        title={t.label}
+      ></button>
+    ))}
+  </div>
+
+  <!-- Label -->
+  <div id="viewer-label" class="fixed bottom-16 left-1/2 -translate-x-1/2 text-white/60 text-[0.65rem] uppercase tracking-[0.12em] font-semibold z-[10001]"></div>
+</dialog>
+
+<style is:global>
+  #screenshot-viewer::backdrop { background: rgba(0,0,0,0.92); cursor: zoom-out; }
+  #screenshot-viewer:not([open]) { display: none; }
+  #screenshot-viewer[open] { display: flex; }
+  .theme-dot:hover { transform: scale(1.4); }
+  .theme-dot.active { border-color: white !important; transform: scale(1.25); }
+  .screenshot-thumb:hover { opacity: 0.85; }
+  .screenshot-thumb { transition: opacity 0.15s; font: inherit; border: none; }
+</style>
+
+<script define:vars={{ screenshots: JSON.stringify(screenshots), themeNames: JSON.stringify(themeNames) }}>
+  const shots = JSON.parse(screenshots);
+  const names = JSON.parse(themeNames);
+  const dialog = document.getElementById('screenshot-viewer');
+  const img = document.getElementById('viewer-img');
+  const label = document.getElementById('viewer-label');
+  let currentIndex = 0;
+
+  function show(index) {
+    currentIndex = ((index % shots.length) + shots.length) % shots.length;
+    const s = shots[currentIndex];
+    img.src = s.src;
+    img.alt = `KVM UI — ${s.label}`;
+    label.textContent = `${s.label} — ${currentIndex + 1}/${shots.length} — Arrow keys: ←→ prev/next, ↑↓ cycle themes`;
+    updateDots();
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function updateDots() {
+    document.querySelectorAll('.theme-dot').forEach((dot, i) => {
+      dot.classList.toggle('active', i === currentIndex);
+    });
+  }
+
+  // Thumbnail clicks
+  document.querySelectorAll('.screenshot-thumb').forEach(btn => {
+    btn.addEventListener('click', () => show(parseInt(btn.dataset.index)));
+  });
+
+  // Backdrop click to close
+  document.getElementById('viewer-backdrop').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget || e.target === img) dialog.close();
+  });
+
+  // Theme dot clicks
+  document.querySelectorAll('.theme-dot').forEach(dot => {
+    dot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      show(parseInt(dot.dataset.themeIndex));
+    });
+  });
+
+  // Keyboard: left/right = prev/next, up/down = cycle themes, Escape = close
+  document.addEventListener('keydown', (e) => {
+    if (!dialog.open) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); show(currentIndex + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); show(currentIndex - 1); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); show(currentIndex + 1); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); show(currentIndex - 1); }
+  });
+
+  // Prevent theme strip clicks from closing dialog
+  document.getElementById('theme-strip').addEventListener('click', (e) => e.stopPropagation());
+</script>
