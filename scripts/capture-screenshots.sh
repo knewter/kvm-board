@@ -1,12 +1,37 @@
 #!/usr/bin/env bash
 # Capture KVM UI screenshots for the marketing site / docs.
 # Requires: mise run kvmd:dev running, npx agent-browser available.
-# Output: docs/screenshots/*.png
+# Output: docs/screenshots/{theme}/kvm-desktop.png  (per-theme)
+#         docs/screenshots/kvm-theme-picker.png      (once, catppuccin)
+#         docs/screenshots/kvm-media-modal.png       (once, catppuccin)
+#         docs/screenshots/kvm-paste-modal.png       (once, catppuccin)
+#         docs/screenshots/kvm-mobile.png            (once, catppuccin)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/docs/screenshots"
 mkdir -p "$OUT"
+
+# All 17 themes
+THEMES=(
+  catppuccin
+  catppuccin-latte
+  ethereal
+  everforest
+  gruvbox
+  hackerman
+  kanagawa
+  matte-black
+  miasma
+  nord
+  osaka-jade
+  ristretto
+  rose-pine
+  tokyo-night
+  vantablack
+  flexoki-light
+  white
+)
 
 # Detect which port the dev server is on
 PORT=""
@@ -30,79 +55,77 @@ fi
 URL="http://localhost:$PORT"
 echo "Capturing from $URL"
 
-# Helper: screenshot with viewport size
-capture() {
-  local name="$1" width="$2" height="$3" wait="${4:-3}"
-  echo "  $name (${width}x${height})..."
-  npx agent-browser close 2>/dev/null || true
-  npx agent-browser open "$URL" --viewport "${width}x${height}" 2>/dev/null
-  sleep "$wait"
-  npx agent-browser screenshot "$OUT/$name" 2>/dev/null
-  npx agent-browser close 2>/dev/null
-}
-
 # Helper: run JS in browser
 run() {
   npx agent-browser eval "$1" 2>/dev/null
 }
 
-# ── Desktop screenshots ──
+# ── Per-theme desktop screenshots (1440x900) ──
 
-echo "Desktop screenshots..."
-capture "kvm-desktop-1920.png" 1920 1080 5
-capture "kvm-desktop-1440.png" 1440 900 5
-
-# ── Theme showcase ──
-
-echo "Theme screenshots..."
-for theme in catppuccin gruvbox tokyo-night nord; do
+echo "Per-theme desktop screenshots..."
+for theme in "${THEMES[@]}"; do
+  echo "  theme: $theme..."
+  mkdir -p "$OUT/$theme"
   npx agent-browser close 2>/dev/null || true
   npx agent-browser open "$URL" --viewport 1440x900 2>/dev/null
   sleep 3
   run "document.documentElement.setAttribute('data-theme', '$theme')"
   sleep 1
-  npx agent-browser screenshot "$OUT/kvm-theme-$theme.png" 2>/dev/null
+  npx agent-browser screenshot "$OUT/$theme/kvm-desktop.png" 2>/dev/null
   npx agent-browser close 2>/dev/null
 done
 
-# ── Theme picker modal ──
+# ── Modals and special views — captured once in catppuccin ──
 
-echo "Theme picker..."
+echo "Theme picker modal..."
 npx agent-browser close 2>/dev/null || true
 npx agent-browser open "$URL" --viewport 1440x900 2>/dev/null
 sleep 3
+run "document.documentElement.setAttribute('data-theme', 'catppuccin')"
+sleep 1
 run "document.getElementById('btn-theme')?.click()"
 sleep 1
 npx agent-browser screenshot "$OUT/kvm-theme-picker.png" 2>/dev/null
 npx agent-browser close 2>/dev/null
 
-# ── Media modal ──
-
 echo "Media modal..."
 npx agent-browser close 2>/dev/null || true
 npx agent-browser open "$URL" --viewport 1440x900 2>/dev/null
 sleep 3
+run "document.documentElement.setAttribute('data-theme', 'catppuccin')"
+sleep 1
 run "document.getElementById('btn-media')?.click()"
 sleep 1
 npx agent-browser screenshot "$OUT/kvm-media-modal.png" 2>/dev/null
 npx agent-browser close 2>/dev/null
 
-# ── Paste modal ──
-
 echo "Paste modal..."
 npx agent-browser close 2>/dev/null || true
 npx agent-browser open "$URL" --viewport 1440x900 2>/dev/null
 sleep 3
+run "document.documentElement.setAttribute('data-theme', 'catppuccin')"
+sleep 1
 run "document.getElementById('btn-paste')?.click()"
 sleep 1
 npx agent-browser screenshot "$OUT/kvm-paste-modal.png" 2>/dev/null
 npx agent-browser close 2>/dev/null
 
-# ── Mobile ──
-
-echo "Mobile screenshot..."
-capture "kvm-mobile.png" 390 844 5
+echo "Mobile view..."
+npx agent-browser close 2>/dev/null || true
+npx agent-browser open "$URL" --viewport 390x844 2>/dev/null
+sleep 3
+run "document.documentElement.setAttribute('data-theme', 'catppuccin')"
+sleep 1
+npx agent-browser screenshot "$OUT/kvm-mobile.png" 2>/dev/null
+npx agent-browser close 2>/dev/null
 
 echo ""
 echo "Done! Screenshots saved to docs/screenshots/"
-ls -la "$OUT"
+echo ""
+echo "Per-theme desktops:"
+for theme in "${THEMES[@]}"; do
+  echo "  $OUT/$theme/kvm-desktop.png"
+done
+echo ""
+echo "One-off shots:"
+ls -1 "$OUT"/*.png 2>/dev/null | sed 's/^/  /' || true
