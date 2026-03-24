@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import ScreenshotViewer from '../components/ScreenshotViewer.astro';
+import BoardViewer from '../components/BoardViewer.astro';
 ---
 <Layout>
   <div class="max-w-[960px] mx-auto px-6">
@@ -17,9 +18,9 @@ import ScreenshotViewer from '../components/ScreenshotViewer.astro';
         <a href="#screenshots" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Screenshots</a>
       </div>
 
-      <!-- Hero PCB render -->
-      <div class="mt-8 border border-base-300 overflow-hidden">
-        <img src="/pcb/pcb-3d-top.png" alt="KVM Board PCB" loading="lazy" class="w-full block" style="background:#111;" />
+      <!-- Hero PCB — interactive 3D with static fallback -->
+      <div class="mt-8">
+        <BoardViewer />
       </div>
     </section>
 

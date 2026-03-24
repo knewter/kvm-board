@@ -1,0 +1,144 @@
+---
+// BoardViewer.astro — Interactive 3D PCB viewer (Three.js)
+// Progressive enhancement: static PNG loads immediately, Three.js replaces it
+---
+<div id="board-viewer" class="relative w-full overflow-hidden border border-base-300" style="aspect-ratio:16/9;background:#0a0a0a;">
+  <!-- Static fallback -->
+  <img id="board-static" src="/pcb/pcb-hero.png" alt="KVM Board PCB" class="absolute inset-0 w-full h-full object-contain" />
+  <!-- Three.js canvas (hidden until ready) -->
+  <canvas id="board-canvas" class="absolute inset-0 w-full h-full" style="display:none;"></canvas>
+  <div id="board-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-[0.15em] opacity-30" style="display:none;">Loading 3D...</div>
+</div>
+
+<script>
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+  const container = document.getElementById('board-viewer')!;
+  const canvas = document.getElementById('board-canvas') as HTMLCanvasElement;
+  const staticImg = document.getElementById('board-static') as HTMLImageElement;
+  const loadingEl = document.getElementById('board-loading')!;
+
+  let mouseX = 0;
+  let mouseY = 0;
+  let targetRotX = -0.6;
+  let targetRotY = 0.4;
+  let currentRotX = -0.6;
+  let currentRotY = 0.4;
+
+  loadingEl.style.display = 'block';
+
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(35, container.clientWidth / container.clientHeight, 0.1, 1000);
+  camera.position.set(0, 80, 120);
+  camera.lookAt(0, 0, 0);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 0);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+
+  // Lighting
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+  scene.add(ambientLight);
+
+  const topLight = new THREE.DirectionalLight(0xffffff, 0.8);
+  topLight.position.set(0, 100, 50);
+  scene.add(topLight);
+
+  const sideLight = new THREE.DirectionalLight(0xffffff, 0.3);
+  sideLight.position.set(100, 50, 0);
+  scene.add(sideLight);
+
+  const backLight = new THREE.DirectionalLight(0xffffff, 0.2);
+  backLight.position.set(-50, 30, -80);
+  scene.add(backLight);
+
+  // Load GLB model
+  const loader = new GLTFLoader();
+  let boardGroup: THREE.Group | null = null;
+
+  loader.load('/pcb/kvm-board.glb',
+    (gltf) => {
+      boardGroup = new THREE.Group();
+      boardGroup.add(gltf.scene);
+
+      // Center the model
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const center = box.getCenter(new THREE.Vector3());
+      gltf.scene.position.sub(center);
+
+      // Scale to fit
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const scale = 60 / maxDim;
+      boardGroup.scale.setScalar(scale);
+
+      // Initial rotation
+      boardGroup.rotation.x = -0.6;
+      boardGroup.rotation.y = 0.4;
+
+      scene.add(boardGroup);
+
+      // Show canvas, hide static
+      canvas.style.display = 'block';
+      staticImg.style.display = 'none';
+      loadingEl.style.display = 'none';
+
+      animate();
+    },
+    (progress) => {
+      if (progress.total > 0) {
+        const pct = Math.round((progress.loaded / progress.total) * 100);
+        loadingEl.textContent = `Loading 3D... ${pct}%`;
+      }
+    },
+    (error) => {
+      console.error('GLB load failed:', error);
+      loadingEl.style.display = 'none';
+    }
+  );
+
+  // Mouse tracking
+  container.addEventListener('mousemove', (e) => {
+    const rect = container.getBoundingClientRect();
+    mouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    mouseY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+  });
+
+  container.addEventListener('mouseleave', () => {
+    mouseX = 0;
+    mouseY = 0;
+  });
+
+  // Animate
+  function animate() {
+    requestAnimationFrame(animate);
+
+    if (boardGroup) {
+      targetRotX = -0.6 + mouseY * 0.3;
+      targetRotY = 0.4 + mouseX * 0.4;
+
+      // Smooth lerp
+      currentRotX += (targetRotX - currentRotX) * 0.08;
+      currentRotY += (targetRotY - currentRotY) * 0.08;
+
+      boardGroup.rotation.x = currentRotX;
+      boardGroup.rotation.y = currentRotY;
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  // Resize
+  window.addEventListener('resize', () => {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+</script>
