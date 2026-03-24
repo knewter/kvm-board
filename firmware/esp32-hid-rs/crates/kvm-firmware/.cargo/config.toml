@@ -1,16 +1,12 @@
 [build]
-target = "xtensa-esp32s3-espidf"
+target = "xtensa-esp32s3-none-elf"
+rustflags = ["-C", "link-arg=-nostartfiles"]
 
-[target.xtensa-esp32s3-espidf]
-linker = "ldproxy"
+[target.xtensa-esp32s3-none-elf]
 runner = "espflash flash --monitor"
 
 [unstable]
-build-std = ["std", "panic_abort"]
+build-std = ["core", "alloc"]
 
 [env]
-MCU = "esp32s3"
-ESP_IDF_VERSION = "v5.4"
-ESP_IDF_TOOLS_INSTALL_DIR = "global"
-ESP_IDF_COMPONENT_MANAGER = "y"
-EXTRA_COMPONENT_DIRS = { value = "components", relative = true }
+ESP_LOG = "info"

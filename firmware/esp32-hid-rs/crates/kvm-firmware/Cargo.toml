@@ -6,15 +6,18 @@ edition = "2021"
 [dependencies]
 kvm-protocol = { path = "../kvm-protocol" }
 kvm-hid = { path = "../kvm-hid" }
-esp-idf-hal = "0.45"
-esp-idf-svc = "0.50"
-esp-idf-sys = { version = "0.36", features = ["binstart"] }
+
+esp-hal = { version = "1.0.0", features = ["esp32s3", "unstable"] }
+esp-rtos = { version = "0.2.0", features = ["embassy", "esp32s3"] }
+esp-backtrace = { version = "0.16", features = ["esp32s3", "panic-handler", "println"] }
+
+embassy-executor = "0.9.1"
+embassy-usb = { version = "0.5.1", features = ["max-handler-count-4", "max-interface-count-4"] }
+embassy-usb-driver = "0.2.0"
+embassy-sync = "0.7.2"
+
+usbd-hid = "0.8.2"
 log = "0.4"
-
-[build-dependencies]
-embuild = "0.33"
-
-[package.metadata.esp-idf-sys]
-extra_components = [
-    { component_dirs = "components" }
-]
+esp-println = { version = "0.14", features = ["esp32s3", "log-04"] }
+static_cell = "2"
+esp-alloc = "0.8"
