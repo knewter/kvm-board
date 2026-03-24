@@ -1,6 +1,9 @@
 ---
-import '../styles/global.css';
 import ThemeSelect from '../components/ThemeSelect.astro';
+
+// Import CSS for production builds (bundled into _astro/)
+// In dev mode, also loaded via <link> below as a fast fallback
+import '../styles/global.css';
 ---
 <!DOCTYPE html>
 <html lang="en" data-theme="catppuccin">
