@@ -7,21 +7,24 @@ import BoardViewer from '../components/BoardViewer.astro';
   <div class="max-w-[960px] mx-auto px-6">
 
     <!-- Hero -->
-    <section class="pt-16 pb-12 flex flex-col md:flex-row items-center gap-8">
-      <div class="flex-1 min-w-0">
+    <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center">
+      <!-- 3D board as full-width background -->
+      <div class="absolute inset-0 overflow-hidden" style="z-index:0;">
+        <div class="absolute inset-0 w-full h-full" style="transform:translateX(15%);">
+          <BoardViewer />
+        </div>
+      </div>
+      <!-- Text overlay -->
+      <div class="relative z-10 max-w-[480px]">
         <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">KV-00 — Open Source Hardware</div>
         <h1 class="text-[2.8rem] font-extralight tracking-[-0.04em] leading-[1.2]">KVM Board</h1>
-        <p class="text-sm font-light opacity-50 max-w-[500px] mt-4 leading-relaxed">
+        <p class="text-sm font-light opacity-50 max-w-[400px] mt-4 leading-relaxed">
           Remote keyboard, video, and mouse control over IP. Built with RISC-V, designed in KiCad 10, simulation-first.
         </p>
         <div class="flex gap-3 mt-8">
           <a href="https://gitlab.daringbit.com/josh/kvm-board" class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">View on GitLab →</a>
           <a href="#screenshots" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Screenshots</a>
         </div>
-      </div>
-      <!-- Interactive 3D board -->
-      <div class="w-full md:w-[480px] lg:w-[560px] flex-shrink-0">
-        <BoardViewer />
       </div>
     </section>
 

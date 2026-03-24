@@ -1,7 +1,7 @@
 ---
 // BoardViewer.astro — Interactive 3D PCB viewer (Three.js + OrbitControls)
 ---
-<div id="board-viewer" class="relative w-full overflow-hidden" style="aspect-ratio:4/3;">
+<div id="board-viewer" class="relative w-full h-full overflow-hidden">
   <img id="board-static" src="/pcb/pcb-hero.png" alt="KVM Board PCB" class="absolute inset-0 w-full h-full object-contain" />
   <canvas id="board-canvas" class="absolute inset-0 w-full h-full" style="display:none;"></canvas>
   <div id="board-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-[0.15em] opacity-30" style="display:none;">Loading 3D...</div>
