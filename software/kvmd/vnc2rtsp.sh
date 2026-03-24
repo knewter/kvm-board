@@ -14,6 +14,10 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Kill any stale Xvfb on this display
+pkill -f "Xvfb :${DISPLAY_NUM}" 2>/dev/null
+sleep 0.5
+
 # Start virtual X display
 Xvfb ":${DISPLAY_NUM}" -screen 0 1920x1080x24 -nolisten tcp 2>/dev/null &
 
