@@ -7,7 +7,8 @@ Connectors on edges, ICs in center, passives near their ICs.
 Requires: KiCad running with PCB open and API enabled.
 """
 from kipy import KiCad
-from kipy.board_types import BoardRectangle, BoardSegment, BoardLayer, BoardText, from_mm
+from kipy.board_types import (BoardRectangle, BoardSegment, BoardLayer, BoardText,
+                               Zone, PolygonWithHoles, PolyLineNode, from_mm)
 from kipy.common_types import Vector2
 from kipy.geometry import Angle
 
@@ -81,17 +82,19 @@ def main():
 
     # ── Module headers ──────────────────────────────────────────
     print("\n=== Placing module headers ===")
-    place(board, "J3",   3, 30)   # ESP32 outer (left edge)
-    place(board, "J4",  28, 30)   # ESP32 inner
+    place(board, "J3",   3, 28)   # ESP32 outer (left edge)
+    place(board, "J4",  28, 28)   # ESP32 inner
     place(board, "J1",  93, 28)   # Duo S outer (right edge, shifted up)
     place(board, "J2",  68, 28)   # Duo S inner
 
     # ── Edge connectors (top) ───────────────────────────────────
     print("\n=== Placing connectors (board edges) ===")
-    place(board, "J6",  15, 3)      # HDMI-A (top-left, between ESP32 headers)
-    place(board, "J8",  38, 3)      # USB-C power input
-    place(board, "J7",  55, 3)      # USB-A to target
-    place(board, "J9",  82, 3)      # RJ45 Ethernet (above DuoS area)
+    # Connectors on top edge — positioned so pads start 0.3mm inside board,
+    # body overhangs outward past Edge.Cuts
+    place(board, "J6",  15, 3.5, 180) # HDMI-A (PCB Edge at y=3.5 in footprint, aligned to board edge)
+    place(board, "J8",  38, 4, 180)  # USB-C (body overhangs ~2mm)
+    place(board, "J7",  62, 12, 180) # USB-A (moved right + down, body overhangs edge)
+    place(board, "J9",  82, 9)       # RJ45 (fully on board, port at edge)
 
     # Bottom edge
     place(board, "J10", 55, 76)     # CSI FPC (center-right bottom)
@@ -99,25 +102,25 @@ def main():
 
     # ── Power supply (under ESP32 module, x=8-25, y=8-54) ─────────
     print("\n=== Placing power supply ===")
-    # USB-C bias resistors
-    place(board, "R1",  10, 8)       # CC1 5.1k
-    place(board, "R2",  13, 8)       # CC2 5.1k
-    place(board, "C1",  16, 8)       # 47uF bulk input
-    place(board, "D1",  20, 8)       # Power LED
-    place(board, "R3",  23, 8)       # LED resistor
+    # USB-C bias resistors — shifted down to clear HDMI connector
+    place(board, "R1",  10, 14)      # CC1 5.1k
+    place(board, "R2",  13, 14)      # CC2 5.1k
+    place(board, "C1",  16, 14)      # 47uF bulk input
+    place(board, "D1",  20, 14)      # Power LED
+    place(board, "R3",  23, 14)      # LED resistor
 
     # LDOs and caps tucked under the ESP32 module (between headers)
     # AMS1117-3.3V
-    place(board, "U1",  16, 14)
-    place(board, "C2",  10, 14)      # Input 10u
-    place(board, "C3",  22, 14)      # Output 10u
-    place(board, "C4",  22, 17)      # Output bypass 100n
+    place(board, "U1",  16, 20)
+    place(board, "C2",  10, 20)      # Input 10u
+    place(board, "C3",  22, 20)      # Output 10u
+    place(board, "C4",  22, 23)      # Output bypass 100n
 
     # AMS1117-1.8V
-    place(board, "U2",  16, 22)
-    place(board, "C5",  10, 22)      # Input 10u
-    place(board, "C8",  22, 22)      # Output 10u
-    place(board, "C9",  22, 25)      # Output 10u
+    place(board, "U2",  16, 28)
+    place(board, "C5",  10, 28)      # Input 10u
+    place(board, "C8",  22, 28)      # Output 10u
+    place(board, "C9",  22, 31)      # Output 10u
 
     # AMS1117-1.2V
     place(board, "U3",  16, 32)
@@ -165,24 +168,24 @@ def main():
 
     # ── USB2514B hub (between DuoS headers, zone C: x=73-90) ───
     print("\n=== Placing USB2514B hub ===")
-    # USB hub IC in center between DuoS headers, caps under the module
-    place(board, "U6",  80, 18)      # USB2514B QFN (8x7mm)
-    place(board, "X2",  80, 13)      # 24MHz crystal
-    place(board, "C38", 77, 13)      # Crystal load cap
-    place(board, "C39", 83, 13)      # Crystal load cap
+    # USB hub — shifted down to clear RJ45 (which extends to y~17)
+    place(board, "U6",  80, 24)      # USB2514B QFN (8x7mm)
+    place(board, "X2",  80, 19)      # 24MHz crystal
+    place(board, "C38", 77, 19)      # Crystal load cap
+    place(board, "C39", 83, 19)      # Crystal load cap
 
-    # Passives under DuoS module (x=73-88, y=14-42)
-    place(board, "R8",  75, 22)      # RBIAS 12k
-    place(board, "R9",  75, 24)      # Reset pull-up
-    place(board, "C40", 75, 26)      # Reset cap
-    place(board, "C28", 86, 22)      # Decoupling 100n
-    place(board, "C29", 86, 24)      # Decoupling 100n
-    place(board, "C30", 86, 26)      # Decoupling 100n
-    place(board, "C31", 75, 30)      # CRFILT 10n
-    place(board, "C32", 77, 30)      # PLLFILT 10n
-    place(board, "C23", 86, 30)      # 10u bulk
-    place(board, "C24", 75, 34)      # 1u
-    place(board, "C25", 77, 34)      # 1u
+    # Passives under DuoS module
+    place(board, "R8",  75, 28)      # RBIAS 12k
+    place(board, "R9",  75, 30)      # Reset pull-up
+    place(board, "C40", 75, 32)      # Reset cap
+    place(board, "C28", 86, 28)      # Decoupling 100n
+    place(board, "C29", 86, 30)      # Decoupling 100n
+    place(board, "C30", 86, 32)      # Decoupling 100n
+    place(board, "C31", 75, 36)      # CRFILT 10n
+    place(board, "C32", 77, 36)      # PLLFILT 10n
+    place(board, "C23", 86, 36)      # 10u bulk
+    place(board, "C24", 75, 40)      # 1u
+    place(board, "C25", 77, 40)      # 1u
 
     # ── ATX optocouplers (center-bottom, zone E: x=33-50) ───────
     print("\n=== Placing ATX optocouplers ===")
@@ -272,8 +275,53 @@ def main():
     silk('KVM.DBA.WTF',      50, 40, size_mm=1.0, layer='BL_B_SilkS')
     silk('OPEN HARDWARE',    50, 44, size_mm=0.8, layer='BL_B_SilkS')
 
+    # ── Copper zones (ground and power planes) ─────────────────
+    print("\n=== Creating copper zones ===")
+
+    # Remove existing zones from previous runs
+    existing_zones = board.get_zones()
+    if existing_zones:
+        board.remove_items(existing_zones)
+        print(f"  Removed {len(existing_zones)} existing zone(s)")
+
+    nets = board.get_nets()
+    gnd_net = next(n for n in nets if n.name == 'GND')
+    v33_net = next(n for n in nets if n.name == '+3V3')
+
+    def make_zone(net, layer_name):
+        """Create a zone covering the full board on the given layer."""
+        z = Zone()
+        z.net = net
+        z.layers = [BoardLayer.Value(layer_name)]
+        outline = PolygonWithHoles()
+        for x, y in [(0, 0), (100, 0), (100, 80), (0, 80)]:
+            node = PolyLineNode.from_xy(
+                int((BOARD_ORIGIN_X + x) * 1e6),
+                int((BOARD_ORIGIN_Y + y) * 1e6))
+            outline.outline.append(node)
+        z.outline = outline
+        return z
+
+    # GND plane on In1.Cu (solid ground reference)
+    board.create_items([make_zone(gnd_net, 'BL_In1_Cu')])
+    print("  GND plane on In1.Cu")
+
+    # +3V3 plane on In2.Cu (dominant power rail)
+    board.create_items([make_zone(v33_net, 'BL_In2_Cu')])
+    print("  +3V3 plane on In2.Cu")
+
+    # GND pour on F.Cu and B.Cu (fills unused space, improves EMC)
+    board.create_items([make_zone(gnd_net, 'BL_F_Cu')])
+    board.create_items([make_zone(gnd_net, 'BL_B_Cu')])
+    print("  GND pour on F.Cu and B.Cu")
+
+    # Fill all zones
+    print("\n=== Filling zones ===")
+    board.refill_zones()
+    print("  Zones filled")
+
     print("\n=== Placement complete! ===")
-    print("Review in KiCad, then run: mise run kicad:route")
+    print("Save in KiCad (Ctrl+S), then: mise run kicad:route")
 
 
 if __name__ == "__main__":

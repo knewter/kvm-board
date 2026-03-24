@@ -3,6 +3,7 @@ KICAD_VERSION = "10.0.0"
 KICAD_APPIMAGE = "{{config_root}}/.tools/kicad/kicad-{{env.KICAD_VERSION}}-x86_64.AppImage"
 
 [tools]
+java = "openjdk-21.0.2"
 # Using system Python — mise-managed Python has symlink path issues with uv on MediaVolume
 
 [tasks."kicad:install"]
@@ -454,14 +455,16 @@ set -euo pipefail
 ROOT="{{config_root}}"
 TOOLS_DIR="$ROOT/.tools/freerouting"
 JAR="$TOOLS_DIR/freerouting.jar"
-VERSION="2.0.1"
+VERSION="2.1.0"
 
 # Download Freerouting if not present
 if [[ ! -f "$JAR" ]]; then
   echo "Downloading Freerouting v${VERSION}..."
   mkdir -p "$TOOLS_DIR"
   curl -L --progress-bar -o "$JAR" \
-    "https://github.com/freerouting/freerouting/releases/download/v${VERSION}/freerouting-${VERSION}.jar"
+    "https://github.com/freerouting/freerouting/releases/download/v${VERSION}/freerouting-${VERSION}.jar" 2>/dev/null || \
+    curl -L --progress-bar -o "$JAR" \
+    "https://github.com/freerouting/freerouting/releases/download/v${VERSION}/freerouting.jar"
   echo ""
 fi
 
@@ -514,19 +517,19 @@ if [[ -z "$DSN" ]]; then
     read -rp "Open it in Freerouting? [Y/n] " yn
     if [[ "${yn:-Y}" =~ ^[Yy]$ ]]; then
       echo "Opening Freerouting with: $DSN_DEFAULT"
-      exec java -jar "$JAR" -de "$DSN_DEFAULT"
+      exec java -jar "$JAR" -mt 1 -de "$DSN_DEFAULT" -mt 1
     fi
   fi
 
   echo "Launching Freerouting (open a .dsn from within the app)..."
-  exec java -jar "$JAR"
+  exec java -jar "$JAR" -mt 1
 else
   if [[ ! -f "$DSN" ]]; then
     echo "ERROR: File not found: $DSN"
     exit 1
   fi
   echo "Opening Freerouting with: $DSN"
-  exec java -jar "$JAR" -de "$DSN"
+  exec java -jar "$JAR" -mt 1 -de "$DSN" -mt 1
 fi
 """
 
