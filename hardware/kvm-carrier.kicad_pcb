@@ -5151,7 +5151,7 @@
 	(footprint "Connector_Video:HDMI_A_Amphenol_10029449-x01xLF_Horizontal"
 		(layer "F.Cu")
 		(uuid "588cc269-9f41-4983-a61d-f07f27c00553")
-		(at 49.555 46.775)
+		(at 49.555 22 180)
 		(descr "HDMI Type A connector, Amphenol 10029449-001TLF 10029449-001RLF 10029449-101TLF 10029449-101RLF, Right Angle(https://cdn.amphenol-icc.com/media/wysiwyg/files/drawing/10029449.pdf)")
 		(tags "hdmi right angle")
 		(property "Reference" "J6"
@@ -11196,7 +11196,7 @@
 	(footprint "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
 		(layer "F.Cu")
 		(uuid "920152fc-44c3-416c-9a5a-8bddf6dc63eb")
-		(at 65.175 45.595)
+		(at 65.175 97)
 		(descr "USB Type-C receptacle for USB 2.0 and PD, http://www.krhro.com/uploads/soft/180320/1-1P320120243.pdf")
 		(tags "usb usb-c 2.0 pd")
 		(property "Reference" "J8"
@@ -28989,6 +28989,61 @@
 		(layer "In2.Cu")
 		(net "unconnected-(J8-SHIELD-PadS1)")
 		(uuid "869bdc90-d9a9-4487-8488-6c9d296a3e23")
+	)
+	(gr_rect
+		(start 10 20)
+		(end 110 100)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill none)
+		(layer "Edge.Cuts")
+		(uuid "cc80e32f-f76e-42e5-ac23-e67f608396b5")
+	)
+	(zone
+		(net "GND")
+		(net_name "GND")
+		(layer "In1.Cu")
+		(uuid "6b917544-9592-4d37-8e78-d01a4847ea51")
+		(name "GND_In1")
+		(hatch edge 0.5)
+		(connect_pads
+			(clearance 0.3)
+		)
+		(min_thickness 0.25)
+		(filled_areas_thickness no)
+		(fill yes
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+		)
+		(polygon
+			(pts
+				(xy 10 20) (xy 110 20) (xy 110 100) (xy 10 100)
+			)
+		)
+	)
+	(zone
+		(net "GND")
+		(net_name "GND")
+		(layer "In2.Cu")
+		(uuid "0b42e6f2-260e-4b55-b080-9436e752408a")
+		(name "GND_In2")
+		(hatch edge 0.5)
+		(connect_pads
+			(clearance 0.3)
+		)
+		(min_thickness 0.25)
+		(filled_areas_thickness no)
+		(fill yes
+			(thermal_gap 0.5)
+			(thermal_bridge_width 0.5)
+		)
+		(polygon
+			(pts
+				(xy 10 20) (xy 110 20) (xy 110 100) (xy 10 100)
+			)
+		)
 	)
 	(embedded_fonts no)
 )
