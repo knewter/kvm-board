@@ -1,0 +1,11 @@
+[package]
+name = "kvm-sim"
+version = "0.1.0"
+edition = "2021"
+description = "Native x86 ESP32 HID simulator — reads UART protocol, logs HID reports"
+
+[dependencies]
+kvm-protocol = { path = "../kvm-protocol", features = ["std"] }
+kvm-hid = { path = "../kvm-hid" }
+serialport = "4"
+clap = { version = "4", features = ["derive"] }

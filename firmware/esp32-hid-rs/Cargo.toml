@@ -1,4 +1,4 @@
 [workspace]
-members = ["crates/kvm-protocol", "crates/kvm-hid"]
+members = ["crates/kvm-protocol", "crates/kvm-hid", "crates/kvm-sim"]
 exclude = ["crates/kvm-firmware"]
 resolver = "2"

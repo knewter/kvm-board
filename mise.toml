@@ -100,7 +100,13 @@ socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_D
 SOCAT_PID=$!
 sleep 1
 
-uv run "$SIM_DIR/hid_sim.py" --uart "$SIM_DIR/uart-esp32" &
+# Build and run Rust ESP32 HID simulator (replaces Python hid_sim.py)
+KVM_SIM="$ROOT/firmware/esp32-hid-rs/target/release/kvm-sim"
+if [ ! -f "$KVM_SIM" ]; then
+  echo "Building kvm-sim..."
+  (cd "$ROOT/firmware/esp32-hid-rs" && cargo build -p kvm-sim --release)
+fi
+"$KVM_SIM" --uart "$SIM_DIR/uart-esp32" &
 HID_PID=$!
 
 uv run "$KVMD_DIR/run.py" --uart "$SIM_DIR/uart-kvmd" --port 8080 &
@@ -540,3 +546,7 @@ run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo test"
 [tasks."firmware:vectors"]
 description = "Regenerate test vectors from Python protocol.py"
 run = "uv run {{config_root}}/scripts/generate-test-vectors.py"
+
+[tasks."firmware:sim"]
+description = "Build the native ESP32 HID simulator"
+run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo build -p kvm-sim --release"
