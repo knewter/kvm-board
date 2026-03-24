@@ -169,14 +169,72 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
           { name: 'ESP32-S3', file: 'esp32-s3' },
           { name: 'Connectors', file: 'connectors' },
           { name: 'Top Level', file: 'kvm-carrier' },
-        ].map(s => (
-          <div class="border-b border-r border-base-300 overflow-hidden">
+        ].map((s, i) => (
+          <button class="border-b border-r border-base-300 overflow-hidden cursor-zoom-in bg-transparent p-0 text-left font-inherit border-0 schematic-thumb" data-index={i} style="border-width:0 1px 1px 0;border-style:solid;border-color:oklch(var(--color-base-300));">
             <div class="p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-40 border-b border-base-300">{s.name}</div>
             <img src={`/schematics/${s.file}.svg`} alt={s.name} loading="lazy" class="w-full block bg-white" />
-          </div>
+          </button>
         ))}
       </div>
     </section>
+
+    <!-- Schematic viewer dialog -->
+    <dialog id="schematic-viewer" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
+      <div class="flex flex-col items-center justify-center w-full h-full" id="schematic-backdrop">
+        <img id="schematic-img" src="" alt="" class="max-w-[95vw] max-h-[90vh] object-contain bg-white" />
+        <div id="schematic-label" class="mt-3 text-white/60 text-[0.65rem] uppercase tracking-[0.12em] font-semibold"></div>
+      </div>
+    </dialog>
+
+    <style is:global>
+      #schematic-viewer::backdrop { background: rgba(0,0,0,0.92); cursor: zoom-out; }
+      #schematic-viewer:not([open]) { display: none; }
+      #schematic-viewer[open] { display: flex; }
+      .schematic-thumb:hover { opacity: 0.85; }
+      .schematic-thumb { transition: opacity 0.15s; }
+    </style>
+
+    <script is:inline>
+      (function() {
+        const schematics = [
+          { name: 'Power Supply', file: 'power-supply' },
+          { name: 'HDMI Capture (TC358743)', file: 'hdmi-capture' },
+          { name: 'USB Hub (USB2514B)', file: 'usb-hub' },
+          { name: 'ATX Control', file: 'atx-control' },
+          { name: 'Milk-V Duo S', file: 'milkv-duos' },
+          { name: 'ESP32-S3', file: 'esp32-s3' },
+          { name: 'Connectors', file: 'connectors' },
+          { name: 'Top Level', file: 'kvm-carrier' },
+        ];
+        const dialog = document.getElementById('schematic-viewer');
+        const img = document.getElementById('schematic-img');
+        const label = document.getElementById('schematic-label');
+        let currentIndex = 0;
+
+        function show(index) {
+          currentIndex = ((index % schematics.length) + schematics.length) % schematics.length;
+          const s = schematics[currentIndex];
+          img.src = '/schematics/' + s.file + '.svg';
+          img.alt = s.name;
+          label.textContent = s.name + ' — ' + (currentIndex + 1) + '/' + schematics.length + ' — ←→ navigate';
+          if (!dialog.open) dialog.showModal();
+        }
+
+        document.querySelectorAll('.schematic-thumb').forEach(function(btn) {
+          btn.addEventListener('click', function() { show(parseInt(btn.dataset.index)); });
+        });
+
+        document.getElementById('schematic-backdrop').addEventListener('click', function(e) {
+          if (e.target === e.currentTarget) dialog.close();
+        });
+
+        document.addEventListener('keydown', function(e) {
+          if (!dialog.open) return;
+          if (e.key === 'ArrowRight') { e.preventDefault(); show(currentIndex + 1); }
+          if (e.key === 'ArrowLeft') { e.preventDefault(); show(currentIndex - 1); }
+        });
+      })();
+    </script>
 
     <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
 
