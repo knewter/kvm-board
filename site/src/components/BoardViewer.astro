@@ -23,7 +23,7 @@
 
   const camera = new THREE.PerspectiveCamera(30, container.clientWidth / container.clientHeight, 0.1, 1000);
   // Position camera above and in front, looking down at ~45 degrees
-  camera.position.set(40, 60, 80);
+  camera.position.set(50, 70, 110);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -36,24 +36,11 @@
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.enableZoom = true;
+  controls.enableZoom = false;
   controls.enablePan = false;
+  controls.enableRotate = false;
   controls.autoRotate = true;
-  controls.autoRotateSpeed = 0.5;
-  controls.minDistance = 40;
-  controls.maxDistance = 200;
-  controls.maxPolarAngle = Math.PI * 0.85; // don't go fully under
-  controls.minPolarAngle = Math.PI * 0.1;  // don't go fully above
-
-  // Stop auto-rotate when user interacts, resume after idle
-  let idleTimer;
-  controls.addEventListener('start', () => {
-    controls.autoRotate = false;
-    clearTimeout(idleTimer);
-  });
-  controls.addEventListener('end', () => {
-    idleTimer = setTimeout(() => { controls.autoRotate = true; }, 3000);
-  });
+  controls.autoRotateSpeed = 0.3;
 
   // Lighting
   scene.add(new THREE.AmbientLight(0xffffff, 0.5));

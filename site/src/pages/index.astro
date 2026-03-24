@@ -4,16 +4,20 @@ import ScreenshotViewer from '../components/ScreenshotViewer.astro';
 import BoardViewer from '../components/BoardViewer.astro';
 ---
 <Layout>
-  <!-- Hero — full width, outside container -->
-  <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center">
-    <!-- 3D board — full viewport width -->
-    <div class="absolute inset-0" style="z-index:0;">
+  <!-- 3D board — fixed behind everything, portal-style -->
+  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.4;">
+    <div class="w-full h-full">
       <BoardViewer />
     </div>
-    <!-- Gradient fade for text readability -->
-    <div class="absolute inset-0 pointer-events-none" style="z-index:1;background:linear-gradient(to right, oklch(var(--color-base-100)) 25%, oklch(var(--color-base-100) / 0.8) 40%, transparent 60%);"></div>
-    <!-- Text overlay -->
-    <div class="relative z-10 max-w-[960px] mx-auto px-6 w-full">
+    <!-- Strong fade at bottom so page content is readable -->
+    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to bottom, transparent 30%, oklch(var(--color-base-100) / 0.8) 60%, oklch(var(--color-base-100)) 80%);"></div>
+    <!-- Left fade for hero text -->
+    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to right, oklch(var(--color-base-100) / 0.9) 20%, oklch(var(--color-base-100) / 0.5) 40%, transparent 55%);"></div>
+  </div>
+
+  <!-- Hero — text over the 3D background -->
+  <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center" style="z-index:1;">
+    <div class="max-w-[960px] mx-auto px-6 w-full">
       <div class="max-w-[480px]">
         <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">KV-00 — Open Source Hardware</div>
         <h1 class="text-[2.8rem] font-extralight tracking-[-0.04em] leading-[1.2]">KVM Board</h1>
@@ -29,6 +33,19 @@ import BoardViewer from '../components/BoardViewer.astro';
   </section>
 
   <div class="max-w-[960px] mx-auto px-6">
+
+    <!-- Fade 3D board as user scrolls past hero -->
+    <script is:inline>
+      (function() {
+        var portal = document.getElementById('board-portal');
+        if (!portal) return;
+        window.addEventListener('scroll', function() {
+          var opacity = Math.max(0, 1 - window.scrollY / (window.innerHeight * 0.7));
+          portal.style.opacity = opacity;
+          portal.style.pointerEvents = opacity < 0.1 ? 'none' : '';
+        });
+      })();
+    </script>
 
     <!-- Floating theme button -->
     <button id="btn-theme" class="fixed bottom-6 right-6 btn btn-sm btn-ghost border border-base-300 bg-base-200 uppercase tracking-[0.1em] text-[0.6rem] font-bold z-50 shadow-lg" title="Change theme">
