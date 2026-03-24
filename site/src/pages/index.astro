@@ -4,20 +4,17 @@ import ScreenshotViewer from '../components/ScreenshotViewer.astro';
 import BoardViewer from '../components/BoardViewer.astro';
 ---
 <Layout>
-  <div class="max-w-[960px] mx-auto px-6">
-
-    <!-- Hero -->
-    <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center">
-      <!-- 3D board as background, pushed right -->
-      <div class="absolute inset-0 overflow-visible" style="z-index:0;">
-        <div class="absolute top-0 bottom-0 right-0" style="width:70%;transform:translateX(10%);">
-          <BoardViewer />
-        </div>
-        <!-- Left gradient fade for text readability -->
-        <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to right, oklch(var(--color-base-100)) 30%, oklch(var(--color-base-100) / 0.7) 45%, transparent 65%);"></div>
-      </div>
-      <!-- Text overlay -->
-      <div class="relative z-10 max-w-[480px]">
+  <!-- Hero — full width, outside container -->
+  <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center overflow-hidden">
+    <!-- 3D board — full viewport width -->
+    <div class="absolute inset-0" style="z-index:0;">
+      <BoardViewer />
+    </div>
+    <!-- Gradient fade for text readability -->
+    <div class="absolute inset-0 pointer-events-none" style="z-index:1;background:linear-gradient(to right, oklch(var(--color-base-100)) 25%, oklch(var(--color-base-100) / 0.8) 40%, transparent 60%);"></div>
+    <!-- Text overlay -->
+    <div class="relative z-10 max-w-[960px] mx-auto px-6 w-full">
+      <div class="max-w-[480px]">
         <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">KV-00 — Open Source Hardware</div>
         <h1 class="text-[2.8rem] font-extralight tracking-[-0.04em] leading-[1.2]">KVM Board</h1>
         <p class="text-sm font-light opacity-50 max-w-[400px] mt-4 leading-relaxed">
@@ -28,7 +25,10 @@ import BoardViewer from '../components/BoardViewer.astro';
           <a href="#screenshots" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Screenshots</a>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
+
+  <div class="max-w-[960px] mx-auto px-6">
 
     <!-- Floating theme button -->
     <button id="btn-theme" class="fixed bottom-6 right-6 btn btn-sm btn-ghost border border-base-300 bg-base-200 uppercase tracking-[0.1em] text-[0.6rem] font-bold z-50 shadow-lg" title="Change theme">
