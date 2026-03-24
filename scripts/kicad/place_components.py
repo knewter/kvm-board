@@ -103,40 +103,40 @@ def main():
     # ── Power supply (under ESP32 module, x=8-25, y=8-54) ─────────
     print("\n=== Placing power supply ===")
     # USB-C bias resistors — shifted down to clear HDMI connector
-    place(board, "R1",  10, 14)      # CC1 5.1k
-    place(board, "R2",  13, 14)      # CC2 5.1k
-    place(board, "C1",  16, 14)      # 47uF bulk input
-    place(board, "D1",  20, 14)      # Power LED
-    place(board, "R3",  23, 14)      # LED resistor
+    place(board, "R1",  10, 18)      # CC1 5.1k
+    place(board, "R2",  13, 18)      # CC2 5.1k
+    place(board, "C1",  16, 18)      # 47uF bulk input
+    place(board, "D1",  20, 18)      # Power LED
+    place(board, "R3",  23, 18)      # LED resistor
 
     # LDOs and caps tucked under the ESP32 module (between headers)
     # AMS1117-3.3V
-    place(board, "U1",  16, 20)
-    place(board, "C2",  10, 20)      # Input 10u
-    place(board, "C3",  22, 20)      # Output 10u
-    place(board, "C4",  22, 23)      # Output bypass 100n
+    place(board, "U1",  16, 24)
+    place(board, "C2",  10, 24)      # Input 10u
+    place(board, "C3",  22, 24)      # Output 10u
+    place(board, "C4",  22, 27)      # Output bypass 100n
 
     # AMS1117-1.8V
-    place(board, "U2",  16, 28)
-    place(board, "C5",  10, 28)      # Input 10u
-    place(board, "C8",  22, 28)      # Output 10u
-    place(board, "C9",  22, 31)      # Output 10u
+    place(board, "U2",  16, 32)
+    place(board, "C5",  10, 32)      # Input 10u
+    place(board, "C8",  22, 32)      # Output 10u
+    place(board, "C9",  22, 35)      # Output 10u
 
     # AMS1117-1.2V
-    place(board, "U3",  16, 32)
-    place(board, "C10", 10, 32)      # Input 100n
-    place(board, "C11", 22, 32)      # Output 10u
-    place(board, "C12", 22, 35)      # Output 10u
+    place(board, "U3",  16, 40)
+    place(board, "C10", 10, 40)      # Input 100n
+    place(board, "C11", 22, 40)      # Output 10u
+    place(board, "C12", 22, 43)      # Output 10u
 
     # AMS1117-2.5V
-    place(board, "U4",  16, 42)
-    place(board, "C13", 10, 42)      # Input 100n
-    place(board, "C14", 22, 42)      # Output 100n
-    place(board, "C15", 22, 45)      # Output 100n
+    place(board, "U4",  16, 48)
+    place(board, "C13", 10, 48)      # Input 100n
+    place(board, "C14", 22, 48)      # Output 100n
+    place(board, "C15", 22, 51)      # Output 100n
 
     # Extra power caps
-    place(board, "C6",  10, 48)      # 10u
-    place(board, "C7",  13, 48)      # 100n
+    place(board, "C6",  10, 54)      # 10u
+    place(board, "C7",  13, 54)      # 100n
 
     # ── TC358743 HDMI capture (center, zone B: x=35-60) ────────
     print("\n=== Placing TC358743 HDMI capture ===")
@@ -169,23 +169,23 @@ def main():
     # ── USB2514B hub (between DuoS headers, zone C: x=73-90) ───
     print("\n=== Placing USB2514B hub ===")
     # USB hub — shifted down to clear RJ45 (which extends to y~17)
-    place(board, "U6",  80, 24)      # USB2514B QFN (8x7mm)
-    place(board, "X2",  80, 19)      # 24MHz crystal
-    place(board, "C38", 77, 19)      # Crystal load cap
-    place(board, "C39", 83, 19)      # Crystal load cap
+    place(board, "U6",  80, 30)      # USB2514B QFN (8x7mm)
+    place(board, "X2",  80, 25)      # 24MHz crystal
+    place(board, "C38", 77, 25)      # Crystal load cap
+    place(board, "C39", 83, 25)      # Crystal load cap
 
     # Passives under DuoS module
-    place(board, "R8",  75, 28)      # RBIAS 12k
-    place(board, "R9",  75, 30)      # Reset pull-up
-    place(board, "C40", 75, 32)      # Reset cap
-    place(board, "C28", 86, 28)      # Decoupling 100n
-    place(board, "C29", 86, 30)      # Decoupling 100n
-    place(board, "C30", 86, 32)      # Decoupling 100n
-    place(board, "C31", 75, 36)      # CRFILT 10n
-    place(board, "C32", 77, 36)      # PLLFILT 10n
-    place(board, "C23", 86, 36)      # 10u bulk
-    place(board, "C24", 75, 40)      # 1u
-    place(board, "C25", 77, 40)      # 1u
+    place(board, "R8",  75, 34)      # RBIAS 12k
+    place(board, "R9",  75, 36)      # Reset pull-up
+    place(board, "C40", 75, 38)      # Reset cap
+    place(board, "C28", 86, 34)      # Decoupling 100n
+    place(board, "C29", 86, 36)      # Decoupling 100n
+    place(board, "C30", 86, 38)      # Decoupling 100n
+    place(board, "C31", 75, 42)      # CRFILT 10n
+    place(board, "C32", 77, 42)      # PLLFILT 10n
+    place(board, "C23", 86, 42)      # 10u bulk
+    place(board, "C24", 75, 46)      # 1u
+    place(board, "C25", 77, 46)      # 1u
 
     # ── ATX optocouplers (center-bottom, zone E: x=33-50) ───────
     print("\n=== Placing ATX optocouplers ===")

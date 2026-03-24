@@ -1,78 +1,96 @@
-# KVM Board - Agent Instructions
+# PCB Design Automation — Agent Instructions
 
-## Project Overview
+## Philosophy
 
-Open-source KVM-over-IP device built as a carrier PCB for a **Milk-V Duo S** (RISC-V, SG2000) and **ESP32-S3**. Remote keyboard/video/mouse control of a target machine over the network.
+Treat PCB design like software engineering. The user provides aesthetic direction and functional feedback. Everything else is automated. No manual KiCad steps except reviewing renders.
 
-## Architecture
+## PCB Pipeline
 
 ```
-Browser → KVMD (aiohttp WebSocket) → UART → ESP32-S3 (USB HID) → Target Machine
-Browser ← KVMD (MJPEG via VNC) ←──── QEMU/TC358743 ←── Target HDMI
+Circuit definition (code) → Netlist → Placement (kipy/pcbnew) → Zones → Fill → Route → DRC → Render → User review
 ```
 
-- **ESP32-S3**: USB HID composite device (keyboard + mouse + absolute pointer) via TinyUSB. Receives commands over UART from the Duo S.
-- **Milk-V Duo S**: Runs KVMD daemon — web server, WebSocket HID dispatch, ATX control, video proxy.
-- **Carrier PCB**: Connects modules with TC358743 HDMI-to-CSI bridge, USB2514B hub, PC817 ATX optocouplers.
+All steps are scripted. Target: `mise run kicad:build` runs the full pipeline.
 
-## Key Directories
+## Available APIs
 
-- `firmware/esp32-hid/` — ESP32-S3 firmware (ESP-IDF + TinyUSB)
-- `software/kvmd/` — KVM daemon (Python, aiohttp)
-- `software/kvmd/web/` — Frontend (Astro + Tailwind + DaisyUI), built to `web/dist/`
-- `software/sim/` — Shared protocol module + simulation mocks
-- `hardware/` — KiCad 10 project (hierarchical schematics)
-- `docs/superpowers/specs/` — Design spec
-- `docs/superpowers/plans/` — Implementation plans
+### kipy (KiCad IPC API) — works now
+- Real-time communication with running KiCad instance via `from kipy import KiCad`
+- Placement, zone creation, board outline, silkscreen text, zone refill
+- Item queries, bounding boxes, footprint updates
+- **Cannot** do: Specctra export/import, interactive routing, DRC
 
-## Frontend Design
+### pcbnew Python module — requires kicad-git rebuild
+- Direct board manipulation without running KiCad GUI
+- `pcbnew.ExportSpecctraDSN()`, `pcbnew.ImportSpecctraSES()`
+- Full routing API, DRC, netlist loading
+- **Enable with**: rebuild kicad-git adding `-DKICAD_SCRIPTING_WXPYTHON=ON` to cmake (patched PKGBUILD in `kicad-git/`)
 
-**All frontend work must follow `docs/design-aesthetic.md`.** Key points:
+### Freerouting (Java autorouter) — fallback
+- `mise run kicad:route` — Specctra DSN/SES exchange
+- Use `-mt 1` (multi-threaded optimization has bugs)
+- Known issues: NullPointerExceptions on inner layer vias, ~80-85% completion typical
+- Good for initial pass, hand-route remainder
 
-- USGC-inspired industrial-catalog functionalism (see [usgraphics.com](https://usgraphics.com))
-- DaisyUI v5 + Tailwind v4, Astro build pipeline
-- JetBrains Mono everywhere, zero border-radius, uppercase tracked labels
-- 17 omfreebdy themes supported (from `~/src/gitlab.daringbit.com/josh/omfreebdy`)
-- Never hard-code colors — use DaisyUI semantic tokens only
+## Smart Placement Rules
 
-## Shared Protocol
+When placing components, ALWAYS:
 
-`software/sim/protocol.py` defines the UART protocol between KVMD and ESP32-S3:
-- Packet format: `[type:1][length:1][payload:0-255][checksum:1]`
-- Commands: KEY_DOWN(0x01), KEY_UP(0x02), MOUSE_MOVE(0x03), MOUSE_BUTTON(0x04), MOUSE_SCROLL(0x05), RESET(0x06)
-- KEY payload: `[modifier:1][keycode:1]`
-- MOUSE_MOVE payload: `[dx:i16 LE][dy:i16 LE]`
+1. **Read footprint geometry first** — `board.get_item_bounding_box(fp)` and pad positions to calculate placement. NEVER guess Y/X values.
+2. **Edge connectors**: Find pad min/max positions, ensure all pads ≥0.3mm inside board edge. Check for PCB Edge markers (grep kicad_pcb for `"PCB Edge"` text, compute offset from footprint center accounting for rotation).
+3. **Rotation awareness**: After rotating 180°, pad Y offsets flip. Re-verify all pad positions.
+4. **Module sockets**: Dual-row headers (2x13, 2x20), space by module width (~25mm for ESP32/DuoS).
+5. **Clearance**: ≥2mm between connector bounding boxes and nearest components. After placing connectors, shift component groups down/away to clear.
+6. **Zones**: Always create GND plane (In1.Cu), power plane (In2.Cu), GND pour (F.Cu, B.Cu).
+7. **Fill zones**: Call `board.refill_zones()` after zone creation.
+8. **Verify programmatically**: After ALL placement, check every pad is inside board outline. Print violations. Never ask user to visually verify what can be checked in code.
 
-C implementation mirrors Python exactly in `firmware/esp32-hid/main/protocol.{h,c}`.
+## Silkscreen (USGC Aesthetic)
 
-## Running
+Follow `docs/design-aesthetic.md`. For PCB silkscreen specifically:
 
-```bash
-mise run kvmd:vm        # Full sim: QEMU VM + VNC video + QMP HID injection
-mise run kvmd:sim       # UART-only sim: socat ptys + HID protocol logger
-mise run kicad          # Open KiCad 10 project
-```
+- **JetBrains Mono** always
+- **Uppercase** labels with letter-spacing
+- **USGC part-number convention**: `KV-01 HDMI IN`, `KV-02 PWR`, etc.
+- **Engineering cartouche** in bottom-right: ruled box with title (kehVM), description, REV, DATE cells
+- Board name must be visible when modules are seated (not under socketed modules)
+- Back silkscreen: board name + `KVM.DBA.WTF` + `OPEN HARDWARE`
 
-## Tools
+## Board Specifications
 
-- **uv** for all Python execution (`uv run` with PEP 723 inline script metadata)
-- **mise** for task running
-- **KiCad 10** via flatpak (beta channel)
-- **npx agent-browser** for browser automation/testing
-- **socat** for virtual serial pairs in simulation
-- **QEMU** for VM-based full simulation
+- 100mm × 80mm, 4-layer
+- F.Cu / B.Cu: Signal routing + GND pour
+- In1.Cu: GND plane (solid copper pour)
+- In2.Cu: +3V3 plane (dominant power rail)
+- Board origin offset on A4 page: (98, 55) mm
 
-## Testing
+## Key Files
 
-```bash
-cd software/sim && python -m pytest -v      # 8 protocol tests
-cd software/kvmd && python -m pytest -v     # 19 kvmd tests (HID, ATX, server, E2E)
-```
+- `scripts/kicad/place_components.py` — Full placement pipeline via kipy IPC
+- `kicad-git/PKGBUILD` — Patched AUR PKGBUILD with Python scripting enabled
+- `mise.toml` — Task definitions including `kicad:route`, `kicad:pcbnew`, `kicad:cli`
 
-## Design Decisions
+## Iteration Pattern
 
-- Simulation-first: iterate in software before fabricating hardware
-- Carrier board approach: Duo S and ESP32-S3 as socketed modules, not designed onto PCB
-- UART between Duo S and ESP32 (simple, proven, same as PiKVM's Pico HID)
-- Single USB cable to target via on-board USB2514B hub
-- 3D-printed DIN-rail enclosure
+1. Modify placement script
+2. Run script (kipy talks to live KiCad)
+3. Verify programmatically (pad positions, bounding boxes, clearances)
+4. Render with `kicad-cli pcb render` to confirm visually
+5. Only show user when confident — minimize back-and-forth
+
+## Anti-Patterns — Do NOT
+
+- Guess connector positions — calculate from footprint pad geometry
+- Place components without checking overlap with connectors
+- Create zones without filling them
+- Rely on Freerouting for power nets — use copper pours
+- Ask user to press B, export DSN, or do manual steps — automate it
+- Show user screenshots for every small change — batch verify first
+- Use Freerouting as sole routing solution — it has bugs, prepare for partial results
+
+## Future Direction (kache/autocuro-inspired)
+
+1. **Code-first circuit definition** — define components, nets, placement constraints in Python (circuitd pattern). Replace schematic editor for iteration speed.
+2. **pcbnew scripting for routing** — use KiCad's built-in router via Python API instead of Freerouting. Eliminates DSN/SES roundtrip and all Freerouting bugs.
+3. **LLM-assisted placement** — feed datasheets + design notes to agent, auto-group components, apply layout rules via IPC.
+4. **Full pipeline**: `mise run kicad:build` does everything from netlist to routed board with DRC passing.
