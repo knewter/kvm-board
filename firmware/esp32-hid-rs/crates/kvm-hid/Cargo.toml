@@ -1,0 +1,7 @@
+[package]
+name = "kvm-hid"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+kvm-protocol = { path = "../kvm-protocol" }
