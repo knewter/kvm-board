@@ -4,157 +4,254 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KVM Board — Open Source KVM-over-IP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0a0a14;
-      --surface: #12121f;
-      --surface2: #1a1a2e;
-      --accent: #00d4ff;
-      --accent2: #7c3aed;
-      --text: #e8e8f0;
-      --text-muted: #8888a0;
-      --border: #2a2a40;
-      --green: #22c55e;
+      --bg: #1e1e2e;
+      --surface: #2b2b3b;
+      --surface2: #383848;
+      --fg: #cdd6f4;
+      --fg-muted: #6c7086;
+      --primary: #89b4fa;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --mauve: #cba6f7;
+      --border: #383848;
     }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
+
     body {
       background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, "Inter", "Segoe UI", system-ui, sans-serif;
-      line-height: 1.6;
+      color: var(--fg);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-weight: 300;
+      font-size: 0.875rem;
+      line-height: 1.7;
     }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
 
-    /* Hero */
-    .hero {
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { border-bottom: 1px solid var(--primary); }
+
+    /* ---- Layout ---- */
+    .container { max-width: 960px; margin: 0 auto; padding: 0 1.5rem; }
+
+    /* ---- Section Label ---- */
+    .label {
+      font-size: 0.55rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      color: var(--fg-muted);
+      margin-bottom: 1.25rem;
+    }
+
+    /* ---- Divider ---- */
+    .divider {
       text-align: center;
-      padding: 80px 20px 60px;
-      background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
-      border-bottom: 1px solid var(--border);
+      padding: 2.5rem 0;
+      color: var(--fg-muted);
+      font-size: 0.8rem;
+      letter-spacing: 0.5em;
+      opacity: 0.4;
+    }
+
+    /* ---- Hero ---- */
+    .hero {
+      padding: 4rem 0 3rem;
+    }
+    .hero-designation {
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      color: var(--fg-muted);
+      margin-bottom: 0.75rem;
     }
     .hero h1 {
-      font-size: 3rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      background: linear-gradient(135deg, var(--accent), var(--accent2));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+      font-size: 2.8rem;
+      font-weight: 200;
+      letter-spacing: -0.04em;
+      line-height: 1.2;
+      color: var(--fg);
     }
-    .hero .subtitle {
-      font-size: 1.25rem;
-      color: var(--text-muted);
-      margin-top: 12px;
-      max-width: 600px;
-      margin-left: auto;
-      margin-right: auto;
+    .hero .tagline {
+      font-size: 0.85rem;
+      font-weight: 300;
+      color: var(--fg-muted);
+      max-width: 500px;
+      margin-top: 1rem;
     }
-    .hero .badges {
-      margin-top: 24px;
+    .hero-actions {
+      margin-top: 2rem;
       display: flex;
-      gap: 12px;
-      justify-content: center;
-      flex-wrap: wrap;
+      gap: 0.75rem;
     }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
+
+    /* ---- Buttons ---- */
+    .btn {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding: 0.6rem 1.5rem;
       border: 1px solid var(--border);
-      background: var(--surface2);
+      background: transparent;
+      color: var(--fg);
+      cursor: pointer;
+      transition: all 0.15s ease;
     }
-    .badge.green { border-color: var(--green); color: var(--green); }
-    .badge.blue { border-color: var(--accent); color: var(--accent); }
-    .badge.purple { border-color: var(--accent2); color: var(--accent2); }
+    .btn:hover { border-bottom: 1px solid var(--fg); background: var(--surface); }
+    .btn-primary {
+      background: var(--fg);
+      color: var(--bg);
+      border-color: var(--fg);
+    }
+    .btn-primary:hover { background: var(--primary); border-color: var(--primary); color: var(--bg); }
 
-    /* Content */
-    .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
-
-    section { padding: 60px 0; }
-    section + section { border-top: 1px solid var(--border); }
+    /* ---- Sections ---- */
+    section { padding: 3rem 0; }
 
     h2 {
-      font-size: 1.75rem;
+      font-size: 1.35rem;
       font-weight: 700;
-      margin-bottom: 24px;
-      color: var(--text);
-    }
-    h3 {
-      font-size: 1.1rem;
-      font-weight: 600;
-      margin-bottom: 8px;
-      color: var(--accent);
+      letter-spacing: -0.02em;
+      margin-bottom: 1.5rem;
     }
 
-    /* Architecture */
-    .arch-diagram {
+    /* ---- Spec Table ---- */
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .spec-table th {
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--fg-muted);
+      opacity: 0.6;
+      text-align: left;
+      padding: 0.65rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .spec-table td {
+      padding: 0.65rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+    .spec-table td:first-child {
+      width: 140px;
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--fg-muted);
+    }
+    .spec-table td code {
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .spec-table tr:hover td { background: var(--surface); }
+
+    /* ---- Architecture Diagram ---- */
+    .arch-block {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 24px;
-      font-family: "JetBrains Mono", "Fira Code", monospace;
-      font-size: 0.85rem;
+      padding: 1.5rem;
+      font-size: 0.8rem;
       line-height: 1.5;
       overflow-x: auto;
       white-space: pre;
-      color: var(--text-muted);
+      color: var(--fg-muted);
     }
 
-    /* Features grid */
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
-    .feature {
-      background: var(--surface);
+    /* ---- Feature Cards ---- */
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1px;
+      background: var(--border);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 24px;
     }
-    .feature h3 { margin-bottom: 8px; }
-    .feature p { color: var(--text-muted); font-size: 0.9rem; }
+    .feature {
+      background: var(--bg);
+      padding: 1.25rem;
+    }
+    .feature-id {
+      font-size: 0.55rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      color: var(--primary);
+      margin-bottom: 0.5rem;
+    }
+    .feature h3 {
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 0.4rem;
+    }
+    .feature p {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      font-weight: 300;
+    }
 
-    /* BOM table */
-    table {
+    /* ---- Screenshots ---- */
+    .screenshot-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+    }
+    .screenshot-card {
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .screenshot-card img {
       width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
+      display: block;
     }
-    th, td {
-      padding: 8px 12px;
-      text-align: left;
-      border-bottom: 1px solid var(--border);
-    }
-    th {
-      background: var(--surface);
-      color: var(--text-muted);
+    .screenshot-card .caption {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.55rem;
       font-weight: 600;
       text-transform: uppercase;
-      font-size: 0.75rem;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.12em;
+      color: var(--fg-muted);
+      border-top: 1px solid var(--border);
     }
-    td { color: var(--text); }
-    tr:hover td { background: var(--surface); }
+    .screenshot-card.wide {
+      grid-column: 1 / -1;
+    }
 
-    /* Schematics */
+    /* ---- Schematic Grid ---- */
     .schematic-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
     }
     .schematic-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
+      background: var(--bg);
       overflow: hidden;
     }
     .schematic-card h3 {
-      padding: 12px 16px;
-      margin: 0;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.6rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--fg-muted);
       border-bottom: 1px solid var(--border);
-      font-size: 0.9rem;
+      margin: 0;
     }
     .schematic-card img {
       width: 100%;
@@ -162,101 +259,230 @@
       background: #fff;
     }
 
-    /* Footer */
-    footer {
-      text-align: center;
-      padding: 40px 20px;
-      color: var(--text-muted);
-      font-size: 0.8rem;
+    /* ---- PCB Renders ---- */
+    .pcb-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+    }
+    .pcb-card {
+      background: #111;
+      overflow: hidden;
+    }
+    .pcb-card img {
+      width: 100%;
+      display: block;
+    }
+    .pcb-card .caption {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.55rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--fg-muted);
+      background: var(--bg);
       border-top: 1px solid var(--border);
     }
 
-    /* Status list */
+    /* ---- Status ---- */
     .status-list { list-style: none; }
     .status-list li {
-      padding: 6px 0;
-      font-size: 0.9rem;
+      padding: 0.4rem 0;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
     }
     .status-list li::before {
-      content: "✓ ";
-      color: var(--green);
-      font-weight: bold;
+      content: '';
+      width: 6px;
+      height: 6px;
+      background: var(--green);
+      flex-shrink: 0;
     }
     .status-list li.pending::before {
-      content: "○ ";
-      color: var(--text-muted);
+      background: var(--surface2);
+      border: 1px solid var(--fg-muted);
+    }
+
+    /* ---- Footer ---- */
+    footer {
+      padding: 3rem 0;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 0.65rem;
+      color: var(--fg-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 640px) {
+      .hero h1 { font-size: 1.8rem; }
+      .screenshot-grid { grid-template-columns: 1fr; }
+      .pcb-grid { grid-template-columns: 1fr; }
+      .schematic-grid { grid-template-columns: 1fr; }
+      .hero-actions { flex-direction: column; }
     }
   </style>
 </head>
 <body>
 
-<div class="hero">
-  <h1>KVM Board</h1>
-  <p class="subtitle">Open-source KVM-over-IP built with RISC-V. Remotely control any computer's keyboard, video, and mouse over the network.</p>
-  <div class="badges">
-    <span class="badge green">Milk-V Duo S (RISC-V)</span>
-    <span class="badge blue">ESP32-S3 USB HID</span>
-    <span class="badge purple">KiCad 10</span>
+<div class="container">
+  <div class="hero">
+    <div class="hero-designation">KV-00 &mdash; Open Source Hardware</div>
+    <h1>KVM Board</h1>
+    <p class="tagline">Remote keyboard, video, and mouse control over IP. Built with RISC-V, designed in KiCad 10, simulation-first.</p>
+    <div class="hero-actions">
+      <a href="https://gitlab.daringbit.com/josh/kvm-board" class="btn btn-primary">View on GitLab &rarr;</a>
+      <a href="#screenshots" class="btn">Screenshots</a>
+    </div>
   </div>
 </div>
 
+<div class="divider">* * *</div>
+
 <div class="container">
-
 <section>
-  <h2>Architecture</h2>
-  <div class="arch-diagram">Target HDMI ──► TC358743 ──► Milk-V Duo S (KVMD) ──► Browser
-Target USB  ◄── USB Hub  ◄── ESP32-S3 (HID) ◄── Duo S (UART)
-Target ATX  ◄── Optocouplers ◄── Duo S GPIO</div>
-  <div class="features" style="margin-top: 24px;">
+  <div class="label">Specification</div>
+  <table class="spec-table">
+    <tr><td>Compositor</td><td><code>MV-01</code> <strong>Milk-V Duo S</strong></td><td>RISC-V SG2000, runs KVMD daemon</td></tr>
+    <tr><td>HID</td><td><code>ES-01</code> <strong>ESP32-S3</strong></td><td>USB HID composite (keyboard + mouse + pointer) via TinyUSB</td></tr>
+    <tr><td>Video</td><td><code>TC-01</code> <strong>TC358743XBG</strong></td><td>HDMI 1.4 to MIPI CSI-2 bridge, 1080p30</td></tr>
+    <tr><td>USB Hub</td><td><code>UH-01</code> <strong>USB2514B</strong></td><td>4-port USB 2.0 hub, single cable to target</td></tr>
+    <tr><td>ATX</td><td><code>AT-01</code> <strong>PC817 &times;4</strong></td><td>Optocoupler front-panel control (power, reset, LEDs)</td></tr>
+    <tr><td>Protocol</td><td><code>PR-01</code> <strong>UART</strong></td><td>Binary HID packets, Duo S &harr; ESP32-S3</td></tr>
+    <tr><td>Web UI</td><td><code>KV-01</code> <strong>Astro + DaisyUI</strong></td><td>WebRTC video, 17 themes, virtual media</td></tr>
+    <tr><td>Board</td><td><code>PB-01</code> <strong>4-layer PCB</strong></td><td>100 &times; 80mm, 78 components, 1042 traces</td></tr>
+    <tr><td>Cost</td><td><code>BM-01</code> <strong>~$62/unit</strong></td><td>At qty 5, LCSC sourced</td></tr>
+  </table>
+</section>
+</div>
+
+<div class="divider">* * *</div>
+
+<div class="container">
+<section>
+  <div class="label">Architecture</div>
+  <div class="arch-block">Browser &rarr; KVMD (aiohttp WebSocket) &rarr; UART &rarr; ESP32-S3 (USB HID) &rarr; Target Machine
+Browser &larr; WebRTC (go2rtc + H.264) &larr; FFmpeg &larr; VNC &larr; QEMU/TC358743 &larr; Target HDMI
+Browser &rarr; KVMD (POST) &rarr; QMP/GPIO &rarr; ATX Power/Reset/LEDs</div>
+</section>
+</div>
+
+<div class="divider">* * *</div>
+
+<div class="container">
+<section>
+  <div class="label">Features</div>
+  <div class="features">
     <div class="feature">
-      <h3>1080p30 HDMI Capture</h3>
-      <p>TC358743XBG HDMI-to-CSI bridge captures the target's display at full HD via MIPI CSI-2.</p>
+      <div class="feature-id">KV-01</div>
+      <h3>WebRTC Video</h3>
+      <p>H.264 over WebRTC via go2rtc. Low-latency, hardware-accelerated decode in browser. Resolution-change aware.</p>
     </div>
     <div class="feature">
-      <h3>USB HID Emulation</h3>
-      <p>ESP32-S3 presents as a composite USB device — keyboard, mouse, and absolute pointer — via TinyUSB.</p>
+      <div class="feature-id">KV-02</div>
+      <h3>Keyboard &amp; Mouse</h3>
+      <p>Pointer-lock capture with full HID keycode translation. USB HID modifier keys, scroll, absolute pointer.</p>
     </div>
     <div class="feature">
-      <h3>Single Cable to Target</h3>
-      <p>USB2514B hub combines HID + mass storage into one USB cable. Mount ISOs remotely.</p>
-    </div>
-    <div class="feature">
+      <div class="feature-id">KV-03</div>
       <h3>ATX Power Control</h3>
-      <p>PC817 optocouplers drive the target's front panel header — power on/off, reset, LED status.</p>
+      <p>Power on/off, force off, reset via QMP (sim) or GPIO optocouplers (hardware). Live LED status polling.</p>
     </div>
     <div class="feature">
-      <h3>Web UI</h3>
-      <p>aiohttp WebSocket server with live MJPEG video, keyboard/mouse capture, and fullscreen mode.</p>
+      <div class="feature-id">KV-04</div>
+      <h3>Paste as Keystrokes</h3>
+      <p>Type text character-by-character over HID. ASCII-to-USB keycode mapping with configurable delay.</p>
     </div>
     <div class="feature">
-      <h3>Simulation-First</h3>
-      <p>Full pipeline runs in QEMU — same KVMD code for sim and hardware. 27 passing tests.</p>
+      <div class="feature-id">KV-05</div>
+      <h3>Virtual Media</h3>
+      <p>Upload ISOs, download from presets (FreeBSD, Ubuntu, Arch, TempleOS), mount/eject via QMP.</p>
+    </div>
+    <div class="feature">
+      <div class="feature-id">KV-06</div>
+      <h3>17 Themes</h3>
+      <p>Catppuccin, Gruvbox, Tokyo Night, Nord, and 13 more. Persisted to localStorage. Zero border-radius.</p>
     </div>
   </div>
 </section>
+</div>
 
-<section>
-  <h2>PCB Layout</h2>
-  <p style="color: var(--text-muted); margin-bottom: 16px;">4-layer board, 100 x 80mm. 78 components, 1042 traces, 235 vias. Autorouted with FreeRouting.</p>
-  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px;">
-    <div class="schematic-card">
-      <h3>PCB — Front (3D Render)</h3>
-      <img src="pcb-3d-top.png" alt="PCB 3D render — front" loading="lazy" style="background: #1a1a1a;">
+<div class="divider">* * *</div>
+
+<div class="container">
+<section id="screenshots">
+  <div class="label">Web Interface</div>
+  <div class="screenshot-grid">
+    <div class="screenshot-card wide">
+      <img src="kvm-desktop-1920.png" alt="KVM Control — Desktop view" loading="lazy">
+      <div class="caption">KV-01 Desktop &mdash; 1920&times;1080</div>
     </div>
-    <div class="schematic-card">
-      <h3>PCB — Back (3D Render)</h3>
-      <img src="pcb-3d-bottom.png" alt="PCB 3D render — back" loading="lazy" style="background: #1a1a1a;">
+    <div class="screenshot-card">
+      <img src="kvm-theme-catppuccin.png" alt="Catppuccin theme" loading="lazy">
+      <div class="caption">Theme: Catppuccin</div>
     </div>
-  </div>
-  <div class="schematic-card" style="margin-bottom: 24px;">
-    <h3>Copper Layers</h3>
-    <img src="pcb-copper.svg" alt="PCB copper layers" loading="lazy" style="background: #fff;">
+    <div class="screenshot-card">
+      <img src="kvm-theme-gruvbox.png" alt="Gruvbox theme" loading="lazy">
+      <div class="caption">Theme: Gruvbox</div>
+    </div>
+    <div class="screenshot-card">
+      <img src="kvm-theme-tokyo-night.png" alt="Tokyo Night theme" loading="lazy">
+      <div class="caption">Theme: Tokyo Night</div>
+    </div>
+    <div class="screenshot-card">
+      <img src="kvm-theme-nord.png" alt="Nord theme" loading="lazy">
+      <div class="caption">Theme: Nord</div>
+    </div>
+    <div class="screenshot-card wide">
+      <img src="kvm-theme-picker.png" alt="Theme picker modal" loading="lazy">
+      <div class="caption">KV-06 Theme Selector &mdash; 17 themes</div>
+    </div>
+    <div class="screenshot-card">
+      <img src="kvm-media-modal.png" alt="Virtual media modal" loading="lazy">
+      <div class="caption">KV-05 Virtual Media</div>
+    </div>
+    <div class="screenshot-card">
+      <img src="kvm-paste-modal.png" alt="Paste as keystrokes modal" loading="lazy">
+      <div class="caption">KV-04 Paste as Keystrokes</div>
+    </div>
   </div>
 </section>
+</div>
 
+<div class="divider">* * *</div>
+
+<div class="container">
 <section>
-  <h2>Schematics</h2>
-  <p style="color: var(--text-muted); margin-bottom: 16px;">7 hierarchical sheets designed in KiCad 10. 78 components, 0 ERC errors.</p>
+  <div class="label">PCB Layout</div>
+  <p style="color: var(--fg-muted); margin-bottom: 1rem; font-size: 0.8rem;">4-layer board, 100 &times; 80mm. 78 components, 1042 traces, 235 vias. Autorouted with FreeRouting.</p>
+  <div class="pcb-grid">
+    <div class="pcb-card">
+      <img src="pcb-3d-top.png" alt="PCB front" loading="lazy">
+      <div class="caption">PB-01 Front</div>
+    </div>
+    <div class="pcb-card">
+      <img src="pcb-3d-bottom.png" alt="PCB back" loading="lazy">
+      <div class="caption">PB-01 Back</div>
+    </div>
+  </div>
+  <div style="margin-top: 1px; border: 1px solid var(--border);">
+    <div style="padding: 0.5rem 0.75rem; font-size: 0.55rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--fg-muted); border-bottom: 1px solid var(--border);">PB-01 Copper Layers</div>
+    <img src="pcb-copper.svg" alt="Copper layers" loading="lazy" style="width:100%;display:block;background:#fff;">
+  </div>
+</section>
+</div>
+
+<div class="divider">* * *</div>
+
+<div class="container">
+<section>
+  <div class="label">Schematics</div>
+  <p style="color: var(--fg-muted); margin-bottom: 1rem; font-size: 0.8rem;">7 hierarchical sheets designed in KiCad 10. 78 components, 0 ERC errors.</p>
   <div class="schematic-grid">
     <div class="schematic-card">
       <h3>Power Supply</h3>
@@ -271,10 +497,6 @@ Target ATX  ◄── Optocouplers ◄── Duo S GPIO</div>
       <img src="schematics/usb-hub.svg" alt="USB Hub" loading="lazy">
     </div>
     <div class="schematic-card">
-      <h3>Connectors</h3>
-      <img src="schematics/connectors.svg" alt="Connectors" loading="lazy">
-    </div>
-    <div class="schematic-card">
       <h3>ATX Control</h3>
       <img src="schematics/atx-control.svg" alt="ATX Control" loading="lazy">
     </div>
@@ -287,56 +509,44 @@ Target ATX  ◄── Optocouplers ◄── Duo S GPIO</div>
       <img src="schematics/esp32-s3.svg" alt="ESP32-S3" loading="lazy">
     </div>
     <div class="schematic-card">
+      <h3>Connectors</h3>
+      <img src="schematics/connectors.svg" alt="Connectors" loading="lazy">
+    </div>
+    <div class="schematic-card">
       <h3>Top Level</h3>
       <img src="schematics/kvm-carrier.svg" alt="Top Level" loading="lazy">
     </div>
   </div>
 </section>
+</div>
 
-<section>
-  <h2>Bill of Materials</h2>
-  <p style="color: var(--text-muted); margin-bottom: 16px;">~$62/unit at qty 5. Components sourced from LCSC.</p>
-  <table>
-    <thead>
-      <tr><th>Ref</th><th>Value</th><th>Description</th><th>Package</th></tr>
-    </thead>
-    <tbody>
-      <tr><td>U1-U3</td><td>AMS1117-3.3/1.8/1.5</td><td>LDO Voltage Regulators</td><td>SOT-223</td></tr>
-      <tr><td>U4</td><td>TC358743XBG</td><td>HDMI 1.4 → MIPI CSI-2 Bridge</td><td>BGA-64</td></tr>
-      <tr><td>U5</td><td>USB2514B-AEZG</td><td>4-Port USB 2.0 Hub</td><td>QFN-36</td></tr>
-      <tr><td>U6-U9</td><td>PC817</td><td>Optocoupler (ATX control)</td><td>DIP-4</td></tr>
-      <tr><td>X1</td><td>27MHz</td><td>Crystal (TC358743)</td><td>SMD 3225</td></tr>
-      <tr><td>X2</td><td>24MHz</td><td>Crystal (USB2514B)</td><td>SMD 3225</td></tr>
-      <tr><td>J1</td><td>HDMI-A</td><td>HDMI Type-A Receptacle</td><td>Horizontal</td></tr>
-      <tr><td>J2</td><td>USB-A</td><td>USB-A to Target</td><td>Horizontal</td></tr>
-      <tr><td>J3</td><td>RJ45</td><td>Ethernet Jack</td><td>Shielded</td></tr>
-      <tr><td>J4</td><td>CSI FPC</td><td>15-pin FPC (CSI ribbon)</td><td>0.5mm pitch</td></tr>
-      <tr><td>C1-C28</td><td>Various</td><td>Decoupling + bulk caps</td><td>0402/0805</td></tr>
-      <tr><td>R1-R12</td><td>Various</td><td>Pull-ups, current limit, bias</td><td>0402</td></tr>
-    </tbody>
-  </table>
-</section>
+<div class="divider">* * *</div>
 
+<div class="container">
 <section>
-  <h2>Project Status</h2>
+  <div class="label">Project Status</div>
   <ul class="status-list">
-    <li>Design spec and BOM ($62/unit)</li>
+    <li>Design spec and BOM (~$62/unit at qty 5)</li>
     <li>ESP32-S3 HID firmware (TinyUSB composite device)</li>
-    <li>KVMD daemon with web UI (aiohttp + WebSocket)</li>
-    <li>QEMU VM simulation with live video + keyboard/mouse</li>
-    <li>KiCad 10 schematics (7 sheets, 61 components, 0 ERC errors)</li>
+    <li>KVMD daemon with WebRTC video + WebSocket HID</li>
+    <li>Web UI: Astro + Tailwind + DaisyUI, 17 themes</li>
+    <li>Virtual media (ISO upload/download/mount/eject)</li>
+    <li>QEMU VM simulation with full KVM pipeline</li>
+    <li>KiCad 10 schematics (7 sheets, 0 ERC errors)</li>
+    <li>PCB layout (4-layer, autorouted, 1042 traces)</li>
     <li>Full UART protocol path in sim (identical to hardware)</li>
-    <li>27 passing tests</li>
-    <li>PCB layout — autorouted, 4-layer, 1042 traces</li>
-    <li class="pending">Hardware prototype</li>
+    <li>19 passing tests</li>
+    <li class="pending">Hardware prototype fabrication</li>
     <li class="pending">Duo S Linux image + device tree</li>
+    <li class="pending">TC358743 CSI driver integration</li>
   </ul>
 </section>
-
 </div>
 
 <footer>
-  <p>KVM Board — <a href="https://gitlab.daringbit.com/josh/kvm-board">Source on GitLab</a></p>
+  <div class="container">
+    KVM Board &mdash; <a href="https://gitlab.daringbit.com/josh/kvm-board">Source on GitLab</a>
+  </div>
 </footer>
 
 </body>
