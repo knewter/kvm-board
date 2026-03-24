@@ -13,6 +13,11 @@ export const KEY_MAP: Record<number, number> = {
   120:0x42,121:0x43,122:0x44,123:0x45,
   45:0x49,36:0x4A,33:0x4B,46:0x4C,35:0x4D,34:0x4E,
   39:0x4F,37:0x50,40:0x51,38:0x52,
+  // Modifier keys — must be in KEY_MAP so releases get sent
+  16:0xE1, // Left Shift
+  17:0xE0, // Left Control
+  18:0xE2, // Left Alt
+  91:0xE3, // Left Meta (Super/Win)
 };
 
 export function modBits(e: KeyboardEvent): number {

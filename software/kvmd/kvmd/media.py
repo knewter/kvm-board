@@ -70,6 +70,12 @@ class QemuMediaBackend:
         if not path.exists():
             return {"error": f"file not found: {safe_name}"}
 
+        # Eject current media first (ignore errors — might already be empty)
+        await self._qmp._execute({
+            "execute": "eject",
+            "arguments": {"device": "cdrom0", "force": True},
+        })
+
         resp = await self._qmp._execute({
             "execute": "blockdev-change-medium",
             "arguments": {
