@@ -3,6 +3,10 @@ name = "kvm-firmware"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = []
+sim = []  # Skip USB, log HID reports to UART0 instead
+
 [dependencies]
 kvm-protocol = { path = "../kvm-protocol" }
 kvm-hid = { path = "../kvm-hid" }
