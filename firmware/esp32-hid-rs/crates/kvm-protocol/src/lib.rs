@@ -348,4 +348,52 @@ mod tests {
         // Wrap-around: sum([0xFF, 0x01]) & 0xFF == 0x00
         assert_eq!(checksum(&[0xFF, 0x01]), 0x00);
     }
+
+    mod cross_validation {
+        use super::super::*;
+        use serde::Deserialize;
+        extern crate std;
+        use std::vec::Vec;
+
+        #[derive(Deserialize)]
+        struct TestVectors { parse: Vec<ParseVector>, build: Vec<BuildVector> }
+        #[derive(Deserialize)]
+        struct ParseVector { input: Vec<u8>, expected: serde_json::Value }
+        #[derive(Deserialize)]
+        struct BuildVector { command: serde_json::Value, expected: Vec<u8> }
+
+        fn json_to_command(v: &serde_json::Value) -> Command {
+            match v["type"].as_str().unwrap() {
+                "KeyDown" => Command::KeyDown { modifier: v["modifier"].as_u64().unwrap() as u8, keycode: v["keycode"].as_u64().unwrap() as u8 },
+                "KeyUp" => Command::KeyUp,
+                "MouseMove" => Command::MouseMove { dx: v["dx"].as_i64().unwrap() as i16, dy: v["dy"].as_i64().unwrap() as i16 },
+                "MouseButton" => Command::MouseButton { buttons: v["buttons"].as_u64().unwrap() as u8 },
+                "MouseScroll" => Command::MouseScroll { delta: v["delta"].as_i64().unwrap() as i8 },
+                "Reset" => Command::Reset,
+                other => panic!("Unknown: {}", other),
+            }
+        }
+
+        #[test]
+        fn test_parse_vectors_from_python() {
+            let data: TestVectors = serde_json::from_str(include_str!("../../../test-vectors/protocol.json")).unwrap();
+            for (i, v) in data.parse.iter().enumerate() {
+                let mut parser = Parser::new();
+                let mut result = None;
+                for &byte in &v.input { result = parser.feed(byte).or(result); }
+                assert_eq!(result, Some(json_to_command(&v.expected)), "Parse vector {} failed", i);
+            }
+        }
+
+        #[test]
+        fn test_build_vectors_match_python() {
+            let data: TestVectors = serde_json::from_str(include_str!("../../../test-vectors/protocol.json")).unwrap();
+            for (i, v) in data.build.iter().enumerate() {
+                let cmd = json_to_command(&v.command);
+                let mut buf = [0u8; MAX_PACKET_SIZE];
+                let len = build_packet(&mut buf, &cmd);
+                assert_eq!(&buf[..len], &v.expected[..], "Build vector {} failed for {:?}", i, cmd);
+            }
+        }
+    }
 }
