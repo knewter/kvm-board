@@ -2,7 +2,7 @@
 // BoardViewer.astro — Interactive 3D PCB viewer (Three.js)
 // Progressive enhancement: static PNG loads immediately, Three.js replaces it
 ---
-<div id="board-viewer" class="relative w-full overflow-hidden border border-base-300" style="aspect-ratio:16/9;background:#0a0a0a;">
+<div id="board-viewer" class="relative w-full overflow-hidden" style="aspect-ratio:4/3;">
   <!-- Static fallback -->
   <img id="board-static" src="/pcb/pcb-hero.png" alt="KVM Board PCB" class="absolute inset-0 w-full h-full object-contain" />
   <!-- Three.js canvas (hidden until ready) -->
@@ -21,17 +21,17 @@
 
   let mouseX = 0;
   let mouseY = 0;
-  let targetRotX = -0.6;
-  let targetRotY = 0.4;
-  let currentRotX = -0.6;
-  let currentRotY = 0.4;
+  let targetRotX = -0.8;
+  let targetRotY = 0.6;
+  let currentRotX = -0.8;
+  let currentRotY = 0.6;
 
   loadingEl.style.display = 'block';
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(35, container.clientWidth / container.clientHeight, 0.1, 1000);
-  camera.position.set(0, 80, 120);
+  const camera = new THREE.PerspectiveCamera(30, container.clientWidth / container.clientHeight, 0.1, 1000);
+  camera.position.set(0, 60, 100);
   camera.lookAt(0, 0, 0);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -77,9 +77,9 @@
       const scale = 60 / maxDim;
       boardGroup.scale.setScalar(scale);
 
-      // Initial rotation
-      boardGroup.rotation.x = -0.6;
-      boardGroup.rotation.y = 0.4;
+      // Initial rotation (45-degree isometric view)
+      boardGroup.rotation.x = -0.8;
+      boardGroup.rotation.y = 0.6;
 
       scene.add(boardGroup);
 
@@ -119,8 +119,8 @@
     requestAnimationFrame(animate);
 
     if (boardGroup) {
-      targetRotX = -0.6 + mouseY * 0.3;
-      targetRotY = 0.4 + mouseX * 0.4;
+      targetRotX = -0.8 + mouseY * 0.3;
+      targetRotY = 0.6 + mouseX * 0.4;
 
       // Smooth lerp
       currentRotX += (targetRotX - currentRotX) * 0.08;
