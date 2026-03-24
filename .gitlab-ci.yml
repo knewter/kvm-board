@@ -7,40 +7,42 @@ generate-assets:
   stage: build
   image: kicad/kicad:10.0
   script:
-    - mkdir -p site/schematics
+    - mkdir -p site/public/schematics site/public/pcb
 
     # Export schematic SVGs
     - |
       for sheet in kvm-carrier power-supply hdmi-capture usb-hub milkv-duos esp32-s3 atx-control connectors; do
-        kicad-cli sch export svg "hardware/${sheet}.kicad_sch" -o "site/schematics/${sheet}.svg" || true
-        if [ -f "site/schematics/${sheet}.svg/${sheet}.svg" ]; then
-          mv "site/schematics/${sheet}.svg/${sheet}.svg" "site/schematics/${sheet}.svg.tmp"
-          rm -rf "site/schematics/${sheet}.svg"
-          mv "site/schematics/${sheet}.svg.tmp" "site/schematics/${sheet}.svg"
+        kicad-cli sch export svg "hardware/${sheet}.kicad_sch" -o "site/public/schematics/${sheet}.svg" || true
+        if [ -f "site/public/schematics/${sheet}.svg/${sheet}.svg" ]; then
+          mv "site/public/schematics/${sheet}.svg/${sheet}.svg" "site/public/schematics/${sheet}.svg.tmp"
+          rm -rf "site/public/schematics/${sheet}.svg"
+          mv "site/public/schematics/${sheet}.svg.tmp" "site/public/schematics/${sheet}.svg"
         fi
       done
 
     # Export PCB renders
-    - kicad-cli pcb render hardware/kvm-carrier.kicad_pcb -o site/pcb-3d-top.png --width 1920 --height 1080 || true
-    - kicad-cli pcb render hardware/kvm-carrier.kicad_pcb -o site/pcb-3d-bottom.png --width 1920 --height 1080 --side bottom || true
-    - kicad-cli pcb export svg hardware/kvm-carrier.kicad_pcb -o site/pcb-copper.svg --layers "F.Cu,B.Cu,Edge.Cuts" || true
+    - kicad-cli pcb render hardware/kvm-carrier.kicad_pcb -o site/public/pcb/pcb-3d-top.png --width 1920 --height 1080 || true
+    - kicad-cli pcb render hardware/kvm-carrier.kicad_pcb -o site/public/pcb/pcb-3d-bottom.png --width 1920 --height 1080 --side bottom || true
+    - kicad-cli pcb export svg hardware/kvm-carrier.kicad_pcb -o site/public/pcb/pcb-copper.svg --layers "F.Cu,B.Cu,Edge.Cuts" || true
 
-    - ls -la site/
+    - ls -la site/public/schematics/ site/public/pcb/
   artifacts:
     paths:
-      - site/
+      - site/public/schematics/
+      - site/public/pcb/
     expire_in: 1 hour
 
 # Deploy to GitLab Pages
 pages:
   stage: pages
+  image: node:22
   dependencies:
     - generate-assets
   script:
-    - mkdir -p public
-    - cp site/index.html public/
-    - cp -r site/schematics public/ 2>/dev/null || true
-    - cp site/pcb-*.png site/pcb-*.svg public/ 2>/dev/null || true
+    - cd site
+    - npm ci
+    - npm run build
+    - mv dist ../public
   artifacts:
     paths:
       - public
