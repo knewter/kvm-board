@@ -8,11 +8,13 @@ import BoardViewer from '../components/BoardViewer.astro';
 
     <!-- Hero -->
     <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center">
-      <!-- 3D board as full-width background -->
-      <div class="absolute inset-0 overflow-hidden" style="z-index:0;">
-        <div class="absolute inset-0 w-full h-full" style="transform:translateX(15%);">
+      <!-- 3D board as background, pushed right -->
+      <div class="absolute inset-0 overflow-visible" style="z-index:0;">
+        <div class="absolute top-0 bottom-0 right-0" style="width:70%;transform:translateX(10%);">
           <BoardViewer />
         </div>
+        <!-- Left gradient fade for text readability -->
+        <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to right, oklch(var(--color-base-100)) 30%, oklch(var(--color-base-100) / 0.7) 45%, transparent 65%);"></div>
       </div>
       <!-- Text overlay -->
       <div class="relative z-10 max-w-[480px]">
