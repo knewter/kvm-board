@@ -189,11 +189,14 @@ socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_D
 SOCAT_PID=$!
 sleep 1
 
-# Start HID bridge: reads UART protocol, injects into QEMU via QMP
-# This replaces the ESP32 firmware in simulation
-uv run "$SIM_DIR/hid_qemu_bridge.py" \
-  --uart "$SIM_DIR/uart-esp32" \
-  --qmp "$QMP_SOCK" &
+# Build and run Rust HID bridge: UART → Rust protocol parser → QMP → QEMU
+# Same code as the real ESP32 firmware (kvm-protocol + kvm-hid crates)
+KVM_BRIDGE="$ROOT/firmware/esp32-hid-rs/target/release/kvm-bridge"
+if [ ! -f "$KVM_BRIDGE" ]; then
+  echo "Building kvm-bridge..."
+  (cd "$ROOT/firmware/esp32-hid-rs" && cargo build -p kvm-sim --release)
+fi
+"$KVM_BRIDGE" --uart "$SIM_DIR/uart-esp32" --qmp "$QMP_SOCK" &
 BRIDGE_PID=$!
 
 # Start KVMD with real UART HID path + VNC video
@@ -299,9 +302,12 @@ socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_D
 SOCAT_PID=$!
 sleep 1
 
-uv run "$SIM_DIR/hid_qemu_bridge.py" \
-  --uart "$SIM_DIR/uart-esp32" \
-  --qmp "$QMP_SOCK" &
+KVM_BRIDGE="$ROOT/firmware/esp32-hid-rs/target/release/kvm-bridge"
+if [ ! -f "$KVM_BRIDGE" ]; then
+  echo "Building kvm-bridge..."
+  (cd "$ROOT/firmware/esp32-hid-rs" && cargo build -p kvm-sim --release)
+fi
+"$KVM_BRIDGE" --uart "$SIM_DIR/uart-esp32" --qmp "$QMP_SOCK" &
 BRIDGE_PID=$!
 
 uv run "$KVMD_DIR/run_vm.py" \
