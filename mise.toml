@@ -444,3 +444,11 @@ depends = ["sim:power", "sim:atx", "sim:integration"]
 [tasks.screenshots]
 description = "Capture KVM UI screenshots for marketing site (requires kvmd:dev running)"
 run = "bash {{config_root}}/scripts/capture-screenshots.sh"
+
+[tasks."firmware:test"]
+description = "Run Rust firmware unit tests (native x86)"
+run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo test"
+
+[tasks."firmware:vectors"]
+description = "Regenerate test vectors from Python protocol.py"
+run = "uv run {{config_root}}/scripts/generate-test-vectors.py"
