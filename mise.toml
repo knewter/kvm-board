@@ -445,6 +445,91 @@ depends = ["sim:power", "sim:atx", "sim:integration"]
 description = "Capture KVM UI screenshots for marketing site (requires kvmd:dev running)"
 run = "bash {{config_root}}/scripts/capture-screenshots.sh"
 
+[tasks."kicad:route"]
+description = "Launch Freerouting autorouter for KiCad PCB"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="{{config_root}}"
+TOOLS_DIR="$ROOT/.tools/freerouting"
+JAR="$TOOLS_DIR/freerouting.jar"
+VERSION="2.0.1"
+
+# Download Freerouting if not present
+if [[ ! -f "$JAR" ]]; then
+  echo "Downloading Freerouting v${VERSION}..."
+  mkdir -p "$TOOLS_DIR"
+  curl -L --progress-bar -o "$JAR" \
+    "https://github.com/freerouting/freerouting/releases/download/v${VERSION}/freerouting-${VERSION}.jar"
+  echo ""
+fi
+
+# Check for java
+if ! command -v java &>/dev/null; then
+  echo "ERROR: Java not found. Install a JRE/JDK first."
+  echo "  e.g.: sudo pacman -S jre-openjdk"
+  exit 1
+fi
+
+# Look for a .dsn file argument or guide the user
+DSN="${1:-}"
+
+DSN_DEFAULT="$ROOT/hardware/kvm-carrier.dsn"
+
+if [[ -z "$DSN" ]]; then
+  echo "============================================================"
+  echo "  FREEROUTING — PCB Autorouter"
+  echo "============================================================"
+  echo ""
+  echo "  Step 1: Export a .dsn file from KiCad"
+  echo ""
+  echo "    1. Open your PCB in KiCad (mise run kicad:pcbnew)"
+  echo "    2. File → Export → Specctra DSN..."
+  echo "    3. Save to: hardware/kvm-carrier.dsn"
+  echo ""
+  echo "  Step 2: Run the router"
+  echo ""
+  echo "    mise run kicad:route hardware/kvm-carrier.dsn"
+  echo ""
+  echo "  Step 3: Export routed session from Freerouting"
+  echo ""
+  echo "    1. Route your board (Autorouter → Start)"
+  echo "    2. File → Export Specctra Session File"
+  echo "       (saves hardware/kvm-carrier.ses)"
+  echo "    3. Close Freerouting"
+  echo ""
+  echo "  Step 4: Import routed traces back into KiCad"
+  echo ""
+  echo "    1. In KiCad pcbnew: File → Import → Specctra Session..."
+  echo "    2. Select hardware/kvm-carrier.ses"
+  echo "    3. Routed traces appear on your board — save (Ctrl+S)"
+  echo ""
+  echo "============================================================"
+  echo ""
+
+  # If the default .dsn already exists, offer to open it directly
+  if [[ -f "$DSN_DEFAULT" ]]; then
+    echo "Found existing DSN: $DSN_DEFAULT"
+    read -rp "Open it in Freerouting? [Y/n] " yn
+    if [[ "${yn:-Y}" =~ ^[Yy]$ ]]; then
+      echo "Opening Freerouting with: $DSN_DEFAULT"
+      exec java -jar "$JAR" -de "$DSN_DEFAULT"
+    fi
+  fi
+
+  echo "Launching Freerouting (open a .dsn from within the app)..."
+  exec java -jar "$JAR"
+else
+  if [[ ! -f "$DSN" ]]; then
+    echo "ERROR: File not found: $DSN"
+    exit 1
+  fi
+  echo "Opening Freerouting with: $DSN"
+  exec java -jar "$JAR" -de "$DSN"
+fi
+"""
+
 [tasks."firmware:test"]
 description = "Run Rust firmware unit tests (native x86)"
 run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo test"
