@@ -15,9 +15,21 @@ import ScreenshotViewer from '../components/ScreenshotViewer.astro';
       <div class="flex gap-3 mt-8">
         <a href="https://gitlab.daringbit.com/josh/kvm-board" class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">View on GitLab →</a>
         <a href="#screenshots" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Screenshots</a>
-        <button id="btn-theme" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Theme</button>
+      </div>
+
+      <!-- Hero PCB render -->
+      <div class="mt-8 border border-base-300 overflow-hidden">
+        <img src="/pcb/pcb-3d-top.png" alt="KVM Board PCB" loading="lazy" class="w-full block" style="background:#111;" />
       </div>
     </section>
+
+    <!-- Floating theme button -->
+    <button id="btn-theme" class="fixed bottom-6 right-6 btn btn-sm btn-ghost border border-base-300 bg-base-200 uppercase tracking-[0.1em] text-[0.6rem] font-bold z-50 shadow-lg" title="Change theme">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-1">
+        <circle cx="12" cy="12" r="10"/><path d="M12 2a7 7 0 0 0 0 20 4 4 0 0 1 0-8 4 4 0 0 0 0-8"/><circle cx="12" cy="9" r="1"/><circle cx="8" cy="13" r="1"/><circle cx="16" cy="13" r="1"/>
+      </svg>
+      Theme
+    </button>
 
     <!-- Divider -->
     <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
@@ -139,6 +151,31 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
           </li>
         ))}
       </ul>
+    </section>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Schematics -->
+    <section>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Schematics</div>
+      <p class="text-xs font-light opacity-50 mb-4">7 hierarchical sheets designed in KiCad 10. 78 components, 0 ERC errors.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 border border-base-300">
+        {[
+          { name: 'Power Supply', file: 'power-supply' },
+          { name: 'HDMI Capture (TC358743)', file: 'hdmi-capture' },
+          { name: 'USB Hub (USB2514B)', file: 'usb-hub' },
+          { name: 'ATX Control', file: 'atx-control' },
+          { name: 'Milk-V Duo S', file: 'milkv-duos' },
+          { name: 'ESP32-S3', file: 'esp32-s3' },
+          { name: 'Connectors', file: 'connectors' },
+          { name: 'Top Level', file: 'kvm-carrier' },
+        ].map(s => (
+          <div class="border-b border-r border-base-300 overflow-hidden">
+            <div class="p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-40 border-b border-base-300">{s.name}</div>
+            <img src={`/schematics/${s.file}.svg`} alt={s.name} loading="lazy" class="w-full block bg-white" />
+          </div>
+        ))}
+      </div>
     </section>
 
     <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
