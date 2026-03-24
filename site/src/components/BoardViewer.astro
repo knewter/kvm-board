@@ -1,11 +1,8 @@
 ---
-// BoardViewer.astro — Interactive 3D PCB viewer (Three.js)
-// Progressive enhancement: static PNG loads immediately, Three.js replaces it
+// BoardViewer.astro — Interactive 3D PCB viewer (Three.js + OrbitControls)
 ---
-<div id="board-viewer" class="relative w-full overflow-hidden cursor-grab active:cursor-grabbing" style="aspect-ratio:4/3;">
-  <!-- Static fallback -->
+<div id="board-viewer" class="relative w-full overflow-hidden" style="aspect-ratio:4/3;">
   <img id="board-static" src="/pcb/pcb-hero.png" alt="KVM Board PCB" class="absolute inset-0 w-full h-full object-contain" />
-  <!-- Three.js canvas (hidden until ready) -->
   <canvas id="board-canvas" class="absolute inset-0 w-full h-full" style="display:none;"></canvas>
   <div id="board-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-[0.15em] opacity-30" style="display:none;">Loading 3D...</div>
 </div>
@@ -13,40 +10,20 @@
 <script is:inline type="module">
   import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js';
   import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js';
+  import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js';
 
   const container = document.getElementById('board-viewer');
   const canvas = document.getElementById('board-canvas');
   const staticImg = document.getElementById('board-static');
   const loadingEl = document.getElementById('board-loading');
 
-  // Default: looking down at 45 degrees, slightly rotated
-  const DEFAULT_ROT_X = -1.0;  // tilted to show top
-  const DEFAULT_ROT_Y = 0.5;
-
-  let currentRotX = DEFAULT_ROT_X;
-  let currentRotY = DEFAULT_ROT_Y;
-  let targetRotX = DEFAULT_ROT_X;
-  let targetRotY = DEFAULT_ROT_Y;
-
-  // Drag state
-  let isDragging = false;
-  let dragStartX = 0;
-  let dragStartY = 0;
-  let dragStartRotX = 0;
-  let dragStartRotY = 0;
-
-  // Hover tilt (only when not dragging)
-  let mouseX = 0;
-  let mouseY = 0;
-  let isHovering = false;
-
   loadingEl.style.display = 'block';
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(28, container.clientWidth / container.clientHeight, 0.1, 1000);
-  camera.position.set(0, 70, 90);
-  camera.lookAt(0, 0, 0);
+  const camera = new THREE.PerspectiveCamera(30, container.clientWidth / container.clientHeight, 0.1, 1000);
+  // Position camera above and in front, looking down at ~45 degrees
+  camera.position.set(40, 60, 80);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -54,6 +31,29 @@
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
+
+  // OrbitControls — handles drag, scroll zoom, auto-rotate
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enableZoom = true;
+  controls.enablePan = false;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.5;
+  controls.minDistance = 40;
+  controls.maxDistance = 200;
+  controls.maxPolarAngle = Math.PI * 0.85; // don't go fully under
+  controls.minPolarAngle = Math.PI * 0.1;  // don't go fully above
+
+  // Stop auto-rotate when user interacts, resume after idle
+  let idleTimer;
+  controls.addEventListener('start', () => {
+    controls.autoRotate = false;
+    clearTimeout(idleTimer);
+  });
+  controls.addEventListener('end', () => {
+    idleTimer = setTimeout(() => { controls.autoRotate = true; }, 3000);
+  });
 
   // Lighting
   scene.add(new THREE.AmbientLight(0xffffff, 0.5));
@@ -70,27 +70,28 @@
   fillLight.position.set(-60, 20, -40);
   scene.add(fillLight);
 
-  // Load GLB model
+  // Load GLB
   const loader = new GLTFLoader();
-  let boardGroup = null;
 
   loader.load('/pcb/kvm-board.glb',
     (gltf) => {
-      boardGroup = new THREE.Group();
-      boardGroup.add(gltf.scene);
+      const model = gltf.scene;
 
-      const box = new THREE.Box3().setFromObject(gltf.scene);
+      // Center model at origin
+      const box = new THREE.Box3().setFromObject(model);
       const center = box.getCenter(new THREE.Vector3());
-      gltf.scene.position.sub(center);
+      model.position.sub(center);
 
+      // Scale to reasonable size
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
-      boardGroup.scale.setScalar(55 / maxDim);
+      model.scale.setScalar(50 / maxDim);
 
-      boardGroup.rotation.x = DEFAULT_ROT_X;
-      boardGroup.rotation.y = DEFAULT_ROT_Y;
+      scene.add(model);
 
-      scene.add(boardGroup);
+      // Point controls at the model center
+      controls.target.set(0, 0, 0);
+      controls.update();
 
       canvas.style.display = 'block';
       staticImg.style.display = 'none';
@@ -109,94 +110,12 @@
     }
   );
 
-  // --- Click-drag orbit ---
-  container.addEventListener('mousedown', (e) => {
-    isDragging = true;
-    dragStartX = e.clientX;
-    dragStartY = e.clientY;
-    dragStartRotX = currentRotX;
-    dragStartRotY = currentRotY;
-    e.preventDefault();
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (isDragging) {
-      const dx = e.clientX - dragStartX;
-      const dy = e.clientY - dragStartY;
-      targetRotY = dragStartRotY + dx * 0.01;
-      targetRotX = dragStartRotX + dy * 0.01;
-      // Clamp X rotation so board doesn't flip upside down
-      targetRotX = Math.max(-Math.PI / 2, Math.min(0.2, targetRotX));
-    } else {
-      // Hover tilt
-      const rect = container.getBoundingClientRect();
-      if (e.clientX >= rect.left && e.clientX <= rect.right &&
-          e.clientY >= rect.top && e.clientY <= rect.bottom) {
-        isHovering = true;
-        mouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-        mouseY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-      }
-    }
-  });
-
-  window.addEventListener('mouseup', () => {
-    isDragging = false;
-  });
-
-  container.addEventListener('mouseleave', () => {
-    if (!isDragging) {
-      isHovering = false;
-      mouseX = 0;
-      mouseY = 0;
-    }
-  });
-
-  // Touch support
-  container.addEventListener('touchstart', (e) => {
-    isDragging = true;
-    dragStartX = e.touches[0].clientX;
-    dragStartY = e.touches[0].clientY;
-    dragStartRotX = currentRotX;
-    dragStartRotY = currentRotY;
-  }, { passive: true });
-
-  window.addEventListener('touchmove', (e) => {
-    if (!isDragging) return;
-    const dx = e.touches[0].clientX - dragStartX;
-    const dy = e.touches[0].clientY - dragStartY;
-    targetRotY = dragStartRotY + dx * 0.01;
-    targetRotX = dragStartRotX + dy * 0.01;
-    targetRotX = Math.max(-Math.PI / 2, Math.min(0.2, targetRotX));
-  }, { passive: true });
-
-  window.addEventListener('touchend', () => { isDragging = false; });
-
-  // Animate
   function animate() {
     requestAnimationFrame(animate);
-
-    if (boardGroup) {
-      if (!isDragging && isHovering) {
-        // Gentle tilt following mouse
-        targetRotX = DEFAULT_ROT_X + mouseY * 0.15;
-        targetRotY = DEFAULT_ROT_Y + mouseX * 0.25;
-      } else if (!isDragging && !isHovering) {
-        // Slowly return to default when not interacting
-        targetRotX += (DEFAULT_ROT_X - targetRotX) * 0.02;
-        targetRotY += (DEFAULT_ROT_Y - targetRotY) * 0.02;
-      }
-
-      currentRotX += (targetRotX - currentRotX) * 0.1;
-      currentRotY += (targetRotY - currentRotY) * 0.1;
-
-      boardGroup.rotation.x = currentRotX;
-      boardGroup.rotation.y = currentRotY;
-    }
-
+    controls.update();
     renderer.render(scene, camera);
   }
 
-  // Resize
   window.addEventListener('resize', () => {
     const w = container.clientWidth;
     const h = container.clientHeight;
