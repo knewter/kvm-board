@@ -42,40 +42,41 @@ static const uint8_t desc_hid_report_kbd[] = {
 /* Interface 1: relative mouse + custom absolute pointer (16-bit, 0-32767) */
 static const uint8_t desc_hid_report_mouse[] = {
     /* Relative mouse */
-    TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(REPORT_ID_MOUSE)),
+    TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(REPORT_ID_MOUSE))
 
-    /* Absolute pointer — custom descriptor */
-    HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
-    HID_USAGE(HID_USAGE_DESKTOP_MOUSE),
-    HID_COLLECTION(HID_COLLECTION_APPLICATION),
-        HID_REPORT_ID(REPORT_ID_ABS_MOUSE),
+    /* Absolute pointer — raw bytes to avoid TinyUSB macro compat issues */
+    ,
+    0x05, 0x01,       /* Usage Page (Generic Desktop) */
+    0x09, 0x02,       /* Usage (Mouse) */
+    0xA1, 0x01,       /* Collection (Application) */
+    0x85, REPORT_ID_ABS_MOUSE, /* Report ID */
 
-        /* 3 buttons */
-        HID_USAGE_PAGE(HID_USAGE_PAGE_BUTTON),
-        HID_USAGE_MIN(1),
-        HID_USAGE_MAX(3),
-        HID_LOGICAL_MIN(0),
-        HID_LOGICAL_MAX(1),
-        HID_REPORT_COUNT(3),
-        HID_REPORT_SIZE(1),
-        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
-        /* Padding to byte boundary */
-        HID_REPORT_COUNT(1),
-        HID_REPORT_SIZE(5),
-        HID_INPUT(HID_CONSTANT),
+    /* 3 buttons */
+    0x05, 0x09,       /* Usage Page (Button) */
+    0x19, 0x01,       /* Usage Minimum (1) */
+    0x29, 0x03,       /* Usage Maximum (3) */
+    0x15, 0x00,       /* Logical Minimum (0) */
+    0x25, 0x01,       /* Logical Maximum (1) */
+    0x95, 0x03,       /* Report Count (3) */
+    0x75, 0x01,       /* Report Size (1) */
+    0x81, 0x02,       /* Input (Data, Var, Abs) */
+    /* Padding */
+    0x95, 0x01,       /* Report Count (1) */
+    0x75, 0x05,       /* Report Size (5) */
+    0x81, 0x01,       /* Input (Const) */
 
-        /* Absolute X, Y — 16-bit, logical range [0, 32767] */
-        HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
-        HID_USAGE(HID_USAGE_DESKTOP_X),
-        HID_USAGE(HID_USAGE_DESKTOP_Y),
-        HID_LOGICAL_MIN(0),
-        HID_LOGICAL_MAX_N(32767, 2),
-        HID_PHYSICAL_MIN(0),
-        HID_PHYSICAL_MAX_N(32767, 2),
-        HID_REPORT_COUNT(2),
-        HID_REPORT_SIZE(16),
-        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
-    HID_COLLECTION_END,
+    /* Absolute X, Y — 16-bit, [0, 32767] */
+    0x05, 0x01,       /* Usage Page (Generic Desktop) */
+    0x09, 0x30,       /* Usage (X) */
+    0x09, 0x31,       /* Usage (Y) */
+    0x15, 0x00,       /* Logical Minimum (0) */
+    0x26, 0xFF, 0x7F, /* Logical Maximum (32767) */
+    0x35, 0x00,       /* Physical Minimum (0) */
+    0x46, 0xFF, 0x7F, /* Physical Maximum (32767) */
+    0x95, 0x02,       /* Report Count (2) */
+    0x75, 0x10,       /* Report Size (16) */
+    0x81, 0x02,       /* Input (Data, Var, Abs) */
+    0xC0              /* End Collection */
 };
 
 /* =======================================================================

@@ -10,7 +10,7 @@ build-std = ["std", "panic_abort"]
 
 [env]
 MCU = "esp32s3"
-ESP_IDF_VERSION = "v5.4"
+ESP_IDF_VERSION = "v5.3"
 ESP_IDF_TOOLS_INSTALL_DIR = "global"
 ESP_IDF_COMPONENT_MANAGER = "y"
 EXTRA_COMPONENT_DIRS = { value = "components", relative = true }
