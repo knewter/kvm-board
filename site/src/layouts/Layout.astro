@@ -1,0 +1,25 @@
+---
+import '../styles/global.css';
+import ThemeSelect from '../components/ThemeSelect.astro';
+---
+<!DOCTYPE html>
+<html lang="en" data-theme="catppuccin">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KVM Board — Open Source KVM-over-IP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script is:inline>
+    (function() {
+      const theme = localStorage.getItem('kvm-theme') || 'catppuccin';
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+</head>
+<body class="bg-base-100 text-base-content">
+  <slot />
+  <ThemeSelect />
+</body>
+</html>

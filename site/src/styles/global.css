@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@plugin "daisyui";
+
+@import "./omfreebdy-themes.css";
+
+:root {
+  --rounded-box: 0;
+  --rounded-btn: 0;
+  --rounded-badge: 0;
+}
+
+* {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

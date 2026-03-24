@@ -1,0 +1,155 @@
+---
+import themesData from '../data/themes.json';
+
+interface Theme {
+  name: string;
+  label: string;
+  dark: boolean;
+  colors: {
+    background: string;
+    foreground: string;
+    accent: string;
+    red: string;
+    green: string;
+    blue: string;
+    magenta: string;
+    cyan: string;
+    yellow: string;
+  };
+}
+
+const themes = themesData as Theme[];
+const darkThemes = themes.filter(t => t.dark);
+const lightThemes = themes.filter(t => !t.dark);
+---
+
+<dialog id="theme-modal" class="modal">
+  <div class="modal-box bg-base-100 border border-base-300 max-w-3xl p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-xs font-bold uppercase tracking-[0.15em]">Choose Theme</h3>
+      <form method="dialog">
+        <button class="btn btn-ghost btn-sm btn-square min-h-0 h-6 w-6">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </form>
+    </div>
+
+    <div class="space-y-5">
+      <div>
+        <div class="text-[0.6rem] font-semibold opacity-40 uppercase tracking-[0.12em] mb-2">Dark ({darkThemes.length})</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {darkThemes.map((theme) => (
+            <button
+              class="theme-card"
+              data-theme-name={theme.name}
+              data-theme-label={theme.label}
+              style={`--tc-bg: ${theme.colors.background}; --tc-fg: ${theme.colors.foreground}; --tc-accent: ${theme.colors.accent}; --tc-red: ${theme.colors.red}; --tc-green: ${theme.colors.green}; --tc-yellow: ${theme.colors.yellow}; --tc-blue: ${theme.colors.blue}; --tc-magenta: ${theme.colors.magenta}; --tc-cyan: ${theme.colors.cyan}`}
+            >
+              <div class="tc-preview" style={`background: ${theme.colors.background}; color: ${theme.colors.foreground}`}>
+                <div class="tc-code" style="font-size:7px;line-height:1.4">
+                  <div><span style={`color:${theme.colors.green}`}>$</span> kvm <span style={`color:${theme.colors.accent}`}>{theme.name}</span></div>
+                </div>
+              </div>
+              <div class="tc-swatch">
+                <i style={`background:${theme.colors.red}`}></i>
+                <i style={`background:${theme.colors.green}`}></i>
+                <i style={`background:${theme.colors.yellow}`}></i>
+                <i style={`background:${theme.colors.blue}`}></i>
+                <i style={`background:${theme.colors.magenta}`}></i>
+                <i style={`background:${theme.colors.cyan}`}></i>
+              </div>
+              <div class="tc-label" style={`background:${theme.colors.background};color:${theme.colors.foreground}`}>{theme.label}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div class="text-[0.6rem] font-semibold opacity-40 uppercase tracking-[0.12em] mb-2">Light ({lightThemes.length})</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {lightThemes.map((theme) => (
+            <button
+              class="theme-card"
+              data-theme-name={theme.name}
+              data-theme-label={theme.label}
+              style={`--tc-bg: ${theme.colors.background}; --tc-fg: ${theme.colors.foreground}; --tc-accent: ${theme.colors.accent}; --tc-red: ${theme.colors.red}; --tc-green: ${theme.colors.green}; --tc-yellow: ${theme.colors.yellow}; --tc-blue: ${theme.colors.blue}; --tc-magenta: ${theme.colors.magenta}; --tc-cyan: ${theme.colors.cyan}`}
+            >
+              <div class="tc-preview" style={`background: ${theme.colors.background}; color: ${theme.colors.foreground}`}>
+                <div class="tc-code" style="font-size:7px;line-height:1.4">
+                  <div><span style={`color:${theme.colors.green}`}>$</span> kvm <span style={`color:${theme.colors.accent}`}>{theme.name}</span></div>
+                </div>
+              </div>
+              <div class="tc-swatch">
+                <i style={`background:${theme.colors.red}`}></i>
+                <i style={`background:${theme.colors.green}`}></i>
+                <i style={`background:${theme.colors.yellow}`}></i>
+                <i style={`background:${theme.colors.blue}`}></i>
+                <i style={`background:${theme.colors.magenta}`}></i>
+                <i style={`background:${theme.colors.cyan}`}></i>
+              </div>
+              <div class="tc-label" style={`background:${theme.colors.background};color:${theme.colors.foreground}`}>{theme.label}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<script>
+  const storageKey = 'kvm-theme';
+  const modal = document.getElementById('theme-modal') as HTMLDialogElement;
+
+  document.getElementById('btn-theme')!.addEventListener('click', () => {
+    updateActive();
+    modal.showModal();
+  });
+
+  function updateActive() {
+    const current = localStorage.getItem(storageKey) || 'catppuccin';
+    document.querySelectorAll('.theme-card').forEach(card => {
+      const name = (card as HTMLElement).dataset.themeName;
+      card.classList.toggle('tc-active', name === current);
+    });
+  }
+
+  document.querySelectorAll('.theme-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const el = card as HTMLElement;
+      const theme = el.dataset.themeName!;
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem(storageKey, theme);
+      updateActive();
+      modal.close();
+    });
+  });
+</script>
+
+<style is:global>
+  .theme-card {
+    display: block;
+    width: 100%;
+    font: inherit;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    border: 1px solid var(--color-base-300);
+    transition: border-color 0.15s ease;
+  }
+  .theme-card:hover { border-color: var(--color-primary); }
+  .theme-card.tc-active {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-primary);
+  }
+  .tc-preview { padding: 0.375rem 0.5rem; }
+  .tc-swatch { display: flex; height: 2px; line-height: 0; font-size: 0; }
+  .tc-swatch i { flex: 1; display: block; }
+  .tc-label {
+    padding: 0.25rem 0.5rem;
+    font-weight: 600;
+    font-size: 0.6875rem;
+    border-top: 1px solid color-mix(in srgb, var(--tc-fg) 10%, transparent);
+  }
+</style>
