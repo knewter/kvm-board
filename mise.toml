@@ -440,3 +440,7 @@ wait
 [tasks."sim:all"]
 description = "Run all simulations (power, ATX, integration)"
 depends = ["sim:power", "sim:atx", "sim:integration"]
+
+[tasks.screenshots]
+description = "Capture KVM UI screenshots for marketing site (requires kvmd:dev running)"
+run = "bash {{config_root}}/scripts/capture-screenshots.sh"
