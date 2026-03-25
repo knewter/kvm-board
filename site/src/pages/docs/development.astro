@@ -1,0 +1,166 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+<Layout title="Development — KVM Board">
+  <div class="max-w-[960px] mx-auto px-6 pt-12 pb-16">
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">DC-02 — Development</div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Development Guide</h1>
+    <p class="text-sm font-light opacity-50 max-w-[520px] leading-relaxed">
+      Set up a local development environment and run the full KVM simulation without hardware.
+    </p>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Prerequisites -->
+    <section>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Prerequisites</div>
+      <div class="overflow-x-auto">
+        <table class="table table-sm w-full">
+          <tbody>
+            <tr class="hover"><td class="w-[140px] text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Rust</td><td><strong>Stable + ESP target</strong></td><td class="opacity-60">Firmware builds and native simulation binaries</td></tr>
+            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">uv</td><td><strong>Python package manager</strong></td><td class="opacity-60">All Python execution uses uv with inline script metadata</td></tr>
+            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">mise</td><td><strong>Task runner</strong></td><td class="opacity-60">Orchestrates all dev/build/test tasks</td></tr>
+            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Node.js</td><td><strong>v20+</strong></td><td class="opacity-60">Astro web UI dev server and site builds</td></tr>
+            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">QEMU</td><td><strong>qemu-system-x86_64</strong></td><td class="opacity-60">VM-based full simulation with VNC display</td></tr>
+            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">socat</td><td><strong>Virtual serial pairs</strong></td><td class="opacity-60">Simulates the UART link between Duo S and ESP32</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70 mt-4"># Arch/Manjaro
+sudo pacman -S rust uv qemu-full socat nodejs npm
+
+# Install mise
+curl https://mise.run | sh
+
+# Clone and enter the project
+git clone https://gitlab.daringbit.com/josh/kvm-board.git
+cd kvm-board</pre>
+    </section>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Running the Simulation -->
+    <section>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Running the Simulation</div>
+      <p class="text-sm font-light opacity-60 mb-4 leading-relaxed">
+        The project follows a simulation-first approach. You can run the entire KVM pipeline locally without any hardware, using QEMU as the target machine.
+      </p>
+
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2 mt-6">Full Development Stack</div>
+      <p class="text-sm font-light opacity-60 mb-3 leading-relaxed">
+        Starts QEMU VM + VNC video + QMP HID injection + KVMD backend + go2rtc WebRTC + Astro dev server. This is the primary development command.
+      </p>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70 mb-4">mise run kvmd:dev
+
+# Pipeline:
+#   Browser --> KVMD(:8080) --> UART --> HID Bridge --> QMP --> QEMU VM
+#   Browser <-- WebRTC(go2rtc :1984) <-- FFmpeg <-- VNC <-- QEMU VM
+#
+# Frontend dev: http://localhost:4321 (Astro with Vite proxy)
+# Backend:      http://localhost:8080
+# Video:        http://localhost:1984</pre>
+
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2 mt-6">VM Simulation (No Dev Server)</div>
+      <p class="text-sm font-light opacity-60 mb-3 leading-relaxed">
+        Runs the full KVM pipeline with production-built frontend. No hot reload.
+      </p>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70 mb-4">mise run kvmd:vm</pre>
+
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2 mt-6">UART-Only Simulation</div>
+      <p class="text-sm font-light opacity-60 mb-3 leading-relaxed">
+        Minimal simulation with virtual serial pair and HID protocol logger. No QEMU, no video.
+      </p>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70">mise run kvmd:sim</pre>
+    </section>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Running Tests -->
+    <section>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Running Tests</div>
+
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">Firmware Tests (Rust)</div>
+      <p class="text-sm font-light opacity-60 mb-3 leading-relaxed">
+        Runs native x86 unit tests for the protocol parser and HID bridge logic. Test vectors are generated from the Python reference implementation.
+      </p>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70 mb-4">mise run firmware:test
+
+# Regenerate test vectors from Python protocol.py
+mise run firmware:vectors</pre>
+
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2 mt-6">Protocol Tests (Python)</div>
+      <p class="text-sm font-light opacity-60 mb-3 leading-relaxed">
+        8 tests covering packet construction, parsing, checksum validation, and edge cases.
+      </p>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70 mb-4">cd software/sim && python -m pytest -v</pre>
+
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2 mt-6">KVMD Tests (Python)</div>
+      <p class="text-sm font-light opacity-60 mb-3 leading-relaxed">
+        19 tests covering HID dispatch, ATX control, server routes, and end-to-end WebSocket flows.
+      </p>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70">cd software/kvmd && python -m pytest -v</pre>
+    </section>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Building the Web UI -->
+    <section>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Building the Web UI</div>
+      <p class="text-sm font-light opacity-60 mb-4 leading-relaxed">
+        The KVM web interface is built with Astro + Tailwind + DaisyUI. During development, Vite proxies API and WebSocket requests to the KVMD backend.
+      </p>
+
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70 mb-4"># Development (hot reload)
+cd software/kvmd/web && npm run dev
+
+# Production build
+cd software/kvmd/web && npm run build</pre>
+
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        The production build outputs static files that KVMD serves directly. The <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">mise run kvmd:dev</code> command starts both the backend and the Astro dev server together.
+      </p>
+    </section>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Project Structure -->
+    <section>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Project Structure</div>
+      <pre class="bg-base-200 border border-base-300 p-4 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70">kvm-board/
+├── firmware/
+│   └── esp32-hid-rs/       Rust ESP32-S3 firmware (TinyUSB HID)
+│       ├── kvm-protocol/    UART protocol crate (mirrors protocol.py)
+│       ├── kvm-hid/         USB HID composite device crate
+│       └── kvm-sim/         Native simulation binaries (kvm-bridge, kvm-sim)
+├── software/
+│   ├── kvmd/                KVM daemon (Python, aiohttp)
+│   │   ├── kvmd/            Server, HID dispatch, ATX control
+│   │   ├── web/             Astro + Tailwind + DaisyUI frontend
+│   │   └── run_vm.py        Entry point for VM simulation mode
+│   ├── sim/                 Shared protocol module + simulation mocks
+│   │   └── protocol.py      UART protocol reference implementation
+│   └── buildroot/           Duo S Linux image overlay
+│       └── overlay/         Root filesystem overlay (config, init scripts)
+├── hardware/                KiCad 10 project (hierarchical schematics)
+│   ├── kvm-carrier.kicad_pro
+│   ├── kvm-carrier.kicad_pcb
+│   └── *.kicad_sch          7 schematic sheets
+├── site/                    Project website (this site)
+├── docs/                    Design specs and plans
+│   ├── design-aesthetic.md
+│   └── superpowers/         Feature specs and implementation plans
+├── scripts/                 Build and automation scripts
+└── mise.toml                Task definitions</pre>
+    </section>
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Footer -->
+    <footer class="text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30">
+      KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/docs/api" class="text-primary">API Reference</a>
+    </footer>
+
+  </div>
+</Layout>
