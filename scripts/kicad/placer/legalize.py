@@ -1,0 +1,354 @@
+"""Legalization — iterative overlap resolver for declarative PCB placement.
+
+Detects all overlap pairs among placed component and label rects, pushes them
+apart with minimum displacement, and repeats until no violations remain or a
+stall / iteration limit is reached.
+
+Usage::
+
+    from placer.legalize import legalize, LegalizationError
+
+    result = legalize(state)           # raises LegalizationError on failure
+    print(result.iterations, result.total_displacement)
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from placer.occupied import PlacementState
+
+
+# ---------------------------------------------------------------------------
+# Public result / error types
+# ---------------------------------------------------------------------------
+
+@dataclass
+class LegalizationResult:
+    """Returned by :func:`legalize` on success.
+
+    Attributes
+    ----------
+    ok:
+        Always True for a successful result.
+    iterations:
+        Number of push-apart iterations performed (0 means no overlaps found).
+    total_displacement:
+        Sum of all per-component displacement magnitudes across all iterations,
+        in mm.
+    """
+    ok: bool
+    iterations: int
+    total_displacement: float
+
+
+class LegalizationError(Exception):
+    """Raised when legalization cannot resolve all overlaps.
+
+    Attributes
+    ----------
+    violations:
+        List of (name_a, name_b) pairs that still overlap at termination.
+    iteration_count:
+        How many iterations were attempted.
+    message:
+        Human-readable diagnostic string.
+    """
+
+    def __init__(
+        self,
+        violations: list[tuple[str, str]],
+        iteration_count: int,
+        message: str,
+    ):
+        self.violations = violations
+        self.iteration_count = iteration_count
+        self.message = message
+        super().__init__(message)
+
+
+# ---------------------------------------------------------------------------
+# Internal rect container (flat view used during legalization)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class _Rect:
+    """Mutable working copy of a rect used during push-apart iterations."""
+    name: str         # component name or "{parent}_label"
+    x: float
+    y: float
+    w: float
+    h: float
+    is_label: bool = False
+    parent_ref: str = ""   # set when is_label is True
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _build_working_rects(state: "PlacementState") -> list[_Rect]:
+    """Build a flat list of mutable _Rect objects from *state*."""
+    rects: list[_Rect] = []
+
+    for r in state.occupied:
+        rects.append(_Rect(name=r.name, x=r.x, y=r.y, w=r.w, h=r.h))
+
+    for lr in state.label_rects:
+        rects.append(_Rect(
+            name=f"{lr.parent_ref}_label",
+            x=lr.x,
+            y=lr.y,
+            w=lr.w,
+            h=lr.h,
+            is_label=True,
+            parent_ref=lr.parent_ref,
+        ))
+
+    return rects
+
+
+def _find_all_overlaps(rects: list[_Rect]) -> list[tuple[_Rect, _Rect]]:
+    """Return all overlapping pairs (a, b) with a.name < b.name (no duplicates).
+
+    Pairs where both rects share the same parent component (a body and its own
+    label, or two labels from the same parent) are excluded — those are
+    irresolvable by push-apart and are not treated as violations.
+    """
+    pairs: list[tuple[_Rect, _Rect]] = []
+    n = len(rects)
+    for i in range(n):
+        a = rects[i]
+        pa = a.parent_ref if a.is_label else a.name
+        for j in range(i + 1, n):
+            b = rects[j]
+            pb = b.parent_ref if b.is_label else b.name
+            # Skip same-parent pairs — can't push a component away from its own label
+            if pa == pb:
+                continue
+            # AABB overlap test
+            if (a.x < b.x + b.w and a.x + a.w > b.x and
+                    a.y < b.y + b.h and a.y + a.h > b.y):
+                pairs.append((a, b))
+    return pairs
+
+
+def _total_overlap_area(pairs: list[tuple[_Rect, _Rect]]) -> float:
+    """Sum of overlap areas for a list of overlapping pairs."""
+    total = 0.0
+    for a, b in pairs:
+        ox = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+        oy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+        total += ox * oy
+    return total
+
+
+def _resolve_parent_name(r: _Rect) -> str:
+    """Return the component name to displace: parent for labels, self for bodies."""
+    return r.parent_ref if r.is_label else r.name
+
+
+def _push_apart(
+    a: _Rect,
+    b: _Rect,
+    working: dict[str, _Rect],
+    board_w: float,
+    board_h: float,
+) -> float:
+    """Push two overlapping rects apart by the minimum needed displacement.
+
+    If a rect is a label, its parent body is displaced instead.  If both
+    resolve to the same parent (component overlapping its own label), the
+    pair is skipped.
+
+    Returns the total displacement applied (sum of both shifts), in mm.
+    """
+    # Resolve to parent component names
+    pa_name = _resolve_parent_name(a)
+    pb_name = _resolve_parent_name(b)
+
+    # Can't push a component away from its own label
+    if pa_name == pb_name:
+        return 0.0
+
+    pa = working.get(pa_name)
+    pb = working.get(pb_name)
+    if pa is None or pb is None:
+        return 0.0
+
+    # Compute overlap on each axis using the *current* positions of the
+    # actual rects (a and b), not the parents — this gives us the correct
+    # overlap amount to resolve.
+    ox = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+    oy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+
+    NUDGE = 0.1  # extra separation beyond exact contact
+
+    # Push along the axis with the smaller overlap (minimum displacement)
+    displacement = 0.0
+    if ox <= oy:
+        # Push apart on x axis
+        shift = ox / 2.0 + NUDGE
+        # Move pa left, pb right (relative to their current positions)
+        if pa.x < pb.x:
+            new_pa_x = pa.x - shift
+            new_pb_x = pb.x + shift
+        else:
+            new_pa_x = pa.x + shift
+            new_pb_x = pb.x - shift
+        # Clamp to board bounds
+        new_pa_x = max(0.0, min(new_pa_x, board_w - pa.w))
+        new_pb_x = max(0.0, min(new_pb_x, board_w - pb.w))
+        displacement = abs(new_pa_x - pa.x) + abs(new_pb_x - pb.x)
+        pa.x = new_pa_x
+        pb.x = new_pb_x
+    else:
+        # Push apart on y axis
+        shift = oy / 2.0 + NUDGE
+        if pa.y < pb.y:
+            new_pa_y = pa.y - shift
+            new_pb_y = pb.y + shift
+        else:
+            new_pa_y = pa.y + shift
+            new_pb_y = pb.y - shift
+        # Clamp to board bounds
+        new_pa_y = max(0.0, min(new_pa_y, board_h - pa.h))
+        new_pb_y = max(0.0, min(new_pb_y, board_h - pb.h))
+        displacement = abs(new_pa_y - pa.y) + abs(new_pb_y - pb.y)
+        pa.y = new_pa_y
+        pb.y = new_pb_y
+
+    return displacement
+
+
+def _sync_labels(state: "PlacementState", working: dict[str, _Rect]) -> None:
+    """Update label positions from their parent component positions + offsets.
+
+    Writes back to *state.label_rects* and also updates the corresponding
+    label entries in *working*.
+    """
+    for lr in state.label_rects:
+        parent_w = working.get(lr.parent_ref)
+        if parent_w is None:
+            continue
+        # Parent center + label offset → label center → label top-left
+        cx = parent_w.x + parent_w.w / 2 + lr.dx
+        cy = parent_w.y + parent_w.h / 2 + lr.dy
+        lr.x = cx - lr.w / 2
+        lr.y = cy - lr.h / 2
+
+        # Keep the label's working rect in sync too
+        label_key = f"{lr.parent_ref}_label"
+        lw = working.get(label_key)
+        if lw is not None:
+            lw.x = lr.x
+            lw.y = lr.y
+
+
+def _write_back(state: "PlacementState", working: dict[str, _Rect]) -> None:
+    """Write final component positions from working dict back to *state*."""
+    for r in state.occupied:
+        w = working.get(r.name)
+        if w is not None:
+            r.x = w.x
+            r.y = w.y
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+def legalize(
+    state: "PlacementState",
+    max_iterations: int = 200,
+    stall_window: int = 20,
+) -> LegalizationResult:
+    """Resolve all overlaps in *state* by iterative push-apart.
+
+    Parameters
+    ----------
+    state:
+        Placement state to modify in-place.
+    max_iterations:
+        Hard cap on iterations before raising :class:`LegalizationError`.
+    stall_window:
+        Number of consecutive iterations with no reduction in total overlap
+        area before raising :class:`LegalizationError`.
+
+    Returns
+    -------
+    LegalizationResult
+        On success (zero violations remain).
+
+    Raises
+    ------
+    LegalizationError
+        If overlaps cannot be resolved within the iteration / stall budget.
+    """
+    # Build mutable working rects
+    rects = _build_working_rects(state)
+
+    # Fast path: nothing to do
+    overlaps = _find_all_overlaps(rects)
+    if not overlaps:
+        return LegalizationResult(ok=True, iterations=0, total_displacement=0.0)
+
+    # Index by name for O(1) lookup during push-apart
+    working: dict[str, _Rect] = {r.name: r for r in rects}
+
+    total_displacement = 0.0
+    recent_areas: list[float] = []
+
+    for iteration in range(1, max_iterations + 1):
+        overlaps = _find_all_overlaps(rects)
+        if not overlaps:
+            # Success — write positions back and sync labels
+            _write_back(state, working)
+            _sync_labels(state, working)
+            return LegalizationResult(
+                ok=True,
+                iterations=iteration - 1,
+                total_displacement=total_displacement,
+            )
+
+        area = _total_overlap_area(overlaps)
+        recent_areas.append(area)
+
+        # Stall detection: if the overlap area hasn't decreased over the last
+        # stall_window iterations, we're stuck.
+        if len(recent_areas) > stall_window:
+            recent_areas.pop(0)
+            if recent_areas[-1] >= recent_areas[0] - 1e-6:
+                violations = [(a.name, b.name) for a, b in overlaps]
+                raise LegalizationError(
+                    violations=violations,
+                    iteration_count=iteration,
+                    message=(
+                        f"Legalization stalled after {iteration} iterations "
+                        f"({len(violations)} overlap(s) remain, "
+                        f"total overlap area {area:.3f} mm²). "
+                        f"Board may be too small for the placed components."
+                    ),
+                )
+
+        # Push every overlapping pair apart
+        for a, b in overlaps:
+            total_displacement += _push_apart(a, b, working, state.board_w, state.board_h)
+
+        # After each full iteration, sync label rects to their updated parents
+        _sync_labels(state, working)
+
+    # max_iterations exhausted
+    overlaps = _find_all_overlaps(rects)
+    violations = [(a.name, b.name) for a, b in overlaps]
+    raise LegalizationError(
+        violations=violations,
+        iteration_count=max_iterations,
+        message=(
+            f"Legalization failed: {len(violations)} overlap(s) remain after "
+            f"{max_iterations} iterations. "
+            f"Total displacement applied: {total_displacement:.3f} mm."
+        ),
+    )
