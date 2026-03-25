@@ -2567,23 +2567,15 @@ def kvm_constraints():
     # Power input passives — near USB-C power connector, top strip
     c.group("power_input", refs=["R1","R2","C1","D1","R3"],
             zone="top_strip", stack="horizontal", spacing=2)
-    # Decoupling caps near TC358743
-    for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
-        c.near(cap, target="U5", max_distance=15)
-    c.near("R4", target="U5", max_distance=15)
-    c.near("R5", target="U5", max_distance=15)
-    c.near("R6", target="U5", max_distance=15)
-    c.near("C19", target="U5", max_distance=15)
-    c.near("R7", target="U5", max_distance=15)
-    c.near("FB1", target="U5", max_distance=15)
-    c.near("FB2", target="U5", max_distance=15)
+    # TC358743 decoupling — two horizontal rows near U5
+    c.group("tc358743_caps_a", refs=["C16","C17","C18","C20","C21","C22","R4","R5","R6"],
+            zone="center", stack="horizontal", spacing=1)
+    c.group("tc358743_caps_b", refs=["C33","C34","C35","C36","C37","C19","R7","FB1","FB2"],
+            zone="center", stack="horizontal", spacing=1)
 
-    # USB hub decoupling (group already declared above)
-    for cap in ["C28","C29","C30","C31","C32","C23","C24","C25"]:
-        c.near(cap, target="U6", max_distance=15)
-    c.near("R8", target="U6", max_distance=15)
-    c.near("R9", target="U6", max_distance=15)
-    c.near("C40", target="U6", max_distance=15)
+    # USB hub decoupling — horizontal row near U6
+    c.group("usb_hub_caps", refs=["C28","C29","C30","C31","C32","C23","C24","C25","R8","R9","C40"],
+            zone="under_module:DuoS", stack="horizontal", spacing=1)
 
     # ATX optocouplers — center bottom
     # ATX optocouplers — split into 2 horizontal rows to save vertical space
