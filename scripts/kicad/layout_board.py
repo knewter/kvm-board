@@ -282,7 +282,7 @@ def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
         hw = w0 / 2.0
 
         if mod.edge == "left":
-            x_outer = hw + 1  # 1mm from edge
+            x_outer = hw + 2  # 2mm from edge
             x_inner = x_outer + mod.spacing
             # Use pad extent (not bbox) to compute safe Y — pads may extend
             # beyond the footprint body (e.g. ESP32 2x20 headers)
@@ -294,7 +294,7 @@ def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
             y = (y_min + y_max) / 2  # center in available range
             y = max(y_min, min(y_max, y))
         elif mod.edge == "right":
-            x_outer = cfg.width - hw - 1
+            x_outer = cfg.width - hw - 2  # 2mm from edge
             x_inner = x_outer - mod.spacing
             above, below = _get_pad_extent_y(h0, fp_lookup, pads_by_ref, cfg, fallback=34)
             y_min = above
@@ -859,6 +859,63 @@ def main():
             fail += 1
     print(f"  Placed {success} components, {fail} failed")
     placed.update(near_placed)
+
+    # Phase 7b: Label placement — reposition ref labels to avoid overlaps
+    print("\n=== Phase 7b: Label placement ===")
+    label_moved = 0
+    for ref, fp in fp_lookup.items():
+        if ref not in placed:
+            continue
+        rf = fp.reference_field
+        if not rf or not rf.text:
+            continue
+
+        cx, cy = placed[ref]
+        w, h = fp_sizes.get(ref, (2.0, 2.0))
+
+        # Try positions: above, below, right, left of the component
+        label_bb = get_ref_label_rect(board, fp, cfg)
+        if not label_bb:
+            continue
+        _, _, lw, lh = label_bb
+
+        candidates = [
+            (cx, cy - h/2 - lh/2 - 0.3),  # above
+            (cx, cy + h/2 + lh/2 + 0.3),  # below
+            (cx + w/2 + lw/2 + 0.3, cy),  # right
+            (cx - w/2 - lw/2 - 0.3, cy),  # left
+        ]
+
+        best_pos = None
+        for lx, ly in candidates:
+            # Clamp to board
+            lx = max(lw/2, min(cfg.width - lw/2, lx))
+            ly = max(lh/2, min(cfg.height - lh/2, ly))
+            # Check if this position is free (ignoring this component's own rect)
+            test_x = lx - lw/2
+            test_y = ly - lh/2
+            free = True
+            for r in state.occupied:
+                if r.name == ref:
+                    continue  # don't check against own component
+                if not (test_x >= r.x + r.w or test_x + lw <= r.x
+                        or test_y >= r.y + r.h or test_y + lh <= r.y):
+                    free = False
+                    break
+            if free:
+                best_pos = (lx, ly)
+                break
+
+        if best_pos:
+            abs_x = cfg.origin_x + best_pos[0]
+            abs_y = cfg.origin_y + best_pos[1]
+            rf.text.position = Vector2.from_xy_mm(abs_x, abs_y)
+            board.update_items([fp])
+            # Register the label position in state
+            state.place(f"{ref}_label", best_pos[0] - lw/2, best_pos[1] - lh/2, lw, lh)
+            label_moved += 1
+
+    print(f"  Repositioned {label_moved} labels")
 
     # Phase 8: Copper zones
     phase_8_copper_zones(board, cfg)

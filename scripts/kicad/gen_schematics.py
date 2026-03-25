@@ -2559,8 +2559,8 @@ def kvm_constraints():
     c.near("C12", target="U3", max_distance=8)
     c.near("C15", target="U4", max_distance=8)
 
-    # Power input passives near PWR connector
-    c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="center", stack="horizontal", spacing=5)
+    # Power input passives near PWR connector — vertical to fit in narrow corridors
+    c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="center", stack="vertical", spacing=2)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
         c.near(cap, target="U5", max_distance=10)

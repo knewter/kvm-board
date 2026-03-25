@@ -78,6 +78,9 @@ def place_group(
     result = []
     for ref, (cx, cy) in positions.items():
         w, h = sizes[ref]
+        # Clamp to board bounds — no component should extend past edges
+        cx = max(w / 2, min(state.board_w - w / 2, cx))
+        cy = max(h / 2, min(state.board_h - h / 2, cy))
         state.place(ref, cx - w / 2, cy - h / 2, w, h)
         result.append((ref, cx, cy, rot))
 
