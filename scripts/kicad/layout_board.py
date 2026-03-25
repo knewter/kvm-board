@@ -134,12 +134,18 @@ def get_fp_center_mm(fp, cfg):
     return (fp.position.x / 1e6 - cfg.origin_x, fp.position.y / 1e6 - cfg.origin_y)
 
 
-def get_footprint_info(board, fp, cfg, pads_by_ref):
+def get_footprint_info(board, fp, cfg, pads_by_ref, pcb_edge_offset=None):
     """Extract FootprintInfo for edge placement from a live footprint.
 
     Measures pad and body extents relative to the footprint center at its
     CURRENT position and orientation. Caller must ensure the footprint is
     already rotated to its intended edge orientation before calling.
+
+    Parameters
+    ----------
+    pcb_edge_offset:
+        Y offset from footprint origin to the PCB Edge marker (mm).
+        Comes from ``EdgeConstraint.pcb_edge_offset`` — no hardcoded values.
     """
     bb = board.get_item_bounding_box(fp)
     cx = fp.position.x / 1e6
@@ -159,15 +165,12 @@ def get_footprint_info(board, fp, cfg, pads_by_ref):
     bbox_min_y = bb.pos.y / 1e6 - cy
     bbox_max_y = (bb.pos.y + bb.size.y) / 1e6 - cy
 
-    # PCB Edge marker: J6 (HDMI) has a "PCB Edge" text at y=3.5 in footprint coords
-    pcb_edge_y = 3.5 if ref == "J6" else None
-
     return FootprintInfo(
         pad_min_y=min(pad_ys),
         pad_max_y=max(pad_ys),
         bbox_min_y=bbox_min_y,
         bbox_max_y=bbox_max_y,
-        pcb_edge_y=pcb_edge_y,
+        pcb_edge_y=pcb_edge_offset,
     )
 
 
@@ -372,7 +375,7 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
         # Find x-ranges blocked by occupied rects in the connector zone.
         # Connectors can extend ~20mm from the edge, so block anything in that zone.
         blocked_ranges = []  # list of (x_start, x_end)
-        connector_depth = max(widths) + 5 if widths else 20  # how far connectors extend from edge
+        connector_depth = max(widths) + constraints.mfg().min_component_clearance * 2 if widths else 20
         if state and side in ("top", "bottom"):
             for r in state.occupied:
                 if r.max_height is not None:
@@ -384,7 +387,7 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
         blocked_ranges.sort()
 
         # Compute available segments along the edge (excluding blocked ranges)
-        margin = 2.0  # mm from board corners
+        margin = constraints.mfg().min_edge_clearance + 1.5  # mm from board corners
         available_segments = []  # list of (start, end) free segments
         seg_start = margin
         for bx1, bx2 in blocked_ranges:
@@ -459,7 +462,8 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
 
             # Step 3: Re-read pad positions to get accurate geometry at this rotation
             pads_by_ref_new = match_pads_to_footprints(board, {ec.ref: fp}, cfg)
-            fp_info = get_footprint_info(board, fp, cfg, pads_by_ref_new)
+            fp_info = get_footprint_info(board, fp, cfg, pads_by_ref_new,
+                                         pcb_edge_offset=ec.pcb_edge_offset)
 
             # Step 4: Compute Y position from pad extent
             PAD_MARGIN = 0.5  # mm inside board edge

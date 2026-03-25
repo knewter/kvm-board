@@ -2531,7 +2531,7 @@ def kvm_constraints():
     c.module("DuoS", headers=["J1","J2"], spacing=25, edge="right")
 
     # Top edge connectors — order determines left-to-right placement
-    c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN")
+    c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN", pcb_edge_offset=3.5)
     c.edge("J8", side="top", align="inset", label="KV-02 PWR")
     c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
     c.edge("J9", side="top", align="flush", label="KV-04 ETH")

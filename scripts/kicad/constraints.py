@@ -41,6 +41,7 @@ class EdgeConstraint:
     label: str
     position: float | None = None  # optional hint: mm along edge. None = auto-distribute
     rotation: float | None = None
+    pcb_edge_offset: float | None = None  # Y offset from footprint origin to PCB Edge marker (mm)
 
 
 @dataclass
@@ -236,9 +237,10 @@ class Constraints:
         label: str,
         position: float | None = None,
         rotation: float | None = None,
+        pcb_edge_offset: float | None = None,
     ) -> "Constraints":
         """Add an EdgeConstraint and return *self* for chaining."""
-        self._edges.append(EdgeConstraint(ref=ref, side=side, align=align, label=label, position=position, rotation=rotation))
+        self._edges.append(EdgeConstraint(ref=ref, side=side, align=align, label=label, position=position, rotation=rotation, pcb_edge_offset=pcb_edge_offset))
         return self
 
     def group(
