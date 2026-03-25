@@ -43,4 +43,5 @@ class DensityGrid:
         return self._grid[row][col]
 
     def weight_at(self, x: float, y: float) -> float:
-        return 1.0 / (1.0 + self.density_at(x, y))
+        d = self.density_at(x, y)
+        return 1.0 / (1.0 + d * d * 4)

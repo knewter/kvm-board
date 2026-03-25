@@ -338,16 +338,20 @@ def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
 
 
 
-def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state=None):
+def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state=None,
+                             fp_sizes=None):
     """Place edge connectors using geometry-aware positioning.
 
     Auto-distributes connectors along each edge with even spacing.
+    Each connector is registered in state immediately after placement so
+    subsequent connectors on the same edge see it as a blocker.
     Declaration order determines left-to-right (or top-to-bottom) order.
 
     Returns a dict of {ref: (x, y)} for placed connectors.
     """
     print("\n=== Phase 5: Edge connectors ===")
     placed = {}
+    fp_sizes = fp_sizes or {}
 
     # Group edges by side
     by_side: dict[str, list] = {}
@@ -357,97 +361,61 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
     exclusions = list(constraints.exclusions())
 
     for side, edges in by_side.items():
-        # Determine the axis length for distribution
+        # Even distribution: divide the edge into N+1 gaps for N connectors
+        margin = constraints.mfg().min_edge_clearance + 2.0
+
         if side in ("top", "bottom"):
             axis_length = cfg.width
-            # Reduce available length by exclusion zones on this edge
-            for ex in exclusions:
+            # Check both static exclusions and occupied rects (which include
+            # resolved anchored exclusions like the cartouche)
+            edge_blockers = list(exclusions)
+            if state:
+                for r in state.occupied:
+                    if side == "bottom" and r.y + r.h >= cfg.height - 5:
+                        edge_blockers.append(type('EZ', (), {'x1': r.x, 'y1': r.y, 'x2': r.x + r.w, 'y2': r.y + r.h})())
+                    elif side == "top" and r.y <= 5:
+                        edge_blockers.append(type('EZ', (), {'x1': r.x, 'y1': r.y, 'x2': r.x + r.w, 'y2': r.y + r.h})())
+            for ex in edge_blockers:
                 if side == "bottom" and ex.y2 >= cfg.height - 5:
-                    # Exclusion zone touches bottom edge — reduce available width
                     axis_length = min(axis_length, ex.x1)
                 elif side == "top" and ex.y1 <= 5:
                     axis_length = min(axis_length, ex.x1)
         else:
             axis_length = cfg.height
 
-        # Get widths along the edge for each connector
+        # Get widths for all connectors on this side
         widths = []
         for ec in edges:
-            if ec.ref in fp_lookup and ec.ref in pads_by_ref:
-                fp = fp_lookup[ec.ref]
-                bb = board.get_item_bounding_box(fp)
-                if side in ("top", "bottom"):
-                    widths.append(bb.size.x / 1e6)
-                else:
-                    widths.append(bb.size.y / 1e6)
+            if ec.ref in fp_lookup:
+                bb = board.get_item_bounding_box(fp_lookup[ec.ref])
+                w = (bb.size.x if side in ("top", "bottom") else bb.size.y) / 1e6
+                widths.append(w)
             else:
-                widths.append(15.0)  # fallback
+                widths.append(15.0)
 
-        # Find x-ranges blocked by occupied rects in the connector zone.
-        # Connectors can extend ~20mm from the edge, so block anything in that zone.
-        blocked_ranges = []  # list of (x_start, x_end)
-        connector_depth = max(widths) + constraints.mfg().min_component_clearance * 2 if widths else 20
-        if state and side in ("top", "bottom"):
-            for r in state.occupied:
-                if r.max_height is not None:
-                    continue  # roofed rects don't block edge connectors
-                if side == "top" and r.y < connector_depth:
-                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
-                elif side == "bottom" and r.y + r.h > cfg.height - connector_depth:
-                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
-        blocked_ranges.sort()
-
-        # Compute available segments along the edge (excluding blocked ranges)
-        margin = constraints.mfg().min_edge_clearance + 1.5  # mm from board corners
-        available_segments = []  # list of (start, end) free segments
-        seg_start = margin
-        for bx1, bx2 in blocked_ranges:
-            if bx1 > seg_start:
-                available_segments.append((seg_start, bx1))
-            seg_start = max(seg_start, bx2)
-        if seg_start < axis_length - margin:
-            available_segments.append((seg_start, axis_length - margin))
-
-        # Distribute connectors across available segments
-        total_available = sum(e - s for s, e in available_segments)
+        # Compute evenly-spaced positions
         total_width = sum(widths)
-
-        positions_along = []
-        if total_available >= total_width:
-            # Spread across available segments with gaps
-            gap = max(1.0, (total_available - total_width) / (len(edges) + 1))
-            seg_idx = 0
-            cursor = available_segments[0][0] if available_segments else margin
-            for w in widths:
-                center = cursor + gap + w / 2
-                # Advance to next segment if current doesn't fit
-                while seg_idx < len(available_segments):
-                    seg_start, seg_end = available_segments[seg_idx]
-                    if center - w/2 >= seg_start and center + w/2 <= seg_end:
-                        break
-                    if center + w/2 > seg_end and seg_idx + 1 < len(available_segments):
-                        seg_idx += 1
-                        center = available_segments[seg_idx][0] + w/2 + 0.5
-                    else:
-                        break
-                # Clamp to board
-                center = max(w/2 + margin, min(axis_length - w/2 - margin, center))
-                positions_along.append(center)
-                cursor = center + w / 2
-        else:
-            # Pack tightly, just skip blocked ranges
+        usable = axis_length - 2 * margin
+        n = len(edges)
+        if usable >= total_width and n > 0:
+            gap = (usable - total_width) / (n + 1)
+            positions_along = []
             cursor = margin
             for w in widths:
-                center = cursor + w / 2
-                for bx1, bx2 in blocked_ranges:
-                    if center - w/2 < bx2 and center + w/2 > bx1:
-                        center = bx2 + w/2 + 0.5
-                center = max(w/2 + margin, min(axis_length - w/2 - margin, center))
-                positions_along.append(center)
-                cursor = center + w / 2 + 1.0
+                cursor += gap
+                positions_along.append(cursor + w / 2)
+                cursor += w
+        else:
+            # Tight fit: pack sequentially with minimal gaps
+            gap = max(0.5, (usable - total_width) / max(1, n - 1)) if n > 1 else 0
+            cursor = margin
+            positions_along = []
+            for w in widths:
+                positions_along.append(cursor + w / 2)
+                cursor += w + gap
 
-        # Place each connector using geometry-aware positioning
         for i, ec in enumerate(edges):
+            position_along = positions_along[i]
             if ec.ref not in fp_lookup:
                 print(f"  WARNING: {ec.ref} not found in board footprints")
                 continue
@@ -492,20 +460,36 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
                 y = cfg.height - fp_info.pad_max_y - PAD_MARGIN
                 if ec.align == "flush":
                     y = cfg.height - fp_info.bbox_max_y - PAD_MARGIN
-            else:
-                y = temp_y  # left/right not yet implemented
+            elif side == "left":
+                # At 90° rotation, footprint Y maps to board X
+                # pad_min_y (negative) → small board X (near left edge)
+                x_depth = -fp_info.pad_min_y + PAD_MARGIN
+                if ec.align == "flush":
+                    x_depth = -fp_info.bbox_min_y + PAD_MARGIN
+            elif side == "right":
+                # At 270° rotation, footprint Y maps to board -X
+                # pad_max_y (positive) → large board X (near right edge)
+                x_depth = cfg.width - fp_info.pad_max_y - PAD_MARGIN
+                if ec.align == "flush":
+                    x_depth = cfg.width - fp_info.bbox_max_y - PAD_MARGIN
 
-            # Step 5: X position — use explicit or auto-distributed
-            if ec.position is not None:
-                x = ec.position
+            # Step 5: Position along edge + depth from edge
+            if side in ("top", "bottom"):
+                x = ec.position if ec.position is not None else position_along
+                # y already set above
             else:
-                x = positions_along[i]
+                y = ec.position if ec.position is not None else position_along
+                x = x_depth
 
             # Step 6: Final placement
             place_footprint(board, fp, x, y, rotation, cfg)
             placed[ec.ref] = (x, y)
             print(f"  {ec.ref} ({ec.label}) → ({x:.1f}, {y:.1f}) rot={rotation:.0f}°"
                   f"  [{ec.side}/{ec.align}] pad_above={-fp_info.pad_min_y:.1f}mm body_above={-fp_info.bbox_min_y:.1f}mm")
+
+            # Register immediately so next connector sees this as a blocker
+            if state is not None:
+                register_in_state(state, board, fp, ec.ref, x, y, fp_sizes, cfg)
 
     return placed
 
@@ -835,14 +819,14 @@ def main():
                            "x2": cfg.width - 1, "y2": cfg.height - 1}
     cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
 
-    # Phase 1b: Edge connectors
-    edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state)
+    # Phase 1b: Edge connectors (each registered in state immediately after placement)
+    edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state,
+                                           fp_sizes=fp_sizes)
     placed.update(edge_placed)
 
-    # Register edge connectors in PlacementState
+    # Register labels for edge connectors (bodies already registered inside phase_5)
     for ref, (cx, cy) in edge_placed.items():
         if ref in fp_lookup:
-            register_in_state(state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
             register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
 
     # Phase 2: Groups (uses PlacementState feasible region)

@@ -2530,37 +2530,43 @@ def kvm_constraints():
     c.module("ESP32", headers=["J3","J4"], spacing=25, edge="left")
     c.module("DuoS", headers=["J1","J2"], spacing=25, edge="right")
 
-    # Top edge connectors — order determines left-to-right placement
+    # Top edge: all external connectors, left-to-right order
     c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN", pcb_edge_offset=3.5)
     c.edge("J8", side="top", align="inset", label="KV-02 PWR")
     c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
     c.edge("J9", side="top", align="flush", label="KV-04 ETH")
+    # Bottom edge: internal connectors
+    c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
+    c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
 
-    # Groups are placed in declaration order — biggest first gets best space
+    # Groups — placed in zones that match their circuit function
+    # Use horizontal stacking where possible to avoid tall vertical columns
 
-    # TC358743 HDMI capture + ATX optocouplers — largest group, goes first
-    c.group("center_ics", refs=["U5","X1","C26","C27","U7","R10","U8","R11","U9","R12","R13","U10"],
-            zone="center", stack="vertical", spacing=1)
+    # TC358743 HDMI capture — center of board, horizontal layout
+    c.group("hdmi_capture", refs=["U5","X1","C26","C27"],
+            zone="center", stack="horizontal", spacing=3)
 
-    # USB hub — second largest
-    c.group("usb_hub", refs=["U6","X2","C38","C39"], zone="center", stack="vertical", spacing=8)
+    # ATX optocouplers — bottom strip, horizontal (connects to ATX header on bottom)
+    c.group("atx_optos", refs=["U7","R10","U8","R11","U9","R12","R13","U10"],
+            zone="bottom_strip", stack="horizontal", spacing=1)
 
-    # Internal connectors
-    c.group("csi_connector", refs=["J10"], zone="center", stack="vertical", spacing=0)
-    c.group("atx_connector", refs=["J5"], zone="center", stack="vertical", spacing=0)
+    # USB hub — under DuoS module (connects to DuoS USB)
+    c.group("usb_hub", refs=["U6","X2","C38","C39"],
+            zone="under_module:DuoS", stack="vertical", spacing=4)
 
-    # Power supply — two groups of LDOs + caps
+    # Power supply — under ESP32 module (between its headers)
     c.group("power_3v3_1v8", refs=["U1","C2","C3","U2","C5","C8"],
-            zone="center", stack="vertical", spacing=1)
+            zone="under_module:ESP32", stack="vertical", spacing=1)
     c.group("power_1v2_2v5", refs=["U3","C10","C11","U4","C13","C14"],
-            zone="center", stack="vertical", spacing=1)
+            zone="under_module:ESP32", stack="vertical", spacing=1)
     c.near("C4", target="U1", max_distance=8)
     c.near("C9", target="U2", max_distance=8)
     c.near("C12", target="U3", max_distance=8)
     c.near("C15", target="U4", max_distance=8)
 
-    # Power input passives near PWR connector — vertical to fit in narrow corridors
-    c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="center", stack="vertical", spacing=2)
+    # Power input passives — near USB-C power connector, top strip
+    c.group("power_input", refs=["R1","R2","C1","D1","R3"],
+            zone="top_strip", stack="horizontal", spacing=2)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
         c.near(cap, target="U5", max_distance=10)

@@ -184,7 +184,7 @@ def _push_apart(
     ox = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
     oy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
 
-    NUDGE = 0.1  # extra separation beyond exact contact
+    NUDGE = 0.5  # extra separation beyond exact contact
 
     # Push along the axis with the smaller overlap (minimum displacement)
     displacement = 0.0
