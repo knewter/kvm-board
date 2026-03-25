@@ -91,44 +91,34 @@ def get_fp_center_mm(fp, cfg):
 def get_footprint_info(board, fp, cfg, pads_by_ref):
     """Extract FootprintInfo for edge placement from a live footprint.
 
-    Uses pads matched to the footprint to compute pad extents relative
-    to the footprint center. Checks for a PCB Edge marker offset for
-    HDMI connector J6 (hardcoded 3.5mm, the only connector using it).
+    Measures pad and body extents relative to the footprint center at its
+    CURRENT position and orientation. Caller must ensure the footprint is
+    already rotated to its intended edge orientation before calling.
     """
     bb = board.get_item_bounding_box(fp)
     cx = fp.position.x / 1e6
     cy = fp.position.y / 1e6
-    bb_y1 = bb.pos.y / 1e6
-    bb_y2 = bb_y1 + bb.size.y / 1e6
 
     ref = fp.reference_field.text.value if fp.reference_field else ""
 
-    # Pad Y positions relative to footprint center (in page coordinates,
-    # before accounting for board origin — doesn't matter since we subtract)
+    # Pad positions relative to footprint center
     pad_ys = []
     for p in pads_by_ref.get(ref, []):
-        pad_ys.append(p.position.y / 1e6)
+        pad_ys.append(p.position.y / 1e6 - cy)
 
-    if pad_ys:
-        pad_min_y = min(pad_ys) - cy
-        pad_max_y = max(pad_ys) - cy
-    else:
+    if not pad_ys:
         # Fallback: use bounding box
-        pad_min_y = bb_y1 - cy
-        pad_max_y = bb_y2 - cy
+        pad_ys = [bb.pos.y / 1e6 - cy, (bb.pos.y + bb.size.y) / 1e6 - cy]
 
-    bbox_min_y = bb_y1 - cy
-    bbox_max_y = bb_y2 - cy
+    bbox_min_y = bb.pos.y / 1e6 - cy
+    bbox_max_y = (bb.pos.y + bb.size.y) / 1e6 - cy
 
-    # PCB Edge marker: J6 (HDMI) has a "PCB Edge" text at y=3.5 in
-    # footprint coordinates.  This is the only connector that uses it.
-    pcb_edge_y = None
-    if ref == "J6":
-        pcb_edge_y = 3.5
+    # PCB Edge marker: J6 (HDMI) has a "PCB Edge" text at y=3.5 in footprint coords
+    pcb_edge_y = 3.5 if ref == "J6" else None
 
     return FootprintInfo(
-        pad_min_y=pad_min_y,
-        pad_max_y=pad_max_y,
+        pad_min_y=min(pad_ys),
+        pad_max_y=max(pad_ys),
         bbox_min_y=bbox_min_y,
         bbox_max_y=bbox_max_y,
         pcb_edge_y=pcb_edge_y,
@@ -350,39 +340,65 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref):
                 positions_along.append(cursor + w / 2)
                 cursor += w + 2.0
 
-        # Place each connector
+        # Place each connector using geometry-aware positioning
         for i, ec in enumerate(edges):
             if ec.ref not in fp_lookup:
                 print(f"  WARNING: {ec.ref} not found in board footprints")
                 continue
 
             fp = fp_lookup[ec.ref]
-            fp_info = get_footprint_info(board, fp, cfg, pads_by_ref)
 
-            pos = compute_edge_position(
-                side=ec.side,
-                align=ec.align,
-                fp_info=fp_info,
-                board_width=cfg.width,
-                board_height=cfg.height,
-            )
+            # Step 1: Determine rotation for this edge
+            if ec.rotation is not None:
+                rotation = ec.rotation
+            elif side == "top":
+                rotation = 180
+            elif side == "bottom":
+                rotation = 0
+            elif side == "left":
+                rotation = 90
+            else:
+                rotation = 270
 
-            # Use explicit position if provided, otherwise auto-distributed
+            # Step 2: Temporarily place at board center with correct rotation
+            # so we can read pad positions relative to center in the correct orientation
+            temp_x, temp_y = cfg.width / 2, cfg.height / 2
+            place_footprint(board, fp, temp_x, temp_y, rotation, cfg)
+
+            # Step 3: Re-read pad positions to get accurate geometry at this rotation
+            pads_by_ref_new = match_pads_to_footprints(board, {ec.ref: fp}, cfg)
+            fp_info = get_footprint_info(board, fp, cfg, pads_by_ref_new)
+
+            # Step 4: Compute Y position from pad extent
+            PAD_MARGIN = 0.5  # mm inside board edge
+            if side == "top":
+                # pads extend pad_min_y above center (negative = above)
+                # We want: center_y + pad_min_y = PAD_MARGIN
+                y = -fp_info.pad_min_y + PAD_MARGIN
+                # If PCB Edge marker exists, use it instead
+                if ec.align == "pcb_edge_marker" and fp_info.pcb_edge_y is not None:
+                    y = fp_info.pcb_edge_y
+                elif ec.align == "flush":
+                    # Body fully inside
+                    y = -fp_info.bbox_min_y + PAD_MARGIN
+            elif side == "bottom":
+                y = cfg.height - fp_info.pad_max_y - PAD_MARGIN
+                if ec.align == "flush":
+                    y = cfg.height - fp_info.bbox_max_y - PAD_MARGIN
+            else:
+                y = temp_y  # left/right not yet implemented
+
+            # Step 5: X position — use explicit or auto-distributed
             if ec.position is not None:
-                along_pos = ec.position
+                x = ec.position
             else:
-                along_pos = positions_along[i]
+                x = positions_along[i]
 
-            if side in ("top", "bottom"):
-                x, y = along_pos, pos.y
-            else:
-                x, y = pos.x, along_pos
-
-            rotation = ec.rotation if ec.rotation is not None else pos.rotation
+            # Step 6: Final placement
             place_footprint(board, fp, x, y, rotation, cfg)
             placed[ec.ref] = (x, y)
             print(f"  {ec.ref} ({ec.label}) → ({x:.1f}, {y:.1f}) rot={rotation:.0f}°"
-                  f"  [{ec.side}/{ec.align}]")
+                  f"  [{ec.side}/{ec.align}] pad_above={-fp_info.pad_min_y:.1f}mm body_above={-fp_info.bbox_min_y:.1f}mm")
 
     return placed
 
@@ -778,6 +794,31 @@ def main():
     # Phase 5: Edge connectors
     edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref)
     placed.update(edge_placed)
+
+    # Phase 5b: Shrink zones to exclude connector footprints
+    # Find max Y extent of top-edge connectors and min Y of bottom-edge connectors
+    top_max_y = 0
+    bottom_min_y = cfg.height
+    for ec in constraints.edges():
+        if ec.ref in fp_lookup and ec.ref in edge_placed:
+            bb = board.get_item_bounding_box(fp_lookup[ec.ref])
+            bb_y2 = (bb.pos.y + bb.size.y) / 1e6 - cfg.origin_y
+            bb_y1 = bb.pos.y / 1e6 - cfg.origin_y
+            if ec.side == "top":
+                top_max_y = max(top_max_y, bb_y2 + 2)  # 2mm clearance
+            elif ec.side == "bottom":
+                bottom_min_y = min(bottom_min_y, bb_y1 - 2)
+
+    if top_max_y > 0 or bottom_min_y < cfg.height:
+        print(f"\n  Shrinking zones: top clearance={top_max_y:.1f}mm, bottom clearance={cfg.height - bottom_min_y:.1f}mm")
+        from placer.zones import PlacementZone
+        for name, z in zones.items():
+            if name == "top_strip":
+                continue  # top_strip is for connectors, don't shrink
+            new_y1 = max(z.y1, top_max_y)
+            new_y2 = min(z.y2, bottom_min_y)
+            if new_y1 < new_y2:
+                zones[name] = PlacementZone(z.name, z.x1, new_y1, z.x2, new_y2)
 
     # Phase 6: Groups
     group_placed = phase_6_groups(board, fp_lookup, constraints, zones, fp_sizes, cfg)

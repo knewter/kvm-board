@@ -2541,16 +2541,20 @@ def kvm_constraints():
     c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
 
     # Power supply — 2 groups under ESP32, 2 in center to spread out
-    # Power supply — each LDO with its own caps, spread across ESP32 zone
-    # LDOs are 8.8x7.3mm, caps are ~2-4mm. At spacing=5, each group of 4 needs ~19mm
-    c.group("power_3v3", refs=["U1","C2","C3","C4"], zone="under_module:ESP32", stack="vertical", spacing=5)
-    c.group("power_1v8", refs=["U2","C5","C8","C9"], zone="under_module:ESP32", stack="vertical", spacing=5)
-    c.group("power_1v2", refs=["U3","C10","C11","C12"], zone="under_module:ESP32", stack="vertical", spacing=5)
-    c.group("power_2v5", refs=["U4","C13","C14","C15"], zone="under_module:ESP32", stack="vertical", spacing=5)
+    # Power supply — all LDOs in one group under ESP32 with tight packing
+    # LDOs are 8.8x7.3mm, caps are 2-4mm. Interleave LDO + caps.
+    c.group("power_regulators",
+            refs=["U1","C2","C3","U2","C5","C8","U3","C10","C11","U4","C13","C14"],
+            zone="under_module:ESP32", stack="vertical", spacing=3)
+    # Extra bypass caps as near constraints
+    c.near("C4", target="U1", max_distance=8)
+    c.near("C9", target="U2", max_distance=8)
+    c.near("C12", target="U3", max_distance=8)
+    c.near("C15", target="U4", max_distance=8)
     c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="top_strip", stack="horizontal", spacing=5)
 
     # TC358743 HDMI capture — center
-    c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=8)
+    c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=3)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
         c.near(cap, target="U5", max_distance=10)
@@ -2571,7 +2575,9 @@ def kvm_constraints():
     c.near("C40", target="U6", max_distance=10)
 
     # ATX optocouplers — center bottom
-    c.group("atx", refs=["U7","R10","U8","R11","U9","R12","R13","U10"], zone="center", stack="vertical", spacing=4)
+    # ATX optocouplers — split into 2 horizontal rows to save vertical space
+    c.group("atx_top", refs=["U7","R10","U8","R11"], zone="center", stack="horizontal", spacing=5)
+    c.group("atx_bot", refs=["U9","R12","R13","U10"], zone="center", stack="horizontal", spacing=5)
 
     # Extra power caps
     c.near("C6", target="U4", max_distance=10)
