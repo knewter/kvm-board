@@ -1,0 +1,33 @@
+# KVM Board — Buildroot config fragment
+# Apply on top of milkv-duos-musl-riscv64-sd base config
+#
+# Usage: cat this into the defconfig after the base, or use BR2_DEFCONFIG
+
+# Python3 for KVMD daemon
+BR2_PACKAGE_PYTHON3=y
+BR2_PACKAGE_PYTHON3_SSL=y
+BR2_PACKAGE_PYTHON3_UNICODEDATA=y
+BR2_PACKAGE_PYTHON3_SQLITE=n
+
+# aiohttp deps (C extensions need cross-compile)
+BR2_PACKAGE_PYTHON_AIOHTTP=y
+BR2_PACKAGE_PYTHON_MULTIDICT=y
+BR2_PACKAGE_PYTHON_YARL=y
+
+# Pillow for video frame capture (JPEG encoding)
+BR2_PACKAGE_PYTHON_PILLOW=y
+BR2_PACKAGE_LIBJPEG=y
+
+# Networking
+BR2_PACKAGE_DROPBEAR=y
+BR2_PACKAGE_AVAHI=y
+BR2_PACKAGE_AVAHI_DAEMON=y
+
+# USB gadget configfs (for virtual media / mass storage)
+BR2_PACKAGE_LIBCOMPOSITE=y
+
+# V4L2 utils (for TC358743 camera debugging)
+BR2_PACKAGE_V4L_UTILS=y
+
+# NTP for time sync
+BR2_PACKAGE_CHRONY=y

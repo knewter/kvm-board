@@ -1,0 +1,47 @@
+#!/bin/sh
+#
+# Configure GPIO pinmux for KVM carrier board.
+# Must run before S99kvmd.
+#
+
+start() {
+    echo "Setting up pinmux for KVM board..."
+
+    # UART1 for ESP32-S3 protocol link
+    # GP0 → UART1_TX, GP1 → UART1_RX
+    if command -v duo-pinmux >/dev/null 2>&1; then
+        duo-pinmux -w GP0/UART1_TX
+        duo-pinmux -w GP1/UART1_RX
+        echo "  UART1: GP0=TX, GP1=RX"
+    else
+        echo "  duo-pinmux not found, skipping (pins may need manual config)"
+    fi
+
+    # ATX GPIO pins — configure as input/output as needed
+    # Power button output (to optocoupler)
+    echo 440 > /sys/class/gpio/export 2>/dev/null
+    echo out > /sys/class/gpio/gpio440/direction 2>/dev/null
+    echo 0 > /sys/class/gpio/gpio440/value 2>/dev/null
+
+    # Reset button output (to optocoupler)
+    echo 441 > /sys/class/gpio/export 2>/dev/null
+    echo out > /sys/class/gpio/gpio441/direction 2>/dev/null
+    echo 0 > /sys/class/gpio/gpio441/value 2>/dev/null
+
+    # Power LED input (from optocoupler)
+    echo 442 > /sys/class/gpio/export 2>/dev/null
+    echo in > /sys/class/gpio/gpio442/direction 2>/dev/null
+
+    # HDD LED input (from optocoupler)
+    echo 443 > /sys/class/gpio/export 2>/dev/null
+    echo in > /sys/class/gpio/gpio443/direction 2>/dev/null
+
+    echo "  ATX GPIO: pins 440-443 configured"
+}
+
+case "$1" in
+    start)   start ;;
+    stop)    ;;
+    restart) start ;;
+    *)       echo "Usage: $0 {start|stop|restart}" ;;
+esac

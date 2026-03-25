@@ -556,3 +556,46 @@ run = "uv run {{config_root}}/scripts/generate-test-vectors.py"
 [tasks."firmware:sim"]
 description = "Build the native ESP32 HID simulator"
 run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo build -p kvm-sim --release"
+
+[tasks."duos:build"]
+description = "Build Milk-V Duo S Linux image with KVMD (requires Docker)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="{{config_root}}"
+SDK_DIR="$ROOT/.tools/duo-buildroot-sdk-v2"
+
+# Clone SDK if needed
+if [ ! -d "$SDK_DIR" ]; then
+  echo "Cloning Duo S Buildroot SDK..."
+  git clone https://github.com/milkv-duo/duo-buildroot-sdk-v2.git --depth=1 "$SDK_DIR"
+fi
+
+# Install KVM overlay
+bash "$ROOT/software/buildroot/install.sh" "$SDK_DIR"
+
+# Build with Docker
+if ! docker info >/dev/null 2>&1; then
+  echo "ERROR: Docker is required to build the Duo S image"
+  exit 1
+fi
+
+echo "Building Duo S image (this takes ~20 min first time)..."
+docker run --rm --privileged \
+  -v "$SDK_DIR":/home/work \
+  milkvtech/milkv-duo:latest \
+  /bin/bash -c "cd /home/work && export FORCE_UNSAFE_CONFIGURE=1 && ./build.sh milkv-duos-musl-riscv64-sd"
+
+# Copy output
+IMG=$(ls "$SDK_DIR"/out/milkv-duos-musl-riscv64-sd-*.img 2>/dev/null | tail -1)
+if [ -n "$IMG" ]; then
+  cp "$IMG" "$ROOT/.tools/duos-kvmd.img"
+  echo ""
+  echo "Image built: .tools/duos-kvmd.img"
+  echo "Flash to SD: dd if=.tools/duos-kvmd.img of=/dev/sdX bs=1M status=progress"
+else
+  echo "ERROR: No image found in $SDK_DIR/out/"
+  exit 1
+fi
+"""
