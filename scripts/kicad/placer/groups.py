@@ -70,10 +70,12 @@ def _place_vertical(
     heights = [fp_sizes[r][1] for r in refs]
     n = len(refs)
 
+    # Use edge-to-edge spacing: gap between component edges, not centers.
+    # Total span = sum of all heights + gap * (n-1)
     if n == 1:
         total_span = heights[0]
     else:
-        total_span = heights[0] / 2 + spacing * (n - 1) + heights[-1] / 2
+        total_span = sum(heights) + spacing * (n - 1)
 
     if total_span > zone.height:
         raise ValueError(
@@ -90,10 +92,7 @@ def _place_vertical(
         )
 
     # Starting y: center the entire span vertically around zone.center_y.
-    if n == 1:
-        start_y = zone.center_y
-    else:
-        start_y = zone.center_y - (heights[0] / 2 + spacing * (n - 1) + heights[-1] / 2) / 2 + heights[0] / 2
+    start_y = zone.center_y - total_span / 2 + heights[0] / 2
 
     positions: dict[str, tuple[float, float]] = {}
     current_y = start_y
@@ -110,7 +109,8 @@ def _place_vertical(
         positions[ref] = (x, y)
 
         if i < n - 1:
-            current_y += spacing
+            # Edge-to-edge: move by half current height + gap + half next height
+            current_y += h / 2 + spacing + heights[i + 1] / 2
 
     return positions
 
@@ -125,10 +125,11 @@ def _place_horizontal(
     widths = [fp_sizes[r][0] for r in refs]
     n = len(refs)
 
+    # Edge-to-edge spacing
     if n == 1:
         total_span = widths[0]
     else:
-        total_span = widths[0] / 2 + spacing * (n - 1) + widths[-1] / 2
+        total_span = sum(widths) + spacing * (n - 1)
 
     if total_span > zone.width:
         raise ValueError(
@@ -136,7 +137,6 @@ def _place_horizontal(
             f"required width {total_span:.2f}mm > zone width {zone.width:.2f}mm"
         )
 
-    # Also verify tallest component fits vertically.
     max_height = max(fp_sizes[r][1] for r in refs)
     if max_height > zone.height:
         raise ValueError(
@@ -144,11 +144,7 @@ def _place_horizontal(
             f"tallest component {max_height:.2f}mm > zone height {zone.height:.2f}mm"
         )
 
-    # Starting x: center the span horizontally around zone.center_x.
-    if n == 1:
-        start_x = zone.center_x
-    else:
-        start_x = zone.center_x - (widths[0] / 2 + spacing * (n - 1) + widths[-1] / 2) / 2 + widths[0] / 2
+    start_x = zone.center_x - total_span / 2 + widths[0] / 2
 
     positions: dict[str, tuple[float, float]] = {}
     current_x = start_x
@@ -158,13 +154,12 @@ def _place_horizontal(
         x = current_x
         y = zone.center_y
 
-        # Clamp to zone bounds.
         x = max(zone.x1, min(zone.x2, x))
         y = max(zone.y1, min(zone.y2, y))
 
         positions[ref] = (x, y)
 
         if i < n - 1:
-            current_x += spacing
+            current_x += w / 2 + spacing + widths[i + 1] / 2
 
     return positions

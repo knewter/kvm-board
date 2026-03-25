@@ -129,8 +129,10 @@ def compute_cartouche(theme: dict, clear_zone: dict) -> dict:
     # ------------------------------------------------------------------
     texts: list[dict] = []
 
-    def _text(text: str, x: float, y: float, size: float, bold: bool = False) -> dict:
-        item: dict = {"text": text, "x": x, "y": y, "size": size}
+    def _text(text: str, x: float, y: float, size: float, bold: bool = False,
+              h_align: str = "center", v_align: str = "center") -> dict:
+        item: dict = {"text": text, "x": x, "y": y, "size": size,
+                      "h_align": h_align, "v_align": v_align}
         if bold:
             item["bold"] = True
         return item
@@ -141,17 +143,12 @@ def compute_cartouche(theme: dict, clear_zone: dict) -> dict:
     title_y = (row0_y1 + row0_y2) / 2.0
     texts.append(_text(theme["name"], cx, title_y, _TITLE_SIZE, bold=True))
 
-    # Row 1 — description left, URL right
+    # Row 1 — description left-aligned, URL right-aligned
     desc_y = (row1_y1 + row1_y2) / 2.0
-    # Left-aligned description: use KVM-OVER-IP CARRIER as standard description
-    desc_x = bx1 + 1.0
-    texts.append(_text("KVM-OVER-IP CARRIER", desc_x, desc_y, _BODY_SIZE))
-    # Right-aligned URL: place near right edge
-    url_x = bx2 - 1.0
-    texts.append(_text(theme["url"], url_x, desc_y, _BODY_SIZE))
+    texts.append(_text("KVM-OVER-IP CARRIER", bx1 + 1.0, desc_y, _BODY_SIZE, h_align="left"))
+    texts.append(_text(theme["url"], bx2 - 1.0, desc_y, _BODY_SIZE, h_align="right"))
 
     # Row 2 — left cell: REV label + value; right cell: DATE label + value
-    # REV cell (x: bx1 .. split_x)
     rev_cell_cx = (bx1 + split_x) / 2.0
     rev_label_y = row2_y1 + row2_h * 0.30
     rev_value_y = row2_y1 + row2_h * 0.72

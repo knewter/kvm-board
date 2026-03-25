@@ -300,10 +300,19 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref):
     for ec in constraints.edges():
         by_side.setdefault(ec.side, []).append(ec)
 
+    exclusions = list(constraints.exclusions())
+
     for side, edges in by_side.items():
         # Determine the axis length for distribution
         if side in ("top", "bottom"):
             axis_length = cfg.width
+            # Reduce available length by exclusion zones on this edge
+            for ex in exclusions:
+                if side == "bottom" and ex.y2 >= cfg.height - 5:
+                    # Exclusion zone touches bottom edge — reduce available width
+                    axis_length = min(axis_length, ex.x1)
+                elif side == "top" and ex.y1 <= 5:
+                    axis_length = min(axis_length, ex.x1)
         else:
             axis_length = cfg.height
 
@@ -625,7 +634,12 @@ def phase_9_silkscreen(board, cfg, constraints, placed, zones):
     theme = cfg.theme
 
     # Helper: create a silkscreen text item
-    def create_text(text, x, y, size_mm, bold=False, layer='BL_F_SilkS'):
+    # Text alignment constants (from protobuf enum)
+    HA_LEFT, HA_CENTER, HA_RIGHT = 1, 2, 3
+    VA_TOP, VA_CENTER, VA_BOTTOM = 1, 2, 3
+
+    def create_text(text, x, y, size_mm, bold=False, layer='BL_F_SilkS',
+                    h_align=None, v_align=None):
         t = BoardText()
         t.layer = BoardLayer.Value(layer)
         t.position = Vector2.from_xy_mm(cfg.origin_x + x, cfg.origin_y + y)
@@ -634,6 +648,10 @@ def phase_9_silkscreen(board, cfg, constraints, placed, zones):
         t.attributes.stroke_width = int(size_mm * 0.15 * 1e6)
         t.attributes.bold = bold
         t.attributes.font_name = theme.get("font", "JetBrains Mono")
+        if h_align is not None:
+            t.attributes.horizontal_alignment = h_align
+        if v_align is not None:
+            t.attributes.vertical_alignment = v_align
         board.create_items([t])
 
     # Helper: create a silkscreen line segment
@@ -646,23 +664,30 @@ def phase_9_silkscreen(board, cfg, constraints, placed, zones):
         board.create_items([s])
 
     # --- Cartouche ---
-    if "bottom_right_clear" in zones:
-        brc = zones["bottom_right_clear"]
-        clear_zone = {"x1": brc.x1, "y1": brc.y1, "x2": brc.x2, "y2": brc.y2}
+    # Anchor cartouche to actual board bottom-right corner (not zone)
+    cart_width = 45  # mm — wide enough for text
+    cart_height = 20  # mm
+    clear_zone = {
+        "x1": cfg.width - cart_width - 1,  # 1mm from right edge
+        "y1": cfg.height - cart_height - 1,  # 1mm from bottom edge
+        "x2": cfg.width - 1,
+        "y2": cfg.height - 1,
+    }
+    if True:  # always place cartouche
         cartouche = compute_cartouche(theme, clear_zone)
 
         # Draw border and divider lines
         for line in cartouche["lines"]:
             create_line(line["x1"], line["y1"], line["x2"], line["y2"], line["width"])
 
-        # Draw text items
+        # Draw text items with alignment
+        align_map = {"left": HA_LEFT, "center": HA_CENTER, "right": HA_RIGHT}
         for txt in cartouche["texts"]:
+            ha = align_map.get(txt.get("h_align", "center"), HA_CENTER)
             create_text(txt["text"], txt["x"], txt["y"], txt["size"],
-                        bold=txt.get("bold", False))
+                        bold=txt.get("bold", False), h_align=ha)
 
         print(f"  Cartouche: {len(cartouche['lines'])} lines, {len(cartouche['texts'])} texts")
-    else:
-        print("  WARNING: No bottom_right_clear zone for cartouche")
 
     # --- Connector labels ---
     labels = compute_labels(constraints, placed)
@@ -788,6 +813,29 @@ def main():
     # Phase 3: Module headers
     placed = phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref)
 
+    # Phase 3b: Pre-compute cartouche and register as exclusion zone
+    # The cartouche box defines its own exclusion — no hardcoded coordinates
+    cart_width = 45
+    cart_height = 20
+    cart_clear_zone = {
+        "x1": cfg.width - cart_width - 1,
+        "y1": cfg.height - cart_height - 1,
+        "x2": cfg.width - 1,
+        "y2": cfg.height - 1,
+    }
+    cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
+    # Register the cartouche box as an exclusion zone
+    from constraints import ExclusionZone
+    cart_box = cartouche_data["box"]
+    constraints._exclusions.append(ExclusionZone(
+        name="cartouche",
+        x1=cart_box["x1"] - 1,  # 1mm margin
+        y1=cart_box["y1"] - 1,
+        x2=cart_box["x2"] + 1,
+        y2=cart_box["y2"] + 1,
+    ))
+    print(f"  Cartouche exclusion: ({cart_box['x1']:.0f},{cart_box['y1']:.0f})-({cart_box['x2']:.0f},{cart_box['y2']:.0f})")
+
     # Phase 4: Compute placement zones
     zones = phase_4_zones(cfg, constraints, fp_data)
 
@@ -809,14 +857,23 @@ def main():
             elif ec.side == "bottom":
                 bottom_min_y = min(bottom_min_y, bb_y1 - 2)
 
-    if top_max_y > 0 or bottom_min_y < cfg.height:
-        print(f"\n  Shrinking zones: top clearance={top_max_y:.1f}mm, bottom clearance={cfg.height - bottom_min_y:.1f}mm")
+    # Apply exclusion zones (from constraints) to placement zones
+    exclusions = list(constraints.exclusions())
+    if exclusions:
+        print(f"\n  Exclusion zones: {', '.join(ex.name for ex in exclusions)}")
+
+    if top_max_y > 0 or bottom_min_y < cfg.height or exclusions:
+        print(f"  Shrinking zones: top clearance={top_max_y:.1f}mm, bottom clearance={cfg.height - bottom_min_y:.1f}mm")
         from placer.zones import PlacementZone
         for name, z in zones.items():
             if name == "top_strip":
-                continue  # top_strip is for connectors, don't shrink
+                continue
             new_y1 = max(z.y1, top_max_y)
             new_y2 = min(z.y2, bottom_min_y)
+            # Shrink if zone overlaps any exclusion zone
+            for ex in exclusions:
+                if z.x2 > ex.x1 and z.x1 < ex.x2 and new_y2 > ex.y1:
+                    new_y2 = min(new_y2, ex.y1 - 2)
             if new_y1 < new_y2:
                 zones[name] = PlacementZone(z.name, z.x1, new_y1, z.x2, new_y2)
 

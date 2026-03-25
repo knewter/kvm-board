@@ -89,6 +89,25 @@ class NearConstraint:
 
 
 @dataclass
+class ExclusionZone:
+    """A rectangular area where no components may be placed.
+
+    Parameters
+    ----------
+    name:
+        Descriptive name (e.g. "cartouche", "mounting_hole_clearance").
+    x1, y1, x2, y2:
+        Rectangle bounds in mm relative to board origin.
+        Can also use "right", "bottom" anchors via helper methods.
+    """
+    name: str
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
+
+@dataclass
 class ModuleConstraint:
     """A dual-header through-hole socket for a daughter module (e.g. ESP32-S3).
 
@@ -123,6 +142,7 @@ class Constraints:
     _groups: list[GroupConstraint] = field(default_factory=list, repr=False)
     _nears: list[NearConstraint] = field(default_factory=list, repr=False)
     _modules: list[ModuleConstraint] = field(default_factory=list, repr=False)
+    _exclusions: list[ExclusionZone] = field(default_factory=list, repr=False)
 
     # ------------------------------------------------------------------
     # Builder methods
@@ -176,6 +196,19 @@ class Constraints:
     ) -> "Constraints":
         """Add a ModuleConstraint and return *self* for chaining."""
         self._modules.append(ModuleConstraint(name=name, headers=headers, spacing=spacing, edge=edge))
+        return self
+
+    def exclude(
+        self,
+        name: str,
+        *,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+    ) -> "Constraints":
+        """Add an ExclusionZone — no components may be placed here."""
+        self._exclusions.append(ExclusionZone(name=name, x1=x1, y1=y1, x2=x2, y2=y2))
         return self
 
     # ------------------------------------------------------------------
@@ -238,3 +271,7 @@ class Constraints:
     def modules(self) -> Iterator[ModuleConstraint]:
         """Iterate over all ModuleConstraints."""
         return iter(self._modules)
+
+    def exclusions(self) -> Iterator[ExclusionZone]:
+        """Iterate over all ExclusionZones."""
+        return iter(self._exclusions)

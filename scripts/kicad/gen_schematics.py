@@ -2536,17 +2536,19 @@ def kvm_constraints():
     c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
     c.edge("J9", side="top", align="flush", label="KV-04 ETH")
 
-    # Bottom connectors
-    c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
-    c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
+    # Internal connectors — cable-connected, don't need board edge
+    c.group("csi_connector", refs=["J10"], zone="center", stack="vertical", spacing=0)
+    c.group("atx_connector", refs=["J5"], zone="center", stack="vertical", spacing=0)
 
     # Power supply — 2 groups under ESP32, 2 in center to spread out
     # Power supply — all LDOs in one group under ESP32 with tight packing
     # LDOs are 8.8x7.3mm, caps are 2-4mm. Interleave LDO + caps.
-    c.group("power_regulators",
-            refs=["U1","C2","C3","U2","C5","C8","U3","C10","C11","U4","C13","C14"],
-            zone="under_module:ESP32", stack="vertical", spacing=3)
-    # Extra bypass caps as near constraints
+    # Power supply — LDOs are 9x7mm, arrange as 2 vertical pairs under ESP32
+    # Each pair: LDO + 2 caps vertically, 2 pairs side by side
+    c.group("power_3v3_1v8", refs=["U1","C2","C3","U2","C5","C8"],
+            zone="under_module:ESP32", stack="vertical", spacing=1)
+    c.group("power_1v2_2v5", refs=["U3","C10","C11","U4","C13","C14"],
+            zone="under_module:ESP32", stack="vertical", spacing=1)
     c.near("C4", target="U1", max_distance=8)
     c.near("C9", target="U2", max_distance=8)
     c.near("C12", target="U3", max_distance=8)
@@ -2554,7 +2556,9 @@ def kvm_constraints():
     c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="top_strip", stack="horizontal", spacing=5)
 
     # TC358743 HDMI capture — center
-    c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=3)
+    # TC358743 + ATX merged into one center group to avoid subdivision issues
+    c.group("center_ics", refs=["U5","X1","C26","C27","U7","R10","U8","R11","U9","R12","R13","U10"],
+            zone="center", stack="vertical", spacing=1)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
         c.near(cap, target="U5", max_distance=10)
@@ -2576,12 +2580,14 @@ def kvm_constraints():
 
     # ATX optocouplers — center bottom
     # ATX optocouplers — split into 2 horizontal rows to save vertical space
-    c.group("atx_top", refs=["U7","R10","U8","R11"], zone="center", stack="horizontal", spacing=5)
-    c.group("atx_bot", refs=["U9","R12","R13","U10"], zone="center", stack="horizontal", spacing=5)
+    # ATX optocouplers now merged into center_ics group above
 
     # Extra power caps
     c.near("C6", target="U4", max_distance=10)
     c.near("C7", target="U4", max_distance=10)
+
+    # Note: cartouche exclusion zone is computed automatically by layout_board.py
+    # from the actual cartouche silkscreen box — no need to hardcode it here
 
     return c
 
