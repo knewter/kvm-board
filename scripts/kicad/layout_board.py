@@ -6,18 +6,18 @@
 """Declarative PCB layout orchestrator for the KVM carrier board.
 
 Connects to a running KiCad instance via kipy IPC API and executes the
-full placement pipeline:
+full placement pipeline in three phases:
 
-  1. Board outline + PlacementState init
-  2. Footprint geometry scan + component heights
-  3. Module header placement + register in state
-  3b. Exclusion zone resolution + cartouche
-  5. Edge connector placement + register in state
-  6. Group placement (V2 — PlacementState bin packing)
-  7. Near-constraint placement (V2 — PlacementState)
-  8. Copper zone creation
-  9. Silkscreen (cartouche + labels + back text)
- 10. Verification
+  Phase 0:  Board outline + PlacementState init + geometry scan
+  Phase 1a: Module header placement (anchored to board edges)
+  Phase 1b: Edge connector placement (anchored to board edges)
+  Phase 1c: Near-constraint placement (topologically sorted)
+  Phase 2:  Group placement (free-place via feasible region)
+  Phase 3:  Legalization (iterative overlap resolver)
+  Phase 4:  Label placement
+  Phase 5:  Copper zone creation
+  Phase 6:  Silkscreen (cartouche + labels + back text)
+  Phase 7:  Verification
 
 Requires: KiCad running with the KVM carrier PCB open and IPC API enabled.
 
@@ -116,10 +116,7 @@ def get_ref_label_rect(board, fp, cfg):
 
 
 def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg):
-    """Register a placed component's body as an occupied rect.
-
-    Label placement is handled separately in phase 7b.
-    """
+    """Register a placed component's body as an occupied rect."""
     w, h = fp_sizes.get(ref, (2.0, 2.0))
     x1 = max(0, cx - w/2)
     y1 = max(0, cy - h/2)
@@ -127,6 +124,20 @@ def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg):
     y2 = min(cfg.height, cy + h/2)
     if x2 > x1 and y2 > y1:
         state.place(ref, x1, y1, x2 - x1, y2 - y1)
+
+
+def register_label_in_state(state, board, fp, ref, cfg):
+    """Register a footprint's reference label as a collision rect in state."""
+    label_rect = get_ref_label_rect(board, fp, cfg)
+    if label_rect:
+        lx, ly, lw, lh = label_rect
+        comp_rect = state.get(ref)
+        if comp_rect:
+            ccx = comp_rect.x + comp_rect.w / 2
+            ccy = comp_rect.y + comp_rect.h / 2
+            lcx = lx + lw / 2
+            lcy = ly + lh / 2
+            state.place_label(ref, dx=lcx - ccx, dy=lcy - ccy, w=lw, h=lh)
 
 
 def get_fp_center_mm(fp, cfg):
@@ -779,7 +790,7 @@ def main():
     for ref in fp_lookup:
         component_heights[ref] = get_component_height(ref, str(fp_lookup[ref]))
 
-    # Phase 3: Module headers
+    # Phase 1a: Module headers
     placed = phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref)
 
     # Register module headers and bodies in PlacementState
@@ -788,6 +799,7 @@ def main():
             if href in placed and href in fp_lookup:
                 cx, cy = placed[href]
                 register_in_state(state, board, fp_lookup[href], href, cx, cy, fp_sizes, cfg)
+                register_label_in_state(state, board, fp_lookup[href], href, cfg)
         # Register module body as roofed space (clamped to board bounds)
         h0, h1 = mod.headers
         r0, r1 = state.get(h0), state.get(h1)
@@ -804,7 +816,7 @@ def main():
                 state.place(f"{mod.name}_body", body_x, body_y, body_w, body_h,
                             max_height=mod.body_clearance)
 
-    # Phase 3b: Resolve anchored exclusions and register all exclusions in state
+    # Resolve anchored exclusions and register all exclusions in state
     placed_positions = {ref: placed[ref] for ref in placed}
     resolved = resolve_exclusions(list(constraints.anchored_exclusions()), cfg, placed_positions)
     for ez in list(constraints.exclusions()) + resolved:
@@ -823,7 +835,7 @@ def main():
                            "x2": cfg.width - 1, "y2": cfg.height - 1}
     cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
 
-    # Phase 5: Edge connectors
+    # Phase 1b: Edge connectors
     edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state)
     placed.update(edge_placed)
 
@@ -831,6 +843,7 @@ def main():
     for ref, (cx, cy) in edge_placed.items():
         if ref in fp_lookup:
             register_in_state(state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+            register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
 
     # DEBUG: dump state before group placement
     print("\n=== DEBUG: PlacementState before Phase 6 ===")
@@ -844,8 +857,64 @@ def main():
     for x, y, w, h in sorted(free, key=lambda r: -r[2]*r[3])[:10]:
         print(f"    ({x:6.1f}, {y:6.1f})  {w:6.1f} x {h:6.1f}  area={w*h:.0f}")
 
-    # Phase 6: Groups (V2 — uses PlacementState bin packing)
-    print("\n=== Phase 6: Group placement ===")
+    # Phase 1c: Near-constrained components (topologically sorted)
+    print("\n=== Phase 1c: Near-constraint placement ===")
+    from graphlib import TopologicalSorter
+
+    near_deps = {}
+    near_lookup = {}
+    for nc in constraints.near_constraints():
+        near_deps.setdefault(nc.ref, set()).add(nc.target)
+        near_lookup[nc.ref] = nc
+
+    ts = TopologicalSorter(near_deps)
+    near_order = list(ts.static_order())
+    near_placed = {}
+    near_success, near_fail = 0, 0
+
+    for ref in near_order:
+        if ref not in near_lookup:
+            continue  # this is a target, not a near-constrained component
+        nc = near_lookup[ref]
+        target_rect = state.get(nc.target)
+        if target_rect is None:
+            # Target may have been placed but not registered in state — check placed dict
+            if nc.target in placed:
+                target_pos = placed[nc.target]
+            else:
+                print(f"  WARNING: near-constraint target {nc.target} not placed, skipping {nc.ref}")
+                near_fail += 1
+                continue
+        else:
+            target_pos = (target_rect.x + target_rect.w / 2, target_rect.y + target_rect.h / 2)
+
+        if ref not in fp_lookup:
+            print(f"  WARNING: {ref} not found in board footprints")
+            near_fail += 1
+            continue
+
+        fp_size = fp_sizes.get(ref, (2, 1))
+        comp_height = component_heights.get(ref, 2.0)
+        pos = place_near(target_pos, fp_size, nc.max_distance, state, component_height=comp_height)
+        if pos is not None:
+            cx, cy = pos
+            fp = fp_lookup[ref]
+            dx, dy = fp_offsets.get(ref, (0, 0))
+            place_footprint(board, fp, cx - dx, cy - dy, 0, cfg)
+            register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg)
+            register_label_in_state(state, board, fp, ref, cfg)
+            near_placed[ref] = (cx, cy)
+            near_success += 1
+            print(f"  {ref} → ({cx:.1f}, {cy:.1f}) near {nc.target}")
+        else:
+            print(f"  WARNING: could not place {ref} near {nc.target}")
+            near_fail += 1
+
+    print(f"  Placed {near_success} components, {near_fail} failed")
+    placed.update(near_placed)
+
+    # Phase 2: Groups (uses PlacementState feasible region)
+    print("\n=== Phase 2: Group placement ===")
     group_placed = {}
     for grp in constraints.groups():
         from placer.regions import resolve_region as _rr
@@ -866,6 +935,7 @@ def main():
                     dx, dy = fp_offsets.get(ref, (0, 0))
                     place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
                     group_placed[ref] = (cx, cy)
+                    register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
             xs = [cx for _, cx, _, _ in result]
             ys = [cy for _, _, cy, _ in result]
             print(f"      placed {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
@@ -873,39 +943,34 @@ def main():
             print(f"  WARNING: Could not place group '{grp.name}': {e}")
     placed.update(group_placed)
 
-    # Phase 7: Near constraints (V2 — uses PlacementState)
-    print("\n=== Phase 7: Near-constraint placement ===")
-    near_placed = {}
-    success, fail = 0, 0
-    for nc in constraints.near_constraints():
-        if nc.target not in placed:
-            print(f"  WARNING: Near target '{nc.target}' not placed, skipping {nc.ref}")
-            fail += 1
-            continue
-        if nc.ref not in fp_lookup:
-            continue
-        target_pos = placed[nc.target]
-        fp_size = fp_sizes.get(nc.ref, (2.0, 2.0))
-        ch = component_heights.get(nc.ref, 2.0)
-        pos = place_near(target_pos, fp_size, nc.max_distance, state, component_height=ch)
-        if pos:
-            dx, dy = fp_offsets.get(nc.ref, (0, 0))
-            place_footprint(board, fp_lookup[nc.ref], pos[0] - dx, pos[1] - dy, 0, cfg)
-            near_placed[nc.ref] = pos
-            register_in_state(state, board, fp_lookup[nc.ref], nc.ref,
-                              pos[0], pos[1], fp_sizes, cfg)
-            success += 1
-        else:
-            print(f"  WARNING: Could not place {nc.ref} near {nc.target}")
-            fail += 1
-    print(f"  Placed {success} components, {fail} failed")
-    placed.update(near_placed)
+    # Phase 3: Legalization
+    print("\n=== Phase 3: Legalization ===")
+    from placer.legalize import legalize, LegalizationError
+    try:
+        result = legalize(state,
+                          max_iterations=cfg.max_legalization_iterations,
+                          stall_window=cfg.legalization_stall_window)
+        print(f"  OK — {result.iterations} iterations, {result.total_displacement:.1f}mm displacement")
 
-    # Phase 7b: Label placement — take full control of ref label positions.
+        # Update kipy footprint positions from state if any displacement occurred
+        if result.total_displacement > 0.01:
+            for r in state.occupied:
+                if r.name in fp_lookup:
+                    cx = r.x + r.w / 2
+                    cy = r.y + r.h / 2
+                    fp = fp_lookup[r.name]
+                    # Preserve the footprint's current rotation
+                    current_angle = fp.orientation.as_degrees() if hasattr(fp.orientation, 'as_degrees') else 0
+                    place_footprint(board, fp, cx, cy, current_angle, cfg)
+    except LegalizationError as e:
+        print(f"  FAILED: {e}")
+        print("  Continuing with current positions for diagnostic render.")
+
+    # Phase 4: Label placement — take full control of ref label positions.
     # Build a fresh label state (body rects only, no stale label unions),
     # then place each label one at a time, registering each so subsequent
     # labels see previously-placed ones.
-    print("\n=== Phase 7b: Label placement ===")
+    print("\n=== Phase 4: Label placement ===")
 
     # Build a clean state with only component bodies (no label unions)
     from placer.occupied import PlacementState as _PS
@@ -974,13 +1039,13 @@ def main():
 
     print(f"  Repositioned {label_moved} labels")
 
-    # Phase 8: Copper zones
+    # Phase 5: Copper zones
     phase_8_copper_zones(board, cfg)
 
-    # Phase 9: Silkscreen
+    # Phase 6: Silkscreen
     phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data)
 
-    # Phase 10: Verification
+    # Phase 7: Verification
     result = phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg)
 
     print(f"\n=== Layout complete: {len(placed)} components placed ===")
