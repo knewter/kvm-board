@@ -436,7 +436,6 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
         if cursor < axis_length - margin:
             available.append((cursor, axis_length - margin))
 
-        print(f"  [{side}] blocked={[(f'{s:.0f}-{e:.0f}') for s,e in merged]} available={[(f'{s:.0f}-{e:.0f}') for s,e in available]}")
         # Distribute connectors across available segments
         total_available = sum(e - s for s, e in available)
         total_width = sum(widths)
