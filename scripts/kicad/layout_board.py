@@ -845,20 +845,30 @@ def main():
             register_in_state(state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
             register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
 
-    # DEBUG: dump state before group placement
-    print("\n=== DEBUG: PlacementState before Phase 6 ===")
-    print(f"  Board: {state.board_w}x{state.board_h}mm")
-    print(f"  Occupied rects ({len(state.occupied)}):")
-    for r in state.occupied:
-        roof = f"  roof={r.max_height}mm" if r.max_height else ""
-        print(f"    {r.name:20s} ({r.x:6.1f}, {r.y:6.1f})  {r.w:6.1f} x {r.h:6.1f}{roof}")
-    free = state.free_rects(min_w=5, min_h=5)
-    print(f"  Free rects (min 5x5): {len(free)}")
-    for x, y, w, h in sorted(free, key=lambda r: -r[2]*r[3])[:10]:
-        print(f"    ({x:6.1f}, {y:6.1f})  {w:6.1f} x {h:6.1f}  area={w*h:.0f}")
+    # Phase 2: Groups (uses PlacementState feasible region)
+    # Groups are placed before near-constraints because near-constraint targets
+    # (ICs like U1, U5, U6) are inside groups and must be placed first.
+    print("\n=== Phase 2: Group placement ===")
+    group_placed = {}
+    for grp in constraints.groups():
+        try:
+            result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights)
+            for ref, cx, cy, rotation in result:
+                if ref in fp_lookup:
+                    dx, dy = fp_offsets.get(ref, (0, 0))
+                    place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
+                    group_placed[ref] = (cx, cy)
+                    register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
+            xs = [cx for _, cx, _, _ in result]
+            ys = [cy for _, _, cy, _ in result]
+            print(f"  {grp.name}: {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
+        except Exception as e:
+            print(f"  WARNING: Could not place group '{grp.name}': {e}")
+    placed.update(group_placed)
 
-    # Phase 1c: Near-constrained components (topologically sorted)
-    print("\n=== Phase 1c: Near-constraint placement ===")
+    # Phase 2b: Near-constrained components (topologically sorted)
+    # Runs after groups so that targets (U1, U5, U6 etc.) are already placed.
+    print("\n=== Phase 2b: Near-constraint placement ===")
     from graphlib import TopologicalSorter
 
     near_deps = {}
@@ -874,11 +884,10 @@ def main():
 
     for ref in near_order:
         if ref not in near_lookup:
-            continue  # this is a target, not a near-constrained component
+            continue
         nc = near_lookup[ref]
         target_rect = state.get(nc.target)
         if target_rect is None:
-            # Target may have been placed but not registered in state — check placed dict
             if nc.target in placed:
                 target_pos = placed[nc.target]
             else:
@@ -905,43 +914,12 @@ def main():
             register_label_in_state(state, board, fp, ref, cfg)
             near_placed[ref] = (cx, cy)
             near_success += 1
-            print(f"  {ref} → ({cx:.1f}, {cy:.1f}) near {nc.target}")
         else:
             print(f"  WARNING: could not place {ref} near {nc.target}")
             near_fail += 1
 
     print(f"  Placed {near_success} components, {near_fail} failed")
     placed.update(near_placed)
-
-    # Phase 2: Groups (uses PlacementState feasible region)
-    print("\n=== Phase 2: Group placement ===")
-    group_placed = {}
-    for grp in constraints.groups():
-        from placer.regions import resolve_region as _rr
-        from placer.groups import _group_bbox, _rotated_sizes
-        _region = _rr(grp.zone, state, constraints, cfg)
-        _sizes = _rotated_sizes(grp.refs, fp_sizes, 0)
-        _bw, _bh = _group_bbox(grp.refs, _sizes, grp.stack, grp.spacing)
-        _rect = state.find_free_rect(_bw, _bh, preferred_region=_region)
-        print(f"  --- Group '{grp.name}' zone='{grp.zone}' need={_bw:.1f}x{_bh:.1f}")
-        if _region:
-            print(f"      preferred_region=({_region[0]:.1f},{_region[1]:.1f} {_region[2]:.1f}x{_region[3]:.1f})")
-        print(f"      find_free_rect → {('({:.1f},{:.1f} {:.1f}x{:.1f})'.format(*_rect)) if _rect else 'None'}")
-        try:
-            result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights)
-            for ref, cx, cy, rotation in result:
-                if ref in fp_lookup:
-                    # cx, cy is BB center — adjust to footprint origin
-                    dx, dy = fp_offsets.get(ref, (0, 0))
-                    place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
-                    group_placed[ref] = (cx, cy)
-                    register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
-            xs = [cx for _, cx, _, _ in result]
-            ys = [cy for _, _, cy, _ in result]
-            print(f"      placed {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
-        except Exception as e:
-            print(f"  WARNING: Could not place group '{grp.name}': {e}")
-    placed.update(group_placed)
 
     # Phase 3: Legalization
     print("\n=== Phase 3: Legalization ===")
