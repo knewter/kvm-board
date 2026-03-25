@@ -17,6 +17,31 @@ from constraints import ManufacturingConstraint
 # ---------------------------------------------------------------------------
 
 @dataclass
+class LabelRect:
+    """A silkscreen label bounding rectangle, linked to a parent component.
+
+    Parameters
+    ----------
+    parent_ref:
+        Name of the parent OccupiedRect this label belongs to.
+    dx, dy:
+        Offset from parent center to label center, in mm.
+    w, h:
+        Width and height of the label bounding box in mm.
+    x, y:
+        Computed absolute top-left corner (updated by place_label and move).
+    """
+
+    parent_ref: str
+    dx: float
+    dy: float
+    w: float
+    h: float
+    x: float = 0.0
+    y: float = 0.0
+
+
+@dataclass
 class OccupiedRect:
     """A placed component's bounding rectangle.
 
@@ -195,6 +220,7 @@ class PlacementState:
         self.board_h = board_h
         self.mfg = mfg
         self.occupied: list[OccupiedRect] = []
+        self.label_rects: list[LabelRect] = []
 
     def place(
         self,
@@ -216,6 +242,79 @@ class PlacementState:
             if r.name == name:
                 return r
         return None
+
+    def place_label(
+        self,
+        parent_ref: str,
+        dx: float,
+        dy: float,
+        w: float,
+        h: float,
+    ) -> LabelRect:
+        """Record a label bounding box relative to a placed component.
+
+        The label center is positioned at the parent component's center
+        plus (dx, dy). The stored (x, y) is the label's top-left corner.
+
+        Raises KeyError if *parent_ref* is not a placed component.
+        """
+        parent = self.get(parent_ref)
+        if parent is None:
+            raise KeyError(f"No placed component named {parent_ref!r}")
+        cx = parent.x + parent.w / 2 + dx
+        cy = parent.y + parent.h / 2 + dy
+        lr = LabelRect(
+            parent_ref=parent_ref,
+            dx=dx,
+            dy=dy,
+            w=w,
+            h=h,
+            x=cx - w / 2,
+            y=cy - h / 2,
+        )
+        self.label_rects.append(lr)
+        return lr
+
+    def move(self, name: str, new_x: float, new_y: float) -> None:
+        """Move a placed component and update all its associated label rects.
+
+        Parameters
+        ----------
+        name:
+            Component reference to move.
+        new_x, new_y:
+            New top-left corner position in mm.
+
+        Raises KeyError if *name* is not a placed component.
+        """
+        rect = self.get(name)
+        if rect is None:
+            raise KeyError(f"No placed component named {name!r}")
+        rect.x = new_x
+        rect.y = new_y
+        # Update labels whose parent is this component
+        cx = rect.x + rect.w / 2
+        cy = rect.y + rect.h / 2
+        for lr in self.label_rects:
+            if lr.parent_ref == name:
+                label_cx = cx + lr.dx
+                label_cy = cy + lr.dy
+                lr.x = label_cx - lr.w / 2
+                lr.y = label_cy - lr.h / 2
+
+    def all_rects(self) -> list[OccupiedRect]:
+        """Return all occupied rects including label rects as OccupiedRect objects."""
+        label_as_occupied = [
+            OccupiedRect(
+                x=lr.x,
+                y=lr.y,
+                w=lr.w,
+                h=lr.h,
+                name=f"{lr.parent_ref}_label",
+            )
+            for lr in self.label_rects
+        ]
+        return self.occupied + label_as_occupied
 
     def is_free(
         self,
@@ -246,6 +345,11 @@ class PlacementState:
 
             # Check overlap
             if not (x >= r.x + r.w or x + w <= r.x or y >= r.y + r.h or y + h <= r.y):
+                return False
+
+        # AABB overlap check against label rects (no height clearance for labels)
+        for lr in self.label_rects:
+            if not (x >= lr.x + lr.w or x + w <= lr.x or y >= lr.y + lr.h or y + h <= lr.y):
                 return False
 
         return True

@@ -7,7 +7,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from constraints import ManufacturingConstraint
-from placer.occupied import OccupiedRect, PlacementState, PlacementError, get_component_height
+from placer.occupied import OccupiedRect, LabelRect, PlacementState, PlacementError, get_component_height
 
 
 class TestOccupiedRect:
@@ -122,6 +122,43 @@ class TestFreeRects:
         s.place("big", 0, 0, 95, 75)
         for _, _, w, h in s.free_rects(min_w=10, min_h=10):
             assert w >= 10 and h >= 10
+
+
+class TestLabelRects:
+    def test_place_label(self):
+        s = PlacementState(100, 80, ManufacturingConstraint())
+        s.place("U1", 10, 10, 5, 3)
+        s.place_label("U1", dx=0, dy=-3, w=4, h=1.5)
+        assert len(s.label_rects) == 1
+        lr = s.label_rects[0]
+        assert lr.parent_ref == "U1"
+        # Label should be at component center + offset
+        # U1 center is (12.5, 11.5), label center at (12.5, 8.5)
+        # label top-left: (12.5 - 2, 8.5 - 0.75) = (10.5, 7.75)
+        assert abs(lr.x - 10.5) < 0.01
+        assert abs(lr.y - 7.75) < 0.01
+
+    def test_is_free_checks_labels(self):
+        s = PlacementState(100, 80, ManufacturingConstraint())
+        s.place("U1", 10, 10, 5, 3)
+        s.place_label("U1", dx=0, dy=-3, w=4, h=1.5)
+        # Something overlapping the label should not be free
+        assert s.is_free(10, 7, 4, 2) is False
+
+    def test_move_component_moves_label(self):
+        s = PlacementState(100, 80, ManufacturingConstraint())
+        s.place("U1", 10, 10, 5, 3)
+        s.place_label("U1", dx=0, dy=-3, w=4, h=1.5)
+        s.move("U1", 20, 10)  # shift right by 10mm
+        lr = s.label_rects[0]
+        assert abs(lr.x - 20.5) < 0.01  # label moved too
+
+    def test_all_rects_includes_labels(self):
+        s = PlacementState(100, 80, ManufacturingConstraint())
+        s.place("U1", 10, 10, 5, 3)
+        s.place_label("U1", dx=0, dy=-3, w=4, h=1.5)
+        all_r = s.all_rects()
+        assert len(all_r) == 2  # body + label
 
 
 class TestGetComponentHeight:
