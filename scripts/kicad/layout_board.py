@@ -84,6 +84,21 @@ def get_fp_size_mm(board, fp):
     return (bb.size.x / 1e6, bb.size.y / 1e6)
 
 
+def get_fp_origin_offset(board, fp):
+    """Return (dx, dy) offset from footprint origin to bounding box center.
+
+    When place_footprint positions a footprint at (x, y), the actual BB center
+    ends up at (x + dx, y + dy). This matters for asymmetric footprints like
+    connectors where the origin is at pad 1, not the geometric center.
+    """
+    bb = board.get_item_bounding_box(fp)
+    fp_x = fp.position.x / 1e6
+    fp_y = fp.position.y / 1e6
+    bb_cx = bb.pos.x / 1e6 + bb.size.x / 2e6
+    bb_cy = bb.pos.y / 1e6 + bb.size.y / 2e6
+    return (bb_cx - fp_x, bb_cy - fp_y)
+
+
 def get_ref_label_rect(board, fp, cfg):
     """Return board-relative (x, y, w, h) of a footprint's reference label, or None."""
     rf = fp.reference_field
@@ -226,19 +241,22 @@ def phase_1_board_outline(board, cfg):
 
 
 def phase_2_read_geometry(board, fp_lookup, cfg):
-    """Read footprint geometry: bounding boxes, pad positions, sizes.
+    """Read footprint geometry: bounding boxes, pad positions, sizes, origin offsets.
 
     Returns:
         fp_data:    dict {ref: {"width": float, "height": float}} for zone computation
         fp_sizes:   dict {ref: (width, height)} for group placement
         pads_by_ref: dict {ref: [pad, ...]} for edge placement and verification
+        fp_offsets:  dict {ref: (dx, dy)} origin-to-BB-center offset
     """
     print("\n=== Phase 2: Reading footprint geometry ===")
     fp_data = {}
     fp_sizes = {}
+    fp_offsets = {}
 
     for ref, fp in fp_lookup.items():
         w, h = get_fp_size_mm(board, fp)
+        fp_offsets[ref] = get_fp_origin_offset(board, fp)
         fp_data[ref] = {"width": w, "height": h}
         fp_sizes[ref] = (w, h)
 
@@ -246,7 +264,7 @@ def phase_2_read_geometry(board, fp_lookup, cfg):
 
     pad_count = sum(len(v) for v in pads_by_ref.values())
     print(f"  Scanned {len(fp_lookup)} footprints, {pad_count} pads matched")
-    return fp_data, fp_sizes, pads_by_ref
+    return fp_data, fp_sizes, pads_by_ref, fp_offsets
 
 
 def _get_pad_extent_y(ref, fp_lookup, pads_by_ref, cfg, fallback=52):
@@ -721,7 +739,7 @@ def main():
     state = PlacementState(cfg.width, cfg.height, constraints.mfg())
 
     # Phase 2: Read footprint geometry
-    fp_data, fp_sizes, pads_by_ref = phase_2_read_geometry(board, fp_lookup, cfg)
+    fp_data, fp_sizes, pads_by_ref, fp_offsets = phase_2_read_geometry(board, fp_lookup, cfg)
 
     # Build component height estimates for clearance filtering
     component_heights = {}
@@ -811,7 +829,9 @@ def main():
             result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights)
             for ref, cx, cy, rotation in result:
                 if ref in fp_lookup:
-                    place_footprint(board, fp_lookup[ref], cx, cy, rotation, cfg)
+                    # cx, cy is BB center — adjust to footprint origin
+                    dx, dy = fp_offsets.get(ref, (0, 0))
+                    place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
                     group_placed[ref] = (cx, cy)
                     # Update occupied rect to include label (group already registered body)
                     label = get_ref_label_rect(board, fp_lookup[ref], cfg)
@@ -849,7 +869,8 @@ def main():
         ch = component_heights.get(nc.ref, 2.0)
         pos = place_near(target_pos, fp_size, nc.max_distance, state, component_height=ch)
         if pos:
-            place_footprint(board, fp_lookup[nc.ref], pos[0], pos[1], 0, cfg)
+            dx, dy = fp_offsets.get(nc.ref, (0, 0))
+            place_footprint(board, fp_lookup[nc.ref], pos[0] - dx, pos[1] - dy, 0, cfg)
             near_placed[nc.ref] = pos
             register_in_state(state, board, fp_lookup[nc.ref], nc.ref,
                               pos[0], pos[1], fp_sizes, cfg)
