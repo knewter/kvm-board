@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
+# dependencies = ["numpy", "scipy", "shapely"]
 # ///
 """Route a KiCad PCB using KiCadRoutingTools.
 
@@ -26,17 +27,18 @@ def main():
         print(f"ERROR: route.py not found in {ROUTER_DIR}")
         sys.exit(1)
 
-    # Build net filter: exclude power nets
-    net_filter = ",".join(f"!{net}" for net in sorted(POWER_NETS))
+    # Build net patterns: exclude power nets with ! prefix
+    net_patterns = [f"!{net}" for net in sorted(POWER_NETS)]
 
+    # Run via uv to ensure numpy/scipy/shapely are available
     cmd = [
+        "uv", "run", "--with", "numpy", "--with", "scipy", "--with", "shapely",
         sys.executable, route_py, pcb_file,
-        "--net-filter", net_filter,
-    ]
+        "--auto",  # automatic routing without visualization
+    ] + net_patterns
 
     print(f"Routing {pcb_file}...")
     print(f"Excluding power nets: {', '.join(sorted(POWER_NETS))}")
-    print(f"Command: {' '.join(cmd)}")
 
     result = subprocess.run(cmd, cwd=ROUTER_DIR)
     sys.exit(result.returncode)
