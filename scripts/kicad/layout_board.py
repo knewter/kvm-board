@@ -116,29 +116,15 @@ def get_ref_label_rect(board, fp, cfg):
 
 
 def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg):
-    """Register a placed component as an occupied rect that covers both the
-    component body AND its reference label (union of their bounding boxes)."""
+    """Register a placed component's body as an occupied rect.
+
+    Label placement is handled separately in phase 7b.
+    """
     w, h = fp_sizes.get(ref, (2.0, 2.0))
-    # Component body rect
-    x1 = cx - w/2
-    y1 = cy - h/2
-    x2 = cx + w/2
-    y2 = cy + h/2
-
-    # Expand to include the ref label
-    label = get_ref_label_rect(board, fp, cfg)
-    if label:
-        lx, ly, lw, lh = label
-        x1 = min(x1, lx)
-        y1 = min(y1, ly)
-        x2 = max(x2, lx + lw)
-        y2 = max(y2, ly + lh)
-
-    # Clamp to board bounds
-    x1 = max(0, x1)
-    y1 = max(0, y1)
-    x2 = min(cfg.width, x2)
-    y2 = min(cfg.height, y2)
+    x1 = max(0, cx - w/2)
+    y1 = max(0, cy - h/2)
+    x2 = min(cfg.width, cx + w/2)
+    y2 = min(cfg.height, cy + h/2)
     if x2 > x1 and y2 > y1:
         state.place(ref, x1, y1, x2 - x1, y2 - y1)
 
@@ -833,19 +819,6 @@ def main():
                     dx, dy = fp_offsets.get(ref, (0, 0))
                     place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
                     group_placed[ref] = (cx, cy)
-                    # Update occupied rect to include label (group already registered body)
-                    label = get_ref_label_rect(board, fp_lookup[ref], cfg)
-                    if label:
-                        lx, ly, lw, lh = label
-                        r = state.get(ref)
-                        if r:
-                            # Expand existing rect to cover label
-                            new_x1 = min(r.x, max(0, lx))
-                            new_y1 = min(r.y, max(0, ly))
-                            new_x2 = max(r.x + r.w, min(cfg.width, lx + lw))
-                            new_y2 = max(r.y + r.h, min(cfg.height, ly + lh))
-                            r.x, r.y = new_x1, new_y1
-                            r.w, r.h = new_x2 - new_x1, new_y2 - new_y1
             xs = [cx for _, cx, _, _ in result]
             ys = [cy for _, _, cy, _ in result]
             print(f"      placed {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
@@ -881,11 +854,22 @@ def main():
     print(f"  Placed {success} components, {fail} failed")
     placed.update(near_placed)
 
-    # Phase 7b: Label placement — reposition ref labels to avoid overlaps
-    # Places each label just outside the component body, picking the closest
-    # free position from [right, above, left, below] candidates.
+    # Phase 7b: Label placement — take full control of ref label positions.
+    # Build a fresh label state (body rects only, no stale label unions),
+    # then place each label one at a time, registering each so subsequent
+    # labels see previously-placed ones.
     print("\n=== Phase 7b: Label placement ===")
+
+    # Build a clean state with only component bodies (no label unions)
+    from placer.occupied import PlacementState as _PS
+    label_state = _PS(cfg.width, cfg.height, constraints.mfg())
+    # Copy all non-label occupied rects (bodies, exclusions, etc.)
+    for r in state.occupied:
+        if not r.name.endswith("_label"):
+            label_state.place(r.name, r.x, r.y, r.w, r.h, max_height=r.max_height)
+
     label_moved = 0
+    gap = 0.3
     for ref, fp in fp_lookup.items():
         if ref not in placed:
             continue
@@ -893,48 +877,41 @@ def main():
         if not rf or not rf.text:
             continue
 
-        ox, oy = placed[ref]  # footprint origin position
-        dx, dy = fp_offsets.get(ref, (0, 0))
-        cx, cy = ox + dx, oy + dy  # BB center
-        w, h = fp_sizes.get(ref, (2.0, 2.0))
-
+        # Get label size from kipy
         label_bb = get_ref_label_rect(board, fp, cfg)
         if not label_bb:
             continue
         _, _, lw, lh = label_bb
-        gap = 0.3  # mm gap between component and label
 
-        # Candidate positions just outside the component body
-        # Use the actual component occupied rect (which includes label union)
-        # but place the new label just outside the pad bbox
+        # Component BB center
+        ox, oy = placed[ref]
+        dx, dy = fp_offsets.get(ref, (0, 0))
+        cx, cy = ox + dx, oy + dy
+        w, h = fp_sizes.get(ref, (2.0, 2.0))
+
+        # Try 8 candidate positions around the component, sorted by distance
         candidates = [
-            (cx + w/2 + lw/2 + gap, cy),       # right of body
-            (cx, cy - h/2 - lh/2 - gap),       # above body
-            (cx - w/2 - lw/2 - gap, cy),       # left of body
-            (cx, cy + h/2 + lh/2 + gap),       # below body
+            (cx + w/2 + lw/2 + gap, cy),           # right
+            (cx - w/2 - lw/2 - gap, cy),           # left
+            (cx, cy - h/2 - lh/2 - gap),           # above
+            (cx, cy + h/2 + lh/2 + gap),           # below
+            (cx + w/2 + lw/2 + gap, cy - h/4),     # right-upper
+            (cx + w/2 + lw/2 + gap, cy + h/4),     # right-lower
+            (cx - w/2 - lw/2 - gap, cy - h/4),     # left-upper
+            (cx - w/2 - lw/2 - gap, cy + h/4),     # left-lower
         ]
 
         best_pos = None
         best_dist = float('inf')
         for lx, ly in candidates:
-            # Clamp to board — but reject if clamping moves it far from intended position
             clx = max(lw/2, min(cfg.width - lw/2, lx))
             cly = max(lh/2, min(cfg.height - lh/2, ly))
-            clamp_dist = abs(clx - lx) + abs(cly - ly)
-            if clamp_dist > 5.0:
-                continue  # clamping moved it too far, skip
+            if abs(clx - lx) + abs(cly - ly) > 3.0:
+                continue
 
             test_x = clx - lw/2
             test_y = cly - lh/2
-            free = True
-            for r in state.occupied:
-                if r.name == ref:
-                    continue
-                if not (test_x >= r.x + r.w or test_x + lw <= r.x
-                        or test_y >= r.y + r.h or test_y + lh <= r.y):
-                    free = False
-                    break
-            if free:
+            if label_state.is_free(test_x, test_y, lw, lh):
                 dist = ((clx - cx) ** 2 + (cly - cy) ** 2) ** 0.5
                 if dist < best_dist:
                     best_dist = dist
@@ -945,7 +922,7 @@ def main():
             abs_y = cfg.origin_y + best_pos[1]
             rf.text.position = Vector2.from_xy_mm(abs_x, abs_y)
             board.update_items([fp])
-            state.place(f"{ref}_label", best_pos[0] - lw/2, best_pos[1] - lh/2, lw, lh)
+            label_state.place(f"{ref}_label", best_pos[0] - lw/2, best_pos[1] - lh/2, lw, lh)
             label_moved += 1
 
     print(f"  Repositioned {label_moved} labels")
