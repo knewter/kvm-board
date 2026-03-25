@@ -882,6 +882,8 @@ def main():
     placed.update(near_placed)
 
     # Phase 7b: Label placement — reposition ref labels to avoid overlaps
+    # Places each label just outside the component body, picking the closest
+    # free position from [right, above, left, below] candidates.
     print("\n=== Phase 7b: Label placement ===")
     label_moved = 0
     for ref, fp in fp_lookup.items():
@@ -894,45 +896,53 @@ def main():
         cx, cy = placed[ref]
         w, h = fp_sizes.get(ref, (2.0, 2.0))
 
-        # Try positions: above, below, right, left of the component
         label_bb = get_ref_label_rect(board, fp, cfg)
         if not label_bb:
             continue
         _, _, lw, lh = label_bb
+        gap = 0.3  # mm gap between component and label
 
+        # Candidate positions just outside the component body
+        # Use the actual component occupied rect (which includes label union)
+        # but place the new label just outside the pad bbox
         candidates = [
-            (cx, cy - h/2 - lh/2 - 0.3),  # above
-            (cx, cy + h/2 + lh/2 + 0.3),  # below
-            (cx + w/2 + lw/2 + 0.3, cy),  # right
-            (cx - w/2 - lw/2 - 0.3, cy),  # left
+            (cx + w/2 + lw/2 + gap, cy),       # right of body
+            (cx, cy - h/2 - lh/2 - gap),       # above body
+            (cx - w/2 - lw/2 - gap, cy),       # left of body
+            (cx, cy + h/2 + lh/2 + gap),       # below body
         ]
 
         best_pos = None
+        best_dist = float('inf')
         for lx, ly in candidates:
-            # Clamp to board
-            lx = max(lw/2, min(cfg.width - lw/2, lx))
-            ly = max(lh/2, min(cfg.height - lh/2, ly))
-            # Check if this position is free (ignoring this component's own rect)
-            test_x = lx - lw/2
-            test_y = ly - lh/2
+            # Clamp to board — but reject if clamping moves it far from intended position
+            clx = max(lw/2, min(cfg.width - lw/2, lx))
+            cly = max(lh/2, min(cfg.height - lh/2, ly))
+            clamp_dist = abs(clx - lx) + abs(cly - ly)
+            if clamp_dist > 5.0:
+                continue  # clamping moved it too far, skip
+
+            test_x = clx - lw/2
+            test_y = cly - lh/2
             free = True
             for r in state.occupied:
                 if r.name == ref:
-                    continue  # don't check against own component
+                    continue
                 if not (test_x >= r.x + r.w or test_x + lw <= r.x
                         or test_y >= r.y + r.h or test_y + lh <= r.y):
                     free = False
                     break
             if free:
-                best_pos = (lx, ly)
-                break
+                dist = ((clx - cx) ** 2 + (cly - cy) ** 2) ** 0.5
+                if dist < best_dist:
+                    best_dist = dist
+                    best_pos = (clx, cly)
 
         if best_pos:
             abs_x = cfg.origin_x + best_pos[0]
             abs_y = cfg.origin_y + best_pos[1]
             rf.text.position = Vector2.from_xy_mm(abs_x, abs_y)
             board.update_items([fp])
-            # Register the label position in state
             state.place(f"{ref}_label", best_pos[0] - lw/2, best_pos[1] - lh/2, lw, lh)
             label_moved += 1
 
