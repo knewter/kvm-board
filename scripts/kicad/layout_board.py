@@ -8,13 +8,13 @@
 Connects to a running KiCad instance via kipy IPC API and executes the
 full placement pipeline:
 
-  1. Board outline
-  2. Footprint geometry scan
-  3. Module header placement
-  4. Zone computation
-  5. Edge connector placement
-  6. Group placement
-  7. Near-constraint placement
+  1. Board outline + PlacementState init
+  2. Footprint geometry scan + component heights
+  3. Module header placement + register in state
+  3b. Exclusion zone resolution + cartouche
+  5. Edge connector placement + register in state
+  6. Group placement (V2 — PlacementState bin packing)
+  7. Near-constraint placement (V2 — PlacementState)
   8. Copper zone creation
   9. Silkscreen (cartouche + labels + back text)
  10. Verification
@@ -47,10 +47,11 @@ from kipy.geometry import Angle
 
 from board_config import BoardConfig
 from gen_schematics import kvm_constraints
-from placer.edge import FootprintInfo, compute_edge_position
-from placer.zones import compute_zones
+from placer.edge import FootprintInfo
 from placer.groups import place_group
 from placer.near import place_near
+from placer.occupied import PlacementState, get_component_height
+from placer.regions import resolve_exclusions
 from placer.silkscreen import compute_cartouche, compute_labels, compute_back_silkscreen
 from placer.verify import verify_placement
 
@@ -614,7 +615,7 @@ def phase_8_copper_zones(board, cfg):
     print("  Zones filled")
 
 
-def phase_9_silkscreen(board, cfg, constraints, placed, zones):
+def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=None):
     """Remove existing silkscreen items and create new ones."""
     print("\n=== Phase 9: Silkscreen ===")
 
@@ -664,17 +665,19 @@ def phase_9_silkscreen(board, cfg, constraints, placed, zones):
         board.create_items([s])
 
     # --- Cartouche ---
-    # Anchor cartouche to actual board bottom-right corner (not zone)
-    cart_width = 45  # mm — wide enough for text
-    cart_height = 20  # mm
-    clear_zone = {
-        "x1": cfg.width - cart_width - 1,  # 1mm from right edge
-        "y1": cfg.height - cart_height - 1,  # 1mm from bottom edge
-        "x2": cfg.width - 1,
-        "y2": cfg.height - 1,
-    }
+    if cartouche_data is None:
+        # Fallback: compute cartouche if not pre-computed
+        cart_width = 45
+        cart_height = 20
+        clear_zone = {
+            "x1": cfg.width - cart_width - 1,
+            "y1": cfg.height - cart_height - 1,
+            "x2": cfg.width - 1,
+            "y2": cfg.height - 1,
+        }
+        cartouche_data = compute_cartouche(theme, clear_zone)
     if True:  # always place cartouche
-        cartouche = compute_cartouche(theme, clear_zone)
+        cartouche = cartouche_data
 
         # Draw border and divider lines
         for line in cartouche["lines"]:
@@ -807,89 +810,117 @@ def main():
     # Phase 1: Board outline
     phase_1_board_outline(board, cfg)
 
+    # Construct PlacementState for V2 occupied-rectangle tracking
+    state = PlacementState(cfg.width, cfg.height, constraints.mfg())
+
     # Phase 2: Read footprint geometry
     fp_data, fp_sizes, pads_by_ref = phase_2_read_geometry(board, fp_lookup, cfg)
+
+    # Build component height estimates for clearance filtering
+    component_heights = {}
+    for ref in fp_lookup:
+        component_heights[ref] = get_component_height(ref, str(fp_lookup[ref]))
 
     # Phase 3: Module headers
     placed = phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref)
 
-    # Phase 3b: Pre-compute cartouche and register as exclusion zone
-    # The cartouche box defines its own exclusion — no hardcoded coordinates
-    cart_width = 45
-    cart_height = 20
-    cart_clear_zone = {
-        "x1": cfg.width - cart_width - 1,
-        "y1": cfg.height - cart_height - 1,
-        "x2": cfg.width - 1,
-        "y2": cfg.height - 1,
-    }
-    cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
-    # Register the cartouche box as an exclusion zone
-    from constraints import ExclusionZone
-    cart_box = cartouche_data["box"]
-    constraints._exclusions.append(ExclusionZone(
-        name="cartouche",
-        x1=cart_box["x1"] - 1,  # 1mm margin
-        y1=cart_box["y1"] - 1,
-        x2=cart_box["x2"] + 1,
-        y2=cart_box["y2"] + 1,
-    ))
-    print(f"  Cartouche exclusion: ({cart_box['x1']:.0f},{cart_box['y1']:.0f})-({cart_box['x2']:.0f},{cart_box['y2']:.0f})")
+    # Register module headers and bodies in PlacementState
+    for mod in constraints.modules():
+        for href in mod.headers:
+            if href in placed and href in fp_lookup:
+                w, h = fp_sizes.get(href, (2.0, 2.0))
+                cx, cy = placed[href]
+                state.place(href, cx - w/2, cy - h/2, w, h)
+        # Register module body as roofed space
+        h0, h1 = mod.headers
+        r0, r1 = state.get(h0), state.get(h1)
+        if r0 and r1:
+            left = r0 if r0.x < r1.x else r1
+            right = r1 if r0.x < r1.x else r0
+            body_x = left.x + left.w
+            body_y = min(left.y, right.y)
+            body_w = right.x - body_x
+            body_h = max(left.y + left.h, right.y + right.h) - body_y
+            if body_w > 0 and body_h > 0:
+                state.place(f"{mod.name}_body", body_x, body_y, body_w, body_h,
+                            max_height=mod.body_clearance)
 
-    # Phase 4: Compute placement zones
-    zones = phase_4_zones(cfg, constraints, fp_data)
+    # Phase 3b: Resolve anchored exclusions and register all exclusions in state
+    placed_positions = {ref: placed[ref] for ref in placed}
+    resolved = resolve_exclusions(list(constraints.anchored_exclusions()), cfg, placed_positions)
+    for ez in list(constraints.exclusions()) + resolved:
+        state.place(ez.name, ez.x1, ez.y1, ez.x2 - ez.x1, ez.y2 - ez.y1)
+        print(f"  Exclusion '{ez.name}': ({ez.x1:.1f},{ez.y1:.1f})-({ez.x2:.1f},{ez.y2:.1f})")
+
+    # Compute cartouche from exclusion bounds (if a cartouche exclusion exists)
+    cart_rect = state.get("cartouche")
+    if cart_rect:
+        cart_clear_zone = {"x1": cart_rect.x, "y1": cart_rect.y,
+                           "x2": cart_rect.x + cart_rect.w, "y2": cart_rect.y + cart_rect.h}
+    else:
+        # Fallback: hardcoded cartouche position
+        cart_width, cart_height = 45, 20
+        cart_clear_zone = {"x1": cfg.width - cart_width - 1, "y1": cfg.height - cart_height - 1,
+                           "x2": cfg.width - 1, "y2": cfg.height - 1}
+    cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
 
     # Phase 5: Edge connectors
     edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref)
     placed.update(edge_placed)
 
-    # Phase 5b: Shrink zones to exclude connector footprints
-    # Find max Y extent of top-edge connectors and min Y of bottom-edge connectors
-    top_max_y = 0
-    bottom_min_y = cfg.height
-    for ec in constraints.edges():
-        if ec.ref in fp_lookup and ec.ref in edge_placed:
-            bb = board.get_item_bounding_box(fp_lookup[ec.ref])
-            bb_y2 = (bb.pos.y + bb.size.y) / 1e6 - cfg.origin_y
-            bb_y1 = bb.pos.y / 1e6 - cfg.origin_y
-            if ec.side == "top":
-                top_max_y = max(top_max_y, bb_y2 + 2)  # 2mm clearance
-            elif ec.side == "bottom":
-                bottom_min_y = min(bottom_min_y, bb_y1 - 2)
+    # Register edge connectors in PlacementState
+    for ref, (cx, cy) in edge_placed.items():
+        if ref in fp_sizes:
+            w, h = fp_sizes[ref]
+            state.place(ref, cx - w/2, cy - h/2, w, h)
 
-    # Apply exclusion zones (from constraints) to placement zones
-    exclusions = list(constraints.exclusions())
-    if exclusions:
-        print(f"\n  Exclusion zones: {', '.join(ex.name for ex in exclusions)}")
-
-    if top_max_y > 0 or bottom_min_y < cfg.height or exclusions:
-        print(f"  Shrinking zones: top clearance={top_max_y:.1f}mm, bottom clearance={cfg.height - bottom_min_y:.1f}mm")
-        from placer.zones import PlacementZone
-        for name, z in zones.items():
-            if name == "top_strip":
-                continue
-            new_y1 = max(z.y1, top_max_y)
-            new_y2 = min(z.y2, bottom_min_y)
-            # Shrink if zone overlaps any exclusion zone
-            for ex in exclusions:
-                if z.x2 > ex.x1 and z.x1 < ex.x2 and new_y2 > ex.y1:
-                    new_y2 = min(new_y2, ex.y1 - 2)
-            if new_y1 < new_y2:
-                zones[name] = PlacementZone(z.name, z.x1, new_y1, z.x2, new_y2)
-
-    # Phase 6: Groups
-    group_placed = phase_6_groups(board, fp_lookup, constraints, zones, fp_sizes, cfg)
+    # Phase 6: Groups (V2 — uses PlacementState bin packing)
+    print("\n=== Phase 6: Group placement ===")
+    group_placed = {}
+    for grp in constraints.groups():
+        try:
+            result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights)
+            for ref, cx, cy, rotation in result:
+                if ref in fp_lookup:
+                    place_footprint(board, fp_lookup[ref], cx, cy, rotation, cfg)
+                    group_placed[ref] = (cx, cy)
+            print(f"  Group '{grp.name}' → {len(result)} components [{grp.stack}, spacing={grp.spacing}mm]")
+        except Exception as e:
+            print(f"  WARNING: Could not place group '{grp.name}': {e}")
     placed.update(group_placed)
 
-    # Phase 7: Near constraints
-    near_placed = phase_7_near(board, fp_lookup, constraints, fp_sizes, placed, cfg)
+    # Phase 7: Near constraints (V2 — uses PlacementState)
+    print("\n=== Phase 7: Near-constraint placement ===")
+    near_placed = {}
+    success, fail = 0, 0
+    for nc in constraints.near_constraints():
+        if nc.target not in placed:
+            print(f"  WARNING: Near target '{nc.target}' not placed, skipping {nc.ref}")
+            fail += 1
+            continue
+        if nc.ref not in fp_lookup:
+            continue
+        target_pos = placed[nc.target]
+        fp_size = fp_sizes.get(nc.ref, (2.0, 2.0))
+        ch = component_heights.get(nc.ref, 2.0)
+        pos = place_near(target_pos, fp_size, nc.max_distance, state, component_height=ch)
+        if pos:
+            place_footprint(board, fp_lookup[nc.ref], pos[0], pos[1], 0, cfg)
+            near_placed[nc.ref] = pos
+            w, h = fp_size
+            state.place(nc.ref, pos[0] - w/2, pos[1] - h/2, w, h)
+            success += 1
+        else:
+            print(f"  WARNING: Could not place {nc.ref} near {nc.target}")
+            fail += 1
+    print(f"  Placed {success} components, {fail} failed")
     placed.update(near_placed)
 
     # Phase 8: Copper zones
     phase_8_copper_zones(board, cfg)
 
     # Phase 9: Silkscreen
-    phase_9_silkscreen(board, cfg, constraints, placed, zones)
+    phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data)
 
     # Phase 10: Verification
     result = phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg)
