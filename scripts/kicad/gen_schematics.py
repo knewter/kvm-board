@@ -2521,5 +2521,62 @@ def main():
     print(f"  kicad-cli sch erc {hw_dir}/kvm-carrier.kicad_sch")
 
 
+def kvm_constraints():
+    """Placement constraints for the KVM carrier board."""
+    from constraints import Constraints
+    c = Constraints()
+
+    # Module sockets
+    c.module("ESP32", headers=["J3","J4"], spacing=25, edge="left")
+    c.module("DuoS", headers=["J1","J2"], spacing=25, edge="right")
+
+    # Top edge connectors
+    c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN")
+    c.edge("J8", side="top", align="inset", label="KV-02 PWR")
+    c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
+    c.edge("J9", side="top", align="flush", label="KV-04 ETH")
+
+    # Bottom connectors
+    c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
+    c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
+
+    # Power supply group — under ESP32 module
+    c.group("power_3v3", refs=["U1","C2","C3","C4"], zone="under_module:ESP32", stack="vertical", spacing=6)
+    c.group("power_1v8", refs=["U2","C5","C8","C9"], zone="under_module:ESP32", stack="vertical", spacing=6)
+    c.group("power_1v2", refs=["U3","C10","C11","C12"], zone="under_module:ESP32", stack="vertical", spacing=6)
+    c.group("power_2v5", refs=["U4","C13","C14","C15"], zone="under_module:ESP32", stack="vertical", spacing=6)
+    c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="top_strip", stack="horizontal", spacing=3)
+
+    # TC358743 HDMI capture — center
+    c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=5)
+    # Decoupling caps near TC358743
+    for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
+        c.near(cap, target="U5", max_distance=5)
+    c.near("R4", target="U5", max_distance=5)
+    c.near("R5", target="U5", max_distance=5)
+    c.near("R6", target="U5", max_distance=5)
+    c.near("C19", target="U5", max_distance=5)
+    c.near("R7", target="U5", max_distance=5)
+    c.near("FB1", target="U5", max_distance=5)
+    c.near("FB2", target="U5", max_distance=5)
+
+    # USB hub — under DuoS module
+    c.group("usb_hub", refs=["U6","X2","C38","C39"], zone="under_module:DuoS", stack="vertical", spacing=5)
+    for cap in ["C28","C29","C30","C31","C32","C23","C24","C25"]:
+        c.near(cap, target="U6", max_distance=5)
+    c.near("R8", target="U6", max_distance=5)
+    c.near("R9", target="U6", max_distance=5)
+    c.near("C40", target="U6", max_distance=5)
+
+    # ATX optocouplers — center bottom
+    c.group("atx", refs=["U7","R10","U8","R11","U9","R12","R13","U10"], zone="center", stack="vertical", spacing=4)
+
+    # Extra power caps
+    c.near("C6", target="U4", max_distance=5)
+    c.near("C7", target="U4", max_distance=5)
+
+    return c
+
+
 if __name__ == "__main__":
     main()
