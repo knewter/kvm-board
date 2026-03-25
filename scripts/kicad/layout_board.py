@@ -893,7 +893,9 @@ def main():
         if not rf or not rf.text:
             continue
 
-        cx, cy = placed[ref]
+        ox, oy = placed[ref]  # footprint origin position
+        dx, dy = fp_offsets.get(ref, (0, 0))
+        cx, cy = ox + dx, oy + dy  # BB center
         w, h = fp_sizes.get(ref, (2.0, 2.0))
 
         label_bb = get_ref_label_rect(board, fp, cfg)
