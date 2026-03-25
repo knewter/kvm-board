@@ -55,6 +55,7 @@ class TestPlaceGroupBasic:
 
 class TestPlaceGroupFailure:
     def test_raises_placement_error_when_no_space(self):
+        # Fill board completely so find_placement_position returns None
         state = _state(w=10, h=10)
         state.place("full", 0, 0, 10, 10)
         grp = GroupConstraint(name="big", refs=["U1"], zone="center", stack="vertical", spacing=0)
@@ -121,3 +122,25 @@ class TestNearPlacerV2:
         state.place("roof", 45, 30, 10, 10, max_height=3.0)
         pos = place_near((50, 35), (2, 1), 3.0, state, component_height=1.0)
         assert pos is not None
+
+
+def test_two_groups_spread_apart():
+    """Two groups placed sequentially should not land on top of each other."""
+    from board_config import BoardConfig
+    state = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=1.0))
+    fp_sizes = {"A": (5, 3), "B": (5, 3), "C": (5, 3), "D": (5, 3)}
+    board = BoardConfig(width=100, height=80)
+    constraints = Constraints()
+
+    from constraints import GroupConstraint
+    g1 = GroupConstraint(name="g1", refs=["A", "B"], zone="center", stack="vertical")
+    g2 = GroupConstraint(name="g2", refs=["C", "D"], zone="center", stack="vertical")
+
+    r1 = place_group(g1, state, fp_sizes, constraints, board)
+    r2 = place_group(g2, state, fp_sizes, constraints, board)
+
+    # Groups should not overlap
+    for _, cx1, cy1, _ in r1:
+        for _, cx2, cy2, _ in r2:
+            dist = ((cx1 - cx2)**2 + (cy1 - cy2)**2)**0.5
+            assert dist > 5  # meaningfully apart

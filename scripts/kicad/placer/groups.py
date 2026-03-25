@@ -1,8 +1,9 @@
-"""Group placer V2 — uses PlacementState for occupied-rectangle bin packing."""
+"""Group placer V2 — uses feasible-region centroid for placement."""
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from placer.occupied import PlacementState, PlacementError
 from placer.regions import resolve_region
+from placer.feasible import find_placement_position
 if TYPE_CHECKING:
     from board_config import BoardConfig
     from constraints import Constraints, GroupConstraint
@@ -16,7 +17,7 @@ def place_group(
     board,
     component_heights=None,
 ):
-    """Place a group of components onto the board using PlacementState bin packing.
+    """Place a group of components onto the board using feasible-region placement.
 
     Parameters
     ----------
@@ -40,7 +41,7 @@ def place_group(
     Raises
     ------
     PlacementError
-        When no free rectangle large enough to fit the group can be found.
+        When no valid position large enough to fit the group can be found.
     """
     if not group.refs:
         return []
@@ -52,27 +53,38 @@ def place_group(
     if component_heights:
         max_h = max((component_heights.get(r, 5.0) for r in group.refs), default=None)
 
-    best_result = None
-    search_regions = [preferred, None] if preferred is not None else [None]
+    cell_size = getattr(board, 'density_grid_cell_size', 5.0)
+    exclusions = [
+        {"x1": ez.x1, "y1": ez.y1, "x2": ez.x2, "y2": ez.y2}
+        for ez in constraints.exclusions()
+    ]
 
-    for search_region in search_regions:
-        for rot in rotations:
-            sizes = _rotated_sizes(group.refs, fp_sizes, rot)
-            bbox_w, bbox_h = _group_bbox(group.refs, sizes, group.stack, group.spacing)
-            rect = state.find_free_rect(bbox_w, bbox_h, component_height=max_h, preferred_region=search_region)
-            if rect is not None:
-                best_result = (rect, rot, sizes)
-                break
-        if best_result is not None:
+    best_result = None
+    for rot in rotations:
+        sizes = _rotated_sizes(group.refs, fp_sizes, rot)
+        bbox_w, bbox_h = _group_bbox(group.refs, sizes, group.stack, group.spacing)
+
+        pos = find_placement_position(
+            state, w=bbox_w, h=bbox_h,
+            cell_size=cell_size,
+            exclusions=exclusions,
+            zone_hint=preferred,
+            component_height=max_h,
+        )
+        if pos is not None:
+            best_result = (pos, rot, sizes)
             break
 
     if best_result is None:
         sizes_0 = _rotated_sizes(group.refs, fp_sizes, 0)
         bbox_w, bbox_h = _group_bbox(group.refs, sizes_0, group.stack, group.spacing)
-        raise PlacementError(group.name, (bbox_w, bbox_h), state.free_rects(component_height=max_h))
+        raise PlacementError(group.name, (bbox_w, bbox_h), [])
 
-    rect, rot, sizes = best_result
-    rx, ry, rw, rh = rect
+    pos, rot, sizes = best_result
+    cx, cy = pos
+    bbox_w, bbox_h = _group_bbox(group.refs, sizes, group.stack, group.spacing)
+    rx, ry = cx - bbox_w / 2, cy - bbox_h / 2
+    rw, rh = bbox_w, bbox_h
     positions = _stack_in_rect(group.refs, sizes, group.stack, group.spacing, rx, ry, rw, rh)
 
     result = []
