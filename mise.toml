@@ -556,3 +556,46 @@ run = "uv run {{config_root}}/scripts/generate-test-vectors.py"
 [tasks."firmware:sim"]
 description = "Build the native ESP32 HID simulator"
 run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo build -p kvm-sim --release"
+
+[tasks."kicad:gen"]
+description = "Generate KiCad schematics from code"
+run = "uv run {{config_root}}/scripts/kicad/gen_schematics.py"
+
+[tasks."kicad:layout"]
+description = "Run smart placer on PCB (requires KiCad running or api-server)"
+run = "uv run {{config_root}}/scripts/kicad/layout_board.py"
+
+[tasks."kicad:route:auto"]
+description = "Autoroute signal nets with KiCadRoutingTools"
+run = "uv run {{config_root}}/scripts/kicad/route_board.py {{config_root}}/hardware/kvm-carrier.kicad_pcb"
+
+[tasks."kicad:drc"]
+description = "Run Design Rules Check on PCB"
+run = "kicad-cli pcb drc {{config_root}}/hardware/kvm-carrier.kicad_pcb --format json --exit-code-violations --refill-zones"
+
+[tasks."kicad:render"]
+description = "Render PCB to PNG"
+run = "kicad-cli pcb render --output {{config_root}}/hardware/exports/render.png --width 1600 --height 1280 {{config_root}}/hardware/kvm-carrier.kicad_pcb"
+
+[tasks."kicad:build"]
+description = "Full PCB pipeline: layout → route → DRC → render"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+echo "=== PCB Build Pipeline ==="
+echo ""
+echo "Step 1: Layout (smart placement)..."
+mise run kicad:layout
+echo ""
+echo "Step 2: Autoroute signal nets..."
+mise run kicad:route:auto || echo "WARNING: Routing incomplete (some nets may need manual routing)"
+echo ""
+echo "Step 3: Design Rules Check..."
+mise run kicad:drc || echo "WARNING: DRC violations found"
+echo ""
+echo "Step 4: Render..."
+mise run kicad:render
+echo ""
+echo "=== Pipeline complete ==="
+echo "Render: hardware/exports/render.png"
+"""
