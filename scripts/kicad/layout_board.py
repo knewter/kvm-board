@@ -115,7 +115,7 @@ def get_ref_label_rect(board, fp, cfg):
         return None
 
 
-def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg):
+def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg, fixed=False):
     """Register a placed component's body as an occupied rect."""
     w, h = fp_sizes.get(ref, (2.0, 2.0))
     x1 = max(0, cx - w/2)
@@ -123,7 +123,7 @@ def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg):
     x2 = min(cfg.width, cx + w/2)
     y2 = min(cfg.height, cy + h/2)
     if x2 > x1 and y2 > y1:
-        state.place(ref, x1, y1, x2 - x1, y2 - y1)
+        state.place(ref, x1, y1, x2 - x1, y2 - y1, fixed=fixed)
 
 
 def register_label_in_state(state, board, fp, ref, cfg):
@@ -383,7 +383,7 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
         else:
             axis_length = cfg.height
 
-        # Get widths for all connectors on this side
+        # Get widths and depths for all connectors on this side
         widths = []
         for ec in edges:
             if ec.ref in fp_lookup:
@@ -393,26 +393,74 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
             else:
                 widths.append(15.0)
 
-        # Compute evenly-spaced positions
+        # Find ranges blocked by occupied rects near this edge
+        # (module headers, previously-placed connectors, exclusions)
+        max_depth = max((bb.size.y if side in ("top", "bottom") else bb.size.x
+                         for ec in edges if ec.ref in fp_lookup
+                         for bb in [board.get_item_bounding_box(fp_lookup[ec.ref])]),
+                        default=20e6) / 1e6 + 2
+        blocked_ranges = []
+        if state:
+            for r in state.occupied:
+                # Don't skip roofed rects — connectors are tall
+                if side == "top" and r.y < max_depth:
+                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
+                elif side == "bottom" and r.y + r.h > cfg.height - max_depth:
+                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
+                elif side == "left" and r.x < max_depth:
+                    blocked_ranges.append((r.y - 1, r.y + r.h + 1))
+                elif side == "right" and r.x + r.w > cfg.width - max_depth:
+                    blocked_ranges.append((r.y - 1, r.y + r.h + 1))
+        blocked_ranges.sort()
+
+        # Merge overlapping blocked ranges
+        merged = []
+        for start, end in blocked_ranges:
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+
+        # Compute available segments (axis minus blocked ranges)
+        available = []
+        cursor = margin
+        for bstart, bend in merged:
+            if bstart > cursor:
+                available.append((cursor, bstart))
+            cursor = max(cursor, bend)
+        if cursor < axis_length - margin:
+            available.append((cursor, axis_length - margin))
+
+        # Distribute connectors across available segments
+        total_available = sum(e - s for s, e in available)
         total_width = sum(widths)
-        usable = axis_length - 2 * margin
         n = len(edges)
-        if usable >= total_width and n > 0:
-            gap = (usable - total_width) / (n + 1)
-            positions_along = []
-            cursor = margin
+
+        positions_along = []
+        if total_available >= total_width and n > 0:
+            gap = (total_available - total_width) / (n + 1)
+            seg_idx = 0
+            seg_cursor = available[0][0] if available else margin
             for w in widths:
-                cursor += gap
-                positions_along.append(cursor + w / 2)
-                cursor += w
+                seg_cursor += gap
+                # Skip to next segment if current one is exhausted
+                while seg_idx < len(available) and seg_cursor + w / 2 > available[seg_idx][1]:
+                    seg_idx += 1
+                    if seg_idx < len(available):
+                        seg_cursor = available[seg_idx][0]
+                positions_along.append(seg_cursor + w / 2)
+                seg_cursor += w
         else:
-            # Tight fit: pack sequentially with minimal gaps
-            gap = max(0.5, (usable - total_width) / max(1, n - 1)) if n > 1 else 0
-            cursor = margin
-            positions_along = []
+            # Tight fit: pack into available segments
+            seg_idx = 0
+            seg_cursor = available[0][0] if available else margin
             for w in widths:
-                positions_along.append(cursor + w / 2)
-                cursor += w + gap
+                while seg_idx < len(available) and seg_cursor + w > available[seg_idx][1]:
+                    seg_idx += 1
+                    if seg_idx < len(available):
+                        seg_cursor = available[seg_idx][0]
+                positions_along.append(seg_cursor + w / 2)
+                seg_cursor += w + 0.5
 
         for i, ec in enumerate(edges):
             position_along = positions_along[i]
@@ -489,7 +537,7 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
 
             # Register immediately so next connector sees this as a blocker
             if state is not None:
-                register_in_state(state, board, fp, ec.ref, x, y, fp_sizes, cfg)
+                register_in_state(state, board, fp, ec.ref, x, y, fp_sizes, cfg, fixed=True)
 
     return placed
 
@@ -782,7 +830,7 @@ def main():
         for href in mod.headers:
             if href in placed and href in fp_lookup:
                 cx, cy = placed[href]
-                register_in_state(state, board, fp_lookup[href], href, cx, cy, fp_sizes, cfg)
+                register_in_state(state, board, fp_lookup[href], href, cx, cy, fp_sizes, cfg, fixed=True)
                 register_label_in_state(state, board, fp_lookup[href], href, cfg)
         # Register module body as roofed space (clamped to board bounds)
         h0, h1 = mod.headers
@@ -804,7 +852,7 @@ def main():
     placed_positions = {ref: placed[ref] for ref in placed}
     resolved = resolve_exclusions(list(constraints.anchored_exclusions()), cfg, placed_positions)
     for ez in list(constraints.exclusions()) + resolved:
-        state.place(ez.name, ez.x1, ez.y1, ez.x2 - ez.x1, ez.y2 - ez.y1)
+        state.place(ez.name, ez.x1, ez.y1, ez.x2 - ez.x1, ez.y2 - ez.y1, fixed=True)
         print(f"  Exclusion '{ez.name}': ({ez.x1:.1f},{ez.y1:.1f})-({ez.x2:.1f},{ez.y2:.1f})")
 
     # Compute cartouche from exclusion bounds (if a cartouche exclusion exists)

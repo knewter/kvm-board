@@ -63,6 +63,7 @@ class OccupiedRect:
     h: float
     name: str
     max_height: Optional[float] = None
+    fixed: bool = False  # if True, legalization will not move this rect
 
 
 class PlacementError(Exception):
@@ -164,9 +165,10 @@ class PlacementState:
         w: float,
         h: float,
         max_height: Optional[float] = None,
+        fixed: bool = False,
     ) -> OccupiedRect:
         """Record a placed component and return the OccupiedRect."""
-        rect = OccupiedRect(x=x, y=y, w=w, h=h, name=name, max_height=max_height)
+        rect = OccupiedRect(x=x, y=y, w=w, h=h, name=name, max_height=max_height, fixed=fixed)
         self.occupied.append(rect)
         return rect
 

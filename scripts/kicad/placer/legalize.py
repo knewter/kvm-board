@@ -83,6 +83,7 @@ class _Rect:
     h: float
     is_label: bool = False
     parent_ref: str = ""   # set when is_label is True
+    fixed: bool = False    # if True, legalization will not move this rect
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +95,8 @@ def _build_working_rects(state: "PlacementState") -> list[_Rect]:
     rects: list[_Rect] = []
 
     for r in state.occupied:
-        rects.append(_Rect(name=r.name, x=r.x, y=r.y, w=r.w, h=r.h))
+        rects.append(_Rect(name=r.name, x=r.x, y=r.y, w=r.w, h=r.h,
+                           fixed=getattr(r, 'fixed', False)))
 
     for lr in state.label_rects:
         rects.append(_Rect(
@@ -186,39 +188,69 @@ def _push_apart(
 
     NUDGE = 0.5  # extra separation beyond exact contact
 
+    # Check fixed status — fixed rects (edge connectors, module headers) don't move
+    pa_fixed = getattr(pa, 'fixed', False)
+    pb_fixed = getattr(pb, 'fixed', False)
+    if pa_fixed and pb_fixed:
+        return 0.0  # both fixed, can't resolve
+
     # Push along the axis with the smaller overlap (minimum displacement)
+    total_shift = (ox if ox <= oy else oy) + NUDGE
     displacement = 0.0
+
     if ox <= oy:
         # Push apart on x axis
-        shift = ox / 2.0 + NUDGE
-        # Move pa left, pb right (relative to their current positions)
-        if pa.x < pb.x:
-            new_pa_x = pa.x - shift
-            new_pb_x = pb.x + shift
+        if pa_fixed:
+            # Only move pb
+            new_pb_x = (pb.x + total_shift) if pb.x >= pa.x else (pb.x - total_shift)
+            new_pb_x = max(0.0, min(new_pb_x, board_w - pb.w))
+            displacement = abs(new_pb_x - pb.x)
+            pb.x = new_pb_x
+        elif pb_fixed:
+            # Only move pa
+            new_pa_x = (pa.x - total_shift) if pa.x <= pb.x else (pa.x + total_shift)
+            new_pa_x = max(0.0, min(new_pa_x, board_w - pa.w))
+            displacement = abs(new_pa_x - pa.x)
+            pa.x = new_pa_x
         else:
-            new_pa_x = pa.x + shift
-            new_pb_x = pb.x - shift
-        # Clamp to board bounds
-        new_pa_x = max(0.0, min(new_pa_x, board_w - pa.w))
-        new_pb_x = max(0.0, min(new_pb_x, board_w - pb.w))
-        displacement = abs(new_pa_x - pa.x) + abs(new_pb_x - pb.x)
-        pa.x = new_pa_x
-        pb.x = new_pb_x
+            # Both movable — split the shift
+            half = total_shift / 2.0
+            if pa.x < pb.x:
+                new_pa_x = pa.x - half
+                new_pb_x = pb.x + half
+            else:
+                new_pa_x = pa.x + half
+                new_pb_x = pb.x - half
+            new_pa_x = max(0.0, min(new_pa_x, board_w - pa.w))
+            new_pb_x = max(0.0, min(new_pb_x, board_w - pb.w))
+            displacement = abs(new_pa_x - pa.x) + abs(new_pb_x - pb.x)
+            pa.x = new_pa_x
+            pb.x = new_pb_x
     else:
         # Push apart on y axis
-        shift = oy / 2.0 + NUDGE
-        if pa.y < pb.y:
-            new_pa_y = pa.y - shift
-            new_pb_y = pb.y + shift
+        if pa_fixed:
+            new_pb_y = (pb.y + total_shift) if pb.y >= pa.y else (pb.y - total_shift)
+            new_pb_y = max(0.0, min(new_pb_y, board_h - pb.h))
+            displacement = abs(new_pb_y - pb.y)
+            pb.y = new_pb_y
+        elif pb_fixed:
+            new_pa_y = (pa.y - total_shift) if pa.y <= pb.y else (pa.y + total_shift)
+            new_pa_y = max(0.0, min(new_pa_y, board_h - pa.h))
+            displacement = abs(new_pa_y - pa.y)
+            pa.y = new_pa_y
         else:
-            new_pa_y = pa.y + shift
-            new_pb_y = pb.y - shift
-        # Clamp to board bounds
-        new_pa_y = max(0.0, min(new_pa_y, board_h - pa.h))
-        new_pb_y = max(0.0, min(new_pb_y, board_h - pb.h))
-        displacement = abs(new_pa_y - pa.y) + abs(new_pb_y - pb.y)
-        pa.y = new_pa_y
-        pb.y = new_pb_y
+            half = total_shift / 2.0
+            if pa.y < pb.y:
+                new_pa_y = pa.y - half
+                new_pb_y = pb.y + half
+            else:
+                new_pa_y = pa.y + half
+                new_pb_y = pb.y - half
+            new_pa_y = max(0.0, min(new_pa_y, board_h - pa.h))
+            new_pb_y = max(0.0, min(new_pb_y, board_h - pb.h))
+            displacement = abs(new_pa_y - pa.y) + abs(new_pb_y - pb.y)
+            pa.y = new_pa_y
+            pb.y = new_pb_y
 
     return displacement
 

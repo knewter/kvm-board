@@ -2569,29 +2569,29 @@ def kvm_constraints():
             zone="top_strip", stack="horizontal", spacing=2)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
-        c.near(cap, target="U5", max_distance=10)
-    c.near("R4", target="U5", max_distance=10)
-    c.near("R5", target="U5", max_distance=10)
-    c.near("R6", target="U5", max_distance=10)
-    c.near("C19", target="U5", max_distance=10)
-    c.near("R7", target="U5", max_distance=10)
-    c.near("FB1", target="U5", max_distance=10)
-    c.near("FB2", target="U5", max_distance=10)
+        c.near(cap, target="U5", max_distance=15)
+    c.near("R4", target="U5", max_distance=15)
+    c.near("R5", target="U5", max_distance=15)
+    c.near("R6", target="U5", max_distance=15)
+    c.near("C19", target="U5", max_distance=15)
+    c.near("R7", target="U5", max_distance=15)
+    c.near("FB1", target="U5", max_distance=15)
+    c.near("FB2", target="U5", max_distance=15)
 
     # USB hub decoupling (group already declared above)
     for cap in ["C28","C29","C30","C31","C32","C23","C24","C25"]:
-        c.near(cap, target="U6", max_distance=10)
-    c.near("R8", target="U6", max_distance=10)
-    c.near("R9", target="U6", max_distance=10)
-    c.near("C40", target="U6", max_distance=10)
+        c.near(cap, target="U6", max_distance=15)
+    c.near("R8", target="U6", max_distance=15)
+    c.near("R9", target="U6", max_distance=15)
+    c.near("C40", target="U6", max_distance=15)
 
     # ATX optocouplers — center bottom
     # ATX optocouplers — split into 2 horizontal rows to save vertical space
     # ATX optocouplers now merged into center_ics group above
 
     # Extra power caps
-    c.near("C6", target="U4", max_distance=10)
-    c.near("C7", target="U4", max_distance=10)
+    c.near("C6", target="U4", max_distance=15)
+    c.near("C7", target="U4", max_distance=15)
 
     # Cartouche exclusion — keeps components out of the silkscreen title block
     c.exclude("cartouche", corner="bottom_right", width=45, height=22, margin=1.0)
