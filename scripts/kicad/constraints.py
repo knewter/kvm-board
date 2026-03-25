@@ -67,6 +67,7 @@ class GroupConstraint:
     zone: str
     stack: str
     spacing: float = 4.0
+    orientation: str | None = None
 
 
 @dataclass
@@ -108,6 +109,81 @@ class ExclusionZone:
 
 
 @dataclass
+class ManufacturingConstraint:
+    """Fabrication design-rule limits.
+
+    Parameters
+    ----------
+    min_component_clearance:
+        Minimum clearance between component bodies in mm.
+    min_edge_clearance:
+        Minimum clearance from component to board edge in mm.
+    min_via_to_edge:
+        Minimum via-centre to board-edge distance in mm.
+    min_trace_width:
+        Minimum copper trace width in mm.
+    min_trace_clearance:
+        Minimum copper-to-copper clearance in mm.
+    min_via_diameter:
+        Minimum via finished diameter in mm.
+    min_via_drill:
+        Minimum via drill diameter in mm.
+    min_annular_ring:
+        Minimum annular ring width in mm.
+    fab:
+        Optional fab identifier (e.g. "jlcpcb", "pcbway").
+    """
+
+    min_component_clearance: float = 0.5
+    min_edge_clearance: float = 0.3
+    min_via_to_edge: float = 0.5
+    min_trace_width: float = 0.15
+    min_trace_clearance: float = 0.15
+    min_via_diameter: float = 0.45
+    min_via_drill: float = 0.2
+    min_annular_ring: float = 0.13
+    fab: str | None = None
+
+
+@dataclass
+class AnchoredExclusion:
+    """A no-placement region whose bounds are computed relative to a board
+    feature at runtime (corner, edge strip, or component bounding box).
+
+    Exactly one of *corner*, *edge*, or *around* must be set.
+
+    Parameters
+    ----------
+    name:
+        Descriptive identifier.
+    corner:
+        Board corner anchor — "top_left", "top_right", "bottom_left",
+        or "bottom_right".
+    edge:
+        Board edge strip — "top", "bottom", "left", or "right".
+    around:
+        Reference designator whose bounding box is used as the anchor.
+    width:
+        Width of the exclusion rectangle in mm (required for corner/around).
+    height:
+        Height of the exclusion rectangle in mm (required for corner/around).
+    depth:
+        Depth of the exclusion strip in mm (used with *edge*).
+    margin:
+        Extra margin added around the anchor area in mm.
+    """
+
+    name: str
+    corner: str | None = None
+    edge: str | None = None
+    around: str | None = None
+    width: float | None = None
+    height: float | None = None
+    depth: float | None = None
+    margin: float = 0.0
+
+
+@dataclass
 class ModuleConstraint:
     """A dual-header through-hole socket for a daughter module (e.g. ESP32-S3).
 
@@ -128,6 +204,7 @@ class ModuleConstraint:
     headers: list[str]
     spacing: float
     edge: str
+    body_clearance: float = 3.0
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +220,8 @@ class Constraints:
     _nears: list[NearConstraint] = field(default_factory=list, repr=False)
     _modules: list[ModuleConstraint] = field(default_factory=list, repr=False)
     _exclusions: list[ExclusionZone] = field(default_factory=list, repr=False)
+    _anchored: list[AnchoredExclusion] = field(default_factory=list, repr=False)
+    _manufacturing: ManufacturingConstraint | None = field(default=None, repr=False)
 
     # ------------------------------------------------------------------
     # Builder methods
@@ -170,9 +249,10 @@ class Constraints:
         zone: str,
         stack: str,
         spacing: float = 4.0,
+        orientation: str | None = None,
     ) -> "Constraints":
         """Add a GroupConstraint and return *self* for chaining."""
-        self._groups.append(GroupConstraint(name=name, refs=refs, zone=zone, stack=stack, spacing=spacing))
+        self._groups.append(GroupConstraint(name=name, refs=refs, zone=zone, stack=stack, spacing=spacing, orientation=orientation))
         return self
 
     def near(
@@ -193,23 +273,84 @@ class Constraints:
         headers: list[str],
         spacing: float,
         edge: str,
+        body_clearance: float = 3.0,
     ) -> "Constraints":
         """Add a ModuleConstraint and return *self* for chaining."""
-        self._modules.append(ModuleConstraint(name=name, headers=headers, spacing=spacing, edge=edge))
+        self._modules.append(ModuleConstraint(name=name, headers=headers, spacing=spacing, edge=edge, body_clearance=body_clearance))
         return self
 
     def exclude(
         self,
         name: str,
         *,
-        x1: float,
-        y1: float,
-        x2: float,
-        y2: float,
+        x1: float | None = None,
+        y1: float | None = None,
+        x2: float | None = None,
+        y2: float | None = None,
+        corner: str | None = None,
+        edge: str | None = None,
+        around: str | None = None,
+        width: float | None = None,
+        height: float | None = None,
+        depth: float | None = None,
+        margin: float = 0.0,
     ) -> "Constraints":
-        """Add an ExclusionZone — no components may be placed here."""
-        self._exclusions.append(ExclusionZone(name=name, x1=x1, y1=y1, x2=x2, y2=y2))
+        """Add an exclusion zone — no components may be placed here.
+
+        For absolute coordinates supply *x1*, *y1*, *x2*, *y2* (all four
+        required).  For anchored zones supply exactly one of *corner*,
+        *edge*, or *around* (absolute coords must be absent).
+        """
+        _abs = (x1, y1, x2, y2)
+        _abs_set = [v is not None for v in _abs]
+        _anchors = [corner, edge, around]
+        _anchor_set = any(a is not None for a in _anchors)
+
+        if _anchor_set:
+            # Anchored path — reject any absolute coords
+            if any(_abs_set):
+                raise ValueError(
+                    f"exclude({name!r}): cannot combine absolute coords (x1/y1/x2/y2) "
+                    "with anchored params (corner/edge/around)"
+                )
+            self._anchored.append(AnchoredExclusion(
+                name=name,
+                corner=corner,
+                edge=edge,
+                around=around,
+                width=width,
+                height=height,
+                depth=depth,
+                margin=margin,
+            ))
+        else:
+            # Absolute path — all four coords required
+            if not all(_abs_set):
+                missing = [name_ for name_, v in zip(("x1", "y1", "x2", "y2"), _abs_set) if not v]
+                raise ValueError(
+                    f"exclude({name!r}): absolute exclusion zone requires x1, y1, x2, y2 — "
+                    f"missing: {missing}"
+                )
+            self._exclusions.append(ExclusionZone(name=name, x1=x1, y1=y1, x2=x2, y2=y2))  # type: ignore[arg-type]
         return self
+
+    def manufacturing(self, **kwargs) -> "Constraints":
+        """Set manufacturing constraints and return *self* for chaining.
+
+        Keyword arguments are forwarded to :class:`ManufacturingConstraint`.
+        """
+        self._manufacturing = ManufacturingConstraint(**kwargs)
+        return self
+
+    def mfg(self) -> ManufacturingConstraint:
+        """Return the active :class:`ManufacturingConstraint`.
+
+        Returns a default instance if :meth:`manufacturing` has not been
+        called.
+        """
+        if self._manufacturing is None:
+            return ManufacturingConstraint()
+        return self._manufacturing
 
     # ------------------------------------------------------------------
     # Lookup methods
@@ -275,3 +416,7 @@ class Constraints:
     def exclusions(self) -> Iterator[ExclusionZone]:
         """Iterate over all ExclusionZones."""
         return iter(self._exclusions)
+
+    def anchored_exclusions(self) -> Iterator[AnchoredExclusion]:
+        """Iterate over all AnchoredExclusions."""
+        return iter(self._anchored)

@@ -16,6 +16,8 @@ from constraints import (
     NearConstraint,
     ModuleConstraint,
     Constraints,
+    ManufacturingConstraint,
+    AnchoredExclusion,
 )
 
 
@@ -245,3 +247,136 @@ class TestConstraintsContainer:
         c = Constraints().edge("J1", side="top", align="inset", label="X").near("J1", target="U1", max_distance=3.0)
         refs = c.all_refs()
         assert refs.count("J1") if isinstance(refs, list) else len([r for r in refs if r == "J1"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# ManufacturingConstraint
+# ---------------------------------------------------------------------------
+
+class TestManufacturingConstraint:
+    def test_defaults(self):
+        m = ManufacturingConstraint()
+        assert m.min_component_clearance == 0.5
+        assert m.min_edge_clearance == 0.3
+        assert m.min_trace_width == 0.15
+        assert m.fab is None
+
+    def test_override(self):
+        m = ManufacturingConstraint(min_component_clearance=1.0, fab="jlcpcb")
+        assert m.min_component_clearance == 1.0
+        assert m.fab == "jlcpcb"
+
+
+# ---------------------------------------------------------------------------
+# AnchoredExclusion
+# ---------------------------------------------------------------------------
+
+class TestAnchoredExclusion:
+    def test_corner_anchored(self):
+        a = AnchoredExclusion(name="cart", corner="bottom_right", width=30, height=22, margin=1.0)
+        assert a.corner == "bottom_right"
+        assert a.width == 30
+        assert a.margin == 1.0
+        assert a.edge is None
+
+    def test_edge_anchored(self):
+        a = AnchoredExclusion(name="top_clear", edge="top", depth=5.0)
+        assert a.edge == "top"
+        assert a.depth == 5.0
+        assert a.corner is None
+
+    def test_around_anchored(self):
+        a = AnchoredExclusion(name="usb_clear", around="J3", width=14, height=6, margin=5.0)
+        assert a.around == "J3"
+        assert a.width == 14
+        assert a.height == 6
+        assert a.margin == 5.0
+
+
+# ---------------------------------------------------------------------------
+# GroupConstraint — orientation field
+# ---------------------------------------------------------------------------
+
+class TestGroupConstraintOrientation:
+    def test_default_orientation_is_none(self):
+        g = GroupConstraint(name="g", refs=["R1"], zone="center", stack="vertical")
+        assert g.orientation is None
+
+    def test_prefer_0(self):
+        g = GroupConstraint(name="g", refs=["R1"], zone="center", stack="vertical", orientation="prefer_0")
+        assert g.orientation == "prefer_0"
+
+    def test_fixed(self):
+        g = GroupConstraint(name="g", refs=["R1"], zone="center", stack="vertical", orientation="fixed")
+        assert g.orientation == "fixed"
+
+
+# ---------------------------------------------------------------------------
+# ModuleConstraint — body_clearance field
+# ---------------------------------------------------------------------------
+
+class TestModuleConstraintBodyClearance:
+    def test_default_body_clearance(self):
+        m = ModuleConstraint(name="ESP32", headers=["J1", "J2"], spacing=25, edge="left")
+        assert m.body_clearance == 3.0
+
+    def test_custom_body_clearance(self):
+        m = ModuleConstraint(name="DuoS", headers=["J3", "J4"], spacing=30, edge="right", body_clearance=5.0)
+        assert m.body_clearance == 5.0
+
+
+# ---------------------------------------------------------------------------
+# Constraints — manufacturing builder
+# ---------------------------------------------------------------------------
+
+class TestConstraintsManufacturing:
+    def test_manufacturing_builder(self):
+        c = Constraints().manufacturing(min_component_clearance=1.0, fab="jlcpcb")
+        assert c.mfg().min_component_clearance == 1.0
+        assert c.mfg().fab == "jlcpcb"
+
+    def test_mfg_defaults_when_not_set(self):
+        c = Constraints()
+        assert c.mfg().min_component_clearance == 0.5
+        assert c.mfg().fab is None
+
+    def test_manufacturing_returns_self_for_chaining(self):
+        c = Constraints()
+        result = c.manufacturing(fab="pcbway")
+        assert result is c
+
+
+# ---------------------------------------------------------------------------
+# Constraints — exclude() with anchored dispatch
+# ---------------------------------------------------------------------------
+
+class TestConstraintsExcludeAnchored:
+    def test_absolute_exclude_unchanged(self):
+        c = Constraints().exclude("z", x1=10, y1=10, x2=20, y2=20)
+        exs = list(c.exclusions())
+        assert len(exs) == 1
+        assert exs[0].x1 == 10
+
+    def test_corner_anchored_stored_separately(self):
+        c = Constraints().exclude("cart", corner="bottom_right", width=30, height=22)
+        assert len(list(c.exclusions())) == 0
+        assert len(list(c.anchored_exclusions())) == 1
+        a = list(c.anchored_exclusions())[0]
+        assert a.corner == "bottom_right"
+
+    def test_mixed_absolute_and_anchored(self):
+        c = (Constraints()
+             .exclude("z1", x1=0, y1=0, x2=10, y2=10)
+             .exclude("z2", corner="top_left", width=5, height=5))
+        assert len(list(c.exclusions())) == 1
+        assert len(list(c.anchored_exclusions())) == 1
+
+    def test_group_orientation_in_builder(self):
+        c = Constraints().group("g", refs=["R1"], zone="center", stack="vertical", orientation="prefer_90")
+        g = c.get_group("g")
+        assert g.orientation == "prefer_90"
+
+    def test_module_body_clearance_in_builder(self):
+        c = Constraints().module("ESP32", headers=["J1", "J2"], spacing=25, edge="left", body_clearance=4.0)
+        m = c.get_module("ESP32")
+        assert m.body_clearance == 4.0
