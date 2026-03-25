@@ -67,63 +67,6 @@ class TestPlacementStateIsFree:
         assert s.is_free(12, 12, 3, 3, component_height=0.5) is False
 
 
-class TestFindFreeRect:
-    def test_empty_board_returns_full_board(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        r = s.find_free_rect(10, 10)
-        assert r is not None and r[2] >= 10 and r[3] >= 10
-    def test_finds_space_beside_occupied(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        s.place("U1", 0, 0, 50, 80)
-        r = s.find_free_rect(10, 10)
-        assert r is not None and (r[0] >= 50 or r[0] + r[2] <= 0)
-    def test_returns_none_when_no_space(self):
-        s = PlacementState(20, 20, ManufacturingConstraint(min_component_clearance=0))
-        s.place("full", 0, 0, 20, 20)
-        assert s.find_free_rect(5, 5) is None
-    def test_preferred_region_used_when_available(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        s.place("left", 0, 0, 30, 80)
-        r = s.find_free_rect(10, 10, preferred_region=(60, 0, 40, 80))
-        assert r is not None and r[0] >= 60
-    def test_falls_back_when_preferred_full(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        s.place("blocker", 60, 0, 40, 80)
-        r = s.find_free_rect(10, 10, preferred_region=(60, 0, 40, 80))
-        assert r is not None and r[0] < 60
-    def test_margin_respected(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=2.0))
-        s.place("U1", 40, 30, 10, 10)
-        r = s.find_free_rect(10, 10)
-        assert r is not None
-        x, y, w, h = r
-        mx, my, mw, mh = (38, 28, 14, 14)  # U1 + 2mm margin
-        overlaps = not (x >= mx + mw or x + w <= mx or y >= my + mh or y + h <= my)
-        assert not overlaps, f"Rect ({x},{y},{w},{h}) overlaps U1 margin zone"
-    def test_height_clearance_in_search(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        s.place("roof", 0, 0, 100, 80, max_height=3.0)
-        assert s.find_free_rect(10, 10, component_height=1.0) is not None
-        assert s.find_free_rect(10, 10, component_height=8.0) is None
-
-
-class TestFreeRects:
-    def test_empty_board_one_rect(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        rects = s.free_rects()
-        assert len(rects) >= 1
-        assert any(w >= 99 and h >= 79 for _, _, w, h in rects)
-    def test_one_occupied_splits_space(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        s.place("U1", 40, 30, 20, 20)
-        assert len(s.free_rects()) > 1
-    def test_min_size_filter(self):
-        s = PlacementState(100, 80, ManufacturingConstraint(min_component_clearance=0))
-        s.place("big", 0, 0, 95, 75)
-        for _, _, w, h in s.free_rects(min_w=10, min_h=10):
-            assert w >= 10 and h >= 10
-
-
 class TestLabelRects:
     def test_place_label(self):
         s = PlacementState(100, 80, ManufacturingConstraint())

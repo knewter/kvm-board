@@ -11,10 +11,6 @@ if TYPE_CHECKING:
     from constraints import Constraints, AnchoredExclusion, ExclusionZone
     from placer.occupied import PlacementState
 
-_TOP_STRIP_HEIGHT = 20.0
-_BOTTOM_STRIP_HEIGHT = 20.0
-
-
 def resolve_region(zone_name, state, constraints, board):
     """Resolve a zone name to a (x, y, w, h) rectangle, or None if unknown.
 
@@ -36,10 +32,10 @@ def resolve_region(zone_name, state, constraints, board):
     (x, y, w, h) tuple in mm, or None if the name cannot be resolved.
     """
     if zone_name == "top_strip":
-        return (0, 0, board.width, _TOP_STRIP_HEIGHT)
+        return (0, 0, board.width, board.height * 0.25)
 
     if zone_name == "bottom_strip":
-        return (0, board.height - _BOTTOM_STRIP_HEIGHT, board.width, _BOTTOM_STRIP_HEIGHT)
+        return (0, board.height * 0.75, board.width, board.height * 0.25)
 
     if zone_name == "center":
         return _resolve_center(state, constraints, board)

@@ -25,13 +25,13 @@ class TestResolveRegionTopStrip:
         r = resolve_region("top_strip", _state(cfg), Constraints(), cfg)
         assert r is not None
         x, y, w, h = r
-        assert y == 0 and h == 20.0 and w == pytest.approx(cfg.width)
+        assert y == 0 and h == pytest.approx(cfg.height * 0.25) and w == pytest.approx(cfg.width)
     def test_bottom_strip(self):
         cfg = _cfg()
         r = resolve_region("bottom_strip", _state(cfg), Constraints(), cfg)
         assert r is not None
         x, y, w, h = r
-        assert y == pytest.approx(cfg.height - 20.0) and h == 20.0
+        assert y == pytest.approx(cfg.height * 0.75) and h == pytest.approx(cfg.height * 0.25)
 
 class TestResolveRegionCenter:
     def test_center_no_modules_full_board(self):

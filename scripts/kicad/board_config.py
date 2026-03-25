@@ -44,6 +44,10 @@ class BoardConfig:
     layers:  int   = 4
     page:    str   = "A4"    # page size for origin calculation
 
+    density_grid_cell_size: float = 5.0  # mm
+    max_legalization_iterations: int = 200
+    legalization_stall_window: int = 20
+
     stackup: dict = field(default_factory=_default_stackup)
     theme:   dict = field(default_factory=_default_theme)
 
