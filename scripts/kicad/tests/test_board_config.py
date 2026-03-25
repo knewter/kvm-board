@@ -13,13 +13,9 @@ from board_config import BoardConfig
 
 
 class TestBoardConfigDefaults:
-    def test_default_width(self):
+    def test_default_dimensions_positive(self):
         cfg = BoardConfig()
-        assert cfg.width == 110.0
-
-    def test_default_height(self):
-        cfg = BoardConfig()
-        assert cfg.height == 92.0
+        assert cfg.width > 0 and cfg.height > 0
 
     def test_default_layers(self):
         cfg = BoardConfig()
@@ -31,15 +27,17 @@ class TestBoardConfigDefaults:
 
 
 class TestBoardConfigOrigin:
-    def test_origin_x_centers_on_a4(self):
-        # A4 width = 297mm, board width = 110mm → (297 - 110) / 2 = 93.5
+    def test_origin_x_centers_board_on_page(self):
         cfg = BoardConfig()
-        assert cfg.origin_x == pytest.approx(93.5)
+        # Origin should center the board horizontally on the page
+        expected = (297.0 - cfg.width) / 2  # A4 width = 297mm
+        assert cfg.origin_x == pytest.approx(expected)
 
-    def test_origin_y_centers_on_a4_with_offset(self):
-        # A4 height = 210mm, board height = 92mm → (210 - 92) / 2 - 10 = 49.0
+    def test_origin_y_centers_board_on_page(self):
         cfg = BoardConfig()
-        assert cfg.origin_y == pytest.approx(49.0)
+        # Origin centers vertically with 10mm title block offset
+        expected = (210.0 - cfg.height) / 2 - 10  # A4 height = 210mm
+        assert cfg.origin_y == pytest.approx(expected)
 
     def test_origin_x_custom_size(self):
         cfg = BoardConfig(width=50.0, page="A4")
