@@ -402,15 +402,20 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
         blocked_ranges = []
         if state:
             for r in state.occupied:
-                # Don't skip roofed rects — connectors are tall
+                # Skip roofed body rects (module bodies under headers) — edge
+                # connectors can physically overhang above header pins on Z axis.
+                # Only block against actual pin rects (no max_height).
+                if r.max_height is not None:
+                    continue
+                PAD = 0.3  # clearance margin around header pins
                 if side == "top" and r.y < max_depth:
-                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
+                    blocked_ranges.append((r.x - PAD, r.x + r.w + PAD))
                 elif side == "bottom" and r.y + r.h > cfg.height - max_depth:
-                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
+                    blocked_ranges.append((r.x - PAD, r.x + r.w + PAD))
                 elif side == "left" and r.x < max_depth:
-                    blocked_ranges.append((r.y - 1, r.y + r.h + 1))
+                    blocked_ranges.append((r.y - PAD, r.y + r.h + PAD))
                 elif side == "right" and r.x + r.w > cfg.width - max_depth:
-                    blocked_ranges.append((r.y - 1, r.y + r.h + 1))
+                    blocked_ranges.append((r.y - PAD, r.y + r.h + PAD))
         blocked_ranges.sort()
 
         # Merge overlapping blocked ranges
@@ -431,36 +436,51 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
         if cursor < axis_length - margin:
             available.append((cursor, axis_length - margin))
 
+        print(f"  [{side}] blocked={[(f'{s:.0f}-{e:.0f}') for s,e in merged]} available={[(f'{s:.0f}-{e:.0f}') for s,e in available]}")
         # Distribute connectors across available segments
         total_available = sum(e - s for s, e in available)
         total_width = sum(widths)
         n = len(edges)
 
-        positions_along = []
-        if total_available >= total_width and n > 0:
-            gap = (total_available - total_width) / (n + 1)
-            seg_idx = 0
-            seg_cursor = available[0][0] if available else margin
-            for w in widths:
-                seg_cursor += gap
-                # Skip to next segment if current one is exhausted
-                while seg_idx < len(available) and seg_cursor + w / 2 > available[seg_idx][1]:
-                    seg_idx += 1
-                    if seg_idx < len(available):
-                        seg_cursor = available[seg_idx][0]
-                positions_along.append(seg_cursor + w / 2)
-                seg_cursor += w
-        else:
-            # Tight fit: pack into available segments
-            seg_idx = 0
-            seg_cursor = available[0][0] if available else margin
-            for w in widths:
-                while seg_idx < len(available) and seg_cursor + w > available[seg_idx][1]:
-                    seg_idx += 1
-                    if seg_idx < len(available):
-                        seg_cursor = available[seg_idx][0]
-                positions_along.append(seg_cursor + w / 2)
-                seg_cursor += w + 0.5
+        # Assign each connector to a segment that fits it, then
+        # distribute evenly within each segment.
+        # First pass: assign connectors to segments (largest-first for best fit)
+        seg_assignments = [None] * n  # segment index per connector
+        seg_remaining = [(s, e, e - s) for s, e in available]  # (start, end, remaining_space)
+
+        # Sort connector indices by width (largest first) for assignment
+        sorted_idxs = sorted(range(n), key=lambda i: -widths[i])
+        for ci in sorted_idxs:
+            w = widths[ci]
+            # Find the smallest segment that fits this connector
+            best_seg = None
+            best_remaining = float('inf')
+            for si, (ss, se, rem) in enumerate(seg_remaining):
+                if rem >= w and rem < best_remaining:
+                    best_seg = si
+                    best_remaining = rem
+            if best_seg is not None:
+                seg_assignments[ci] = best_seg
+                ss, se, rem = seg_remaining[best_seg]
+                seg_remaining[best_seg] = (ss, se, rem - w - 0.5)  # subtract width + 0.5mm gap
+            else:
+                seg_assignments[ci] = 0  # fallback to first segment
+
+        # Second pass: within each segment, position connectors in declaration order
+        positions_along = [0.0] * n
+        for si, (ss, se) in enumerate(available):
+            # Get connectors assigned to this segment, in declaration order
+            seg_conns = [(ci, widths[ci]) for ci in range(n) if seg_assignments[ci] == si]
+            if not seg_conns:
+                continue
+            total_w = sum(w for _, w in seg_conns)
+            seg_len = se - ss
+            gap = max(0.5, (seg_len - total_w) / (len(seg_conns) + 1))
+            cursor = ss
+            for ci, w in seg_conns:
+                cursor += gap
+                positions_along[ci] = cursor + w / 2
+                cursor += w
 
         for i, ec in enumerate(edges):
             position_along = positions_along[i]
