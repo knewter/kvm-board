@@ -11,6 +11,7 @@ export const KEY_MAP: Record<number, number> = {
   188:0x36,190:0x37,191:0x38,20:0x39,
   112:0x3A,113:0x3B,114:0x3C,115:0x3D,116:0x3E,117:0x3F,118:0x40,119:0x41,
   120:0x42,121:0x43,122:0x44,123:0x45,
+  44:0x46,145:0x47,42:0x48, // PrintScreen, ScrollLock, Pause
   45:0x49,36:0x4A,33:0x4B,46:0x4C,35:0x4D,34:0x4E,
   39:0x4F,37:0x50,40:0x51,38:0x52,
   // Modifier keys — must be in KEY_MAP so releases get sent
@@ -81,6 +82,22 @@ export function wsSend(obj: Record<string, unknown>) {
 // ---- Capture state ----
 let captured = false;
 
+// Send a key combo to the target (e.g. Ctrl+Alt+Del)
+// keycodes: array of HID keycodes to press simultaneously
+// modifier: combined modifier byte
+export async function sendKeyCombo(modifier: number, keycodes: number[]) {
+  // Press all keys
+  for (const kc of keycodes) {
+    wsSend({ type: 'key', keycode: kc, modifier, state: true });
+    await new Promise(r => setTimeout(r, 20));
+  }
+  // Release all keys
+  for (const kc of keycodes.reverse()) {
+    wsSend({ type: 'key', keycode: kc, modifier: 0, state: false });
+    await new Promise(r => setTimeout(r, 20));
+  }
+}
+
 export function isCaptured(): boolean {
   return captured;
 }
@@ -104,10 +121,21 @@ export function initCapture(videoEl: HTMLElement) {
     if (!document.pointerLockElement && captured) stopCapture(videoEl);
   });
 
-  // Keyboard
+  // Keyboard — double-Escape to release capture, single Escape sent to target
+  let lastEscTime = 0;
   document.addEventListener('keydown', (e) => {
     if (!captured) return;
-    if (e.key === 'Escape') { stopCapture(videoEl); return; }
+    if (e.key === 'Escape') {
+      const now = Date.now();
+      if (now - lastEscTime < 400) {
+        // Double-tap Escape → release capture
+        lastEscTime = 0;
+        stopCapture(videoEl);
+        return;
+      }
+      lastEscTime = now;
+      // Send single Escape to target
+    }
     e.preventDefault();
     const hid = KEY_MAP[e.keyCode];
     if (hid) wsSend({ type: 'key', keycode: hid, modifier: modBits(e), state: true });

@@ -19,7 +19,7 @@
 </div>
 
 <script>
-  import { wsConnect, setStatusCallback, initCapture, isCaptured, setMouseSensitivity, getMouseSensitivity } from '../scripts/kvm';
+  import { wsConnect, setStatusCallback, initCapture, isCaptured, setMouseSensitivity, getMouseSensitivity, sendKeyCombo } from '../scripts/kvm';
 
   const videoBox = document.getElementById('video-container')!;
   const videoEl = document.getElementById('video-stream') as HTMLVideoElement;
@@ -42,7 +42,7 @@
   // Update capture status text and video border
   const observer = new MutationObserver(() => {
     const cap = isCaptured();
-    captureStatus.textContent = cap ? 'Captured — Esc to release' : 'Click to capture';
+    captureStatus.textContent = cap ? 'Captured — double-Esc to release' : 'Click to capture';
     captureStatus.style.opacity = cap ? '1' : '';
     captureStatus.style.color = cap ? 'oklch(var(--color-primary))' : '';
     videoBox.style.boxShadow = cap ? '0 0 0 2px oklch(var(--color-primary))' : '';
@@ -202,6 +202,16 @@
   }
   positionVideo();
   window.addEventListener('resize', positionVideo);
+
+  // Send Key buttons
+  document.querySelectorAll('.sendkey-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const el = btn as HTMLElement;
+      const mod = parseInt(el.dataset.mod || '0');
+      const key = parseInt(el.dataset.key || '0');
+      sendKeyCombo(mod, [key]);
+    });
+  });
 
   // Init
   wsConnect();

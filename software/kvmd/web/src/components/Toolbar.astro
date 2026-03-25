@@ -19,6 +19,23 @@ import AtxControls from './AtxControls.astro';
     <button id="btn-screenshot" class="btn btn-ghost btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-semibold min-h-0 h-6 opacity-60 hover:opacity-100">
       Screenshot
     </button>
+    <div class="dropdown dropdown-bottom">
+      <button tabindex="0" class="btn btn-ghost btn-xs uppercase tracking-[0.1em] text-[0.6rem] font-semibold min-h-0 h-6 opacity-60 hover:opacity-100">
+        Send Key
+      </button>
+      <ul tabindex="0" class="dropdown-content menu bg-base-200 border border-base-300 z-50 w-48 p-1 shadow-lg">
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x05" data-key="0x4C">Ctrl+Alt+Del</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x00" data-key="0x29">Escape</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x02" data-key="0x29">Shift+Esc</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x00" data-key="0x3A">F1</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x00" data-key="0x44">F11 (Fullscreen)</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x00" data-key="0x45">F12</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x01" data-key="0x06">Ctrl+C</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x01" data-key="0x19">Ctrl+V</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x04" data-key="0x3D">Alt+F4</button></li>
+        <li><button class="sendkey-btn text-[0.6rem]" data-mod="0x00" data-key="0x48">Print Screen</button></li>
+      </ul>
+    </div>
   </div>
 
   <!-- Mouse sensitivity -->
