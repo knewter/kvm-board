@@ -214,7 +214,21 @@ def phase_2_read_geometry(board, fp_lookup, cfg):
     return fp_data, fp_sizes, pads_by_ref
 
 
-def phase_3_modules(board, fp_lookup, constraints, cfg):
+def _get_pad_extent_y(ref, fp_lookup, pads_by_ref, cfg, fallback=52):
+    """Get pad extent above and below footprint center, with margin.
+
+    Returns (extent_above, extent_below) in mm from center.
+    """
+    if pads_by_ref and ref in fp_lookup and ref in pads_by_ref and pads_by_ref[ref]:
+        cy = fp_lookup[ref].position.y / 1e6 - cfg.origin_y
+        pad_ys = [(p.position.y / 1e6 - cfg.origin_y) for p in pads_by_ref[ref]]
+        above = cy - min(pad_ys) + 1  # 1mm margin
+        below = max(pad_ys) - cy + 1
+        return (above, below)
+    return (fallback / 2, fallback / 2)
+
+
+def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
     """Place module socket headers based on module constraints.
 
     Returns a dict of {ref: (x, y)} for placed headers.
@@ -233,14 +247,25 @@ def phase_3_modules(board, fp_lookup, constraints, cfg):
         hw = w0 / 2.0
 
         if mod.edge == "left":
-            x_outer = hw
+            x_outer = hw + 1  # 1mm from edge
             x_inner = x_outer + mod.spacing
-            # Headers centered vertically on board
-            y = cfg.height / 2.0
+            # Use pad extent (not bbox) to compute safe Y — pads may extend
+            # beyond the footprint body (e.g. ESP32 2x20 headers)
+            # Compute safe Y from asymmetric pad extent
+            above, below = _get_pad_extent_y(h0, fp_lookup, pads_by_ref, cfg, fallback=52)
+            # Y must satisfy: y - above >= 0 AND y + below <= height
+            y_min = above
+            y_max = cfg.height - below
+            y = (y_min + y_max) / 2  # center in available range
+            y = max(y_min, min(y_max, y))
         elif mod.edge == "right":
-            x_outer = cfg.width - hw
+            x_outer = cfg.width - hw - 1
             x_inner = x_outer - mod.spacing
-            y = cfg.height / 2.0
+            above, below = _get_pad_extent_y(h0, fp_lookup, pads_by_ref, cfg, fallback=34)
+            y_min = above
+            y_max = cfg.height - below
+            y = (y_min + y_max) / 2
+            y = max(y_min, min(y_max, y))
         else:
             print(f"  WARNING: Module {mod.name} has unsupported edge '{mod.edge}', skipping")
             continue
@@ -365,50 +390,70 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref):
 def phase_6_groups(board, fp_lookup, constraints, zones, fp_sizes, cfg):
     """Place component groups into their assigned zones.
 
+    When multiple groups target the same zone, the zone is subdivided
+    vertically so each group gets its own slice.
+
     Returns a dict of {ref: (x, y)} for all group-placed components.
     """
     print("\n=== Phase 6: Group placement ===")
     placed = {}
 
+    # Group the groups by zone to handle subdivision
+    from collections import defaultdict
+    groups_by_zone = defaultdict(list)
     for grp in constraints.groups():
-        if grp.zone not in zones:
-            print(f"  WARNING: Zone '{grp.zone}' not found for group '{grp.name}', skipping")
+        groups_by_zone[grp.zone].append(grp)
+
+    for zone_name, zone_groups in groups_by_zone.items():
+        if zone_name not in zones:
+            print(f"  WARNING: Zone '{zone_name}' not found, skipping {len(zone_groups)} group(s)")
             continue
 
-        zone = zones[grp.zone]
+        base_zone = zones[zone_name]
 
-        # Filter to refs that exist in the board
-        valid_refs = [r for r in grp.refs if r in fp_lookup]
-        missing = set(grp.refs) - set(valid_refs)
-        if missing:
-            print(f"  WARNING: Group '{grp.name}' missing refs: {missing}")
+        # Subdivide zone vertically among groups
+        n_groups = len(zone_groups)
+        slice_height = base_zone.height / n_groups
 
-        # Build fp_sizes subset for valid refs (use defaults for unknown)
-        group_sizes = {}
-        for r in valid_refs:
-            if r in fp_sizes:
-                group_sizes[r] = fp_sizes[r]
-            else:
-                group_sizes[r] = (2.0, 2.0)
-
-        try:
-            positions = place_group(
-                refs=valid_refs,
-                zone=zone,
-                fp_sizes=group_sizes,
-                stack=grp.stack,
-                spacing=grp.spacing,
+        for idx, grp in enumerate(zone_groups):
+            # Create a sub-zone for this group
+            from placer.zones import PlacementZone
+            sub_zone = PlacementZone(
+                name=f"{zone_name}:{grp.name}",
+                x1=base_zone.x1,
+                y1=base_zone.y1 + idx * slice_height,
+                x2=base_zone.x2,
+                y2=base_zone.y1 + (idx + 1) * slice_height,
             )
-        except ValueError as e:
-            print(f"  ERROR placing group '{grp.name}': {e}")
-            continue
 
-        for ref, (x, y) in positions.items():
-            if ref in fp_lookup:
-                place_footprint(board, fp_lookup[ref], x, y, 0, cfg)
-                placed[ref] = (x, y)
+            # Filter to refs that exist in the board
+            valid_refs = [r for r in grp.refs if r in fp_lookup]
+            missing = set(grp.refs) - set(valid_refs)
+            if missing:
+                print(f"  WARNING: Group '{grp.name}' missing refs: {missing}")
 
-        print(f"  Group '{grp.name}' → {len(positions)} components in zone '{grp.zone}'"
+            group_sizes = {}
+            for r in valid_refs:
+                group_sizes[r] = fp_sizes.get(r, (2.0, 2.0))
+
+            try:
+                positions = place_group(
+                    refs=valid_refs,
+                    zone=sub_zone,
+                    fp_sizes=group_sizes,
+                    stack=grp.stack,
+                    spacing=grp.spacing,
+                )
+            except ValueError as e:
+                print(f"  ERROR placing group '{grp.name}': {e}")
+                continue
+
+            for ref, (x, y) in positions.items():
+                if ref in fp_lookup:
+                    place_footprint(board, fp_lookup[ref], x, y, 0, cfg)
+                    placed[ref] = (x, y)
+
+            print(f"  Group '{grp.name}' → {len(positions)} components in zone '{zone_name}'"
               f"  [{grp.stack}, spacing={grp.spacing}mm]")
 
     return placed
@@ -689,7 +734,7 @@ def main():
     try:
         # KiCad 10: find API socket in /tmp/kicad/ and connect directly
         import glob
-        sockets = glob.glob("/tmp/kicad/api-*.sock")
+        sockets = glob.glob("/tmp/kicad/api*.sock")
         if sockets:
             from kipy.client import KiCadClient
             client = KiCadClient(
@@ -725,7 +770,7 @@ def main():
     fp_data, fp_sizes, pads_by_ref = phase_2_read_geometry(board, fp_lookup, cfg)
 
     # Phase 3: Module headers
-    placed = phase_3_modules(board, fp_lookup, constraints, cfg)
+    placed = phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref)
 
     # Phase 4: Compute placement zones
     zones = phase_4_zones(cfg, constraints, fp_data)

@@ -2540,15 +2540,17 @@ def kvm_constraints():
     c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
     c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
 
-    # Power supply group — under ESP32 module
-    c.group("power_3v3", refs=["U1","C2","C3","C4"], zone="under_module:ESP32", stack="vertical", spacing=6)
-    c.group("power_1v8", refs=["U2","C5","C8","C9"], zone="under_module:ESP32", stack="vertical", spacing=6)
-    c.group("power_1v2", refs=["U3","C10","C11","C12"], zone="under_module:ESP32", stack="vertical", spacing=6)
-    c.group("power_2v5", refs=["U4","C13","C14","C15"], zone="under_module:ESP32", stack="vertical", spacing=6)
-    c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="top_strip", stack="horizontal", spacing=3)
+    # Power supply — 2 groups under ESP32, 2 in center to spread out
+    # Power supply — each LDO with its own caps, spread across ESP32 zone
+    # LDOs are 8.8x7.3mm, caps are ~2-4mm. At spacing=5, each group of 4 needs ~19mm
+    c.group("power_3v3", refs=["U1","C2","C3","C4"], zone="under_module:ESP32", stack="vertical", spacing=5)
+    c.group("power_1v8", refs=["U2","C5","C8","C9"], zone="under_module:ESP32", stack="vertical", spacing=5)
+    c.group("power_1v2", refs=["U3","C10","C11","C12"], zone="under_module:ESP32", stack="vertical", spacing=5)
+    c.group("power_2v5", refs=["U4","C13","C14","C15"], zone="under_module:ESP32", stack="vertical", spacing=5)
+    c.group("power_input", refs=["R1","R2","C1","D1","R3"], zone="top_strip", stack="horizontal", spacing=5)
 
     # TC358743 HDMI capture — center
-    c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=5)
+    c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=8)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
         c.near(cap, target="U5", max_distance=10)
@@ -2561,19 +2563,19 @@ def kvm_constraints():
     c.near("FB2", target="U5", max_distance=10)
 
     # USB hub — under DuoS module
-    c.group("usb_hub", refs=["U6","X2","C38","C39"], zone="under_module:DuoS", stack="vertical", spacing=5)
+    c.group("usb_hub", refs=["U6","X2","C38","C39"], zone="under_module:DuoS", stack="vertical", spacing=8)
     for cap in ["C28","C29","C30","C31","C32","C23","C24","C25"]:
-        c.near(cap, target="U6", max_distance=5)
-    c.near("R8", target="U6", max_distance=5)
-    c.near("R9", target="U6", max_distance=5)
-    c.near("C40", target="U6", max_distance=5)
+        c.near(cap, target="U6", max_distance=10)
+    c.near("R8", target="U6", max_distance=10)
+    c.near("R9", target="U6", max_distance=10)
+    c.near("C40", target="U6", max_distance=10)
 
     # ATX optocouplers — center bottom
     c.group("atx", refs=["U7","R10","U8","R11","U9","R12","R13","U10"], zone="center", stack="vertical", spacing=4)
 
     # Extra power caps
-    c.near("C6", target="U4", max_distance=5)
-    c.near("C7", target="U4", max_distance=5)
+    c.near("C6", target="U4", max_distance=10)
+    c.near("C7", target="U4", max_distance=10)
 
     return c
 
