@@ -2530,7 +2530,7 @@ def kvm_constraints():
     c.module("ESP32", headers=["J3","J4"], spacing=25, edge="left")
     c.module("DuoS", headers=["J1","J2"], spacing=25, edge="right")
 
-    # Top edge connectors
+    # Top edge connectors — order determines left-to-right placement
     c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN")
     c.edge("J8", side="top", align="inset", label="KV-02 PWR")
     c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
@@ -2551,14 +2551,14 @@ def kvm_constraints():
     c.group("hdmi_capture", refs=["U5","X1","C26","C27"], zone="center", stack="vertical", spacing=5)
     # Decoupling caps near TC358743
     for cap in ["C16","C17","C18","C20","C21","C22","C33","C34","C35","C36","C37"]:
-        c.near(cap, target="U5", max_distance=5)
-    c.near("R4", target="U5", max_distance=5)
-    c.near("R5", target="U5", max_distance=5)
-    c.near("R6", target="U5", max_distance=5)
-    c.near("C19", target="U5", max_distance=5)
-    c.near("R7", target="U5", max_distance=5)
-    c.near("FB1", target="U5", max_distance=5)
-    c.near("FB2", target="U5", max_distance=5)
+        c.near(cap, target="U5", max_distance=10)
+    c.near("R4", target="U5", max_distance=10)
+    c.near("R5", target="U5", max_distance=10)
+    c.near("R6", target="U5", max_distance=10)
+    c.near("C19", target="U5", max_distance=10)
+    c.near("R7", target="U5", max_distance=10)
+    c.near("FB1", target="U5", max_distance=10)
+    c.near("FB2", target="U5", max_distance=10)
 
     # USB hub — under DuoS module
     c.group("usb_hub", refs=["U6","X2","C38","C39"], zone="under_module:DuoS", stack="vertical", spacing=5)

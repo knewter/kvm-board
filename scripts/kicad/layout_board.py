@@ -272,32 +272,92 @@ def phase_4_zones(cfg, constraints, fp_data):
 def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref):
     """Place edge connectors using geometry-aware positioning.
 
+    Auto-distributes connectors along each edge with even spacing.
+    Declaration order determines left-to-right (or top-to-bottom) order.
+
     Returns a dict of {ref: (x, y)} for placed connectors.
     """
     print("\n=== Phase 5: Edge connectors ===")
     placed = {}
 
+    # Group edges by side
+    by_side: dict[str, list] = {}
     for ec in constraints.edges():
-        if ec.ref not in fp_lookup:
-            print(f"  WARNING: {ec.ref} not found in board footprints")
-            continue
+        by_side.setdefault(ec.side, []).append(ec)
 
-        fp = fp_lookup[ec.ref]
-        fp_info = get_footprint_info(board, fp, cfg, pads_by_ref)
+    for side, edges in by_side.items():
+        # Determine the axis length for distribution
+        if side in ("top", "bottom"):
+            axis_length = cfg.width
+        else:
+            axis_length = cfg.height
 
-        pos = compute_edge_position(
-            side=ec.side,
-            align=ec.align,
-            fp_info=fp_info,
-            board_width=cfg.width,
-            board_height=cfg.height,
-        )
+        # Get widths along the edge for each connector
+        widths = []
+        for ec in edges:
+            if ec.ref in fp_lookup and ec.ref in pads_by_ref:
+                fp = fp_lookup[ec.ref]
+                bb = board.get_item_bounding_box(fp)
+                if side in ("top", "bottom"):
+                    widths.append(bb.size.x / 1e6)
+                else:
+                    widths.append(bb.size.y / 1e6)
+            else:
+                widths.append(15.0)  # fallback
 
-        rotation = ec.rotation if ec.rotation is not None else pos.rotation
-        place_footprint(board, fp, pos.x, pos.y, rotation, cfg)
-        placed[ec.ref] = (pos.x, pos.y)
-        print(f"  {ec.ref} ({ec.label}) → ({pos.x:.1f}, {pos.y:.1f}) rot={rotation:.0f}°"
-              f"  [{ec.side}/{ec.align}]")
+        # Distribute positions evenly along the edge
+        total_width = sum(widths)
+        margin = 2.0  # mm from board corners
+        available = axis_length - 2 * margin
+        if total_width < available:
+            # Spread evenly with equal gaps
+            gap = (available - total_width) / (len(edges) + 1)
+            positions_along = []
+            cursor = margin + gap
+            for w in widths:
+                positions_along.append(cursor + w / 2)
+                cursor += w + gap
+        else:
+            # Pack tightly from the left/top
+            cursor = margin
+            positions_along = []
+            for w in widths:
+                positions_along.append(cursor + w / 2)
+                cursor += w + 2.0
+
+        # Place each connector
+        for i, ec in enumerate(edges):
+            if ec.ref not in fp_lookup:
+                print(f"  WARNING: {ec.ref} not found in board footprints")
+                continue
+
+            fp = fp_lookup[ec.ref]
+            fp_info = get_footprint_info(board, fp, cfg, pads_by_ref)
+
+            pos = compute_edge_position(
+                side=ec.side,
+                align=ec.align,
+                fp_info=fp_info,
+                board_width=cfg.width,
+                board_height=cfg.height,
+            )
+
+            # Use explicit position if provided, otherwise auto-distributed
+            if ec.position is not None:
+                along_pos = ec.position
+            else:
+                along_pos = positions_along[i]
+
+            if side in ("top", "bottom"):
+                x, y = along_pos, pos.y
+            else:
+                x, y = pos.x, along_pos
+
+            rotation = ec.rotation if ec.rotation is not None else pos.rotation
+            place_footprint(board, fp, x, y, rotation, cfg)
+            placed[ec.ref] = (x, y)
+            print(f"  {ec.ref} ({ec.label}) → ({x:.1f}, {y:.1f}) rot={rotation:.0f}°"
+                  f"  [{ec.side}/{ec.align}]")
 
     return placed
 
@@ -625,9 +685,36 @@ def main():
           f"{len(list(constraints.near_constraints()))} near, "
           f"{len(list(constraints.modules()))} modules")
 
-    # Connect to KiCad
-    kicad = KiCad()
-    board = kicad.get_board()
+    # Connect to KiCad (GUI must be running with the PCB open)
+    try:
+        # KiCad 10: find API socket in /tmp/kicad/ and connect directly
+        import glob
+        sockets = glob.glob("/tmp/kicad/api-*.sock")
+        if sockets:
+            from kipy.client import KiCadClient
+            client = KiCadClient(
+                socket_path=f"ipc://{sockets[0]}",
+                client_name="layout_board",
+                kicad_token="",
+                timeout_ms=10000,
+            )
+            kicad = KiCad.from_client(client)
+        else:
+            kicad = KiCad()
+        board = kicad.get_board()
+    except Exception as e:
+        print(f"ERROR: Could not connect to KiCad: {e}")
+        print()
+        print("The layout script requires KiCad pcbnew running with the board open.")
+        print("Start it with:")
+        print()
+        print("  pcbnew hardware/kvm-carrier.kicad_pcb")
+        print()
+        print("Then re-run:")
+        print()
+        print("  mise run kicad:layout")
+        print()
+        return 1
     fp_lookup = build_fp_lookup(board)
     print(f"Connected to KiCad. {len(fp_lookup)} footprints found.")
 

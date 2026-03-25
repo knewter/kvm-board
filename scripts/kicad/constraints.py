@@ -39,6 +39,7 @@ class EdgeConstraint:
     side: str
     align: str
     label: str
+    position: float | None = None  # optional hint: mm along edge. None = auto-distribute
     rotation: float | None = None
 
 
@@ -134,10 +135,11 @@ class Constraints:
         side: str,
         align: str,
         label: str,
+        position: float | None = None,
         rotation: float | None = None,
     ) -> "Constraints":
         """Add an EdgeConstraint and return *self* for chaining."""
-        self._edges.append(EdgeConstraint(ref=ref, side=side, align=align, label=label, rotation=rotation))
+        self._edges.append(EdgeConstraint(ref=ref, side=side, align=align, label=label, position=position, rotation=rotation))
         return self
 
     def group(

@@ -562,8 +562,13 @@ description = "Generate KiCad schematics from code"
 run = "uv run {{config_root}}/scripts/kicad/gen_schematics.py"
 
 [tasks."kicad:layout"]
-description = "Run smart placer on PCB (requires KiCad running or api-server)"
-run = "uv run {{config_root}}/scripts/kicad/layout_board.py"
+description = "Run smart placer on PCB (requires KiCad pcbnew running)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cd "{{config_root}}/scripts/kicad"
+uv run layout_board.py
+"""
 
 [tasks."kicad:route:auto"]
 description = "Autoroute signal nets with KiCadRoutingTools"
