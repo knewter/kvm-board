@@ -106,14 +106,11 @@ else:
     # - suggestion: "board may be too small" or "constraint conflict"
 ```
 
-**Label handling:** Labels move with their parent component (fixed offset from component center). If a label-vs-body overlap is detected, the label's parent component is displaced — labels never float independently.
+**Label handling:** Labels move with their parent component (fixed offset from component center). The offset is read from footprint geometry via kipy at the start of each legalization run and stored as `(parent_ref, dx, dy)` in `PlacementState.label_rects`. If a label-vs-body overlap is detected, the label's parent component is displaced — labels never float independently.
 
-**Convergence:** Each iteration reduces total overlap area. The algorithm converges because:
-- Displacements are always in the direction that reduces the specific overlap
-- Board bounds clamping prevents runaway drift
-- Component count is finite, so the number of possible overlap pairs is bounded
+**Termination:** The algorithm is NOT guaranteed to converge monotonically — resolving overlap between A and B can create new overlaps with C and D, so total overlap area may increase on some iterations. The `max_iterations` cap (default 200) is the real safety net. To detect stalls, track total overlap area per iteration. If it has not decreased over the last 20 iterations, terminate early with a diagnostic.
 
-If convergence fails (200 iterations), the board genuinely cannot fit all components at the required clearances. This is surfaced as a hard error with enough diagnostic information to fix the constraints or board size.
+If the iteration limit is reached with violations remaining, the placer fails with a hard error: which components still overlap, overlap geometry, and a suggestion ("board may be too small" or "constraint conflict"). This is a real design error to surface, not something to silently accept.
 
 ## What Gets Deleted
 
@@ -143,8 +140,10 @@ If convergence fails (200 iterations), the board genuinely cannot fit all compon
 |---|---|
 | `occupied.py` | Remove `find_free_rect`, `_maximal_free_rects`. Add label rect tracking. Keep `PlacementState.place()`, `is_free()`, `occupied` list. |
 | `groups.py` | Remove free-rect search. Call feasible-region centroid instead. Keep `_stack_in_rect`, `_group_bbox`, `_rotated_sizes`. |
+| `edge.py` | Remove reliance on hardcoded PCB Edge offsets from `layout_board.py`. Read PCB Edge marker offset from footprint geometry. Derive connector depth and edge margin from `ManufacturingConstraint`. |
+| `near.py` | No algorithm changes. Orchestration change: called from Phase 1c after topological sort of near-constraint dependency graph (sort logic lives in `layout_board.py`). |
 | `regions.py` | Remove hardcoded strip heights. Derive from board config. Keep `resolve_region`, `resolve_exclusions`. |
-| `layout_board.py` | Restructure `main()` into three phases. Remove hardcoded geometry hacks. Keep all kipy interaction helpers. |
+| `layout_board.py` | Restructure `main()` into three phases. Remove hardcoded geometry hacks (J6 PCB Edge hack, margin constants). Keep all kipy interaction helpers. |
 | `board_config.py` | Add `density_grid_cell_size`, `max_legalization_iterations` fields with sensible defaults. |
 | `constraints.py` | No structural changes. Possibly add `weight` field to constraints for future soft-constraint tuning. |
 
@@ -180,7 +179,7 @@ All tunable parameters and where they live:
 | Max legalization iterations | `BoardConfig.max_legalization_iterations` | 200 |
 | Module edge inset | `ModuleConstraint.body_clearance` | 3.0mm |
 | Group spacing | `GroupConstraint.spacing` | 4.0mm |
-| Near-constraint distance | `NearConstraint.max_distance` | 3.0mm |
+| Near-constraint distance | `NearConstraint.max_distance` | (required, no default) |
 
 ## Prior Art
 
