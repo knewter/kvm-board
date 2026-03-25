@@ -1,165 +1,160 @@
-"""Group placer — pack a list of components into a PlacementZone.
-
-Supports vertical (top-to-bottom) and horizontal (left-to-right) stacking
-with configurable spacing between component centers.
-"""
-
+"""Group placer V2 — uses PlacementState for occupied-rectangle bin packing."""
 from __future__ import annotations
-
-from placer.zones import PlacementZone
+from typing import TYPE_CHECKING
+from placer.occupied import PlacementState, PlacementError
+from placer.regions import resolve_region
+if TYPE_CHECKING:
+    from board_config import BoardConfig
+    from constraints import Constraints, GroupConstraint
 
 
 def place_group(
-    refs: list[str],
-    zone: PlacementZone,
-    fp_sizes: dict[str, tuple[float, float]],
-    stack: str = "vertical",
-    spacing: float = 4.0,
-) -> dict[str, tuple[float, float]]:
-    """Place components in a zone, stacking vertically or horizontally.
+    group,
+    state,
+    fp_sizes,
+    constraints,
+    board,
+    component_heights=None,
+):
+    """Place a group of components onto the board using PlacementState bin packing.
 
-    Args:
-        refs: list of reference designators in placement order.
-        zone: PlacementZone to place into.
-        fp_sizes: dict of {ref: (width_mm, height_mm)}.
-        stack: "vertical" (top to bottom) or "horizontal" (left to right).
-        spacing: mm between component centers.
+    Parameters
+    ----------
+    group:
+        GroupConstraint — name, refs, zone, stack, spacing, orientation.
+    state:
+        PlacementState — tracks occupied rectangles; updated in-place.
+    fp_sizes:
+        dict of {ref: (width_mm, height_mm)}.
+    constraints:
+        Constraints — used by resolve_region for module/zone lookups.
+    board:
+        BoardConfig — board dimensions.
+    component_heights:
+        Optional dict of {ref: height_mm} for clearance filtering.
 
-    Returns:
-        dict of {ref: (x, y)} center positions.
+    Returns
+    -------
+    list of (ref, cx, cy, rotation) tuples.
 
-    Raises:
-        ValueError if the group doesn't fit in the zone.
+    Raises
+    ------
+    PlacementError
+        When no free rectangle large enough to fit the group can be found.
     """
-    if not refs:
-        return {}
+    if not group.refs:
+        return []
+
+    preferred = resolve_region(group.zone, state, constraints, board)
+    rotations = _candidate_rotations(group.orientation)
+
+    max_h = None
+    if component_heights:
+        max_h = max((component_heights.get(r, 5.0) for r in group.refs), default=None)
+
+    best_result = None
+    search_regions = [preferred, None] if preferred is not None else [None]
+
+    for search_region in search_regions:
+        for rot in rotations:
+            sizes = _rotated_sizes(group.refs, fp_sizes, rot)
+            bbox_w, bbox_h = _group_bbox(group.refs, sizes, group.stack, group.spacing)
+            rect = state.find_free_rect(bbox_w, bbox_h, component_height=max_h, preferred_region=search_region)
+            if rect is not None:
+                best_result = (rect, rot, sizes)
+                break
+        if best_result is not None:
+            break
+
+    if best_result is None:
+        sizes_0 = _rotated_sizes(group.refs, fp_sizes, 0)
+        bbox_w, bbox_h = _group_bbox(group.refs, sizes_0, group.stack, group.spacing)
+        raise PlacementError(group.name, (bbox_w, bbox_h), state.free_rects(component_height=max_h))
+
+    rect, rot, sizes = best_result
+    rx, ry, rw, rh = rect
+    positions = _stack_in_rect(group.refs, sizes, group.stack, group.spacing, rx, ry, rw, rh)
+
+    result = []
+    for ref, (cx, cy) in positions.items():
+        w, h = sizes[ref]
+        state.place(ref, cx - w / 2, cy - h / 2, w, h)
+        result.append((ref, cx, cy, rot))
+
+    return result
+
+
+def _candidate_rotations(orientation):
+    """Return candidate rotation angles in priority order.
+
+    "fixed"       → [0]
+    "prefer_N"    → [N, ...others...]
+    None          → [0, 90, 180, 270]
+    """
+    if orientation == "fixed":
+        return [0]
+    if orientation is not None and orientation.startswith("prefer_"):
+        preferred = int(orientation.split("_")[1])
+        return [preferred] + [r for r in [0, 90, 180, 270] if r != preferred]
+    return [0, 90, 180, 270]
+
+
+def _rotated_sizes(refs, fp_sizes, rotation):
+    """Return {ref: (w, h)} with w/h swapped for 90° and 270° rotations."""
+    result = {}
+    for ref in refs:
+        w, h = fp_sizes[ref]
+        result[ref] = (h, w) if rotation in (90, 270) else (w, h)
+    return result
+
+
+def _group_bbox(refs, sizes, stack, spacing):
+    """Return (total_w, total_h) of the axis-aligned group bounding box.
+
+    Uses edge-to-edge spacing between consecutive components.
+    """
+    n = len(refs)
+    if stack == "vertical":
+        w = max(sizes[r][0] for r in refs)
+        h = sum(sizes[r][1] for r in refs) + spacing * max(0, n - 1)
+        return (w, h)
+    else:
+        w = sum(sizes[r][0] for r in refs) + spacing * max(0, n - 1)
+        h = max(sizes[r][1] for r in refs)
+        return (w, h)
+
+
+def _stack_in_rect(refs, sizes, stack, spacing, rx, ry, rw, rh):
+    """Compute center positions for each ref stacked inside a free rectangle.
+
+    The group is centred within the rectangle.
+
+    Returns
+    -------
+    dict of {ref: (cx, cy)}
+    """
+    n = len(refs)
+    positions = {}
 
     if stack == "vertical":
-        return _place_vertical(refs, zone, fp_sizes, spacing)
-    elif stack == "horizontal":
-        return _place_horizontal(refs, zone, fp_sizes, spacing)
+        total_h = sum(sizes[r][1] for r in refs) + spacing * max(0, n - 1)
+        start_y = ry + (rh - total_h) / 2
+        cx = rx + rw / 2
+        cur_y = start_y
+        for i, ref in enumerate(refs):
+            w, h = sizes[ref]
+            positions[ref] = (cx, cur_y + h / 2)
+            if i < n - 1:
+                cur_y += h + spacing
     else:
-        raise ValueError(f"Unknown stack direction: {stack!r}. Use 'vertical' or 'horizontal'.")
-
-
-def _place_vertical(
-    refs: list[str],
-    zone: PlacementZone,
-    fp_sizes: dict[str, tuple[float, float]],
-    spacing: float,
-) -> dict[str, tuple[float, float]]:
-    """Stack components top-to-bottom inside the zone."""
-    # Total height: sum of each component's height, plus spacing gaps between them.
-    # Spacing is between centers, so effective gap = spacing - (h_prev/2 + h_next/2).
-    # Simpler: accumulate center positions using spacing as the inter-center distance,
-    # starting offset by half the first component's height from the top start position.
-    #
-    # Total span from first center to last center:
-    #   sum of heights / 2 for first + last components (half-extents at edges)
-    #   + spacing * (n - 1) for inter-component gaps
-    #   Actually: total height = h[0]/2 + spacing*(n-1) + h[-1]/2
-    #   But to keep it symmetric around zone center we compute total extent:
-    #   extent = sum(h[i] for i) + spacing * (n-1)  where this treats spacing as gap between edges
-    #
-    # The spec says "spacing between component centers", so we use spacing directly as
-    # the center-to-center distance increment, which means:
-    #   total_height = h[0]/2 + spacing * (n-1) + h[-1]/2
-    #
-    # For ValueError check we use: would any component bbox fall outside the zone?
-    # Check total span: from first_top to last_bottom.
-    heights = [fp_sizes[r][1] for r in refs]
-    n = len(refs)
-
-    # Use edge-to-edge spacing: gap between component edges, not centers.
-    # Total span = sum of all heights + gap * (n-1)
-    if n == 1:
-        total_span = heights[0]
-    else:
-        total_span = sum(heights) + spacing * (n - 1)
-
-    if total_span > zone.height:
-        raise ValueError(
-            f"Group does not fit in zone '{zone.name}': "
-            f"required height {total_span:.2f}mm > zone height {zone.height:.2f}mm"
-        )
-
-    # Also verify widest component fits horizontally.
-    max_width = max(fp_sizes[r][0] for r in refs)
-    if max_width > zone.width:
-        raise ValueError(
-            f"Group does not fit in zone '{zone.name}': "
-            f"widest component {max_width:.2f}mm > zone width {zone.width:.2f}mm"
-        )
-
-    # Starting y: center the entire span vertically around zone.center_y.
-    start_y = zone.center_y - total_span / 2 + heights[0] / 2
-
-    positions: dict[str, tuple[float, float]] = {}
-    current_y = start_y
-
-    for i, ref in enumerate(refs):
-        h = heights[i]
-        x = zone.center_x
-        y = current_y
-
-        # Clamp to zone bounds (ensure center stays within zone).
-        x = max(zone.x1, min(zone.x2, x))
-        y = max(zone.y1, min(zone.y2, y))
-
-        positions[ref] = (x, y)
-
-        if i < n - 1:
-            # Edge-to-edge: move by half current height + gap + half next height
-            current_y += h / 2 + spacing + heights[i + 1] / 2
-
-    return positions
-
-
-def _place_horizontal(
-    refs: list[str],
-    zone: PlacementZone,
-    fp_sizes: dict[str, tuple[float, float]],
-    spacing: float,
-) -> dict[str, tuple[float, float]]:
-    """Stack components left-to-right inside the zone."""
-    widths = [fp_sizes[r][0] for r in refs]
-    n = len(refs)
-
-    # Edge-to-edge spacing
-    if n == 1:
-        total_span = widths[0]
-    else:
-        total_span = sum(widths) + spacing * (n - 1)
-
-    if total_span > zone.width:
-        raise ValueError(
-            f"Group does not fit in zone '{zone.name}': "
-            f"required width {total_span:.2f}mm > zone width {zone.width:.2f}mm"
-        )
-
-    max_height = max(fp_sizes[r][1] for r in refs)
-    if max_height > zone.height:
-        raise ValueError(
-            f"Group does not fit in zone '{zone.name}': "
-            f"tallest component {max_height:.2f}mm > zone height {zone.height:.2f}mm"
-        )
-
-    start_x = zone.center_x - total_span / 2 + widths[0] / 2
-
-    positions: dict[str, tuple[float, float]] = {}
-    current_x = start_x
-
-    for i, ref in enumerate(refs):
-        w = widths[i]
-        x = current_x
-        y = zone.center_y
-
-        x = max(zone.x1, min(zone.x2, x))
-        y = max(zone.y1, min(zone.y2, y))
-
-        positions[ref] = (x, y)
-
-        if i < n - 1:
-            current_x += w / 2 + spacing + widths[i + 1] / 2
+        total_w = sum(sizes[r][0] for r in refs) + spacing * max(0, n - 1)
+        start_x = rx + (rw - total_w) / 2
+        cy = ry + rh / 2
+        cur_x = start_x
+        for i, ref in enumerate(refs):
+            w, h = sizes[ref]
+            positions[ref] = (cur_x + w / 2, cy)
+            if i < n - 1:
+                cur_x += w + spacing
 
     return positions
