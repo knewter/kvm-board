@@ -142,6 +142,33 @@ class ExclusionZone:
 The `exclude()` builder method on `Constraints` accepts both forms:
 
 ```python
+def exclude(
+    self,
+    name: str,
+    *,
+    # Absolute coords (existing API)
+    x1: float | None = None, y1: float | None = None,
+    x2: float | None = None, y2: float | None = None,
+    # Anchoring (new)
+    corner: str | None = None,
+    edge: str | None = None,
+    around: str | None = None,
+    width: float | None = None,
+    height: float | None = None,
+    depth: float | None = None,
+    margin: float = 0.0,
+) -> "Constraints":
+    if x1 is not None and y1 is not None and x2 is not None and y2 is not None:
+        self._exclusions.append(ExclusionZone(name=name, x1=x1, y1=y1, x2=x2, y2=y2))
+    else:
+        self._anchored.append(AnchoredExclusion(name=name, corner=corner, edge=edge,
+            around=around, width=width, height=height, depth=depth, margin=margin))
+    return self
+```
+
+Usage:
+
+```python
 # Absolute (existing API, unchanged)
 c.exclude("keep_out_1", x1=10, y1=10, x2=20, y2=20)
 
@@ -151,7 +178,7 @@ c.exclude("connector_clearance", edge="top", depth=5.0)
 c.exclude("usb_clearance", around="J3", margin=5.0)
 ```
 
-When absolute coords are provided, an `ExclusionZone` is stored directly. When anchoring params are provided, an `AnchoredExclusion` is stored. `Constraints` stores both in separate lists.
+When all four absolute coords are provided, an `ExclusionZone` is stored directly. Otherwise, an `AnchoredExclusion` is stored. `Constraints` stores both in separate lists (`_exclusions` and `_anchored`). Existing `c.exclude()` calls with absolute coords continue to work unmodified.
 
 **Resolution:** A `resolve_exclusions(anchored, board_config, placed_positions) -> list[ExclusionZone]` function runs at the start of the placement pipeline (phase 3b, after modules and edge connectors are placed so ref positions are known). It converts all `AnchoredExclusion` entries to `ExclusionZone` entries. After resolution, only `ExclusionZone` objects exist — downstream code never sees `AnchoredExclusion`.
 
@@ -267,13 +294,15 @@ def resolve_region(
 
 **`"under_module:{name}"`** — The rectangle between a module's two headers.
 - Parse module name from the zone string (e.g. `"under_module:ESP32"` -> `"ESP32"`)
-- Look up the module's header occupied rects in `state` by name pattern
+- Look up the `ModuleConstraint` from `constraints.modules()` to get the header ref designators
+- Look up those header refs in `state` by name (e.g. `state.get("J5")`, `state.get("J6")`) to get their occupied rects
 - x-span: from right edge of left header to left edge of right header (or vice versa depending on edge)
 - y-span: from top of header pads to bottom of header pads
 - This space has a roof (`max_height` from `ModuleConstraint.body_clearance`)
 
 **`"center"`** — The corridor between the innermost headers of all left-edge and right-edge modules.
-- Find all module headers in `state.occupied`
+- Iterate `constraints.modules()` to get all module header refs and their edge assignments
+- Look up each header ref in `state` by name to get its occupied rect
 - Left boundary: rightmost right-edge of any left-side module header
 - Right boundary: leftmost left-edge of any right-side module header
 - y-span: full board height
