@@ -324,7 +324,7 @@ def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
 
 
 
-def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref):
+def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state=None):
     """Place edge connectors using geometry-aware positioning.
 
     Auto-distributes connectors along each edge with even spacing.
@@ -369,25 +369,68 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref):
             else:
                 widths.append(15.0)  # fallback
 
-        # Distribute positions evenly along the edge
-        total_width = sum(widths)
+        # Find x-ranges blocked by occupied rects in the connector zone.
+        # Connectors can extend ~20mm from the edge, so block anything in that zone.
+        blocked_ranges = []  # list of (x_start, x_end)
+        connector_depth = max(widths) + 5 if widths else 20  # how far connectors extend from edge
+        if state and side in ("top", "bottom"):
+            for r in state.occupied:
+                if r.max_height is not None:
+                    continue  # roofed rects don't block edge connectors
+                if side == "top" and r.y < connector_depth:
+                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
+                elif side == "bottom" and r.y + r.h > cfg.height - connector_depth:
+                    blocked_ranges.append((r.x - 1, r.x + r.w + 1))
+        blocked_ranges.sort()
+
+        # Compute available segments along the edge (excluding blocked ranges)
         margin = 2.0  # mm from board corners
-        available = axis_length - 2 * margin
-        if total_width < available:
-            # Spread evenly with equal gaps
-            gap = (available - total_width) / (len(edges) + 1)
-            positions_along = []
-            cursor = margin + gap
+        available_segments = []  # list of (start, end) free segments
+        seg_start = margin
+        for bx1, bx2 in blocked_ranges:
+            if bx1 > seg_start:
+                available_segments.append((seg_start, bx1))
+            seg_start = max(seg_start, bx2)
+        if seg_start < axis_length - margin:
+            available_segments.append((seg_start, axis_length - margin))
+
+        # Distribute connectors across available segments
+        total_available = sum(e - s for s, e in available_segments)
+        total_width = sum(widths)
+
+        positions_along = []
+        if total_available >= total_width:
+            # Spread across available segments with gaps
+            gap = max(1.0, (total_available - total_width) / (len(edges) + 1))
+            seg_idx = 0
+            cursor = available_segments[0][0] if available_segments else margin
             for w in widths:
-                positions_along.append(cursor + w / 2)
-                cursor += w + gap
+                center = cursor + gap + w / 2
+                # Advance to next segment if current doesn't fit
+                while seg_idx < len(available_segments):
+                    seg_start, seg_end = available_segments[seg_idx]
+                    if center - w/2 >= seg_start and center + w/2 <= seg_end:
+                        break
+                    if center + w/2 > seg_end and seg_idx + 1 < len(available_segments):
+                        seg_idx += 1
+                        center = available_segments[seg_idx][0] + w/2 + 0.5
+                    else:
+                        break
+                # Clamp to board
+                center = max(w/2 + margin, min(axis_length - w/2 - margin, center))
+                positions_along.append(center)
+                cursor = center + w / 2
         else:
-            # Pack tightly from the left/top
+            # Pack tightly, just skip blocked ranges
             cursor = margin
-            positions_along = []
             for w in widths:
-                positions_along.append(cursor + w / 2)
-                cursor += w + 2.0
+                center = cursor + w / 2
+                for bx1, bx2 in blocked_ranges:
+                    if center - w/2 < bx2 and center + w/2 > bx1:
+                        center = bx2 + w/2 + 0.5
+                center = max(w/2 + margin, min(axis_length - w/2 - margin, center))
+                positions_along.append(center)
+                cursor = center + w / 2 + 1.0
 
         # Place each connector using geometry-aware positioning
         for i, ec in enumerate(edges):
@@ -777,7 +820,7 @@ def main():
     cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
 
     # Phase 5: Edge connectors
-    edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref)
+    edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state)
     placed.update(edge_placed)
 
     # Register edge connectors in PlacementState
