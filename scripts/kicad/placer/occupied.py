@@ -81,12 +81,21 @@ _HEIGHT_DEFAULTS: dict[str, float] = {
     "SOT-23": 1.5,
     "SOT-223": 1.5,
     "SOIC": 2.0,
+    "SSOP": 2.0,
     "TSSOP": 2.0,
     "QFP": 1.5,
     "QFN": 1.5,
+    "Crystal": 1.5,
+    "Oscillator": 2.0,
+    "LED": 1.0,
+    "Inductor": 2.0,
+    "L_": 2.0,
     "Electrolytic": 8.0,
     "PinHeader": 10.0,
     "PinSocket": 10.0,
+    "USB_": 5.0,
+    "HDMI": 6.0,
+    "RJ45": 13.0,
 }
 
 

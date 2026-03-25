@@ -84,6 +84,50 @@ def get_fp_size_mm(board, fp):
     return (bb.size.x / 1e6, bb.size.y / 1e6)
 
 
+def get_ref_label_rect(board, fp, cfg):
+    """Return board-relative (x, y, w, h) of a footprint's reference label, or None."""
+    rf = fp.reference_field
+    if not rf or not rf.text:
+        return None
+    try:
+        rbb = board.get_item_bounding_box(rf.text)
+        x = rbb.pos.x / 1e6 - cfg.origin_x
+        y = rbb.pos.y / 1e6 - cfg.origin_y
+        w = rbb.size.x / 1e6
+        h = rbb.size.y / 1e6
+        return (x, y, w, h)
+    except Exception:
+        return None
+
+
+def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg):
+    """Register a placed component as an occupied rect that covers both the
+    component body AND its reference label (union of their bounding boxes)."""
+    w, h = fp_sizes.get(ref, (2.0, 2.0))
+    # Component body rect
+    x1 = cx - w/2
+    y1 = cy - h/2
+    x2 = cx + w/2
+    y2 = cy + h/2
+
+    # Expand to include the ref label
+    label = get_ref_label_rect(board, fp, cfg)
+    if label:
+        lx, ly, lw, lh = label
+        x1 = min(x1, lx)
+        y1 = min(y1, ly)
+        x2 = max(x2, lx + lw)
+        y2 = max(y2, ly + lh)
+
+    # Clamp to board bounds
+    x1 = max(0, x1)
+    y1 = max(0, y1)
+    x2 = min(cfg.width, x2)
+    y2 = min(cfg.height, y2)
+    if x2 > x1 and y2 > y1:
+        state.place(ref, x1, y1, x2 - x1, y2 - y1)
+
+
 def get_fp_center_mm(fp, cfg):
     """Return the board-relative (x, y) center of a footprint in mm."""
     return (fp.position.x / 1e6 - cfg.origin_x, fp.position.y / 1e6 - cfg.origin_y)
@@ -691,19 +735,20 @@ def main():
     for mod in constraints.modules():
         for href in mod.headers:
             if href in placed and href in fp_lookup:
-                w, h = fp_sizes.get(href, (2.0, 2.0))
                 cx, cy = placed[href]
-                state.place(href, cx - w/2, cy - h/2, w, h)
-        # Register module body as roofed space
+                register_in_state(state, board, fp_lookup[href], href, cx, cy, fp_sizes, cfg)
+        # Register module body as roofed space (clamped to board bounds)
         h0, h1 = mod.headers
         r0, r1 = state.get(h0), state.get(h1)
         if r0 and r1:
             left = r0 if r0.x < r1.x else r1
             right = r1 if r0.x < r1.x else r0
-            body_x = left.x + left.w
-            body_y = min(left.y, right.y)
-            body_w = right.x - body_x
-            body_h = max(left.y + left.h, right.y + right.h) - body_y
+            body_x = max(0, left.x + left.w)
+            body_y = max(0, min(left.y, right.y))
+            body_x2 = min(cfg.width, right.x)
+            body_y2 = min(cfg.height, max(left.y + left.h, right.y + right.h))
+            body_w = body_x2 - body_x
+            body_h = body_y2 - body_y
             if body_w > 0 and body_h > 0:
                 state.place(f"{mod.name}_body", body_x, body_y, body_w, body_h,
                             max_height=mod.body_clearance)
@@ -733,21 +778,57 @@ def main():
 
     # Register edge connectors in PlacementState
     for ref, (cx, cy) in edge_placed.items():
-        if ref in fp_sizes:
-            w, h = fp_sizes[ref]
-            state.place(ref, cx - w/2, cy - h/2, w, h)
+        if ref in fp_lookup:
+            register_in_state(state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+
+    # DEBUG: dump state before group placement
+    print("\n=== DEBUG: PlacementState before Phase 6 ===")
+    print(f"  Board: {state.board_w}x{state.board_h}mm")
+    print(f"  Occupied rects ({len(state.occupied)}):")
+    for r in state.occupied:
+        roof = f"  roof={r.max_height}mm" if r.max_height else ""
+        print(f"    {r.name:20s} ({r.x:6.1f}, {r.y:6.1f})  {r.w:6.1f} x {r.h:6.1f}{roof}")
+    free = state.free_rects(min_w=5, min_h=5)
+    print(f"  Free rects (min 5x5): {len(free)}")
+    for x, y, w, h in sorted(free, key=lambda r: -r[2]*r[3])[:10]:
+        print(f"    ({x:6.1f}, {y:6.1f})  {w:6.1f} x {h:6.1f}  area={w*h:.0f}")
 
     # Phase 6: Groups (V2 — uses PlacementState bin packing)
     print("\n=== Phase 6: Group placement ===")
     group_placed = {}
     for grp in constraints.groups():
+        from placer.regions import resolve_region as _rr
+        from placer.groups import _group_bbox, _rotated_sizes
+        _region = _rr(grp.zone, state, constraints, cfg)
+        _sizes = _rotated_sizes(grp.refs, fp_sizes, 0)
+        _bw, _bh = _group_bbox(grp.refs, _sizes, grp.stack, grp.spacing)
+        _rect = state.find_free_rect(_bw, _bh, preferred_region=_region)
+        print(f"  --- Group '{grp.name}' zone='{grp.zone}' need={_bw:.1f}x{_bh:.1f}")
+        if _region:
+            print(f"      preferred_region=({_region[0]:.1f},{_region[1]:.1f} {_region[2]:.1f}x{_region[3]:.1f})")
+        print(f"      find_free_rect → {('({:.1f},{:.1f} {:.1f}x{:.1f})'.format(*_rect)) if _rect else 'None'}")
         try:
             result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights)
             for ref, cx, cy, rotation in result:
                 if ref in fp_lookup:
                     place_footprint(board, fp_lookup[ref], cx, cy, rotation, cfg)
                     group_placed[ref] = (cx, cy)
-            print(f"  Group '{grp.name}' → {len(result)} components [{grp.stack}, spacing={grp.spacing}mm]")
+                    # Update occupied rect to include label (group already registered body)
+                    label = get_ref_label_rect(board, fp_lookup[ref], cfg)
+                    if label:
+                        lx, ly, lw, lh = label
+                        r = state.get(ref)
+                        if r:
+                            # Expand existing rect to cover label
+                            new_x1 = min(r.x, max(0, lx))
+                            new_y1 = min(r.y, max(0, ly))
+                            new_x2 = max(r.x + r.w, min(cfg.width, lx + lw))
+                            new_y2 = max(r.y + r.h, min(cfg.height, ly + lh))
+                            r.x, r.y = new_x1, new_y1
+                            r.w, r.h = new_x2 - new_x1, new_y2 - new_y1
+            xs = [cx for _, cx, _, _ in result]
+            ys = [cy for _, _, cy, _ in result]
+            print(f"      placed {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
         except Exception as e:
             print(f"  WARNING: Could not place group '{grp.name}': {e}")
     placed.update(group_placed)
@@ -770,8 +851,8 @@ def main():
         if pos:
             place_footprint(board, fp_lookup[nc.ref], pos[0], pos[1], 0, cfg)
             near_placed[nc.ref] = pos
-            w, h = fp_size
-            state.place(nc.ref, pos[0] - w/2, pos[1] - h/2, w, h)
+            register_in_state(state, board, fp_lookup[nc.ref], nc.ref,
+                              pos[0], pos[1], fp_sizes, cfg)
             success += 1
         else:
             print(f"  WARNING: Could not place {nc.ref} near {nc.target}")
