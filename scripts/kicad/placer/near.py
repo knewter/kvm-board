@@ -1,19 +1,22 @@
 """Near-constraint solver — place a component close to a target position.
 
-Searches in expanding rings around the target, returning the first position
-that doesn't overlap any already-occupied rectangle.
+Searches in expanding rings around the target, using PlacementState for
+collision detection (including height-clearance support).
 """
 
 from __future__ import annotations
 
 import math
 
+from placer.occupied import PlacementState
+
 
 def place_near(
     target_pos: tuple[float, float],
     fp_size: tuple[float, float],
     max_distance: float,
-    occupied: list[tuple[float, float, float, float]],
+    state: PlacementState,
+    component_height: float = 2.0,
 ) -> tuple[float, float] | None:
     """Find a position near target that doesn't overlap occupied rectangles.
 
@@ -21,8 +24,9 @@ def place_near(
         target_pos: (x, y) of target component center.
         fp_size: (width, height) of component to place.
         max_distance: maximum mm from target center.
-        occupied: list of (x, y, w, h) rectangles already placed, where
-                  (x, y) is the top-left corner of each rectangle.
+        state: PlacementState tracking all occupied regions and board bounds.
+        component_height: height of component being placed (mm), used for
+                          roof-clearance checks against low-profile zones.
 
     Returns:
         (x, y) center position, or None if no valid position found within
@@ -32,10 +36,9 @@ def place_near(
     fw, fh = fp_size
 
     step = 1.0  # ring expansion step in mm
-    angle_step = math.radians(15)  # angular resolution within each ring
 
     # Check the target position itself first (distance = 0).
-    if not _overlaps_any(tx, ty, fw, fh, occupied):
+    if _check_free(tx, ty, fw, fh, state, component_height):
         return (tx, ty)
 
     radius = step
@@ -46,43 +49,25 @@ def place_near(
             angle = 2 * math.pi * i / num_angles
             cx = tx + radius * math.cos(angle)
             cy = ty + radius * math.sin(angle)
-            if not _overlaps_any(cx, cy, fw, fh, occupied):
-                dist = math.hypot(cx - tx, cy - ty)
-                if dist <= max_distance + 1e-9:
+            if _check_free(cx, cy, fw, fh, state, component_height):
+                if math.hypot(cx - tx, cy - ty) <= max_distance + 1e-9:
                     return (cx, cy)
         radius += step
 
     return None
 
 
-def _overlaps_any(
+def _check_free(
     cx: float,
     cy: float,
     fw: float,
     fh: float,
-    occupied: list[tuple[float, float, float, float]],
+    state: PlacementState,
+    component_height: float,
 ) -> bool:
-    """Return True if a component centered at (cx, cy) with size (fw, fh)
-    overlaps any rectangle in occupied.
+    """Return True if a component centered at (cx, cy) with size (fw, fh) is free.
 
-    Occupied rectangles are given as (x, y, w, h) where (x, y) is the
-    top-left corner.
+    Delegates to PlacementState.is_free(), converting from center coords to
+    top-left corner coords expected by that API.
     """
-    # Half-extents of the component being placed.
-    hw = fw / 2
-    hh = fh / 2
-
-    # Component bbox: [cx-hw, cx+hw] x [cy-hh, cy+hh]
-    comp_x1 = cx - hw
-    comp_x2 = cx + hw
-    comp_y1 = cy - hh
-    comp_y2 = cy + hh
-
-    for ox, oy, ow, oh in occupied:
-        occ_x2 = ox + ow
-        occ_y2 = oy + oh
-        # Axis-aligned bounding box overlap test.
-        if comp_x1 < occ_x2 and comp_x2 > ox and comp_y1 < occ_y2 and comp_y2 > oy:
-            return True
-
-    return False
+    return state.is_free(cx - fw / 2, cy - fh / 2, fw, fh, component_height=component_height)

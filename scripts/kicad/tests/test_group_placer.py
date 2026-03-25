@@ -85,3 +85,39 @@ class TestPlaceGroupPreferredRegion:
         grp = GroupConstraint(name="caps", refs=["C1"], zone="under_module:ESP32", stack="vertical", spacing=0)
         result = place_group(grp, state, {"C1": (2, 1)}, c, _cfg())
         assert 2 <= result[0][1] <= 25
+
+
+from placer.near import place_near
+
+class TestNearPlacerV2:
+    def test_near_finds_position(self):
+        state = _state()
+        pos = place_near((50, 35), (2, 1), 3.0, state)
+        assert pos is not None
+
+    def test_near_target_exact_when_free(self):
+        state = _state()
+        pos = place_near((20, 20), (2, 2), 5.0, state)
+        assert pos is not None
+        dist = ((pos[0] - 20) ** 2 + (pos[1] - 20) ** 2) ** 0.5
+        assert dist <= 5.0
+
+    def test_near_avoids_occupied(self):
+        state = _state()
+        state.place("blocker", 49, 34, 4, 4)
+        pos = place_near((50, 35), (2, 1), 5.0, state)
+        assert pos is not None
+        px, py = pos[0] - 1, pos[1] - 0.5
+        assert px + 2 <= 49 or px >= 53 or py + 1 <= 34 or py >= 38
+
+    def test_near_returns_none_when_impossible(self):
+        state = _state(w=20, h=20)
+        state.place("full", 0, 0, 20, 20)
+        pos = place_near((10, 10), (2, 2), 0.5, state)
+        assert pos is None
+
+    def test_near_height_clearance(self):
+        state = _state()
+        state.place("roof", 45, 30, 10, 10, max_height=3.0)
+        pos = place_near((50, 35), (2, 1), 3.0, state, component_height=1.0)
+        assert pos is not None
