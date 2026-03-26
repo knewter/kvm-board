@@ -5,7 +5,7 @@ import BoardViewer from '../components/BoardViewer.astro';
 ---
 <Layout>
   <!-- 3D board — fixed behind everything, portal-style -->
-  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.15;">
+  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.22;">
     <div class="w-full h-full">
       <BoardViewer />
     </div>
@@ -40,7 +40,7 @@ import BoardViewer from '../components/BoardViewer.astro';
         var portal = document.getElementById('board-portal');
         if (!portal) return;
         window.addEventListener('scroll', function() {
-          var opacity = Math.max(0.08, 0.15 * (1 - window.scrollY / (window.innerHeight * 0.8)));
+          var opacity = Math.max(0.08, 0.22 * (1 - window.scrollY / (window.innerHeight * 0.8)));
           portal.style.opacity = opacity;
         });
       })();

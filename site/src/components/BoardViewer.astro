@@ -21,9 +21,9 @@
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(30, container.clientWidth / container.clientHeight, 0.1, 1000);
-  // Position camera above and in front, looking down at ~45 degrees
-  camera.position.set(50, 70, 110);
+  const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 1000);
+  // Camera above looking down at ~35° — board fills upper-right of hero
+  camera.position.set(15, 45, 60);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -69,15 +69,22 @@
       const center = box.getCenter(new THREE.Vector3());
       model.position.sub(center);
 
-      // Scale to reasonable size
+      // Scale to fill viewport nicely
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
-      model.scale.setScalar(50 / maxDim);
+      const vw = container.clientWidth;
+      // Scale larger on wider screens, smaller on mobile
+      const scaleFactor = vw > 1024 ? 55 : vw > 768 ? 50 : 42;
+      model.scale.setScalar(scaleFactor / maxDim);
+
+      // Offset board to the right on desktop so it doesn't hide behind hero text
+      const xOffset = vw > 768 ? 12 : 0;
+      model.position.x += xOffset;
 
       scene.add(model);
 
-      // Point controls at the model center
-      controls.target.set(0, 0, 0);
+      // Point controls slightly right of center to track the board offset
+      controls.target.set(xOffset * 0.5, 0, 0);
       controls.update();
 
       canvas.style.display = 'block';
