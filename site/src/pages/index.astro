@@ -5,7 +5,7 @@ import BoardViewer from '../components/BoardViewer.astro';
 ---
 <Layout>
   <!-- 3D board — fixed behind everything, portal-style -->
-  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.22;">
+  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.4;">
     <div class="w-full h-full">
       <BoardViewer />
     </div>
@@ -40,7 +40,7 @@ import BoardViewer from '../components/BoardViewer.astro';
         var portal = document.getElementById('board-portal');
         if (!portal) return;
         window.addEventListener('scroll', function() {
-          var opacity = Math.max(0.08, 0.22 * (1 - window.scrollY / (window.innerHeight * 0.8)));
+          var opacity = Math.max(0.08, 0.4 * (1 - window.scrollY / (window.innerHeight * 0.8)));
           portal.style.opacity = opacity;
         });
       })();
@@ -124,7 +124,7 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
     <!-- PCB -->
     <section>
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">PCB Layout</div>
-      <p class="text-xs font-light opacity-50 mb-4">4-layer board, 100 × 80mm. 78 components, 1042 traces, 235 vias. Autorouted with FreeRouting.</p>
+      <p class="text-xs font-light opacity-50 mb-4">4-layer board, 110 × 92mm. 78 components. Constraint-solved placement, zero overlaps.</p>
       <div class="grid grid-cols-2 border border-base-300">
         <div class="border-r border-base-300">
           <img src="/pcb/pcb-3d-top.png" alt="PCB front" loading="lazy" class="w-full block bg-black" />
@@ -135,11 +135,128 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
           <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">PB-01 Back</div>
         </div>
       </div>
+      <button id="btn-3d-viewer" class="w-full border border-base-300 border-t-0 p-3 text-center cursor-pointer bg-base-200 hover:bg-base-300 transition-colors">
+        <span class="text-[0.6rem] font-bold uppercase tracking-[0.15em]">View Interactive 3D Model</span>
+      </button>
       <div class="border border-base-300 border-t-0">
         <div class="p-2 px-3 border-b border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">PB-01 Copper Layers</div>
         <img src="/pcb/pcb-copper.svg" alt="Copper layers" loading="lazy" class="w-full block bg-white" />
       </div>
     </section>
+
+    <!-- 3D Viewer overlay (loaded on demand) -->
+    <dialog id="viewer-3d" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
+      <div class="w-full h-full bg-black relative">
+        <canvas id="viewer-3d-canvas" class="w-full h-full"></canvas>
+        <button id="viewer-3d-close" class="absolute top-4 right-4 btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold z-10">Close</button>
+        <div id="viewer-3d-hint" class="absolute bottom-4 left-0 right-0 text-center text-white/30 text-[0.5rem] uppercase tracking-[0.15em]">Drag to rotate &middot; Pinch to zoom</div>
+      </div>
+    </dialog>
+
+    <style is:global>
+      #viewer-3d::backdrop { background: rgba(0,0,0,0.95); }
+      #viewer-3d:not([open]) { display: none; }
+      #viewer-3d[open] { display: flex; }
+    </style>
+
+    <script is:inline type="module">
+      const btn = document.getElementById('btn-3d-viewer');
+      const dialog = document.getElementById('viewer-3d');
+      const closeBtn = document.getElementById('viewer-3d-close');
+      const canvas = document.getElementById('viewer-3d-canvas');
+      const hint = document.getElementById('viewer-3d-hint');
+      let initialized = false;
+      let animating = false;
+
+      btn.addEventListener('click', async () => {
+        dialog.showModal();
+        if (!initialized) {
+          initialized = true;
+          const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js');
+          const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js');
+          const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js');
+
+          const scene = new THREE.Scene();
+          scene.background = new THREE.Color(0x111111);
+
+          const w = canvas.clientWidth || window.innerWidth;
+          const h = canvas.clientHeight || window.innerHeight;
+          const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 1000);
+          camera.position.set(8, 25, 48);
+
+          const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+          renderer.setSize(w, h);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.4;
+
+          const controls = new OrbitControls(camera, canvas);
+          controls.enableDamping = true;
+          controls.dampingFactor = 0.08;
+          controls.autoRotate = true;
+          controls.autoRotateSpeed = 0.5;
+          controls.enableZoom = true;
+          controls.enablePan = false;
+          controls.minDistance = 15;
+          controls.maxDistance = 120;
+
+          scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+          const top = new THREE.DirectionalLight(0xffffff, 0.9);
+          top.position.set(0, 100, 30);
+          scene.add(top);
+          const side = new THREE.DirectionalLight(0xffffff, 0.4);
+          side.position.set(80, 40, 60);
+          scene.add(side);
+          const fill = new THREE.DirectionalLight(0xffffff, 0.2);
+          fill.position.set(-60, 20, -40);
+          scene.add(fill);
+
+          const loader = new GLTFLoader();
+          loader.load('/pcb/kvm-board.glb', (gltf) => {
+            const model = gltf.scene;
+            const box = new THREE.Box3().setFromObject(model);
+            const center = box.getCenter(new THREE.Vector3());
+            model.position.sub(center);
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            model.scale.setScalar(50 / maxDim);
+            scene.add(model);
+            controls.target.set(0, 0, 0);
+            controls.update();
+            hint.textContent = 'Drag to rotate \u00b7 Pinch to zoom';
+          }, (p) => {
+            if (p.total > 0) hint.textContent = 'Loading... ' + Math.round(p.loaded / p.total * 100) + '%';
+          });
+
+          function animate() {
+            if (!animating) return;
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+          }
+
+          window.__viewer3d = { renderer, camera, canvas, animate: () => { animating = true; animate(); }, stop: () => { animating = false; } };
+
+          const ro = new ResizeObserver(() => {
+            const nw = canvas.clientWidth;
+            const nh = canvas.clientHeight;
+            camera.aspect = nw / nh;
+            camera.updateProjectionMatrix();
+            renderer.setSize(nw, nh);
+          });
+          ro.observe(canvas);
+        }
+        animating = true;
+        window.__viewer3d?.animate();
+      });
+
+      closeBtn.addEventListener('click', () => {
+        dialog.close();
+        animating = false;
+      });
+
+      dialog.addEventListener('close', () => { animating = false; });
+    </script>
 
     <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
 
