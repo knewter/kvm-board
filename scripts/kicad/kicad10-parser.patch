@@ -1,0 +1,76 @@
+diff --git a/kicad_parser.py b/kicad_parser.py
+index 736d6a2..766d7f5 100644
+--- a/kicad_parser.py
++++ b/kicad_parser.py
+@@ -623,15 +623,40 @@ def extract_board_contours(content: str) -> Tuple[List[Tuple[float, float]], Lis
+ 
+ 
+ def extract_nets(content: str) -> Dict[int, Net]:
+-    """Extract all net definitions."""
++    """Extract all net definitions.
++
++    Supports two formats:
++    - KiCad ≤9: (net 42 "NetName") — top-level declarations with numeric IDs
++    - KiCad 10+: (net "NetName") — inline in pads, no numeric IDs or top-level decls
++
++    For KiCad 10 format, nets are discovered by scanning all pad net references
++    and assigning auto-incremented IDs.
++    """
+     nets = {}
+-    net_pattern = r'\(net\s+(\d+)\s+"([^"]*)"\)'
+ 
++    # Try KiCad ≤9 format first: (net <id> "name")
++    net_pattern = r'\(net\s+(\d+)\s+"([^"]*)"\)'
+     for m in re.finditer(net_pattern, content):
+         net_id = int(m.group(1))
+         net_name = m.group(2)
+         nets[net_id] = Net(net_id=net_id, name=net_name)
+ 
++    if nets:
++        return nets
++
++    # KiCad 10 fallback: scan for (net "name") references (no numeric ID)
++    # Collect unique net names from pad references
++    name_only_pattern = r'\(net\s+"([^"]+)"\)'
++    seen_names: Dict[str, int] = {}
++    next_id = 1  # 0 is reserved for unconnected
++
++    for m in re.finditer(name_only_pattern, content):
++        net_name = m.group(1)
++        if net_name not in seen_names:
++            seen_names[net_name] = next_id
++            nets[next_id] = Net(net_id=next_id, name=net_name)
++            next_id += 1
++
+     return nets
+ 
+ 
+@@ -756,14 +781,25 @@ def extract_footprints_and_pads(content: str, nets: Dict[int, Net]) -> Tuple[Dic
+             if layers_section:
+                 pad_layers = re.findall(r'"([^"]+)"', layers_section.group(1))
+ 
+-            # Extract net
++            # Extract net — supports both (net 42 "name") and (net "name")
+             net_match = re.search(r'\(net\s+(\d+)\s+"([^"]*)"\)', pad_text)
+             if net_match:
+                 net_id = int(net_match.group(1))
+                 net_name = net_match.group(2)
+             else:
+-                net_id = 0
+-                net_name = ""
++                # KiCad 10: (net "name") without numeric ID
++                net_name_match = re.search(r'\(net\s+"([^"]+)"\)', pad_text)
++                if net_name_match:
++                    net_name = net_name_match.group(1)
++                    # Look up the auto-assigned ID from the nets dict
++                    net_id = 0
++                    for nid, n in nets.items():
++                        if n.name == net_name:
++                            net_id = nid
++                            break
++                else:
++                    net_id = 0
++                    net_name = ""
+ 
+             # Extract pinfunction
+             pinfunc_match = re.search(r'\(pinfunction\s+"([^"]*)"\)', pad_text)
