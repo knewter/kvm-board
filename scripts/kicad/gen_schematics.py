@@ -2521,5 +2521,75 @@ def main():
     print(f"  kicad-cli sch erc {hw_dir}/kvm-carrier.kicad_sch")
 
 
+def kvm_constraints():
+    """Placement constraints for the KVM carrier board."""
+    from constraints import Constraints
+    c = Constraints()
+
+    # Module sockets
+    c.module("ESP32", headers=["J3","J4"], spacing=25, edge="left")
+    c.module("DuoS", headers=["J1","J2"], spacing=25, edge="right")
+
+    # Top edge: all external connectors, left-to-right order
+    c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN", pcb_edge_offset=3.5)
+    c.edge("J8", side="top", align="inset", label="KV-02 PWR")
+    c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
+    c.edge("J9", side="top", align="flush", label="KV-04 ETH")
+    # Bottom edge: internal connectors
+    c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
+    c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
+
+    # Groups — placed in zones that match their circuit function
+    # Use horizontal stacking where possible to avoid tall vertical columns
+
+    # TC358743 HDMI capture — center of board, horizontal layout
+    c.group("hdmi_capture", refs=["U5","X1","C26","C27"],
+            zone="center", stack="horizontal", spacing=3)
+
+    # ATX optocouplers — bottom strip, horizontal (connects to ATX header on bottom)
+    c.group("atx_optos", refs=["U7","R10","U8","R11","U9","R12","R13","U10"],
+            zone="bottom_strip", stack="horizontal", spacing=1)
+
+    # USB hub — under DuoS module (connects to DuoS USB)
+    c.group("usb_hub", refs=["U6","X2","C38","C39"],
+            zone="under_module:DuoS", stack="vertical", spacing=4)
+
+    # Power supply — under ESP32 module (between its headers)
+    c.group("power_3v3_1v8", refs=["U1","C2","C3","U2","C5","C8"],
+            zone="under_module:ESP32", stack="vertical", spacing=1)
+    c.group("power_1v2_2v5", refs=["U3","C10","C11","U4","C13","C14"],
+            zone="under_module:ESP32", stack="vertical", spacing=1)
+    c.near("C4", target="U1", max_distance=8)
+    c.near("C9", target="U2", max_distance=8)
+    c.near("C12", target="U3", max_distance=8)
+    c.near("C15", target="U4", max_distance=8)
+
+    # Power input passives — near USB-C power connector, top strip
+    c.group("power_input", refs=["R1","R2","C1","D1","R3"],
+            zone="top_strip", stack="horizontal", spacing=2)
+    # TC358743 decoupling — two horizontal rows near U5
+    c.group("tc358743_caps_a", refs=["C16","C17","C18","C20","C21","C22","R4","R5","R6"],
+            zone="center", stack="horizontal", spacing=1)
+    c.group("tc358743_caps_b", refs=["C33","C34","C35","C36","C37","C19","R7","FB1","FB2"],
+            zone="center", stack="horizontal", spacing=1)
+
+    # USB hub decoupling — horizontal row near U6
+    c.group("usb_hub_caps", refs=["C28","C29","C30","C31","C32","C23","C24","C25","R8","R9","C40"],
+            zone="under_module:DuoS", stack="horizontal", spacing=1)
+
+    # ATX optocouplers — center bottom
+    # ATX optocouplers — split into 2 horizontal rows to save vertical space
+    # ATX optocouplers now merged into center_ics group above
+
+    # Extra power caps
+    c.near("C6", target="U4", max_distance=15)
+    c.near("C7", target="U4", max_distance=15)
+
+    # Cartouche exclusion — keeps components out of the silkscreen title block
+    c.exclude("cartouche", corner="bottom_right", width=45, height=22, margin=1.0)
+
+    return c
+
+
 if __name__ == "__main__":
     main()

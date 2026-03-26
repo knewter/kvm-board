@@ -557,158 +557,50 @@ run = "uv run {{config_root}}/scripts/generate-test-vectors.py"
 description = "Build the native ESP32 HID simulator"
 run = "cd {{config_root}}/firmware/esp32-hid-rs && cargo build -p kvm-sim --release"
 
-[tasks."duos:build"]
-description = "Build Milk-V Duo S Linux image with KVMD (requires Docker)"
+[tasks."kicad:gen"]
+description = "Generate KiCad schematics from code"
+run = "uv run {{config_root}}/scripts/kicad/gen_schematics.py"
+
+[tasks."kicad:layout"]
+description = "Run smart placer on PCB (requires KiCad pcbnew running)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-
-ROOT="{{config_root}}"
-SDK_DIR="$ROOT/.tools/duo-buildroot-sdk-v2"
-
-# Clone SDK if needed
-if [ ! -d "$SDK_DIR" ]; then
-  echo "Cloning Duo S Buildroot SDK..."
-  git clone https://github.com/milkv-duo/duo-buildroot-sdk-v2.git --depth=1 "$SDK_DIR"
-fi
-
-# Install KVM overlay
-bash "$ROOT/software/buildroot/install.sh" "$SDK_DIR"
-
-# Build with Docker
-if ! docker info >/dev/null 2>&1; then
-  echo "ERROR: Docker is required to build the Duo S image"
-  exit 1
-fi
-
-echo "Building Duo S image (this takes ~20 min first time)..."
-docker run --rm --privileged \
-  -v "$SDK_DIR":/home/work \
-  milkvtech/milkv-duo:latest \
-  /bin/bash -c "cd /home/work && export FORCE_UNSAFE_CONFIGURE=1 && ./build.sh milkv-duos-musl-riscv64-sd"
-
-# Copy output
-IMG=$(ls "$SDK_DIR"/out/milkv-duos-musl-riscv64-sd-*.img 2>/dev/null | tail -1)
-if [ -n "$IMG" ]; then
-  cp "$IMG" "$ROOT/.tools/duos-kvmd.img"
-  echo ""
-  echo "Image built: .tools/duos-kvmd.img"
-  echo "Flash to SD: dd if=.tools/duos-kvmd.img of=/dev/sdX bs=1M status=progress"
-else
-  echo "ERROR: No image found in $SDK_DIR/out/"
-  exit 1
-fi
+cd "{{config_root}}/scripts/kicad"
+uv run layout_board.py
 """
 
-[tasks."kvmd:duos-sim"]
-description = "Run KVMD from Duo S overlay layout (simulates real hardware boot)"
+[tasks."kicad:route:auto"]
+description = "Autoroute signal nets with KiCadRoutingTools"
+run = "uv run {{config_root}}/scripts/kicad/route_board.py {{config_root}}/hardware/kvm-carrier.kicad_pcb"
+
+[tasks."kicad:drc"]
+description = "Run Design Rules Check on PCB"
+run = "kicad-cli pcb drc {{config_root}}/hardware/kvm-carrier.kicad_pcb --format json --exit-code-violations --refill-zones"
+
+[tasks."kicad:render"]
+description = "Render PCB to PNG"
+run = "kicad-cli pcb render --output {{config_root}}/hardware/exports/render.png --width 1600 --height 1280 {{config_root}}/hardware/kvm-carrier.kicad_pcb"
+
+[tasks."kicad:build"]
+description = "Full PCB pipeline: layout → route → DRC → render"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-
-ROOT="{{config_root}}"
-OVERLAY="$ROOT/software/buildroot/overlay"
-SIM_DIR="$ROOT/software/sim"
-KVMD_DIR="$ROOT/software/kvmd"
-VM_DIR="$ROOT/.tools/vm"
-QMP_SOCK="$VM_DIR/qmp.sock"
-QMP_ATX_SOCK="$VM_DIR/qmp-atx.sock"
-ISO="$VM_DIR/alpine.iso"
-DISK="$VM_DIR/disk.qcow2"
-
-export PYTHONPATH="$SIM_DIR:$KVMD_DIR:${PYTHONPATH:-}"
-
-mkdir -p "$VM_DIR"
-
-# Kill stale QEMU
-if [ -f "$VM_DIR/qemu.pid" ]; then
-  OLD_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
-  if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
-    echo "Killing stale QEMU (PID $OLD_PID)..."
-    kill "$OLD_PID" 2>/dev/null; sleep 1
-  fi
-  rm -f "$VM_DIR/qemu.pid" "$QMP_SOCK" "$QMP_ATX_SOCK"
-fi
-
-# Download ISO if needed
-if [ ! -f "$ISO" ]; then
-  echo "Downloading Alpine Linux ISO..."
-  curl -L -o "$ISO" "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/x86_64/alpine-virt-3.21.3-x86_64.iso"
-fi
-
-# Create disk if needed
-if [ ! -f "$DISK" ]; then
-  echo "Creating 20GB virtual disk..."
-  qemu-img create -f qcow2 "$DISK" 20G
-fi
-
-# Start QEMU VM
-qemu-system-x86_64 \
-  -m 2G -smp 2 \
-  -drive file="$DISK",format=qcow2,if=virtio \
-  -drive file="$ISO",media=cdrom,id=cdrom0 \
-  -boot d \
-  -display none \
-  -vnc :0 \
-  -qmp unix:"$QMP_SOCK",server,nowait \
-  -qmp unix:"$QMP_ATX_SOCK",server,nowait \
-  -daemonize \
-  -pidfile "$VM_DIR/qemu.pid"
-
-sleep 2
-
-# UART pair
-socat -d -d pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" pty,raw,echo=0,link="$SIM_DIR/uart-esp32" &
-SOCAT_PID=$!
-sleep 1
-
-# Rust HID bridge (same as real ESP32 firmware code)
-KVM_BRIDGE="$ROOT/firmware/esp32-hid-rs/target/release/kvm-bridge"
-if [ ! -f "$KVM_BRIDGE" ]; then
-  echo "Building kvm-bridge..."
-  (cd "$ROOT/firmware/esp32-hid-rs" && cargo build -p kvm-sim --release)
-fi
-"$KVM_BRIDGE" --uart "$SIM_DIR/uart-esp32" --qmp "$QMP_SOCK" &
-BRIDGE_PID=$!
-
-# Run KVMD using the Duo S overlay layout
-# This simulates what S99kvmd does on real hardware
+echo "=== PCB Build Pipeline ==="
 echo ""
-echo "╔═══════════════════════════════════════════════════════════╗"
-echo "║  Duo S Simulation Mode                                   ║"
-echo "║  KVMD running from overlay layout (like real hardware)   ║"
-echo "║  Config: $OVERLAY/etc/kvmd/config.yml                    ║"
-echo "║  UART: socat PTY → kvm-bridge (Rust) → QMP → QEMU VM   ║"
-echo "╠═══════════════════════════════════════════════════════════╣"
-echo "║  KVM UI:  http://localhost:8080                          ║"
-echo "║  Video:   http://localhost:1984 (go2rtc)                 ║"
-echo "╚═══════════════════════════════════════════════════════════╝"
+echo "Step 1: Layout (smart placement)..."
+mise run kicad:layout
 echo ""
-
-# go2rtc for WebRTC video
-GO2RTC="$ROOT/.tools/go2rtc/go2rtc"
-if [ ! -f "$GO2RTC" ]; then
-  echo "Downloading go2rtc..."
-  mkdir -p "$(dirname "$GO2RTC")"
-  curl -sL "https://github.com/AlexxIT/go2rtc/releases/download/v1.9.14/go2rtc_linux_amd64" -o "$GO2RTC"
-  chmod +x "$GO2RTC"
-fi
-(cd "$KVMD_DIR" && "$GO2RTC" -config go2rtc.yaml) &
-GO2RTC_PID=$!
-
-# Start KVMD with ATX control
-uv run "$KVMD_DIR/run_vm.py" \
-  --uart "$SIM_DIR/uart-kvmd" \
-  --qmp "$QMP_ATX_SOCK" \
-  --port 8080 &
-KVMD_PID=$!
-
-cleanup() {
-  kill $SOCAT_PID $BRIDGE_PID $KVMD_PID $GO2RTC_PID 2>/dev/null
-  QEMU_PID=$(cat "$VM_DIR/qemu.pid" 2>/dev/null)
-  [ -n "$QEMU_PID" ] && kill "$QEMU_PID" 2>/dev/null
-  rm -f "$QMP_SOCK" "$QMP_ATX_SOCK" "$VM_DIR/qemu.pid" "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-esp32"
-}
-trap cleanup INT TERM
-wait
+echo "Step 2: Autoroute signal nets..."
+mise run kicad:route:auto || echo "WARNING: Routing incomplete (some nets may need manual routing)"
+echo ""
+echo "Step 3: Design Rules Check..."
+mise run kicad:drc || echo "WARNING: DRC violations found"
+echo ""
+echo "Step 4: Render..."
+mise run kicad:render
+echo ""
+echo "=== Pipeline complete ==="
+echo "Render: hardware/exports/render.png"
 """
