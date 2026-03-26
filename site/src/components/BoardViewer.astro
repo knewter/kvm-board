@@ -22,8 +22,8 @@
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 1000);
-  // Camera above looking down at ~35° — board fills upper-right of hero
-  camera.position.set(15, 45, 60);
+  // Camera slightly above, looking down at ~25° — board centered in viewport
+  camera.position.set(8, 25, 48);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setSize(container.clientWidth, container.clientHeight);
