@@ -583,8 +583,46 @@ uv run layout_board.py
 """
 
 [tasks."kicad:route:auto"]
-description = "Autoroute signal nets with KiCadRoutingTools"
-run = "uv run {{config_root}}/scripts/kicad/route_board.py {{config_root}}/hardware/kvm-carrier.kicad_pcb"
+description = "BGA fanout + autoroute (no KiCad needed, works on saved .kicad_pcb)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="{{config_root}}"
+PCB="$ROOT/hardware/kvm-carrier.kicad_pcb"
+FANOUT="$ROOT/hardware/kvm-carrier-fanout.kicad_pcb"
+ROUTED="$ROOT/hardware/kvm-carrier-routed.kicad_pcb"
+ROUTER="$ROOT/.tools/KiCadRoutingTools"
+
+# Install router if needed
+if [ ! -d "$ROUTER" ]; then
+  bash "$ROOT/scripts/kicad/install_router.sh"
+  cd "$ROUTER" && uv run --with numpy --with scipy --with shapely python build_router.py
+  git -C "$ROUTER" apply "$ROOT/scripts/kicad/kicad10-parser.patch" 2>/dev/null || true
+fi
+
+cd "$ROUTER"
+
+echo "=== Step 1: BGA fanout on U5 ==="
+uv run --with numpy --with scipy --with shapely python bga_fanout.py \
+  "$PCB" --output "$FANOUT" \
+  --component U5 --layers F.Cu B.Cu \
+  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
+  --diff-pairs "HDMI*" "CSI*" --diff-pair-gap 0.15
+
+echo ""
+echo "=== Step 2: Autoroute signal nets ==="
+uv run --with numpy --with scipy --with shapely python route.py \
+  "$FANOUT" "$ROUTED" \
+  --auto --layers F.Cu B.Cu \
+  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
+  --via-cost 20 --max-iterations 500000 --max-ripup 5 --grid-step 0.05
+
+echo ""
+echo "=== Done ==="
+echo "Fanout: $FANOUT"
+echo "Routed: $ROUTED"
+echo "Open in KiCad: File → Open → $ROUTED"
+"""
 
 [tasks."kicad:drc"]
 description = "Run Design Rules Check on PCB"

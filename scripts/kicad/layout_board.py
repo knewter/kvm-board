@@ -1241,7 +1241,7 @@ def main():
         except LegalizationError as e:
             print(f"  Push-apart stalled: {e}")
 
-    # Update kipy footprint positions from state
+    # Update kipy footprint positions AND placed dict from legalized state
     for r in state.occupied:
         if r.name in fp_lookup and not getattr(r, 'fixed', False):
             cx = r.x + r.w / 2
@@ -1249,6 +1249,7 @@ def main():
             fp = fp_lookup[r.name]
             current_angle = fp.orientation.as_degrees() if hasattr(fp.orientation, 'as_degrees') else 0
             place_footprint(board, fp, cx, cy, current_angle, cfg)
+            placed[r.name] = (cx, cy)  # sync placed dict with legalized positions
 
     # Phase 4: Label placement — take full control of ref label positions.
     # Build a fresh label state (body rects only, no stale label unions),
