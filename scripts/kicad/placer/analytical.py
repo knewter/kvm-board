@@ -331,7 +331,7 @@ class AnalyticalPlacer:
 
         # With per-component gradient normalization, w_dn is the direct ratio
         # of density-to-WL force at each component. Start at 0.5 (density = half of WL).
-        w_dn = 5.0
+        w_dn = 0.1  # with global normalization, 0.1 = density is 10% of WL
         w_dn_init = w_dn
         print(f"  Initial w_dn = {w_dn:.2f} (per-component normalized ratio)")
 
@@ -400,26 +400,12 @@ class AnalyticalPlacer:
             grad_wl = torch.nan_to_num(grad_wl, nan=0.0)
             grad_dn = torch.nan_to_num(grad_dn, nan=0.0)
             grad_bg = torch.nan_to_num(grad_bg, nan=0.0)
-            grad_nr = torch.nan_to_num(grad_nr, nan=0.0)
 
-            # ---- Per-COMPONENT gradient normalization ----
-            # For each component, scale density gradient to match that component's
-            # WL gradient magnitude. This ensures the density/WL balance is LOCAL —
-            # components in congested regions with strong WL connections get strong
-            # density push, not just a diffuse global force.
-            wl_per_comp = grad_wl.norm(dim=1, keepdim=True)  # (N, 1)
-            wl_floor = wl_per_comp.mean() * 0.1  # 10% floor for WL-inactive components
-            wl_per_comp = wl_per_comp.clamp(min=max(wl_floor.item(), 1e-6))
+            # ---- Global gradient normalization (simple: match total norms) ----
+            wl_norm = grad_wl.norm().clamp(min=1e-6)
+            dn_norm = grad_dn.norm().clamp(min=1e-6)
 
-            dn_per_comp = grad_dn.norm(dim=1, keepdim=True).clamp(min=1e-6)
-            bg_per_comp = grad_bg.norm(dim=1, keepdim=True).clamp(min=1e-6)
-            nr_per_comp = grad_nr.norm(dim=1, keepdim=True).clamp(min=1e-6)
-
-            # Near-constraint gradient disabled — its 750K norm buries WL (48)
-            # and density. Near-constraints enforced in post-legalization instead.
-            grad = (self.w_wl * grad_wl
-                    + w_dn * (wl_per_comp / dn_per_comp) * grad_dn
-                    + self.w_bg * (wl_per_comp / bg_per_comp) * grad_bg)
+            grad = grad_wl + w_dn * (wl_norm / dn_norm) * grad_dn
 
             # ---- Per-component preconditioning for heterogeneous sizes ----
             grad = grad * precond_2d
