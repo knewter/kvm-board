@@ -56,7 +56,7 @@ WL_net = (1/γ) * [log(Σ exp(γ·xᵢ)) + log(Σ exp(-γ·xᵢ))
                  + log(Σ exp(γ·yᵢ)) + log(Σ exp(-γ·yᵢ))]
 ```
 
-- `γ` (smoothing): must be calibrated so that `γ * (x_max - x_min)` for a typical net is in range 1–10 at the start. Since we work in mm (not microns like DREAMPlace), start with `γ = 10 / max_board_dim` and validate on the actual netlist before locking. For a 110mm board: γ ≈ 0.09, typical net span ~30mm → γ·span ≈ 2.7 (good signal). Increases 2× every `gamma_step` iterations (default 200).
+- `γ` (smoothing): starts at `1 / max_board_dim` and increases 2× every `gamma_step` iterations (default 200). All positions in the analytical placer are internally in **microns** (mm × 1000) so the math matches DREAMPlace's validated regime. For a 110mm board: max_board_dim = 110000µm, γ = 9.1e-6, typical net span ~30000µm → γ·span ≈ 0.27 at start (smooth exploration), increasing to ~4.3 after 8 doublings (sharp refinement). Positions are converted mm→µm on entry to the analytical engine and µm→mm on exit.
 - Power nets (GND, +3V3, +1V2, +1V8, +2V5, +5V, HDMI_5V) excluded — they connect via copper planes, not traces.
 - Pin positions = component position + rotation-dependent pad offset. Pad offsets pre-computed for each rotation assignment and stored as a fixed tensor.
 
@@ -264,7 +264,7 @@ How existing constraint types map to the analytical formulation:
 | Parameter | Location | Default |
 |-----------|----------|---------|
 | `max_iterations` | `BoardConfig` | 3000 |
-| `initial_gamma` | Computed | `10 / max(board_w, board_h)` (validate: γ·typical_net_span should be 1–10) |
+| `initial_gamma` | Computed | `1 / max(board_w_um, board_h_um)` (internal units are microns) |
 | `gamma_schedule` | Every `gamma_step` iters (default 200) | `γ *= 2.0` |
 | `target_overflow` | `BoardConfig` | 0.10 |
 | `density_bin_size` | `BoardConfig` | 1.0 mm |
