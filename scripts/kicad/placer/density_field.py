@@ -227,8 +227,8 @@ class DensityFieldPenalty(nn.Module):
         loss = torch.tensor(0.0, device=device, dtype=positions.dtype)
 
         for i in range(num_comps):
-            cx = positions[i, 0]
-            cy = positions[i, 1]
+            cx = positions[i, 0].clamp(0, self.board_w_um)
+            cy = positions[i, 1].clamp(0, self.board_h_um)
             qi = self.comp_widths_um[i] * self.comp_heights_um[i]  # type: ignore[index]
 
             # Fractional bin index (0-based, bin centre at +0.5)
@@ -236,11 +236,13 @@ class DensityFieldPenalty(nn.Module):
             fy = cy / bs - 0.5
 
             # Clamp to valid grid range
-            fx = fx.clamp(0.0, self.Mx - 1 - 1e-6)
-            fy = fy.clamp(0.0, self.My - 1 - 1e-6)
+            fx = fx.clamp(0.0, float(self.Mx - 2))
+            fy = fy.clamp(0.0, float(self.My - 2))
 
-            x0 = fx.floor().long()
-            y0 = fy.floor().long()
+            x0 = fx.long()
+            y0 = fy.long()
+            x0 = x0.clamp(0, self.Mx - 2)
+            y0 = y0.clamp(0, self.My - 2)
             x1 = (x0 + 1).clamp(max=self.Mx - 1)
             y1 = (y0 + 1).clamp(max=self.My - 1)
 

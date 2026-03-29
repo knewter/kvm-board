@@ -272,11 +272,14 @@ class AnalyticalPlacer:
         pin_y_max = torch.where(net_mask, pin_y, -big)
 
         bboxes = torch.stack([
-            pin_x_min.min(dim=1).values,
-            pin_y_min.min(dim=1).values,
-            pin_x_max.max(dim=1).values,
-            pin_y_max.max(dim=1).values,
+            pin_x_min.min(dim=1).values.clamp(0, self.board_w_um),
+            pin_y_min.min(dim=1).values.clamp(0, self.board_h_um),
+            pin_x_max.max(dim=1).values.clamp(0, self.board_w_um),
+            pin_y_max.max(dim=1).values.clamp(0, self.board_h_um),
         ], dim=1)  # (N_nets, 4)
+
+        # Replace any NaN with zeros
+        bboxes = torch.nan_to_num(bboxes, nan=0.0)
 
         return bboxes
 
@@ -362,6 +365,16 @@ class AnalyticalPlacer:
             total_loss.backward()
 
             grad = y.grad.detach().clone()  # type: ignore[union-attr]
+
+            # ---- NaN protection ----
+            if torch.isnan(grad).any():
+                grad = torch.nan_to_num(grad, nan=0.0)
+
+            # ---- Gradient clipping to prevent explosions ----
+            grad_norm = grad.norm()
+            max_grad = self.board_w_um * 0.1  # max 10% of board per step
+            if grad_norm > max_grad:
+                grad = grad * (max_grad / grad_norm)
 
             # ---- Zero gradients for fixed components ----
             grad = torch.where(fixed_2d, torch.zeros_like(grad), grad)
