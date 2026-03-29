@@ -118,11 +118,19 @@ def get_ref_label_rect(board, fp, cfg):
 def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg, fixed=False):
     """Register a placed component's body as an occupied rect.
 
+    Re-reads the bounding box from KiCad AFTER placement to get the true
+    extent (includes courtyard, reference labels, etc.).
     Warns if the component extends past board bounds — never silently clamps.
     """
-    w, h = fp_sizes.get(ref, (2.0, 2.0))
-    x1 = cx - w / 2
-    y1 = cy - h / 2
+    # Re-read actual bounding box at current position — uses KiCad's
+    # computed extent which includes courtyard, labels, body overhang
+    bb = board.get_item_bounding_box(fp)
+    w = bb.size.x / 1e6
+    h = bb.size.y / 1e6
+    x1 = bb.pos.x / 1e6 - cfg.origin_x
+    y1 = bb.pos.y / 1e6 - cfg.origin_y
+    # Update fp_sizes cache with actual values
+    fp_sizes[ref] = (w, h)
 
     # Check for board edge violations — warn but still register
     if x1 < -0.1 or y1 < -0.1 or x1 + w > cfg.width + 0.1 or y1 + h > cfg.height + 0.1:
@@ -278,10 +286,11 @@ def phase_2_read_geometry(board, fp_lookup, cfg):
     return fp_data, fp_sizes, pads_by_ref, fp_offsets
 
 
-def _get_pad_extent_y(ref, fp_lookup, pads_by_ref, cfg, fallback=52):
+def _get_pad_extent_y(board, ref, fp_lookup, pads_by_ref, cfg):
     """Get pad extent above and below footprint center, with margin.
 
     Returns (extent_above, extent_below) in mm from center.
+    Uses actual pad positions when available, falls back to bounding box.
     """
     if pads_by_ref and ref in fp_lookup and ref in pads_by_ref and pads_by_ref[ref]:
         cy = fp_lookup[ref].position.y / 1e6 - cfg.origin_y
@@ -289,7 +298,11 @@ def _get_pad_extent_y(ref, fp_lookup, pads_by_ref, cfg, fallback=52):
         above = cy - min(pad_ys) + 1  # 1mm margin
         below = max(pad_ys) - cy + 1
         return (above, below)
-    return (fallback / 2, fallback / 2)
+    # Fallback: use bounding box height from actual footprint geometry
+    if ref in fp_lookup:
+        _, h = get_fp_size_mm(board, fp_lookup[ref])
+        return (h / 2, h / 2)
+    return (10, 10)  # last resort default
 
 
 def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
@@ -311,21 +324,21 @@ def phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref=None):
         hw = w0 / 2.0
 
         if mod.edge == "left":
-            x_outer = hw + 2  # 2mm from edge
+            x_outer = hw + mod.body_clearance
             x_inner = x_outer + mod.spacing
             # Use pad extent (not bbox) to compute safe Y — pads may extend
             # beyond the footprint body (e.g. ESP32 2x20 headers)
             # Compute safe Y from asymmetric pad extent
-            above, below = _get_pad_extent_y(h0, fp_lookup, pads_by_ref, cfg, fallback=52)
+            above, below = _get_pad_extent_y(board, h0, fp_lookup, pads_by_ref, cfg)
             # Y must satisfy: y - above >= 0 AND y + below <= height
             y_min = above
             y_max = cfg.height - below
             y = (y_min + y_max) / 2  # center in available range
             y = max(y_min, min(y_max, y))
         elif mod.edge == "right":
-            x_outer = cfg.width - hw - 2  # 2mm from edge
+            x_outer = cfg.width - hw - mod.body_clearance
             x_inner = x_outer - mod.spacing
-            above, below = _get_pad_extent_y(h0, fp_lookup, pads_by_ref, cfg, fallback=34)
+            above, below = _get_pad_extent_y(board, h0, fp_lookup, pads_by_ref, cfg)
             y_min = above
             y_max = cfg.height - below
             y = (y_min + y_max) / 2
@@ -373,23 +386,26 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
 
     for side, edges in by_side.items():
         # Even distribution: divide the edge into N+1 gaps for N connectors
-        margin = constraints.mfg().min_edge_clearance + 2.0
+        margin = constraints.mfg().min_edge_clearance + constraints.mfg().min_component_clearance
 
         if side in ("top", "bottom"):
             axis_length = cfg.width
             # Check both static exclusions and occupied rects (which include
             # resolved anchored exclusions like the cartouche)
+            # Find exclusions/rects that touch this edge — they reduce
+            # available space for connector distribution along the edge.
+            edge_threshold = cfg.height * 0.1  # within 10% of edge = "touching"
             edge_blockers = list(exclusions)
             if state:
                 for r in state.occupied:
-                    if side == "bottom" and r.y + r.h >= cfg.height - 5:
+                    if side == "bottom" and r.y + r.h >= cfg.height - edge_threshold:
                         edge_blockers.append(type('EZ', (), {'x1': r.x, 'y1': r.y, 'x2': r.x + r.w, 'y2': r.y + r.h})())
-                    elif side == "top" and r.y <= 5:
+                    elif side == "top" and r.y <= edge_threshold:
                         edge_blockers.append(type('EZ', (), {'x1': r.x, 'y1': r.y, 'x2': r.x + r.w, 'y2': r.y + r.h})())
             for ex in edge_blockers:
-                if side == "bottom" and ex.y2 >= cfg.height - 5:
+                if side == "bottom" and ex.y2 >= cfg.height - edge_threshold:
                     axis_length = min(axis_length, ex.x1)
-                elif side == "top" and ex.y1 <= 5:
+                elif side == "top" and ex.y1 <= edge_threshold:
                     axis_length = min(axis_length, ex.x1)
         else:
             axis_length = cfg.height
@@ -693,8 +709,8 @@ def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=No
     # --- Cartouche ---
     if cartouche_data is None:
         # Fallback: compute cartouche if not pre-computed
-        cart_width = 45
-        cart_height = 20
+        cart_width = cfg.width * 0.4
+        cart_height = cfg.height * 0.25
         clear_zone = {
             "x1": cfg.width - cart_width - 1,
             "y1": cfg.height - cart_height - 1,
@@ -896,8 +912,9 @@ def main():
         cart_clear_zone = {"x1": cart_rect.x, "y1": cart_rect.y,
                            "x2": cart_rect.x + cart_rect.w, "y2": cart_rect.y + cart_rect.h}
     else:
-        # Fallback: hardcoded cartouche position
-        cart_width, cart_height = 45, 20
+        # Fallback: proportional cartouche (40% of width, 25% of height, bottom-right)
+        cart_width = cfg.width * 0.4
+        cart_height = cfg.height * 0.25
         cart_clear_zone = {"x1": cfg.width - cart_width - 1, "y1": cfg.height - cart_height - 1,
                            "x2": cfg.width - 1, "y2": cfg.height - 1}
     cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)

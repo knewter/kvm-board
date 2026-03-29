@@ -2539,38 +2539,37 @@ def kvm_constraints():
     c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
     c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
 
-    # Groups — placed in zones that match their circuit function
-    # Use horizontal stacking where possible to avoid tall vertical columns
+    # Groups — only use zone hints for components with physical connections
+    # to specific module headers. Everything else gets zone="center" and
+    # the density-weighted placer spreads them automatically.
 
-    # TC358743 HDMI capture — center of board
-    # U5 BGA alone in the center, with routing channels left ABOVE (→HDMI)
-    # and BELOW (→CSI) clear. Crystal + bypass caps adjacent.
+    # TC358743 HDMI capture — center, horizontal so routing channels
+    # above (→HDMI) and below (→CSI) stay open
     c.group("hdmi_capture", refs=["U5","X1","C26","C27"],
             zone="center", stack="horizontal", spacing=3)
 
-    # TC358743 decoupling — VERTICAL columns on LEFT and RIGHT of U5
-    # This keeps the top/bottom routing channels to HDMI and CSI connectors open.
-    c.group("tc358743_caps_left", refs=["C16","C17","C18","C20","C21","R4","R5","FB2"],
-            zone="under_module:ESP32", stack="vertical", spacing=1)
-    c.group("tc358743_caps_right", refs=["C22","C33","C34","C35","C36","C37","R6","FB1"],
-            zone="under_module:DuoS", stack="vertical", spacing=1)
-    # TC358743 misc passives — near U5 but NOT blocking top/bottom channels
+    # TC358743 decoupling — near U5 via near-constraints, not hardcoded zones.
+    # Placer will put them wherever there's space near U5.
+    c.group("tc358743_caps_a", refs=["C16","C17","C18","C20","C21","R4","R5","FB2"],
+            zone="center", stack="vertical", spacing=1)
+    c.group("tc358743_caps_b", refs=["C22","C33","C34","C35","C36","C37","R6","FB1"],
+            zone="center", stack="vertical", spacing=1)
     c.near("C19", target="U5", max_distance=15)
     c.near("R7", target="U5", max_distance=15)
 
-    # ATX optocouplers — bottom strip, horizontal (connects to ATX header on bottom)
+    # ATX optocouplers — no zone hint, let density placer find space
     c.group("atx_optos", refs=["U7","R10","U8","R11","U9","R12","R13","U10"],
-            zone="bottom_strip", stack="horizontal", spacing=1)
+            zone="center", stack="horizontal", spacing=2)
 
-    # USB hub — under DuoS module (connects to DuoS USB)
+    # USB hub — physically connects to DuoS, keep under that module
     c.group("usb_hub", refs=["U6","X2","C38","C39"],
             zone="under_module:DuoS", stack="vertical", spacing=4)
 
-    # USB hub decoupling — vertical column under DuoS (near U6)
+    # USB hub decoupling — near U6, let placer find space
     c.group("usb_hub_caps", refs=["C28","C29","C30","C31","C32","C23","C24","C25","R8","R9","C40"],
-            zone="under_module:DuoS", stack="vertical", spacing=1)
+            zone="center", stack="vertical", spacing=1)
 
-    # Power supply — under ESP32 module (between its headers)
+    # Power LDOs — physically connect to ESP32, keep under that module
     c.group("power_3v3_1v8", refs=["U1","C2","C3","U2","C5","C8"],
             zone="under_module:ESP32", stack="vertical", spacing=1)
     c.group("power_1v2_2v5", refs=["U3","C10","C11","U4","C13","C14"],
@@ -2580,9 +2579,9 @@ def kvm_constraints():
     c.near("C12", target="U3", max_distance=8)
     c.near("C15", target="U4", max_distance=8)
 
-    # Power input passives — near USB-C power connector, top strip
+    # Power input passives — no zone hint, placer will find space
     c.group("power_input", refs=["R1","R2","C1","D1","R3"],
-            zone="top_strip", stack="horizontal", spacing=2)
+            zone="center", stack="horizontal", spacing=2)
 
     # Extra power caps
     c.near("C6", target="U4", max_distance=15)
