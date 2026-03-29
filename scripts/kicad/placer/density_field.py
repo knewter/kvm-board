@@ -70,8 +70,12 @@ class DensityFieldPenalty(nn.Module):
         rho_target = torch.full((self.My, self.Mx), target_density, dtype=torch.float32)
         self.register_buffer("rho_target", rho_target)
 
-        # Precompute discrete Laplacian eigenvalues for FFT Poisson solve
-        ev = self._laplacian_eigenvalues(self.My, self.Mx)
+        # Precompute DCT eigenvalues for Neumann-BC Poisson solve.
+        # DCT encodes zero-gradient (Neumann) boundary conditions, which means
+        # no force pushes components toward or through the board edges.
+        # This replaces the DFT/FFT solve which used periodic BCs (wrapping
+        # the board as a torus, creating phantom edge forces).
+        ev = self._dct_eigenvalues(self.My, self.Mx)
         self.register_buffer("eigenvalues", ev)
 
         self.weight: float = 1.0
@@ -83,19 +87,40 @@ class DensityFieldPenalty(nn.Module):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _laplacian_eigenvalues(My: int, Mx: int) -> Tensor:
-        """Discrete Laplacian eigenvalues for the FFT Poisson solver.
+    def _dct_eigenvalues(My: int, Mx: int) -> Tensor:
+        """Eigenvalues for the DCT-based Neumann-BC Poisson solver.
 
-        λ(i,j) = 2·cos(π·i/My) + 2·cos(π·j/Mx) - 4
-        eigenvalues[0,0] is set to 1 to avoid division by zero.
+        For DCT-II: λ(i,j) = 2·(cos(π·i/My) - 1) + 2·(cos(π·j/Mx) - 1)
+        λ[0,0] = 1 to avoid division by zero (DC component zeroed after).
         """
         i = torch.arange(My, dtype=torch.float32)
         j = torch.arange(Mx, dtype=torch.float32)
-        cos_i = torch.cos(math.pi * i / My)   # (My,)
-        cos_j = torch.cos(math.pi * j / Mx)   # (Mx,)
-        ev = 2.0 * cos_i.unsqueeze(1) + 2.0 * cos_j.unsqueeze(0) - 4.0  # (My, Mx)
-        ev[0, 0] = 1.0  # avoid div-by-zero for DC component
+        ev_y = 2.0 * (torch.cos(math.pi * i / My) - 1.0)  # (My,)
+        ev_x = 2.0 * (torch.cos(math.pi * j / Mx) - 1.0)  # (Mx,)
+        ev = ev_y.unsqueeze(1) + ev_x.unsqueeze(0)  # (My, Mx)
+        ev[0, 0] = 1.0  # avoid div-by-zero for DC
         return ev
+
+    @staticmethod
+    def _dct2d(x: Tensor) -> Tensor:
+        """2D DCT-II via FFT on mirrored input (Neumann BC)."""
+        N, M = x.shape
+        # Mirror along both axes to create even-symmetric extension
+        x_mirror = torch.cat([x, x.flip(0)], dim=0)
+        x_mirror = torch.cat([x_mirror, x_mirror.flip(1)], dim=1)
+        X = torch.fft.rfft2(x_mirror)
+        return X[:N, :M].real
+
+    @staticmethod
+    def _idct2d(X: Tensor, shape: tuple) -> Tensor:
+        """2D inverse DCT-II via FFT on mirrored spectrum."""
+        N, M = shape
+        # Build mirrored spectrum for inverse FFT
+        full_r = torch.zeros(2 * N, M + 1, dtype=X.dtype, device=X.device)
+        full_r[:N, :M] = X
+        full_r[N:, :M] = X.flip(0)
+        x_mirror = torch.fft.irfft2(full_r, s=(2 * N, 2 * M))
+        return x_mirror[:N, :M]
 
     @staticmethod
     def _bell(a: Tensor, w: float) -> Tensor:
@@ -209,32 +234,20 @@ class DensityFieldPenalty(nn.Module):
         rho_target = self.rho_target.to(device=device)  # type: ignore[union-attr]
         excess = torch.clamp(rho - rho_target, min=0.0)
 
-        # Zero excess at board edges — prevents density gradient from pushing
-        # components to the perimeter. Edge bins never appear "over capacity"
-        # so no outward density force is generated there.
-        edge_bins = 3  # bins (~3mm at 1mm bin size)
-        excess[:edge_bins, :] = 0    # top
-        excess[-edge_bins:, :] = 0   # bottom
-        excess[:, :edge_bins] = 0    # left
-        excess[:, -edge_bins:] = 0   # right
-
         # Overflow metric (scalar, detached — used for reporting only)
         total_rho = rho.detach().sum()
         overflow_val = float(excess.detach().sum() / total_rho.clamp(min=1e-12))
         self._last_overflow = overflow_val
 
-        # FFT Poisson solve: ∇²φ = ρ_excess  →  φ = IFFT2( FFT2(excess) / λ )
-        # The discrete Laplacian eigenvalues λ are negative (2cos−4 < 0).
-        # Dividing by negative λ makes φ negative, so we negate the result to
-        # obtain the positive electrostatic potential used in ePlace.
-        # λ[0,0] is set to 1 (not 0) so the DC component is divided safely and
-        # then zeroed out via the imaginary DC = 0 convention of the real FFT.
+        # DCT Poisson solve with Neumann boundary conditions.
+        # Neumann BCs = zero gradient at board edges = no force pushes
+        # components toward/through edges. Replaces the periodic-BC FFT
+        # solve that created phantom edge forces.
         ev = self.eigenvalues.to(device=device)  # type: ignore[union-attr]
-        excess_fft = torch.fft.rfft2(excess)
-        # rfft2 output has shape (My, Mx//2+1) — slice eigenvalue grid to match
-        ev_r = ev[:, : excess_fft.shape[1]]
-        phi_fft = excess_fft / ev_r.to(dtype=excess_fft.dtype)
-        phi = torch.fft.irfft2(phi_fft, s=(self.My, self.Mx))
+        excess_dct = self._dct2d(excess)
+        phi_dct = -excess_dct / ev
+        phi_dct[0, 0] = 0.0  # zero DC — no constant offset
+        phi = self._idct2d(phi_dct, (self.My, self.Mx))
 
         # ---- Bilinear interpolation of φ at each component centre ----
         # Map positions to fractional bin indices, then bilinear interp.

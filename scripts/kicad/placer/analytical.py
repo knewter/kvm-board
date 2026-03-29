@@ -381,7 +381,7 @@ class AnalyticalPlacer:
             grad_wl = torch.autograd.grad(loss_wl, y, retain_graph=True)[0]
 
             loss_dn = self._density_term(y)
-            grad_dn = -torch.autograd.grad(loss_dn, y, retain_graph=True)[0]
+            grad_dn = torch.autograd.grad(loss_dn, y, retain_graph=True)[0]  # DCT: raw grad is repulsive
 
             loss_nr = self._near_term(y)
             grad_nr = torch.autograd.grad(loss_nr, y)[0]
