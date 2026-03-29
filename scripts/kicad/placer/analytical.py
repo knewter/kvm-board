@@ -321,27 +321,19 @@ class AnalyticalPlacer:
 
     def place(self) -> Tensor:
         """Run Nesterov gradient descent and return (N, 2) positions in mm."""
-        # Convert initial positions to microns
-        pos = self.initial_positions_mm.clone().detach() * MM_TO_UM
+        # Convert initial positions to microns, ensure on correct device
+        pos = self.initial_positions_mm.clone().detach().to(self.device) * MM_TO_UM
         pos.requires_grad_(False)
 
         velocity = torch.zeros_like(pos)
         beta = self.momentum
         gamma = self._wl_term.gamma
 
-        # Auto-calibrate initial w_dn: density should be ~10-20% of HPWL at start
-        with torch.no_grad():
-            y0 = pos.clone().detach().requires_grad_(True)
-            wl_init = float(self._wl_term(y0).detach())
-        with torch.no_grad():
-            y0 = pos.clone().detach().requires_grad_(True)
-            dn_init = float(self._density_term(y0).detach())
-        if dn_init > 1e-6:
-            w_dn = 0.15 * wl_init / dn_init  # density starts at 15% of HPWL
-        else:
-            w_dn = self.w_dn
+        # With per-component gradient normalization, w_dn is the direct ratio
+        # of density-to-WL force at each component. Start at 0.5 (density = half of WL).
+        w_dn = 5.0
         w_dn_init = w_dn
-        print(f"  Auto-calibrated w_dn = {w_dn:.6f} (WL={wl_init:.0f}, DN={dn_init:.0f})")
+        print(f"  Initial w_dn = {w_dn:.2f} (per-component normalized ratio)")
 
         # Auto-calibrate learning rate from average component width
         avg_comp_w = float(self._density_term.comp_widths_um.mean())
@@ -359,8 +351,8 @@ class AnalyticalPlacer:
         precond = precond / precond.mean()  # normalize so average is 1.0
         precond_2d = precond.unsqueeze(1).expand_as(pos)  # (N, 2)
 
-        # w_dn ceiling: density should never dominate wirelength by more than 10×
-        w_dn_max = 10.0 * max(w_dn, 0.1)
+        # w_dn ceiling
+        w_dn_max = 100.0
 
         for it in range(self.max_iterations):
             # ---- Gamma schedule: double every gamma_step iterations (default 400) ----
@@ -410,18 +402,23 @@ class AnalyticalPlacer:
             grad_bg = torch.nan_to_num(grad_bg, nan=0.0)
             grad_nr = torch.nan_to_num(grad_nr, nan=0.0)
 
-            # ---- Per-term gradient normalization ----
-            # Scale density gradient to match WL gradient magnitude so w_dn
-            # controls the RATIO, not compensates for magnitude mismatch
-            wl_norm = grad_wl.norm().clamp(min=1e-6)
-            dn_norm = grad_dn.norm().clamp(min=1e-6)
-            bg_norm = grad_bg.norm().clamp(min=1e-6)
-            nr_norm = grad_nr.norm().clamp(min=1e-6)
+            # ---- Per-COMPONENT gradient normalization ----
+            # For each component, scale density gradient to match that component's
+            # WL gradient magnitude. This ensures the density/WL balance is LOCAL —
+            # components in congested regions with strong WL connections get strong
+            # density push, not just a diffuse global force.
+            wl_per_comp = grad_wl.norm(dim=1, keepdim=True)  # (N, 1)
+            wl_floor = wl_per_comp.mean() * 0.1  # 10% floor for WL-inactive components
+            wl_per_comp = wl_per_comp.clamp(min=max(wl_floor.item(), 1e-6))
+
+            dn_per_comp = grad_dn.norm(dim=1, keepdim=True).clamp(min=1e-6)
+            bg_per_comp = grad_bg.norm(dim=1, keepdim=True).clamp(min=1e-6)
+            nr_per_comp = grad_nr.norm(dim=1, keepdim=True).clamp(min=1e-6)
 
             grad = (self.w_wl * grad_wl
-                    + w_dn * (wl_norm / dn_norm) * grad_dn
-                    + self.w_bg * (wl_norm / bg_norm) * grad_bg
-                    + self.w_nr * (wl_norm / nr_norm) * grad_nr)
+                    + w_dn * (wl_per_comp / dn_per_comp) * grad_dn
+                    + self.w_bg * (wl_per_comp / bg_per_comp) * grad_bg
+                    + self.w_nr * (wl_per_comp / nr_per_comp) * grad_nr)
 
             # ---- Per-component preconditioning for heterogeneous sizes ----
             grad = grad * precond_2d
@@ -451,7 +448,7 @@ class AnalyticalPlacer:
             velocity[clamped] = 0.0
 
             # ---- Restore fixed positions ----
-            fixed_pos_um = self.initial_positions_mm * MM_TO_UM
+            fixed_pos_um = self.initial_positions_mm.to(self.device) * MM_TO_UM
             pos = torch.where(fixed_2d, fixed_pos_um, pos)
 
             # ---- Record loss ----
@@ -490,6 +487,35 @@ class AnalyticalPlacer:
                 except Exception:
                     pass  # gradient norms are diagnostic, don't crash on failure
 
+                # Position statistics
+                pos_mm = pos.detach() / MM_TO_UM
+                movable_pos = pos_mm[~self._fixed_mask]
+                pos_mean_x = float(movable_pos[:, 0].mean())
+                pos_mean_y = float(movable_pos[:, 1].mean())
+                pos_std_x = float(movable_pos[:, 0].std())
+                pos_std_y = float(movable_pos[:, 1].std())
+                pos_min_x = float(movable_pos[:, 0].min())
+                pos_max_x = float(movable_pos[:, 0].max())
+                pos_min_y = float(movable_pos[:, 1].min())
+                pos_max_y = float(movable_pos[:, 1].max())
+
+                # Per-component gradient analysis (current step's grad)
+                grad_magnitudes = grad.norm(dim=1)
+                movable_grad = grad_magnitudes[~self._fixed_mask]
+                avg_displacement = float((self.lr * movable_grad).mean())
+                max_displacement = float((self.lr * movable_grad).max())
+
+                # Velocity magnitude
+                vel_magnitudes = velocity.norm(dim=1)
+                movable_vel = vel_magnitudes[~self._fixed_mask]
+
+                print(
+                    f"    pos: x=[{pos_min_x:.1f}..{pos_max_x:.1f}] y=[{pos_min_y:.1f}..{pos_max_y:.1f}] "
+                    f"mean=({pos_mean_x:.1f},{pos_mean_y:.1f}) std=({pos_std_x:.1f},{pos_std_y:.1f}) "
+                    f"| avg_disp={avg_displacement:.0f}µm max_disp={max_displacement:.0f}µm "
+                    f"| avg_vel={float(movable_vel.mean()):.0f}"
+                )
+
                 diag = {
                     "iteration": it,
                     "total_loss": loss_val,
@@ -505,6 +531,12 @@ class AnalyticalPlacer:
                     "grad_norm_bg": bg_grad_norm,
                     "grad_norm_nr": nr_grad_norm,
                     "grad_norm_total": float(grad_norm),
+                    "pos_mean_x": pos_mean_x,
+                    "pos_mean_y": pos_mean_y,
+                    "pos_std_x": pos_std_x,
+                    "pos_std_y": pos_std_y,
+                    "avg_displacement_um": avg_displacement,
+                    "max_displacement_um": max_displacement,
                     "lr": self.lr,
                 }
                 self.diagnostics.append(diag)

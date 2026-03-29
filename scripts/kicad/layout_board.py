@@ -910,6 +910,10 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             initial_pos[i] = torch.tensor([cfg.width / 2, cfg.height / 2])
 
     # --- 7. Create placer and run ---
+    import torch as _torch
+    _device = _torch.device('cuda' if _torch.cuda.is_available() else 'cpu')
+    print(f"  Device: {_device}")
+
     placer = AnalyticalPlacer(
         board_w_mm=cfg.width,
         board_h_mm=cfg.height,
@@ -924,6 +928,7 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         bga_radii_mm=bga_radii_mm,
         bga_escape_mm=bga_escape_mm,
         exclusions=exclusions,
+        device=_device,
     )
     placer.initial_positions_mm = initial_pos
 

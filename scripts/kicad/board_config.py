@@ -49,7 +49,7 @@ class BoardConfig:
     legalization_stall_window: int = 50
 
     # Analytical placement (V4)
-    analytical_max_iterations: int = 8000
+    analytical_max_iterations: int = 3000
     analytical_gamma_step: int = 200        # iterations between γ doublings
     analytical_target_overflow: float = 0.10
     analytical_density_bin_size: float = 1.0  # mm
