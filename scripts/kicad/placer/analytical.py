@@ -329,13 +329,11 @@ class AnalyticalPlacer:
         beta = self.momentum
         gamma = self._wl_term.gamma
 
-        # V3 warm start: density is already near-zero, so w_dn stays low.
-        # The optimizer improves WL while density prevents re-clustering.
-        w_dn = 0.05
-        w_dn_init = w_dn
-        w_dn_max = 5.0
-        w_nr = 0.0  # near-constraints disabled for now
-        print(f"  w_dn = {w_dn:.2f}, cap = {w_dn_max}")
+        # Fixed w_dn — no feedback loop. Both WL and density contribute
+        # from iter 0 so the optimizer finds the real equilibrium.
+        w_dn = 1.0
+        w_nr = 0.0
+        print(f"  w_dn = {w_dn:.2f} (fixed, no feedback)")
 
         avg_comp_w = float(self._density_term.real_widths_um.mean())
         self.lr = avg_comp_w * 0.05
@@ -348,11 +346,6 @@ class AnalyticalPlacer:
         precond = 1.0 / (comp_areas + median_area)
         precond = precond / precond.mean()
         precond_2d = precond.unsqueeze(1).expand_as(pos)
-
-        best_wl = float('inf')
-        best_pos = pos.clone()
-        best_iter = 0
-        patience = 500
 
         for it in range(self.max_iterations):
 
@@ -432,28 +425,11 @@ class AnalyticalPlacer:
             fixed_pos_um = self.initial_positions_mm.to(self.device) * MM_TO_UM
             pos = torch.where(fixed_2d, fixed_pos_um, pos)
 
-            # ---- Record loss + best-WL snapshot ----
+            # ---- Record loss ----
             loss_val = float(total_loss.detach())
-            current_wl = float(loss_wl.detach())
             self.loss_history.append(loss_val)
 
-            if current_wl < best_wl:
-                best_wl = current_wl
-                best_pos = pos.detach().clone()
-                best_iter = it
-
-            if it - best_iter > patience and it > 500:
-                print(f"  Early stop at iter {it} (best WL {best_wl:.0f} at iter {best_iter})")
-                break
-
-            # ---- Overflow feedback (phase 2 only, proportional rate) ----
             overflow = self._density_term._last_overflow
-            if it % 50 == 0:
-                if overflow > self.target_overflow:
-                    ratio = overflow / self.target_overflow
-                    w_dn = min(w_dn * (1.0 + 0.03 * ratio), w_dn_max)
-                elif overflow < 0.5 * self.target_overflow:
-                    w_dn *= 0.98
 
             # ---- Diagnostics every 100 iterations ----
             if it % 100 == 0:
@@ -549,9 +525,8 @@ class AnalyticalPlacer:
             print(f"  Diagnostics CSV: {csv_path}")
             self._save_plots()
 
-        print(f"  Best WL: {best_wl:.0f} at iter {best_iter}")
-        # Convert back to mm — use best snapshot, not final position
-        return best_pos.detach() / MM_TO_UM
+        # Convert back to mm
+        return pos.detach() / MM_TO_UM
 
     def _save_plots(self):
         """Generate diagnostic PNG with convergence curves."""
