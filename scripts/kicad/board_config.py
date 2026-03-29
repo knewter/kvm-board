@@ -48,6 +48,20 @@ class BoardConfig:
     max_legalization_iterations: int = 500
     legalization_stall_window: int = 50
 
+    # Analytical placement (V4)
+    analytical_max_iterations: int = 3000
+    analytical_gamma_step: int = 200        # iterations between γ doublings
+    analytical_target_overflow: float = 0.10
+    analytical_density_bin_size: float = 1.0  # mm
+    analytical_rudy_interval: int = 50       # iterations between RUDY updates
+    analytical_hpwl_weight: float = 1.0
+    analytical_density_weight: float = 0.01  # initial, adjusted by overflow feedback
+    analytical_bga_weight: float = 0.5
+    analytical_near_weight: float = 1.0
+    analytical_rotation_rounds: int = 3
+    analytical_nesterov_lr: float = 0.01     # learning rate (in micron-space)
+    analytical_nesterov_momentum: float = 0.9
+
     stackup: dict = field(default_factory=_default_stackup)
     theme:   dict = field(default_factory=_default_theme)
 
