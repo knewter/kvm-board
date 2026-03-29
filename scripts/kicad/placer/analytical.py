@@ -345,7 +345,7 @@ class AnalyticalPlacer:
 
         # Per-component preconditioning: scale gradient by inverse of component area
         # so large components don't dominate small ones
-        comp_areas = self._density_term.comp_widths_um * self._density_term.comp_heights_um
+        comp_areas = self._density_term.real_widths_um * self._density_term.real_heights_um
         median_area = comp_areas.median()
         precond = 1.0 / (comp_areas + median_area)
         precond = precond / precond.mean()  # normalize so average is 1.0

@@ -57,9 +57,14 @@ class DensityFieldPenalty(nn.Module):
         self.Mx = math.ceil(board_w_um / bin_size_um)
         self.My = math.ceil(board_h_um / bin_size_um)
 
-        # Register component geometry as buffers (moves with .to(device))
-        self.register_buffer("comp_widths_um", comp_widths_um.float())
-        self.register_buffer("comp_heights_um", comp_heights_um.float())
+        # Cell inflation: components appear 20% larger in density computation
+        # so the optimizer leaves more clearance. Real sizes used for legalization.
+        self.inflation = 1.2
+        self.register_buffer("comp_widths_um", (comp_widths_um * self.inflation).float())
+        self.register_buffer("comp_heights_um", (comp_heights_um * self.inflation).float())
+        # Store real sizes for area computation in loss (charge = real area)
+        self.register_buffer("real_widths_um", comp_widths_um.float())
+        self.register_buffer("real_heights_um", comp_heights_um.float())
 
         # ρ_target grid — starts uniform, can be modified by set_exclusion / modulate_target
         rho_target = torch.full((self.My, self.Mx), target_density, dtype=torch.float32)
@@ -204,6 +209,15 @@ class DensityFieldPenalty(nn.Module):
         rho_target = self.rho_target.to(device=device)  # type: ignore[union-attr]
         excess = torch.clamp(rho - rho_target, min=0.0)
 
+        # Zero excess at board edges — prevents density gradient from pushing
+        # components to the perimeter. Edge bins never appear "over capacity"
+        # so no outward density force is generated there.
+        edge_bins = 3  # bins (~3mm at 1mm bin size)
+        excess[:edge_bins, :] = 0    # top
+        excess[-edge_bins:, :] = 0   # bottom
+        excess[:, :edge_bins] = 0    # left
+        excess[:, -edge_bins:] = 0   # right
+
         # Overflow metric (scalar, detached — used for reporting only)
         total_rho = rho.detach().sum()
         overflow_val = float(excess.detach().sum() / total_rho.clamp(min=1e-12))
@@ -229,7 +243,7 @@ class DensityFieldPenalty(nn.Module):
         for i in range(num_comps):
             cx = positions[i, 0].clamp(0, self.board_w_um)
             cy = positions[i, 1].clamp(0, self.board_h_um)
-            qi = self.comp_widths_um[i] * self.comp_heights_um[i]  # type: ignore[index]
+            qi = self.real_widths_um[i] * self.real_heights_um[i]  # type: ignore[index]
 
             # Fractional bin index (0-based, bin centre at +0.5)
             fx = cx / bs - 0.5
