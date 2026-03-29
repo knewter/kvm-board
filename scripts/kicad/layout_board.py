@@ -116,14 +116,25 @@ def get_ref_label_rect(board, fp, cfg):
 
 
 def register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg, fixed=False):
-    """Register a placed component's body as an occupied rect."""
+    """Register a placed component's body as an occupied rect.
+
+    Warns if the component extends past board bounds — never silently clamps.
+    """
     w, h = fp_sizes.get(ref, (2.0, 2.0))
-    x1 = max(0, cx - w/2)
-    y1 = max(0, cy - h/2)
-    x2 = min(cfg.width, cx + w/2)
-    y2 = min(cfg.height, cy + h/2)
-    if x2 > x1 and y2 > y1:
-        state.place(ref, x1, y1, x2 - x1, y2 - y1, fixed=fixed)
+    x1 = cx - w / 2
+    y1 = cy - h / 2
+
+    # Check for board edge violations — warn but still register
+    if x1 < -0.1 or y1 < -0.1 or x1 + w > cfg.width + 0.1 or y1 + h > cfg.height + 0.1:
+        overhangs = []
+        if x1 < -0.1: overhangs.append(f"left by {-x1:.1f}mm")
+        if y1 < -0.1: overhangs.append(f"top by {-y1:.1f}mm")
+        if x1 + w > cfg.width + 0.1: overhangs.append(f"right by {x1+w-cfg.width:.1f}mm")
+        if y1 + h > cfg.height + 0.1: overhangs.append(f"bottom by {y1+h-cfg.height:.1f}mm")
+        print(f"  WARNING: {ref} extends past board edge: {', '.join(overhangs)}")
+
+    # Register the FULL rect (not clamped) so collision detection sees the real extent
+    state.place(ref, x1, y1, w, h, fixed=fixed)
 
 
 def register_label_in_state(state, board, fp, ref, cfg):
@@ -511,34 +522,29 @@ def phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, sta
             fp_info = get_footprint_info(board, fp, cfg, pads_by_ref_new,
                                          pcb_edge_offset=ec.pcb_edge_offset)
 
-            # Step 4: Compute Y position from pad extent
-            PAD_MARGIN = 0.5  # mm inside board edge
+            # Step 4: Compute depth from edge
+            # Use the LARGER of pad extent and body extent to ensure nothing
+            # overhangs the board edge. Only pcb_edge_marker allows overhang.
+            EDGE_MARGIN = 0.3  # mm clearance from board edge
             if side == "top":
-                # pads extend pad_min_y above center (negative = above)
-                # We want: center_y + pad_min_y = PAD_MARGIN
-                y = -fp_info.pad_min_y + PAD_MARGIN
-                # If PCB Edge marker exists, use it instead
                 if ec.align == "pcb_edge_marker" and fp_info.pcb_edge_y is not None:
                     y = fp_info.pcb_edge_y
-                elif ec.align == "flush":
-                    # Body fully inside
-                    y = -fp_info.bbox_min_y + PAD_MARGIN
+                else:
+                    # Use whichever is larger: pad extent or body extent
+                    extent = max(-fp_info.pad_min_y, -fp_info.bbox_min_y)
+                    y = extent + EDGE_MARGIN
             elif side == "bottom":
-                y = cfg.height - fp_info.pad_max_y - PAD_MARGIN
-                if ec.align == "flush":
-                    y = cfg.height - fp_info.bbox_max_y - PAD_MARGIN
+                if ec.align == "pcb_edge_marker" and fp_info.pcb_edge_y is not None:
+                    y = cfg.height - fp_info.pcb_edge_y
+                else:
+                    extent = max(fp_info.pad_max_y, fp_info.bbox_max_y)
+                    y = cfg.height - extent - EDGE_MARGIN
             elif side == "left":
-                # At 90° rotation, footprint Y maps to board X
-                # pad_min_y (negative) → small board X (near left edge)
-                x_depth = -fp_info.pad_min_y + PAD_MARGIN
-                if ec.align == "flush":
-                    x_depth = -fp_info.bbox_min_y + PAD_MARGIN
+                extent = max(-fp_info.pad_min_y, -fp_info.bbox_min_y)
+                x_depth = extent + EDGE_MARGIN
             elif side == "right":
-                # At 270° rotation, footprint Y maps to board -X
-                # pad_max_y (positive) → large board X (near right edge)
-                x_depth = cfg.width - fp_info.pad_max_y - PAD_MARGIN
-                if ec.align == "flush":
-                    x_depth = cfg.width - fp_info.bbox_max_y - PAD_MARGIN
+                extent = max(fp_info.pad_max_y, fp_info.bbox_max_y)
+                x_depth = cfg.width - extent - EDGE_MARGIN
 
             # Step 5: Position along edge + depth from edge
             if side in ("top", "bottom"):
@@ -730,51 +736,61 @@ def phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg):
     """Collect pad positions and run verification checks."""
     print("\n=== Phase 10: Verification ===")
 
-    # Collect all pad positions in board-relative coordinates
-    all_pads_raw = board.get_pads()
-    pads = []
-    for p in all_pads_raw:
-        px = p.position.x / 1e6 - cfg.origin_x
-        py = p.position.y / 1e6 - cfg.origin_y
-        # Try to find the owning footprint reference
-        ref = "?"
-        for r, fp in fp_lookup.items():
-            bb = board.get_item_bounding_box(fp)
-            tol = 0.5e6
-            if (bb.pos.x - tol <= p.position.x <= bb.pos.x + bb.size.x + tol and
-                    bb.pos.y - tol <= p.position.y <= bb.pos.y + bb.size.y + tol):
-                ref = r
-                break
-        pads.append({"ref": ref, "x": px, "y": py})
+    # Check board edge violations using ACTUAL KiCad bounding boxes
+    edge_violations = []
+    for ref, fp in fp_lookup.items():
+        bb = board.get_item_bounding_box(fp)
+        x1 = bb.pos.x / 1e6 - cfg.origin_x
+        y1 = bb.pos.y / 1e6 - cfg.origin_y
+        x2 = x1 + bb.size.x / 1e6
+        y2 = y1 + bb.size.y / 1e6
+        issues = []
+        if x1 < -0.5: issues.append(f"left by {-x1:.1f}mm")
+        if y1 < -0.5: issues.append(f"top by {-y1:.1f}mm")
+        if x2 > cfg.width + 0.5: issues.append(f"right by {x2-cfg.width:.1f}mm")
+        if y2 > cfg.height + 0.5: issues.append(f"bottom by {y2-cfg.height:.1f}mm")
+        if issues:
+            edge_violations.append(f"{ref} body extends past {', '.join(issues)}")
 
-    # Collect placed component bounding boxes
-    placed_items = []
-    for ref, (cx, cy) in placed.items():
-        w, h = fp_sizes.get(ref, (2.0, 2.0))
-        placed_items.append({"ref": ref, "x": cx, "y": cy, "w": w, "h": h})
+    # Check overlaps using ACTUAL KiCad bounding boxes
+    overlap_violations = []
+    refs_list = list(fp_lookup.keys())
+    for i in range(len(refs_list)):
+        bb_a = board.get_item_bounding_box(fp_lookup[refs_list[i]])
+        ax1 = bb_a.pos.x / 1e6 - cfg.origin_x
+        ay1 = bb_a.pos.y / 1e6 - cfg.origin_y
+        aw = bb_a.size.x / 1e6
+        ah = bb_a.size.y / 1e6
+        for j in range(i + 1, len(refs_list)):
+            bb_b = board.get_item_bounding_box(fp_lookup[refs_list[j]])
+            bx1 = bb_b.pos.x / 1e6 - cfg.origin_x
+            by1 = bb_b.pos.y / 1e6 - cfg.origin_y
+            bw = bb_b.size.x / 1e6
+            bh = bb_b.size.y / 1e6
+            ox = min(ax1+aw, bx1+bw) - max(ax1, bx1)
+            oy = min(ay1+ah, by1+bh) - max(ay1, by1)
+            if ox > 0.1 and oy > 0.1:
+                overlap_violations.append(
+                    f"{refs_list[i]} and {refs_list[j]} overlap by {ox:.1f}x{oy:.1f}mm")
 
-    board_dims = {"width": cfg.width, "height": cfg.height}
-    result = verify_placement(pads, placed_items, board_dims)
-
-    if result["pad_violations"]:
-        print(f"  PAD VIOLATIONS ({len(result['pad_violations'])}):")
-        for v in result["pad_violations"][:20]:
+    if edge_violations:
+        print(f"  EDGE VIOLATIONS ({len(edge_violations)}):")
+        for v in edge_violations:
             print(f"    {v}")
-        if len(result["pad_violations"]) > 20:
-            print(f"    ... and {len(result['pad_violations']) - 20} more")
 
-    if result["overlaps"]:
-        print(f"  OVERLAPS ({len(result['overlaps'])}):")
-        for v in result["overlaps"][:20]:
+    if overlap_violations:
+        print(f"  OVERLAPS ({len(overlap_violations)}):")
+        for v in overlap_violations:
             print(f"    {v}")
-        if len(result["overlaps"]) > 20:
-            print(f"    ... and {len(result['overlaps']) - 20} more")
 
-    if result["ok"]:
-        print("  ALL CHECKS PASSED")
+    ok = not edge_violations and not overlap_violations
+    if ok:
+        print("  ALL CHECKS PASSED (verified against KiCad bounding boxes)")
     else:
-        total = len(result["pad_violations"]) + len(result["overlaps"])
+        total = len(edge_violations) + len(overlap_violations)
         print(f"  {total} total violation(s)")
+
+    return {"ok": ok, "edge_violations": edge_violations, "overlaps": overlap_violations}
 
     return result
 
