@@ -16,6 +16,8 @@ def place_group(
     constraints,
     board,
     component_heights=None,
+    netlist=None,
+    placed_positions=None,
 ):
     """Place a group of components onto the board using feasible-region placement.
 
@@ -70,6 +72,9 @@ def place_group(
             exclusions=exclusions,
             zone_hint=preferred,
             component_height=max_h,
+            netlist=netlist,
+            refs=group.refs,
+            placed_positions=placed_positions,
         )
         if pos is not None:
             best_result = (pos, rot, sizes)

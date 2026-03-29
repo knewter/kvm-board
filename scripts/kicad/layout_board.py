@@ -929,14 +929,21 @@ def main():
         if ref in fp_lookup:
             register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
 
-    # Phase 2: Groups (uses PlacementState feasible region)
+    # Extract netlist for routing-aware placement
+    from placer.netlist import Netlist
+    print("\n=== Netlist extraction ===")
+    netlist = Netlist.from_board(board, cfg)
+    print(f"  {len(netlist.nets)} nets, {len(netlist.ref_nets)} refs with connectivity")
+
+    # Phase 2: Groups (uses PlacementState feasible region + HPWL scoring)
     # Groups are placed before near-constraints because near-constraint targets
     # (ICs like U1, U5, U6) are inside groups and must be placed first.
-    print("\n=== Phase 2: Group placement ===")
+    print("\n=== Phase 2: Group placement (routing-aware) ===")
     group_placed = {}
     for grp in constraints.groups():
         try:
-            result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights)
+            result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights,
+                                 netlist=netlist, placed_positions=placed)
             for ref, cx, cy, rotation in result:
                 if ref in fp_lookup:
                     dx, dy = fp_offsets.get(ref, (0, 0))
