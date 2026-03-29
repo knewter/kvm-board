@@ -51,7 +51,7 @@ class BoardConfig:
     # Analytical placement (V4)
     analytical_max_iterations: int = 5000
     analytical_gamma_step: int = 200        # iterations between γ doublings
-    analytical_target_overflow: float = 0.10
+    analytical_target_overflow: float = 0.30
     analytical_density_bin_size: float = 1.0  # mm
     analytical_rudy_interval: int = 50       # iterations between RUDY updates
     analytical_hpwl_weight: float = 1.0
