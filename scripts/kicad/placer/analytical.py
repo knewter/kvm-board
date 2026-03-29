@@ -147,29 +147,36 @@ class AnalyticalPlacer:
         # Fixed mask
         self._fixed_mask = torch.tensor(fixed_mask, dtype=torch.bool, device=self.device)
 
-        # Default initial positions: board centre with small jitter so
-        # components are distinguishable from the start.
+        # Default initial positions: uniform grid filling the board.
+        # Spacing ≈ sqrt(board_area / N) so components are evenly distributed.
+        # This avoids the density singularity that occurs when everything starts
+        # at the center (density gradient explodes outward, WL gradient is zero).
+        import math
+        N = self.num_comps
+        margin = max(board_w_mm, board_h_mm) * 0.05  # 5% margin from edges
+        usable_w = board_w_mm - 2 * margin
+        usable_h = board_h_mm - 2 * margin
+        cols = max(1, int(math.ceil(math.sqrt(N * usable_w / usable_h))))
+        rows = max(1, int(math.ceil(N / cols)))
+        step_x = usable_w / max(cols, 1)
+        step_y = usable_h / max(rows, 1)
+
         self.initial_positions_mm = torch.empty(
-            (self.num_comps, 2),
-            dtype=torch.float32,
-            device=self.device,
+            (N, 2), dtype=torch.float32, device=self.device,
         )
-        self.initial_positions_mm[:, 0] = board_w_mm / 2.0
-        self.initial_positions_mm[:, 1] = board_h_mm / 2.0
-        # Deterministic spread: evenly space along a small range around centre
-        if self.num_comps > 1:
-            spread_x = min(board_w_mm * 0.3, 20.0)
-            spread_y = min(board_h_mm * 0.3, 20.0)
-            offsets = torch.linspace(-0.5, 0.5, self.num_comps, device=self.device)
-            self.initial_positions_mm[:, 0] += offsets * spread_x
-            self.initial_positions_mm[:, 1] += offsets * spread_y
+        for i in range(N):
+            col = i % cols
+            row = i // cols
+            self.initial_positions_mm[i, 0] = margin + step_x * (col + 0.5)
+            self.initial_positions_mm[i, 1] = margin + step_y * (row + 0.5)
 
         # ---- Build placement terms ----
 
         # 1. Wirelength (LSE)
         self._netlist = netlist
         tensors = netlist.build_tensors(comp_refs, device=self.device)
-        initial_gamma = 0.001  # will be doubled on schedule; small for smooth start
+        # γ = 5/max_board_dim_um for meaningful WL gradients on PCB-scale nets
+        initial_gamma = 5.0 / max(self.board_w_um, self.board_h_um)
         self._wl_term = WirelengthLSE(
             pin_comp_idx=tensors["pin_comp_idx"],
             pin_offset_x=tensors["pin_offset_x"] * MM_TO_UM,  # convert mm offsets to um
@@ -320,15 +327,44 @@ class AnalyticalPlacer:
 
         velocity = torch.zeros_like(pos)
         beta = self.momentum
-        w_dn = self.w_dn
         gamma = self._wl_term.gamma
+
+        # Auto-calibrate initial w_dn: density should be ~10-20% of HPWL at start
+        with torch.no_grad():
+            y0 = pos.clone().detach().requires_grad_(True)
+            wl_init = float(self._wl_term(y0).detach())
+        with torch.no_grad():
+            y0 = pos.clone().detach().requires_grad_(True)
+            dn_init = float(self._density_term(y0).detach())
+        if dn_init > 1e-6:
+            w_dn = 0.15 * wl_init / dn_init  # density starts at 15% of HPWL
+        else:
+            w_dn = self.w_dn
+        w_dn_init = w_dn
+        print(f"  Auto-calibrated w_dn = {w_dn:.6f} (WL={wl_init:.0f}, DN={dn_init:.0f})")
+
+        # Auto-calibrate learning rate from average component width
+        avg_comp_w = float(self._density_term.comp_widths_um.mean())
+        self.lr = avg_comp_w * 0.05  # 5% of average component width per step
+        print(f"  Auto-calibrated LR = {self.lr:.1f} (avg comp width = {avg_comp_w:.0f}µm)")
 
         # Fixed mask expanded for (N, 2) broadcasting
         fixed_2d = self._fixed_mask.unsqueeze(1).expand_as(pos)  # (N, 2)
 
+        # Per-component preconditioning: scale gradient by inverse of component area
+        # so large components don't dominate small ones
+        comp_areas = self._density_term.comp_widths_um * self._density_term.comp_heights_um
+        median_area = comp_areas.median()
+        precond = 1.0 / (comp_areas + median_area)
+        precond = precond / precond.mean()  # normalize so average is 1.0
+        precond_2d = precond.unsqueeze(1).expand_as(pos)  # (N, 2)
+
+        # w_dn ceiling: density should never dominate wirelength by more than 10×
+        w_dn_max = 10.0 * max(w_dn, 0.1)
+
         for it in range(self.max_iterations):
-            # ---- Gamma schedule: double every gamma_step iterations ----
-            if it > 0 and it % self.gamma_step == 0:
+            # ---- Gamma schedule: double every gamma_step iterations (default 400) ----
+            if it > 0 and it % max(self.gamma_step, 400) == 0:
                 gamma = gamma * 2.0
                 self._wl_term.gamma = gamma
 
@@ -348,31 +384,51 @@ class AnalyticalPlacer:
             y = pos + beta * velocity  # lookahead point
             y = y.detach().requires_grad_(True)
 
-            # ---- Compute loss at lookahead point ----
-            # Set term weights
-            self._wl_term.weight = self.w_wl
-            self._density_term.weight = w_dn
-            if self._bga_term is not None:
-                self._bga_term.weight = self.w_bg
-            self._near_term.weight = self.w_nr
-
+            # ---- Compute per-term gradients at lookahead point ----
+            # Separate backward per term so we can normalize magnitudes
             loss_wl = self._wl_term(y)
+            grad_wl = torch.autograd.grad(loss_wl, y, retain_graph=True)[0]
+
             loss_dn = self._density_term(y)
-            loss_bg = self._bga_term(y) if self._bga_term is not None else torch.zeros((), device=self.device)
+            grad_dn = -torch.autograd.grad(loss_dn, y, retain_graph=True)[0]  # negate: repulsive force
+
+            if self._bga_term is not None:
+                loss_bg = self._bga_term(y)
+                grad_bg = torch.autograd.grad(loss_bg, y, retain_graph=True)[0]
+            else:
+                loss_bg = torch.zeros((), device=self.device)
+                grad_bg = torch.zeros_like(grad_wl)
+
             loss_nr = self._near_term(y)
+            grad_nr = torch.autograd.grad(loss_nr, y)[0]
 
-            total_loss = loss_wl + loss_dn + loss_bg + loss_nr
-            total_loss.backward()
-
-            grad = y.grad.detach().clone()  # type: ignore[union-attr]
+            total_loss = loss_wl + w_dn * loss_dn + self.w_bg * loss_bg + self.w_nr * loss_nr
 
             # ---- NaN protection ----
-            if torch.isnan(grad).any():
-                grad = torch.nan_to_num(grad, nan=0.0)
+            grad_wl = torch.nan_to_num(grad_wl, nan=0.0)
+            grad_dn = torch.nan_to_num(grad_dn, nan=0.0)
+            grad_bg = torch.nan_to_num(grad_bg, nan=0.0)
+            grad_nr = torch.nan_to_num(grad_nr, nan=0.0)
 
-            # ---- Gradient clipping to prevent explosions ----
+            # ---- Per-term gradient normalization ----
+            # Scale density gradient to match WL gradient magnitude so w_dn
+            # controls the RATIO, not compensates for magnitude mismatch
+            wl_norm = grad_wl.norm().clamp(min=1e-6)
+            dn_norm = grad_dn.norm().clamp(min=1e-6)
+            bg_norm = grad_bg.norm().clamp(min=1e-6)
+            nr_norm = grad_nr.norm().clamp(min=1e-6)
+
+            grad = (self.w_wl * grad_wl
+                    + w_dn * (wl_norm / dn_norm) * grad_dn
+                    + self.w_bg * (wl_norm / bg_norm) * grad_bg
+                    + self.w_nr * (wl_norm / nr_norm) * grad_nr)
+
+            # ---- Per-component preconditioning for heterogeneous sizes ----
+            grad = grad * precond_2d
+
+            # ---- Clip combined gradient (both terms survive now) ----
             grad_norm = grad.norm()
-            max_grad = self.board_w_um * 0.1  # max 10% of board per step
+            max_grad = self.board_w_um * 0.05
             if grad_norm > max_grad:
                 grad = grad * (max_grad / grad_norm)
 
@@ -384,11 +440,15 @@ class AnalyticalPlacer:
 
             # ---- Nesterov update ----
             velocity = beta * velocity - self.lr * grad
-            pos = pos.detach() + velocity
+            pos_unclamped = pos.detach() + velocity
 
-            # ---- Clamp to board bounds ----
+            # ---- Clamp to board bounds + zero velocity at clamped edges ----
+            pos = pos_unclamped.clone()
             pos[:, 0].clamp_(0.0, self.board_w_um)
             pos[:, 1].clamp_(0.0, self.board_h_um)
+            # Zero velocity where clamping occurred (prevent overshoot-clamp cycles)
+            clamped = (pos != pos_unclamped)
+            velocity[clamped] = 0.0
 
             # ---- Restore fixed positions ----
             fixed_pos_um = self.initial_positions_mm * MM_TO_UM
@@ -398,15 +458,38 @@ class AnalyticalPlacer:
             loss_val = float(total_loss.detach())
             self.loss_history.append(loss_val)
 
-            # ---- Overflow feedback: adjust w_dn ----
+            # ---- Overflow feedback: adjust w_dn (every 50 iters, gentle) ----
             overflow = self._density_term._last_overflow
-            if overflow > self.target_overflow:
-                w_dn = w_dn * 1.1
-            elif overflow < 0.5 * self.target_overflow:
-                w_dn = w_dn * 0.95
+            if it % 50 == 0 and it > 0:
+                if overflow > self.target_overflow:
+                    w_dn = min(w_dn * 1.05, w_dn_max)  # 5% increase
+                elif overflow < 0.5 * self.target_overflow:
+                    w_dn *= 0.98
 
-            # ---- Diagnostics every 50 iterations ----
-            if it % 50 == 0:
+            # ---- Diagnostics every 100 iterations ----
+            if it % 100 == 0:
+                # Compute per-term gradient norms (separate forward+backward per term)
+                wl_grad_norm = dn_grad_norm = bg_grad_norm = nr_grad_norm = 0.0
+                try:
+                    y2 = pos.clone().detach().requires_grad_(True)
+                    l_wl = self._wl_term(y2); l_wl.backward()
+                    wl_grad_norm = float(y2.grad.norm()); del y2
+
+                    y2 = pos.clone().detach().requires_grad_(True)
+                    l_dn = self._density_term(y2); l_dn.backward()
+                    dn_grad_norm = float(y2.grad.norm()); del y2
+
+                    if self._bga_term is not None:
+                        y2 = pos.clone().detach().requires_grad_(True)
+                        l_bg = self._bga_term(y2); l_bg.backward()
+                        bg_grad_norm = float(y2.grad.norm()); del y2
+
+                    y2 = pos.clone().detach().requires_grad_(True)
+                    l_nr = self._near_term(y2); l_nr.backward()
+                    nr_grad_norm = float(y2.grad.norm()); del y2
+                except Exception:
+                    pass  # gradient norms are diagnostic, don't crash on failure
+
                 diag = {
                     "iteration": it,
                     "total_loss": loss_val,
@@ -417,14 +500,83 @@ class AnalyticalPlacer:
                     "overflow": overflow,
                     "w_dn": w_dn,
                     "gamma": gamma,
+                    "grad_norm_wl": wl_grad_norm,
+                    "grad_norm_dn": dn_grad_norm,
+                    "grad_norm_bg": bg_grad_norm,
+                    "grad_norm_nr": nr_grad_norm,
+                    "grad_norm_total": float(grad_norm),
+                    "lr": self.lr,
                 }
                 self.diagnostics.append(diag)
-                logger.debug(
-                    "iter %4d | loss %.2f | wl %.2f | dn %.2f | bg %.2f | nr %.2f | ovfl %.3f | w_dn %.4f | gamma %.4f",
-                    it, loss_val,
-                    diag["wl"], diag["density"], diag["bga"], diag["near"],
-                    overflow, w_dn, gamma,
+                print(
+                    f"  iter {it:4d} | loss {loss_val:12.1f} | wl {diag['wl']:12.1f} | dn {diag['density']:10.1f} "
+                    f"| ovfl {overflow:.3f} | w_dn {w_dn:.6f} | γ {gamma:.2e} "
+                    f"| ‖∇wl‖ {wl_grad_norm:.1f} | ‖∇dn‖ {dn_grad_norm:.1f}"
                 )
+
+        # Dump diagnostics to CSV + PNG
+        if self.diagnostics:
+            import csv
+            csv_path = "/tmp/placer_diagnostics.csv"
+            with open(csv_path, "w", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=self.diagnostics[0].keys())
+                writer.writeheader()
+                writer.writerows(self.diagnostics)
+            print(f"  Diagnostics CSV: {csv_path}")
+            self._save_plots()
 
         # Convert back to mm
         return pos.detach() / MM_TO_UM
+
+    def _save_plots(self):
+        """Generate diagnostic PNG with convergence curves."""
+        try:
+            import matplotlib
+            matplotlib.use('Agg')
+            import matplotlib.pyplot as plt
+
+            d = self.diagnostics
+            iters = [x["iteration"] for x in d]
+
+            fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+            fig.suptitle("Analytical Placer Diagnostics", fontsize=14)
+
+            # 1. Total loss
+            axes[0, 0].semilogy(iters, [x["total_loss"] for x in d])
+            axes[0, 0].set_title("Total Loss"); axes[0, 0].set_xlabel("iter")
+
+            # 2. Per-term losses
+            axes[0, 1].semilogy(iters, [x["wl"] for x in d], label="WL")
+            axes[0, 1].semilogy(iters, [max(x["density"], 1e-10) for x in d], label="DN")
+            axes[0, 1].semilogy(iters, [max(x["bga"], 1e-10) for x in d], label="BGA")
+            axes[0, 1].semilogy(iters, [max(x["near"], 1e-10) for x in d], label="NR")
+            axes[0, 1].legend(fontsize=8); axes[0, 1].set_title("Per-Term Losses"); axes[0, 1].set_xlabel("iter")
+
+            # 3. Overflow
+            axes[0, 2].plot(iters, [x["overflow"] for x in d])
+            axes[0, 2].axhline(y=self.target_overflow, color='r', linestyle='--', label=f'target={self.target_overflow}')
+            axes[0, 2].legend(); axes[0, 2].set_title("Density Overflow"); axes[0, 2].set_xlabel("iter")
+
+            # 4. w_dn (density weight)
+            axes[1, 0].semilogy(iters, [x["w_dn"] for x in d])
+            axes[1, 0].set_title("Density Weight (w_dn)"); axes[1, 0].set_xlabel("iter")
+
+            # 5. Gradient norms
+            if "grad_norm_wl" in d[0]:
+                axes[1, 1].semilogy(iters, [max(x.get("grad_norm_wl", 1e-10), 1e-10) for x in d], label="∇WL")
+                axes[1, 1].semilogy(iters, [max(x.get("grad_norm_dn", 1e-10), 1e-10) for x in d], label="∇DN")
+                axes[1, 1].semilogy(iters, [max(x.get("grad_norm_total", 1e-10), 1e-10) for x in d], label="∇total")
+                axes[1, 1].legend(fontsize=8)
+            axes[1, 1].set_title("Gradient Norms"); axes[1, 1].set_xlabel("iter")
+
+            # 6. γ schedule
+            axes[1, 2].semilogy(iters, [x["gamma"] for x in d])
+            axes[1, 2].set_title("γ (LSE smoothing)"); axes[1, 2].set_xlabel("iter")
+
+            plt.tight_layout()
+            png_path = "/tmp/placer_diagnostics.png"
+            plt.savefig(png_path, dpi=150)
+            plt.close()
+            print(f"  Diagnostics PNG: {png_path}")
+        except ImportError:
+            print("  (matplotlib not available, skipping PNG)")

@@ -219,7 +219,7 @@ class DensityFieldPenalty(nn.Module):
         excess_fft = torch.fft.rfft2(excess)
         # rfft2 output has shape (My, Mx//2+1) — slice eigenvalue grid to match
         ev_r = ev[:, : excess_fft.shape[1]]
-        phi_fft = -excess_fft / ev_r.to(dtype=excess_fft.dtype)
+        phi_fft = excess_fft / ev_r.to(dtype=excess_fft.dtype)
         phi = torch.fft.irfft2(phi_fft, s=(self.My, self.Mx))
 
         # ---- Bilinear interpolation of φ at each component centre ----
