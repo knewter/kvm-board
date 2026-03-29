@@ -812,6 +812,148 @@ def phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg):
 
 
 # ---------------------------------------------------------------------------
+# Analytical placement (Phase 2 replacement)
+# ---------------------------------------------------------------------------
+
+def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
+                       fp_sizes, fp_offsets, netlist, component_heights):
+    """Replace group + near-constraint placement with analytical optimisation.
+
+    Builds the full component list (fixed anchors + movable), constructs the
+    AnalyticalPlacer, runs Nesterov gradient descent, and writes positions
+    back to KiCad via kipy.
+
+    Raises ImportError if PyTorch is not available.
+    """
+    import torch
+    from placer.analytical import AnalyticalPlacer
+
+    print("\n=== Phase 2: Analytical placement ===")
+
+    # --- 1. Build component lists ---
+    # Identify refs that are already anchored (edge connectors, module headers)
+    anchored_refs = set()
+    for mod in constraints.modules():
+        for href in mod.headers:
+            anchored_refs.add(href)
+    for ec in constraints.edges():
+        anchored_refs.add(ec.ref)
+
+    # All footprint refs in deterministic order
+    comp_refs = sorted(fp_lookup.keys())
+    comp_widths_mm = []
+    comp_heights_mm = []
+    fixed_mask = []
+
+    for ref in comp_refs:
+        w, h = fp_sizes.get(ref, (2.0, 2.0))
+        comp_widths_mm.append(w)
+        comp_heights_mm.append(h)
+        fixed_mask.append(ref in anchored_refs or ref in placed)
+
+    num_fixed = sum(fixed_mask)
+    num_movable = len(comp_refs) - num_fixed
+    print(f"  {len(comp_refs)} components ({num_fixed} fixed, {num_movable} movable)")
+
+    # --- 2. Netlist is already extracted (passed in) ---
+
+    # --- 3. Map near-constraints to index pairs ---
+    ref_to_idx = {ref: i for i, ref in enumerate(comp_refs)}
+    near_pairs = []
+    near_max_dists = []
+    for nc in constraints.near_constraints():
+        if nc.ref in ref_to_idx and nc.target in ref_to_idx:
+            near_pairs.append((ref_to_idx[nc.ref], ref_to_idx[nc.target]))
+            near_max_dists.append(nc.max_distance)
+    print(f"  {len(near_pairs)} near-constraint pairs")
+
+    # --- 4. Identify BGAs (pad count > 16 or name heuristic) ---
+    bga_indices = []
+    bga_radii_mm = []
+    bga_escape_mm = []
+    for i, ref in enumerate(comp_refs):
+        fp = fp_lookup[ref]
+        fp_str = str(fp)
+        is_bga = "BGA" in fp_str.upper() or "QFN" in fp_str.upper()
+        if not is_bga:
+            # Check pad count via bounding box heuristic — large components
+            w, h = fp_sizes.get(ref, (2.0, 2.0))
+            if w > 8 and h > 8:
+                is_bga = True
+        if is_bga:
+            w, h = fp_sizes.get(ref, (2.0, 2.0))
+            radius = max(w, h) / 2.0
+            bga_indices.append(i)
+            bga_radii_mm.append(radius)
+            bga_escape_mm.append(radius + 2.0)  # 2mm escape clearance
+    if bga_indices:
+        print(f"  {len(bga_indices)} BGA/QFN components identified")
+
+    # --- 5. Collect exclusion zones ---
+    exclusions = [(ez.x1, ez.y1, ez.x2, ez.y2) for ez in constraints.exclusions()]
+    # Add resolved anchored exclusions from state
+    for r in state.occupied:
+        if r.name in ("cartouche",) or r.name.endswith("_body"):
+            exclusions.append((r.x, r.y, r.x + r.w, r.y + r.h))
+    print(f"  {len(exclusions)} exclusion zones")
+
+    # --- 6. Set initial positions (warm start from current KiCad placement) ---
+    initial_pos = torch.zeros(len(comp_refs), 2)
+    for i, ref in enumerate(comp_refs):
+        if ref in placed:
+            initial_pos[i] = torch.tensor(placed[ref])
+        elif ref in fp_lookup:
+            fp = fp_lookup[ref]
+            initial_pos[i, 0] = fp.position.x / 1e6 - cfg.origin_x
+            initial_pos[i, 1] = fp.position.y / 1e6 - cfg.origin_y
+        else:
+            initial_pos[i] = torch.tensor([cfg.width / 2, cfg.height / 2])
+
+    # --- 7. Create placer and run ---
+    placer = AnalyticalPlacer(
+        board_w_mm=cfg.width,
+        board_h_mm=cfg.height,
+        comp_refs=comp_refs,
+        comp_widths_mm=comp_widths_mm,
+        comp_heights_mm=comp_heights_mm,
+        fixed_mask=fixed_mask,
+        netlist=netlist,
+        near_pairs=near_pairs,
+        near_max_dists=near_max_dists,
+        bga_indices=bga_indices,
+        bga_radii_mm=bga_radii_mm,
+        bga_escape_mm=bga_escape_mm,
+        exclusions=exclusions,
+    )
+    placer.initial_positions_mm = initial_pos
+
+    positions = placer.place()  # (N, 2) in mm
+
+    # --- 8. Write positions back to KiCad ---
+    placed_count = 0
+    for i, ref in enumerate(comp_refs):
+        if fixed_mask[i]:
+            continue  # don't move fixed components
+        cx, cy = positions[i, 0].item(), positions[i, 1].item()
+        if ref in fp_lookup:
+            dx, dy = fp_offsets.get(ref, (0, 0))
+            place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
+            register_in_state(state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+            register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
+            placed[ref] = (cx, cy)
+            placed_count += 1
+
+    # --- 9. Print diagnostics ---
+    if placer.diagnostics:
+        last = placer.diagnostics[-1]
+        print(f"  Iterations: {last['iteration']}")
+        print(f"  Final HPWL (LSE): {last['wl']:.2f}")
+        print(f"  Final overflow: {last['overflow']:.4f}")
+        print(f"  Final loss: {last['total_loss']:.2f}")
+    print(f"  Placed {placed_count} components via analytical placer")
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -935,82 +1077,87 @@ def main():
     netlist = Netlist.from_board(board, cfg)
     print(f"  {len(netlist.nets)} nets, {len(netlist.ref_nets)} refs with connectivity")
 
-    # Phase 2: Groups (uses PlacementState feasible region + HPWL scoring)
-    # Groups are placed before near-constraints because near-constraint targets
-    # (ICs like U1, U5, U6) are inside groups and must be placed first.
-    print("\n=== Phase 2: Group placement (routing-aware) ===")
-    group_placed = {}
-    for grp in constraints.groups():
-        try:
-            result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights,
-                                 netlist=netlist, placed_positions=placed)
-            for ref, cx, cy, rotation in result:
-                if ref in fp_lookup:
-                    dx, dy = fp_offsets.get(ref, (0, 0))
-                    place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
-                    group_placed[ref] = (cx, cy)
-                    register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
-            xs = [cx for _, cx, _, _ in result]
-            ys = [cy for _, _, cy, _ in result]
-            print(f"  {grp.name}: {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
-        except Exception as e:
-            print(f"  WARNING: Could not place group '{grp.name}': {e}")
-    placed.update(group_placed)
+    # Phase 2: Analytical placement (group + near-constraints in one pass)
+    # Falls back to V3 group placement if PyTorch is not available.
+    try:
+        phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
+                           fp_sizes, fp_offsets, netlist, component_heights)
+    except ImportError:
+        print("  PyTorch not available, falling back to V3 group placement")
 
-    # Phase 2b: Near-constrained components (topologically sorted)
-    # Runs after groups so that targets (U1, U5, U6 etc.) are already placed.
-    print("\n=== Phase 2b: Near-constraint placement ===")
-    from graphlib import TopologicalSorter
+        # V3 group placement
+        print("\n=== Phase 2: Group placement (routing-aware) ===")
+        group_placed = {}
+        for grp in constraints.groups():
+            try:
+                result = place_group(grp, state, fp_sizes, constraints, cfg, component_heights,
+                                     netlist=netlist, placed_positions=placed)
+                for ref, cx, cy, rotation in result:
+                    if ref in fp_lookup:
+                        dx, dy = fp_offsets.get(ref, (0, 0))
+                        place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
+                        group_placed[ref] = (cx, cy)
+                        register_label_in_state(state, board, fp_lookup[ref], ref, cfg)
+                xs = [cx for _, cx, _, _ in result]
+                ys = [cy for _, _, cy, _ in result]
+                print(f"  {grp.name}: {len(result)} refs x=[{min(xs):.1f}..{max(xs):.1f}] y=[{min(ys):.1f}..{max(ys):.1f}]")
+            except Exception as e:
+                print(f"  WARNING: Could not place group '{grp.name}': {e}")
+        placed.update(group_placed)
 
-    near_deps = {}
-    near_lookup = {}
-    for nc in constraints.near_constraints():
-        near_deps.setdefault(nc.ref, set()).add(nc.target)
-        near_lookup[nc.ref] = nc
+        # V3 near-constraint placement (topologically sorted)
+        print("\n=== Phase 2b: Near-constraint placement ===")
+        from graphlib import TopologicalSorter
 
-    ts = TopologicalSorter(near_deps)
-    near_order = list(ts.static_order())
-    near_placed = {}
-    near_success, near_fail = 0, 0
+        near_deps = {}
+        near_lookup = {}
+        for nc in constraints.near_constraints():
+            near_deps.setdefault(nc.ref, set()).add(nc.target)
+            near_lookup[nc.ref] = nc
 
-    for ref in near_order:
-        if ref not in near_lookup:
-            continue
-        nc = near_lookup[ref]
-        target_rect = state.get(nc.target)
-        if target_rect is None:
-            if nc.target in placed:
-                target_pos = placed[nc.target]
+        ts = TopologicalSorter(near_deps)
+        near_order = list(ts.static_order())
+        near_placed = {}
+        near_success, near_fail = 0, 0
+
+        for ref in near_order:
+            if ref not in near_lookup:
+                continue
+            nc = near_lookup[ref]
+            target_rect = state.get(nc.target)
+            if target_rect is None:
+                if nc.target in placed:
+                    target_pos = placed[nc.target]
+                else:
+                    print(f"  WARNING: near-constraint target {nc.target} not placed, skipping {nc.ref}")
+                    near_fail += 1
+                    continue
             else:
-                print(f"  WARNING: near-constraint target {nc.target} not placed, skipping {nc.ref}")
+                target_pos = (target_rect.x + target_rect.w / 2, target_rect.y + target_rect.h / 2)
+
+            if ref not in fp_lookup:
+                print(f"  WARNING: {ref} not found in board footprints")
                 near_fail += 1
                 continue
-        else:
-            target_pos = (target_rect.x + target_rect.w / 2, target_rect.y + target_rect.h / 2)
 
-        if ref not in fp_lookup:
-            print(f"  WARNING: {ref} not found in board footprints")
-            near_fail += 1
-            continue
+            fp_size = fp_sizes.get(ref, (2, 1))
+            comp_height = component_heights.get(ref, 2.0)
+            pos = place_near(target_pos, fp_size, nc.max_distance, state, component_height=comp_height)
+            if pos is not None:
+                cx, cy = pos
+                fp = fp_lookup[ref]
+                dx, dy = fp_offsets.get(ref, (0, 0))
+                place_footprint(board, fp, cx - dx, cy - dy, 0, cfg)
+                register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg)
+                register_label_in_state(state, board, fp, ref, cfg)
+                near_placed[ref] = (cx, cy)
+                near_success += 1
+            else:
+                print(f"  WARNING: could not place {ref} near {nc.target}")
+                near_fail += 1
 
-        fp_size = fp_sizes.get(ref, (2, 1))
-        comp_height = component_heights.get(ref, 2.0)
-        pos = place_near(target_pos, fp_size, nc.max_distance, state, component_height=comp_height)
-        if pos is not None:
-            cx, cy = pos
-            fp = fp_lookup[ref]
-            dx, dy = fp_offsets.get(ref, (0, 0))
-            place_footprint(board, fp, cx - dx, cy - dy, 0, cfg)
-            register_in_state(state, board, fp, ref, cx, cy, fp_sizes, cfg)
-            register_label_in_state(state, board, fp, ref, cfg)
-            near_placed[ref] = (cx, cy)
-            near_success += 1
-        else:
-            print(f"  WARNING: could not place {ref} near {nc.target}")
-            near_fail += 1
-
-    print(f"  Placed {near_success} components, {near_fail} failed")
-    placed.update(near_placed)
+        print(f"  Placed {near_success} components, {near_fail} failed")
+        placed.update(near_placed)
 
     # Phase 3: Legalization
     print("\n=== Phase 3: Legalization ===")
