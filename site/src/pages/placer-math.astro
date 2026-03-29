@@ -1,0 +1,163 @@
+---
+import Layout from '../layouts/Layout.astro';
+import S1_LSE from '../components/math/S1_LSE.astro';
+import S2_HPWL from '../components/math/S2_HPWL.astro';
+import S3_Gradients from '../components/math/S3_Gradients.astro';
+import S4_Density from '../components/math/S4_Density.astro';
+import S5_Bell from '../components/math/S5_Bell.astro';
+import S6_Combined from '../components/math/S6_Combined.astro';
+import S7_Gamma from '../components/math/S7_Gamma.astro';
+import S8_RUDY from '../components/math/S8_RUDY.astro';
+---
+<Layout title="Analytical Placement — Interactive Math">
+
+<script>
+  import '../scripts/placer-math'
+</script>
+
+<div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+
+  <!-- ═══ PAGE HEADER ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">PL-04 — Analytical Placement</div>
+  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Interactive Math</h1>
+  <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-8">
+    The math behind GPU-accelerated analytical PCB placement, explained through
+    interactive visualizations you can drag, slide, and play with. Each section builds on the previous.
+  </p>
+
+  <!-- ═══ INTRODUCTION ═══ -->
+  <div class="text-sm font-light opacity-60 leading-relaxed max-w-[720px] space-y-3 mb-8">
+    <p>
+      <strong class="font-semibold opacity-80">The problem:</strong> given 40+ electronic components and a 100mm × 80mm circuit board,
+      find the position for each component that minimizes total wire length, avoids overlap,
+      and leaves room for the router to connect everything. Our previous placer (V3) did this
+      sequentially — place one component at a time, each in the best remaining spot.
+      That approach is fast but order-dependent and routing-blind: it achieved 56% route completion.
+    </p>
+    <p>
+      <strong class="font-semibold opacity-80">The new approach:</strong> treat placement as a continuous optimization problem. Encode all
+      component positions as a single vector of (x, y) coordinates. Define a differentiable
+      loss function that captures wirelength, overlap, and routing congestion. Then use gradient
+      descent to minimize it — adjusting all positions simultaneously, not one at a time.
+    </p>
+    <p>
+      <strong class="font-semibold opacity-80">The catch:</strong> the real objectives (bounding-box wirelength, binary overlap detection,
+      routing feasibility) are <em>not</em> differentiable. They have sharp corners, discontinuities,
+      and binary decisions. The art of analytical placement is finding smooth approximations for
+      each of these — functions that are close enough to the truth for optimization, yet smooth
+      enough for gradient descent to work.
+    </p>
+    <p>
+      That's what this page teaches. Each section introduces one piece of the puzzle, with
+      interactive visualizations so you can build intuition by playing, not just reading.
+    </p>
+  </div>
+
+  <!-- ═══ TABLE OF CONTENTS ═══ -->
+  <div class="border border-base-300 bg-base-200 p-4 mb-12">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-3">SECTIONS</div>
+    <div class="grid grid-cols-2 gap-2 text-xs font-light opacity-60">
+      <a href="#s1" class="hover:text-primary transition-colors">01 — Log-Sum-Exp: making max() differentiable</a>
+      <a href="#s5" class="hover:text-primary transition-colors">05 — Bell-Shaped Basis: smooth density kernels</a>
+      <a href="#s2" class="hover:text-primary transition-colors">02 — HPWL: estimating wirelength</a>
+      <a href="#s6" class="hover:text-primary transition-colors">06 — Combined Objective: the full loss function</a>
+      <a href="#s3" class="hover:text-primary transition-colors">03 — Softmax Gradients: who gets pulled?</a>
+      <a href="#s7" class="hover:text-primary transition-colors">07 — γ Scheduling: coarse-to-fine optimization</a>
+      <a href="#s4" class="hover:text-primary transition-colors">04 — Density: electrostatic spreading</a>
+      <a href="#s8" class="hover:text-primary transition-colors">08 — RUDY Congestion: routing demand</a>
+    </div>
+  </div>
+
+  <!-- ═══ GLOBAL γ BAR ═══ -->
+  <div class="sticky top-0 z-40 bg-base-100/95 backdrop-blur border-b border-base-300 -mx-6 px-6 py-3 mb-12">
+    <div class="flex items-center gap-4">
+      <label class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 whitespace-nowrap">SMOOTHING PARAMETER</label>
+      <input type="range" id="gamma-slider" class="range range-xs range-primary flex-1" min="0.1" max="50" step="0.1" value="1">
+      <span id="gamma-val" class="text-[0.7rem] font-semibold tabular-nums opacity-70 whitespace-nowrap w-20 text-right">γ = 1.0</span>
+    </div>
+  </div>
+
+  <!-- ═══ PART I: WIRELENGTH ═══ -->
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] text-primary mb-8">PART I — WIRELENGTH</div>
+  <div class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-10">
+    The first challenge: measure how much wire we'll need to connect everything, in a way that
+    gradient descent can optimize. This requires three ideas: a smooth approximation of max/min
+    (Section 1), a wirelength metric built from it (Section 2), and understanding how the
+    gradients distribute across pins (Section 3).
+  </div>
+
+  <S1_LSE />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <S2_HPWL />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <S3_Gradients />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <!-- ═══ PART II: DENSITY ═══ -->
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] text-primary mb-8">PART II — DENSITY</div>
+  <div class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-10">
+    Wirelength alone would collapse all components into a single point. We need a repulsive force
+    to prevent overlap. The trick: borrow from electrostatics. Components are charges, the board
+    is the conductor, and Poisson's equation gives us a smooth repulsion field. But first we need
+    to represent component density on a grid in a differentiable way — that's the bell-shaped basis.
+  </div>
+
+  <S4_Density />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <S5_Bell />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <!-- ═══ PART III: OPTIMIZATION ═══ -->
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] text-primary mb-8">PART III — OPTIMIZATION</div>
+  <div class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-10">
+    We have differentiable wirelength and differentiable density. Now we combine them into a
+    single loss function, run gradient descent, and watch the magic happen. The remaining
+    challenge: the loss landscape is non-convex (many local minima), so we need a clever γ
+    schedule to avoid getting stuck. And we need congestion awareness so the router can
+    actually connect what we've placed.
+  </div>
+
+  <S6_Combined />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <S7_Gamma />
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <S8_RUDY />
+
+  <!-- ═══ WHAT YOU NOW KNOW ═══ -->
+  <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+  <div class="border border-base-300 bg-base-200 p-6 mb-12">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-3">WHAT YOU NOW KNOW</div>
+    <div class="text-sm font-light opacity-60 leading-relaxed space-y-2 max-w-[720px]">
+      <p>
+        <strong class="font-semibold opacity-80">1.</strong> You can look at a PCB placement and intuit which components the optimizer wants to move, and which direction — the outermost pins on each net carry the wirelength gradient.
+      </p>
+      <p>
+        <strong class="font-semibold opacity-80">2.</strong> You understand why starting smooth (low γ) and sharpening (high γ) beats starting sharp — it's about finding the right valley before refining within it.
+      </p>
+      <p>
+        <strong class="font-semibold opacity-80">3.</strong> You can explain why electrostatic density beats overlap detection — smooth gradients everywhere vs. a step function at the overlap boundary.
+      </p>
+      <p>
+        <strong class="font-semibold opacity-80">4.</strong> You can predict what happens when you change the density weight vs. wirelength weight — and why the placer schedules this during optimization.
+      </p>
+      <p>
+        <strong class="font-semibold opacity-80">5.</strong> You understand why congestion-aware placement produces more routable boards — RUDY steers components away from routing bottlenecks.
+      </p>
+    </div>
+  </div>
+
+  <!-- ═══ FOOTER ═══ -->
+  <footer class="text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30 pb-8">
+    KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/docs/setup" class="text-primary">Setup</a> —
+    Based on the <a href="/" class="text-primary">Placer V4 Design Spec</a>
+  </footer>
+
+</div>
+
+</Layout>

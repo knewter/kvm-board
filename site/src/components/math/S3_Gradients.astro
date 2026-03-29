@@ -1,0 +1,48 @@
+<!-- Section 3: Softmax Gradients -->
+<section class="mb-16" id="s3">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">03 — SOFTMAX GRADIENTS</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Who Gets Pulled?</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      We've made HPWL differentiable. Now the optimizer can compute a gradient for each pin's
+      position: "if I move this pin slightly to the left, how much does total wirelength change?"
+      But not all pins matter equally. The gradient of LSE has a beautiful structure — it's a
+      <strong>softmax</strong>.
+    </p>
+    <p>
+      Remember from machine learning (or if you don't, here's the refresher): the softmax function
+      takes a vector of numbers and turns them into probabilities that sum to 1, emphasizing the
+      largest values. The gradient of our smooth max (LSE) with respect to each input <em>is</em>
+      the softmax of those inputs. So:
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
+      ∂LSE/∂xᵢ = exp(γ · xᵢ) / Σⱼ exp(γ · xⱼ) = softmax(γ · x)ᵢ
+    </div>
+    <p>
+      In plain English: the pin that's closest to being the maximum gets the strongest gradient.
+      Interior pins — ones far from any edge of the bounding box — get almost zero gradient.
+      This makes physical sense: moving a pin that's already inside the bounding box doesn't
+      change the bounding box. Only the outermost pins "pull" on the wirelength.
+    </p>
+    <p>
+      <strong>Try it:</strong> the arrows show each pin's gradient — direction and magnitude.
+      Hot colors (red/yellow) mean strong gradient, cold (blue) means weak.
+      Drag a pin to the edge of the group and watch its arrow grow. Tuck it inside and the arrow vanishes.
+      Slide γ to see the transition: at low γ, all pins share responsibility equally. At high γ,
+      only the extreme pins carry the load.
+    </p>
+  </div>
+
+  <canvas id="s3-canvas" class="block border border-base-300 bg-base-200"></canvas>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      The gradient tells each pin: "here's how much you contribute to the wirelength, and which
+      direction to move to reduce it." Interior pins are effectively invisible to the optimizer —
+      they can move freely without affecting the objective. This sparsity is what makes analytical
+      placement efficient: most pins have near-zero gradients on most iterations.
+    </p>
+  </div>
+</section>

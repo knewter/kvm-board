@@ -1,0 +1,59 @@
+<!-- Section 5: Bell-Shaped Basis Functions -->
+<section class="mb-16" id="s5">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">05 — BELL-SHAPED BASIS</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Smooth Density Kernels</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      Section 4 glossed over a critical detail: how do we assign a component's area to the
+      density grid? The obvious approach is hard assignment — if a component sits in grid cell (3, 4),
+      put all its area there. But this creates a problem: as a component slides from cell (3, 4) to
+      cell (4, 4), the density in cell (3, 4) drops to zero and cell (4, 4) jumps to full. That's
+      a discontinuity — no gradient at the cell boundary.
+    </p>
+    <p>
+      The solution: <strong>smear</strong> each component's area across nearby cells using a
+      smooth bell-shaped function. Instead of a hard rectangle, each component becomes a soft blob
+      that spreads slightly beyond its physical edges. The bell function used in ePlace/DREAMPlace is:
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem] space-y-1">
+      <div>b(d, w) = 3/4 − (d/w)² &nbsp;&nbsp;&nbsp; if |d| ≤ w</div>
+      <div>b(d, w) = (1/2)(3/2 − |d|/w)² &nbsp;&nbsp;&nbsp; if w &lt; |d| ≤ 3w/2</div>
+      <div>b(d, w) = 0 &nbsp;&nbsp;&nbsp; otherwise</div>
+    </div>
+    <p>
+      where <em>d</em> is the distance from the component center to the grid cell center,
+      and <em>w</em> is the component's half-width. The 2D density contribution is the product
+      of the x and y bell functions: b(dx, wx) · b(dy, wy).
+    </p>
+    <p>
+      <strong>Top visualization:</strong> a 1D cross-section. The blue rectangle is the component's
+      physical footprint. The curved line is the bell-shaped basis that replaces it. Notice it extends
+      to ±1.5w — slightly beyond the component's edges. Adjust the width slider to see how wider
+      components produce flatter, wider bells.
+    </p>
+    <p>
+      <strong>Bottom visualization:</strong> the 2D density field of a single component. Drag it
+      around and watch the smooth density blob follow. No discontinuities, no cell-boundary artifacts.
+    </p>
+  </div>
+
+  <canvas id="s5-1d" class="block border border-base-300 bg-base-200 mb-3"></canvas>
+  <div class="flex items-center gap-4 mb-4">
+    <label class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 whitespace-nowrap">COMPONENT WIDTH</label>
+    <input type="range" id="s5-width" class="range range-xs range-primary flex-1" min="30" max="200" step="5" value="80">
+    <span id="s5-width-val" class="text-[0.7rem] tabular-nums opacity-60 w-14 text-right">80 px</span>
+  </div>
+  <canvas id="s5-2d" class="block border border-base-300 bg-base-200"></canvas>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      The bell function is the bridge between the physical world (hard rectangles on a PCB) and the
+      mathematical world (smooth functions we can differentiate). Every component's density
+      contribution changes smoothly as it moves — no sudden jumps — which is what makes gradient
+      descent converge instead of thrashing. This trick is used in finite element methods, fluid
+      dynamics, and anywhere else you need smooth approximations of discrete quantities.
+    </p>
+  </div>
+</section>

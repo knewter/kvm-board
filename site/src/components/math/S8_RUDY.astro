@@ -1,0 +1,60 @@
+<!-- Section 8: RUDY Congestion -->
+<section class="mb-16" id="s8">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">08 — RUDY CONGESTION</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Routing Demand</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      Wirelength and density get us a legal, spread-out placement. But there's a third concern:
+      <strong>routability</strong>. Just because components don't overlap doesn't mean the router
+      can actually connect them. If too many nets pass through the same region of the board,
+      there aren't enough physical tracks available and routing fails.
+    </p>
+    <p>
+      Our V3 placer hit exactly this problem — 56% route completion. Components were placed
+      legally but blocked each other's routing channels.
+    </p>
+    <p>
+      <strong>RUDY</strong> (Rectangular Uniform wire DensitY) is a fast congestion estimator.
+      For each net, it takes the net's bounding box and spreads a uniform "routing demand" across
+      every grid cell inside the box. The logic: if a net spans a rectangular area, the router will
+      need to lay traces somewhere within that rectangle. Sum up the demand from all nets, and you
+      get a congestion map.
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
+      demand(cell) = Σ<sub>nets</sub> 1 / √(bbox_area) &nbsp; for each cell in the net's bbox
+    </div>
+    <p>
+      Where demand exceeds the <strong>supply</strong> (how many tracks physically fit through
+      a cell), routing will fail. The placer uses RUDY's congestion map to modulate the density
+      penalty — crowded routing channels get higher density targets, pushing components away from
+      congested regions.
+    </p>
+    <p>
+      <strong>Try it:</strong> drag the five components around. The colored dashed rectangles are
+      each net's bounding box. The heatmap shows total routing demand — red cells are congested.
+      Slide the supply slider to change the routing capacity. Notice how moving one component
+      can dramatically change congestion across the entire board, because its nets' bounding
+      boxes shift and redistribute demand.
+    </p>
+  </div>
+
+  <canvas id="s8-canvas" class="block border border-base-300 bg-base-200"></canvas>
+  <div class="flex items-center gap-4 mt-3">
+    <label class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 whitespace-nowrap">TRACK SUPPLY</label>
+    <input type="range" id="s8-supply" class="range range-xs range-primary flex-1" min="0.5" max="5" step="0.1" value="2.0">
+    <span id="s8-supply-val" class="text-[0.7rem] tabular-nums opacity-60 w-10 text-right">2.0</span>
+  </div>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      RUDY is intentionally crude — it doesn't model actual routing paths, just bounding-box
+      demand. But it's cheap (O(nets × cells)) and gives the placer enough information to avoid
+      the worst congestion hotspots. The V4 placer uses RUDY congestion to spatially modulate the
+      density target: regions with high routing demand get lower allowed component density, which
+      pushes components out of routing corridors. The goal isn't perfect routing prediction —
+      it's <em>good enough steering</em> to go from 56% to 80%+ route completion.
+    </p>
+  </div>
+</section>

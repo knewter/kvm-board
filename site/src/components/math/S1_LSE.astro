@@ -1,0 +1,51 @@
+<!-- Section 1: Log-Sum-Exp as Smooth Max -->
+<section class="mb-16" id="s1">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">01 — LOG-SUM-EXP</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Smooth Max</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      Our placer needs to minimize wirelength. Wirelength depends on the <em>bounding box</em> of each
+      net's pins, which means we need <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max(x₁, x₂, ..., xₖ)</code>
+      and <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">min(x₁, x₂, ..., xₖ)</code>.
+      The problem: the <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max</code> function has sharp corners.
+      At the exact point where two values tie for the maximum, the function isn't differentiable —
+      gradient descent doesn't know which direction to go.
+    </p>
+    <p>
+      The fix is the <strong>log-sum-exp</strong> (LSE) trick. Instead of <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max(a, b, c)</code>,
+      we compute:
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
+      LSE(a, b, c) = (1/γ) · ln( e<sup>γa</sup> + e<sup>γb</sup> + e<sup>γc</sup> )
+    </div>
+    <p>
+      This is smooth everywhere — infinitely differentiable — and it <em>always overestimates</em>
+      the true max. The parameter γ (gamma) controls how tight the approximation is. Think of γ as a
+      sharpness knob: turn it down and LSE becomes a blurry average; turn it up and it snaps toward
+      the true max. The same trick works for smooth min by negating the inputs.
+    </p>
+    <p>
+      <strong>Try it:</strong> drag the three points along the number line below. Watch how the
+      LSE marker (colored) tracks the true max marker (solid) — always slightly above it.
+      Then slide the γ bar at the top of the page and watch the gap shrink.
+      The bottom plot shows how LSE converges to the true max as γ increases.
+    </p>
+  </div>
+
+  <div class="space-y-3">
+    <canvas id="s1-line" class="block border border-base-300 bg-base-200"></canvas>
+    <canvas id="s1-curve" class="block border border-base-300 bg-base-200"></canvas>
+  </div>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      At low γ, LSE ≈ average + constant — it spreads its "attention" across all values equally.
+      At high γ, LSE ≈ true max — it concentrates entirely on the winner.
+      The transition is perfectly smooth, which means gradients exist everywhere. This is the
+      foundational trick that makes analytical placement possible: we've turned a non-differentiable
+      operation into a differentiable one, at the cost of a tunable approximation error.
+    </p>
+  </div>
+</section>

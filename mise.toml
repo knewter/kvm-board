@@ -454,6 +454,18 @@ wait
 description = "Run all simulations (power, ATX, integration)"
 depends = ["sim:power", "sim:atx", "sim:integration"]
 
+[tasks."site:dev"]
+description = "Run Astro dev server with hot reload (http://localhost:4321)"
+run = "cd {{config_root}}/site && npx astro dev"
+
+[tasks."site:build"]
+description = "Build the static marketing/docs site"
+run = "cd {{config_root}}/site && npx astro build"
+
+[tasks."site:preview"]
+description = "Preview the built site (run site:build first)"
+run = "cd {{config_root}}/site && npx astro preview"
+
 [tasks.screenshots]
 description = "Capture KVM UI screenshots for marketing site (requires kvmd:dev running)"
 run = "bash {{config_root}}/scripts/capture-screenshots.sh"

@@ -1,0 +1,60 @@
+<!-- Section 4: Density as Electric Field -->
+<section class="mb-16" id="s4">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">04 — DENSITY AS ELECTRIC FIELD</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Electrostatic Spreading</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      Wirelength alone would pull everything into a single point — zero wire needed if all
+      components overlap perfectly. Obviously we can't do that. We need a force that pushes
+      components <em>apart</em> to prevent overlap.
+    </p>
+    <p>
+      The naive approach: check every pair of components, compute overlap area, penalize it.
+      This has two problems. First, it's O(n²). Second, and worse: there's <em>no gradient until
+      components actually touch</em>. A component one millimeter away from another feels zero
+      force. One micron of overlap? Sudden spike. This discontinuity makes optimization unstable.
+    </p>
+    <p>
+      The clever approach: treat components as <strong>electric charges</strong>. Divide the board
+      into a grid. Each component deposits "charge" (proportional to its area) into nearby grid cells.
+      Then solve Poisson's equation — the same PDE that governs electrostatic fields:
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
+      ∇²φ = −(ρ − ρ<sub>target</sub>)
+    </div>
+    <p>
+      where ρ is the density at each grid cell and ρ<sub>target</sub> is the maximum allowed density.
+      The solution φ is an electric potential. Its gradient ∇φ gives a force field that pushes
+      components from crowded areas toward empty ones — smoothly, everywhere, with gradients that
+      exist at every point.
+    </p>
+    <p>
+      This is the "<strong>ePlace</strong>" formulation from UC San Diego. It's used in DREAMPlace,
+      RePlAce, and now our placer.
+    </p>
+    <p>
+      <strong>Try it:</strong> drag the six components around. The heatmap shows density (red = crowded).
+      Yellow arrows show the electric repulsion force on each component. Stack two components on
+      top of each other and watch the force arrows spike. Lower ρ<sub>target</sub> to make the
+      field less tolerant of crowding.
+    </p>
+  </div>
+
+  <canvas id="s4-canvas" class="block border border-base-300 bg-base-200"></canvas>
+  <div class="flex items-center gap-4 mt-3">
+    <label class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 whitespace-nowrap">TARGET DENSITY ρ</label>
+    <input type="range" id="s4-rho" class="range range-xs range-primary flex-1" min="0.2" max="2.0" step="0.05" value="0.8">
+    <span id="s4-rho-val" class="text-[0.7rem] tabular-nums opacity-60 w-12 text-right">0.80</span>
+  </div>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      The electric field approach gives smooth gradients <em>everywhere</em> — not just at overlap
+      boundaries. A component "feels" nearby neighbors even before they touch. This is fundamentally
+      different from a binary overlap penalty, and it's why analytical placers converge reliably
+      instead of oscillating at component boundaries.
+    </p>
+  </div>
+</section>

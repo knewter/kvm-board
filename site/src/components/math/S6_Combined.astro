@@ -1,0 +1,69 @@
+<!-- Section 6: The Combined Objective Landscape -->
+<section class="mb-16" id="s6">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">06 — COMBINED OBJECTIVE</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Wirelength vs Density</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      Now we put it all together. The placer's total loss function is a weighted sum:
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
+      L = w<sub>wl</sub> × wirelength + w<sub>dn</sub> × density_penalty
+    </div>
+    <p>
+      These two terms are in <strong>tension</strong>. Wirelength wants to pull connected components
+      together — short wires are good. Density wants to push components apart — overlap is bad.
+      The final placement lives at the equilibrium where these forces balance.
+    </p>
+    <p>
+      Below, the heatmap shows the combined loss landscape for component <strong>D</strong> (the
+      green dot). Components A, B, and C are fixed. D is connected to A and B via one net, and to
+      A alone via another. The heatmap color at any point tells you: "if D were placed here, what
+      would the total loss be?" Cool blue = low loss (good). Hot red = high loss (bad).
+    </p>
+    <p>
+      <strong>Try it:</strong> adjust w<sub>wl</sub> and w<sub>dn</sub> to see the landscape shift.
+      With high w<sub>wl</sub>, the minimum is near A and B (short wires). With high w<sub>dn</sub>,
+      D is pushed away from the cluster. Hit <strong>Play</strong> to watch gradient descent roll
+      the probe downhill to the minimum. Toggle Nesterov momentum to see the difference — Nesterov
+      overshoots and then corrects, reaching the minimum in fewer steps.
+    </p>
+    <p>
+      You can also drag D to a new starting position and watch it converge from there. The red arrow
+      shows the current gradient direction — the direction of steepest descent.
+    </p>
+  </div>
+
+  <canvas id="s6-canvas" class="block border border-base-300 bg-base-200"></canvas>
+  <div class="flex flex-wrap items-center gap-6 mt-3">
+    <div class="flex items-center gap-3">
+      <label class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">W_WL</label>
+      <input type="range" id="s6-wwl" class="range range-xs range-primary w-40" min="0" max="2" step="0.05" value="1.0">
+      <span id="s6-wwl-val" class="text-[0.7rem] tabular-nums opacity-60 w-10 text-right">1.00</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <label class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">W_DN</label>
+      <input type="range" id="s6-wdn" class="range range-xs range-secondary w-40" min="0" max="2" step="0.05" value="0.5">
+      <span id="s6-wdn-val" class="text-[0.7rem] tabular-nums opacity-60 w-10 text-right">0.50</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <button id="s6-play" class="btn btn-xs btn-primary uppercase tracking-[0.1em]">▶ PLAY</button>
+      <button id="s6-reset" class="btn btn-xs btn-ghost uppercase tracking-[0.1em]">RESET</button>
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" id="s6-nesterov" class="checkbox checkbox-xs checkbox-primary" checked>
+        <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50">NESTEROV</span>
+      </label>
+    </div>
+  </div>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      The real placer does exactly this, but with 40+ components and 100+ nets simultaneously.
+      Every component has its own loss landscape shaped by its neighbors and net connections.
+      PyTorch computes all the gradients in one pass via autograd, then Nesterov momentum updates
+      all positions at once. The weights w<sub>wl</sub> and w<sub>dn</sub> are scheduled — density
+      weight starts low (let things cluster) and ramps up over iterations (force spreading).
+    </p>
+  </div>
+</section>

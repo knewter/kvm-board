@@ -1,0 +1,51 @@
+<!-- Section 2: Half-Perimeter Wirelength -->
+<section class="mb-16" id="s2">
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">02 — HALF-PERIMETER WIRELENGTH</div>
+  <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Bounding Box Wirelength</h2>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+    <p>
+      Now we use our smooth max/min from Section 1 to solve a real problem: estimating how much
+      wire we'll need to connect a set of pins.
+    </p>
+    <p>
+      On a PCB, a <strong>net</strong> is a set of pins that all need to be electrically connected.
+      The simplest estimate of routing cost is the <strong>Half-Perimeter Wirelength</strong> (HPWL):
+      draw the tightest axis-aligned rectangle around all the pins, then measure half its perimeter.
+      That's roughly how much wire a router will need.
+    </p>
+    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
+      HPWL = (x<sub>max</sub> − x<sub>min</sub>) + (y<sub>max</sub> − y<sub>min</sub>)
+    </div>
+    <p>
+      HPWL is cheap to compute and surprisingly accurate for 2-pin and 3-pin nets.
+      But it uses <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max</code>
+      and <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">min</code>,
+      so we replace them with LSE to get the <strong>smooth HPWL</strong>. The smooth bounding box is always
+      slightly larger than the true one — we're overestimating the wire, which is a safe direction
+      for optimization (we'll never be surprised by needing more wire than we planned for).
+    </p>
+    <p>
+      <strong>Try it:</strong> drag the five pins around. The dashed inner rectangle is the true
+      bounding box. The outer dashed rectangle is the smooth (LSE) bounding box. Slide γ and watch
+      the smooth box converge toward the true one.
+    </p>
+  </div>
+
+  <canvas id="s2-canvas" class="block border border-base-300 bg-base-200"></canvas>
+  <div class="flex gap-6 mt-3 text-xs font-light opacity-60">
+    <span id="s2-hpwl">HPWL = 0.0</span>
+    <span id="s2-shpwl">SMOOTH HPWL = 0.0</span>
+    <span id="s2-err">ERROR = 0.0</span>
+  </div>
+
+  <div class="border border-base-300 bg-base-200 p-4 mt-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      HPWL is <em>the</em> wirelength metric used by every major placement engine (DREAMPlace,
+      ePlace, RePlAce). It's not perfect — it underestimates multi-pin nets and ignores routing
+      congestion — but it's fast, differentiable (with LSE), and correlates well with actual
+      routed wirelength. Our placer sums smooth HPWL across all nets to get total wirelength cost.
+    </p>
+  </div>
+</section>
