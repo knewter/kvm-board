@@ -901,7 +901,10 @@ function initS7() {
     return (landscape(x + eps, g) - landscape(x - eps, g)) / (2 * eps)
   }
 
-  function currentGamma(): number { return gLow + scheduleT * (gHigh - gLow) }
+  // Log-scale γ schedule: spend equal visual time at each order of magnitude
+  function currentGamma(): number {
+    return Math.exp(Math.log(gLow) + scheduleT * (Math.log(gHigh) - Math.log(gLow)))
+  }
 
   function render() {
     ctx.clearRect(0, 0, W, H)
@@ -1116,12 +1119,21 @@ function initS8() {
 initS1(); initS2(); initS3(); initS4()
 initS5(); initS6(); initS7(); initS8()
 
-// Global γ slider
+// Global γ slider — logarithmic mapping
+// Slider goes 0..1000 linearly, maps to 0.1..50 exponentially
 const gSlider = document.getElementById('gamma-slider') as HTMLInputElement | null
 const gVal = document.getElementById('gamma-val')
+const G_MIN = 0.1, G_MAX = 50
+const G_LOG_MIN = Math.log(G_MIN), G_LOG_MAX = Math.log(G_MAX)
+function sliderToGamma(v: number): number {
+  return Math.exp(G_LOG_MIN + (v / 1000) * (G_LOG_MAX - G_LOG_MIN))
+}
 if (gSlider && gVal) {
+  // Set initial slider position for γ=1
+  gSlider.min = '0'; gSlider.max = '1000'; gSlider.step = '1'
+  gSlider.value = String(Math.round((Math.log(1) - G_LOG_MIN) / (G_LOG_MAX - G_LOG_MIN) * 1000))
   gSlider.addEventListener('input', () => {
-    const g = parseFloat(gSlider.value)
+    const g = sliderToGamma(parseFloat(gSlider.value))
     setGamma(g)
     gVal.textContent = `γ = ${g.toFixed(1)}`
   })

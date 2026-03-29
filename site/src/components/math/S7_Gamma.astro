@@ -5,32 +5,30 @@
 
   <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
     <p>
-      Here's a subtlety that took the placement community years to figure out. In Section 1 we
-      said γ controls how sharp our LSE approximation is. You might think: just set γ high from
-      the start and get the most accurate objective. But that's a trap.
+      You might think: just set γ high from the start for the most accurate objective. <strong class="font-semibold opacity-80">That's a trap.</strong>
     </p>
     <p>
-      When γ is high, the loss landscape has many <strong>local minima</strong> — sharp valleys
-      separated by ridges. Gradient descent will fall into the nearest valley, which might not be
-      the globally best one. It's like hiking in fog: if the terrain is full of small pits, you'll
-      step into the first one and get stuck.
+      When γ is high, the loss landscape has many <strong class="font-semibold opacity-80">local minima</strong> — sharp valleys
+      separated by ridges. Gradient descent falls into the nearest valley, which might not be
+      the best one. Like hiking in fog through a field of pits.
     </p>
     <p>
-      When γ is low, the loss landscape is <strong>smooth</strong> — one big, gentle basin. There
-      are few or no local minima. Gradient descent easily finds the global neighborhood. It's like
-      hiking on a smooth hillside: you can see the valley and walk right to it.
+      When γ is low, the landscape is <strong class="font-semibold opacity-80">smooth</strong> — one big, gentle basin.
+      Gradient descent easily finds the global neighborhood. Like hiking on a smooth hillside
+      where you can see the valley.
     </p>
     <p>
-      The <strong>γ schedule</strong> exploits both regimes. Start with low γ (smooth landscape,
-      find the right neighborhood), then gradually increase γ (sharpen the landscape, refine the
-      position within that neighborhood). This is the same idea as simulated annealing, curriculum
-      learning, and coarse-to-fine search — start blurry, then focus.
+      The <strong class="font-semibold opacity-80">γ schedule</strong> exploits both: start low (find the right region), gradually increase
+      (refine within it). Same idea as simulated annealing and curriculum learning.
     </p>
-    <p>
-      <strong>Try it:</strong> hit <strong>Animate</strong> to watch the landscape morph from
-      smooth to sharp as γ increases. The green dot is the optimizer's position, following
-      the minimum as the terrain sharpens beneath it. The two red bumps (ρ) are density
-      obstacles — at low γ they're barely visible, at high γ they create distinct valleys.
+  </div>
+
+  <div class="border-l-2 border-accent pl-4 py-2 mb-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-accent mb-1">TRY IT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      Hit <strong class="font-semibold opacity-80">Animate</strong> to watch the landscape morph from smooth to sharp as γ increases.
+      The green dot follows the minimum as terrain sharpens beneath it. The red bumps (ρ) are density
+      obstacles that emerge as γ grows.
     </p>
   </div>
 
@@ -43,18 +41,16 @@
       <div class="w-40 h-2 bg-base-300 relative">
         <div id="s7-progress" class="h-2 bg-primary transition-all" style="width: 0%"></div>
       </div>
-      <span id="s7-gamma-val" class="text-[0.7rem] tabular-nums opacity-60 w-16 text-right">γ = 0.5</span>
+      <span id="s7-gamma-val" class="text-[0.7rem] tabular-nums opacity-60 w-16 text-right">γ = 0.3</span>
     </div>
   </div>
 
-  <div class="border border-base-300 bg-base-200 p-4 mt-6">
-    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+  <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
     <p class="text-xs font-light opacity-60 leading-relaxed">
-      In the real placer, γ starts at 1/board_size (very smooth) and doubles every 200 iterations.
-      Over ~3000 iterations, it increases by roughly 2<sup>15</sup> = 32,768×. The early iterations
-      are "exploration" (find the right region of the board). The late iterations are "exploitation"
-      (refine exact positions). Starting at high γ would be like trying to park a car while only
-      looking through a microscope — you'd get stuck in the first gap you find.
+      In the real placer, γ doubles every 200 iterations over ~3000 total — a
+      <strong class="font-semibold opacity-80">32,768× increase</strong>. Early iterations explore, late iterations refine.
+      Starting at high γ is like parking a car while looking through a microscope.
     </p>
   </div>
 </section>

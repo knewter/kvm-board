@@ -5,36 +5,31 @@
 
   <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
     <p>
-      Section 4 glossed over a critical detail: how do we assign a component's area to the
-      density grid? The obvious approach is hard assignment — if a component sits in grid cell (3, 4),
-      put all its area there. But this creates a problem: as a component slides from cell (3, 4) to
-      cell (4, 4), the density in cell (3, 4) drops to zero and cell (4, 4) jumps to full. That's
-      a discontinuity — no gradient at the cell boundary.
+      Section 4 glossed over a critical detail: <strong class="font-semibold opacity-80">how do we assign a component's area to the grid?</strong>
+      Hard assignment (component in cell 3,4 → all area goes there) creates discontinuities
+      at cell boundaries. No gradient when a component crosses from one cell to the next.
     </p>
     <p>
-      The solution: <strong>smear</strong> each component's area across nearby cells using a
-      smooth bell-shaped function. Instead of a hard rectangle, each component becomes a soft blob
-      that spreads slightly beyond its physical edges. The bell function used in ePlace/DREAMPlace is:
+      The solution: <strong class="font-semibold opacity-80">smear</strong> each component's area across nearby cells using a smooth bell-shaped function.
+      The bell used in ePlace/DREAMPlace:
     </p>
-    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem] space-y-1">
-      <div>b(d, w) = 3/4 − (d/w)² &nbsp;&nbsp;&nbsp; if |d| ≤ w</div>
-      <div>b(d, w) = (1/2)(3/2 − |d|/w)² &nbsp;&nbsp;&nbsp; if w &lt; |d| ≤ 3w/2</div>
-      <div>b(d, w) = 0 &nbsp;&nbsp;&nbsp; otherwise</div>
+    <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 space-y-0.5">
+      <div class="font-normal text-[0.8rem] opacity-80">b(d, w) = 3/4 − (d/w)² &nbsp;&nbsp; if |d| ≤ w</div>
+      <div class="font-normal text-[0.8rem] opacity-80">b(d, w) = (1/2)(3/2 − |d|/w)² &nbsp;&nbsp; if w &lt; |d| ≤ 3w/2</div>
+      <div class="font-normal text-[0.8rem] opacity-80">b(d, w) = 0 &nbsp;&nbsp; otherwise</div>
     </div>
     <p>
-      where <em>d</em> is the distance from the component center to the grid cell center,
-      and <em>w</em> is the component's half-width. The 2D density contribution is the product
-      of the x and y bell functions: b(dx, wx) · b(dy, wy).
+      The 2D density contribution is the product: <strong class="font-semibold opacity-80">b(dx, wx) · b(dy, wy)</strong>.
+      This extends slightly beyond the component's edges — no sharp cutoffs.
     </p>
-    <p>
-      <strong>Top visualization:</strong> a 1D cross-section. The blue rectangle is the component's
-      physical footprint. The curved line is the bell-shaped basis that replaces it. Notice it extends
-      to ±1.5w — slightly beyond the component's edges. Adjust the width slider to see how wider
-      components produce flatter, wider bells.
-    </p>
-    <p>
-      <strong>Bottom visualization:</strong> the 2D density field of a single component. Drag it
-      around and watch the smooth density blob follow. No discontinuities, no cell-boundary artifacts.
+  </div>
+
+  <div class="border-l-2 border-accent pl-4 py-2 mb-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-accent mb-1">TRY IT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      <strong class="font-semibold opacity-80">Top:</strong> 1D cross-section — blue rectangle is the physical footprint, the curve is the bell replacement.
+      Adjust width to see wider components produce flatter bells.
+      <strong class="font-semibold opacity-80">Bottom:</strong> 2D density field of a single component. Drag it and watch the smooth blob follow.
     </p>
   </div>
 
@@ -46,14 +41,12 @@
   </div>
   <canvas id="s5-2d" class="block border border-base-300 bg-base-200"></canvas>
 
-  <div class="border border-base-300 bg-base-200 p-4 mt-6">
-    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+  <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
     <p class="text-xs font-light opacity-60 leading-relaxed">
-      The bell function is the bridge between the physical world (hard rectangles on a PCB) and the
-      mathematical world (smooth functions we can differentiate). Every component's density
-      contribution changes smoothly as it moves — no sudden jumps — which is what makes gradient
-      descent converge instead of thrashing. This trick is used in finite element methods, fluid
-      dynamics, and anywhere else you need smooth approximations of discrete quantities.
+      The bell function is the bridge between <strong class="font-semibold opacity-80">hard rectangles</strong> (physical world) and
+      <strong class="font-semibold opacity-80">smooth functions</strong> (mathematical world). Density changes continuously as a component
+      slides — no cell-boundary artifacts. Same trick used in finite elements and fluid dynamics.
     </p>
   </div>
 </section>

@@ -5,39 +5,35 @@
 
   <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
     <p>
-      Wirelength alone would pull everything into a single point — zero wire needed if all
-      components overlap perfectly. Obviously we can't do that. We need a force that pushes
-      components <em>apart</em> to prevent overlap.
+      Wirelength alone would pull everything into a single point. We need a force that pushes
+      components <strong class="font-semibold opacity-80">apart</strong>.
     </p>
     <p>
-      The naive approach: check every pair of components, compute overlap area, penalize it.
-      This has two problems. First, it's O(n²). Second, and worse: there's <em>no gradient until
-      components actually touch</em>. A component one millimeter away from another feels zero
-      force. One micron of overlap? Sudden spike. This discontinuity makes optimization unstable.
+      The naive approach — check every pair for overlap, penalize it — has a fatal flaw:
+      <strong class="font-semibold opacity-80">no gradient until components touch</strong>. One millimeter away? Zero force.
+      One micron of overlap? Sudden spike. This discontinuity makes optimization unstable.
     </p>
     <p>
-      The clever approach: treat components as <strong>electric charges</strong>. Divide the board
-      into a grid. Each component deposits "charge" (proportional to its area) into nearby grid cells.
-      Then solve Poisson's equation — the same PDE that governs electrostatic fields:
+      The clever approach: treat components as <strong class="font-semibold opacity-80">electric charges</strong>. Divide the board into a grid,
+      deposit "charge" proportional to area, and solve Poisson's equation:
     </p>
-    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
-      ∇²φ = −(ρ − ρ<sub>target</sub>)
+    <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+      <div class="font-normal text-[0.8rem] opacity-80">
+        ∇²φ = −(ρ − ρ<sub>target</sub>)
+      </div>
     </div>
     <p>
-      where ρ is the density at each grid cell and ρ<sub>target</sub> is the maximum allowed density.
-      The solution φ is an electric potential. Its gradient ∇φ gives a force field that pushes
-      components from crowded areas toward empty ones — smoothly, everywhere, with gradients that
-      exist at every point.
+      The gradient ∇φ gives a force field that pushes components from crowded areas toward empty ones —
+      <strong class="font-semibold opacity-80">smoothly, everywhere</strong>. This is the "ePlace" formulation from UC San Diego,
+      used in DREAMPlace, RePlAce, and now our placer.
     </p>
-    <p>
-      This is the "<strong>ePlace</strong>" formulation from UC San Diego. It's used in DREAMPlace,
-      RePlAce, and now our placer.
-    </p>
-    <p>
-      <strong>Try it:</strong> drag the six components around. The heatmap shows density (red = crowded).
-      Yellow arrows show the electric repulsion force on each component. Stack two components on
-      top of each other and watch the force arrows spike. Lower ρ<sub>target</sub> to make the
-      field less tolerant of crowding.
+  </div>
+
+  <div class="border-l-2 border-accent pl-4 py-2 mb-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-accent mb-1">TRY IT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      Drag the six components. The heatmap shows density (red = crowded). Yellow arrows show electric
+      repulsion force. Stack two components and watch forces spike. Lower ρ<sub>target</sub> for stronger repulsion.
     </p>
   </div>
 
@@ -48,13 +44,12 @@
     <span id="s4-rho-val" class="text-[0.7rem] tabular-nums opacity-60 w-12 text-right">0.80</span>
   </div>
 
-  <div class="border border-base-300 bg-base-200 p-4 mt-6">
-    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+  <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
     <p class="text-xs font-light opacity-60 leading-relaxed">
-      The electric field approach gives smooth gradients <em>everywhere</em> — not just at overlap
-      boundaries. A component "feels" nearby neighbors even before they touch. This is fundamentally
-      different from a binary overlap penalty, and it's why analytical placers converge reliably
-      instead of oscillating at component boundaries.
+      A component <strong class="font-semibold opacity-80">"feels" nearby neighbors even before they touch</strong>.
+      This is fundamentally different from binary overlap detection, and it's why analytical placers
+      converge reliably instead of oscillating at boundaries.
     </p>
   </div>
 </section>

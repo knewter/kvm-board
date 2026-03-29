@@ -8,28 +8,31 @@
       Our placer needs to minimize wirelength. Wirelength depends on the <em>bounding box</em> of each
       net's pins, which means we need <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max(x₁, x₂, ..., xₖ)</code>
       and <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">min(x₁, x₂, ..., xₖ)</code>.
-      The problem: the <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max</code> function has sharp corners.
+      The problem: <strong class="font-semibold opacity-80">max has sharp corners</strong>.
       At the exact point where two values tie for the maximum, the function isn't differentiable —
       gradient descent doesn't know which direction to go.
     </p>
     <p>
-      The fix is the <strong>log-sum-exp</strong> (LSE) trick. Instead of <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max(a, b, c)</code>,
-      we compute:
+      The fix is the <strong class="font-semibold opacity-80">log-sum-exp</strong> (LSE) trick. Instead of max(a, b, c), we compute:
     </p>
-    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
-      LSE(a, b, c) = (1/γ) · ln( e<sup>γa</sup> + e<sup>γb</sup> + e<sup>γc</sup> )
+    <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+      <div class="font-normal text-[0.8rem] opacity-80">
+        LSE(a, b, c) = (1/γ) · ln( e<sup>γa</sup> + e<sup>γb</sup> + e<sup>γc</sup> )
+      </div>
     </div>
     <p>
-      This is smooth everywhere — infinitely differentiable — and it <em>always overestimates</em>
-      the true max. The parameter γ (gamma) controls how tight the approximation is. Think of γ as a
+      This is smooth everywhere — <strong class="font-semibold opacity-80">infinitely differentiable</strong> — and it always overestimates
+      the true max. The parameter <strong class="font-semibold opacity-80">γ</strong> (gamma) controls how tight the approximation is. Think of γ as a
       sharpness knob: turn it down and LSE becomes a blurry average; turn it up and it snaps toward
       the true max. The same trick works for smooth min by negating the inputs.
     </p>
-    <p>
-      <strong>Try it:</strong> drag the three points along the number line below. Watch how the
-      LSE marker (colored) tracks the true max marker (solid) — always slightly above it.
-      Then slide the γ bar at the top of the page and watch the gap shrink.
-      The bottom plot shows how LSE converges to the true max as γ increases.
+  </div>
+
+  <div class="border-l-2 border-accent pl-4 py-2 mb-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-accent mb-1">TRY IT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      Drag the three points along the number line. The LSE marker (colored) tracks the true max — always slightly above.
+      Slide the γ bar and watch the gap shrink. The bottom plot shows convergence over the full γ range.
     </p>
   </div>
 
@@ -38,14 +41,13 @@
     <canvas id="s1-curve" class="block border border-base-300 bg-base-200"></canvas>
   </div>
 
-  <div class="border border-base-300 bg-base-200 p-4 mt-6">
-    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+  <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
     <p class="text-xs font-light opacity-60 leading-relaxed">
-      At low γ, LSE ≈ average + constant — it spreads its "attention" across all values equally.
-      At high γ, LSE ≈ true max — it concentrates entirely on the winner.
-      The transition is perfectly smooth, which means gradients exist everywhere. This is the
-      foundational trick that makes analytical placement possible: we've turned a non-differentiable
-      operation into a differentiable one, at the cost of a tunable approximation error.
+      At low γ, LSE ≈ average + constant — it spreads attention across all values. At high γ, LSE ≈ true max — it
+      concentrates on the winner. The transition is perfectly smooth. This is the foundational trick:
+      <strong class="font-semibold opacity-80">we've turned a non-differentiable operation into a differentiable one</strong>,
+      at the cost of a tunable approximation error.
     </p>
   </div>
 </section>

@@ -5,32 +5,31 @@
 
   <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
     <p>
-      Now we put it all together. The placer's total loss function is a weighted sum:
+      Now we put it together. The total loss is a weighted sum of two <strong class="font-semibold opacity-80">competing forces</strong>:
     </p>
-    <div class="bg-base-200 border border-base-300 p-3 font-normal text-[0.8rem]">
-      L = w<sub>wl</sub> × wirelength + w<sub>dn</sub> × density_penalty
+    <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+      <div class="font-normal text-[0.8rem] opacity-80">
+        L = w<sub>wl</sub> × wirelength + w<sub>dn</sub> × density_penalty
+      </div>
     </div>
     <p>
-      These two terms are in <strong>tension</strong>. Wirelength wants to pull connected components
-      together — short wires are good. Density wants to push components apart — overlap is bad.
-      The final placement lives at the equilibrium where these forces balance.
+      <strong class="font-semibold opacity-80">Wirelength pulls</strong> connected components together — short wires are good.
+      <strong class="font-semibold opacity-80">Density pushes</strong> them apart — overlap is bad.
+      The final placement lives at equilibrium.
     </p>
     <p>
-      Below, the heatmap shows the combined loss landscape for component <strong>D</strong> (the
-      green dot). Components A, B, and C are fixed. D is connected to A and B via one net, and to
-      A alone via another. The heatmap color at any point tells you: "if D were placed here, what
-      would the total loss be?" Cool blue = low loss (good). Hot red = high loss (bad).
+      The heatmap shows the combined loss landscape for component <strong class="font-semibold opacity-80">D</strong> (green dot).
+      Components A, B, C are fixed. D is connected to A and B via one net, and to A alone via another.
+      Blue = low loss (good placement). Red = high loss (bad).
     </p>
-    <p>
-      <strong>Try it:</strong> adjust w<sub>wl</sub> and w<sub>dn</sub> to see the landscape shift.
-      With high w<sub>wl</sub>, the minimum is near A and B (short wires). With high w<sub>dn</sub>,
-      D is pushed away from the cluster. Hit <strong>Play</strong> to watch gradient descent roll
-      the probe downhill to the minimum. Toggle Nesterov momentum to see the difference — Nesterov
-      overshoots and then corrects, reaching the minimum in fewer steps.
-    </p>
-    <p>
-      You can also drag D to a new starting position and watch it converge from there. The red arrow
-      shows the current gradient direction — the direction of steepest descent.
+  </div>
+
+  <div class="border-l-2 border-accent pl-4 py-2 mb-6">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-accent mb-1">TRY IT</div>
+    <p class="text-xs font-light opacity-60 leading-relaxed">
+      Adjust <strong class="font-semibold opacity-80">w<sub>wl</sub></strong> and <strong class="font-semibold opacity-80">w<sub>dn</sub></strong> to shift the landscape.
+      Hit <strong class="font-semibold opacity-80">Play</strong> to watch gradient descent. Toggle <strong class="font-semibold opacity-80">Nesterov</strong> to compare — it overshoots then corrects,
+      converging faster. Drag D to a new start position and watch it find the minimum from there.
     </p>
   </div>
 
@@ -56,14 +55,12 @@
     </div>
   </div>
 
-  <div class="border border-base-300 bg-base-200 p-4 mt-6">
-    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">KEY INSIGHT</div>
+  <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
     <p class="text-xs font-light opacity-60 leading-relaxed">
-      The real placer does exactly this, but with 40+ components and 100+ nets simultaneously.
-      Every component has its own loss landscape shaped by its neighbors and net connections.
-      PyTorch computes all the gradients in one pass via autograd, then Nesterov momentum updates
-      all positions at once. The weights w<sub>wl</sub> and w<sub>dn</sub> are scheduled — density
-      weight starts low (let things cluster) and ramps up over iterations (force spreading).
+      The real placer does exactly this with <strong class="font-semibold opacity-80">40+ components and 100+ nets simultaneously</strong>.
+      PyTorch computes all gradients in one pass via autograd. The weights are scheduled —
+      density starts low (let things cluster) and ramps up (force spreading).
     </p>
   </div>
 </section>

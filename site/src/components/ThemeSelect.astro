@@ -23,6 +23,10 @@ const darkThemes = themes.filter(t => t.dark);
 const lightThemes = themes.filter(t => !t.dark);
 ---
 
+<button id="btn-theme" class="fixed bottom-6 right-6 btn btn-sm btn-ghost border border-base-300 bg-base-200 uppercase tracking-[0.1em] text-[0.6rem] font-bold z-50 shadow-lg" title="Change theme">
+  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+</button>
+
 <dialog id="theme-modal" class="modal">
   <div class="modal-box bg-base-100 border border-base-300 max-w-3xl p-6">
     <div class="flex items-center justify-between mb-4">
