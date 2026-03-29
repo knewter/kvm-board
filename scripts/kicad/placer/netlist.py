@@ -25,6 +25,8 @@ class Netlist:
     estimate the wirelength impact on all connected nets.
     """
 
+    POWER_NETS = frozenset({'GND', '+3V3', '+1V2', '+1V8', '+2V5', '+5V', 'HDMI_5V'})
+
     def __init__(self):
         self.nets: dict[str, NetInfo] = {}          # net_name → NetInfo
         self.ref_nets: dict[str, set[str]] = defaultdict(set)  # ref → net names
@@ -108,7 +110,7 @@ class Netlist:
                 continue
 
             # Skip power nets — they connect via planes, not traces
-            if net_name in ('GND', '+3V3', '+1V2', '+1V8', '+2V5', '+5V', 'HDMI_5V'):
+            if net_name in self.POWER_NETS:
                 continue
 
             # Collect positions of all placed pads on this net
@@ -146,3 +148,77 @@ class Netlist:
         for ref in refs:
             total += self.hpwl_for_ref(ref, candidate_center, placed_positions)
         return total
+
+    def build_tensors(self, ref_order: list[str], device=None) -> dict:
+        """Build PyTorch index tensors for vectorized HPWL computation.
+
+        Args:
+            ref_order: ordered list of component refs. Index i corresponds to row i
+                       in the position tensor.
+            device: torch device ('cpu' or 'cuda')
+
+        Returns:
+            dict with:
+                pin_comp_idx: (num_nets, max_pins) int64 — component index per pin
+                pin_offset_x: (num_nets, max_pins) float32 — pad x offset from comp center (mm)
+                pin_offset_y: (num_nets, max_pins) float32 — pad y offset from comp center (mm)
+                net_mask:     (num_nets, max_pins) bool — which entries are valid
+                net_names:    list[str] — net name per row
+        """
+        import torch
+
+        ref_to_idx: dict[str, int] = {ref: i for i, ref in enumerate(ref_order)}
+
+        # Filter nets: exclude power nets and nets with < 2 pins in ref_order
+        filtered_nets: list[tuple[str, list[tuple[str, float, float]]]] = []
+        for net_name, net_info in self.nets.items():
+            if net_name in self.POWER_NETS:
+                continue
+            # Only keep pads whose ref is in ref_order
+            valid_pads = [
+                (ref, px, py)
+                for ref, px, py in net_info.pads
+                if ref in ref_to_idx
+            ]
+            if len(valid_pads) < 2:
+                continue
+            filtered_nets.append((net_name, valid_pads))
+
+        num_nets = len(filtered_nets)
+        if num_nets == 0:
+            # Return empty tensors with consistent shapes
+            empty = torch.zeros((0, 0), device=device)
+            return {
+                'pin_comp_idx': empty.long(),
+                'pin_offset_x': empty.float(),
+                'pin_offset_y': empty.float(),
+                'net_mask': empty.bool(),
+                'net_names': [],
+            }
+
+        max_pins = max(len(pads) for _, pads in filtered_nets)
+
+        # Allocate tensors
+        pin_comp_idx = torch.zeros((num_nets, max_pins), dtype=torch.int64, device=device)
+        pin_offset_x = torch.zeros((num_nets, max_pins), dtype=torch.float32, device=device)
+        pin_offset_y = torch.zeros((num_nets, max_pins), dtype=torch.float32, device=device)
+        net_mask = torch.zeros((num_nets, max_pins), dtype=torch.bool, device=device)
+        net_names: list[str] = []
+
+        for row, (net_name, pads) in enumerate(filtered_nets):
+            net_names.append(net_name)
+            for col, (ref, pad_x, pad_y) in enumerate(pads):
+                comp_idx = ref_to_idx[ref]
+                cx, cy = self.ref_positions.get(ref, (0.0, 0.0))
+                pin_comp_idx[row, col] = comp_idx
+                pin_offset_x[row, col] = pad_x - cx
+                pin_offset_y[row, col] = pad_y - cy
+                net_mask[row, col] = True
+
+        return {
+            'pin_comp_idx': pin_comp_idx,
+            'pin_offset_x': pin_offset_x,
+            'pin_offset_y': pin_offset_y,
+            'net_mask': net_mask,
+            'net_names': net_names,
+        }
