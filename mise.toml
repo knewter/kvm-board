@@ -579,8 +579,29 @@ description = "Run Design Rules Check on PCB"
 run = "kicad-cli pcb drc {{config_root}}/hardware/kvm-carrier.kicad_pcb --format json --exit-code-violations --refill-zones"
 
 [tasks."kicad:render"]
-description = "Render PCB to PNG"
-run = "kicad-cli pcb render --output {{config_root}}/hardware/exports/render.png --width 1600 --height 1280 {{config_root}}/hardware/kvm-carrier.kicad_pcb"
+description = "Render PCB to PNG + export GLB for site"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="{{config_root}}"
+PCB="$ROOT/hardware/kvm-carrier.kicad_pcb"
+SITE="$ROOT/site/public/pcb"
+mkdir -p "$SITE" "$ROOT/hardware/exports"
+
+echo "Rendering PNGs..."
+kicad-cli pcb render "$PCB" -o "$ROOT/hardware/exports/render.png" --width 1600 --height 1280
+kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-top.png" --width 2400 --height 1800 --side top
+kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-bottom.png" --width 2400 --height 1800 --side bottom
+kicad-cli pcb render "$PCB" -o "$SITE/pcb-hero.png" --width 3200 --height 2400
+
+echo "Exporting GLB (full: tracks, pads, zones, silkscreen, soldermask)..."
+kicad-cli pcb export glb "$PCB" -o "$SITE/kvm-board.glb" \
+  --include-tracks --include-pads --include-zones \
+  --include-silkscreen --include-soldermask
+
+echo "Done. Files:"
+ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"
+"""
 
 [tasks."kicad:build"]
 description = "Full PCB pipeline: layout → route → DRC → render"

@@ -21,9 +21,8 @@
 
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 1000);
-  // Camera slightly above, looking down at ~25° — board centered in viewport
-  camera.position.set(8, 25, 48);
+  const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.001, 100);
+  // Camera will be auto-positioned after model loads
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -68,23 +67,23 @@
       const box = new THREE.Box3().setFromObject(model);
       const center = box.getCenter(new THREE.Vector3());
       model.position.sub(center);
-
-      // Scale to fill viewport nicely
-      const size = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const vw = container.clientWidth;
-      // Scale larger on wider screens, smaller on mobile
-      const scaleFactor = vw > 1024 ? 55 : vw > 768 ? 50 : 42;
-      model.scale.setScalar(scaleFactor / maxDim);
-
-      // Offset board to the right on desktop so it doesn't hide behind hero text
-      const xOffset = vw > 768 ? 12 : 0;
-      model.position.x += xOffset;
-
       scene.add(model);
 
-      // Point controls slightly right of center to track the board offset
-      controls.target.set(xOffset * 0.5, 0, 0);
+      // Auto-fit camera to model bounds
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z);
+      const dist = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+
+      // Camera above and in front, looking down at ~30°
+      camera.position.set(maxDim * 0.15, dist * 0.6, dist * 0.9);
+      camera.near = maxDim * 0.001;
+      camera.far = maxDim * 100;
+      camera.updateProjectionMatrix();
+
+      // Offset right on desktop so hero text is readable
+      const vw = container.clientWidth;
+      const xOff = vw > 768 ? maxDim * 0.25 : 0;
+      controls.target.set(xOff, 0, 0);
       controls.update();
 
       canvas.style.display = 'block';

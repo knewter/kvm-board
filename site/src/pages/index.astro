@@ -181,8 +181,7 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
 
           const w = canvas.clientWidth || window.innerWidth;
           const h = canvas.clientHeight || window.innerHeight;
-          const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 1000);
-          camera.position.set(8, 25, 48);
+          const camera = new THREE.PerspectiveCamera(40, w / h, 0.001, 100);
 
           const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
           renderer.setSize(w, h);
@@ -217,11 +216,18 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
             const box = new THREE.Box3().setFromObject(model);
             const center = box.getCenter(new THREE.Vector3());
             model.position.sub(center);
+            scene.add(model);
+            // Auto-fit camera
             const size = box.getSize(new THREE.Vector3());
             const maxDim = Math.max(size.x, size.y, size.z);
-            model.scale.setScalar(50 / maxDim);
-            scene.add(model);
+            const dist = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+            camera.position.set(maxDim * 0.1, dist * 0.5, dist * 0.85);
+            camera.near = maxDim * 0.001;
+            camera.far = maxDim * 100;
+            camera.updateProjectionMatrix();
             controls.target.set(0, 0, 0);
+            controls.minDistance = dist * 0.3;
+            controls.maxDistance = dist * 3;
             controls.update();
             hint.textContent = 'Drag to rotate \u00b7 Pinch to zoom';
           }, (p) => {
