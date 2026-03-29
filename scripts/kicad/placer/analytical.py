@@ -329,39 +329,27 @@ class AnalyticalPlacer:
         beta = self.momentum
         gamma = self._wl_term.gamma
 
-        # With per-component gradient normalization, w_dn is the direct ratio
-        # of density-to-WL force at each component. Start at 0.5 (density = half of WL).
-        w_dn = 0.1  # with global normalization, 0.1 = density is 10% of WL
+        # V3 warm start: density is already near-zero, so w_dn stays low.
+        # The optimizer improves WL while density prevents re-clustering.
+        w_dn = 0.05
         w_dn_init = w_dn
-        print(f"  Initial w_dn = {w_dn:.2f} (per-component normalized ratio)")
+        w_dn_max = 5.0
+        w_nr = 0.0  # near-constraints disabled for now
+        print(f"  w_dn = {w_dn:.2f}, cap = {w_dn_max}")
 
-        # Auto-calibrate learning rate from average component width
-        avg_comp_w = float(self._density_term.comp_widths_um.mean())
-        self.lr = avg_comp_w * 0.05  # 5% of average component width per step
-        print(f"  Auto-calibrated LR = {self.lr:.1f} (avg comp width = {avg_comp_w:.0f}µm)")
+        avg_comp_w = float(self._density_term.real_widths_um.mean())
+        self.lr = avg_comp_w * 0.05
+        print(f"  LR = {self.lr:.1f} (avg comp width = {avg_comp_w:.0f}µm)")
 
-        # Fixed mask expanded for (N, 2) broadcasting
-        fixed_2d = self._fixed_mask.unsqueeze(1).expand_as(pos)  # (N, 2)
+        fixed_2d = self._fixed_mask.unsqueeze(1).expand_as(pos)
 
-        # Per-component preconditioning: scale gradient by inverse of component area
-        # so large components don't dominate small ones
         comp_areas = self._density_term.real_widths_um * self._density_term.real_heights_um
         median_area = comp_areas.median()
         precond = 1.0 / (comp_areas + median_area)
-        precond = precond / precond.mean()  # normalize so average is 1.0
-        precond_2d = precond.unsqueeze(1).expand_as(pos)  # (N, 2)
-
-        # w_dn ceiling
-        w_dn_max = 20.0
-
-        # Staged optimization:
-        #   Phase 1 (iters 0..phase1_end): pure WL — find best connectivity arrangement
-        #   Phase 2 (iters phase1_end..end): WL + density + near — spread while preserving WL
-        phase1_end = min(1000, self.max_iterations // 4)
-        w_nr = 0.1  # near-constraint weight (applied in phase 2 only)
+        precond = precond / precond.mean()
+        precond_2d = precond.unsqueeze(1).expand_as(pos)
 
         for it in range(self.max_iterations):
-            in_phase2 = (it >= phase1_end)
 
             # ---- Gamma schedule: double every gamma_step iterations ----
             if it > 0 and it % max(self.gamma_step, 400) == 0:
@@ -369,7 +357,7 @@ class AnalyticalPlacer:
                 self._wl_term.gamma = gamma
 
             # ---- RUDY congestion update (phase 2 only) ----
-            if in_phase2 and it % self.rudy_interval == 0:
+            if it % self.rudy_interval == 0:
                 with torch.no_grad():
                     bboxes = self._compute_net_bboxes(pos)
                     if bboxes.shape[0] > 0:
@@ -387,17 +375,11 @@ class AnalyticalPlacer:
             loss_wl = self._wl_term(y)
             grad_wl = torch.autograd.grad(loss_wl, y, retain_graph=True)[0]
 
-            if in_phase2:
-                loss_dn = self._density_term(y)
-                grad_dn = -torch.autograd.grad(loss_dn, y, retain_graph=True)[0]
+            loss_dn = self._density_term(y)
+            grad_dn = -torch.autograd.grad(loss_dn, y, retain_graph=True)[0]
 
-                loss_nr = self._near_term(y)
-                grad_nr = torch.autograd.grad(loss_nr, y)[0]
-            else:
-                loss_dn = torch.zeros((), device=self.device)
-                grad_dn = torch.zeros_like(grad_wl)
-                loss_nr = torch.zeros((), device=self.device)
-                grad_nr = torch.zeros_like(grad_wl)
+            loss_nr = self._near_term(y)
+            grad_nr = torch.autograd.grad(loss_nr, y)[0]
 
             total_loss = loss_wl + w_dn * loss_dn + w_nr * loss_nr
 
@@ -411,12 +393,9 @@ class AnalyticalPlacer:
             dn_norm = grad_dn.norm().clamp(min=1e-6)
             nr_norm = grad_nr.norm().clamp(min=1e-6)
 
-            if in_phase2:
-                grad = (grad_wl
-                        + w_dn * (wl_norm / dn_norm) * grad_dn
-                        + w_nr * (wl_norm / nr_norm) * grad_nr)
-            else:
-                grad = grad_wl  # phase 1: pure WL
+            grad = (grad_wl
+                    + w_dn * (wl_norm / dn_norm) * grad_dn
+                    + w_nr * (wl_norm / nr_norm) * grad_nr)
 
             # ---- Per-component preconditioning ----
             grad = grad * precond_2d
@@ -454,7 +433,7 @@ class AnalyticalPlacer:
 
             # ---- Overflow feedback (phase 2 only, proportional rate) ----
             overflow = self._density_term._last_overflow
-            if in_phase2 and it % 50 == 0:
+            if it % 50 == 0:
                 if overflow > self.target_overflow:
                     ratio = overflow / self.target_overflow
                     w_dn = min(w_dn * (1.0 + 0.03 * ratio), w_dn_max)

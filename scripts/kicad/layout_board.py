@@ -897,15 +897,72 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             exclusions.append((r.x, r.y, r.x + r.w, r.y + r.h))
     print(f"  {len(exclusions)} exclusion zones")
 
-    # --- 6. Set initial positions ---
-    # Only override the grid initialization for FIXED components (connectors,
-    # headers). Movable components keep the grid positions from AnalyticalPlacer's
-    # constructor — this avoids warm-starting from a broken previous placement.
-
-    # --- 7. Create placer and run ---
+    # --- 6. V3 warm start: run greedy placer first, then refine analytically ---
+    # V3 gives a zero-overlap spread placement. Analytical refines WL.
+    print("  Running V3 greedy placement for warm start...")
     import torch as _torch
-    # GPU disabled for now — density_field.py has Python for-loops that
-    # negate GPU benefit. Re-enable after vectorizing density computation.
+    from placer.groups import place_group
+    from placer.near import place_near
+    from graphlib import TopologicalSorter
+
+    # Create a temporary state for V3 placement
+    v3_state = PlacementState(cfg.width, cfg.height, constraints.mfg())
+    # Register fixed components in V3 state
+    for ref in list(placed.keys()):
+        if ref in fp_lookup:
+            register_in_state(v3_state, board, fp_lookup[ref], ref,
+                              placed[ref][0], placed[ref][1], fp_sizes, cfg, fixed=True)
+    # Register exclusions
+    for r in state.occupied:
+        if r.fixed and r.name not in placed:
+            v3_state.place(r.name, r.x, r.y, r.w, r.h, fixed=True)
+
+    v3_placed = dict(placed)  # copy fixed positions
+    for grp in constraints.groups():
+        try:
+            result = place_group(grp, v3_state, fp_sizes, constraints, cfg, component_heights)
+            for ref, cx, cy, rotation in result:
+                v3_placed[ref] = (cx, cy)
+                if ref in fp_lookup:
+                    dx, dy = fp_offsets.get(ref, (0, 0))
+                    place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
+                    register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+        except Exception as e:
+            print(f"    V3 group '{grp.name}' failed: {e}")
+
+    # V3 near-constraints
+    near_deps = {}
+    near_lookup = {}
+    for nc in constraints.near_constraints():
+        near_deps.setdefault(nc.ref, set()).add(nc.target)
+        near_lookup[nc.ref] = nc
+    ts = TopologicalSorter(near_deps)
+    for ref in ts.static_order():
+        if ref not in near_lookup:
+            continue
+        nc = near_lookup[ref]
+        target_rect = v3_state.get(nc.target)
+        if target_rect is None and nc.target in v3_placed:
+            target_pos = v3_placed[nc.target]
+        elif target_rect:
+            target_pos = (target_rect.x + target_rect.w/2, target_rect.y + target_rect.h/2)
+        else:
+            continue
+        if ref not in fp_lookup:
+            continue
+        fp_size = fp_sizes.get(ref, (2, 1))
+        pos = place_near(target_pos, fp_size, nc.max_distance, v3_state)
+        if pos:
+            cx, cy = pos
+            v3_placed[ref] = (cx, cy)
+            dx, dy = fp_offsets.get(ref, (0, 0))
+            place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
+            register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+
+    v3_wl_refs = [ref for ref in comp_refs if ref in v3_placed]
+    print(f"  V3 placed {len(v3_placed)} components")
+
+    # --- 7. Create analytical placer with V3 warm start ---
     _device = _torch.device('cpu')
     print(f"  Device: {_device}")
 
@@ -926,15 +983,14 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         max_iterations=cfg.analytical_max_iterations,
         device=_device,
     )
-    # Set fixed component positions (override grid for anchored components only)
+    # Warm start: ALL components get V3 positions (not just fixed)
     for i, ref in enumerate(comp_refs):
-        if fixed_mask[i]:
-            if ref in placed:
-                placer.initial_positions_mm[i] = torch.tensor(placed[ref])
-            elif ref in fp_lookup:
-                fp = fp_lookup[ref]
-                placer.initial_positions_mm[i, 0] = fp.position.x / 1e6 - cfg.origin_x
-                placer.initial_positions_mm[i, 1] = fp.position.y / 1e6 - cfg.origin_y
+        if ref in v3_placed:
+            placer.initial_positions_mm[i] = _torch.tensor(v3_placed[ref])
+        elif ref in fp_lookup:
+            fp = fp_lookup[ref]
+            placer.initial_positions_mm[i, 0] = fp.position.x / 1e6 - cfg.origin_x
+            placer.initial_positions_mm[i, 1] = fp.position.y / 1e6 - cfg.origin_y
 
     positions = placer.place()  # (N, 2) in mm
 
