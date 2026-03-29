@@ -897,17 +897,10 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             exclusions.append((r.x, r.y, r.x + r.w, r.y + r.h))
     print(f"  {len(exclusions)} exclusion zones")
 
-    # --- 6. Set initial positions (warm start from current KiCad placement) ---
-    initial_pos = torch.zeros(len(comp_refs), 2)
-    for i, ref in enumerate(comp_refs):
-        if ref in placed:
-            initial_pos[i] = torch.tensor(placed[ref])
-        elif ref in fp_lookup:
-            fp = fp_lookup[ref]
-            initial_pos[i, 0] = fp.position.x / 1e6 - cfg.origin_x
-            initial_pos[i, 1] = fp.position.y / 1e6 - cfg.origin_y
-        else:
-            initial_pos[i] = torch.tensor([cfg.width / 2, cfg.height / 2])
+    # --- 6. Set initial positions ---
+    # Only override the grid initialization for FIXED components (connectors,
+    # headers). Movable components keep the grid positions from AnalyticalPlacer's
+    # constructor — this avoids warm-starting from a broken previous placement.
 
     # --- 7. Create placer and run ---
     import torch as _torch
@@ -932,7 +925,15 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         exclusions=exclusions,
         device=_device,
     )
-    placer.initial_positions_mm = initial_pos
+    # Set fixed component positions (override grid for anchored components only)
+    for i, ref in enumerate(comp_refs):
+        if fixed_mask[i]:
+            if ref in placed:
+                placer.initial_positions_mm[i] = torch.tensor(placed[ref])
+            elif ref in fp_lookup:
+                fp = fp_lookup[ref]
+                placer.initial_positions_mm[i, 0] = fp.position.x / 1e6 - cfg.origin_x
+                placer.initial_positions_mm[i, 1] = fp.position.y / 1e6 - cfg.origin_y
 
     positions = placer.place()  # (N, 2) in mm
 

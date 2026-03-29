@@ -415,10 +415,11 @@ class AnalyticalPlacer:
             bg_per_comp = grad_bg.norm(dim=1, keepdim=True).clamp(min=1e-6)
             nr_per_comp = grad_nr.norm(dim=1, keepdim=True).clamp(min=1e-6)
 
+            # Near-constraint gradient disabled — its 750K norm buries WL (48)
+            # and density. Near-constraints enforced in post-legalization instead.
             grad = (self.w_wl * grad_wl
                     + w_dn * (wl_per_comp / dn_per_comp) * grad_dn
-                    + self.w_bg * (wl_per_comp / bg_per_comp) * grad_bg
-                    + self.w_nr * (wl_per_comp / nr_per_comp) * grad_nr)
+                    + self.w_bg * (wl_per_comp / bg_per_comp) * grad_bg)
 
             # ---- Per-component preconditioning for heterogeneous sizes ----
             grad = grad * precond_2d
