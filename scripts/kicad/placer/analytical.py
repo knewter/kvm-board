@@ -349,6 +349,11 @@ class AnalyticalPlacer:
         precond = precond / precond.mean()
         precond_2d = precond.unsqueeze(1).expand_as(pos)
 
+        best_wl = float('inf')
+        best_pos = pos.clone()
+        best_iter = 0
+        patience = 500
+
         for it in range(self.max_iterations):
 
             # ---- Gamma schedule: double every gamma_step iterations ----
@@ -427,9 +432,19 @@ class AnalyticalPlacer:
             fixed_pos_um = self.initial_positions_mm.to(self.device) * MM_TO_UM
             pos = torch.where(fixed_2d, fixed_pos_um, pos)
 
-            # ---- Record loss ----
+            # ---- Record loss + best-WL snapshot ----
             loss_val = float(total_loss.detach())
+            current_wl = float(loss_wl.detach())
             self.loss_history.append(loss_val)
+
+            if current_wl < best_wl:
+                best_wl = current_wl
+                best_pos = pos.detach().clone()
+                best_iter = it
+
+            if it - best_iter > patience and it > 500:
+                print(f"  Early stop at iter {it} (best WL {best_wl:.0f} at iter {best_iter})")
+                break
 
             # ---- Overflow feedback (phase 2 only, proportional rate) ----
             overflow = self._density_term._last_overflow
@@ -534,8 +549,9 @@ class AnalyticalPlacer:
             print(f"  Diagnostics CSV: {csv_path}")
             self._save_plots()
 
-        # Convert back to mm
-        return pos.detach() / MM_TO_UM
+        print(f"  Best WL: {best_wl:.0f} at iter {best_iter}")
+        # Convert back to mm — use best snapshot, not final position
+        return best_pos.detach() / MM_TO_UM
 
     def _save_plots(self):
         """Generate diagnostic PNG with convergence curves."""

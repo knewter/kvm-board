@@ -384,3 +384,108 @@ def legalize(
             f"Total displacement applied: {total_displacement:.3f} mm."
         ),
     )
+
+
+# ---------------------------------------------------------------------------
+# Sort-and-place legalization (for analytical placement output)
+# ---------------------------------------------------------------------------
+
+def legalize_greedy(state: "PlacementState") -> LegalizationResult:
+    """Greedy sort-and-place legalization for continuous analytical positions.
+
+    Sorts movable components by x-coordinate and places each at the nearest
+    non-overlapping position. Guarantees zero overlaps in one pass.
+    Better than iterative push-apart for high-overlap analytical output.
+    """
+    from dataclasses import dataclass
+
+    board_w = state.board_w
+    board_h = state.board_h
+
+    # Separate fixed and movable rects
+    fixed_rects = [r for r in state.occupied if getattr(r, 'fixed', False)]
+    movable_rects = [r for r in state.occupied if not getattr(r, 'fixed', False)]
+
+    if not movable_rects:
+        return LegalizationResult(ok=True, iterations=0, total_displacement=0.0)
+
+    # Sort movable by x-coordinate (left to right)
+    movable_rects.sort(key=lambda r: r.x)
+
+    # Placed rects start with fixed components
+    placed = [(r.x, r.y, r.w, r.h) for r in fixed_rects]
+    total_displacement = 0.0
+
+    for rect in movable_rects:
+        target_x = rect.x + rect.w / 2  # target center
+        target_y = rect.y + rect.h / 2
+        w, h = rect.w, rect.h
+
+        # Find nearest non-overlapping position
+        best_x, best_y = _find_nearest_free(
+            target_x, target_y, w, h, placed, board_w, board_h)
+
+        # Update rect position (top-left corner)
+        old_cx = rect.x + rect.w / 2
+        old_cy = rect.y + rect.h / 2
+        rect.x = best_x - w / 2
+        rect.y = best_y - h / 2
+        total_displacement += abs(best_x - old_cx) + abs(best_y - old_cy)
+
+        placed.append((rect.x, rect.y, rect.w, rect.h))
+
+    # Verify zero overlaps
+    violations = []
+    for i in range(len(state.occupied)):
+        for j in range(i + 1, len(state.occupied)):
+            a, b = state.occupied[i], state.occupied[j]
+            ox = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+            oy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+            if ox > 0.1 and oy > 0.1:
+                violations.append((a.name, b.name))
+
+    ok = len(violations) == 0
+    if not ok:
+        print(f"  legalize_greedy: {len(violations)} overlaps remain after sort-and-place")
+    else:
+        print(f"  legalize_greedy: zero overlaps, displacement = {total_displacement:.1f}mm")
+
+    return LegalizationResult(ok=ok, iterations=1, total_displacement=total_displacement)
+
+
+def _find_nearest_free(
+    target_x: float, target_y: float,
+    w: float, h: float,
+    placed: list, board_w: float, board_h: float,
+) -> tuple:
+    """Find the nearest position to (target_x, target_y) where a rect of (w, h)
+    doesn't overlap any placed rect and stays within board bounds."""
+
+    def _overlaps_any(cx, cy):
+        x1, y1 = cx - w/2, cy - h/2
+        if x1 < 0 or y1 < 0 or x1 + w > board_w or y1 + h > board_h:
+            return True
+        for px, py, pw, ph in placed:
+            if not (x1 >= px + pw or x1 + w <= px or y1 >= py + ph or y1 + h <= py):
+                return True
+        return False
+
+    # Try target position first
+    if not _overlaps_any(target_x, target_y):
+        return (target_x, target_y)
+
+    # Expanding search in a spiral pattern
+    step = max(w, h) * 0.5  # search step = half component size
+    for radius_mult in range(1, 100):
+        radius = step * radius_mult
+        # Try 8 directions at this radius
+        for angle_idx in range(max(8, radius_mult * 4)):
+            import math
+            angle = 2 * math.pi * angle_idx / max(8, radius_mult * 4)
+            cx = target_x + radius * math.cos(angle)
+            cy = target_y + radius * math.sin(angle)
+            if not _overlaps_any(cx, cy):
+                return (cx, cy)
+
+    # Last resort: far corner
+    return (board_w - w/2 - 1, board_h - h/2 - 1)

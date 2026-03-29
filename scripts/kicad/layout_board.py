@@ -1224,28 +1224,31 @@ def main():
         print(f"  Placed {near_success} components, {near_fail} failed")
         placed.update(near_placed)
 
-    # Phase 3: Legalization
+    # Phase 3: Legalization (sort-and-place for analytical output)
     print("\n=== Phase 3: Legalization ===")
-    from placer.legalize import legalize, LegalizationError
-    try:
-        result = legalize(state,
-                          max_iterations=cfg.max_legalization_iterations,
-                          stall_window=cfg.legalization_stall_window)
-        print(f"  OK — {result.iterations} iterations, {result.total_displacement:.1f}mm displacement")
+    from placer.legalize import legalize_greedy, legalize, LegalizationError
+    result = legalize_greedy(state)
+    print(f"  Greedy: {result.total_displacement:.1f}mm displacement, ok={result.ok}")
 
-        # Update kipy footprint positions from state if any displacement occurred
-        if result.total_displacement > 0.01:
-            for r in state.occupied:
-                if r.name in fp_lookup:
-                    cx = r.x + r.w / 2
-                    cy = r.y + r.h / 2
-                    fp = fp_lookup[r.name]
-                    # Preserve the footprint's current rotation
-                    current_angle = fp.orientation.as_degrees() if hasattr(fp.orientation, 'as_degrees') else 0
-                    place_footprint(board, fp, cx, cy, current_angle, cfg)
-    except LegalizationError as e:
-        print(f"  FAILED: {e}")
-        print("  Continuing with current positions for diagnostic render.")
+    if not result.ok:
+        # Fall back to iterative push-apart for remaining overlaps
+        print("  Running iterative push-apart for remaining overlaps...")
+        try:
+            result2 = legalize(state,
+                               max_iterations=cfg.max_legalization_iterations,
+                               stall_window=cfg.legalization_stall_window)
+            print(f"  Push-apart: {result2.iterations} iters, {result2.total_displacement:.1f}mm")
+        except LegalizationError as e:
+            print(f"  Push-apart stalled: {e}")
+
+    # Update kipy footprint positions from state
+    for r in state.occupied:
+        if r.name in fp_lookup and not getattr(r, 'fixed', False):
+            cx = r.x + r.w / 2
+            cy = r.y + r.h / 2
+            fp = fp_lookup[r.name]
+            current_angle = fp.orientation.as_degrees() if hasattr(fp.orientation, 'as_degrees') else 0
+            place_footprint(board, fp, cx, cy, current_angle, cfg)
 
     # Phase 4: Label placement — take full control of ref label positions.
     # Build a fresh label state (body rects only, no stale label unions),
