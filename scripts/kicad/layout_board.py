@@ -923,6 +923,7 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         bga_radii_mm=bga_radii_mm,
         bga_escape_mm=bga_escape_mm,
         exclusions=exclusions,
+        max_iterations=cfg.analytical_max_iterations,
         device=_device,
     )
     # Set fixed component positions (override grid for anchored components only)

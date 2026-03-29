@@ -352,65 +352,76 @@ class AnalyticalPlacer:
         precond_2d = precond.unsqueeze(1).expand_as(pos)  # (N, 2)
 
         # w_dn ceiling
-        w_dn_max = 100.0
+        w_dn_max = 20.0
+
+        # Staged optimization:
+        #   Phase 1 (iters 0..phase1_end): pure WL — find best connectivity arrangement
+        #   Phase 2 (iters phase1_end..end): WL + density + near — spread while preserving WL
+        phase1_end = min(1000, self.max_iterations // 4)
+        w_nr = 0.1  # near-constraint weight (applied in phase 2 only)
 
         for it in range(self.max_iterations):
-            # ---- Gamma schedule: double every gamma_step iterations (default 400) ----
+            in_phase2 = (it >= phase1_end)
+
+            # ---- Gamma schedule: double every gamma_step iterations ----
             if it > 0 and it % max(self.gamma_step, 400) == 0:
                 gamma = gamma * 2.0
                 self._wl_term.gamma = gamma
 
-            # ---- RUDY congestion update ----
-            if it > 0 and it % self.rudy_interval == 0:
+            # ---- RUDY congestion update (phase 2 only) ----
+            if in_phase2 and it % self.rudy_interval == 0:
                 with torch.no_grad():
                     bboxes = self._compute_net_bboxes(pos)
                     if bboxes.shape[0] > 0:
                         demand = self._rudy.compute_demand(bboxes)
                         cong = self._rudy.congestion_ratio(demand)
-                        # Resize congestion map to match density grid if needed
                         dy, dx = self._density_term.My, self._density_term.Mx
                         if cong.shape[0] == dy and cong.shape[1] == dx:
                             self._density_term.modulate_target(cong)
 
             # ---- Nesterov lookahead ----
-            y = pos + beta * velocity  # lookahead point
+            y = pos + beta * velocity
             y = y.detach().requires_grad_(True)
 
-            # ---- Compute per-term gradients at lookahead point ----
-            # Separate backward per term so we can normalize magnitudes
+            # ---- Compute per-term gradients ----
             loss_wl = self._wl_term(y)
             grad_wl = torch.autograd.grad(loss_wl, y, retain_graph=True)[0]
 
-            loss_dn = self._density_term(y)
-            grad_dn = -torch.autograd.grad(loss_dn, y, retain_graph=True)[0]  # negate: repulsive force
+            if in_phase2:
+                loss_dn = self._density_term(y)
+                grad_dn = -torch.autograd.grad(loss_dn, y, retain_graph=True)[0]
 
-            if self._bga_term is not None:
-                loss_bg = self._bga_term(y)
-                grad_bg = torch.autograd.grad(loss_bg, y, retain_graph=True)[0]
+                loss_nr = self._near_term(y)
+                grad_nr = torch.autograd.grad(loss_nr, y)[0]
             else:
-                loss_bg = torch.zeros((), device=self.device)
-                grad_bg = torch.zeros_like(grad_wl)
+                loss_dn = torch.zeros((), device=self.device)
+                grad_dn = torch.zeros_like(grad_wl)
+                loss_nr = torch.zeros((), device=self.device)
+                grad_nr = torch.zeros_like(grad_wl)
 
-            loss_nr = self._near_term(y)
-            grad_nr = torch.autograd.grad(loss_nr, y)[0]
-
-            total_loss = loss_wl + w_dn * loss_dn + self.w_bg * loss_bg + self.w_nr * loss_nr
+            total_loss = loss_wl + w_dn * loss_dn + w_nr * loss_nr
 
             # ---- NaN protection ----
             grad_wl = torch.nan_to_num(grad_wl, nan=0.0)
             grad_dn = torch.nan_to_num(grad_dn, nan=0.0)
-            grad_bg = torch.nan_to_num(grad_bg, nan=0.0)
+            grad_nr = torch.nan_to_num(grad_nr, nan=0.0)
 
-            # ---- Global gradient normalization (simple: match total norms) ----
+            # ---- Global gradient normalization ----
             wl_norm = grad_wl.norm().clamp(min=1e-6)
             dn_norm = grad_dn.norm().clamp(min=1e-6)
+            nr_norm = grad_nr.norm().clamp(min=1e-6)
 
-            grad = grad_wl + w_dn * (wl_norm / dn_norm) * grad_dn
+            if in_phase2:
+                grad = (grad_wl
+                        + w_dn * (wl_norm / dn_norm) * grad_dn
+                        + w_nr * (wl_norm / nr_norm) * grad_nr)
+            else:
+                grad = grad_wl  # phase 1: pure WL
 
-            # ---- Per-component preconditioning for heterogeneous sizes ----
+            # ---- Per-component preconditioning ----
             grad = grad * precond_2d
 
-            # ---- Clip combined gradient (both terms survive now) ----
+            # ---- Clip combined gradient ----
             grad_norm = grad.norm()
             max_grad = self.board_w_um * 0.05
             if grad_norm > max_grad:
@@ -426,11 +437,10 @@ class AnalyticalPlacer:
             velocity = beta * velocity - self.lr * grad
             pos_unclamped = pos.detach() + velocity
 
-            # ---- Clamp to board bounds + zero velocity at clamped edges ----
+            # ---- Clamp + zero velocity at edges ----
             pos = pos_unclamped.clone()
             pos[:, 0].clamp_(0.0, self.board_w_um)
             pos[:, 1].clamp_(0.0, self.board_h_um)
-            # Zero velocity where clamping occurred (prevent overshoot-clamp cycles)
             clamped = (pos != pos_unclamped)
             velocity[clamped] = 0.0
 
@@ -442,11 +452,12 @@ class AnalyticalPlacer:
             loss_val = float(total_loss.detach())
             self.loss_history.append(loss_val)
 
-            # ---- Overflow feedback: adjust w_dn (every 50 iters, gentle) ----
+            # ---- Overflow feedback (phase 2 only, proportional rate) ----
             overflow = self._density_term._last_overflow
-            if it % 50 == 0 and it > 0:
+            if in_phase2 and it % 50 == 0:
                 if overflow > self.target_overflow:
-                    w_dn = min(w_dn * 1.05, w_dn_max)  # 5% increase
+                    ratio = overflow / self.target_overflow
+                    w_dn = min(w_dn * (1.0 + 0.03 * ratio), w_dn_max)
                 elif overflow < 0.5 * self.target_overflow:
                     w_dn *= 0.98
 
@@ -508,7 +519,7 @@ class AnalyticalPlacer:
                     "total_loss": loss_val,
                     "wl": float(loss_wl.detach()),
                     "density": float(loss_dn.detach()),
-                    "bga": float(loss_bg.detach()) if self._bga_term is not None else 0.0,
+                    "bga": 0.0,
                     "near": float(loss_nr.detach()),
                     "overflow": overflow,
                     "w_dn": w_dn,
