@@ -28,10 +28,11 @@ Rotations are NOT in the optimization tensor. They are discrete (0°/90°/180°/
 ### Objective
 
 ```
-L = w_wl * WL(pos)      +  w_dn * DN(pos)      +  w_cg * CG(pos)      +  w_bg * BG(pos)
-    ─────────────────       ──────────────────      ──────────────────      ──────────────────
-    wirelength (LSE)        density (E-field)       congestion (RUDY)      BGA escape
+L = w_wl * WL(pos)      +  w_dn * DN(pos)      +  w_cg * CG(pos)      +  w_bg * BG(pos)      +  w_nr * NR(pos)
+    ─────────────────       ──────────────────      ──────────────────      ──────────────────      ──────────────────
+    wirelength (LSE)        density (E-field)       congestion (RUDY*)     BGA escape              near-constraints
 ```
+*RUDY is non-differentiable — it modulates DN spatially rather than contributing its own gradient. See Term 3.
 
 All four terms are PyTorch Modules implementing a common protocol:
 
@@ -55,7 +56,7 @@ WL_net = (1/γ) * [log(Σ exp(γ·xᵢ)) + log(Σ exp(-γ·xᵢ))
                  + log(Σ exp(γ·yᵢ)) + log(Σ exp(-γ·yᵢ))]
 ```
 
-- `γ` (smoothing): starts at `1 / max_board_dim`, increases ~2× every 200 iterations. Larger γ → sharper approximation of true HPWL. Schedule tracked in optimization loop.
+- `γ` (smoothing): must be calibrated so that `γ * (x_max - x_min)` for a typical net is in range 1–10 at the start. Since we work in mm (not microns like DREAMPlace), start with `γ = 10 / max_board_dim` and validate on the actual netlist before locking. For a 110mm board: γ ≈ 0.09, typical net span ~30mm → γ·span ≈ 2.7 (good signal). Increases 2× every `gamma_step` iterations (default 200).
 - Power nets (GND, +3V3, +1V2, +1V8, +2V5, +5V, HDMI_5V) excluded — they connect via copper planes, not traces.
 - Pin positions = component position + rotation-dependent pad offset. Pad offsets pre-computed for each rotation assignment and stored as a fixed tensor.
 
@@ -88,7 +89,7 @@ where qᵢ = component i's area (its "charge").
 ```
 overflow = Σ max(0, ρ(cell) - ρ_target) / Σ ρ(cell)
 ```
-If overflow > target_overflow (e.g. 0.1), multiply `w_dn` by 1.1. If below, hold. This feedback loop — not a fixed schedule — is what makes convergence work. Ramping too fast flings components to edges. Too slow and they never spread.
+If overflow > target_overflow (e.g. 0.1), multiply `w_dn` by 1.1. If overflow < 0.5 × target_overflow, multiply `w_dn` by 0.95 (slow decay to let wirelength optimization make progress). This bidirectional feedback lets the optimizer oscillate between "spread out" and "pull together" phases, producing better final results than monotonic increase. Ramping too fast flings components to edges. Never decaying locks in a spread-but-long-wirelength solution.
 
 ### Term 3: Congestion — RUDY (Non-Differentiable, Spatial Modulator)
 
@@ -121,6 +122,20 @@ For each BGA pad needing an escape via, compute the angular sector from BGA cent
 
 Start with V1. Graduate to V2 if the board can't afford the annular dead zone.
 
+### Term 5: Near-Constraint Penalty
+
+For each `near(ref_A, target_B, max_distance)` constraint:
+
+```
+NR = Σ max(0, dist(pos_A, pos_B) - max_distance)²
+```
+
+Differentiable quadratic penalty that activates only when the distance exceeds `max_distance`. During optimization, the HPWL term already pulls connected components together — this term handles the case where two components share no net but must stay close (e.g. a decoupling cap near its IC).
+
+### Exclusion Zones in the Density Map
+
+Exclusion zones (cartouche, mounting holes, keep-outs) are NOT a separate penalty term. Instead, set `ρ_target = 0` for all density bins overlapping an exclusion zone. The density penalty then pushes everything out of those zones with effectively infinite weight — no separate exclusion penalty needed. This integrates cleanly with the existing density machinery.
+
 ### Optimization Loop
 
 ```
@@ -136,12 +151,14 @@ Start with V1. Graduate to V2 if the board can't afford the annular dead zone.
          (first round: try all 4 for BGAs specifically)
       b. Recompute pad offset tensors for current rotation assignment
       c. For iter in range(max_iterations):  # ~2000-5000
-           i.   L = w_wl*WL(pos) + w_dn*DN(pos) + w_bg*BG(pos)
-           ii.  grads = autograd.backward(L)
-           iii. Zero grads for fixed components
-           iv.  For clamped components (at board edge): zero outward gradient component
-           v.   Nesterov step: velocity update, position update
-           vi.  Clamp positions to board bounds
+           i.   Nesterov lookahead: y = pos + β * velocity
+           ii.  L = w_wl*WL(y) + w_dn*DN(y) + w_bg*BG(y) + w_nr*NR(y)
+           iii. grads = autograd.backward(L)  # gradient at lookahead, not current pos
+           iv.  Zero grads for fixed components
+           v.   For clamped components (at board edge): zero outward gradient component
+           vi.  Nesterov update: velocity = β*velocity - lr*grads; pos = pos + velocity
+           vii. Clamp positions to board bounds
+           viii.Log per-term loss + gradient norms every 50 iters (diagnostic)
            vii. Every 50 iters: recompute RUDY, modulate ρ_target per bin
            viii.Every 200 iters: increase γ by ~2×
            ix.  Compute overflow, adjust w_dn via feedback
@@ -209,6 +226,7 @@ Standard projected gradient descent. Prevents wasting gradient steps fighting th
 | `placer/density_field.py` | Electric-field density PyTorch Module. Bell-shaped basis functions, 2D FFT Poisson solve, overflow computation. | ~250 |
 | `placer/congestion.py` | RUDY congestion estimator. Non-differentiable, modulates density target per bin. | ~100 |
 | `placer/bga.py` | BGA escape penalty PyTorch Module. Annular keep-out (V1), sector-aware (V2). | ~80 |
+| `placer/near_penalty.py` | Near-constraint soft penalty PyTorch Module. Quadratic penalty for exceeding max_distance. | ~50 |
 
 ## GPU Abstraction
 
@@ -235,8 +253,8 @@ How existing constraint types map to the analytical formulation:
 | `c.module()` | Fixed position, Phase 1a | Fixed position (zero gradient) |
 | `c.edge()` | Fixed position, Phase 1b | Fixed position (zero gradient) |
 | `c.group(zone=...)` | Group placed in named zone | Zone hint → initial position bias. HPWL naturally keeps grouped components close. |
-| `c.near(target, max_distance)` | Expanding ring search | HPWL pulls them together. Max_distance enforced as a post-legalization check — if any near-constrained component exceeds its max_distance after legalization, it is repositioned within range (using the existing expanding-ring search from `near.py` as a fallback fixer, not deleted after all). |
-| `c.exclude()` | Subtracted from feasible region | Penalty term or hard constraint (component pushed out during gradient step) |
+| `c.near(target, max_distance)` | Expanding ring search | Soft penalty term during analytical placement: `max(0, dist(A,B) - max_d)²` added to objective, keeping them close throughout optimization. Post-legalization fallback fixer via `near.py` for any violations legalization introduces (should rarely trigger). |
+| `c.exclude()` | Subtracted from feasible region | Set `ρ_target = 0` in overlapping density bins. Density gradient pushes components out. |
 | `c.manufacturing()` | Clearance margins | Density penalty prevents overlap. Clearance enforced in legalization. |
 
 **Group handling:** V3 grouped components and placed them as a unit. V4 places all components individually. However, `GroupConstraint` still matters — it defines which components should be treated as a cluster for legalization (keep them together when resolving overlaps). The `stack` and `spacing` fields are used during legalization to arrange group members, not during analytical placement.
@@ -246,7 +264,7 @@ How existing constraint types map to the analytical formulation:
 | Parameter | Location | Default |
 |-----------|----------|---------|
 | `max_iterations` | `BoardConfig` | 3000 |
-| `initial_gamma` | Computed | `1 / max(board_w, board_h)` |
+| `initial_gamma` | Computed | `10 / max(board_w, board_h)` (validate: γ·typical_net_span should be 1–10) |
 | `gamma_schedule` | Every `gamma_step` iters (default 200) | `γ *= 2.0` |
 | `target_overflow` | `BoardConfig` | 0.10 |
 | `density_bin_size` | `BoardConfig` | 1.0 mm |
@@ -254,6 +272,7 @@ How existing constraint types map to the analytical formulation:
 | `hpwl_weight` | `BoardConfig` | 1.0 |
 | `initial_density_weight` | `BoardConfig` | 0.01 |
 | `bga_escape_weight` | `BoardConfig` | 0.5 |
+| `near_constraint_weight` | `BoardConfig` | 1.0 |
 | `rotation_rounds` | `BoardConfig` | 3 |
 | `device` | Auto-detected | `'cuda'` if available, else `'cpu'` |
 
@@ -264,7 +283,7 @@ How existing constraint types map to the analytical formulation:
 3. **Quality test:** Compare V4 wirelength and congestion vs V3. V4 should produce shorter total HPWL and lower max-bin congestion.
 4. **Routing test:** Run autorouter after V4 placement, compare completion rate vs V3's 56%.
 5. **Regression test:** V4 must produce zero-overlap, zero-edge-violation placement (verified by KiCad bounding boxes, same as V3).
-6. **GPU/CPU parity test:** Same input must produce same placement (within floating point tolerance) on GPU vs CPU.
+6. **GPU/CPU functional parity test:** Same input must produce placements with objective values within 1% and identical constraint satisfaction on GPU vs CPU. Bitwise parity is not expected (FMA, reduction order, cuFFT differ from CPU).
 7. **Cold-start vs warm-start:** Log which initialization produces better objective, verify both are valid.
 
 ## Success Criteria
