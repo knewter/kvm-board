@@ -911,7 +911,9 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
 
     # --- 7. Create placer and run ---
     import torch as _torch
-    _device = _torch.device('cuda' if _torch.cuda.is_available() else 'cpu')
+    # GPU disabled for now — density_field.py has Python for-loops that
+    # negate GPU benefit. Re-enable after vectorizing density computation.
+    _device = _torch.device('cpu')
     print(f"  Device: {_device}")
 
     placer = AnalyticalPlacer(
