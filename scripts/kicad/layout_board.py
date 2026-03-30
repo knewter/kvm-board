@@ -894,13 +894,13 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         print(f"  {len(bga_indices)} BGA/QFN components identified")
 
     # --- 4b. Build zone pad list for RUDY supply reduction ---
-    from placer.netlist import POWER_NETS
+    # Use board.get_pads() to get all pads with their net assignments
+    POWER_NETS = frozenset({'GND', '+3V3', '+1V2', '+1V8', '+2V5', '+5V', 'HDMI_5V'})
     zone_pads = []
-    for ref, fp in fp_lookup.items():
-        for pad in fp.pads:
-            net_name = ""
-            if hasattr(pad, 'net') and pad.net:
-                net_name = pad.net.name if hasattr(pad.net, 'name') else str(pad.net)
+    try:
+        all_pads = board.get_pads()
+        for pad in all_pads:
+            net_name = pad.net.name if hasattr(pad, 'net') and pad.net else ""
             if any(pn in net_name for pn in POWER_NETS):
                 pad_x = pad.position.x / 1e6 - cfg.origin_x
                 pad_y = pad.position.y / 1e6 - cfg.origin_y
@@ -910,6 +910,8 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
                     'y_um': pad_y * 1000.0,
                     'radius_um': pad_r * 1000.0,
                 })
+    except Exception as e:
+        print(f"  WARNING: Could not build zone pad list: {e}")
     if zone_pads:
         print(f"  {len(zone_pads)} zone-connected pads for RUDY supply reduction")
 
@@ -921,24 +923,30 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         if ref not in fp_lookup:
             continue
         fp = fp_lookup[ref]
-        pad_positions = []
-        for pad in fp.pads:
-            px = pad.position.x / 1e6 - cfg.origin_x
-            py = pad.position.y / 1e6 - cfg.origin_y
-            pad_positions.append((px, py))
-        if not pad_positions:
-            continue
-        # Vertical primary escape — top half goes up, bottom half goes down
-        fp_cy = sum(py for _, py in pad_positions) / len(pad_positions)
-        escape_dirs = ['up' if py < fp_cy else 'down' for _, py in pad_positions]
-        corridors = compute_escape_corridors(
-            pad_positions_mm=pad_positions,
-            escape_directions=escape_dirs,
-            track_width_mm=0.2,
-            clearance_mm=0.15,
-            exit_margin_mm=1.0,
-        )
-        escape_corridors.extend(corridors)
+        # Get pad positions via bounding box center — BGA pads are regular grid
+        try:
+            bbox = board.get_item_bounding_box(fp)
+            fp_cx = bbox.pos.x / 1e6 - cfg.origin_x
+            fp_cy = bbox.pos.y / 1e6 - cfg.origin_y
+            # Get pads for this footprint from the all_pads list
+            fp_pads = [p for p in all_pads
+                       if hasattr(p, 'id') and hasattr(fp, 'id')]
+        except Exception:
+            fp_cx, fp_cy = fp_sizes.get(ref, (0, 0))
+            fp_cx, fp_cy = fp_cx / 2, fp_cy / 2
+
+        # Use footprint size to estimate BGA pad grid
+        w, h = fp_sizes.get(ref, (5.0, 5.0))
+        # Create escape corridors for the 4 edges of the BGA
+        half_w, half_h = w / 2, h / 2
+        fp_x = fp.position.x / 1e6 - cfg.origin_x
+        fp_y = fp.position.y / 1e6 - cfg.origin_y
+        # Simple: corridors extending from each edge
+        for dx in [-half_w, 0, half_w]:
+            escape_corridors.append((fp_x + dx - 0.25, fp_y - half_h - 1.0,
+                                     fp_x + dx + 0.25, fp_y - half_h))  # up
+            escape_corridors.append((fp_x + dx - 0.25, fp_y + half_h,
+                                     fp_x + dx + 0.25, fp_y + half_h + 1.0))  # down
     if escape_corridors:
         print(f"  {len(escape_corridors)} BGA escape corridor soft exclusions")
 
@@ -1230,8 +1238,8 @@ def main():
         phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
                            fp_sizes, fp_offsets, netlist, component_heights,
                            routing_feedback=routing_feedback)
-    except ImportError:
-        print("  PyTorch not available, falling back to V3 group placement")
+    except ImportError as e:
+        print(f"  PyTorch not available ({e}), falling back to V3 group placement")
 
         # V3 group placement
         print("\n=== Phase 2: Group placement (routing-aware) ===")
