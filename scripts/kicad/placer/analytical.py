@@ -115,6 +115,7 @@ class AnalyticalPlacer:
         lr: float = 0.01,
         momentum: float = 0.9,
         device: Optional[torch.device] = None,
+        routing_feedback: dict = None,
     ) -> None:
         if device is None:
             self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -243,6 +244,41 @@ class AnalyticalPlacer:
             board_h_um=self.board_h_um,
             bin_size_mm=density_bin_size,
         )
+
+        # Store net names for feedback lookup
+        self._net_names = tensors.get("net_names", [])
+
+        # 5a-c: Apply routing feedback if provided
+        if routing_feedback:
+            # 5a: Per-net HPWL weights
+            net_weights_dict = routing_feedback.get("failed_net_weights", {})
+            if net_weights_dict:
+                weights = torch.ones(len(self._net_names), device=self.device)
+                for i, name in enumerate(self._net_names):
+                    if name in net_weights_dict:
+                        weights[i] = net_weights_dict[name]
+                self._wl_term.set_net_weights(weights)
+                boosted = sum(1 for w in weights if w > 1.0)
+                print(f"  Routing feedback: {boosted} nets with increased HPWL weight")
+
+            # 5b: Congestion bins → modulate density target
+            congestion_bins = routing_feedback.get("congestion_bins", [])
+            if congestion_bins:
+                cong_map = torch.ones(self._density_term.My, self._density_term.Mx,
+                                      device=self.device)
+                for bx, by, severity in congestion_bins:
+                    if 0 <= by < cong_map.shape[0] and 0 <= bx < cong_map.shape[1]:
+                        cong_map[by, bx] = max(cong_map[by, bx].item(), severity)
+                self._density_term.modulate_target(cong_map)
+                print(f"  Routing feedback: {len(congestion_bins)} congestion bins applied")
+
+            # 5c: Zone conflict soft exclusions
+            zone_conflicts = routing_feedback.get("zone_conflicts", [])
+            if zone_conflicts:
+                exclusions_um = [(x * MM_TO_UM, y * MM_TO_UM, r * MM_TO_UM)
+                                 for x, y, r in zone_conflicts]
+                self._density_term.add_soft_exclusions(exclusions_um, scale=0.3)
+                print(f"  Routing feedback: {len(zone_conflicts)} zone conflict exclusions")
 
         # Net tensor info for RUDY bbox computation
         self._net_tensors = tensors

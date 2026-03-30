@@ -819,7 +819,8 @@ def phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg):
 # ---------------------------------------------------------------------------
 
 def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
-                       fp_sizes, fp_offsets, netlist, component_heights):
+                       fp_sizes, fp_offsets, netlist, component_heights,
+                       routing_feedback=None):
     """Replace group + near-constraint placement with analytical optimisation.
 
     Builds the full component list (fixed anchors + movable), constructs the
@@ -985,6 +986,7 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         exclusions=exclusions,
         max_iterations=cfg.analytical_max_iterations,
         device=_device,
+        routing_feedback=routing_feedback,
     )
     # Warm start: ALL components get V3 positions (not just fixed)
     for i, ref in enumerate(comp_refs):
@@ -1145,11 +1147,21 @@ def main():
     netlist = Netlist.from_board(board, cfg)
     print(f"  {len(netlist.nets)} nets, {len(netlist.ref_nets)} refs with connectivity")
 
+    # Load routing feedback from previous iteration (if available)
+    routing_feedback = None
+    feedback_path = os.environ.get("ROUTING_FEEDBACK")
+    if feedback_path and os.path.exists(feedback_path):
+        import json
+        with open(feedback_path) as f:
+            routing_feedback = json.load(f)
+        print(f"  Loaded routing feedback from {feedback_path}")
+
     # Phase 2: Analytical placement (group + near-constraints in one pass)
     # Falls back to V3 group placement if PyTorch is not available.
     try:
         phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
-                           fp_sizes, fp_offsets, netlist, component_heights)
+                           fp_sizes, fp_offsets, netlist, component_heights,
+                           routing_feedback=routing_feedback)
     except ImportError:
         print("  PyTorch not available, falling back to V3 group placement")
 
