@@ -950,9 +950,13 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             exclusions.append((r.x, r.y, r.x + r.w, r.y + r.h))
     print(f"  {len(exclusions)} exclusion zones")
 
-    # --- 6. V3 warm start: run greedy placer first, then refine analytically ---
-    # V3 gives a zero-overlap spread placement. Analytical refines WL.
-    print("  Running V3 greedy placement for warm start...")
+    # --- 6. Warm start ---
+    # Round 1: V3 greedy placement. Round 2+: use existing board positions (from previous round).
+    skip_v3 = routing_feedback is not None
+    if skip_v3:
+        print("  Skipping V3 warm start (using previous round positions + routing feedback)")
+    else:
+        print("  Running V3 greedy placement for warm start...")
     import torch as _torch
     from placer.groups import place_group
     from placer.near import place_near
@@ -971,38 +975,39 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             v3_state.place(r.name, r.x, r.y, r.w, r.h, fixed=True)
 
     v3_placed = dict(placed)  # copy fixed positions
-    for grp in constraints.groups():
-        try:
-            result = place_group(grp, v3_state, fp_sizes, constraints, cfg, component_heights)
-            for ref, cx, cy, rotation in result:
-                v3_placed[ref] = (cx, cy)
-                if ref in fp_lookup:
-                    dx, dy = fp_offsets.get(ref, (0, 0))
-                    place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
-                    register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
-        except Exception as e:
-            print(f"    V3 group '{grp.name}' failed: {e}")
+    if not skip_v3:
+        for grp in constraints.groups():
+            try:
+                result = place_group(grp, v3_state, fp_sizes, constraints, cfg, component_heights)
+                for ref, cx, cy, rotation in result:
+                    v3_placed[ref] = (cx, cy)
+                    if ref in fp_lookup:
+                        dx, dy = fp_offsets.get(ref, (0, 0))
+                        place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, rotation, cfg)
+                        register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+            except Exception as e:
+                print(f"    V3 group '{grp.name}' failed: {e}")
 
-    # V3 near-constraints
-    near_deps = {}
-    near_lookup = {}
-    for nc in constraints.near_constraints():
-        near_deps.setdefault(nc.ref, set()).add(nc.target)
-        near_lookup[nc.ref] = nc
-    ts = TopologicalSorter(near_deps)
-    for ref in ts.static_order():
-        if ref not in near_lookup:
-            continue
-        nc = near_lookup[ref]
-        target_rect = v3_state.get(nc.target)
-        if target_rect is None and nc.target in v3_placed:
-            target_pos = v3_placed[nc.target]
-        elif target_rect:
-            target_pos = (target_rect.x + target_rect.w/2, target_rect.y + target_rect.h/2)
-        else:
-            continue
-        if ref not in fp_lookup:
-            continue
+        # V3 near-constraints
+        near_deps = {}
+        near_lookup = {}
+        for nc in constraints.near_constraints():
+            near_deps.setdefault(nc.ref, set()).add(nc.target)
+            near_lookup[nc.ref] = nc
+        ts = TopologicalSorter(near_deps)
+        for ref in ts.static_order():
+            if ref not in near_lookup:
+                continue
+            nc = near_lookup[ref]
+            target_rect = v3_state.get(nc.target)
+            if target_rect is None and nc.target in v3_placed:
+                target_pos = v3_placed[nc.target]
+            elif target_rect:
+                target_pos = (target_rect.x + target_rect.w/2, target_rect.y + target_rect.h/2)
+            else:
+                continue
+            if ref not in fp_lookup:
+                continue
         fp_size = fp_sizes.get(ref, (2, 1))
         pos = place_near(target_pos, fp_size, nc.max_distance, v3_state)
         if pos:
@@ -1012,8 +1017,17 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
             register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
 
-    v3_wl_refs = [ref for ref in comp_refs if ref in v3_placed]
-    print(f"  V3 placed {len(v3_placed)} components")
+        v3_wl_refs = [ref for ref in comp_refs if ref in v3_placed]
+        print(f"  V3 placed {len(v3_placed)} components")
+    else:
+        # Round 2+: warm-start from existing board positions
+        for ref in comp_refs:
+            if ref in fp_lookup and ref not in v3_placed:
+                fp = fp_lookup[ref]
+                cx = fp.position.x / 1e6 - cfg.origin_x
+                cy = fp.position.y / 1e6 - cfg.origin_y
+                v3_placed[ref] = (cx, cy)
+        print(f"  Warm start from {len(v3_placed)} existing positions")
 
     # --- 7. Create analytical placer with V3 warm start ---
     _device = _torch.device('cpu')
