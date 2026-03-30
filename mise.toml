@@ -615,7 +615,7 @@ $UV bga_fanout.py \
   --component U5 --layers F.Cu In1.Cu \
   --track-width 0.1 --clearance 0.075 --via-size 0.2 --via-drill 0.1 \
   --diff-pairs "HDMI*" "CSI*" --diff-pair-gap 0.15 \
-  --primary-escape vertical --rebalance-escape
+  --primary-escape vertical --rebalance-escape --via-in-pad
 
 # ── Step 2: +1V2 power plane on In1.Cu ──
 echo ""
