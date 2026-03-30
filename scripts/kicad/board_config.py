@@ -17,12 +17,15 @@ _TITLE_BLOCK_OFFSET = 10.0  # mm
 
 
 def _default_stackup() -> dict:
+    # 6-layer: F.Cu / In1.Cu(GND) / In2.Cu(+3V3) / In3.Cu(signal) / In4.Cu(signal) / B.Cu
+    # KiCad adds In3+In4 when going 4→6 layers. In1 and In2 keep their assignments.
+    # Inner signal layers (In3, In4) have GND pour for return paths.
     return {
         "F.Cu":   {"type": "signal", "net": None, "pour": "GND"},
         "In1.Cu": {"type": "plane",  "net": "GND"},
-        "In2.Cu": {"type": "signal", "net": None, "pour": "GND"},
+        "In2.Cu": {"type": "plane",  "net": "+3V3"},
         "In3.Cu": {"type": "signal", "net": None, "pour": "GND"},
-        "In4.Cu": {"type": "plane",  "net": "+3V3"},
+        "In4.Cu": {"type": "signal", "net": None, "pour": "GND"},
         "B.Cu":   {"type": "signal", "net": None, "pour": "GND"},
     }
 
