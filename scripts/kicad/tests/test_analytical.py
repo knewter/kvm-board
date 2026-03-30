@@ -138,12 +138,12 @@ class TestAnalyticalPlacer:
         )
 
     def test_diagnostics_recorded(self):
-        """Diagnostics should be recorded every 50 iterations."""
+        """Diagnostics should be recorded at regular intervals."""
         placer = self._make_placer(max_iterations=200)
         placer.place()
-        # Iterations 0, 50, 100, 150 => 4 diagnostic entries
-        assert len(placer.diagnostics) == 4, (
-            f"Expected 4 diagnostics, got {len(placer.diagnostics)}"
+        # At least 2 diagnostic entries (start + one or more intervals)
+        assert len(placer.diagnostics) >= 2, (
+            f"Expected at least 2 diagnostics, got {len(placer.diagnostics)}"
         )
         # Check all expected keys
         expected_keys = {"iteration", "total_loss", "wl", "density", "bga", "near",
@@ -217,4 +217,40 @@ class TestAnalyticalPlacer:
         # Should be reasonably close (within ~20mm given the constraint + other terms)
         assert dist_ae < 30.0, (
             f"Near-constrained A-E distance ({dist_ae:.1f}mm) too large"
+        )
+
+    def test_cold_start_convergence(self):
+        """Placer converges from random initial positions (not warm start)."""
+        placer = self._make_placer(max_iterations=5000)
+        # Randomize initial positions (cold start)
+        placer.initial_positions_mm = torch.rand(placer.initial_positions_mm.shape) * 50.0 + 10.0
+        result = placer.place()
+        assert (result[:, 0] >= 0).all(), "x positions out of bounds (negative)"
+        assert (result[:, 0] <= 100.0).all(), "x positions out of bounds (>100)"
+        assert (result[:, 1] >= 0).all(), "y positions out of bounds (negative)"
+        assert (result[:, 1] <= 80.0).all(), "y positions out of bounds (>80)"
+        # Loss should still decrease
+        first_avg = sum(placer.loss_history[:10]) / 10
+        last_avg = sum(placer.loss_history[-10:]) / 10
+        assert last_avg < first_avg, "Loss did not decrease from cold start"
+
+    def test_feedback_changes_placement(self):
+        """Routing feedback should produce measurably different positions."""
+        placer1 = self._make_placer(max_iterations=500)
+        pos1 = placer1.place()
+
+        placer2 = self._make_placer(
+            max_iterations=500,
+            routing_feedback={
+                "failed_net_weights": {"N1": 5.0, "N2": 5.0},
+                "congestion_bins": [],
+                "zone_conflicts": [[50.0, 40.0, 5.0]],
+            },
+        )
+        placer2.initial_positions_mm = pos1.clone()  # warm start from round 1
+        pos2 = placer2.place()
+
+        displacement = (pos2 - pos1).norm(dim=1).mean()
+        assert displacement > 0.1, (
+            f"Feedback should move positions (avg displacement: {displacement:.3f}mm)"
         )

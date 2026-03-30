@@ -61,7 +61,8 @@ class NearConstraintPenalty(nn.Module):
         """
         if self.pairs.shape[0] == 0:  # type: ignore[union-attr]
             self._last_value = 0.0
-            return torch.zeros((), device=positions.device, dtype=positions.dtype)
+            # Return a zero that's part of the computation graph (for autograd)
+            return (positions * 0).sum()
 
         pairs = self.pairs.to(device=positions.device)              # type: ignore[union-attr]
         max_dists = self.max_distances_um.to(device=positions.device)  # type: ignore[union-attr]
