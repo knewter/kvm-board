@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["kicad-python"]
+# dependencies = ["kicad-python", "torch"]
 # ///
 """Declarative PCB layout orchestrator for the KVM carrier board.
 

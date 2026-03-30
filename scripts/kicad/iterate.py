@@ -84,7 +84,7 @@ def count_actionable_violations(drc: dict) -> int:
     count = 0
     for violation in drc.get("violations", []):
         vtype = violation.get("type", "")
-        if vtype in ("short", "clearance", "unconnected_items"):
+        if vtype in ("shorting_items", "clearance"):
             count += 1
     # Also check unconnected_items as a top-level key (kicad-cli format)
     for item in drc.get("unconnected_items", []):
@@ -141,7 +141,7 @@ def extract_and_save_feedback(
     # Extract DRC shorts
     drc_shorts = [
         v for v in drc.get("violations", [])
-        if v.get("type") == "short"
+        if v.get("type") == "shorting_items"
     ]
 
     # Previous net weights
