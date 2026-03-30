@@ -608,12 +608,12 @@ fi
 
 cd "$ROUTER"
 
-# ── Step 1: BGA fanout on U5 (6-layer: escape via inner signal layers) ──
+# ── Step 1: BGA fanout on U5 (HDI blind microvias F.Cu→In1.Cu) ──
 echo "=== Step 1: BGA fanout on U5 ==="
 $UV bga_fanout.py \
   "$PCB" --output "$FANOUT" \
-  --component U5 --layers F.Cu B.Cu \
-  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
+  --component U5 --layers F.Cu In1.Cu \
+  --track-width 0.1 --clearance 0.075 --via-size 0.2 --via-drill 0.1 \
   --diff-pairs "HDMI*" "CSI*" --diff-pair-gap 0.15 \
   --primary-escape vertical --rebalance-escape
 
