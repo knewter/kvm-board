@@ -608,6 +608,9 @@ fi
 
 cd "$ROUTER"
 
+# Clear routing manifest from previous runs
+rm -f "$ROOT/hardware/routing_manifest.json"
+
 # ── Step 1: BGA fanout on U5 (HDI blind microvias F.Cu→In1.Cu) ──
 echo "=== Step 1: BGA fanout on U5 ==="
 $UV bga_fanout.py \
