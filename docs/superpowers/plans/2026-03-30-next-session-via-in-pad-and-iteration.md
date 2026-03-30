@@ -155,11 +155,13 @@ git commit -m "feat(routing): enable via-in-pad for BGA inner pads"
 
 ---
 
-## Phase 2: Verify Analytical Placer Convergence
+## Phase 2: Verify Analytical Placer Convergence (non-blocking)
 
 ### Task 3: Cold-start convergence test
 
-The analytical placer currently warm-starts from V3 greedy placement. The placement-routing iteration loop needs the placer to converge from the previous round's positions (not V3). Verify that the placer converges when warm-started from arbitrary (non-V3) positions.
+**NOTE: This phase is informational, NOT a gate for Phase 3.** The iteration loop warm-starts from the previous round's placement (a reasonable layout), not random positions. If the cold-start test fails, proceed to Phase 3 anyway — fix cold-start convergence separately as a placer quality improvement.
+
+The analytical placer currently warm-starts from V3 greedy placement. Verify convergence from non-V3 positions as a quality check.
 
 **Files:**
 - Test: `scripts/kicad/tests/test_analytical.py`
