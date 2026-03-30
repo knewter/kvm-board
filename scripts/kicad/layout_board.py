@@ -1040,13 +1040,16 @@ def main():
 
     # Connect to KiCad (GUI must be running with the PCB open)
     try:
-        # KiCad 10: find API socket in /tmp/kicad/ and connect directly
+        # KiCad 10: find pcbnew API socket (PID-specific, not the manager socket)
         import glob
         sockets = glob.glob("/tmp/kicad/api*.sock")
-        if sockets:
+        # Prefer PID-specific socket (pcbnew) over bare api.sock (kicad manager)
+        pcbnew_sockets = [s for s in sockets if "api-" in os.path.basename(s)]
+        socket = pcbnew_sockets[0] if pcbnew_sockets else (sockets[0] if sockets else None)
+        if socket:
             from kipy.client import KiCadClient
             client = KiCadClient(
-                socket_path=f"ipc://{sockets[0]}",
+                socket_path=f"ipc://{socket}",
                 client_name="layout_board",
                 kicad_token="",
                 timeout_ms=10000,
