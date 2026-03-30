@@ -904,7 +904,12 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
             if any(pn in net_name for pn in POWER_NETS):
                 pad_x = pad.position.x / 1e6 - cfg.origin_x
                 pad_y = pad.position.y / 1e6 - cfg.origin_y
-                pad_r = max(pad.size.x, pad.size.y) / 2e6 + 0.15  # mm, radius + clearance
+                # Get pad size from padstack copper layer
+                cl = pad.padstack.copper_layers[0] if pad.padstack.copper_layers else None
+                if cl and hasattr(cl, 'size'):
+                    pad_r = max(cl.size.x, cl.size.y) / 2e6 + 0.15  # mm, radius + clearance
+                else:
+                    pad_r = 0.4  # fallback: 0.25mm pad + 0.15mm clearance
                 zone_pads.append({
                     'x_um': pad_x * 1000.0,
                     'y_um': pad_y * 1000.0,
