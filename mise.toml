@@ -738,3 +738,12 @@ echo ""
 echo "=== Pipeline complete ==="
 echo "Render: hardware/exports/render.png"
 """
+
+[tasks."kicad:iterate"]
+description = "Placement-routing iteration loop (converges to best DRC)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cd "{{config_root}}/scripts/kicad"
+uv run iterate.py
+"""
