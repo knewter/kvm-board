@@ -214,3 +214,62 @@ class TestReport:
         wl(pos)
 
         assert wl.report()["gamma"] == pytest.approx(5.0)
+
+
+class TestNetWeights:
+    def test_default_net_weights_are_ones(self):
+        """net_weights buffer must exist and be all 1.0 after construction."""
+        pin_comp_idx = torch.tensor([[0, 1]], dtype=torch.int64)
+        pin_offset_x = torch.zeros(1, 2, dtype=torch.float32)
+        pin_offset_y = torch.zeros(1, 2, dtype=torch.float32)
+        net_mask = torch.ones(1, 2, dtype=torch.bool)
+
+        wl = WirelengthLSE(
+            pin_comp_idx=pin_comp_idx,
+            pin_offset_x=pin_offset_x,
+            pin_offset_y=pin_offset_y,
+            net_mask=net_mask,
+            gamma=1.0,
+            board_dim_um=(100_000.0, 80_000.0),
+        )
+
+        assert hasattr(wl, "net_weights"), "WirelengthLSE must have a net_weights buffer"
+        assert wl.net_weights.shape == (1,), (
+            f"Expected shape (1,), got {wl.net_weights.shape}"
+        )
+        assert torch.all(wl.net_weights == 1.0), (
+            f"Default net_weights should be all 1.0, got {wl.net_weights}"
+        )
+
+    def test_per_net_weights(self):
+        """Increasing a net's weight must increase the total loss."""
+        # 2-net, 2-pin-per-net setup (same as _make_wl helper)
+        pin_comp_idx = torch.tensor([[0, 1], [1, 2]], dtype=torch.int64)
+        pin_offset_x = torch.zeros(2, 2, dtype=torch.float32)
+        pin_offset_y = torch.zeros(2, 2, dtype=torch.float32)
+        net_mask = torch.ones(2, 2, dtype=torch.bool)
+
+        wl = WirelengthLSE(
+            pin_comp_idx=pin_comp_idx,
+            pin_offset_x=pin_offset_x,
+            pin_offset_y=pin_offset_y,
+            net_mask=net_mask,
+            gamma=1.0,
+            board_dim_um=(100_000.0, 80_000.0),
+        )
+
+        pos = torch.tensor(
+            [[0.0, 0.0], [10_000.0, 0.0], [20_000.0, 0.0]],
+            dtype=torch.float32,
+        )
+
+        # Baseline: uniform weights (all 1.0)
+        loss_uniform = wl(pos).item()
+
+        # Increase weight on net 0 to 3.0
+        wl.set_net_weights(torch.tensor([3.0, 1.0]))
+        loss_weighted = wl(pos).item()
+
+        assert loss_weighted > loss_uniform, (
+            f"Expected loss_weighted ({loss_weighted:.2f}) > loss_uniform ({loss_uniform:.2f})"
+        )

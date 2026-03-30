@@ -53,6 +53,7 @@ class WirelengthLSE(nn.Module):
         self.register_buffer("pin_offset_x", pin_offset_x)
         self.register_buffer("pin_offset_y", pin_offset_y)
         self.register_buffer("net_mask", net_mask)
+        self.register_buffer("net_weights", torch.ones(pin_comp_idx.shape[0], dtype=torch.float32))
 
         self.gamma = float(gamma)
         self.board_dim_um = board_dim_um
@@ -114,6 +115,7 @@ class WirelengthLSE(nn.Module):
 
         # --- 5. WL per net and total ---
         wl_per_net = (1.0 / gamma) * (lse_px + lse_nx + lse_py + lse_ny)
+        wl_per_net = wl_per_net * self.net_weights  # per-net routing feedback weight
         total = wl_per_net.sum()
 
         self._last_value = float(total.detach())
@@ -122,6 +124,16 @@ class WirelengthLSE(nn.Module):
     # ------------------------------------------------------------------
     # Utilities
     # ------------------------------------------------------------------
+
+    def set_net_weights(self, weights: Tensor) -> None:
+        """Set per-net HPWL weight multipliers.
+
+        Parameters
+        ----------
+        weights : Tensor, shape (num_nets,)
+            Weight per net. Default is 1.0 for all nets.
+        """
+        self.net_weights = weights.to(self.net_weights.device)
 
     def report(self) -> dict:
         """Return a summary dict for logging / diagnostics."""
