@@ -24,8 +24,8 @@ def _default_stackup() -> dict:
         "F.Cu":   {"type": "signal", "net": None, "pour": "GND"},
         "In1.Cu": {"type": "plane",  "net": "GND"},
         "In2.Cu": {"type": "plane",  "net": "+3V3"},
-        "In3.Cu": {"type": "signal", "net": None, "pour": "GND"},
-        "In4.Cu": {"type": "signal", "net": None, "pour": "GND"},
+        "In3.Cu": {"type": "signal", "net": None},
+        "In4.Cu": {"type": "signal", "net": None},
         "B.Cu":   {"type": "signal", "net": None, "pour": "GND"},
     }
 
