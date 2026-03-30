@@ -20,7 +20,9 @@ def _default_stackup() -> dict:
     return {
         "F.Cu":   {"type": "signal", "net": None, "pour": "GND"},
         "In1.Cu": {"type": "plane",  "net": "GND"},
-        "In2.Cu": {"type": "plane",  "net": "+3V3"},
+        "In2.Cu": {"type": "signal", "net": None, "pour": "GND"},
+        "In3.Cu": {"type": "signal", "net": None, "pour": "GND"},
+        "In4.Cu": {"type": "plane",  "net": "+3V3"},
         "B.Cu":   {"type": "signal", "net": None, "pour": "GND"},
     }
 
@@ -41,7 +43,7 @@ def _default_theme() -> dict:
 class BoardConfig:
     width:   float = 120.0   # mm
     height:  float = 92.0    # mm
-    layers:  int   = 4
+    layers:  int   = 6
     page:    str   = "A4"    # page size for origin calculation
 
     density_grid_cell_size: float = 2.5  # mm

@@ -608,72 +608,69 @@ fi
 
 cd "$ROUTER"
 
-# ── Step 1: BGA fanout on U5 (vertical escape, diff-pair aware) ──
+# ── Step 1: BGA fanout on U5 (6-layer: escape via inner signal layers) ──
 echo "=== Step 1: BGA fanout on U5 ==="
 $UV bga_fanout.py \
   "$PCB" --output "$FANOUT" \
-  --component U5 --layers F.Cu B.Cu \
-  --track-width 0.2 --clearance 0.15 --via-size 0.25 --via-drill 0.1 \
+  --component U5 --layers F.Cu In2.Cu In3.Cu B.Cu \
+  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
   --diff-pairs "HDMI*" "CSI*" --diff-pair-gap 0.15 \
   --primary-escape vertical --rebalance-escape
 
-# ── Step 2: +1V2 power plane on In1.Cu ──
+# ── Step 2: +1V2 power plane on In2.Cu ──
 echo ""
 echo "=== Step 2: +1V2 power plane ==="
 $UV route_planes.py \
   "$FANOUT" --overwrite \
-  --nets "+1V2" --plane-layers In1.Cu \
-  --layers F.Cu In1.Cu B.Cu \
+  --nets "+1V2" --plane-layers In2.Cu \
+  --layers F.Cu In2.Cu In3.Cu B.Cu \
   --via-size 0.45 --via-drill 0.2 \
   --track-width 0.2 --clearance 0.15 \
   --zone-clearance 0.2 --board-edge-clearance 0.5
 
-# ── Step 3: CSI differential pairs (U5 → J10, ~72mm) ──
-# Routes what it can as diff pairs; CSI_D0 may fail (ok — routed single-ended in step 5)
+# ── Step 3: CSI differential pairs (U5 → J10, 4 signal layers) ──
 echo ""
 echo "=== Step 3: CSI differential pairs ==="
 $UV route_diff.py \
   "$FANOUT" --overwrite \
   --nets "CSI_*" \
-  --layers F.Cu B.Cu \
+  --layers F.Cu In2.Cu In3.Cu B.Cu \
   --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
   --diff-pair-gap 0.15 --grid-step 0.025 \
   --max-ripup 5 --max-iterations 500000 \
   --no-bga-zones U5 --via-cost 20 --routing-clearance-margin 1.3 --verbose || true
 
-# ── Step 4: Ethernet differential pairs (U5 → J9, ~70mm) ──
+# ── Step 4: Ethernet differential pairs (U5 → J9, 4 signal layers) ──
 echo ""
 echo "=== Step 4: Ethernet differential pairs ==="
 $UV route_diff.py \
   "$FANOUT" --overwrite \
   --nets "ETH_*" \
-  --layers F.Cu B.Cu \
+  --layers F.Cu In2.Cu In3.Cu B.Cu \
   --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
   --diff-pair-gap 0.15 --grid-step 0.05 \
   --max-ripup 5 --max-iterations 500000 \
   --via-cost 20 --routing-clearance-margin 1.3 --verbose || true
 
-# ── Step 5: Remaining single-ended signal nets ──
-# Exclude diff pair nets already routed in steps 3-4 (they show as multi-point
-# and the single-ended router can create conflicting partial routes)
+# ── Step 5: Remaining single-ended signal nets (4 signal layers) ──
 echo ""
 echo "=== Step 5: Single-ended signal nets ==="
 $UV route.py \
   "$FANOUT" "$ROUTED" \
-  --auto --layers F.Cu B.Cu \
+  --auto --layers F.Cu In2.Cu In3.Cu B.Cu \
   --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
   --via-cost 20 --max-iterations 500000 --max-ripup 5 --grid-step 0.05 \
   --no-bga-zones U5 --routing-clearance-margin 1.3
 
-# ── Step 6: Fallback — route remaining nets with inner layers ──
+# ── Step 6: Fallback — route on all 6 layers including planes ──
 echo ""
-echo "=== Step 6: Inner-layer fallback for unrouted nets ==="
+echo "=== Step 6: Full-stackup fallback for unrouted nets ==="
 $UV route.py \
   "$ROUTED" --overwrite \
-  --layers F.Cu In1.Cu B.Cu \
+  --layers F.Cu In1.Cu In2.Cu In3.Cu In4.Cu B.Cu \
   --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
   --via-cost 20 --max-iterations 500000 --max-ripup 3 --grid-step 0.05 \
-  --layer-costs 1.0 2.0 1.0 \
+  --layer-costs 1.0 3.0 1.0 1.0 3.0 1.0 \
   --no-bga-zones U5 --routing-clearance-margin 1.3 \
   --auto
 
