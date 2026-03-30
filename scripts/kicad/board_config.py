@@ -39,7 +39,7 @@ def _default_theme() -> dict:
 
 @dataclass
 class BoardConfig:
-    width:   float = 110.0   # mm
+    width:   float = 120.0   # mm
     height:  float = 92.0    # mm
     layers:  int   = 4
     page:    str   = "A4"    # page size for origin calculation
