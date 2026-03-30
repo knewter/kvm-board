@@ -15,6 +15,71 @@ import torch.nn as nn
 from torch import Tensor
 
 
+def compute_escape_corridors(
+    pad_positions_mm: list[tuple[float, float]],
+    escape_directions: list[str],
+    track_width_mm: float = 0.2,
+    clearance_mm: float = 0.15,
+    exit_margin_mm: float = 1.0,
+) -> list[tuple[float, float, float, float]]:
+    """Compute BGA escape corridor rectangles.
+
+    Each corridor extends from a pad in its escape direction.
+    Width = track_width + 2 * clearance. Length = exit_margin.
+
+    Parameters
+    ----------
+    pad_positions_mm : list of (x, y) pad centre positions in mm.
+    escape_directions : list of direction strings ('up', 'down', 'left', 'right'),
+        one per pad.
+    track_width_mm : float
+        Routing track width in mm.
+    clearance_mm : float
+        Clearance on each side of the track in mm.
+    exit_margin_mm : float
+        Length of the corridor (parallel to escape direction) in mm.
+
+    Returns
+    -------
+    list of (x1, y1, x2, y2) rectangles in mm, one per pad.
+    Rectangles are always normalised so x1 < x2 and y1 < y2.
+    """
+    half_width = (track_width_mm + 2.0 * clearance_mm) / 2.0
+    corridors: list[tuple[float, float, float, float]] = []
+
+    for (px, py), direction in zip(pad_positions_mm, escape_directions):
+        if direction == 'up':
+            # Extends upward (negative y)
+            x1 = px - half_width
+            x2 = px + half_width
+            y1 = py - exit_margin_mm
+            y2 = py
+        elif direction == 'down':
+            # Extends downward (positive y)
+            x1 = px - half_width
+            x2 = px + half_width
+            y1 = py
+            y2 = py + exit_margin_mm
+        elif direction == 'left':
+            # Extends left (negative x)
+            x1 = px - exit_margin_mm
+            x2 = px
+            y1 = py - half_width
+            y2 = py + half_width
+        elif direction == 'right':
+            # Extends right (positive x)
+            x1 = px
+            x2 = px + exit_margin_mm
+            y1 = py - half_width
+            y2 = py + half_width
+        else:
+            raise ValueError(f"Unknown escape direction {direction!r}; expected 'up', 'down', 'left', or 'right'")
+
+        corridors.append((x1, y1, x2, y2))
+
+    return corridors
+
+
 class BGAEscapePenalty(nn.Module):
     """Annular keep-out penalty for BGA components.
 

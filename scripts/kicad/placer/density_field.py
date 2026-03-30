@@ -165,6 +165,52 @@ class DensityFieldPenalty(nn.Module):
         row_hi = min(self.My, math.ceil(y2_um / bs))
         self.rho_target[row_lo:row_hi, col_lo:col_hi] = 0.0  # type: ignore[index]
 
+    def add_soft_exclusions(
+        self,
+        exclusions: list[tuple[float, float, float]],
+        scale: float = 0.3,
+    ) -> None:
+        """Reduce rho_target with Gaussian falloff around exclusion points.
+
+        Parameters
+        ----------
+        exclusions : list of (x_um, y_um, radius_um)
+            Centre and radius of each soft-exclusion region in microns.
+        scale : float
+            Minimum multiplier at the exclusion centre.  For example, 0.3
+            reduces ρ_target to 30 % of its current value at the centre.
+            Gaussian sigma = radius / 2.  Only bins within 2 * radius of the
+            centre are affected.
+        """
+        bs = self.bin_size_um
+        rho_target: Tensor = self.rho_target  # type: ignore[assignment]
+
+        for x_um, y_um, radius_um in exclusions:
+            sigma = radius_um / 2.0
+            sigma2 = sigma * sigma
+
+            # Bin index of exclusion centre (fractional)
+            cx_bin = x_um / bs
+            cy_bin = y_um / bs
+            r_bins = radius_um / bs  # search radius in bins
+
+            col_lo = max(0, int(math.floor(cx_bin - 2.0 * r_bins)))
+            col_hi = min(self.Mx, int(math.ceil(cx_bin + 2.0 * r_bins)) + 1)
+            row_lo = max(0, int(math.floor(cy_bin - 2.0 * r_bins)))
+            row_hi = min(self.My, int(math.ceil(cy_bin + 2.0 * r_bins)) + 1)
+
+            for row in range(row_lo, row_hi):
+                for col in range(col_lo, col_hi):
+                    # Bin centre position in µm
+                    bx = (col + 0.5) * bs
+                    by = (row + 0.5) * bs
+                    dx = bx - x_um
+                    dy = by - y_um
+                    d2 = dx * dx + dy * dy
+                    gaussian = math.exp(-0.5 * d2 / sigma2)
+                    multiplier = 1.0 - (1.0 - scale) * gaussian
+                    rho_target[row, col] = rho_target[row, col] * multiplier
+
     def modulate_target(self, congestion_map: Tensor) -> None:
         """Reduce ρ_target where routing congestion > 1.
 

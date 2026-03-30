@@ -199,6 +199,56 @@ class TestExclusionZone:
         )
 
 
+class TestSoftExclusions:
+    def test_add_soft_exclusions(self):
+        """Soft exclusions reduce rho_target around conflict points."""
+        density = DensityFieldPenalty(
+            board_w_um=10000.0, board_h_um=10000.0,
+            comp_widths_um=torch.tensor([500.0]),
+            comp_heights_um=torch.tensor([500.0]),
+            bin_size_mm=1.0, target_density=0.7,
+        )
+        initial = density.rho_target.clone()
+        density.add_soft_exclusions([(5000.0, 5000.0, 3000.0)], scale=0.3)
+        assert density.rho_target[5, 5] < initial[5, 5]  # center reduced
+        # Corner bin [0,0] is ~6364 µm from centre; gaussian attenuation is
+        # negligible (< 1e-3) but may not be exactly zero due to the 2*radius
+        # search window touching the corner bin.  Verify it is effectively unaffected.
+        assert float(density.rho_target[0, 0]) == pytest.approx(float(initial[0, 0]), abs=1e-3)
+
+    def test_soft_exclusion_center_approaches_scale(self):
+        """At the exclusion centre the rho_target should approach scale * initial."""
+        density = DensityFieldPenalty(
+            board_w_um=10000.0, board_h_um=10000.0,
+            comp_widths_um=torch.tensor([500.0]),
+            comp_heights_um=torch.tensor([500.0]),
+            bin_size_mm=1.0, target_density=0.7,
+        )
+        initial_center = float(density.rho_target[5, 5])
+        # Large radius so the centre bin is well within 2*sigma
+        density.add_soft_exclusions([(5000.0, 5000.0, 10000.0)], scale=0.3)
+        reduced = float(density.rho_target[5, 5])
+        # Should be close to scale * initial (not exact due to bin centre offset)
+        assert reduced < initial_center * 0.5
+
+    def test_soft_exclusion_multiple_points(self):
+        """Multiple soft exclusions each reduce their respective regions."""
+        density = DensityFieldPenalty(
+            board_w_um=10000.0, board_h_um=10000.0,
+            comp_widths_um=torch.tensor([500.0]),
+            comp_heights_um=torch.tensor([500.0]),
+            bin_size_mm=1.0, target_density=0.7,
+        )
+        initial = density.rho_target.clone()
+        # Two exclusions far apart
+        density.add_soft_exclusions([
+            (500.0, 500.0, 500.0),
+            (9500.0, 9500.0, 500.0),
+        ], scale=0.3)
+        assert density.rho_target[0, 0] < initial[0, 0]   # near first exclusion
+        assert density.rho_target[9, 9] < initial[9, 9]   # near second exclusion
+
+
 class TestReport:
     def test_report_returns_required_keys(self):
         """report() must return a dict containing value, overflow, and grid_shape."""

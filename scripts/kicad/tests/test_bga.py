@@ -278,6 +278,66 @@ class TestMultipleBGAs:
 # Report
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Escape corridor computation
+# ---------------------------------------------------------------------------
+
+class TestComputeEscapeCorridors:
+    def test_compute_escape_corridors(self):
+        """Escape corridors are rectangles extending from BGA pads."""
+        from placer.bga import compute_escape_corridors
+        corridors = compute_escape_corridors(
+            pad_positions_mm=[(4.75, 4.75), (5.25, 4.75), (4.75, 5.25), (5.25, 5.25)],
+            escape_directions=['up', 'up', 'down', 'down'],
+        )
+        assert len(corridors) == 4
+        for c in corridors:
+            assert len(c) == 4
+            assert c[2] > c[0]  # x2 > x1
+            assert c[3] > c[1]  # y2 > y1
+
+    def test_escape_corridor_dimensions(self):
+        """Corridor width = track+2*clearance, length = exit_margin."""
+        from placer.bga import compute_escape_corridors
+        corridors = compute_escape_corridors(
+            pad_positions_mm=[(5.0, 5.0)],
+            escape_directions=['up'],
+            track_width_mm=0.2,
+            clearance_mm=0.15,
+            exit_margin_mm=1.0,
+        )
+        x1, y1, x2, y2 = corridors[0]
+        assert abs((x2 - x1) - 0.5) < 0.01   # 0.2 + 2*0.15
+        assert abs((y2 - y1) - 1.0) < 0.01   # exit_margin
+
+    def test_escape_corridor_left_right(self):
+        """Left and right corridors have correct orientation."""
+        from placer.bga import compute_escape_corridors
+        corridors = compute_escape_corridors(
+            pad_positions_mm=[(5.0, 5.0), (5.0, 5.0)],
+            escape_directions=['left', 'right'],
+            track_width_mm=0.2,
+            clearance_mm=0.15,
+            exit_margin_mm=1.0,
+        )
+        x1_l, y1_l, x2_l, y2_l = corridors[0]  # left corridor
+        x1_r, y1_r, x2_r, y2_r = corridors[1]  # right corridor
+        # Width (x) = exit_margin, height (y) = track + 2*clearance
+        assert abs((x2_l - x1_l) - 1.0) < 0.01
+        assert abs((y2_l - y1_l) - 0.5) < 0.01
+        assert abs((x2_r - x1_r) - 1.0) < 0.01
+        assert abs((y2_r - y1_r) - 0.5) < 0.01
+
+    def test_escape_corridor_invalid_direction_raises(self):
+        """Invalid direction string must raise ValueError."""
+        from placer.bga import compute_escape_corridors
+        with pytest.raises(ValueError):
+            compute_escape_corridors(
+                pad_positions_mm=[(5.0, 5.0)],
+                escape_directions=['diagonal'],
+            )
+
+
 class TestReport:
     def test_report_keys(self):
         """report() must return a dict with the expected keys."""
