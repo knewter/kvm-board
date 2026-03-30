@@ -583,45 +583,108 @@ uv run layout_board.py
 """
 
 [tasks."kicad:route:auto"]
-description = "BGA fanout + autoroute (no KiCad needed, works on saved .kicad_pcb)"
+description = "Full routing pipeline: BGA fanout + power planes + diff pairs + single-ended (no KiCad needed)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="{{config_root}}"
 PCB="$ROOT/hardware/kvm-carrier.kicad_pcb"
+PRO="$ROOT/hardware/kvm-carrier.kicad_pro"
 FANOUT="$ROOT/hardware/kvm-carrier-fanout.kicad_pcb"
 ROUTED="$ROOT/hardware/kvm-carrier-routed.kicad_pcb"
 ROUTER="$ROOT/.tools/KiCadRoutingTools"
+UV="uv run --with numpy --with scipy --with shapely python"
+
+# Copy project file so kicad-cli DRC finds matching design rules
+cp "$PRO" "$ROOT/hardware/kvm-carrier-fanout.kicad_pro"
+cp "$PRO" "$ROOT/hardware/kvm-carrier-routed.kicad_pro"
 
 # Install router if needed
 if [ ! -d "$ROUTER" ]; then
   bash "$ROOT/scripts/kicad/install_router.sh"
-  cd "$ROUTER" && uv run --with numpy --with scipy --with shapely python build_router.py
+  cd "$ROUTER" && $UV build_router.py
   git -C "$ROUTER" apply "$ROOT/scripts/kicad/kicad10-parser.patch" 2>/dev/null || true
 fi
 
 cd "$ROUTER"
 
+# ── Step 1: BGA fanout on U5 (vertical escape, diff-pair aware) ──
 echo "=== Step 1: BGA fanout on U5 ==="
-uv run --with numpy --with scipy --with shapely python bga_fanout.py \
+$UV bga_fanout.py \
   "$PCB" --output "$FANOUT" \
   --component U5 --layers F.Cu B.Cu \
-  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
-  --diff-pairs "HDMI*" "CSI*" --diff-pair-gap 0.15
+  --track-width 0.2 --clearance 0.15 --via-size 0.3 --via-drill 0.15 \
+  --diff-pairs "HDMI*" "CSI*" --diff-pair-gap 0.15 \
+  --primary-escape vertical --rebalance-escape
 
+# ── Step 2: +1V2 power plane on In1.Cu ──
 echo ""
-echo "=== Step 2: Autoroute signal nets ==="
-uv run --with numpy --with scipy --with shapely python route.py \
+echo "=== Step 2: +1V2 power plane ==="
+$UV route_planes.py \
+  "$FANOUT" --overwrite \
+  --nets "+1V2" --plane-layers In1.Cu \
+  --layers F.Cu In1.Cu B.Cu \
+  --via-size 0.45 --via-drill 0.2 \
+  --track-width 0.2 --clearance 0.15 \
+  --zone-clearance 0.2 --board-edge-clearance 0.5
+
+# ── Step 3: CSI differential pairs (U5 → J10, ~72mm) ──
+# Routes what it can as diff pairs; CSI_D0 may fail (ok — routed single-ended in step 5)
+echo ""
+echo "=== Step 3: CSI differential pairs ==="
+$UV route_diff.py \
+  "$FANOUT" --overwrite \
+  --nets "CSI_*" \
+  --layers F.Cu B.Cu \
+  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
+  --diff-pair-gap 0.15 --grid-step 0.025 \
+  --max-ripup 5 --max-iterations 500000 \
+  --no-bga-zones U5 --via-cost 20 --routing-clearance-margin 1.3 --verbose || true
+
+# ── Step 4: Ethernet differential pairs (U5 → J9, ~70mm) ──
+echo ""
+echo "=== Step 4: Ethernet differential pairs ==="
+$UV route_diff.py \
+  "$FANOUT" --overwrite \
+  --nets "ETH_*" \
+  --layers F.Cu B.Cu \
+  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
+  --diff-pair-gap 0.15 --grid-step 0.05 \
+  --max-ripup 5 --max-iterations 500000 \
+  --via-cost 20 --routing-clearance-margin 1.3 --verbose || true
+
+# ── Step 5: Remaining single-ended signal nets ──
+# Exclude diff pair nets already routed in steps 3-4 (they show as multi-point
+# and the single-ended router can create conflicting partial routes)
+echo ""
+echo "=== Step 5: Single-ended signal nets ==="
+$UV route.py \
   "$FANOUT" "$ROUTED" \
   --auto --layers F.Cu B.Cu \
   --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
-  --via-cost 20 --max-iterations 500000 --max-ripup 5 --grid-step 0.05
+  --via-cost 20 --max-iterations 500000 --max-ripup 5 --grid-step 0.05 \
+  --no-bga-zones U5 --routing-clearance-margin 1.3 \
+  "!ETH_TXP" "!ETH_TXN" "!ETH_RXP" "!ETH_RXN" \
+  "!CSI_CKP" "!CSI_CKN" "!CSI_D1P" "!CSI_D1N"
+
+# ── Step 6: Fallback — route remaining nets with inner layers ──
+echo ""
+echo "=== Step 6: Inner-layer fallback for unrouted nets ==="
+$UV route.py \
+  "$ROUTED" --overwrite \
+  --layers F.Cu In1.Cu B.Cu \
+  --track-width 0.2 --clearance 0.15 --via-size 0.45 --via-drill 0.2 \
+  --via-cost 20 --max-iterations 500000 --max-ripup 3 --grid-step 0.05 \
+  --layer-costs 1.0 2.0 1.0 \
+  --no-bga-zones U5 --routing-clearance-margin 1.3 \
+  "!ETH_TXP" "!ETH_TXN" "!ETH_RXP" "!ETH_RXN" \
+  "!CSI_CKP" "!CSI_CKN" "!CSI_D1P" "!CSI_D1N" \
+  --auto
 
 echo ""
 echo "=== Done ==="
 echo "Fanout: $FANOUT"
 echo "Routed: $ROUTED"
-echo "Open in KiCad: File → Open → $ROUTED"
 """
 
 [tasks."kicad:drc"]

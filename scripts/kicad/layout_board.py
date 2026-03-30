@@ -41,6 +41,7 @@ from kipy.board_types import (
     Zone,
     PolygonWithHoles,
     PolyLineNode,
+    from_mm,
 )
 from kipy.common_types import Vector2
 from kipy.geometry import Angle
@@ -625,6 +626,8 @@ def phase_8_copper_zones(board, cfg):
         z = Zone()
         z.net = net
         z.layers = [BoardLayer.Value(layer_name)]
+        z.clearance = from_mm(0.15)       # match board min clearance
+        z.min_thickness = from_mm(0.25)   # min copper width in zone fill
         outline = PolygonWithHoles()
         for x, y in corners:
             outline.outline.append(PolyLineNode.from_xy(int(x * 1e6), int(y * 1e6)))
