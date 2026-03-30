@@ -116,7 +116,10 @@ class AnalyticalPlacer:
         momentum: float = 0.9,
         device: Optional[torch.device] = None,
     ) -> None:
-        self.device = device or torch.device("cpu")
+        if device is None:
+            self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        else:
+            self.device = device
         self.board_w_mm = board_w_mm
         self.board_h_mm = board_h_mm
         self.board_w_um = board_w_mm * MM_TO_UM
@@ -321,6 +324,10 @@ class AnalyticalPlacer:
 
     def place(self) -> Tensor:
         """Run Nesterov gradient descent and return (N, 2) positions in mm."""
+        # Synchronise GPU before timing to get accurate wall-clock measurements
+        if self.device.type == 'cuda':
+            torch.cuda.synchronize()
+
         # Convert initial positions to microns, ensure on correct device
         pos = self.initial_positions_mm.clone().detach().to(self.device) * MM_TO_UM
         pos.requires_grad_(False)
@@ -525,8 +532,13 @@ class AnalyticalPlacer:
             print(f"  Diagnostics CSV: {csv_path}")
             self._save_plots()
 
-        # Convert back to mm
-        return pos.detach() / MM_TO_UM
+        # Synchronise GPU before final transfer
+        if self.device.type == 'cuda':
+            torch.cuda.synchronize()
+
+        # Convert back to mm, always return on CPU
+        positions_mm = pos.detach().cpu() / MM_TO_UM
+        return positions_mm
 
     def _save_plots(self):
         """Generate diagnostic PNG with convergence curves."""

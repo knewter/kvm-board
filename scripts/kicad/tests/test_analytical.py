@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pytest", "torch"]
+# ///
 """Tests for the analytical placement engine."""
 from __future__ import annotations
 
@@ -148,6 +152,43 @@ class TestAnalyticalPlacer:
             assert expected_keys.issubset(diag.keys()), (
                 f"Missing keys: {expected_keys - diag.keys()}"
             )
+
+    def test_device_selection_cpu(self):
+        """AnalyticalPlacer defaults to CPU when no CUDA available or when explicitly set."""
+        placer = self._make_placer(max_iterations=10)
+        assert placer.device == torch.device("cpu")
+
+    def test_device_auto_selects(self):
+        """When device=None, placer auto-selects CUDA if available, else CPU."""
+        nl, refs = self._make_simple()
+        n = len(refs)
+        placer = AnalyticalPlacer(
+            board_w_mm=100.0,
+            board_h_mm=80.0,
+            comp_refs=refs,
+            comp_widths_mm=[5.0] * n,
+            comp_heights_mm=[5.0] * n,
+            fixed_mask=[False] * n,
+            netlist=nl,
+            near_pairs=[],
+            near_max_dists=[],
+            bga_indices=[],
+            bga_radii_mm=[],
+            bga_escape_mm=[],
+            exclusions=[],
+            max_iterations=10,
+            device=None,  # auto-select
+        )
+        expected = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        assert placer.device == expected
+
+    def test_tensors_on_device(self):
+        """Internal tensors should be on the configured device."""
+        placer = self._make_placer(max_iterations=10)
+        assert placer.initial_positions_mm.device == torch.device("cpu")
+        assert placer._comp_widths_um.device == torch.device("cpu")
+        assert placer._comp_heights_um.device == torch.device("cpu")
+        assert placer._fixed_mask.device == torch.device("cpu")
 
     def test_near_constraint_pulls_together(self):
         """Components with near-constraints should end up close together."""
