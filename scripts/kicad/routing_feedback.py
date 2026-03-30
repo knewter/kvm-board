@@ -28,6 +28,7 @@ def extract_feedback(
     net_weight_multiplier: float = 3.0,
     net_weight_cap: float = 5.0,
     zone_conflict_radius_mm: float = 4.0,
+    drc_unconnected: list[dict] = None,
 ) -> dict:
     """Produce a feedback dict from routing results.
 
@@ -78,6 +79,33 @@ def extract_feedback(
                 y = pad.get("y")
                 if x is not None and y is not None:
                     failed_pad_positions.setdefault(net_name, []).append((float(x), float(y)))
+
+    # --- extract failed nets from DRC unconnected items and shorts ---
+    import re
+    POWER_NETS = frozenset({'GND', '+3V3', '+1V2', '+1V8', '+2V5', '+5V', 'HDMI_5V'})
+
+    # From unconnected items: parse net name from item description "[NetName]"
+    for item in (drc_unconnected or []):
+        for sub in item.get("items", []):
+            desc = sub.get("description", "")
+            m = re.search(r'\[([^\]]+)\]', desc)
+            if m:
+                net = m.group(1)
+                if net not in POWER_NETS:
+                    failed_nets.add(net)
+                pos = sub.get("pos", {})
+                x, y = pos.get("x"), pos.get("y")
+                if x is not None and y is not None:
+                    failed_pad_positions.setdefault(net, []).append((float(x), float(y)))
+
+    # From shorts: parse net names from description "nets X and Y"
+    for short in drc_shorts:
+        desc = short.get("description", "")
+        m = re.search(r'nets\s+(.*?)\s+and\s+(.*?)\)', desc)
+        if m:
+            for net in (m.group(1), m.group(2)):
+                if net not in POWER_NETS:
+                    failed_nets.add(net)
 
     # --- build failed_net_weights ---
     failed_net_weights: dict[str, float] = {}

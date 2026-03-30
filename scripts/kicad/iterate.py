@@ -149,13 +149,17 @@ def extract_and_save_feedback(
     if previous_feedback:
         previous_net_weights = previous_feedback.get("failed_net_weights", {})
 
+    # Extract DRC unconnected items
+    drc_unconnected = drc.get("unconnected_items", [])
+
     feedback = routing_feedback.extract_feedback(
         router_summaries=router_summaries,
         drc_shorts=drc_shorts,
         previous_net_weights=previous_net_weights,
-        density_bin_size_mm=5.0,
+        density_bin_size_mm=1.0,
         board_w_mm=120.0,
         board_h_mm=92.0,
+        drc_unconnected=drc_unconnected,
     )
 
     routing_feedback.save_feedback(feedback, FEEDBACK_PATH)

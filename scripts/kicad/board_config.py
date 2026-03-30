@@ -59,7 +59,7 @@ class BoardConfig:
     analytical_bga_weight: float = 0.5
     analytical_near_weight: float = 1.0
     analytical_rotation_rounds: int = 3
-    analytical_nesterov_lr: float = 0.01     # learning rate (in micron-space)
+    analytical_nesterov_lr: float = 0.05     # learning rate (in micron-space)
     analytical_nesterov_momentum: float = 0.9
 
     stackup: dict = field(default_factory=_default_stackup)
