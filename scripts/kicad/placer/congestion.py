@@ -121,6 +121,70 @@ class RUDYEstimator:
 
         return demand
 
+    def set_zone_supply_mask(
+        self,
+        zone_pads: list[dict],
+        zone_clearance_factor: float = 2.0,
+    ) -> None:
+        """Precompute per-bin supply reduction from zone-connected pads.
+
+        Zone copper fills between pads, reducing routing channels.
+        Computed once at init — zone pads are on fixed components and don't move.
+
+        Parameters
+        ----------
+        zone_pads : list of dict
+            Each dict: {'x_um': float, 'y_um': float, 'radius_um': float}
+            (pad center + effective radius including clearance halo)
+        zone_clearance_factor : float
+            Each mm^2 of zone pad blocks this many mm^2 of routing space (default 2.0).
+        """
+        mask = torch.ones(self.num_bins_y, self.num_bins_x, dtype=torch.float32)
+        bs = self.bin_size_um
+        bin_area = bs * bs  # µm²
+
+        for pad in zone_pads:
+            cx = float(pad["x_um"])
+            cy = float(pad["y_um"])
+            r = float(pad["radius_um"])
+
+            # Bounding box of the clearance circle — find overlapping bins
+            col_lo = max(0, int(math.floor((cx - r) / bs)))
+            col_hi = min(self.num_bins_x, int(math.ceil((cx + r) / bs)))
+            row_lo = max(0, int(math.floor((cy - r) / bs)))
+            row_hi = min(self.num_bins_y, int(math.ceil((cy + r) / bs)))
+
+            r_sq = r * r
+            for row in range(row_lo, row_hi):
+                for col in range(col_lo, col_hi):
+                    # Bin centre
+                    bx_c = (col + 0.5) * bs
+                    by_c = (row + 0.5) * bs
+
+                    # Approximate overlap: clamp the circle's bbox onto this bin
+                    # and compute the fraction of the bin covered.
+                    # Use a conservative circular cap approximation:
+                    # overlap_area ≈ π * min(r, bin_half)² clamped to bin_area.
+                    dx = max(0.0, abs(bx_c - cx) - bs * 0.5)
+                    dy = max(0.0, abs(by_c - cy) - bs * 0.5)
+                    dist_sq = dx * dx + dy * dy
+
+                    if dist_sq >= r_sq:
+                        # Circle does not reach this bin
+                        continue
+
+                    # Overlap fraction: ratio of blocked area to bin area,
+                    # scaled by zone_clearance_factor.
+                    # Approximate blocked area as min(circle area, bin area).
+                    circle_area = math.pi * r_sq
+                    overlap_fraction = min(circle_area, bin_area) / bin_area
+                    reduction = overlap_fraction * zone_clearance_factor
+
+                    mask[row, col] -= reduction
+
+        # Clamp supply mask to [0.1, 1.0]
+        self.zone_supply_mask = mask.clamp(min=0.1, max=1.0)
+
     def congestion_ratio(self, demand: Tensor) -> Tensor:
         """Compute congestion ratio (demand / supply) per bin.
 
@@ -134,7 +198,10 @@ class RUDYEstimator:
         Tensor, shape (num_bins_y, num_bins_x), float32
             Values > 1.0 indicate over-congested bins.
         """
-        return demand / self.supply_per_bin
+        effective_supply = self.supply_per_bin
+        if hasattr(self, "zone_supply_mask"):
+            effective_supply = self.supply_per_bin * self.zone_supply_mask
+        return demand / effective_supply
 
     # ------------------------------------------------------------------
     # Reporting
