@@ -116,6 +116,8 @@ class AnalyticalPlacer:
         momentum: float = 0.9,
         device: Optional[torch.device] = None,
         routing_feedback: dict = None,
+        zone_pads: list[dict] = None,
+        escape_corridors: list[tuple[float, float, float, float]] = None,
     ) -> None:
         if device is None:
             self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -244,6 +246,20 @@ class AnalyticalPlacer:
             board_h_um=self.board_h_um,
             bin_size_mm=density_bin_size,
         )
+        if zone_pads:
+            self._rudy.set_zone_supply_mask(zone_pads, zone_clearance_factor=2.0)
+            print(f"  Zone-aware RUDY: {len(zone_pads)} zone pads reduce routing supply")
+
+        # Escape corridor soft exclusions (BGA fanout paths)
+        if escape_corridors:
+            for x1, y1, x2, y2 in escape_corridors:
+                cx_um = (x1 + x2) / 2 * MM_TO_UM
+                cy_um = (y1 + y2) / 2 * MM_TO_UM
+                radius_um = max(x2 - x1, y2 - y1) / 2 * MM_TO_UM
+                self._density_term.add_soft_exclusions(
+                    [(cx_um, cy_um, radius_um)], scale=0.2
+                )
+            print(f"  Fanout corridors: {len(escape_corridors)} escape path soft exclusions")
 
         # Store net names for feedback lookup
         self._net_names = tensors.get("net_names", [])

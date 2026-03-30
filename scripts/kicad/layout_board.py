@@ -893,6 +893,55 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
     if bga_indices:
         print(f"  {len(bga_indices)} BGA/QFN components identified")
 
+    # --- 4b. Build zone pad list for RUDY supply reduction ---
+    from placer.netlist import POWER_NETS
+    zone_pads = []
+    for ref, fp in fp_lookup.items():
+        for pad in fp.pads:
+            net_name = ""
+            if hasattr(pad, 'net') and pad.net:
+                net_name = pad.net.name if hasattr(pad.net, 'name') else str(pad.net)
+            if any(pn in net_name for pn in POWER_NETS):
+                pad_x = pad.position.x / 1e6 - cfg.origin_x
+                pad_y = pad.position.y / 1e6 - cfg.origin_y
+                pad_r = max(pad.size.x, pad.size.y) / 2e6 + 0.15  # mm, radius + clearance
+                zone_pads.append({
+                    'x_um': pad_x * 1000.0,
+                    'y_um': pad_y * 1000.0,
+                    'radius_um': pad_r * 1000.0,
+                })
+    if zone_pads:
+        print(f"  {len(zone_pads)} zone-connected pads for RUDY supply reduction")
+
+    # --- 4c. Compute BGA escape corridors ---
+    from placer.bga import compute_escape_corridors
+    escape_corridors = []
+    for i in bga_indices:
+        ref = comp_refs[i]
+        if ref not in fp_lookup:
+            continue
+        fp = fp_lookup[ref]
+        pad_positions = []
+        for pad in fp.pads:
+            px = pad.position.x / 1e6 - cfg.origin_x
+            py = pad.position.y / 1e6 - cfg.origin_y
+            pad_positions.append((px, py))
+        if not pad_positions:
+            continue
+        # Vertical primary escape — top half goes up, bottom half goes down
+        fp_cy = sum(py for _, py in pad_positions) / len(pad_positions)
+        escape_dirs = ['up' if py < fp_cy else 'down' for _, py in pad_positions]
+        corridors = compute_escape_corridors(
+            pad_positions_mm=pad_positions,
+            escape_directions=escape_dirs,
+            track_width_mm=0.2,
+            clearance_mm=0.15,
+            exit_margin_mm=1.0,
+        )
+        escape_corridors.extend(corridors)
+    if escape_corridors:
+        print(f"  {len(escape_corridors)} BGA escape corridor soft exclusions")
+
     # --- 5. Collect exclusion zones ---
     exclusions = [(ez.x1, ez.y1, ez.x2, ez.y2) for ez in constraints.exclusions()]
     # Add resolved anchored exclusions from state
@@ -987,6 +1036,8 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         max_iterations=cfg.analytical_max_iterations,
         device=_device,
         routing_feedback=routing_feedback,
+        zone_pads=zone_pads,
+        escape_corridors=escape_corridors,
     )
     # Warm start: ALL components get V3 positions (not just fixed)
     for i, ref in enumerate(comp_refs):
