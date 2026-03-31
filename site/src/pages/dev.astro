@@ -1,0 +1,213 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Pipeline Dev Server">
+  <div class="min-h-screen bg-base-200 p-6 font-mono">
+    <header class="mb-8">
+      <h1 class="text-3xl font-bold tracking-tight">kehVM Pipeline</h1>
+      <p class="text-base-content/60 mt-1">Live routing progress</p>
+    </header>
+
+    <div id="app" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Status panel -->
+      <div class="lg:col-span-2 space-y-4">
+        <div class="bg-base-100 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">Pipeline Steps</h2>
+            <span id="status-badge" class="badge badge-ghost">waiting</span>
+          </div>
+          <div id="steps" class="space-y-2">
+            <div class="text-base-content/40 text-sm">Waiting for pipeline data...</div>
+          </div>
+        </div>
+
+        <!-- Render preview -->
+        <div class="bg-base-100 p-4">
+          <h2 class="text-lg font-semibold mb-3">Board Render</h2>
+          <div id="render-container" class="flex items-center justify-center min-h-48 bg-base-200">
+            <span class="text-base-content/30 text-sm">No render available yet</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats sidebar -->
+      <div class="space-y-4">
+        <div class="bg-base-100 p-4">
+          <h2 class="text-lg font-semibold mb-3">DRC Results</h2>
+          <div id="drc-stats" class="space-y-3">
+            <div class="text-base-content/40 text-sm">Awaiting DRC...</div>
+          </div>
+        </div>
+
+        <div class="bg-base-100 p-4">
+          <h2 class="text-lg font-semibold mb-3">Timing</h2>
+          <div id="timing" class="space-y-1 text-sm">
+            <div class="text-base-content/40">Not started</div>
+          </div>
+        </div>
+
+        <div class="bg-base-100 p-4">
+          <h2 class="text-lg font-semibold mb-3">Log</h2>
+          <div id="log" class="text-xs text-base-content/60 max-h-64 overflow-y-auto space-y-0.5">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    const POLL_INTERVAL = 1500;
+    let lastData = null;
+    let pollTimer = null;
+
+    function formatDuration(seconds) {
+      if (seconds < 60) return `${seconds.toFixed(1)}s`;
+      const m = Math.floor(seconds / 60);
+      const s = (seconds % 60).toFixed(0);
+      return `${m}m ${s}s`;
+    }
+
+    function statusIcon(status) {
+      switch (status) {
+        case 'done': return '<span class="text-success">&#10003;</span>';
+        case 'running': return '<span class="loading loading-spinner loading-xs"></span>';
+        case 'failed': return '<span class="text-error">&#10007;</span>';
+        default: return '<span class="text-base-content/30">&#9679;</span>';
+      }
+    }
+
+    function statusColor(status) {
+      switch (status) {
+        case 'done': return 'border-success/30 bg-success/5';
+        case 'running': return 'border-primary/40 bg-primary/5';
+        case 'failed': return 'border-error/30 bg-error/5';
+        default: return 'border-base-300 bg-base-200/50';
+      }
+    }
+
+    function renderSteps(steps) {
+      const container = document.getElementById('steps');
+      if (!steps || steps.length === 0) {
+        container.innerHTML = '<div class="text-base-content/40 text-sm">No steps yet</div>';
+        return;
+      }
+      container.innerHTML = steps.map((step, i) => {
+        const duration = step.completed_at
+          ? formatDuration(step.completed_at - step.started_at)
+          : step.started_at
+            ? formatDuration((Date.now() / 1000) - step.started_at)
+            : '';
+        const details = step.details && Object.keys(step.details).length > 0
+          ? `<span class="text-base-content/40 text-xs ml-2">${Object.entries(step.details).map(([k,v]) => `${k}: ${v}`).join(', ')}</span>`
+          : '';
+        return `
+          <div class="flex items-center gap-3 px-3 py-2 border ${statusColor(step.status)}">
+            <span class="w-5 text-center">${statusIcon(step.status)}</span>
+            <span class="font-medium text-sm flex-1">${step.name}</span>
+            <span class="text-xs text-base-content/40 tabular-nums">${duration}</span>
+            ${details}
+          </div>`;
+      }).join('');
+    }
+
+    function renderDRC(data) {
+      const container = document.getElementById('drc-stats');
+      if (!data.drc) {
+        container.innerHTML = '<div class="text-base-content/40 text-sm">Awaiting DRC...</div>';
+        return;
+      }
+      const drc = data.drc;
+      const shortsColor = drc.shorts === 0 ? 'text-success' : drc.shorts <= 5 ? 'text-warning' : 'text-error';
+      container.innerHTML = `
+        <div class="stat p-0">
+          <div class="stat-title text-xs">Shorts</div>
+          <div class="stat-value text-2xl ${shortsColor}">${drc.shorts}</div>
+        </div>
+        <div class="stat p-0">
+          <div class="stat-title text-xs">Unconnected</div>
+          <div class="stat-value text-xl">${drc.unconnected}</div>
+        </div>
+        <div class="stat p-0">
+          <div class="stat-title text-xs">Total Violations</div>
+          <div class="stat-value text-lg text-base-content/60">${drc.violations}</div>
+        </div>`;
+    }
+
+    function renderTiming(data) {
+      const container = document.getElementById('timing');
+      if (!data.started_at) return;
+      const elapsed = (data.finished_at || Date.now() / 1000) - data.started_at;
+      const stepsComplete = (data.steps || []).filter(s => s.status === 'done').length;
+      const stepsTotal = (data.steps || []).length;
+      container.innerHTML = `
+        <div class="flex justify-between"><span class="text-base-content/50">Elapsed</span><span>${formatDuration(elapsed)}</span></div>
+        <div class="flex justify-between"><span class="text-base-content/50">Steps</span><span>${stepsComplete}/${stepsTotal}</span></div>
+        <div class="flex justify-between"><span class="text-base-content/50">Status</span><span class="font-medium">${data.status}</span></div>`;
+    }
+
+    function renderBoard(data) {
+      const container = document.getElementById('render-container');
+      const renders = data.renders || [];
+      if (renders.length === 0) return;
+      const latest = renders[renders.length - 1];
+      container.innerHTML = `<img src="/pcb/${latest.filename}?t=${latest.timestamp}" alt="Board render" class="w-full" />`;
+    }
+
+    function addLog(msg) {
+      const log = document.getElementById('log');
+      const div = document.createElement('div');
+      div.textContent = `${new Date().toLocaleTimeString()} ${msg}`;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function updateBadge(status) {
+      const badge = document.getElementById('status-badge');
+      badge.textContent = status;
+      badge.className = 'badge ' + ({
+        'running': 'badge-primary',
+        'done': 'badge-success',
+        'failed': 'badge-error',
+      }[status] || 'badge-ghost');
+    }
+
+    async function poll() {
+      try {
+        const resp = await fetch('/pcb/pipeline-progress.json?t=' + Date.now());
+        if (!resp.ok) return;
+        const data = await resp.json();
+
+        // Detect changes
+        const newJson = JSON.stringify(data);
+        if (newJson === lastData) return;
+
+        const oldSteps = lastData ? JSON.parse(lastData).steps?.length : 0;
+        lastData = newJson;
+
+        renderSteps(data.steps);
+        renderDRC(data);
+        renderTiming(data);
+        renderBoard(data);
+        updateBadge(data.status);
+
+        // Log new step completions
+        if (data.steps && data.steps.length > oldSteps) {
+          const newStep = data.steps[data.steps.length - 1];
+          addLog(`Step: ${newStep.name} (${newStep.status})`);
+        }
+
+        // Stop polling when done
+        if (data.status === 'done' || data.status === 'failed') {
+          addLog(`Pipeline ${data.status}`);
+        }
+      } catch (e) {
+        // File not found yet — pipeline hasn't started
+      }
+    }
+
+    // Start polling
+    setInterval(poll, POLL_INTERVAL);
+    poll();
+    addLog('Dev server started, polling for pipeline progress...');
+  </script>
+</Layout>

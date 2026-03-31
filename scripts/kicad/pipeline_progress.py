@@ -1,0 +1,96 @@
+"""Pipeline progress reporter — writes status to JSON for the dev server.
+
+Usage:
+    from pipeline_progress import PipelineProgress
+
+    progress = PipelineProgress()
+    progress.start_step("BGA fanout")
+    progress.complete_step("BGA fanout", {"tracks": 83, "vias": 25})
+    progress.render_available("routed-3d.png")
+    progress.save()
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Optional
+
+
+_PROGRESS_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "site", "public", "pcb", "pipeline-progress.json"
+)
+
+
+class PipelineProgress:
+    def __init__(self, path: str = _PROGRESS_PATH):
+        self.path = path
+        self.data = {
+            "started_at": time.time(),
+            "status": "running",
+            "steps": [],
+            "renders": [],
+            "drc": None,
+            "shorts": None,
+            "unconnected": None,
+        }
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.save()
+
+    def start_step(self, name: str, tool: str = ""):
+        self.data["steps"].append({
+            "name": name,
+            "tool": tool,
+            "status": "running",
+            "started_at": time.time(),
+            "completed_at": None,
+            "details": {},
+        })
+        self.save()
+
+    def complete_step(self, name: str, details: Optional[dict] = None):
+        for step in self.data["steps"]:
+            if step["name"] == name and step["status"] == "running":
+                step["status"] = "done"
+                step["completed_at"] = time.time()
+                if details:
+                    step["details"] = details
+                break
+        self.save()
+
+    def fail_step(self, name: str, error: str = ""):
+        for step in self.data["steps"]:
+            if step["name"] == name and step["status"] == "running":
+                step["status"] = "failed"
+                step["completed_at"] = time.time()
+                step["details"]["error"] = error
+                break
+        self.save()
+
+    def render_available(self, filename: str):
+        self.data["renders"].append({
+            "filename": filename,
+            "timestamp": time.time(),
+        })
+        self.save()
+
+    def set_drc(self, shorts: int, unconnected: int, violations: int):
+        self.data["drc"] = {
+            "shorts": shorts,
+            "unconnected": unconnected,
+            "violations": violations,
+            "timestamp": time.time(),
+        }
+        self.data["shorts"] = shorts
+        self.data["unconnected"] = unconnected
+        self.save()
+
+    def finish(self, status: str = "done"):
+        self.data["status"] = status
+        self.data["finished_at"] = time.time()
+        self.save()
+
+    def save(self):
+        with open(self.path, "w") as f:
+            json.dump(self.data, f, indent=2)

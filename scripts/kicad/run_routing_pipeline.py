@@ -197,37 +197,61 @@ def main():
     if not os.path.isdir(ROUTER):
         subprocess.run(["bash", os.path.join(ROOT, "scripts", "kicad", "install_router.sh")])
 
+    # Progress reporter for dev server
+    from pipeline_progress import PipelineProgress
+    progress = PipelineProgress()
+
     print(f"=== {board_name} Routing Pipeline ({len(steps)} steps) ===\n")
 
     for i, step in enumerate(steps):
         name = step.get("name", f"Step {i+1}")
         tool = step["tool"]
         print(f"\n--- Step {i+1}: {name} ---")
+        progress.start_step(name, tool)
 
+        rc = 0
         if tool == "bga_fanout":
-            step_bga_fanout(step, defaults, pcb, fanout)
+            rc = step_bga_fanout(step, defaults, pcb, fanout)
         elif tool == "route_planes":
-            step_route_planes(step, defaults, fanout)
+            rc = step_route_planes(step, defaults, fanout)
         elif tool == "route_diff":
-            step_route_diff(step, defaults, fanout)
+            rc = step_route_diff(step, defaults, fanout)
         elif tool == "route":
             if i == len(steps) - 1 or steps[i+1]["tool"] != "route":
-                # Last route step or next is different — write to routed
                 is_first_route = not os.path.exists(routed)
                 if is_first_route:
-                    step_route(step, defaults, fanout, routed)
+                    rc = step_route(step, defaults, fanout, routed)
                 else:
-                    step_route(step, defaults, routed, routed, overwrite=True)
+                    rc = step_route(step, defaults, routed, routed, overwrite=True)
             else:
-                # First route step — write to routed
-                step_route(step, defaults, fanout, routed)
+                rc = step_route(step, defaults, fanout, routed)
+
+        if rc and rc != 0:
+            progress.fail_step(name)
+        else:
+            progress.complete_step(name)
 
     # Post-routing fixes
+    progress.start_step("Zone clearance fix", "postprocess")
     fix_zone_clearance([fanout, routed], defaults.get("clearance", 0.15))
+    progress.complete_step("Zone clearance fix")
 
+    # Generate a quick render for the dev server
+    try:
+        render_path = os.path.join(ROOT, "site", "public", "pcb", "pipeline-render.png")
+        subprocess.run([
+            "kicad-cli", "pcb", "render", routed,
+            "-o", render_path, "--width", "1600", "--height", "1200"
+        ], timeout=60)
+        progress.render_available("pipeline-render.png")
+    except Exception:
+        pass
+
+    progress.finish("done")
     print(f"\n=== Done ===")
     print(f"Fanout: {fanout}")
     print(f"Routed: {routed}")
+    print(f"Dev server: http://localhost:4321/dev")
 
 
 if __name__ == "__main__":
