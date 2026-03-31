@@ -841,7 +841,27 @@ def batch_route_diff_pairs(input_file: str, output_file: str, net_names: List[st
                 if not net:
                     continue
                 pad_count = len(pcb_data.pads_by_net.get(net_id, []))
-                if pad_count <= 2:
+                # Check if the route actually connects both pads (not just one)
+                pads = pcb_data.pads_by_net.get(net_id, [])
+                if len(pads) == 2:
+                    # Verify both pads have segments nearby
+                    net_segs = [s for s in pcb_data.segments if s.net_id == net_id]
+                    pad_positions = [(p.global_x, p.global_y) for p in pads]
+                    both_reached = True
+                    for px, py in pad_positions:
+                        has_nearby = any(
+                            min(abs(s.start_x - px), abs(s.end_x - px)) < 3.0 and
+                            min(abs(s.start_y - py), abs(s.end_y - py)) < 3.0
+                            for s in net_segs
+                        )
+                        if not has_nearby:
+                            both_reached = False
+                            break
+                    if both_reached:
+                        routed_net_names.append(net.name)
+                    else:
+                        skipped_multipad.append(f"{net.name}(pad unreached)")
+                elif pad_count <= 2:
                     routed_net_names.append(net.name)
                 else:
                     skipped_multipad.append(f"{net.name}({pad_count} pads)")
