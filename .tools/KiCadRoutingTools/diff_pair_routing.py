@@ -1622,7 +1622,54 @@ def _point_to_seg_dist(px, py, sx, sy, ex, ey):
     return math.sqrt((px - sx - t * dx)**2 + (py - sy - t * dy)**2)
 
 
-def _single_ended_approach(segments, pcb_data, config, p_net_id, n_net_id, p_target, n_target):
+def _drop_pth_conflicting_segments(segments, pcb_data, config, p_net_id, n_net_id):
+    """Drop segments that conflict with PTH pads (foreign or partner-net).
+
+    The dropped segments will be reconnected by the single-ended router
+    in Steps 5/6, which can thread through dense pad fields using A*.
+    """
+    own_nets = {p_net_id, n_net_id}
+    pth_by_avoid = {}
+    for net_id, pads in pcb_data.pads_by_net.items():
+        if net_id == 0:
+            continue
+        for pad in pads:
+            if pad.drill <= 0:
+                continue
+            entry = (pad.global_x, pad.global_y, max(pad.size_x, pad.size_y) / 2)
+            if net_id != p_net_id:
+                pth_by_avoid.setdefault(p_net_id, []).append(entry)
+            if net_id != n_net_id:
+                pth_by_avoid.setdefault(n_net_id, []).append(entry)
+
+    if not pth_by_avoid:
+        return segments
+
+    min_dist = config.track_width / 2 + config.clearance
+    result = []
+    dropped = 0
+
+    for seg in segments:
+        if seg.net_id not in own_nets:
+            result.append(seg)
+            continue
+        obstacles = pth_by_avoid.get(seg.net_id, [])
+        conflicts = any(
+            _point_to_seg_dist(ox, oy, seg.start_x, seg.start_y, seg.end_x, seg.end_y) < orad + min_dist
+            for ox, oy, orad in obstacles
+        )
+        if conflicts:
+            dropped += 1
+        else:
+            result.append(seg)
+
+    if dropped:
+        print(f"    Dropped {dropped} PTH-conflicting segments (will be completed by single-ended router)")
+
+    return result
+
+
+def _single_ended_approach_DEPRECATED(segments, pcb_data, config, p_net_id, n_net_id, p_target, n_target):
     """Replace diff pair segments that conflict with foreign PTH pads.
 
     For each conflicting segment, replace it with a direct connection that
@@ -2254,16 +2301,11 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
     new_vias.extend(n_vias)
     debug_connector_lines.extend(n_conn_lines)
 
-    # Single-ended approach: replace any segment that conflicts with a PTH pad
-    # (foreign or partner) with a conflict-free alternative.
-    before = len(new_segments)
-    new_segments = _single_ended_approach(
-        new_segments, pcb_data, config,
-        p_net_id, n_net_id,
-        p_end, n_end
+    # Drop segments that conflict with PTH pads — the single-ended router
+    # in Steps 5/6 will finish the connection through the pad field.
+    new_segments = _drop_pth_conflicting_segments(
+        new_segments, pcb_data, config, p_net_id, n_net_id
     )
-    if config.verbose:
-        print(f"    Single-ended check: {before} segs in, {len(new_segments)} out")
 
     # Create GND vias at layer changes if enabled (skip vias that conflict with copper)
     gnd_vias = _create_gnd_vias(
