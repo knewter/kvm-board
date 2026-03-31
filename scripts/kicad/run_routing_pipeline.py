@@ -237,6 +237,25 @@ def main():
         except Exception:
             pass
 
+    # Strip zone fills before routing — fills from previous runs block routing probes
+    # (especially CSI stubs on In1.Cu buried under GND zone fill)
+    for pcb_file in [fanout, routed]:
+        if os.path.exists(pcb_file):
+            with open(pcb_file) as f:
+                lines = f.readlines()
+            out = []
+            skip = 0
+            for line in lines:
+                if skip > 0:
+                    skip += line.count("(") - line.count(")")
+                    continue
+                if "(filled_polygon" in line:
+                    skip = line.count("(") - line.count(")")
+                    continue
+                out.append(line)
+            with open(pcb_file, "w") as f:
+                f.writelines(out)
+
     print(f"=== {board_name} Routing Pipeline ({len(steps)} steps) ===\n")
 
     for i, step in enumerate(steps):
@@ -251,7 +270,35 @@ def main():
         elif tool == "route_planes":
             rc, stdout = step_route_planes(step, defaults, fanout)
         elif tool == "route_diff":
-            rc, stdout = step_route_diff(step, defaults, fanout)
+            # Retry diff pair routing up to 3 times, keep best result
+            import shutil
+            best_rc, best_stdout, best_routed = None, '', 0
+            backup = fanout + ".retry-backup"
+            shutil.copy2(fanout, backup)
+
+            for attempt in range(3):
+                if attempt > 0:
+                    shutil.copy2(backup, fanout)  # Restore clean state
+                    print(f"  Retry {attempt+1}/3 for {name}...")
+
+                rc, stdout = step_route_diff(step, defaults, fanout)
+                summary = _parse_json_summary(stdout)
+                routed_count = summary.get('successful', 0)
+
+                if best_rc is None or routed_count > best_routed:
+                    best_rc, best_stdout, best_routed = rc, stdout, routed_count
+                    shutil.copy2(fanout, backup + ".best")
+
+                if summary.get('failed', 0) == 0:
+                    break  # All pairs routed
+
+            # Restore best result
+            if os.path.exists(backup + ".best"):
+                shutil.copy2(backup + ".best", fanout)
+                rc, stdout = best_rc, best_stdout
+                os.remove(backup + ".best")
+            if os.path.exists(backup):
+                os.remove(backup)
         elif tool == "route":
             if i == len(steps) - 1 or steps[i+1]["tool"] != "route":
                 is_first_route = not os.path.exists(routed)
