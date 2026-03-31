@@ -1805,6 +1805,9 @@ def detect_package_type(footprint: Footprint) -> str:
     """
     fp_name = footprint.footprint_name.upper()
 
+    # Connectors are never BGAs (even if they have grid-like pad arrangements)
+    if 'CONNECTOR' in fp_name or 'PINHEADER' in fp_name or 'RJ45' in fp_name or 'USB' in fp_name:
+        return 'OTHER'
     # Check footprint name first
     if 'BGA' in fp_name or 'FBGA' in fp_name or 'LFBGA' in fp_name:
         return 'BGA'

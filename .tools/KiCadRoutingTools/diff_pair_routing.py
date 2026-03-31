@@ -820,31 +820,49 @@ def get_diff_pair_endpoints(pcb_data: PCBData, p_net_id: int, n_net_id: int,
     coord = GridCoord(config.grid_step)
     layer_map = build_layer_map(config.layers)
 
-    # Get endpoints for P and N nets separately
-    # Use stub free ends for diff pairs to get the actual stub tips
-    p_sources, p_targets, p_error = get_net_endpoints(pcb_data, p_net_id, config, use_stub_free_ends=True)
-    n_sources, n_targets, n_error = get_net_endpoints(pcb_data, n_net_id, config, use_stub_free_ends=True)
+    # Use component PADS as endpoints — not stub trace endpoints.
+    # Stub traces from earlier pipeline steps (BGA fanout) are intermediate
+    # connections, not signal endpoints. The actual signal path is pad-to-pad.
+    from net_queries import expand_pad_layers
 
-    if p_error:
-        return [], [], f"P net: {p_error}"
-    if n_error:
-        return [], [], f"N net: {n_error}"
+    p_pads = pcb_data.pads_by_net.get(p_net_id, [])
+    n_pads = pcb_data.pads_by_net.get(n_net_id, [])
 
-    if not p_sources or not p_targets:
-        return [], [], "P net has no valid source/target endpoints"
-    if not n_sources or not n_targets:
-        return [], [], "N net has no valid source/target endpoints"
+    if len(p_pads) < 2:
+        # Only 1 pad (or 0) — fall back to stub-based endpoint detection
+        p_sources, p_targets, p_error = get_net_endpoints(pcb_data, p_net_id, config, use_stub_free_ends=True)
+        n_sources, n_targets, n_error = get_net_endpoints(pcb_data, n_net_id, config, use_stub_free_ends=True)
+        if p_error:
+            return [], [], f"P net: {p_error}"
+        if n_error:
+            return [], [], f"N net: {n_error}"
+        if not p_sources or not p_targets:
+            return [], [], "P net has no valid source/target endpoints"
+        if not n_sources or not n_targets:
+            return [], [], "N net has no valid source/target endpoints"
+        p_all = p_sources + p_targets
+        n_all = n_sources + n_targets
+    else:
+        # Build endpoint lists from actual component pads
+        def _pads_to_endpoints(pads):
+            endpoints = []
+            for pad in pads:
+                gx, gy = coord.to_grid(pad.global_x, pad.global_y)
+                expanded_layers = expand_pad_layers(pad.layers, config.layers)
+                for layer in expanded_layers:
+                    layer_idx = layer_map.get(layer)
+                    if layer_idx is not None:
+                        endpoints.append((gx, gy, layer_idx, pad.global_x, pad.global_y))
+            return endpoints
 
-    # Determine source vs target based on proximity between P and N endpoints.
-    # The "source" side is where P and N endpoints are closest together,
-    # and "target" side is where the other P and N endpoints are closest.
-    # This ensures P and N agree on which end is source vs target.
+        p_all = _pads_to_endpoints(p_pads)
+        n_all = _pads_to_endpoints(n_pads)
 
-    # Combine all P endpoints and all N endpoints (ignoring the source/target
-    # classification from get_net_endpoints since it may differ between P and N)
-    p_all = p_sources + p_targets
-    n_all = n_sources + n_targets
+    if not p_all or not n_all:
+        return [], [], "No valid pad endpoints found"
 
+    # Pair up P and N endpoints: find the two P-N pairs that are closest
+    # to each other (one pair = source side, other pair = target side)
     def find_closest_pair(p_endpoints, n_endpoints):
         """Find the P and N endpoints that are closest to each other on same layer."""
         best_p, best_n = None, None
@@ -861,19 +879,19 @@ def get_diff_pair_endpoints(pcb_data: PCBData, p_net_id: int, n_net_id: int,
                     best_p, best_n = p, n
         return best_p, best_n, best_dist
 
-    # Find the closest P-N pair - this becomes one end (we'll call it "source")
+    # Find the closest P-N pair - this becomes one end ("source")
     p_src, n_src, src_dist = find_closest_pair(p_all, n_all)
     if p_src is None or n_src is None:
         return [], [], "Could not find matching P and N endpoints on same layer"
 
-    # Remove the matched endpoints from consideration
-    p_remaining = [p for p in p_all if p != p_src]
-    n_remaining = [n for n in n_all if n != n_src]
+    # Remove the matched endpoints and find the next closest pair ("target")
+    # For pad-based endpoints, remove all entries at the same position
+    p_remaining = [p for p in p_all if (p[3], p[4]) != (p_src[3], p_src[4])]
+    n_remaining = [n for n in n_all if (n[3], n[4]) != (n_src[3], n_src[4])]
 
     if not p_remaining or not n_remaining:
         return [], [], "Not enough endpoints for source and target"
 
-    # Find the closest P-N pair from remaining - this becomes the other end ("target")
     p_tgt, n_tgt, tgt_dist = find_closest_pair(p_remaining, n_remaining)
     if p_tgt is None or n_tgt is None:
         return [], [], "Could not find matching P and N target endpoints on same layer"
@@ -894,6 +912,10 @@ def get_diff_pair_endpoints(pcb_data: PCBData, p_net_id: int, n_net_id: int,
         p_tgt[3], p_tgt[4],  # P original coords
         n_tgt[3], n_tgt[4]  # N original coords
     )]
+
+    if config.verbose:
+        print(f"    Endpoints: source P=({p_src[3]:.1f},{p_src[4]:.1f}) N=({n_src[3]:.1f},{n_src[4]:.1f}) "
+              f"target P=({p_tgt[3]:.1f},{p_tgt[4]:.1f}) N=({n_tgt[3]:.1f},{n_tgt[4]:.1f})")
 
     return paired_sources, paired_targets, None
 
@@ -1667,6 +1689,35 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
         coord.to_grid(original_tgt[7], original_tgt[8]),  # Target N
     ]
     obstacles.set_endpoint_exempt(endpoint_positions, exempt_radius_grid)
+
+    # Clear hard obstacles around pad endpoints so the router can start/end there.
+    # PTH pads from neighboring nets create dense obstacle fields; the pad itself
+    # and a small area around it must be passable.
+    # Clear radius must exceed the setback distance (track_width + diff_pair_gap + margin)
+    setback_mm = config.track_width + config.diff_pair_gap + config.via_size
+    pad_clear_radius = coord.to_grid_dist(max(setback_mm * 2, 2.0))
+    # Also clear around the centerline midpoints (where the probe starts)
+    src_mid_gx = (endpoint_positions[0][0] + endpoint_positions[1][0]) // 2
+    src_mid_gy = (endpoint_positions[0][1] + endpoint_positions[1][1]) // 2
+    tgt_mid_gx = (endpoint_positions[2][0] + endpoint_positions[3][0]) // 2
+    tgt_mid_gy = (endpoint_positions[2][1] + endpoint_positions[3][1]) // 2
+    all_clear_positions = list(endpoint_positions) + [(src_mid_gx, src_mid_gy), (tgt_mid_gx, tgt_mid_gy)]
+
+    cells_to_clear = []
+    for gx, gy in all_clear_positions:
+        for dx in range(-pad_clear_radius, pad_clear_radius + 1):
+            for dy in range(-pad_clear_radius, pad_clear_radius + 1):
+                if dx * dx + dy * dy <= pad_clear_radius * pad_clear_radius:
+                    for layer_idx in range(len(config.layers)):
+                        cells_to_clear.append([gx + dx, gy + dy, layer_idx])
+    if cells_to_clear:
+        import numpy as np
+        obstacles.remove_blocked_cells_batch(np.array(cells_to_clear, dtype=np.int32))
+        if config.verbose:
+            print(f"    Cleared {len(cells_to_clear)} blocked cells around {len(endpoint_positions)} endpoints (radius={pad_clear_radius} grid)")
+            for gx, gy in endpoint_positions:
+                orig_x, orig_y = gx * config.grid_step, gy * config.grid_step
+                print(f"      endpoint grid=({gx},{gy}) mm≈({orig_x:.1f},{orig_y:.1f})")
 
     # Calculate spacing from config (track_width + diff_pair_gap is center-to-center)
     spacing_mm = (config.track_width + config.diff_pair_gap) / 2
