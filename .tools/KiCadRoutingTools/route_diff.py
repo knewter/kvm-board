@@ -780,8 +780,11 @@ def batch_route_diff_pairs(input_file: str, output_file: str, net_names: List[st
     print(f"JSON_SUMMARY: {json.dumps(summary)}")
 
     # Post-routing fixup: re-route segments through own-pair PTH pads
-    from pth_pad_fixup import fixup_pth_pad_overlaps
-    fixup_pth_pad_overlaps(results, pcb_data, config)
+    # PTH pad fixup disabled — hard obstacles with 2x clearance in the router
+    # handle most PTH conflicts. The post-routing fixup creates more shorts
+    # than it fixes in dense PTH pad fields (J9 RJ45).
+    # from pth_pad_fixup import fixup_pth_pad_overlaps
+    # fixup_pth_pad_overlaps(results, pcb_data, config)
 
     # Post-routing cleanup
     keepout_sexps = []

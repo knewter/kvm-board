@@ -84,41 +84,29 @@ def merge_ripped_route_costs(obstacles, ripped_route_layer_costs: Dict[int, np.n
 
 
 def _add_own_pth_pad_obstacles(obstacles, pcb_data, p_net_id, n_net_id, config, extra_clearance):
-    """Add own-pair PTH pads as high-cost soft obstacles in the A* router.
+    """Add own-pair PTH pads as hard obstacles with diff pair clearance.
 
-    Through-hole pads physically block all layers. Without this, the
-    centerline router can route traces directly through the P pad's
-    copper barrel (or vice versa).
+    Own-pair pads (P and N) are excluded from the base obstacle map because
+    they're nets being routed. But the centerline router needs to avoid them
+    (except at the endpoints, which are cleared separately).
 
-    Uses stub proximity costs (soft obstacles) — the router strongly
-    avoids these areas but CAN route through them if there's no
-    alternative. The endpoint clearing in route_diff_pair_with_obstacles()
-    ensures the actual target pads remain reachable.
+    For PTH pads, the obstacle radius includes the diff pair half-spacing
+    so the offset P/N traces also clear the pad.
     """
+    from obstacle_map import _add_pad_obstacle, build_layer_map
     coord = GridCoord(config.grid_step)
-    pth_positions = []
+    layer_map = build_layer_map(config.layers)
 
+    # Use double extra_clearance for own-pair pads — the centerline is at the
+    # center of the diff pair, so P/N traces are offset by extra_clearance.
+    # Both P and N must clear the pad, requiring the centerline to be
+    # pad_radius + clearance + extra_clearance*2 away.
+    own_pad_extra = extra_clearance * 2
     for net_id in [p_net_id, n_net_id]:
         for pad in pcb_data.pads_by_net.get(net_id, []):
             if pad.drill <= 0:
                 continue  # SMD — skip
-            gx, gy = coord.to_grid(pad.global_x, pad.global_y)
-            pth_positions.append((gx, gy))
-
-    if not pth_positions:
-        return
-
-    # Radius covers the full PTH pad + clearance
-    max_pad_r = max(
-        max(p.size_x, p.size_y) / 2
-        for net_id in [p_net_id, n_net_id]
-        for p in pcb_data.pads_by_net.get(net_id, [])
-        if p.drill > 0
-    )
-    radius_grid = coord.to_grid_dist(max_pad_r + config.clearance + extra_clearance)
-    # High cost — router will strongly prefer to go around, not through
-    cost_grid = radius_grid * 20  # Very high — almost blocking, but router can still reach endpoints
-    obstacles.add_stub_proximity_costs_batch(pth_positions, radius_grid, cost_grid, False)
+            _add_pad_obstacle(obstacles, pad, coord, layer_map, config, own_pad_extra)
 
 
 def build_diff_pair_obstacles(
