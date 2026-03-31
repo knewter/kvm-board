@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Add GND stitching vias and power plane via drops to a PCB.
+
+1. GND stitching vias: 5mm grid across the board, connecting F.Cu↔In1.Cu↔B.Cu
+2. Power via drops: at each +3V3/+1V2/+2V5 SMD pad, add a via to the power plane
+
+Usage:
+    python add_power_vias.py hardware/kvm-carrier-routed.kicad_pcb
+"""
+from __future__ import annotations
+
+import math
+import os
+import sys
+import uuid
+
+# Add parent paths for imports
+_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _DIR)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(_DIR)), ".tools", "KiCadRoutingTools"))
+
+from kicad_parser import parse_kicad_pcb
+
+
+def _via_sexpr(x, y, size, drill, layers, net_id):
+    uid = str(uuid.uuid4())
+    layer_str = '" "'.join(layers)
+    return f'''\t(via
+\t\t(at {x:.6f} {y:.6f})
+\t\t(size {size})
+\t\t(drill {drill})
+\t\t(layers "{layer_str}")
+\t\t(net {net_id})
+\t\t(uuid "{uid}")
+\t)'''
+
+
+def _point_to_seg_dist(px, py, sx, sy, ex, ey):
+    dx, dy = ex - sx, ey - sy
+    l2 = dx*dx + dy*dy
+    if l2 < 1e-12:
+        return math.sqrt((px-sx)**2 + (py-sy)**2)
+    t = max(0, min(1, ((px-sx)*dx + (py-sy)*dy) / l2))
+    return math.sqrt((px-sx-t*dx)**2 + (py-sy-t*dy)**2)
+
+
+def add_gnd_stitching_vias(pcb, content, grid_mm=10.0, via_size=0.45, via_drill=0.2):
+    """Add GND stitching vias on a grid across the board."""
+    # Find GND net ID
+    gnd_id = None
+    for nid, net in pcb.nets.items():
+        if net.name == "GND":
+            gnd_id = nid
+            break
+    if gnd_id is None:
+        print("  WARNING: GND net not found")
+        return content, 0
+
+    # Find board bounds from Edge.Cuts
+    edge_xs = []
+    edge_ys = []
+    for seg in pcb.segments:
+        if hasattr(seg, 'layer') and 'Edge' in str(getattr(seg, 'layer', '')):
+            edge_xs.extend([seg.start_x, seg.end_x])
+            edge_ys.extend([seg.start_y, seg.end_y])
+
+    # Fallback: use pad positions to estimate board area
+    if not edge_xs:
+        all_xs = [p.global_x for pads in pcb.pads_by_net.values() for p in pads]
+        all_ys = [p.global_y for pads in pcb.pads_by_net.values() for p in pads]
+        if all_xs:
+            edge_xs = [min(all_xs) - 5, max(all_xs) + 5]
+            edge_ys = [min(all_ys) - 5, max(all_ys) + 5]
+
+    if not edge_xs:
+        print("  WARNING: Can't determine board bounds")
+        return content, 0
+
+    min_x, max_x = min(edge_xs), max(edge_xs)
+    min_y, max_y = min(edge_ys), max(edge_ys)
+
+    # Build obstacle map: existing pads, vias, segments
+    obstacles = []  # (x, y, radius)
+    for nid, pads in pcb.pads_by_net.items():
+        for p in pads:
+            r = max(p.size_x, p.size_y) / 2
+            obstacles.append((p.global_x, p.global_y, r))
+    for v in pcb.vias:
+        obstacles.append((v.x, v.y, v.size / 2))
+
+    min_clearance = via_size / 2 + 0.15  # via radius + clearance
+
+    # Generate grid positions
+    vias_added = []
+    x = min_x + grid_mm / 2
+    while x < max_x:
+        y = min_y + grid_mm / 2
+        while y < max_y:
+            # Check clearance from all obstacles
+            clear = True
+            for ox, oy, orad in obstacles:
+                dist = math.sqrt((x - ox)**2 + (y - oy)**2)
+                if dist < orad + min_clearance:
+                    clear = False
+                    break
+
+            # Also check against traces
+            if clear:
+                for seg in pcb.segments:
+                    dist = _point_to_seg_dist(x, y, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
+                    if dist < seg.width / 2 + min_clearance:
+                        clear = False
+                        break
+
+            if clear:
+                vias_added.append(_via_sexpr(x, y, via_size, via_drill, ["F.Cu", "B.Cu"], gnd_id))
+                # Add the via as an obstacle for subsequent checks
+                obstacles.append((x, y, via_size / 2))
+
+            y += grid_mm
+        x += grid_mm
+
+    if vias_added:
+        via_text = "\n".join(vias_added)
+        last_paren = content.rfind(")")
+        content = content[:last_paren] + "\n" + via_text + "\n" + content[last_paren:]
+
+    print(f"  GND stitching: added {len(vias_added)} vias on {grid_mm}mm grid")
+    return content, len(vias_added)
+
+
+def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
+    """Add vias at power pads to connect them to their power plane.
+
+    +3V3 pads → via to In2.Cu (+3V3 plane)
+    +1V2 pads → via to In1.Cu (+1V2 region)
+    +2V5 pads → via to nearest power plane
+    """
+    # Power net → plane layer mapping
+    power_planes = {
+        "+3V3": "In2.Cu",
+        "+1V2": "In1.Cu",
+        "+2V5": "In2.Cu",  # No dedicated plane, use +3V3 plane and route on it
+        "+1V8": "In2.Cu",
+        "+5V": "In2.Cu",
+    }
+
+    # Build obstacle map
+    obstacles = []
+    for nid, pads in pcb.pads_by_net.items():
+        for p in pads:
+            obstacles.append((p.global_x, p.global_y, max(p.size_x, p.size_y) / 2))
+    for v in pcb.vias:
+        obstacles.append((v.x, v.y, v.size / 2))
+
+    min_clearance = via_size / 2 + 0.15
+
+    vias_added = []
+    for net_name, plane_layer in power_planes.items():
+        net_id = None
+        for nid, net in pcb.nets.items():
+            if net.name == net_name:
+                net_id = nid
+                break
+        if net_id is None:
+            continue
+
+        pads = pcb.pads_by_net.get(net_id, [])
+        for pad in pads:
+            # Skip PTH pads — they already connect all layers
+            if pad.drill > 0:
+                continue
+
+            # Find a clear position near the pad for the via
+            # Try: at pad center, then offsets
+            px, py = pad.global_x, pad.global_y
+            placed = False
+
+            for dx, dy in [(0, 0), (0.5, 0), (-0.5, 0), (0, 0.5), (0, -0.5),
+                           (0.3, 0.3), (-0.3, 0.3), (0.3, -0.3), (-0.3, -0.3),
+                           (0.8, 0), (-0.8, 0), (0, 0.8), (0, -0.8)]:
+                vx, vy = px + dx, py + dy
+                clear = True
+                for ox, oy, orad in obstacles:
+                    if abs(vx - ox) < 0.01 and abs(vy - oy) < 0.01:
+                        continue  # Skip self
+                    dist = math.sqrt((vx - ox)**2 + (vy - oy)**2)
+                    if dist < orad + min_clearance:
+                        clear = False
+                        break
+
+                if clear:
+                    # Check against traces too
+                    for seg in pcb.segments:
+                        if seg.net_id == net_id:
+                            continue  # Same net traces are OK
+                        dist = _point_to_seg_dist(vx, vy, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
+                        if dist < seg.width / 2 + min_clearance:
+                            clear = False
+                            break
+
+                if clear:
+                    # Via from F.Cu to the power plane layer
+                    layers = ["F.Cu", plane_layer]
+                    vias_added.append(_via_sexpr(vx, vy, via_size, via_drill, layers, net_id))
+                    obstacles.append((vx, vy, via_size / 2))
+                    placed = True
+                    break
+
+    if vias_added:
+        via_text = "\n".join(vias_added)
+        last_paren = content.rfind(")")
+        content = content[:last_paren] + "\n" + via_text + "\n" + content[last_paren:]
+
+    print(f"  Power plane vias: added {len(vias_added)} vias for power pads")
+    return content, len(vias_added)
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: add_power_vias.py <pcb_file>")
+        sys.exit(1)
+
+    pcb_path = sys.argv[1]
+    pcb = parse_kicad_pcb(pcb_path)
+
+    with open(pcb_path) as f:
+        content = f.read()
+
+    content, gnd_count = add_gnd_stitching_vias(pcb, content)
+    content, power_count = add_power_plane_vias(pcb, content)
+
+    with open(pcb_path, "w") as f:
+        f.write(content)
+
+    print(f"  Total: {gnd_count + power_count} vias added to {pcb_path}")
+
+
+if __name__ == "__main__":
+    main()
