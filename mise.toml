@@ -583,7 +583,11 @@ uv run layout_board.py
 """
 
 [tasks."kicad:route:auto"]
-description = "Full routing pipeline: BGA fanout + power planes + diff pairs + single-ended (no KiCad needed)"
+description = "Full routing pipeline driven by hardware/constraints.toml"
+run = "python3 {{config_root}}/scripts/kicad/run_routing_pipeline.py"
+
+[tasks."kicad:route:auto-legacy"]
+description = "Legacy routing pipeline (hardcoded steps, kept for reference)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail

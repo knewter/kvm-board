@@ -145,7 +145,9 @@ def compute_cartouche(theme: dict, clear_zone: dict) -> dict:
 
     # Row 1 — description left-aligned, URL right-aligned
     desc_y = (row1_y1 + row1_y2) / 2.0
-    texts.append(_text("KVM-OVER-IP CARRIER", bx1 + 1.0, desc_y, _BODY_SIZE, h_align="left"))
+    subtitle = theme.get("subtitle", theme.get("description", ""))
+    if subtitle:
+        texts.append(_text(subtitle.upper(), bx1 + 1.0, desc_y, _BODY_SIZE, h_align="left"))
     texts.append(_text(theme["url"], bx2 - 1.0, desc_y, _BODY_SIZE, h_align="right"))
 
     # Row 2 — left cell: REV label + value; right cell: DATE label + value

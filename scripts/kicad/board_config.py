@@ -26,14 +26,29 @@ def _default_stackup() -> dict:
 
 
 def _default_theme() -> dict:
+    """Load theme from constraints.toml [board] section (single source of truth)."""
+    import os
+    toml_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))), "hardware", "constraints.toml")
+    # Defaults if TOML doesn't exist
+    board = {}
+    if os.path.exists(toml_path):
+        try:
+            import tomllib
+            with open(toml_path, "rb") as f:
+                board = tomllib.load(f).get("board", {})
+        except Exception:
+            pass
+    name = board.get("name", "Board")
     return {
-        "name":      "kehVM",
-        "rev":       "0.1.1",
-        "date":      "2026-03",
-        "url":       "KVM.DBA.WTF",
+        "name":      name,
+        "subtitle":  board.get("description", ""),
+        "rev":       board.get("revision", "0.1"),
+        "date":      board.get("date", ""),
+        "url":       board.get("url", ""),
         "font":      "JetBrains Mono",
         "style":     "usgc",
-        "back_text": ["kehVM", "KVM.DBA.WTF", "OPEN HARDWARE"],
+        "back_text": board.get("back_text", [name, "OPEN HARDWARE"]),
     }
 
 

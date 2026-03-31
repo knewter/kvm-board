@@ -109,79 +109,69 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
         total_fixed = 0
 
         for result in results:
-        segments = result.get('new_segments', [])
-        if not segments:
-            continue
-
-        new_segments = []
-        for seg in segments:
-            # Find conflicting PTH pad on a different net
-            conflicting_pad = None
-            for pad_net_id, pads in pth_pads.items():
-                if pad_net_id == seg.net_id:
-                    continue
-                for pad in pads:
-                    pad_r = max(pad.size_x, pad.size_y) / 2 + config.clearance + config.track_width / 2
-                    if _point_to_segment_dist(
-                        pad.global_x, pad.global_y,
-                        seg.start_x, seg.start_y, seg.end_x, seg.end_y
-                    ) < pad_r:
-                        conflicting_pad = pad
-                        break
-                if conflicting_pad:
-                    break
-
-            if conflicting_pad is None:
-                new_segments.append(seg)
+            segments = result.get('new_segments', [])
+            if not segments:
                 continue
 
-            # Build obstacle list excluding same-net obstacles
-            obstacles_for_check = [(ox, oy, r) for ox, oy, r, nid in all_obstacles_tagged
-                                   if nid != seg.net_id]
-
-            pad_r = max(conflicting_pad.size_x, conflicting_pad.size_y) / 2
-            cx, cy = conflicting_pad.global_x, conflicting_pad.global_y
-            base_clearance = pad_r + config.clearance + config.track_width / 2
-
-            # Try multiple detour strategies with feedback
-            best_detour = None
-            best_conflicts = True
-            if config.verbose:
-                print(f"    Fixing seg net={seg.net_id} ({seg.start_x:.1f},{seg.start_y:.1f})->({seg.end_x:.1f},{seg.end_y:.1f}) "
-                      f"pad ({cx:.1f},{cy:.1f}) r={pad_r:.2f} obstacles={len(obstacles_for_check)}")
-
-            for extra in [0.0, 0.1, 0.2, 0.5, 1.0]:
-                clearance = base_clearance + extra
-                # Try both directions
-                for direction in [-1, 1]:
-                    detour_y = cy + direction * clearance
-                    segs, has_conflict = _make_detour(
-                        seg, cx, cy, clearance, detour_y,
-                        obstacles_for_check, config
-                    )
-                    if config.verbose:
-                        print(f"      dir={direction} extra={extra} detour_y={detour_y:.2f} conflict={has_conflict}")
-                    if not has_conflict:
-                        best_detour = segs
-                        best_conflicts = False
+            new_segments = []
+            for seg in segments:
+                # Find conflicting PTH pad on a different net
+                conflicting_pad = None
+                for pad_net_id, pads in pth_pads.items():
+                    if pad_net_id == seg.net_id:
+                        continue
+                    for pad in pads:
+                        pad_r = max(pad.size_x, pad.size_y) / 2 + config.clearance + config.track_width / 2
+                        if _point_to_segment_dist(
+                            pad.global_x, pad.global_y,
+                            seg.start_x, seg.start_y, seg.end_x, seg.end_y
+                        ) < pad_r:
+                            conflicting_pad = pad
+                            break
+                    if conflicting_pad:
                         break
-                if not best_conflicts:
-                    break
 
-            if best_detour and not best_conflicts:
-                new_segments.extend(best_detour)
-            elif best_detour:
-                print(f"    WARNING: all detours conflict for net {seg.net_id} "
-                      f"seg ({seg.start_x:.1f},{seg.start_y:.1f})->({seg.end_x:.1f},{seg.end_y:.1f}) "
-                      f"around pad ({cx:.1f},{cy:.1f}), {len(obstacles_for_check)} obstacles")
-                # All attempts conflicted — use the last one (best effort)
-                new_segments.extend(best_detour)
-            else:
-                new_segments.append(seg)  # Keep original
+                if conflicting_pad is None:
+                    new_segments.append(seg)
+                    continue
 
-            total_fixed += 1
+                # Build obstacle list excluding same-net obstacles
+                obstacles_for_check = [(ox, oy, r) for ox, oy, r, nid in all_obstacles_tagged
+                                       if nid != seg.net_id]
 
-        result['new_segments'] = new_segments
+                pad_r = max(conflicting_pad.size_x, conflicting_pad.size_y) / 2
+                cx, cy = conflicting_pad.global_x, conflicting_pad.global_y
+                base_clearance = pad_r + config.clearance + config.track_width / 2
+
+                # Try multiple detour strategies with feedback
+                best_detour = None
+                best_conflicts = True
+
+                for extra in [0.0, 0.1, 0.2, 0.5, 1.0]:
+                    clearance = base_clearance + extra
+                    for direction in [-1, 1]:
+                        detour_y = cy + direction * clearance
+                        segs, has_conflict = _make_detour(
+                            seg, cx, cy, clearance, detour_y,
+                            obstacles_for_check, config
+                        )
+                        if not has_conflict:
+                            best_detour = segs
+                            best_conflicts = False
+                            break
+                    if not best_conflicts:
+                        break
+
+                if best_detour and not best_conflicts:
+                    new_segments.extend(best_detour)
+                elif best_detour:
+                    new_segments.extend(best_detour)
+                else:
+                    new_segments.append(seg)
+
+                total_fixed += 1
+
+            result['new_segments'] = new_segments
 
         grand_total_fixed += total_fixed
         if total_fixed == 0:

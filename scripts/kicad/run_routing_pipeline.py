@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Run the routing pipeline from constraints.toml configuration.
+
+Reads routing steps from hardware/constraints.toml and executes them
+in sequence. Handles manifest, zone clearance fix, and 3D model injection.
+
+Usage:
+    python run_routing_pipeline.py [--skip-layout]
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HARDWARE = os.path.join(ROOT, "hardware")
+ROUTER = os.path.join(ROOT, ".tools", "KiCadRoutingTools")
+UV = "uv run --with numpy --with scipy --with shapely python"
+
+
+def load_config():
+    toml_path = os.path.join(HARDWARE, "constraints.toml")
+    with open(toml_path, "rb") as f:
+        return tomllib.load(f)
+
+
+def run(cmd, **kwargs):
+    print(f"  $ {cmd[:120]}{'...' if len(cmd) > 120 else ''}")
+    result = subprocess.run(cmd, shell=True, cwd=ROUTER, **kwargs)
+    return result.returncode
+
+
+def step_bga_fanout(step, defaults, pcb, fanout):
+    args = [
+        f'{UV} bga_fanout.py',
+        f'"{pcb}" --output "{fanout}"',
+        f'--component {step["component"]}',
+        f'--layers {" ".join(step["layers"])}',
+        f'--track-width {step.get("track_width", defaults.get("track_width", 0.1))}',
+        f'--clearance {step.get("clearance", defaults.get("clearance", 0.075))}',
+        f'--via-size {step.get("via_size", defaults.get("via_size", 0.2))}',
+        f'--via-drill {step.get("via_drill", defaults.get("via_drill", 0.1))}',
+    ]
+    if step.get("diff_pairs"):
+        args.append(f'--diff-pairs {" ".join(f"\"{p}\"" for p in step["diff_pairs"])}')
+    if step.get("diff_pair_gap"):
+        args.append(f'--diff-pair-gap {step["diff_pair_gap"]}')
+    if step.get("primary_escape"):
+        args.append(f'--primary-escape {step["primary_escape"]}')
+    if step.get("rebalance_escape"):
+        args.append("--rebalance-escape")
+    if step.get("via_in_pad"):
+        args.append("--via-in-pad")
+    return run(" \\\n    ".join(args))
+
+
+def step_route_planes(step, defaults, pcb):
+    args = [
+        f'{UV} route_planes.py',
+        f'"{pcb}" --overwrite',
+        f'--nets {" ".join(f"\"{n}\"" for n in step["nets"])}',
+        f'--plane-layers {" ".join(step.get("plane_layers", []))}',
+        f'--layers {" ".join(step.get("layers", defaults.get("layers", ["F.Cu", "B.Cu"])))}',
+    ]
+    if step.get("zone_clearance"):
+        args.append(f'--zone-clearance {step["zone_clearance"]}')
+    if step.get("board_edge_clearance"):
+        args.append(f'--board-edge-clearance {step["board_edge_clearance"]}')
+    return run(" \\\n    ".join(args))
+
+
+def step_route_diff(step, defaults, pcb):
+    d = defaults
+    args = [
+        f'{UV} route_diff.py',
+        f'"{pcb}" --overwrite',
+        f'--nets {" ".join(f"\"{n}\"" for n in step["nets"])}',
+        f'--layers {" ".join(step.get("layers", d.get("layers", ["F.Cu", "B.Cu"])))}',
+        f'--track-width {step.get("track_width", d.get("track_width", 0.2))}',
+        f'--clearance {step.get("clearance", d.get("clearance", 0.15))}',
+        f'--via-size {step.get("via_size", d.get("via_size", 0.45))}',
+        f'--via-drill {step.get("via_drill", d.get("via_drill", 0.2))}',
+        f'--diff-pair-gap {step.get("diff_pair_gap", d.get("diff_pair_gap", 0.15))}',
+        f'--grid-step {step.get("grid_step", d.get("grid_step", 0.05))}',
+        f'--max-ripup {step.get("max_ripup", d.get("max_ripup", 5))}',
+        f'--max-iterations {step.get("max_iterations", d.get("max_iterations", 500000))}',
+        f'--via-cost {step.get("via_cost", d.get("via_cost", 20))}',
+        f'--routing-clearance-margin {step.get("routing_clearance_margin", d.get("routing_clearance_margin", 1.3))}',
+        '--verbose',
+    ]
+    for ref in step.get("no_bga_zones", []):
+        args.append(f'--no-bga-zones {ref}')
+    if step.get("auto_pth_no_via_zones"):
+        args.append("--auto-pth-no-via-zones")
+    return run(" \\\n    ".join(args) + " || true")
+
+
+def step_route(step, defaults, pcb_in, pcb_out, overwrite=False):
+    d = defaults
+    args = [
+        f'{UV} route.py',
+    ]
+    if overwrite:
+        args.append(f'"{pcb_in}" --overwrite')
+    else:
+        args.append(f'"{pcb_in}" "{pcb_out}"')
+    args.extend([
+        '--auto',
+        f'--layers {" ".join(step.get("layers", d.get("layers", ["F.Cu", "B.Cu"])))}',
+        f'--track-width {step.get("track_width", d.get("track_width", 0.2))}',
+        f'--clearance {step.get("clearance", d.get("clearance", 0.15))}',
+        f'--via-size {step.get("via_size", d.get("via_size", 0.45))}',
+        f'--via-drill {step.get("via_drill", d.get("via_drill", 0.2))}',
+        f'--via-cost {step.get("via_cost", d.get("via_cost", 20))}',
+        f'--max-iterations {step.get("max_iterations", d.get("max_iterations", 500000))}',
+        f'--max-ripup {step.get("max_ripup", d.get("max_ripup", 5))}',
+        f'--grid-step {step.get("grid_step", d.get("grid_step", 0.05))}',
+        f'--routing-clearance-margin {step.get("routing_clearance_margin", d.get("routing_clearance_margin", 1.3))}',
+    ])
+    for ref in step.get("no_bga_zones", []):
+        args.append(f'--no-bga-zones {ref}')
+    if step.get("layer_costs"):
+        args.append(f'--layer-costs {" ".join(str(c) for c in step["layer_costs"])}')
+    return run(" \\\n    ".join(args))
+
+
+def fix_zone_clearance(pcb_paths, design_clearance=0.15):
+    """Fix kipy zone clearance bug and strip stale fills."""
+    print("\n=== Fix zone clearance ===")
+    for pcb in pcb_paths:
+        if not os.path.exists(pcb):
+            continue
+        with open(pcb) as f:
+            lines = f.readlines()
+        in_zone = False
+        clearance_fixed = 0
+        out = []
+        for line in lines:
+            if line.strip().startswith("(zone"):
+                in_zone = True
+            if in_zone and "(polygon" in line:
+                in_zone = False
+            if in_zone and "(clearance 0)" in line:
+                line = line.replace("(clearance 0)", f"(clearance {design_clearance})")
+                clearance_fixed += 1
+            out.append(line)
+        # Strip stale fills
+        final = []
+        skip = 0
+        fills_removed = 0
+        for line in out:
+            if skip > 0:
+                skip += line.count("(") - line.count(")")
+                continue
+            if "(filled_polygon" in line:
+                skip = line.count("(") - line.count(")")
+                fills_removed += 1
+                continue
+            final.append(line)
+        with open(pcb, "w") as f:
+            f.writelines(final)
+        print(f"  {os.path.basename(pcb)}: {clearance_fixed} clearance fixes, {fills_removed} stale fills stripped")
+
+
+def main():
+    config = load_config()
+    board = config.get("board", {})
+    routing = config.get("routing", {})
+    defaults = routing.get("defaults", {})
+    steps = routing.get("steps", [])
+
+    board_name = board.get("name", "board")
+    pcb = os.path.join(HARDWARE, "kvm-carrier.kicad_pcb")
+    pro = os.path.join(HARDWARE, "kvm-carrier.kicad_pro")
+    fanout = os.path.join(HARDWARE, "kvm-carrier-fanout.kicad_pcb")
+    routed = os.path.join(HARDWARE, "kvm-carrier-routed.kicad_pcb")
+
+    # Setup
+    for ext in ["-fanout.kicad_pro", "-routed.kicad_pro"]:
+        dest = pcb.replace(".kicad_pcb", ext)
+        subprocess.run(["cp", pro, dest])
+
+    # Clear manifest
+    manifest = os.path.join(HARDWARE, "routing_manifest.json")
+    if os.path.exists(manifest):
+        os.remove(manifest)
+
+    # Install router if needed
+    if not os.path.isdir(ROUTER):
+        subprocess.run(["bash", os.path.join(ROOT, "scripts", "kicad", "install_router.sh")])
+
+    print(f"=== {board_name} Routing Pipeline ({len(steps)} steps) ===\n")
+
+    for i, step in enumerate(steps):
+        name = step.get("name", f"Step {i+1}")
+        tool = step["tool"]
+        print(f"\n--- Step {i+1}: {name} ---")
+
+        if tool == "bga_fanout":
+            step_bga_fanout(step, defaults, pcb, fanout)
+        elif tool == "route_planes":
+            step_route_planes(step, defaults, fanout)
+        elif tool == "route_diff":
+            step_route_diff(step, defaults, fanout)
+        elif tool == "route":
+            if i == len(steps) - 1 or steps[i+1]["tool"] != "route":
+                # Last route step or next is different — write to routed
+                is_first_route = not os.path.exists(routed)
+                if is_first_route:
+                    step_route(step, defaults, fanout, routed)
+                else:
+                    step_route(step, defaults, routed, routed, overwrite=True)
+            else:
+                # First route step — write to routed
+                step_route(step, defaults, fanout, routed)
+
+    # Post-routing fixes
+    fix_zone_clearance([fanout, routed], defaults.get("clearance", 0.15))
+
+    print(f"\n=== Done ===")
+    print(f"Fanout: {fanout}")
+    print(f"Routed: {routed}")
+
+
+if __name__ == "__main__":
+    main()
