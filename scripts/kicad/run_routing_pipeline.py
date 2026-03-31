@@ -157,21 +157,30 @@ def fix_zone_clearance(pcb_paths, design_clearance=0.15):
         with open(pcb) as f:
             lines = f.readlines()
         in_zone = False
+        current_zone_net = ""
         clearance_fixed = 0
         out = []
         for line in lines:
             if line.strip().startswith("(zone"):
                 in_zone = True
+                current_zone_net = ""
+            if in_zone and '(net "' in line:
+                import re as _re
+                m = _re.search(r'\(net "([^"]*)"', line)
+                if m:
+                    current_zone_net = m.group(1)
             if in_zone and "(polygon" in line:
                 in_zone = False
             if in_zone and "(clearance 0)" in line:
                 line = line.replace("(clearance 0)", f"(clearance {design_clearance})")
                 clearance_fixed += 1
             # Fix thermal bridge width — kipy writes 0 which means no copper spoke
-            # Keep thermal_gap=0 (direct connection, no relief pattern)
-            # but set bridge_width > 0 so KiCad creates actual copper
             if in_zone and "(thermal_bridge_width 0)" in line:
                 line = line.replace("(thermal_bridge_width 0)", "(thermal_bridge_width 0.25)")
+            # Power zones (+1V2, +2V5) need higher priority than GND on shared layers
+            # so they claim their area instead of GND taking everything
+            if in_zone and "(hatch edge" in line and current_zone_net in ("+1V2", "+2V5", "+3V3"):
+                line = "\t\t(priority 1)\n" + line
             out.append(line)
         # Keep fills — DRC --refill-zones regenerates them internally with
         # the corrected clearance. Stripping fills causes 62+ power pads to
@@ -302,6 +311,9 @@ def main():
     except Exception as e:
         print(f"  Zone refill failed: {e} (DRC will refill internally)")
         progress.fail_step("Zone refill", str(e))
+
+    # Re-apply zone fixes after pcbnew refill (pcbnew drops priority and clearance)
+    fix_zone_clearance([fanout, routed], defaults.get("clearance", 0.15))
 
     # DRC
     progress.start_step("DRC", "validation")
