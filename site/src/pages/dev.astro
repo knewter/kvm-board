@@ -2,212 +2,303 @@
 import Layout from '../layouts/Layout.astro';
 ---
 <Layout title="Pipeline Dev Server">
-  <div class="min-h-screen bg-base-200 p-6 font-mono">
-    <header class="mb-8">
-      <h1 class="text-3xl font-bold tracking-tight">kehVM Pipeline</h1>
-      <p class="text-base-content/60 mt-1">Live routing progress</p>
-    </header>
+  <div class="min-h-screen bg-base-200">
+    <!-- Header bar -->
+    <div class="bg-base-100 border-b border-base-300 px-6 py-3 flex items-center justify-between sticky top-12 z-40">
+      <div class="flex items-center gap-4">
+        <span id="pulse" class="w-2 h-2 rounded-full bg-base-content/20"></span>
+        <span class="text-xs font-bold uppercase tracking-widest">Pipeline</span>
+        <span id="status-badge" class="text-xs px-2 py-0.5 font-mono bg-base-200">idle</span>
+      </div>
+      <div id="elapsed" class="text-xs font-mono tabular-nums text-base-content/40">--:--</div>
+    </div>
 
-    <div id="app" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <!-- Status panel -->
-      <div class="lg:col-span-2 space-y-4">
-        <div class="bg-base-100 p-4">
-          <div class="flex items-center justify-between mb-3">
-            <h2 class="text-lg font-semibold">Pipeline Steps</h2>
-            <span id="status-badge" class="badge badge-ghost">waiting</span>
-          </div>
-          <div id="steps" class="space-y-2">
-            <div class="text-base-content/40 text-sm">Waiting for pipeline data...</div>
-          </div>
+    <div class="max-w-[1400px] mx-auto p-4 grid grid-cols-12 gap-4">
+
+      <!-- Left: Steps timeline -->
+      <div class="col-span-3 space-y-1">
+        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Steps</div>
+        <div id="steps" class="space-y-0.5">
+          <div class="text-xs text-base-content/20 px-2 py-6 text-center">Waiting...</div>
         </div>
+      </div>
 
-        <!-- Render preview -->
-        <div class="bg-base-100 p-4">
-          <h2 class="text-lg font-semibold mb-3">Board Render</h2>
-          <div id="render-container" class="flex items-center justify-center min-h-48 bg-base-200">
-            <span class="text-base-content/30 text-sm">No render available yet</span>
+      <!-- Center: Board render + render history -->
+      <div class="col-span-6 space-y-3">
+        <div id="render-container" class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden">
+          <span class="text-base-content/15 text-xs">No render</span>
+        </div>
+        <div id="render-thumbs" class="flex gap-1 overflow-x-auto pb-1"></div>
+        <!-- GLB viewer -->
+        <div id="glb-container" class="hidden">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-1">3D Model</div>
+          <div class="bg-base-300/50 aspect-[4/3] flex items-center justify-center">
+            <a id="glb-link" href="#" class="btn btn-sm btn-ghost text-xs" target="_blank">Open GLB</a>
           </div>
         </div>
       </div>
 
-      <!-- Stats sidebar -->
-      <div class="space-y-4">
-        <div class="bg-base-100 p-4">
-          <h2 class="text-lg font-semibold mb-3">DRC Results</h2>
-          <div id="drc-stats" class="space-y-3">
-            <div class="text-base-content/40 text-sm">Awaiting DRC...</div>
+      <!-- Right: Stats + DRC -->
+      <div class="col-span-3 space-y-3">
+        <!-- DRC -->
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">DRC</div>
+          <div id="drc-panel">
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div id="drc-shorts" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Shorts</div>
+              </div>
+              <div>
+                <div id="drc-unconnected" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Open</div>
+              </div>
+              <div>
+                <div id="drc-violations" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Violations</div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="bg-base-100 p-4">
-          <h2 class="text-lg font-semibold mb-3">Timing</h2>
-          <div id="timing" class="space-y-1 text-sm">
-            <div class="text-base-content/40">Not started</div>
+        <!-- Progress bar -->
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Progress</div>
+          <div class="w-full bg-base-300 h-1.5 mb-2">
+            <div id="progress-bar" class="bg-primary h-full transition-all duration-500" style="width:0%"></div>
+          </div>
+          <div id="progress-text" class="text-xs text-base-content/40 tabular-nums">0 / 0 steps</div>
+        </div>
+
+        <!-- Stats -->
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Stats</div>
+          <div id="stats-panel" class="space-y-1 text-xs">
+            <div class="text-base-content/20">No data yet</div>
           </div>
         </div>
 
-        <div class="bg-base-100 p-4">
-          <h2 class="text-lg font-semibold mb-3">Log</h2>
-          <div id="log" class="text-xs text-base-content/60 max-h-64 overflow-y-auto space-y-0.5">
-          </div>
+        <!-- Log -->
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Activity</div>
+          <div id="log" class="text-[0.6rem] text-base-content/40 max-h-40 overflow-y-auto space-y-0 font-mono leading-tight"></div>
         </div>
       </div>
     </div>
   </div>
 
+  <style>
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.3; }
+      50% { opacity: 1; }
+    }
+    .pulse-active {
+      animation: pulse-glow 1.5s ease-in-out infinite;
+      background-color: oklch(var(--p));
+    }
+    .step-row {
+      transition: all 0.15s ease;
+    }
+    .render-thumb {
+      width: 80px;
+      height: 60px;
+      object-fit: cover;
+      cursor: pointer;
+      opacity: 0.5;
+      transition: opacity 0.15s;
+      border: 1px solid transparent;
+    }
+    .render-thumb:hover, .render-thumb.active {
+      opacity: 1;
+      border-color: oklch(var(--p));
+    }
+  </style>
+
   <script is:inline>
-    const POLL_INTERVAL = 1500;
-    let lastData = null;
-    let pollTimer = null;
+    const POLL = 1200;
+    let prev = null;
+    let allRenders = [];
 
-    function formatDuration(seconds) {
-      if (seconds < 60) return `${seconds.toFixed(1)}s`;
-      const m = Math.floor(seconds / 60);
-      const s = (seconds % 60).toFixed(0);
-      return `${m}m ${s}s`;
-    }
+    const $ = s => document.getElementById(s);
+    const fmt = s => s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s/60)}m ${(s%60).toFixed(0)}s`;
 
-    function statusIcon(status) {
-      switch (status) {
-        case 'done': return '<span class="text-success">&#10003;</span>';
-        case 'running': return '<span class="loading loading-spinner loading-xs"></span>';
-        case 'failed': return '<span class="text-error">&#10007;</span>';
-        default: return '<span class="text-base-content/30">&#9679;</span>';
-      }
-    }
-
-    function statusColor(status) {
-      switch (status) {
-        case 'done': return 'border-success/30 bg-success/5';
-        case 'running': return 'border-primary/40 bg-primary/5';
-        case 'failed': return 'border-error/30 bg-error/5';
-        default: return 'border-base-300 bg-base-200/50';
-      }
+    function icon(st) {
+      if (st === 'done') return '<span class="text-success text-xs">&#10003;</span>';
+      if (st === 'running') return '<span class="loading loading-spinner" style="width:10px;height:10px"></span>';
+      if (st === 'failed') return '<span class="text-error text-xs">&#10007;</span>';
+      return '<span class="text-base-content/15 text-xs">&#8226;</span>';
     }
 
     function renderSteps(steps) {
-      const container = document.getElementById('steps');
-      if (!steps || steps.length === 0) {
-        container.innerHTML = '<div class="text-base-content/40 text-sm">No steps yet</div>';
-        return;
-      }
-      container.innerHTML = steps.map((step, i) => {
-        const duration = step.completed_at
-          ? formatDuration(step.completed_at - step.started_at)
-          : step.started_at
-            ? formatDuration((Date.now() / 1000) - step.started_at)
-            : '';
-        const details = step.details && Object.keys(step.details).length > 0
-          ? `<span class="text-base-content/40 text-xs ml-2">${Object.entries(step.details).map(([k,v]) => `${k}: ${v}`).join(', ')}</span>`
+      if (!steps?.length) return;
+      $('steps').innerHTML = steps.map(s => {
+        const dur = s.completed_at ? fmt(s.completed_at - s.started_at)
+          : s.started_at ? fmt(Date.now()/1000 - s.started_at) : '';
+        const details = s.details && Object.keys(s.details).length
+          ? Object.entries(s.details).map(([k,v]) => `<span class="text-base-content/25">${k}:${v}</span>`).join(' ')
           : '';
-        return `
-          <div class="flex items-center gap-3 px-3 py-2 border ${statusColor(step.status)}">
-            <span class="w-5 text-center">${statusIcon(step.status)}</span>
-            <span class="font-medium text-sm flex-1">${step.name}</span>
-            <span class="text-xs text-base-content/40 tabular-nums">${duration}</span>
-            ${details}
-          </div>`;
+        const bg = s.status === 'running' ? 'bg-primary/5 border-l-2 border-primary/50'
+          : s.status === 'failed' ? 'bg-error/5 border-l-2 border-error/30'
+          : s.status === 'done' ? 'border-l-2 border-success/20'
+          : 'border-l-2 border-transparent';
+        return `<div class="step-row flex items-center gap-2 px-2 py-1.5 ${bg}">
+          <span class="w-4 flex-shrink-0 text-center">${icon(s.status)}</span>
+          <span class="text-[0.65rem] flex-1 truncate">${s.name}</span>
+          <span class="text-[0.55rem] tabular-nums text-base-content/25 flex-shrink-0">${dur}</span>
+        </div>
+        ${details ? `<div class="pl-8 text-[0.5rem] space-x-2 -mt-0.5 mb-0.5">${details}</div>` : ''}`;
       }).join('');
     }
 
-    function renderDRC(data) {
-      const container = document.getElementById('drc-stats');
-      if (!data.drc) {
-        container.innerHTML = '<div class="text-base-content/40 text-sm">Awaiting DRC...</div>';
-        return;
+    function renderDRC(d) {
+      if (!d.drc) return;
+      const c = d.drc;
+      const sc = c.shorts === 0 ? 'text-success' : c.shorts <= 5 ? 'text-warning' : 'text-error';
+      $('drc-shorts').className = `text-2xl font-bold tabular-nums ${sc}`;
+      $('drc-shorts').textContent = c.shorts;
+      $('drc-unconnected').className = 'text-2xl font-bold tabular-nums text-base-content/60';
+      $('drc-unconnected').textContent = c.unconnected;
+      $('drc-violations').className = 'text-2xl font-bold tabular-nums text-base-content/40';
+      $('drc-violations').textContent = c.violations;
+    }
+
+    function renderProgress(d) {
+      const steps = d.steps || [];
+      const done = steps.filter(s => s.status === 'done').length;
+      const total = steps.length;
+      const pct = total ? (done / total * 100) : 0;
+      $('progress-bar').style.width = `${pct}%`;
+      $('progress-bar').className = `h-full transition-all duration-500 ${d.status === 'done' ? 'bg-success' : d.status === 'failed' ? 'bg-error' : 'bg-primary'}`;
+      $('progress-text').textContent = `${done} / ${total} steps`;
+    }
+
+    function renderBoard(d) {
+      const renders = d.renders || [];
+      if (!renders.length) return;
+
+      // Track all unique renders
+      renders.forEach(r => {
+        if (!allRenders.find(a => a.timestamp === r.timestamp)) {
+          allRenders.push(r);
+        }
+      });
+
+      // Show latest in main view
+      const latest = allRenders[allRenders.length - 1];
+      $('render-container').innerHTML = `<img src="/pcb/${latest.filename}?t=${latest.timestamp}" alt="Board" class="w-full h-full object-contain" />`;
+
+      // Thumbnails
+      if (allRenders.length > 1) {
+        $('render-thumbs').innerHTML = allRenders.map((r, i) =>
+          `<img src="/pcb/${r.filename}?t=${r.timestamp}" class="render-thumb ${i === allRenders.length - 1 ? 'active' : ''}"
+            onclick="document.querySelector('#render-container img').src='/pcb/${r.filename}?t=${r.timestamp}'; document.querySelectorAll('.render-thumb').forEach(t=>t.classList.remove('active')); this.classList.add('active')" />`
+        ).join('');
       }
-      const drc = data.drc;
-      const shortsColor = drc.shorts === 0 ? 'text-success' : drc.shorts <= 5 ? 'text-warning' : 'text-error';
-      container.innerHTML = `
-        <div class="stat p-0">
-          <div class="stat-title text-xs">Shorts</div>
-          <div class="stat-value text-2xl ${shortsColor}">${drc.shorts}</div>
-        </div>
-        <div class="stat p-0">
-          <div class="stat-title text-xs">Unconnected</div>
-          <div class="stat-value text-xl">${drc.unconnected}</div>
-        </div>
-        <div class="stat p-0">
-          <div class="stat-title text-xs">Total Violations</div>
-          <div class="stat-value text-lg text-base-content/60">${drc.violations}</div>
-        </div>`;
     }
 
-    function renderTiming(data) {
-      const container = document.getElementById('timing');
-      if (!data.started_at) return;
-      const elapsed = (data.finished_at || Date.now() / 1000) - data.started_at;
-      const stepsComplete = (data.steps || []).filter(s => s.status === 'done').length;
-      const stepsTotal = (data.steps || []).length;
-      container.innerHTML = `
-        <div class="flex justify-between"><span class="text-base-content/50">Elapsed</span><span>${formatDuration(elapsed)}</span></div>
-        <div class="flex justify-between"><span class="text-base-content/50">Steps</span><span>${stepsComplete}/${stepsTotal}</span></div>
-        <div class="flex justify-between"><span class="text-base-content/50">Status</span><span class="font-medium">${data.status}</span></div>`;
+    function renderStats(d) {
+      const stats = d.stats || {};
+      const steps = d.steps || [];
+      const lines = [];
+
+      // Aggregate from step details
+      let totalRouted = 0, totalFailed = 0, totalVias = 0;
+      steps.forEach(s => {
+        if (s.details?.routed) totalRouted += s.details.routed;
+        if (s.details?.failed) totalFailed += s.details.failed;
+        if (s.details?.vias) totalVias += s.details.vias;
+      });
+
+      if (totalRouted) lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Nets routed</span><span class="font-medium">${totalRouted}</span></div>`);
+      if (totalFailed) lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Nets failed</span><span class="text-error">${totalFailed}</span></div>`);
+      if (totalVias) lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Vias</span><span>${totalVias}</span></div>`);
+      if (d.drc) {
+        lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Shorts</span><span class="${d.drc.shorts === 0 ? 'text-success' : 'text-error'} font-medium">${d.drc.shorts}</span></div>`);
+        lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Unconnected</span><span>${d.drc.unconnected}</span></div>`);
+      }
+
+      Object.entries(stats).forEach(([k, v]) => {
+        lines.push(`<div class="flex justify-between"><span class="text-base-content/40">${k}</span><span>${v}</span></div>`);
+      });
+
+      $('stats-panel').innerHTML = lines.length ? lines.join('') : '<div class="text-base-content/20">No data yet</div>';
     }
 
-    function renderBoard(data) {
-      const container = document.getElementById('render-container');
-      const renders = data.renders || [];
-      if (renders.length === 0) return;
-      const latest = renders[renders.length - 1];
-      container.innerHTML = `<img src="/pcb/${latest.filename}?t=${latest.timestamp}" alt="Board render" class="w-full" />`;
+    function renderGLB(d) {
+      const steps = d.steps || [];
+      const glbStep = steps.find(s => s.details?.glb);
+      if (glbStep) {
+        $('glb-container').classList.remove('hidden');
+        $('glb-link').href = `/pcb/${glbStep.details.glb}`;
+        $('glb-link').textContent = `Download ${glbStep.details.glb}`;
+      }
     }
 
-    function addLog(msg) {
-      const log = document.getElementById('log');
-      const div = document.createElement('div');
-      div.textContent = `${new Date().toLocaleTimeString()} ${msg}`;
-      log.appendChild(div);
-      log.scrollTop = log.scrollHeight;
-    }
-
-    function updateBadge(status) {
-      const badge = document.getElementById('status-badge');
-      badge.textContent = status;
-      badge.className = 'badge ' + ({
-        'running': 'badge-primary',
-        'done': 'badge-success',
-        'failed': 'badge-error',
-      }[status] || 'badge-ghost');
+    function log(msg) {
+      const el = $('log');
+      const d = document.createElement('div');
+      d.textContent = `${new Date().toLocaleTimeString('en', {hour12:false})} ${msg}`;
+      el.appendChild(d);
+      el.scrollTop = el.scrollHeight;
     }
 
     async function poll() {
       try {
-        const resp = await fetch('/pcb/pipeline-progress.json?t=' + Date.now());
-        if (!resp.ok) return;
-        const data = await resp.json();
+        const r = await fetch('/pcb/pipeline-progress.json?t=' + Date.now());
+        if (!r.ok) return;
+        const d = await r.json();
+        const j = JSON.stringify(d);
+        if (j === prev) {
+          // Update running step timers
+          renderSteps(d.steps);
+          if (d.status === 'running') {
+            $('elapsed').textContent = fmt(Date.now()/1000 - d.started_at);
+          }
+          return;
+        }
+        const oldLen = prev ? JSON.parse(prev).steps?.length : 0;
+        prev = j;
 
-        // Detect changes
-        const newJson = JSON.stringify(data);
-        if (newJson === lastData) return;
+        renderSteps(d.steps);
+        renderDRC(d);
+        renderProgress(d);
+        renderBoard(d);
+        renderStats(d);
+        renderGLB(d);
 
-        const oldSteps = lastData ? JSON.parse(lastData).steps?.length : 0;
-        lastData = newJson;
+        // Status
+        const badge = $('status-badge');
+        badge.textContent = d.status;
+        badge.className = `text-xs px-2 py-0.5 font-mono ${
+          d.status === 'running' ? 'bg-primary/20 text-primary' :
+          d.status === 'done' ? 'bg-success/20 text-success' :
+          d.status === 'failed' ? 'bg-error/20 text-error' : 'bg-base-200'
+        }`;
 
-        renderSteps(data.steps);
-        renderDRC(data);
-        renderTiming(data);
-        renderBoard(data);
-        updateBadge(data.status);
+        // Pulse
+        const pulse = $('pulse');
+        pulse.className = d.status === 'running' ? 'w-2 h-2 rounded-full pulse-active' : 'w-2 h-2 rounded-full bg-base-content/20';
 
-        // Log new step completions
-        if (data.steps && data.steps.length > oldSteps) {
-          const newStep = data.steps[data.steps.length - 1];
-          addLog(`Step: ${newStep.name} (${newStep.status})`);
+        // Elapsed
+        if (d.finished_at) {
+          $('elapsed').textContent = fmt(d.finished_at - d.started_at);
+        } else if (d.started_at) {
+          $('elapsed').textContent = fmt(Date.now()/1000 - d.started_at);
         }
 
-        // Stop polling when done
-        if (data.status === 'done' || data.status === 'failed') {
-          addLog(`Pipeline ${data.status}`);
+        // Log
+        if (d.steps?.length > oldLen) {
+          const s = d.steps[d.steps.length - 1];
+          log(`${s.name} (${s.status})`);
         }
-      } catch (e) {
-        // File not found yet — pipeline hasn't started
-      }
+        if (d.status === 'done' || d.status === 'failed') {
+          log(`Pipeline ${d.status}`);
+        }
+      } catch(e) {}
     }
 
-    // Start polling
-    setInterval(poll, POLL_INTERVAL);
+    setInterval(poll, POLL);
     poll();
-    addLog('Dev server started, polling for pipeline progress...');
+    log('Watching for pipeline...');
   </script>
 </Layout>

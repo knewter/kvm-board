@@ -34,8 +34,24 @@ def load_config():
 
 def run(cmd, **kwargs):
     print(f"  $ {cmd[:120]}{'...' if len(cmd) > 120 else ''}")
-    result = subprocess.run(cmd, shell=True, cwd=ROUTER, **kwargs)
-    return result.returncode
+    result = subprocess.run(cmd, shell=True, cwd=ROUTER, capture_output=True, text=True, **kwargs)
+    if result.stdout:
+        print(result.stdout, end='')
+    if result.stderr:
+        print(result.stderr, end='')
+    return result.returncode, result.stdout or ''
+
+
+def _parse_json_summary(output: str) -> dict:
+    """Extract JSON_SUMMARY from routing output."""
+    import json as _json
+    for line in output.splitlines():
+        if line.strip().startswith("JSON_SUMMARY:"):
+            try:
+                return _json.loads(line.strip()[len("JSON_SUMMARY:"):].strip())
+            except _json.JSONDecodeError:
+                pass
+    return {}
 
 
 def step_bga_fanout(step, defaults, pcb, fanout):
@@ -222,43 +238,90 @@ def main():
         print(f"\n--- Step {i+1}: {name} ---")
         progress.start_step(name, tool)
 
-        rc = 0
+        rc, stdout = 0, ''
         if tool == "bga_fanout":
-            rc = step_bga_fanout(step, defaults, pcb, fanout)
+            rc, stdout = step_bga_fanout(step, defaults, pcb, fanout)
         elif tool == "route_planes":
-            rc = step_route_planes(step, defaults, fanout)
+            rc, stdout = step_route_planes(step, defaults, fanout)
         elif tool == "route_diff":
-            rc = step_route_diff(step, defaults, fanout)
+            rc, stdout = step_route_diff(step, defaults, fanout)
         elif tool == "route":
             if i == len(steps) - 1 or steps[i+1]["tool"] != "route":
                 is_first_route = not os.path.exists(routed)
                 if is_first_route:
-                    rc = step_route(step, defaults, fanout, routed)
+                    rc, stdout = step_route(step, defaults, fanout, routed)
                 else:
-                    rc = step_route(step, defaults, routed, routed, overwrite=True)
+                    rc, stdout = step_route(step, defaults, routed, routed, overwrite=True)
             else:
-                rc = step_route(step, defaults, fanout, routed)
+                rc, stdout = step_route(step, defaults, fanout, routed)
+
+        # Extract stats from routing output
+        summary = _parse_json_summary(stdout)
+        step_details = {}
+        if summary.get('successful') is not None:
+            step_details['routed'] = summary.get('successful', 0)
+            step_details['failed'] = summary.get('failed', 0)
+        if summary.get('total_vias') is not None:
+            step_details['vias'] = summary['total_vias']
+        if summary.get('routed_diff_pairs'):
+            step_details['pairs'] = ', '.join(summary['routed_diff_pairs'])
 
         if rc and rc != 0:
             progress.fail_step(name)
         else:
-            progress.complete_step(name)
+            progress.complete_step(name, step_details)
+
+        # Render after each step
+        _render_step(fanout if not os.path.exists(routed) else routed, name)
 
     # Post-routing fixes
     progress.start_step("Zone clearance fix", "postprocess")
     fix_zone_clearance([fanout, routed], defaults.get("clearance", 0.15))
     progress.complete_step("Zone clearance fix")
 
-    # Generate a quick render for the dev server
+    # DRC
+    progress.start_step("DRC", "validation")
     try:
-        render_path = os.path.join(ROOT, "site", "public", "pcb", "pipeline-render.png")
+        import json as _json
+        drc_json = os.path.join(ROOT, "site", "public", "pcb", "drc-results.json")
+        subprocess.run([
+            "kicad-cli", "pcb", "drc", routed,
+            "--format", "json", "--refill-zones", "--output", drc_json
+        ], timeout=120)
+        if os.path.exists(drc_json):
+            with open(drc_json) as f:
+                drc = _json.load(f)
+            shorts = sum(1 for v in drc.get('violations', []) if v.get('type') == 'shorting_items')
+            unconnected = len(drc.get('unconnected_items', []))
+            violations = len(drc.get('violations', []))
+            progress.set_drc(shorts, unconnected, violations)
+            progress.complete_step("DRC", {"shorts": shorts, "unconnected": unconnected})
+        else:
+            progress.fail_step("DRC", "DRC output not found")
+    except Exception as e:
+        progress.fail_step("DRC", str(e))
+
+    # 3D model injection + final render + GLB export
+    progress.start_step("3D export", "render")
+    try:
+        subprocess.run(["python3", os.path.join(ROOT, "scripts", "kicad", "add_3d_models.py"), routed], timeout=30)
+        pcb_dir = os.path.join(ROOT, "site", "public", "pcb")
+        # Final render
         subprocess.run([
             "kicad-cli", "pcb", "render", routed,
-            "-o", render_path, "--width", "1600", "--height", "1200"
+            "-o", os.path.join(pcb_dir, "pipeline-render.png"), "--width", "2400", "--height", "1800"
         ], timeout=60)
         progress.render_available("pipeline-render.png")
-    except Exception:
-        pass
+        # GLB export
+        subprocess.run([
+            "kicad-cli", "pcb", "export", "glb", routed,
+            "-o", os.path.join(pcb_dir, "pipeline-board.glb"),
+            "--include-tracks", "--include-pads", "--include-zones",
+            "--include-silkscreen", "--include-soldermask"
+        ], timeout=120)
+        progress.complete_step("3D export", {"glb": "pipeline-board.glb"})
+    except Exception as e:
+        progress.fail_step("3D export", str(e))
 
     progress.finish("done")
     print(f"\n=== Done ===")

@@ -68,8 +68,21 @@ class PipelineProgress:
                 step["status"] = "done"
                 step["completed_at"] = time.time()
                 if details:
-                    step["details"] = details
+                    step["details"].update(details)
                 break
+        self.save()
+
+    def update_step_details(self, name: str, details: dict):
+        """Update details on the currently running (or last matching) step."""
+        for step in reversed(self.data["steps"]):
+            if step["name"] == name:
+                step["details"].update(details)
+                break
+        self.save()
+
+    def set_stats(self, **kwargs):
+        """Set top-level stats (components_placed, traces_routed, etc.)."""
+        self.data.setdefault("stats", {}).update(kwargs)
         self.save()
 
     def fail_step(self, name: str, error: str = ""):
