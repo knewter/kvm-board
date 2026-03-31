@@ -1193,7 +1193,7 @@ def main():
 
     # Progress reporting for dev server
     from pipeline_progress import PipelineProgress
-    progress = PipelineProgress()
+    progress = PipelineProgress(reset=True)  # Layout is first — reset progress
 
     def _render_progress(label):
         """Save board and render a snapshot for the dev server."""

@@ -199,7 +199,20 @@ def main():
 
     # Progress reporter for dev server
     from pipeline_progress import PipelineProgress
-    progress = PipelineProgress()
+    progress = PipelineProgress()  # Appends to layout progress
+
+    def _render_step(pcb_file, label):
+        """Render a snapshot after each routing step."""
+        try:
+            render_name = f"step-{label.lower().replace(' ', '-')}.png"
+            render_path = os.path.join(ROOT, "site", "public", "pcb", render_name)
+            subprocess.run([
+                "kicad-cli", "pcb", "render", pcb_file,
+                "-o", render_path, "--width", "1600", "--height", "1200"
+            ], timeout=30, capture_output=True)
+            progress.render_available(render_name)
+        except Exception:
+            pass
 
     print(f"=== {board_name} Routing Pipeline ({len(steps)} steps) ===\n")
 

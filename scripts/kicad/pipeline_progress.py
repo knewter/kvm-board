@@ -24,9 +24,24 @@ _PROGRESS_PATH = os.path.join(
 
 
 class PipelineProgress:
-    def __init__(self, path: str = _PROGRESS_PATH):
+    def __init__(self, path: str = _PROGRESS_PATH, reset: bool = False):
         self.path = path
-        self.data = {
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        # Load existing progress (append mode) unless reset requested
+        if not reset and os.path.exists(path):
+            try:
+                with open(path) as f:
+                    self.data = json.load(f)
+                self.data["status"] = "running"
+            except (json.JSONDecodeError, KeyError):
+                self.data = self._fresh()
+        else:
+            self.data = self._fresh()
+        self.save()
+
+    @staticmethod
+    def _fresh():
+        return {
             "started_at": time.time(),
             "status": "running",
             "steps": [],
@@ -35,8 +50,6 @@ class PipelineProgress:
             "shorts": None,
             "unconnected": None,
         }
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        self.save()
 
     def start_step(self, name: str, tool: str = ""):
         self.data["steps"].append({
