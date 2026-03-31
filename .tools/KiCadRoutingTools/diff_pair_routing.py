@@ -1692,6 +1692,7 @@ def _single_ended_approach(segments, pcb_data, config, p_net_id, n_net_id, p_tar
     total_fixed = 0
 
     targets = {p_net_id: p_target, n_net_id: n_target}
+    partners = {p_net_id: n_target, n_net_id: p_target}  # partner pad position
 
     for net_id in [p_net_id, n_net_id]:
         net_segs = [s for s in segments if s.net_id == net_id]
@@ -1699,6 +1700,7 @@ def _single_ended_approach(segments, pcb_data, config, p_net_id, n_net_id, p_tar
             continue
 
         target = targets[net_id]
+        partner = partners[net_id]  # partner's target pad position
         obstacles = pth_by_avoid.get(net_id, [])
 
         # Walk segments, keep clean ones, drop conflicting tail
@@ -1722,39 +1724,80 @@ def _single_ended_approach(segments, pcb_data, config, p_net_id, n_net_id, p_tar
                 dropped += 1
 
         if dropped > 0 and last_clean_end:
-            # Add a direct single-ended connection to the target pad
             bx, by, layer = last_clean_end
             tx, ty = target
+            px_partner, py_partner = partner
+
+            # Find the approach direction with MOST clearance from all obstacles.
+            # Compute clearance for each candidate approach angle.
+            found = False
+
+            # 1. Direct line
             direct = Segment(bx, by, tx, ty, config.track_width, layer, net_id)
-
-            # Check if the direct connection also conflicts
-            direct_ok = True
-            for px, py, pr in obstacles:
-                if _point_to_seg_dist(px, py, bx, by, tx, ty) < pr + min_dist:
-                    direct_ok = False
-                    break
-
+            direct_ok = not any(_point_to_seg_dist(ox, oy, bx, by, tx, ty) < orad + min_dist for ox, oy, orad in obstacles)
             if direct_ok:
                 clean.append(direct)
-            else:
-                # Try angled approach
-                found = False
-                for dist_mm in [2.0, 3.0, 5.0]:
-                    for angle_deg in range(0, 360, 10):
-                        angle = math.radians(angle_deg)
-                        mx = tx + dist_mm * math.cos(angle)
-                        my = ty + dist_mm * math.sin(angle)
-                        c1 = any(_point_to_seg_dist(px, py, bx, by, mx, my) < pr + min_dist for px, py, pr in obstacles)
-                        c2 = any(_point_to_seg_dist(px, py, mx, my, tx, ty) < pr + min_dist for px, py, pr in obstacles)
-                        if not c1 and not c2:
-                            clean.append(Segment(bx, by, mx, my, config.track_width, layer, net_id))
-                            clean.append(Segment(mx, my, tx, ty, config.track_width, layer, net_id))
-                            found = True
-                            break
-                    if found:
-                        break
-                if not found:
-                    clean.append(direct)  # Last resort
+                found = True
+
+            # 2. Two-waypoint approach: go to clear space outside pad field, then to target
+            # Find the side of the pad field with most clearance (typically above or below)
+            if not found:
+                # Compute pad field center and bounds
+                all_pad_ys = [oy for ox, oy, orad in obstacles
+                              if abs(ox - tx) < 10 and abs(oy - ty) < 10]
+                if all_pad_ys:
+                    field_min_y = min(all_pad_ys)
+                    field_max_y = max(all_pad_ys)
+                    field_center_y = (field_min_y + field_max_y) / 2
+
+                    # Approach from the edge of the pad field
+                    # If target is in upper row, approach from above; lower row from below
+                    if ty < field_center_y:
+                        escape_y = field_min_y - 2.0  # 2mm above pad field
+                    else:
+                        escape_y = field_max_y + 2.0  # 2mm below pad field
+
+                    # Waypoint 1: directly above/below target, outside pad field
+                    wp1_x, wp1_y = tx, escape_y
+                    # Check the 3-segment path: breakpoint → wp1 → target
+                    c1 = any(_point_to_seg_dist(ox, oy, bx, by, wp1_x, wp1_y) < orad + min_dist for ox, oy, orad in obstacles)
+                    c2 = any(_point_to_seg_dist(ox, oy, wp1_x, wp1_y, tx, ty) < orad + min_dist for ox, oy, orad in obstacles)
+                    if not c1 and not c2:
+                        clean.append(Segment(bx, by, wp1_x, wp1_y, config.track_width, layer, net_id))
+                        clean.append(Segment(wp1_x, wp1_y, tx, ty, config.track_width, layer, net_id))
+                        found = True
+
+                    # Try approaching from all 4 sides of the pad field
+                    if not found:
+                        all_pad_xs = [ox for ox, oy, orad in obstacles
+                                      if abs(oy - ty) < 10]
+                        if all_pad_xs:
+                            field_min_x = min(all_pad_xs)
+                            # Try from the left (x < pad field)
+                            for escape_x in [field_min_x - 2.0, field_min_x - 3.0]:
+                                wp_x, wp_y = escape_x, ty
+                                c1 = any(_point_to_seg_dist(ox, oy, bx, by, wp_x, wp_y) < orad + min_dist for ox, oy, orad in obstacles)
+                                c2 = any(_point_to_seg_dist(ox, oy, wp_x, wp_y, tx, ty) < orad + min_dist for ox, oy, orad in obstacles)
+                                if not c1 and not c2:
+                                    clean.append(Segment(bx, by, wp_x, wp_y, config.track_width, layer, net_id))
+                                    clean.append(Segment(wp_x, wp_y, tx, ty, config.track_width, layer, net_id))
+                                    found = True
+                                    break
+
+                    # Try nearby offsets — tight gaps between pads
+                    if not found:
+                        for x_offset in [-0.5, 0.5, -1.0, 1.0, -1.5, 1.5, -2.0, 2.0]:
+                            wp1_x = tx + x_offset
+                            c1 = any(_point_to_seg_dist(ox, oy, bx, by, wp1_x, wp1_y) < orad + min_dist for ox, oy, orad in obstacles)
+                            c2 = any(_point_to_seg_dist(ox, oy, wp1_x, wp1_y, tx, ty) < orad + min_dist for ox, oy, orad in obstacles)
+                            if not c1 and not c2:
+                                clean.append(Segment(bx, by, wp1_x, wp1_y, config.track_width, layer, net_id))
+                                clean.append(Segment(wp1_x, wp1_y, tx, ty, config.track_width, layer, net_id))
+                                found = True
+                                break
+
+            if not found:
+                clean.append(direct)  # Last resort
 
             total_fixed += dropped
             print(f"    Single-ended approach: net {net_id} — dropped {dropped} segs, added direct to target")
