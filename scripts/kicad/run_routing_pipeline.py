@@ -173,19 +173,11 @@ def fix_zone_clearance(pcb_paths, design_clearance=0.15):
             if in_zone and "(thermal_bridge_width 0)" in line:
                 line = line.replace("(thermal_bridge_width 0)", "(thermal_bridge_width 0.25)")
             out.append(line)
-        # Strip stale fills
-        final = []
-        skip = 0
+        # Keep fills — DRC --refill-zones regenerates them internally with
+        # the corrected clearance. Stripping fills causes 62+ power pads to
+        # be unconnected because DRC doesn't write refilled zones back to disk.
+        final = out
         fills_removed = 0
-        for line in out:
-            if skip > 0:
-                skip += line.count("(") - line.count(")")
-                continue
-            if "(filled_polygon" in line:
-                skip = line.count("(") - line.count(")")
-                fills_removed += 1
-                continue
-            final.append(line)
         with open(pcb, "w") as f:
             f.writelines(final)
         print(f"  {os.path.basename(pcb)}: {clearance_fixed} clearance fixes, {fills_removed} stale fills stripped")
@@ -284,6 +276,21 @@ def main():
     progress.start_step("Zone clearance fix", "postprocess")
     fix_zone_clearance([fanout, routed], defaults.get("clearance", 0.15))
     progress.complete_step("Zone clearance fix")
+
+    # Refill zones via pcbnew (kicad-cli can't write zone fills)
+    progress.start_step("Zone refill", "postprocess")
+    try:
+        refill_script = os.path.join(ROOT, "scripts", "kicad", "refill_zones.py")
+        for pcb in [fanout, routed]:
+            if os.path.exists(pcb):
+                subprocess.run(
+                    ["uv", "run", refill_script, pcb],
+                    timeout=120, cwd=ROOT
+                )
+        progress.complete_step("Zone refill")
+    except Exception as e:
+        print(f"  Zone refill failed: {e} (DRC will refill internally)")
+        progress.fail_step("Zone refill", str(e))
 
     # DRC
     progress.start_step("DRC", "validation")
