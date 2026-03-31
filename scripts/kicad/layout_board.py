@@ -5,7 +5,7 @@
 # ///
 """Declarative PCB layout orchestrator for the KVM carrier board.
 
-Connects to a running KiCad instance via kipy IPC API and executes the
+Edits the .kicad_pcb file directly (no KiCad GUI needed) and executes the
 full placement pipeline in three phases:
 
   Phase 0:  Board outline + PlacementState init + geometry scan
@@ -19,7 +19,7 @@ full placement pipeline in three phases:
   Phase 6:  Silkscreen (cartouche + labels + back text)
   Phase 7:  Verification
 
-Requires: KiCad running with the KVM carrier PCB open and IPC API enabled.
+No running KiCad instance needed. Edits the .kicad_pcb file directly.
 
 Usage:
     uv run scripts/kicad/layout_board.py
@@ -32,19 +32,52 @@ import sys
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _SCRIPT_DIR)
 
-from kipy import KiCad
-from kipy.board_types import (
-    BoardRectangle,
-    BoardSegment,
-    BoardLayer,
-    BoardText,
-    Zone,
-    PolygonWithHoles,
-    PolyLineNode,
-    from_mm,
-)
-from kipy.common_types import Vector2
-from kipy.geometry import Angle
+from pcb_editor import PCBEditor
+
+# Compatibility shims for kipy types used throughout layout_board
+def from_mm(val):
+    """Convert mm to nanometers (KiCad internal unit)."""
+    return int(val * 1e6)
+
+
+class Vector2:
+    """Minimal shim for kipy's Vector2."""
+    def __init__(self, x=0, y=0):
+        self.x = x
+        self.y = y
+
+    @classmethod
+    def from_xy_mm(cls, x_mm, y_mm):
+        return cls(int(x_mm * 1e6), int(y_mm * 1e6))
+
+    @property
+    def x_mm(self):
+        return self.x / 1e6
+
+    @property
+    def y_mm(self):
+        return self.y / 1e6
+
+
+class Angle:
+    """Minimal shim for kipy's Angle."""
+    def __init__(self, degrees=0):
+        self._deg = degrees
+
+    @classmethod
+    def from_degrees(cls, deg):
+        return cls(deg)
+
+    @property
+    def degrees(self):
+        return self._deg
+
+
+class BoardLayer:
+    """Minimal shim for kipy's BoardLayer."""
+    @staticmethod
+    def Value(name):
+        return name
 
 from board_config import BoardConfig
 from gen_schematics import kvm_constraints
@@ -246,17 +279,23 @@ def phase_1_board_outline(board, cfg):
     """Remove existing Edge.Cuts and create a new board outline rectangle."""
     print("\n=== Phase 1: Board outline ===")
     existing = [s for s in board.get_shapes()
-                if s.layer == BoardLayer.Value('BL_Edge_Cuts')]
+                if s.layer == "Edge.Cuts"]
     if existing:
         board.remove_items(existing)
         print(f"  Removed {len(existing)} existing Edge.Cuts shape(s)")
 
-    rect = BoardRectangle()
-    rect.layer = BoardLayer.Value('BL_Edge_Cuts')
-    rect.top_left = Vector2.from_xy_mm(cfg.origin_x, cfg.origin_y)
-    rect.bottom_right = Vector2.from_xy_mm(
-        cfg.origin_x + cfg.width, cfg.origin_y + cfg.height)
-    board.create_items([rect])
+    import uuid as _uuid
+    ox, oy = cfg.origin_x, cfg.origin_y
+    x2, y2 = ox + cfg.width, oy + cfg.height
+    sexp = f'''\t(gr_rect
+\t\t(start {ox:.6f} {oy:.6f})
+\t\t(end {x2:.6f} {y2:.6f})
+\t\t(stroke (width 0.05) (type default))
+\t\t(fill none)
+\t\t(layer "Edge.Cuts")
+\t\t(uuid "{_uuid.uuid4()}")
+\t)'''
+    board.create_items_raw(sexp)
     print(f"  Board outline: {cfg.width}x{cfg.height}mm at ({cfg.origin_x}, {cfg.origin_y})")
 
 
@@ -623,22 +662,33 @@ def phase_8_copper_zones(board, cfg):
     ]
 
     def make_zone(net, layer_name, label):
-        z = Zone()
-        z.net = net
-        z.layers = [BoardLayer.Value(layer_name)]
-        z.clearance = from_mm(0.15)       # match board min clearance
-        z.min_thickness = from_mm(0.25)   # min copper width in zone fill
-        outline = PolygonWithHoles()
-        for x, y in corners:
-            outline.outline.append(PolyLineNode.from_xy(int(x * 1e6), int(y * 1e6)))
-        z.outline = outline
-        board.create_items([z])
+        import uuid
+        pts = " ".join(f"(xy {x} {y})" for x, y in corners)
+        sexp = f'''\t(zone
+\t\t(net "{net.name}")
+\t\t(layer "{layer_name}")
+\t\t(uuid "{uuid.uuid4()}")
+\t\t(hatch edge 0.5)
+\t\t(connect_pads
+\t\t\t(clearance 0.15)
+\t\t)
+\t\t(min_thickness 0.25)
+\t\t(fill yes
+\t\t\t(thermal_gap 0)
+\t\t\t(thermal_bridge_width 0)
+\t\t\t(island_removal_mode 0)
+\t\t)
+\t\t(polygon
+\t\t\t(pts {pts})
+\t\t)
+\t)'''
+        board.create_items_raw(sexp)
         print(f"  Created {label} zone on {layer_name}")
 
     # Layer mapping from stackup config
     stackup = cfg.stackup
     for layer_name, layer_cfg in stackup.items():
-        kicad_layer = "BL_" + layer_name.replace(".", "_")
+        kicad_layer = layer_name  # Use actual KiCad layer name (no BL_ prefix)
 
         if layer_cfg.get("type") == "plane":
             net_name = layer_cfg.get("net")
@@ -664,10 +714,7 @@ def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=No
     """Remove existing silkscreen items and create new ones."""
     print("\n=== Phase 9: Silkscreen ===")
 
-    silk_layers = (
-        BoardLayer.Value('BL_F_SilkS'),
-        BoardLayer.Value('BL_B_SilkS'),
-    )
+    silk_layers = ("F.SilkS", "B.SilkS")
 
     # Remove existing board-level silkscreen text and shapes
     existing_text = [t for t in board.get_text() if t.layer in silk_layers]
@@ -684,30 +731,48 @@ def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=No
     HA_LEFT, HA_CENTER, HA_RIGHT = 1, 2, 3
     VA_TOP, VA_CENTER, VA_BOTTOM = 1, 2, 3
 
-    def create_text(text, x, y, size_mm, bold=False, layer='BL_F_SilkS',
+    def create_text(text, x, y, size_mm, bold=False, layer='F.SilkS',
                     h_align=None, v_align=None):
-        t = BoardText()
-        t.layer = BoardLayer.Value(layer)
-        t.position = Vector2.from_xy_mm(cfg.origin_x + x, cfg.origin_y + y)
-        t.value = text
-        t.attributes.size = Vector2.from_xy_mm(size_mm, size_mm)
-        t.attributes.stroke_width = int(size_mm * 0.15 * 1e6)
-        t.attributes.bold = bold
-        t.attributes.font_name = theme.get("font", "JetBrains Mono")
-        if h_align is not None:
-            t.attributes.horizontal_alignment = h_align
-        if v_align is not None:
-            t.attributes.vertical_alignment = v_align
-        board.create_items([t])
+        import uuid as _uuid
+        ax = cfg.origin_x + x
+        ay = cfg.origin_y + y
+        font_name = theme.get("font", "JetBrains Mono")
+        thickness = round(size_mm * 0.15, 3)
+        bold_str = "\n\t\t\t\t(bold yes)" if bold else ""
+        # Map alignment ints to KiCad strings
+        ha_map = {1: "left", 2: "center", 3: "right"}
+        va_map = {1: "top", 2: "center", 3: "bottom"}
+        justify_parts = []
+        if h_align and h_align != 2:
+            justify_parts.append(ha_map.get(h_align, "center"))
+        if v_align and v_align != 2:
+            justify_parts.append(va_map.get(v_align, "center"))
+        justify = f'\n\t\t\t(justify {" ".join(justify_parts)})' if justify_parts else ""
+        sexp = f'''\t(gr_text "{text}"
+\t\t(at {ax:.6f} {ay:.6f})
+\t\t(layer "{layer}")
+\t\t(uuid "{_uuid.uuid4()}")
+\t\t(effects
+\t\t\t(font
+\t\t\t\t(face "{font_name}")
+\t\t\t\t(size {size_mm} {size_mm})
+\t\t\t\t(thickness {thickness}){bold_str}
+\t\t\t){justify}
+\t\t)
+\t)'''
+        board.create_items_raw(sexp)
 
     # Helper: create a silkscreen line segment
-    def create_line(x1, y1, x2, y2, width_mm, layer='BL_F_SilkS'):
-        s = BoardSegment()
-        s.layer = BoardLayer.Value(layer)
-        s.start = Vector2.from_xy_mm(cfg.origin_x + x1, cfg.origin_y + y1)
-        s.end = Vector2.from_xy_mm(cfg.origin_x + x2, cfg.origin_y + y2)
-        s.attributes.stroke_width = int(width_mm * 1e6)
-        board.create_items([s])
+    def create_line(x1, y1, x2, y2, width_mm, layer='F.SilkS'):
+        import uuid as _uuid
+        sexp = f'''\t(gr_line
+\t\t(start {cfg.origin_x + x1:.6f} {cfg.origin_y + y1:.6f})
+\t\t(end {cfg.origin_x + x2:.6f} {cfg.origin_y + y2:.6f})
+\t\t(stroke (width {width_mm}) (type default))
+\t\t(layer "{layer}")
+\t\t(uuid "{_uuid.uuid4()}")
+\t)'''
+        board.create_items_raw(sexp)
 
     # --- Cartouche ---
     if cartouche_data is None:
@@ -747,7 +812,7 @@ def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=No
     back_items = compute_back_silkscreen(theme, cfg.width, cfg.height)
     for item in back_items:
         create_text(item["text"], item["x"], item["y"], item["size"],
-                    bold=item.get("bold", False), layer='BL_B_SilkS')
+                    bold=item.get("bold", False), layer='B.SilkS')
     print(f"  Back silkscreen: {len(back_items)} items")
 
 
@@ -1116,41 +1181,15 @@ def main():
           f"{len(list(constraints.near_constraints()))} near, "
           f"{len(list(constraints.modules()))} modules")
 
-    # Connect to KiCad (GUI must be running with the PCB open)
-    try:
-        # KiCad 10: find pcbnew API socket (PID-specific, not the manager socket)
-        import glob
-        sockets = glob.glob("/tmp/kicad/api*.sock")
-        # Prefer PID-specific socket (pcbnew) over bare api.sock (kicad manager)
-        pcbnew_sockets = [s for s in sockets if "api-" in os.path.basename(s)]
-        socket = pcbnew_sockets[0] if pcbnew_sockets else (sockets[0] if sockets else None)
-        if socket:
-            from kipy.client import KiCadClient
-            client = KiCadClient(
-                socket_path=f"ipc://{socket}",
-                client_name="layout_board",
-                kicad_token="",
-                timeout_ms=10000,
-            )
-            kicad = KiCad.from_client(client)
-        else:
-            kicad = KiCad()
-        board = kicad.get_board()
-    except Exception as e:
-        print(f"ERROR: Could not connect to KiCad: {e}")
-        print()
-        print("The layout script requires KiCad pcbnew running with the board open.")
-        print("Start it with:")
-        print()
-        print("  pcbnew hardware/kvm-carrier.kicad_pcb")
-        print()
-        print("Then re-run:")
-        print()
-        print("  mise run kicad:layout")
-        print()
+    # Load PCB file directly (no KiCad GUI needed)
+    root = os.path.dirname(os.path.dirname(_SCRIPT_DIR))
+    pcb_path = os.path.join(root, "hardware", "kvm-carrier.kicad_pcb")
+    if not os.path.exists(pcb_path):
+        print(f"ERROR: PCB file not found: {pcb_path}")
         return 1
+    board = PCBEditor(pcb_path)
     fp_lookup = build_fp_lookup(board)
-    print(f"Connected to KiCad. {len(fp_lookup)} footprints found.")
+    print(f"Loaded PCB. {len(fp_lookup)} footprints found.")
 
     # Phase 1: Board outline
     phase_1_board_outline(board, cfg)
@@ -1432,6 +1471,8 @@ def main():
     # Phase 7: Verification
     result = phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg)
 
+    # Save the modified PCB file
+    board.save()
     print(f"\n=== Layout complete: {len(placed)} components placed ===")
     return 0 if result["ok"] else 1
 

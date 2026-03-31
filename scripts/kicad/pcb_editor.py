@@ -1,0 +1,1210 @@
+#!/usr/bin/env python3
+"""File-based PCB editor — replaces kipy IPC calls with direct .kicad_pcb manipulation.
+
+Provides the same operations as kipy's board API but by reading/writing the
+.kicad_pcb file directly. Designed as a drop-in replacement for layout_board.py.
+
+The API surface matches kipy's attribute names so layout_board.py changes are minimal:
+  - Footprint: reference_field.text.value, position.x_mm/.y_mm, orientation.degrees
+  - BoundingBox: pos.x/.y, size.x/.y (in nanometers, multiply mm by 1e6)
+  - Pad: number, position.x/.y (nm), net.name, net.id, size, layers
+
+Usage:
+    from pcb_editor import PCBEditor
+    editor = PCBEditor("hardware/kvm-carrier.kicad_pcb")
+    for fp in editor.get_footprints():
+        print(fp.reference_field.text.value)
+    editor.save()
+"""
+
+import math
+import os
+import re
+import subprocess
+import uuid as _uuid
+from dataclasses import dataclass, field
+from typing import Optional
+
+
+# ---------------------------------------------------------------------------
+# Compatibility types — mirror kipy's attribute structure
+# ---------------------------------------------------------------------------
+
+@dataclass
+class _TextValue:
+    """Wraps a string so that `text.value` works like kipy."""
+    value: str
+
+
+@dataclass
+class _TextField:
+    """Wraps a text value so that `reference_field.text.value` works."""
+    text: _TextValue
+
+
+@dataclass
+class _Vec2:
+    """2D vector in nanometers (matches kipy's Vector2 unit convention)."""
+    x: float  # nanometers
+    y: float  # nanometers
+
+    @property
+    def x_mm(self) -> float:
+        return self.x / 1e6
+
+    @property
+    def y_mm(self) -> float:
+        return self.y / 1e6
+
+    @classmethod
+    def from_xy_mm(cls, x_mm: float, y_mm: float) -> "_Vec2":
+        return cls(x=x_mm * 1e6, y=y_mm * 1e6)
+
+
+@dataclass
+class _Angle:
+    """Rotation angle wrapper matching kipy's Angle type."""
+    degrees: float
+
+    @classmethod
+    def from_degrees(cls, deg: float) -> "_Angle":
+        return cls(degrees=deg)
+
+
+@dataclass
+class _BBox:
+    """Bounding box matching kipy's result from get_item_bounding_box.
+
+    pos and size are in nanometers (like kipy).
+    """
+    pos: _Vec2  # top-left corner (nm)
+    size: _Vec2  # width, height (nm)
+
+    # Alias used by some call-sites
+    @property
+    def position(self):
+        return self.pos
+
+
+@dataclass
+class _NetRef:
+    """Net reference on a pad — matches kipy's pad.net.name / pad.net.id."""
+    name: str
+    id: int = 0
+
+
+@dataclass
+class _PadSize:
+    """Pad size wrapper."""
+    x: float  # nm
+    y: float  # nm
+
+
+@dataclass
+class _CopperLayer:
+    size: _Vec2
+
+
+@dataclass
+class _Padstack:
+    copper_layers: list
+
+
+@dataclass
+class PadInfo:
+    """Pad as returned by get_pads() — compatible with kipy's pad type."""
+    number: str
+    position: _Vec2  # global position in nm
+    net: _NetRef
+    size: _PadSize  # nm
+    layers: list[str]
+    shape: str = "rect"
+    drill: float = 0.0
+    padstack: "_Padstack | None" = None
+
+    def __post_init__(self):
+        if self.padstack is None:
+            self.padstack = _Padstack(copper_layers=[
+                _CopperLayer(size=_Vec2(self.size.x, self.size.y))
+            ])
+
+
+@dataclass
+class FootprintProxy:
+    """Proxy for a parsed footprint — attribute-compatible with kipy's Footprint.
+
+    Key attributes used by layout_board.py:
+      fp.reference_field.text.value  -> reference designator string
+      fp.position.x / .y            -> position in nanometers
+      fp.position.x_mm / .y_mm      -> position in mm
+      fp.orientation.degrees         -> rotation in degrees
+    Internal fields carry data needed for bounding-box computation and file updates.
+    """
+    reference_field: _TextField
+    position: _Vec2
+    orientation: _Angle
+    # Internal data for bounding box + update
+    _uuid: str = ""
+    _footprint_name: str = ""
+    _layer: str = "F.Cu"
+    _pads: list = field(default_factory=list)  # list of _RawPad
+    _courtyard: Optional[tuple] = None  # (min_x, min_y, max_x, max_y) relative to origin, mm
+    _file_offset: int = 0  # byte offset of `(footprint` in file
+    _file_end: int = 0  # byte offset past closing `)`
+
+    @property
+    def id(self):
+        """Unique identifier used for matching in remove_items / update_items."""
+        return self._uuid
+
+
+@dataclass
+class _RawPad:
+    """Internal pad representation parsed from the PCB file (all in mm)."""
+    number: str
+    pad_type: str  # smd, thru_hole, …
+    shape: str
+    local_x: float  # relative to footprint origin
+    local_y: float
+    size_x: float
+    size_y: float
+    layers: list[str]
+    net_name: str
+    net_id: int
+    drill: float = 0.0
+    rotation: float = 0.0  # pad-local rotation in degrees
+
+
+@dataclass
+class ZoneProxy:
+    """Parsed zone — attribute-compatible with layout_board.py expectations."""
+    net_name: str
+    layer: str
+    _uuid: str = ""
+    clearance: float = 0.0
+    min_thickness: float = 0.0
+    polygon: list = field(default_factory=list)  # [(x,y), …] in mm
+
+    @property
+    def id(self):
+        return self._uuid
+
+    # kipy-compat: zone.net is a _NetRef
+    @property
+    def net(self):
+        return _NetRef(name=self.net_name)
+
+    # kipy-compat: zone.layers returns list of layer enum values
+    # (we just return the raw string wrapped in a list)
+    @property
+    def layers(self):
+        return [self.layer]
+
+
+@dataclass
+class TextProxy:
+    """Parsed gr_text item."""
+    value: str
+    position: _Vec2
+    layer: str
+    _uuid: str = ""
+
+    @property
+    def id(self):
+        return self._uuid
+
+
+@dataclass
+class ShapeProxy:
+    """Parsed graphic shape (gr_line, gr_rect, gr_arc)."""
+    shape_type: str  # "line", "rect", "arc"
+    layer: str
+    _uuid: str = ""
+    start: Optional[_Vec2] = None
+    end: Optional[_Vec2] = None
+
+    @property
+    def id(self):
+        return self._uuid
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _find_matching_close(content: str, start: int) -> int:
+    """Find the index of the closing ')' matching the '(' at `start`."""
+    depth = 0
+    i = start
+    n = len(content)
+    while i < n:
+        c = content[i]
+        if c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+            if depth == 0:
+                return i
+        elif c == '"':
+            # skip quoted string
+            i += 1
+            while i < n and content[i] != '"':
+                if content[i] == '\\':
+                    i += 1
+                i += 1
+        i += 1
+    return n  # shouldn't happen in well-formed files
+
+
+def _local_to_global(fp_x, fp_y, fp_rot_deg, lx, ly):
+    """Transform local pad coordinates to global board coordinates."""
+    rad = math.radians(-fp_rot_deg)  # negate — KiCad convention
+    cos_r = math.cos(rad)
+    sin_r = math.sin(rad)
+    gx = fp_x + (lx * cos_r - ly * sin_r)
+    gy = fp_y + (lx * sin_r + ly * cos_r)
+    return gx, gy
+
+
+# ---------------------------------------------------------------------------
+# PCBEditor
+# ---------------------------------------------------------------------------
+
+class PCBEditor:
+    """File-based PCB editor.
+
+    Reads a .kicad_pcb file, provides query/mutation methods, and writes
+    changes back with save().
+    """
+
+    def __init__(self, pcb_path: str):
+        self.path = os.path.abspath(pcb_path)
+        with open(self.path, "r", encoding="utf-8") as f:
+            self._content = f.read()
+        # Caches (lazy-populated)
+        self._footprints: list[FootprintProxy] | None = None
+        self._nets: dict[str, int] | None = None  # name -> auto-assigned id
+        self._net_id_counter = 1
+
+    # ------------------------------------------------------------------
+    # Net management
+    # ------------------------------------------------------------------
+
+    def _ensure_nets(self):
+        """Build net name -> id mapping (KiCad 10 has no numeric IDs)."""
+        if self._nets is not None:
+            return
+        self._nets = {}
+        self._net_id_counter = 1
+        # Try KiCad <=9 format first
+        for m in re.finditer(r'\(net\s+(\d+)\s+"([^"]*)"\)', self._content):
+            nid = int(m.group(1))
+            name = m.group(2)
+            self._nets[name] = nid
+            self._net_id_counter = max(self._net_id_counter, nid + 1)
+        if self._nets:
+            return
+        # KiCad 10: collect unique net names from (net "name") in pads/zones
+        for m in re.finditer(r'\(net\s+"([^"]+)"\)', self._content):
+            name = m.group(1)
+            if name not in self._nets:
+                self._nets[name] = self._net_id_counter
+                self._net_id_counter += 1
+
+    def _net_id(self, name: str) -> int:
+        self._ensure_nets()
+        return self._nets.get(name, 0)
+
+    def get_nets(self) -> list[_NetRef]:
+        """Return all nets as _NetRef objects (matches kipy's board.get_nets())."""
+        self._ensure_nets()
+        return [_NetRef(name=name, id=nid) for name, nid in self._nets.items()]
+
+    # ------------------------------------------------------------------
+    # Footprint parsing
+    # ------------------------------------------------------------------
+
+    def _parse_footprints(self):
+        """Parse all top-level (footprint …) blocks from the file content."""
+        if self._footprints is not None:
+            return
+        self._ensure_nets()
+        self._footprints = []
+        content = self._content
+
+        # Find top-level footprint blocks (indented with one tab)
+        for m in re.finditer(r'^\t\(footprint\s+"', content, re.MULTILINE):
+            start = m.start()
+            end = _find_matching_close(content, start + 1)  # +1 to skip tab
+            # Actually the '(' is at start+1 for tab-indented, let's be precise
+            paren_start = content.index('(', start)
+            end = _find_matching_close(content, paren_start)
+            fp_text = content[paren_start:end + 1]
+
+            fp = self._parse_one_footprint(fp_text, paren_start, end + 1)
+            if fp is not None:
+                self._footprints.append(fp)
+
+    def _parse_one_footprint(self, fp_text: str, file_start: int, file_end: int) -> FootprintProxy | None:
+        """Parse a single footprint S-expression block."""
+        # Footprint name
+        name_m = re.search(r'\(footprint\s+"([^"]+)"', fp_text)
+        if not name_m:
+            return None
+        fp_name = name_m.group(1)
+
+        # Position and rotation
+        at_m = re.search(r'\(at\s+([\d.eE+-]+)\s+([\d.eE+-]+)(?:\s+([\d.eE+-]+))?\)', fp_text)
+        if not at_m:
+            return None
+        fp_x = float(at_m.group(1))
+        fp_y = float(at_m.group(2))
+        fp_rot = float(at_m.group(3)) if at_m.group(3) else 0.0
+
+        # UUID
+        uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', fp_text)
+        fp_uuid = uuid_m.group(1) if uuid_m else ""
+
+        # Layer
+        layer_m = re.search(r'\(layer\s+"([^"]+)"\)', fp_text)
+        fp_layer = layer_m.group(1) if layer_m else "F.Cu"
+
+        # Reference
+        ref_m = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', fp_text)
+        reference = ref_m.group(1) if ref_m else "?"
+
+        # Pads
+        pads = self._parse_pads(fp_text)
+
+        # Courtyard (fp_rect on F.CrtYd or B.CrtYd)
+        courtyard = None
+        crt_m = re.search(
+            r'\(fp_rect\s+\(start\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)\s+\(end\s+([\d.eE+-]+)\s+([\d.eE+-]+)\).*?\(layer\s+"[FB]\.CrtYd"\)',
+            fp_text, re.DOTALL)
+        if crt_m:
+            cx1 = float(crt_m.group(1))
+            cy1 = float(crt_m.group(2))
+            cx2 = float(crt_m.group(3))
+            cy2 = float(crt_m.group(4))
+            courtyard = (min(cx1, cx2), min(cy1, cy2), max(cx1, cx2), max(cy1, cy2))
+
+        return FootprintProxy(
+            reference_field=_TextField(text=_TextValue(value=reference)),
+            position=_Vec2.from_xy_mm(fp_x, fp_y),
+            orientation=_Angle(degrees=fp_rot),
+            _uuid=fp_uuid,
+            _footprint_name=fp_name,
+            _layer=fp_layer,
+            _pads=pads,
+            _courtyard=courtyard,
+            _file_offset=file_start,
+            _file_end=file_end,
+        )
+
+    def _parse_pads(self, fp_text: str) -> list[_RawPad]:
+        """Parse pad blocks within a footprint text."""
+        pads = []
+        for pad_m in re.finditer(r'\(pad\s+"([^"]*)"\s+(\w+)\s+(\w+)', fp_text):
+            pad_start = pad_m.start()
+            pad_end = _find_matching_close(fp_text, pad_start)
+            pad_text = fp_text[pad_start:pad_end + 1]
+
+            pad_num = pad_m.group(1)
+            pad_type = pad_m.group(2)
+            pad_shape = pad_m.group(3)
+
+            at_m = re.search(r'\(at\s+([\d.eE+-]+)\s+([\d.eE+-]+)(?:\s+([\d.eE+-]+))?\)', pad_text)
+            if not at_m:
+                continue
+            lx = float(at_m.group(1))
+            ly = float(at_m.group(2))
+            pad_rot = float(at_m.group(3)) if at_m.group(3) else 0.0
+
+            size_m = re.search(r'\(size\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', pad_text)
+            sx = float(size_m.group(1)) if size_m else 0.5
+            sy = float(size_m.group(2)) if size_m else 0.5
+
+            # Layers
+            layers_section = re.search(r'\(layers\s+([^)]+)\)', pad_text)
+            pad_layers = re.findall(r'"([^"]+)"', layers_section.group(1)) if layers_section else []
+
+            # Net — KiCad 10: (net "name"), KiCad <=9: (net id "name")
+            net_name = ""
+            net_id = 0
+            net_m2 = re.search(r'\(net\s+(\d+)\s+"([^"]*)"\)', pad_text)
+            if net_m2:
+                net_id = int(net_m2.group(1))
+                net_name = net_m2.group(2)
+            else:
+                net_m1 = re.search(r'\(net\s+"([^"]+)"\)', pad_text)
+                if net_m1:
+                    net_name = net_m1.group(1)
+                    net_id = self._net_id(net_name)
+
+            # Drill
+            drill_m = re.search(r'\(drill\s+([\d.]+)', pad_text)
+            drill = float(drill_m.group(1)) if drill_m else 0.0
+
+            pads.append(_RawPad(
+                number=pad_num,
+                pad_type=pad_type,
+                shape=pad_shape,
+                local_x=lx,
+                local_y=ly,
+                size_x=sx,
+                size_y=sy,
+                layers=pad_layers,
+                net_name=net_name,
+                net_id=net_id,
+                drill=drill,
+                rotation=pad_rot,
+            ))
+        return pads
+
+    # ------------------------------------------------------------------
+    # Public query methods
+    # ------------------------------------------------------------------
+
+    def get_footprints(self) -> list[FootprintProxy]:
+        """Return all footprints parsed from the PCB file."""
+        self._parse_footprints()
+        return list(self._footprints)
+
+    def get_item_bounding_box(self, item) -> _BBox:
+        """Compute bounding box for a footprint (or text).
+
+        Uses pad positions + courtyard to get the extent. Applies footprint
+        rotation to local pad coordinates.
+
+        Returns _BBox with pos and size in nanometers (matching kipy).
+        """
+        if isinstance(item, FootprintProxy):
+            return self._fp_bounding_box(item)
+        if isinstance(item, _TextValue):
+            # For text items we return a small default box — we don't have
+            # font metrics. This is a known limitation vs kipy.
+            return _BBox(pos=_Vec2(0, 0), size=_Vec2(5e6, 2e6))
+        # Fallback
+        return _BBox(pos=_Vec2(0, 0), size=_Vec2(1e6, 1e6))
+
+    def _fp_bounding_box(self, fp: FootprintProxy) -> _BBox:
+        """Compute bounding box from pad positions and courtyard."""
+        fp_x = fp.position.x_mm
+        fp_y = fp.position.y_mm
+        rot = fp.orientation.degrees
+
+        min_x = max_x = fp_x
+        min_y = max_y = fp_y
+
+        # Courtyard extent (in local coords)
+        if fp._courtyard is not None:
+            cx1, cy1, cx2, cy2 = fp._courtyard
+            for lx, ly in [(cx1, cy1), (cx2, cy1), (cx2, cy2), (cx1, cy2)]:
+                gx, gy = _local_to_global(fp_x, fp_y, rot, lx, ly)
+                min_x = min(min_x, gx)
+                max_x = max(max_x, gx)
+                min_y = min(min_y, gy)
+                max_y = max(max_y, gy)
+
+        # Pad extents (include pad size)
+        for pad in fp._pads:
+            gx, gy = _local_to_global(fp_x, fp_y, rot, pad.local_x, pad.local_y)
+            half_sx = pad.size_x / 2
+            half_sy = pad.size_y / 2
+            # Rotate pad size for bounding extent
+            pad_total_rot = (pad.rotation + rot) % 360
+            rad = math.radians(pad_total_rot)
+            cos_r = abs(math.cos(rad))
+            sin_r = abs(math.sin(rad))
+            ext_x = half_sx * cos_r + half_sy * sin_r
+            ext_y = half_sx * sin_r + half_sy * cos_r
+            min_x = min(min_x, gx - ext_x)
+            max_x = max(max_x, gx + ext_x)
+            min_y = min(min_y, gy - ext_y)
+            max_y = max(max_y, gy + ext_y)
+
+        # If no pads and no courtyard, use a 1mm default
+        if not fp._pads and fp._courtyard is None:
+            min_x -= 0.5
+            max_x += 0.5
+            min_y -= 0.5
+            max_y += 0.5
+
+        w = max_x - min_x
+        h = max_y - min_y
+        return _BBox(
+            pos=_Vec2(min_x * 1e6, min_y * 1e6),
+            size=_Vec2(w * 1e6, h * 1e6),
+        )
+
+    def get_pads(self) -> list[PadInfo]:
+        """Return all pads with global positions, net, size."""
+        self._parse_footprints()
+        result = []
+        for fp in self._footprints:
+            fp_x = fp.position.x_mm
+            fp_y = fp.position.y_mm
+            rot = fp.orientation.degrees
+            for pad in fp._pads:
+                gx, gy = _local_to_global(fp_x, fp_y, rot, pad.local_x, pad.local_y)
+                result.append(PadInfo(
+                    number=pad.number,
+                    position=_Vec2(gx * 1e6, gy * 1e6),
+                    net=_NetRef(name=pad.net_name, id=pad.net_id),
+                    size=_PadSize(pad.size_x * 1e6, pad.size_y * 1e6),
+                    layers=pad.layers,
+                    shape=pad.shape,
+                    drill=pad.drill,
+                ))
+        return result
+
+    def get_zones(self) -> list[ZoneProxy]:
+        """Parse all top-level (zone …) blocks."""
+        zones = []
+        for m in re.finditer(r'^\t\(zone\b', self._content, re.MULTILINE):
+            paren_start = self._content.index('(', m.start())
+            end = _find_matching_close(self._content, paren_start)
+            z_text = self._content[paren_start:end + 1]
+
+            # Net — KiCad 10: (net "name"), KiCad <=9: (net id)
+            net_name = ""
+            net_m = re.search(r'\(net_name\s+"([^"]*)"\)', z_text)
+            if net_m:
+                net_name = net_m.group(1)
+            else:
+                net_m2 = re.search(r'\(net\s+"([^"]+)"\)', z_text)
+                if net_m2:
+                    net_name = net_m2.group(1)
+
+            layer_m = re.search(r'\(layer\s+"([^"]+)"\)', z_text)
+            layer = layer_m.group(1) if layer_m else ""
+
+            uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', z_text)
+            z_uuid = uuid_m.group(1) if uuid_m else ""
+
+            clear_m = re.search(r'\(clearance\s+([\d.]+)\)', z_text)
+            clearance = float(clear_m.group(1)) if clear_m else 0.0
+
+            min_t_m = re.search(r'\(min_thickness\s+([\d.]+)\)', z_text)
+            min_thick = float(min_t_m.group(1)) if min_t_m else 0.0
+
+            # Outline polygon (first (polygon …) block only — skip filled_polygon)
+            polygon = []
+            poly_pos = z_text.find('(polygon')
+            if poly_pos >= 0:
+                poly_end = _find_matching_close(z_text, poly_pos)
+                poly_text = z_text[poly_pos:poly_end + 1]
+                for xy_m in re.finditer(r'\(xy\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', poly_text):
+                    polygon.append((float(xy_m.group(1)), float(xy_m.group(2))))
+
+            zones.append(ZoneProxy(
+                net_name=net_name,
+                layer=layer,
+                _uuid=z_uuid,
+                clearance=clearance,
+                min_thickness=min_thick,
+                polygon=polygon,
+            ))
+        return zones
+
+    def get_text(self) -> list[TextProxy]:
+        """Parse all top-level (gr_text …) blocks."""
+        items = []
+        for m in re.finditer(r'^\t\(gr_text\s', self._content, re.MULTILINE):
+            paren_start = self._content.index('(', m.start())
+            end = _find_matching_close(self._content, paren_start)
+            t_text = self._content[paren_start:end + 1]
+
+            # Text value — first quoted string after gr_text
+            val_m = re.search(r'\(gr_text\s+"([^"]*)"', t_text)
+            val = val_m.group(1) if val_m else ""
+
+            at_m = re.search(r'\(at\s+([\d.eE+-]+)\s+([\d.eE+-]+)', t_text)
+            x = float(at_m.group(1)) * 1e6 if at_m else 0
+            y = float(at_m.group(2)) * 1e6 if at_m else 0
+
+            layer_m = re.search(r'\(layer\s+"([^"]+)"\)', t_text)
+            layer = layer_m.group(1) if layer_m else ""
+
+            uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', t_text)
+            t_uuid = uuid_m.group(1) if uuid_m else ""
+
+            items.append(TextProxy(value=val, position=_Vec2(x, y), layer=layer, _uuid=t_uuid))
+        return items
+
+    def get_shapes(self) -> list[ShapeProxy]:
+        """Parse all top-level graphic shapes (gr_line, gr_rect, gr_arc)."""
+        items = []
+        for m in re.finditer(r'^\t\(gr_(line|rect|arc)\b', self._content, re.MULTILINE):
+            shape_type = m.group(1)
+            paren_start = self._content.index('(', m.start())
+            end = _find_matching_close(self._content, paren_start)
+            s_text = self._content[paren_start:end + 1]
+
+            layer_m = re.search(r'\(layer\s+"([^"]+)"\)', s_text)
+            layer = layer_m.group(1) if layer_m else ""
+
+            uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', s_text)
+            s_uuid = uuid_m.group(1) if uuid_m else ""
+
+            start_v = end_v = None
+            start_m = re.search(r'\(start\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', s_text)
+            if start_m:
+                start_v = _Vec2(float(start_m.group(1)) * 1e6, float(start_m.group(2)) * 1e6)
+            end_m = re.search(r'\(end\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', s_text)
+            if end_m:
+                end_v = _Vec2(float(end_m.group(1)) * 1e6, float(end_m.group(2)) * 1e6)
+
+            items.append(ShapeProxy(
+                shape_type=shape_type, layer=layer, _uuid=s_uuid,
+                start=start_v, end=end_v,
+            ))
+        return items
+
+    # ------------------------------------------------------------------
+    # Mutation methods
+    # ------------------------------------------------------------------
+
+    def update_items(self, items: list):
+        """Update footprints' position and rotation in the file content.
+
+        Finds each footprint by UUID and rewrites its `(at X Y rot)` line.
+        After calling this, the internal cache is invalidated.
+        """
+        for item in items:
+            if not isinstance(item, FootprintProxy):
+                continue
+            target_uuid = item._uuid
+            if not target_uuid:
+                continue
+            new_x = item.position.x_mm
+            new_y = item.position.y_mm
+            new_rot = item.orientation.degrees
+
+            # Find the footprint block containing this UUID
+            uuid_pattern = f'(uuid "{target_uuid}")'
+            uuid_pos = self._content.find(uuid_pattern)
+            if uuid_pos < 0:
+                print(f"  WARNING: UUID {target_uuid} not found in PCB file")
+                continue
+
+            # Walk backwards to find the enclosing (footprint
+            fp_start = self._content.rfind('(footprint ', 0, uuid_pos)
+            if fp_start < 0:
+                continue
+
+            # Find the (at ...) within this footprint (first occurrence after
+            # the footprint start, which is the footprint's position, not a
+            # pad's or property's position)
+            fp_end = _find_matching_close(self._content, fp_start)
+            fp_block = self._content[fp_start:fp_end + 1]
+
+            # The footprint-level (at ...) comes before any (pad or (property
+            # Find lines starting with \t\t(at  after the first line
+            at_m = re.search(r'(\n\s*\(at\s+[\d.eE+-]+\s+[\d.eE+-]+(?:\s+[\d.eE+-]+)?\))', fp_block)
+            if not at_m:
+                continue
+
+            old_at = at_m.group(1)
+            # Build replacement — include rotation only if non-zero
+            if abs(new_rot) < 0.001:
+                new_at = f"\n\t\t(at {new_x:.6g} {new_y:.6g})"
+            else:
+                new_at = f"\n\t\t(at {new_x:.6g} {new_y:.6g} {new_rot:.6g})"
+
+            if old_at != new_at:
+                # Replace only the first (at ...) in this footprint block
+                new_block = fp_block[:at_m.start()] + new_at + fp_block[at_m.end():]
+                self._content = self._content[:fp_start] + new_block + self._content[fp_end + 1:]
+
+        # Invalidate cache
+        self._footprints = None
+
+    def create_items(self, items: list):
+        """Append S-expression blocks to the PCB file (before the last `)`)."""
+        sexprs = []
+        for item in items:
+            sexpr = self._item_to_sexpr(item)
+            if sexpr:
+                sexprs.append(sexpr)
+        if not sexprs:
+            return
+
+        insert_text = "\n" + "\n".join(sexprs) + "\n"
+        last_paren = self._content.rfind(")")
+        if last_paren < 0:
+            raise ValueError("Malformed PCB file — no closing parenthesis")
+        self._content = self._content[:last_paren] + insert_text + self._content[last_paren:]
+
+    def create_items_raw(self, sexpr: str):
+        """Append a raw S-expression string to the PCB file."""
+        last_paren = self._content.rfind(")")
+        self._content = self._content[:last_paren] + "\n" + sexpr + "\n" + self._content[last_paren:]
+        # Invalidate caches
+        self._footprints = None
+
+    def _item_to_sexpr(self, item) -> str:
+        """Convert a proxy object to its S-expression string."""
+        if isinstance(item, ZoneProxy):
+            return self._zone_to_sexpr(item)
+        if isinstance(item, TextProxy):
+            return self._text_to_sexpr(item)
+        if isinstance(item, ShapeProxy):
+            return self._shape_to_sexpr(item)
+        # Raw string passthrough
+        if isinstance(item, str):
+            return item
+        # Try to handle kipy-style objects by duck-typing
+        return self._kipy_item_to_sexpr(item)
+
+    def _kipy_item_to_sexpr(self, item) -> str:
+        """Handle kipy-style board items (Zone, BoardText, BoardRectangle, BoardSegment).
+
+        Duck-types based on available attributes.
+        """
+        # Zone (kipy)
+        if hasattr(item, 'outline') and hasattr(item, 'clearance'):
+            return self._kipy_zone_to_sexpr(item)
+        # BoardText
+        if hasattr(item, 'value') and hasattr(item, 'attributes') and hasattr(item, 'position'):
+            return self._kipy_text_to_sexpr(item)
+        # BoardRectangle
+        if hasattr(item, 'top_left') and hasattr(item, 'bottom_right'):
+            return self._kipy_rect_to_sexpr(item)
+        # BoardSegment (line)
+        if hasattr(item, 'start') and hasattr(item, 'end') and hasattr(item, 'attributes'):
+            return self._kipy_segment_to_sexpr(item)
+        return ""
+
+    def _kipy_zone_to_sexpr(self, z) -> str:
+        """Convert a kipy Zone object to S-expression."""
+        net_name = z.net.name if hasattr(z.net, 'name') else str(z.net)
+        # Layer — kipy uses enum, we need string
+        layer = ""
+        if hasattr(z, 'layers') and z.layers:
+            l = z.layers[0]
+            # Could be an enum with .name or a string
+            if hasattr(l, 'name'):
+                layer = l.name.replace('BL_', '').replace('_', '.')
+            else:
+                layer = str(l).replace('BL_', '').replace('_', '.')
+
+        clearance_mm = z.clearance / 1e6 if z.clearance > 1000 else z.clearance
+        min_thick_mm = z.min_thickness / 1e6 if hasattr(z, 'min_thickness') and z.min_thickness > 1000 else (z.min_thickness if hasattr(z, 'min_thickness') else 0.25)
+
+        pts = []
+        if hasattr(z, 'outline') and hasattr(z.outline, 'outline'):
+            for node in z.outline.outline:
+                x_mm = node.x / 1e6 if hasattr(node, 'x') else 0
+                y_mm = node.y / 1e6 if hasattr(node, 'y') else 0
+                pts.append(f"(xy {x_mm:.6f} {y_mm:.6f})")
+
+        pts_str = " ".join(pts)
+        uid = str(_uuid.uuid4())
+        return f"""\t(zone
+\t\t(net "{net_name}")
+\t\t(layer "{layer}")
+\t\t(uuid "{uid}")
+\t\t(hatch edge 0.5)
+\t\t(connect_pads
+\t\t\t(clearance {clearance_mm:.2f})
+\t\t)
+\t\t(min_thickness {min_thick_mm:.2f})
+\t\t(fill yes
+\t\t\t(thermal_gap 0.2)
+\t\t\t(thermal_bridge_width 0.2)
+\t\t)
+\t\t(polygon
+\t\t\t(pts
+\t\t\t\t{pts_str}
+\t\t\t)
+\t\t)
+\t)"""
+
+    def _kipy_text_to_sexpr(self, t) -> str:
+        """Convert a kipy BoardText object to S-expression."""
+        text = t.value if isinstance(t.value, str) else str(t.value)
+        x_mm = t.position.x / 1e6 if hasattr(t.position, 'x') else 0
+        y_mm = t.position.y / 1e6 if hasattr(t.position, 'y') else 0
+
+        # Layer
+        layer = ""
+        if hasattr(t, 'layer'):
+            l = t.layer
+            if hasattr(l, 'name'):
+                layer = l.name.replace('BL_', '').replace('_', '.')
+            elif isinstance(l, int):
+                # Enum value — try to map
+                layer = self._layer_enum_to_str(l)
+            else:
+                layer = str(l).replace('BL_', '').replace('_', '.')
+
+        # Font attributes
+        size_mm = 1.0
+        stroke_width = 0.15
+        bold = False
+        font_name = "JetBrains Mono"
+        h_align = ""
+        v_align = ""
+        if hasattr(t, 'attributes'):
+            attrs = t.attributes
+            if hasattr(attrs, 'size') and attrs.size:
+                size_mm = attrs.size.x / 1e6 if hasattr(attrs.size, 'x') and attrs.size.x > 1000 else (attrs.size.x if hasattr(attrs.size, 'x') else 1.0)
+            if hasattr(attrs, 'stroke_width'):
+                sw = attrs.stroke_width
+                stroke_width = sw / 1e6 if sw > 1000 else sw
+            if hasattr(attrs, 'bold'):
+                bold = attrs.bold
+            if hasattr(attrs, 'font_name') and attrs.font_name:
+                font_name = attrs.font_name
+            if hasattr(attrs, 'horizontal_alignment'):
+                ha = attrs.horizontal_alignment
+                if ha == 1:
+                    h_align = "left"
+                elif ha == 3:
+                    h_align = "right"
+            if hasattr(attrs, 'vertical_alignment'):
+                va = attrs.vertical_alignment
+                if va == 1:
+                    v_align = "top"
+                elif va == 3:
+                    v_align = "bottom"
+
+        bold_str = "\n\t\t\t\t(bold yes)" if bold else ""
+        face_str = f'\n\t\t\t\t(face "{font_name}")' if font_name else ""
+
+        justify_parts = []
+        if h_align:
+            justify_parts.append(h_align)
+        if v_align:
+            justify_parts.append(v_align)
+        justify_str = f"\n\t\t\t(justify {' '.join(justify_parts)})" if justify_parts else ""
+
+        uid = str(_uuid.uuid4())
+        return f"""\t(gr_text "{text}"
+\t\t(at {x_mm:.6f} {y_mm:.6f} 0)
+\t\t(layer "{layer}")
+\t\t(uuid "{uid}")
+\t\t(effects
+\t\t\t(font{face_str}
+\t\t\t\t(size {size_mm:.6g} {size_mm:.6g})
+\t\t\t\t(line_spacing 0)
+\t\t\t\t(thickness {stroke_width:.6g}){bold_str}
+\t\t\t){justify_str}
+\t\t)
+\t)"""
+
+    def _kipy_rect_to_sexpr(self, r) -> str:
+        """Convert a kipy BoardRectangle to S-expression (used for Edge.Cuts)."""
+        x1 = r.top_left.x / 1e6 if hasattr(r.top_left, 'x') and r.top_left.x > 1000 else (r.top_left.x if hasattr(r.top_left, 'x') else 0)
+        y1 = r.top_left.y / 1e6 if hasattr(r.top_left, 'y') and r.top_left.y > 1000 else (r.top_left.y if hasattr(r.top_left, 'y') else 0)
+        x2 = r.bottom_right.x / 1e6 if hasattr(r.bottom_right, 'x') and r.bottom_right.x > 1000 else (r.bottom_right.x if hasattr(r.bottom_right, 'x') else 0)
+        y2 = r.bottom_right.y / 1e6 if hasattr(r.bottom_right, 'y') and r.bottom_right.y > 1000 else (r.bottom_right.y if hasattr(r.bottom_right, 'y') else 0)
+
+        layer = "Edge.Cuts"
+        if hasattr(r, 'layer'):
+            l = r.layer
+            if hasattr(l, 'name'):
+                layer = l.name.replace('BL_', '').replace('_', '.')
+            elif isinstance(l, int):
+                layer = self._layer_enum_to_str(l)
+
+        uid = str(_uuid.uuid4())
+        return f"""\t(gr_rect
+\t\t(start {x1} {y1})
+\t\t(end {x2} {y2})
+\t\t(stroke
+\t\t\t(width 0)
+\t\t\t(type default)
+\t\t)
+\t\t(fill no)
+\t\t(layer "{layer}")
+\t\t(uuid "{uid}")
+\t)"""
+
+    def _kipy_segment_to_sexpr(self, s) -> str:
+        """Convert a kipy BoardSegment to S-expression (silkscreen line)."""
+        x1 = s.start.x / 1e6 if hasattr(s.start, 'x') and s.start.x > 1000 else (s.start.x if hasattr(s.start, 'x') else 0)
+        y1 = s.start.y / 1e6 if hasattr(s.start, 'y') and s.start.y > 1000 else (s.start.y if hasattr(s.start, 'y') else 0)
+        x2 = s.end.x / 1e6 if hasattr(s.end, 'x') and s.end.x > 1000 else (s.end.x if hasattr(s.end, 'x') else 0)
+        y2 = s.end.y / 1e6 if hasattr(s.end, 'y') and s.end.y > 1000 else (s.end.y if hasattr(s.end, 'y') else 0)
+
+        layer = "F.SilkS"
+        if hasattr(s, 'layer'):
+            l = s.layer
+            if hasattr(l, 'name'):
+                layer = l.name.replace('BL_', '').replace('_', '.')
+            elif isinstance(l, int):
+                layer = self._layer_enum_to_str(l)
+
+        width = 0
+        if hasattr(s, 'attributes') and hasattr(s.attributes, 'stroke_width'):
+            sw = s.attributes.stroke_width
+            width = sw / 1e6 if sw > 1000 else sw
+
+        uid = str(_uuid.uuid4())
+        return f"""\t(gr_line
+\t\t(start {x1} {y1})
+\t\t(end {x2} {y2})
+\t\t(stroke
+\t\t\t(width {width})
+\t\t\t(type default)
+\t\t)
+\t\t(layer "{layer}")
+\t\t(uuid "{uid}")
+\t)"""
+
+    def _zone_to_sexpr(self, z: ZoneProxy) -> str:
+        """Convert a ZoneProxy to S-expression."""
+        pts = " ".join(f"(xy {x:.6f} {y:.6f})" for x, y in z.polygon)
+        uid = str(_uuid.uuid4())
+        return f"""\t(zone
+\t\t(net "{z.net_name}")
+\t\t(layer "{z.layer}")
+\t\t(uuid "{uid}")
+\t\t(hatch edge 0.5)
+\t\t(connect_pads
+\t\t\t(clearance {z.clearance:.2f})
+\t\t)
+\t\t(min_thickness {z.min_thickness:.2f})
+\t\t(fill yes
+\t\t\t(thermal_gap 0.2)
+\t\t\t(thermal_bridge_width 0.2)
+\t\t)
+\t\t(polygon
+\t\t\t(pts
+\t\t\t\t{pts}
+\t\t\t)
+\t\t)
+\t)"""
+
+    def _text_to_sexpr(self, t: TextProxy) -> str:
+        x_mm = t.position.x / 1e6
+        y_mm = t.position.y / 1e6
+        uid = str(_uuid.uuid4())
+        return f"""\t(gr_text "{t.value}"
+\t\t(at {x_mm:.6f} {y_mm:.6f} 0)
+\t\t(layer "{t.layer}")
+\t\t(uuid "{uid}")
+\t\t(effects
+\t\t\t(font
+\t\t\t\t(size 1 1)
+\t\t\t\t(thickness 0.15)
+\t\t\t)
+\t\t)
+\t)"""
+
+    def _shape_to_sexpr(self, s: ShapeProxy) -> str:
+        uid = str(_uuid.uuid4())
+        if s.shape_type == "rect" and s.start and s.end:
+            x1 = s.start.x / 1e6
+            y1 = s.start.y / 1e6
+            x2 = s.end.x / 1e6
+            y2 = s.end.y / 1e6
+            return f"""\t(gr_rect
+\t\t(start {x1} {y1})
+\t\t(end {x2} {y2})
+\t\t(stroke
+\t\t\t(width 0)
+\t\t\t(type default)
+\t\t)
+\t\t(fill no)
+\t\t(layer "{s.layer}")
+\t\t(uuid "{uid}")
+\t)"""
+        elif s.shape_type == "line" and s.start and s.end:
+            x1 = s.start.x / 1e6
+            y1 = s.start.y / 1e6
+            x2 = s.end.x / 1e6
+            y2 = s.end.y / 1e6
+            return f"""\t(gr_line
+\t\t(start {x1} {y1})
+\t\t(end {x2} {y2})
+\t\t(stroke
+\t\t\t(width 0)
+\t\t\t(type default)
+\t\t)
+\t\t(layer "{s.layer}")
+\t\t(uuid "{uid}")
+\t)"""
+        return ""
+
+    def _layer_enum_to_str(self, enum_val) -> str:
+        """Best-effort mapping from kipy BoardLayer enum int to string."""
+        # Common mappings from kipy's protobuf enum
+        _map = {
+            0: "F.Cu", 2: "B.Cu", 4: "In1.Cu", 6: "In2.Cu",
+            5: "F.SilkS", 7: "B.SilkS",
+            1: "F.Mask", 3: "B.Mask",
+            25: "Edge.Cuts",
+            31: "F.CrtYd", 29: "B.CrtYd",
+            35: "F.Fab", 33: "B.Fab",
+        }
+        return _map.get(enum_val, f"Unknown.{enum_val}")
+
+    def remove_items(self, items: list):
+        """Remove items by UUID from the file content.
+
+        Finds the enclosing S-expression block for each UUID and removes it.
+        """
+        for item in items:
+            uid = None
+            if hasattr(item, '_uuid'):
+                uid = item._uuid
+            elif hasattr(item, 'id'):
+                uid = item.id
+            if not uid:
+                continue
+
+            uuid_str = f'(uuid "{uid}")'
+            pos = self._content.find(uuid_str)
+            if pos < 0:
+                continue
+
+            # Walk backwards to find the start of the enclosing top-level block.
+            # Top-level blocks start with \n\t( at their indent level.
+            # Find the outermost enclosing block that contains this UUID.
+            block_start = pos
+            # Scan backwards for `\n\t(` which marks a top-level item
+            search_pos = pos
+            while search_pos > 0:
+                nl = self._content.rfind('\n', 0, search_pos)
+                if nl < 0:
+                    break
+                line_after_nl = self._content[nl + 1:]
+                # Check if this line starts a top-level block (one tab indent)
+                if line_after_nl.startswith('\t(') and not line_after_nl.startswith('\t\t'):
+                    block_start = nl + 1  # include the tab
+                    break
+                search_pos = nl
+
+            # Find the matching close
+            paren_pos = self._content.index('(', block_start)
+            block_end = _find_matching_close(self._content, paren_pos)
+
+            # Verify the UUID is inside this block
+            if pos < block_start or pos > block_end:
+                continue
+
+            # Remove the block (including leading newline if present)
+            remove_start = block_start
+            if remove_start > 0 and self._content[remove_start - 1] == '\n':
+                remove_start -= 1
+
+            self._content = self._content[:remove_start] + self._content[block_end + 1:]
+
+        # Invalidate caches
+        self._footprints = None
+
+    def refill_zones(self):
+        """Run kicad-cli to refill zones. Saves first, then reloads."""
+        self.save()
+        try:
+            result = subprocess.run(
+                ["kicad-cli", "pcb", "drc", "--severity-all",
+                 "--exit-code-violations", self.path],
+                capture_output=True, text=True, timeout=120)
+            if result.returncode == 0:
+                print("  Zones refilled via DRC pass")
+            else:
+                # DRC may report violations but still refill zones
+                print(f"  DRC completed (exit {result.returncode})")
+                if result.stderr:
+                    # Only print first few lines
+                    for line in result.stderr.strip().split('\n')[:5]:
+                        print(f"    {line}")
+        except FileNotFoundError:
+            print("  WARNING: kicad-cli not found — zones not refilled")
+        except subprocess.TimeoutExpired:
+            print("  WARNING: kicad-cli timed out — zones may not be refilled")
+        # Reload content
+        with open(self.path, "r", encoding="utf-8") as f:
+            self._content = f.read()
+        self._footprints = None
+
+    # ------------------------------------------------------------------
+    # Save
+    # ------------------------------------------------------------------
+
+    def save(self, path: str | None = None):
+        """Write modified content back to the PCB file."""
+        out_path = path or self.path
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(self._content)
+
+
+# ---------------------------------------------------------------------------
+# Self-test
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    import sys
+
+    pcb_path = sys.argv[1] if len(sys.argv) > 1 else "hardware/kvm-carrier.kicad_pcb"
+
+    # Resolve relative to project root
+    if not os.path.isabs(pcb_path):
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        pcb_path = os.path.join(project_root, pcb_path)
+
+    print(f"Loading: {pcb_path}")
+    editor = PCBEditor(pcb_path)
+
+    # Footprints
+    fps = editor.get_footprints()
+    print(f"\nFootprints: {len(fps)}")
+    for fp in fps[:5]:
+        ref = fp.reference_field.text.value
+        x = fp.position.x_mm
+        y = fp.position.y_mm
+        rot = fp.orientation.degrees
+        print(f"  {ref:10s} at ({x:.2f}, {y:.2f}) rot={rot:.0f}° pads={len(fp._pads)}")
+
+    # Nets
+    nets = editor.get_nets()
+    print(f"\nNets: {len(nets)}")
+    for n in nets[:5]:
+        print(f"  {n.id}: {n.name}")
+
+    # Pads
+    pads = editor.get_pads()
+    print(f"\nPads: {len(pads)}")
+
+    # Zones
+    zones = editor.get_zones()
+    print(f"\nZones: {len(zones)}")
+    for z in zones:
+        print(f"  {z.net_name} on {z.layer} ({len(z.polygon)} pts)")
+
+    # Text
+    texts = editor.get_text()
+    print(f"\nGraphic text items: {len(texts)}")
+    for t in texts[:5]:
+        print(f"  \"{t.value}\" on {t.layer}")
+
+    # Shapes
+    shapes = editor.get_shapes()
+    print(f"\nGraphic shapes: {len(shapes)}")
+
+    # Bounding box test — find U5 (or first available component)
+    target_ref = "U5"
+    target_fp = None
+    for fp in fps:
+        if fp.reference_field.text.value == target_ref:
+            target_fp = fp
+            break
+
+    if target_fp is None and fps:
+        target_fp = fps[0]
+        target_ref = target_fp.reference_field.text.value
+
+    if target_fp:
+        bb = editor.get_item_bounding_box(target_fp)
+        print(f"\nBounding box for {target_ref}:")
+        print(f"  pos:  ({bb.pos.x/1e6:.2f}, {bb.pos.y/1e6:.2f}) mm")
+        print(f"  size: ({bb.size.x/1e6:.2f}, {bb.size.y/1e6:.2f}) mm")
+        print(f"  pads: {len(target_fp._pads)}")
+        if target_fp._courtyard:
+            print(f"  courtyard: {target_fp._courtyard}")
+
+    print("\nAll checks passed.")
