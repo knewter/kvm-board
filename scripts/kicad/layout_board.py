@@ -1205,11 +1205,14 @@ def main():
         cart_clear_zone = {"x1": cart_rect.x, "y1": cart_rect.y,
                            "x2": cart_rect.x + cart_rect.w, "y2": cart_rect.y + cart_rect.h}
     else:
-        # Fallback: proportional cartouche (40% of width, 25% of height, bottom-right)
+        # Auto-infer cartouche exclusion (40% of width, 25% of height, bottom-right)
         cart_width = cfg.width * 0.4
         cart_height = cfg.height * 0.25
         cart_clear_zone = {"x1": cfg.width - cart_width - 1, "y1": cfg.height - cart_height - 1,
                            "x2": cfg.width - 1, "y2": cfg.height - 1}
+        state.place("cartouche", cart_clear_zone["x1"], cart_clear_zone["y1"],
+                    cart_width, cart_height, fixed=True)
+        print(f"  Auto cartouche exclusion: ({cart_clear_zone['x1']:.1f},{cart_clear_zone['y1']:.1f})-({cart_clear_zone['x2']:.1f},{cart_clear_zone['y2']:.1f})")
     cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
 
     # Phase 1b: Edge connectors (each registered in state immediately after placement)

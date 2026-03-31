@@ -2522,75 +2522,12 @@ def main():
 
 
 def kvm_constraints():
-    """Placement constraints for the KVM carrier board."""
+    """Load placement constraints from hardware/constraints.toml."""
     from constraints import Constraints
-    c = Constraints()
-
-    # Module sockets
-    c.module("ESP32", headers=["J3","J4"], spacing=25, edge="left")
-    c.module("DuoS", headers=["J1","J2"], spacing=25, edge="right")
-
-    # Top edge: all external connectors, left-to-right order
-    c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN", pcb_edge_offset=3.5)
-    c.edge("J8", side="top", align="inset", label="KV-02 PWR")
-    c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
-    c.edge("J9", side="top", align="flush", label="KV-04 ETH", rotation=0)
-    # Bottom edge: internal connectors
-    c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
-    c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")
-
-    # Groups — only use zone hints for components with physical connections
-    # to specific module headers. Everything else gets zone="center" and
-    # the density-weighted placer spreads them automatically.
-
-    # TC358743 HDMI capture — center, horizontal so routing channels
-    # above (→HDMI) and below (→CSI) stay open
-    c.group("hdmi_capture", refs=["U5","X1","C26","C27"],
-            zone="center", stack="horizontal", spacing=3)
-
-    # TC358743 decoupling — near U5 via near-constraints, not hardcoded zones.
-    # Placer will put them wherever there's space near U5.
-    c.group("tc358743_caps_a", refs=["C16","C17","C18","C20","C21","R4","R5","FB2"],
-            zone="center", stack="vertical", spacing=1)
-    c.group("tc358743_caps_b", refs=["C22","C33","C34","C35","C36","C37","R6","FB1"],
-            zone="center", stack="vertical", spacing=1)
-    c.near("C19", target="U5", max_distance=15)
-    c.near("R7", target="U5", max_distance=15)
-
-    # ATX optocouplers — no zone hint, let density placer find space
-    c.group("atx_optos", refs=["U7","R10","U8","R11","U9","R12","R13","U10"],
-            zone="center", stack="horizontal", spacing=2)
-
-    # USB hub — physically connects to DuoS, keep under that module
-    c.group("usb_hub", refs=["U6","X2","C38","C39"],
-            zone="under_module:DuoS", stack="vertical", spacing=4)
-
-    # USB hub decoupling — near U6, let placer find space
-    c.group("usb_hub_caps", refs=["C28","C29","C30","C31","C32","C23","C24","C25","R8","R9","C40"],
-            zone="center", stack="vertical", spacing=1)
-
-    # Power LDOs — physically connect to ESP32, keep under that module
-    c.group("power_3v3_1v8", refs=["U1","C2","C3","U2","C5","C8"],
-            zone="under_module:ESP32", stack="vertical", spacing=1)
-    c.group("power_1v2_2v5", refs=["U3","C10","C11","U4","C13","C14"],
-            zone="under_module:ESP32", stack="vertical", spacing=1)
-    c.near("C4", target="U1", max_distance=8)
-    c.near("C9", target="U2", max_distance=8)
-    c.near("C12", target="U3", max_distance=8)
-    c.near("C15", target="U4", max_distance=8)
-
-    # Power input passives — no zone hint, placer will find space
-    c.group("power_input", refs=["R1","R2","C1","D1","R3"],
-            zone="center", stack="horizontal", spacing=2)
-
-    # Extra power caps
-    c.near("C6", target="U4", max_distance=15)
-    c.near("C7", target="U4", max_distance=15)
-
-    # Cartouche exclusion — keeps components out of the silkscreen title block
-    c.exclude("cartouche", corner="bottom_right", width=45, height=22, margin=1.0)
-
-    return c
+    import os
+    toml_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))), "hardware", "constraints.toml")
+    return Constraints.from_toml(toml_path)
 
 
 if __name__ == "__main__":

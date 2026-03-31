@@ -28,7 +28,7 @@ def _default_stackup() -> dict:
 def _default_theme() -> dict:
     return {
         "name":      "kehVM",
-        "rev":       "0.1",
+        "rev":       "0.1.1",
         "date":      "2026-03",
         "url":       "KVM.DBA.WTF",
         "font":      "JetBrains Mono",

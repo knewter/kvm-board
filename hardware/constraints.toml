@@ -1,0 +1,172 @@
+# KVM Carrier Board — Placement Constraints
+# This file drives the entire board layout. Edit this, re-run the pipeline.
+
+[board]
+name = "kehVM"
+description = "KVM-Over-IP Carrier"
+revision = "0.1.1"
+
+# ── Module Sockets ──────────────────────────────────────────────
+# Dual-row headers flush to board edge, spaced by module width
+
+[[modules]]
+name = "ESP32"
+headers = ["J3", "J4"]
+spacing = 25
+edge = "left"
+
+[[modules]]
+name = "DuoS"
+headers = ["J1", "J2"]
+spacing = 25
+edge = "right"
+
+# ── Edge Connectors ─────────────────────────────────────────────
+# External connectors placed on board edges
+
+[[edges]]
+ref = "J6"
+side = "top"
+align = "pcb_edge_marker"
+label = "KV-01 HDMI IN"
+pcb_edge_offset = 3.5
+
+[[edges]]
+ref = "J8"
+side = "top"
+align = "inset"
+label = "KV-02 PWR"
+
+[[edges]]
+ref = "J7"
+side = "top"
+align = "inset"
+label = "KV-03 TARGET"
+
+[[edges]]
+ref = "J9"
+side = "top"
+align = "flush"
+label = "KV-04 ETH"
+rotation = 0
+
+[[edges]]
+ref = "J10"
+side = "bottom"
+align = "inset"
+label = "KV-05 CSI"
+
+[[edges]]
+ref = "J5"
+side = "bottom"
+align = "inset"
+label = "KV-06 ATX"
+
+# ── Component Groups ────────────────────────────────────────────
+# Grouped components placed together in a zone
+
+[[groups]]
+name = "hdmi_capture"
+refs = ["U5", "X1", "C26", "C27"]
+zone = "center"
+stack = "horizontal"
+spacing = 3
+
+[[groups]]
+name = "tc358743_caps_a"
+refs = ["C16", "C17", "C18", "C20", "C21", "R4", "R5", "FB2"]
+zone = "center"
+stack = "vertical"
+spacing = 1
+
+[[groups]]
+name = "tc358743_caps_b"
+refs = ["C22", "C33", "C34", "C35", "C36", "C37", "R6", "FB1"]
+zone = "center"
+stack = "vertical"
+spacing = 1
+
+[[groups]]
+name = "atx_optos"
+refs = ["U7", "R10", "U8", "R11", "U9", "R12", "R13", "U10"]
+zone = "center"
+stack = "horizontal"
+spacing = 2
+
+[[groups]]
+name = "usb_hub"
+refs = ["U6", "X2", "C38", "C39"]
+zone = "under_module:DuoS"
+stack = "vertical"
+spacing = 4
+
+[[groups]]
+name = "usb_hub_caps"
+refs = ["C28", "C29", "C30", "C31", "C32", "C23", "C24", "C25", "R8", "R9", "C40"]
+zone = "center"
+stack = "vertical"
+spacing = 1
+
+[[groups]]
+name = "power_3v3_1v8"
+refs = ["U1", "C2", "C3", "U2", "C5", "C8"]
+zone = "under_module:ESP32"
+stack = "vertical"
+spacing = 1
+
+[[groups]]
+name = "power_1v2_2v5"
+refs = ["U3", "C10", "C11", "U4", "C13", "C14"]
+zone = "under_module:ESP32"
+stack = "vertical"
+spacing = 1
+
+[[groups]]
+name = "power_input"
+refs = ["R1", "R2", "C1", "D1", "R3"]
+zone = "center"
+stack = "horizontal"
+spacing = 2
+
+# ── Near Constraints ────────────────────────────────────────────
+# Components that must be within max_distance mm of a target
+
+[[near]]
+ref = "C19"
+target = "U5"
+max_distance = 15
+
+[[near]]
+ref = "R7"
+target = "U5"
+max_distance = 15
+
+[[near]]
+ref = "C4"
+target = "U1"
+max_distance = 8
+
+[[near]]
+ref = "C9"
+target = "U2"
+max_distance = 8
+
+[[near]]
+ref = "C12"
+target = "U3"
+max_distance = 8
+
+[[near]]
+ref = "C15"
+target = "U4"
+max_distance = 8
+
+[[near]]
+ref = "C6"
+target = "U4"
+max_distance = 15
+
+[[near]]
+ref = "C7"
+target = "U4"
+max_distance = 15

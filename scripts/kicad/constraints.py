@@ -422,3 +422,28 @@ class Constraints:
     def anchored_exclusions(self) -> Iterator[AnchoredExclusion]:
         """Iterate over all AnchoredExclusions."""
         return iter(self._anchored)
+
+    @classmethod
+    def from_toml(cls, path: str) -> "Constraints":
+        """Load constraints from a TOML file."""
+        import tomllib
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+
+        c = cls()
+        for m in data.get("modules", []):
+            c.module(m["name"], headers=m["headers"], spacing=m["spacing"], edge=m["edge"],
+                     body_clearance=m.get("body_clearance", 5.0))
+        for e in data.get("edges", []):
+            c.edge(e["ref"], side=e["side"], align=e["align"], label=e.get("label", ""),
+                   position=e.get("position"), rotation=e.get("rotation"),
+                   pcb_edge_offset=e.get("pcb_edge_offset"))
+        for g in data.get("groups", []):
+            c.group(g["name"], refs=g["refs"], zone=g.get("zone", "center"),
+                    stack=g.get("stack", "horizontal"), spacing=g.get("spacing", 2))
+        for n in data.get("near", []):
+            c.near(n["ref"], target=n["target"], max_distance=n["max_distance"])
+        for ex in data.get("exclusions", []):
+            c.exclude(ex["name"], corner=ex["corner"], width=ex["width"],
+                      height=ex["height"], margin=ex.get("margin", 1.0))
+        return c
