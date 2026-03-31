@@ -826,23 +826,32 @@ def batch_route_diff_pairs(input_file: str, output_file: str, net_names: List[st
             with open(output_file, 'w') as f:
                 f.write(content)
 
-    # Update routing manifest with successfully routed nets
+    # Update routing manifest — only mark nets with exactly 2 pads as complete.
+    # Multi-pad nets (e.g., ETH on both module connector and RJ45) need Steps 5/6
+    # to finish the remaining pad connections.
     from routing_manifest import load_manifest, mark_nets_complete, save_manifest
     manifest = load_manifest(output_file if not return_results else input_file)
     routed_net_names = []
+    skipped_multipad = []
     for pair_name in routed_diff_pairs:
         if pair_name in diff_pairs:
             pair = diff_pairs[pair_name]
-            p_net = pcb_data.nets.get(pair.p_net_id)
-            n_net = pcb_data.nets.get(pair.n_net_id)
-            if p_net:
-                routed_net_names.append(p_net.name)
-            if n_net:
-                routed_net_names.append(n_net.name)
+            for net_id in [pair.p_net_id, pair.n_net_id]:
+                net = pcb_data.nets.get(net_id)
+                if not net:
+                    continue
+                pad_count = len(pcb_data.pads_by_net.get(net_id, []))
+                if pad_count <= 2:
+                    routed_net_names.append(net.name)
+                else:
+                    skipped_multipad.append(f"{net.name}({pad_count} pads)")
     if routed_net_names:
         mark_nets_complete(manifest, routed_net_names, "diff_pairs", pcb_data)
-        manifest_path = save_manifest(manifest, output_file if not return_results else input_file)
+    manifest_path = save_manifest(manifest, output_file if not return_results else input_file)
+    if routed_net_names:
         print(f"  Manifest: {len(routed_net_names)} nets marked complete → {manifest_path}")
+    if skipped_multipad:
+        print(f"  Manifest: skipped {len(skipped_multipad)} multi-pad nets (need Steps 5/6): {', '.join(skipped_multipad[:5])}")
 
     # Update schematics with swap info if directory specified
     if schematic_dir and (target_swap_info or pad_swaps):
