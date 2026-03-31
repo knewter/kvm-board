@@ -1,0 +1,4300 @@
+{
+  "started_at": 1774966447.5543714,
+  "status": "done",
+  "steps": [
+    {
+      "name": "Board outline",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966447.5545175,
+      "completed_at": 1774966447.5585139,
+      "details": {}
+    },
+    {
+      "name": "Read geometry",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966447.558638,
+      "completed_at": 1774966447.6193697,
+      "details": {}
+    },
+    {
+      "name": "Module headers",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966447.6216502,
+      "completed_at": 1774966447.6252668,
+      "details": {}
+    },
+    {
+      "name": "Edge connectors",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966447.6255922,
+      "completed_at": 1774966447.935674,
+      "details": {}
+    },
+    {
+      "name": "Analytical placement",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966448.964699,
+      "completed_at": 1774966728.425388,
+      "details": {}
+    },
+    {
+      "name": "Legalization",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966729.4830039,
+      "completed_at": 1774966729.5051892,
+      "details": {}
+    },
+    {
+      "name": "Label placement",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966730.4582202,
+      "completed_at": 1774966730.4895022,
+      "details": {}
+    },
+    {
+      "name": "Copper zones",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966730.4897,
+      "completed_at": 1774966732.5053935,
+      "details": {}
+    },
+    {
+      "name": "Silkscreen",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966732.5056655,
+      "completed_at": 1774966732.5137467,
+      "details": {}
+    },
+    {
+      "name": "Verification",
+      "tool": "layout",
+      "status": "done",
+      "started_at": 1774966732.5139,
+      "completed_at": 1774966732.5388181,
+      "details": {}
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774966733.9347098,
+      "completed_at": 1774966734.4005048,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774966735.496157,
+      "completed_at": 1774966740.650012,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774966741.704311,
+      "completed_at": 1774966746.1991248,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774966747.2787604,
+      "completed_at": 1774966752.6227856,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774966753.7528274,
+      "completed_at": 1774966780.6559083,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774966781.7556617,
+      "completed_at": 1774966793.1283264,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774966794.1243608,
+      "completed_at": 1774966794.145518,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774966794.1457858,
+      "completed_at": 1774966797.4194927,
+      "details": {
+        "shorts": 20,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774966797.420139,
+      "completed_at": 1774966805.7815585,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774969441.339348,
+      "completed_at": 1774969441.6580074,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774969442.7617283,
+      "completed_at": 1774969448.905774,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774969450.0614476,
+      "completed_at": 1774969454.4382892,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774969455.5598545,
+      "completed_at": 1774969461.4706476,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774969462.6390305,
+      "completed_at": 1774969492.8566158,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774969494.0636964,
+      "completed_at": 1774969506.5986109,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774969507.7872412,
+      "completed_at": 1774969507.816452,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774969507.8243191,
+      "completed_at": 1774969511.3812287,
+      "details": {
+        "shorts": 19,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774969511.3821192,
+      "completed_at": 1774969520.1423306,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774969589.453717,
+      "completed_at": 1774969589.6206958,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774969590.7828076,
+      "completed_at": 1774969596.4135592,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774969597.6023614,
+      "completed_at": 1774969602.4342406,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774969603.6011913,
+      "completed_at": 1774969609.8554237,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774969611.027692,
+      "completed_at": 1774969641.2375402,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774969642.4147716,
+      "completed_at": 1774969655.3002517,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774969656.4442217,
+      "completed_at": 1774969656.469651,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774969656.4800453,
+      "completed_at": 1774969659.8562038,
+      "details": {
+        "shorts": 19,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774969659.8571923,
+      "completed_at": 1774969668.4785357,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774969762.8730342,
+      "completed_at": 1774969763.0319068,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774969764.2215202,
+      "completed_at": 1774969770.4222329,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774969771.61168,
+      "completed_at": 1774969776.4018898,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774969777.6094537,
+      "completed_at": 1774969784.449218,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774969785.6512053,
+      "completed_at": 1774969820.7177746,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774969821.822379,
+      "completed_at": 1774969833.9225843,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774969835.1106157,
+      "completed_at": 1774969835.1423101,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774969835.1429121,
+      "completed_at": 1774969838.3380518,
+      "details": {
+        "shorts": 19,
+        "unconnected": 78
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774969838.338947,
+      "completed_at": 1774969847.4311337,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774982235.5728903,
+      "completed_at": 1774982235.9954498,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774982237.1131155,
+      "completed_at": 1774982242.1469722,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982243.2164896,
+      "completed_at": 1774982247.6344879,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982248.7594957,
+      "completed_at": 1774982254.0475848,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982255.101956,
+      "completed_at": 1774982281.6500337,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982282.6780744,
+      "completed_at": 1774982294.0278347,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774982295.0626593,
+      "completed_at": 1774982295.0823984,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774982295.0976899,
+      "completed_at": 1774982298.384898,
+      "details": {
+        "shorts": 20,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774982298.3858883,
+      "completed_at": 1774982306.5947008,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774982408.5671544,
+      "completed_at": 1774982408.70679,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774982409.817434,
+      "completed_at": 1774982415.2676387,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982416.3639472,
+      "completed_at": 1774982420.7040877,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982421.84992,
+      "completed_at": 1774982427.3502917,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982428.3789115,
+      "completed_at": 1774982456.089491,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982457.216646,
+      "completed_at": 1774982468.1720908,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774982469.272469,
+      "completed_at": 1774982469.2871192,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774982469.303597,
+      "completed_at": 1774982472.627941,
+      "details": {
+        "shorts": 21,
+        "unconnected": 92
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774982472.6292095,
+      "completed_at": 1774982480.948714,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774982555.5069532,
+      "completed_at": 1774982555.678366,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774982556.75286,
+      "completed_at": 1774982561.92334,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982562.9893105,
+      "completed_at": 1774982567.0899043,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982568.0638797,
+      "completed_at": 1774982573.1975546,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982574.278415,
+      "completed_at": 1774982601.4236522,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982602.5577922,
+      "completed_at": 1774982613.9801662,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774982615.0279293,
+      "completed_at": 1774982615.0495207,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774982615.0581126,
+      "completed_at": 1774982618.4321046,
+      "details": {
+        "shorts": 18,
+        "unconnected": 92
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774982618.4507496,
+      "completed_at": 1774982626.7593791,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774982690.2047381,
+      "completed_at": 1774982690.366701,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774982691.5236719,
+      "completed_at": 1774982696.6620018,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982697.8041224,
+      "completed_at": 1774982701.9685822,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982703.0395923,
+      "completed_at": 1774982708.6941233,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982709.7636347,
+      "completed_at": 1774982737.283998,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982738.3128533,
+      "completed_at": 1774982748.9068673,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774982749.9665837,
+      "completed_at": 1774982749.9895988,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774982750.0020494,
+      "completed_at": 1774982753.235516,
+      "details": {
+        "shorts": 16,
+        "unconnected": 78
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774982753.2368107,
+      "completed_at": 1774982762.0031397,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774982796.33811,
+      "completed_at": 1774982796.4759276,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774982797.637889,
+      "completed_at": 1774982803.2175815,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982804.3708851,
+      "completed_at": 1774982809.101939,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982810.20074,
+      "completed_at": 1774982815.9655702,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982817.1169848,
+      "completed_at": 1774982848.6378553,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982849.8153667,
+      "completed_at": 1774982862.636206,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774982863.7915678,
+      "completed_at": 1774982863.8181846,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774982863.8192704,
+      "completed_at": 1774982867.4163232,
+      "details": {
+        "shorts": 18,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774982867.4178,
+      "completed_at": 1774982876.5582945,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774982925.9926708,
+      "completed_at": 1774982926.1522233,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774982927.2949235,
+      "completed_at": 1774982932.5599477,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982933.6779354,
+      "completed_at": 1774982938.061384,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774982939.1866312,
+      "completed_at": 1774982945.1576314,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982946.294351,
+      "completed_at": 1774982975.7905607,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774982976.8946133,
+      "completed_at": 1774982989.3618364,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774982990.4777148,
+      "completed_at": 1774982990.505494,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774982990.506626,
+      "completed_at": 1774982993.9838934,
+      "details": {
+        "shorts": 18,
+        "unconnected": 92
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774982993.9857783,
+      "completed_at": 1774983002.612303,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774983191.3840945,
+      "completed_at": 1774983191.5404053,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774983192.7084253,
+      "completed_at": 1774983198.4366987,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774983199.651887,
+      "completed_at": 1774983204.7733932,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774983205.9391944,
+      "completed_at": 1774983214.6462758,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774983215.826049,
+      "completed_at": 1774983246.108637,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774983247.2111819,
+      "completed_at": 1774983259.837492,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774983260.9315522,
+      "completed_at": 1774983260.9690857,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774983260.9702523,
+      "completed_at": 1774983264.5966694,
+      "details": {
+        "shorts": 12,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774983264.5983503,
+      "completed_at": 1774983273.711757,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774983324.561607,
+      "completed_at": 1774983324.717573,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774983325.864841,
+      "completed_at": 1774983331.1061928,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774983332.1603901,
+      "completed_at": 1774983337.4183297,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774983338.4809635,
+      "completed_at": 1774983344.8643968,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774983345.931262,
+      "completed_at": 1774983374.8471591,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774983375.9457703,
+      "completed_at": 1774983388.095162,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774983389.2361343,
+      "completed_at": 1774983389.252384,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774983389.2546332,
+      "completed_at": 1774983392.7812924,
+      "details": {
+        "shorts": 19,
+        "unconnected": 92
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774983392.7827802,
+      "completed_at": 1774983401.3543007,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774984909.333491,
+      "completed_at": 1774984909.67622,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774984910.843456,
+      "completed_at": 1774984916.5449076,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774984917.6637373,
+      "completed_at": 1774984922.3150094,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774984923.3214056,
+      "completed_at": 1774984931.2894077,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774984932.3272045,
+      "completed_at": 1774984961.048466,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774984962.1691608,
+      "completed_at": 1774984973.9113636,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774984974.9537926,
+      "completed_at": 1774984974.9739757,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774984974.975167,
+      "completed_at": 1774984978.299568,
+      "details": {
+        "shorts": 9,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774984978.3012838,
+      "completed_at": 1774984986.9178336,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774985162.4327095,
+      "completed_at": 1774985162.5852098,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774985163.7010977,
+      "completed_at": 1774985169.0973375,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985170.1573467,
+      "completed_at": 1774985175.1426563,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985176.262151,
+      "completed_at": 1774985183.7519703,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985184.8118284,
+      "completed_at": 1774985213.352002,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985214.4701824,
+      "completed_at": 1774985225.9299996,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774985227.017375,
+      "completed_at": 1774985227.042817,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774985227.059076,
+      "completed_at": 1774985230.4467666,
+      "details": {
+        "shorts": 12,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774985230.4487991,
+      "completed_at": 1774985239.1310809,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774985313.1740582,
+      "completed_at": 1774985313.3357494,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774985314.4401248,
+      "completed_at": 1774985319.6864862,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985320.8090887,
+      "completed_at": 1774985325.4979632,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985326.5265005,
+      "completed_at": 1774985334.2199416,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985335.296052,
+      "completed_at": 1774985363.201719,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985364.3274143,
+      "completed_at": 1774985375.8804817,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774985376.8737273,
+      "completed_at": 1774985376.8894248,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774985376.9025943,
+      "completed_at": 1774985380.347342,
+      "details": {
+        "shorts": 12,
+        "unconnected": 91
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774985380.3492684,
+      "completed_at": 1774985388.9717731,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774985558.2133608,
+      "completed_at": 1774985558.5907006,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774985559.6744132,
+      "completed_at": 1774985564.9511523,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985565.9726694,
+      "completed_at": 1774985570.5259237,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985571.5965292,
+      "completed_at": 1774985579.1938658,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985580.273616,
+      "completed_at": 1774985608.6584,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985609.7446618,
+      "completed_at": 1774985621.2549129,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774985622.2932653,
+      "completed_at": 1774985622.3084145,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774985622.3100216,
+      "completed_at": 1774985625.44895,
+      "details": {
+        "shorts": 12,
+        "unconnected": 78
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774985625.4511085,
+      "completed_at": 1774985634.1268485,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774985699.8909774,
+      "completed_at": 1774985700.0497918,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774985701.1427987,
+      "completed_at": 1774985706.3078997,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985707.4087503,
+      "completed_at": 1774985711.8904963,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985712.968579,
+      "completed_at": 1774985720.4554853,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985721.5288222,
+      "completed_at": 1774985749.4836762,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985750.5395167,
+      "completed_at": 1774985762.1088383,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774985763.2691844,
+      "completed_at": 1774985763.295514,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774985763.3086567,
+      "completed_at": 1774985766.4720216,
+      "details": {
+        "shorts": 12,
+        "unconnected": 78
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774985766.4741232,
+      "completed_at": 1774985775.286982,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774985892.681984,
+      "completed_at": 1774985892.8354425,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774985893.967252,
+      "completed_at": 1774985899.0937693,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985900.143672,
+      "completed_at": 1774985905.0042577,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774985906.1183999,
+      "completed_at": 1774985913.4862688,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985914.5886369,
+      "completed_at": 1774985943.4916933,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774985944.6405401,
+      "completed_at": 1774985957.0680304,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774985958.1866748,
+      "completed_at": 1774985958.2144034,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774985958.2249043,
+      "completed_at": 1774985961.8538072,
+      "details": {
+        "shorts": 4,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774985961.8559656,
+      "completed_at": 1774985970.9275923,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774986554.8489466,
+      "completed_at": 1774986555.195448,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774986556.2766101,
+      "completed_at": 1774986561.7053585,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774986563.0859447,
+      "completed_at": 1774986567.545,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774986568.6054459,
+      "completed_at": 1774986576.108997,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774986577.2015529,
+      "completed_at": 1774986604.6894522,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774986605.7812207,
+      "completed_at": 1774986617.94902,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774986619.1120243,
+      "completed_at": 1774986619.1451306,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774986619.1595454,
+      "completed_at": 1774986622.3584635,
+      "details": {
+        "shorts": 4,
+        "unconnected": 81
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774986622.3607588,
+      "completed_at": 1774986631.2775,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774986722.9557233,
+      "completed_at": 1774986723.1753752,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774986724.316799,
+      "completed_at": 1774986729.9459298,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774986731.0356467,
+      "completed_at": 1774986736.0313807,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774986737.180019,
+      "completed_at": 1774986744.677398,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774986745.7849748,
+      "completed_at": 1774986773.537815,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774986774.6538348,
+      "completed_at": 1774986786.0106418,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774986787.050953,
+      "completed_at": 1774986787.0801268,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774986787.0820637,
+      "completed_at": 1774986790.508269,
+      "details": {
+        "shorts": 4,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774986790.5106626,
+      "completed_at": 1774986799.0874908,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774986862.768193,
+      "completed_at": 1774986862.9305105,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774986864.028195,
+      "completed_at": 1774986869.348779,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774986870.3886592,
+      "completed_at": 1774986875.1974268,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774986876.3269346,
+      "completed_at": 1774986884.1442096,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774986885.2523096,
+      "completed_at": 1774986913.2300751,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774986914.3433537,
+      "completed_at": 1774986925.9957025,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774986927.0900102,
+      "completed_at": 1774986927.14037,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774986927.1433992,
+      "completed_at": 1774986930.5194879,
+      "details": {
+        "shorts": 4,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774986930.5219474,
+      "completed_at": 1774986939.2852273,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774987040.4015396,
+      "completed_at": 1774987040.542957,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774987041.7015362,
+      "completed_at": 1774987047.1509569,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774987048.2465694,
+      "completed_at": 1774987053.2846456,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774987054.4090486,
+      "completed_at": 1774987062.0768905,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774987063.164982,
+      "completed_at": 1774987090.6931698,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774987091.7499518,
+      "completed_at": 1774987103.3492434,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774987104.4714558,
+      "completed_at": 1774987104.5054607,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774987104.5077617,
+      "completed_at": 1774987107.834138,
+      "details": {
+        "shorts": 4,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774987107.8369226,
+      "completed_at": 1774987116.6135085,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774987269.7051933,
+      "completed_at": 1774987270.0729923,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774987271.229613,
+      "completed_at": 1774987277.0822282,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774987278.3051105,
+      "completed_at": 1774987283.6992412,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774987284.8151126,
+      "completed_at": 1774987292.7202053,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774987293.8704512,
+      "completed_at": 1774987324.6103866,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774987325.7488499,
+      "completed_at": 1774987338.2323284,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774987339.3715837,
+      "completed_at": 1774987339.4422705,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774987339.4448295,
+      "completed_at": 1774987343.0762877,
+      "details": {
+        "shorts": 0,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774987343.0796068,
+      "completed_at": 1774987352.0544174,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774988290.7732272,
+      "completed_at": 1774988291.1806953,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774988292.283582,
+      "completed_at": 1774988297.3611593,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774988298.4112883,
+      "completed_at": 1774988303.102821,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774988304.1642547,
+      "completed_at": 1774988311.3704355,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774988312.5036564,
+      "completed_at": 1774988339.263844,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774988340.3085644,
+      "completed_at": 1774988352.183588,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774988353.2809694,
+      "completed_at": 1774988353.303,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774988353.3052623,
+      "completed_at": 1774988356.630662,
+      "details": {
+        "shorts": 0,
+        "unconnected": 99
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774988356.6358078,
+      "completed_at": 1774988365.401309,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774988365.4045796,
+      "completed_at": 1774988365.4357927,
+      "details": {
+        "shorts": 0,
+        "unconnected": 96,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774990561.9246173,
+      "completed_at": 1774990562.4323137,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774990563.5727532,
+      "completed_at": 1774990569.1404283,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774990570.2587564,
+      "completed_at": 1774990575.1444106,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774990576.311628,
+      "completed_at": 1774990584.9056664,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774990586.0736537,
+      "completed_at": 1774990614.9994159,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774990616.1635997,
+      "completed_at": 1774990628.6836505,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774990629.7643785,
+      "completed_at": 1774990629.7843654,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774990629.786522,
+      "completed_at": 1774990633.3653176,
+      "details": {
+        "shorts": 0,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774990633.36839,
+      "completed_at": 1774990642.334495,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774990642.3674614,
+      "completed_at": 1774990642.3753018,
+      "details": {
+        "shorts": 0,
+        "unconnected": 91,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774991201.89075,
+      "completed_at": 1774991202.3522556,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774991203.4339657,
+      "completed_at": 1774991209.072842,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774991210.1721659,
+      "completed_at": 1774991214.8643107,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774991215.9870033,
+      "completed_at": 1774991223.6075,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774991224.6286864,
+      "completed_at": 1774991252.3246703,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774991253.449323,
+      "completed_at": 1774991265.9935596,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774991267.1408062,
+      "completed_at": 1774991267.1699715,
+      "details": {}
+    },
+    {
+      "name": "Zone refill",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774991267.1723983,
+      "completed_at": 1774991277.775823,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774991277.7905855,
+      "completed_at": 1774991281.417926,
+      "details": {
+        "shorts": 0,
+        "unconnected": 94
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774991281.421257,
+      "completed_at": 1774991290.187224,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774991290.2165155,
+      "completed_at": 1774991290.221119,
+      "details": {
+        "shorts": 0,
+        "unconnected": 91,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774992755.292708,
+      "completed_at": 1774992755.7220325,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774992757.2243047,
+      "completed_at": 1774992762.5458636,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774992764.0233328,
+      "completed_at": 1774992768.9163427,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774992770.4206076,
+      "completed_at": 1774992778.590892,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774992780.1215594,
+      "completed_at": 1774992808.6330652,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774992809.7416368,
+      "completed_at": 1774992821.7610078,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Power vias",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774992822.8357787,
+      "completed_at": 1774992823.6173666,
+      "details": {}
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774992823.6200268,
+      "completed_at": 1774992823.6669247,
+      "details": {}
+    },
+    {
+      "name": "Zone refill",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774992823.6698308,
+      "completed_at": 1774992834.8742132,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774992834.885593,
+      "completed_at": 1774992838.8251922,
+      "details": {
+        "shorts": 0,
+        "unconnected": 119
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774992838.82871,
+      "completed_at": 1774992853.0598917,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774992853.1256208,
+      "completed_at": 1774992853.1333451,
+      "details": {
+        "shorts": 0,
+        "unconnected": 116,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774992928.8566616,
+      "completed_at": 1774992929.0006144,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774992930.786161,
+      "completed_at": 1774992936.7137218,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774992938.521683,
+      "completed_at": 1774992943.3288302,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774992945.0514238,
+      "completed_at": 1774992953.9538107,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774992955.5957367,
+      "completed_at": 1774992986.9662764,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774992988.0522275,
+      "completed_at": 1774993001.4298944,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Power vias",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774993002.5069742,
+      "completed_at": 1774993003.0887806,
+      "details": {}
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774993003.0919194,
+      "completed_at": 1774993003.1103432,
+      "details": {}
+    },
+    {
+      "name": "Zone refill",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774993003.113475,
+      "completed_at": 1774993014.315306,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774993014.3182182,
+      "completed_at": 1774993018.1974442,
+      "details": {
+        "shorts": 0,
+        "unconnected": 73
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774993018.2009926,
+      "completed_at": 1774993031.3320942,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774993031.3362005,
+      "completed_at": 1774993031.3409603,
+      "details": {
+        "shorts": 0,
+        "unconnected": 70,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774993089.8056147,
+      "completed_at": 1774993089.9639592,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774993091.6124015,
+      "completed_at": 1774993097.1849945,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774993098.8171537,
+      "completed_at": 1774993103.714792,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774993105.43925,
+      "completed_at": 1774993113.606035,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774993115.2142127,
+      "completed_at": 1774993146.955233,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774993148.1239886,
+      "completed_at": 1774993162.183798,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Power vias",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774993163.3382351,
+      "completed_at": 1774993163.9209619,
+      "details": {}
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774993163.924111,
+      "completed_at": 1774993163.9610884,
+      "details": {}
+    },
+    {
+      "name": "Zone refill",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774993163.964109,
+      "completed_at": 1774993175.3171647,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774993175.320071,
+      "completed_at": 1774993179.1006737,
+      "details": {
+        "shorts": 0,
+        "unconnected": 78
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774993179.1052208,
+      "completed_at": 1774993191.7904274,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774993191.793786,
+      "completed_at": 1774993191.7991467,
+      "details": {
+        "shorts": 0,
+        "unconnected": 75,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774996084.381675,
+      "completed_at": 1774996084.5356152,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774996086.0368745,
+      "completed_at": 1774996091.3914502,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774996092.888822,
+      "completed_at": 1774996097.4402223,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774996098.9718804,
+      "completed_at": 1774996106.5250914,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774996108.0216272,
+      "completed_at": 1774996136.9086576,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774996137.9545822,
+      "completed_at": 1774996149.8852227,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Power vias",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774996150.964876,
+      "completed_at": 1774996151.546705,
+      "details": {}
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774996151.5500438,
+      "completed_at": 1774996151.5721772,
+      "details": {}
+    },
+    {
+      "name": "Zone refill",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774996151.57537,
+      "completed_at": 1774996162.4274135,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774996162.4424827,
+      "completed_at": 1774996166.1717458,
+      "details": {
+        "shorts": 0,
+        "unconnected": 73
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774996166.174876,
+      "completed_at": 1774996178.60073,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774996178.6037755,
+      "completed_at": 1774996178.612749,
+      "details": {
+        "shorts": 0,
+        "unconnected": 70,
+        "intentional": 3
+      }
+    },
+    {
+      "name": "BGA fanout",
+      "tool": "bga_fanout",
+      "status": "done",
+      "started_at": 1774996420.8390784,
+      "completed_at": 1774996421.1353881,
+      "details": {}
+    },
+    {
+      "name": "+1V2 power plane",
+      "tool": "route_planes",
+      "status": "done",
+      "started_at": 1774996422.7248878,
+      "completed_at": 1774996427.9872043,
+      "details": {}
+    },
+    {
+      "name": "CSI differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774996429.4905071,
+      "completed_at": 1774996434.6204147,
+      "details": {
+        "routed": 0,
+        "failed": 3,
+        "vias": 0
+      }
+    },
+    {
+      "name": "ETH differential pairs",
+      "tool": "route_diff",
+      "status": "done",
+      "started_at": 1774996436.205104,
+      "completed_at": 1774996444.6082735,
+      "details": {
+        "routed": 2,
+        "failed": 0,
+        "vias": 0,
+        "pairs": "ETH_TX, ETH_RX"
+      }
+    },
+    {
+      "name": "Single-ended signals",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774996446.1869385,
+      "completed_at": 1774996475.630529,
+      "details": {
+        "routed": 44,
+        "failed": 16,
+        "vias": 162
+      }
+    },
+    {
+      "name": "Full-stackup fallback",
+      "tool": "route",
+      "status": "done",
+      "started_at": 1774996476.7793958,
+      "completed_at": 1774996488.8956852,
+      "details": {
+        "routed": 3,
+        "failed": 16,
+        "vias": 6
+      }
+    },
+    {
+      "name": "Power vias",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774996490.0300906,
+      "completed_at": 1774996490.612727,
+      "details": {}
+    },
+    {
+      "name": "Zone clearance fix",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774996490.6168332,
+      "completed_at": 1774996490.6381726,
+      "details": {}
+    },
+    {
+      "name": "Zone refill",
+      "tool": "postprocess",
+      "status": "done",
+      "started_at": 1774996490.6410713,
+      "completed_at": 1774996501.542571,
+      "details": {}
+    },
+    {
+      "name": "DRC",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774996501.6760256,
+      "completed_at": 1774996505.6069086,
+      "details": {
+        "shorts": 0,
+        "unconnected": 60
+      }
+    },
+    {
+      "name": "3D export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1774996505.6111887,
+      "completed_at": 1774996518.2506196,
+      "details": {
+        "glb": "pipeline-board.glb"
+      }
+    },
+    {
+      "name": "Connectivity check",
+      "tool": "validation",
+      "status": "done",
+      "started_at": 1774996518.2885816,
+      "completed_at": 1774996518.2935674,
+      "details": {
+        "shorts": 0,
+        "unconnected": 57,
+        "intentional": 3
+      }
+    }
+  ],
+  "renders": [
+    {
+      "filename": "layout-edge-connectors.png",
+      "step": "edge connectors",
+      "timestamp": 1774966448.87989
+    },
+    {
+      "filename": "layout-placement.png",
+      "step": "placement",
+      "timestamp": 1774966729.44185
+    },
+    {
+      "filename": "layout-legalization.png",
+      "step": "legalization",
+      "timestamp": 1774966730.4353657
+    },
+    {
+      "filename": "layout-final.png",
+      "step": "final",
+      "timestamp": 1774966733.5389261
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774966735.4958055
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774966741.6745493
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774966747.2784026
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774966753.7479367
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774966781.7552614
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774966794.1239452
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774966799.1029081
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774969442.7612488
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774969450.0609167
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774969455.5547147
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774969462.6385224
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774969494.0631664
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774969507.7866557
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774969513.0652351
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774969590.7726502
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774969597.59336
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774969603.6003528
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774969611.0271041
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774969642.4089565
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774969656.4380448
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774969661.438921
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774969764.2121859
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774969771.559865
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774969777.6083086
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774969785.6387446
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774969821.8216655
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774969835.1005745
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774969840.074796
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774982237.1120667
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774982243.1983886
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774982248.7531803
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774982255.0949464
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774982282.6772623
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774982295.0618455
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774982299.9177296
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774982409.8042023
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774982416.3439264
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774982421.8250675
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774982428.3647714
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774982457.2157006
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774982469.2714257
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774982474.2611163
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774982556.7343907
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774982562.9882257
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774982568.0628097
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774982574.2770994
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774982602.5568273
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774982615.0271068
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774982620.0329316
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774982691.512781
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774982697.8029184
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774982703.0385096
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774982709.762388
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774982738.3116906
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774982749.965275
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774982754.9201949
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774982797.625552
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774982804.3697233
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774982810.1994843
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774982817.1156616
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774982849.7807035
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774982863.7896788
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774982869.1002038
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774982927.2518566
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774982933.6766732
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774982939.1546385
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774982946.2843838
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774982976.8932664
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774982990.4571686
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774982995.6321201
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774983192.692474
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774983199.6161075
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774983205.937828
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774983215.824641
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774983247.208735
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774983260.9145272
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774983266.2313867
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774983325.859253
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774983332.158952
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774983338.4796329
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774983345.9188247
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774983375.944338
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774983389.2150857
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774983394.4678943
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774984910.8270266
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774984917.6497564
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774984923.3198247
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774984932.3121736
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774984962.1676328
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774984974.9439847
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774984979.8896308
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774985163.688223
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774985170.155511
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774985176.2604017
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774985184.8102484
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774985214.457626
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774985227.0034068
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774985232.0820742
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774985314.438441
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774985320.7954016
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774985326.5247989
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774985335.2942662
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774985364.2985508
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774985376.8657994
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774985381.943865
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774985559.6726224
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774985565.961828
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774985571.5946708
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774985580.2717671
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774985609.742974
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774985622.2914355
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774985627.1366897
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774985701.1407766
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774985707.4012551
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774985712.9555495
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774985721.5054026
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774985750.5374753
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774985763.2550764
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774985768.1067572
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774985893.949465
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774985900.1414425
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774985906.116354
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774985914.586986
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774985944.6289494
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774985958.184239
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774985963.590594
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774986556.2744079
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774986563.0615332
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774986568.579864
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774986577.1994994
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774986605.778179
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774986619.1086535
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774986624.0467987
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774986724.309927
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774986731.0336814
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774986737.1662748
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774986745.7827187
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774986774.6376855
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774986787.0331583
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774986792.1951082
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774986864.0261092
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774986870.366056
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774986876.3247666
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774986885.231917
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774986914.3409984
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774986927.0878582
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774986932.205214
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774987041.699106
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774987048.243452
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774987054.4063454
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774987063.162673
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774987091.7475553
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774987104.4550278
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774987109.471069
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774987271.226918
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774987278.286945
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774987284.8123708
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774987293.832452
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774987325.7462008
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774987339.3579946
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774987344.8659954
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774988292.2813478
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774988298.4088964
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774988304.1512322
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774988312.4804442
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774988340.3014188
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774988353.273665
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774988358.2208462
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774990563.5700967
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774990570.256153
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774990576.3039873
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774990586.0710948
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774990616.1608799
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774990629.7561076
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774990635.0550065
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774991203.4314795
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774991210.168017
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774991215.984381
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774991224.6205614
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774991253.437535
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774991267.1047962
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774991283.0577195
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774992757.2211301
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774992764.0206583
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774992770.417768
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774992780.107656
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774992809.7005808
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774992822.8287847
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774992841.3691063
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774992930.7643373
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774992938.4715579
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774992945.0483556
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774992955.592584
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774992988.0489624
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774993002.5038347
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774993020.645634
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774993091.609095
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774993098.8139317
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774993105.4135988
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774993115.2059593
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774993148.120115
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774993163.333515
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774993181.5957491
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774996086.033811
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774996092.8854218
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774996098.9685779
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774996108.0182927
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774996137.9398625
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774996150.9616213
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774996168.5624037
+    },
+    {
+      "filename": "step-bga-fanout.png",
+      "step": "BGA fanout",
+      "timestamp": 1774996422.7216828
+    },
+    {
+      "filename": "step-plus1v2-power-plane.png",
+      "step": "+1V2 power plane",
+      "timestamp": 1774996429.4872217
+    },
+    {
+      "filename": "step-csi-differential-pairs.png",
+      "step": "CSI differential pairs",
+      "timestamp": 1774996436.2019136
+    },
+    {
+      "filename": "step-eth-differential-pairs.png",
+      "step": "ETH differential pairs",
+      "timestamp": 1774996446.1834366
+    },
+    {
+      "filename": "step-single-ended-signals.png",
+      "step": "Single-ended signals",
+      "timestamp": 1774996476.77638
+    },
+    {
+      "filename": "step-full-stackup-fallback.png",
+      "step": "Full-stackup fallback",
+      "timestamp": 1774996490.0259607
+    },
+    {
+      "filename": "pipeline-render.png",
+      "step": "",
+      "timestamp": 1774996508.048597
+    }
+  ],
+  "drc": {
+    "shorts": 0,
+    "unconnected": 60,
+    "violations": 295,
+    "timestamp": 1774996505.6039653
+  },
+  "shorts": 0,
+  "unconnected": 60,
+  "finished_at": 1774996518.2968318
+}
