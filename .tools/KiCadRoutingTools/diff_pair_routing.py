@@ -1613,6 +1613,157 @@ def _try_route_direction(src, tgt, pcb_data, config, obstacles, base_obstacles,
     return None, total_iterations, blocked, None
 
 
+def _point_to_seg_dist(px, py, sx, sy, ex, ey):
+    dx, dy = ex - sx, ey - sy
+    len_sq = dx * dx + dy * dy
+    if len_sq < 1e-12:
+        return math.sqrt((px - sx)**2 + (py - sy)**2)
+    t = max(0.0, min(1.0, ((px - sx) * dx + (py - sy) * dy) / len_sq))
+    return math.sqrt((px - sx - t * dx)**2 + (py - sy - t * dy)**2)
+
+
+def _single_ended_approach(segments, pcb_data, config, p_net_id, n_net_id, p_target, n_target):
+    """Replace diff pair segments that conflict with foreign PTH pads.
+
+    For each conflicting segment, replace it with a direct connection that
+    avoids foreign PTH pads. Tries: straight line, then angled approach
+    from multiple directions.
+
+    Works for both source and target ends.
+    """
+    # Collect PTH pads that each net's traces must avoid:
+    # - Foreign nets: always avoid
+    # - Partner net in own pair: P avoids N pads, N avoids P pads
+    pth_by_avoid = {}  # net_id -> list of (x, y, r) obstacles
+    for net_id, pads in pcb_data.pads_by_net.items():
+        if net_id == 0:
+            continue
+        for pad in pads:
+            if pad.drill <= 0:
+                continue
+            entry = (pad.global_x, pad.global_y, max(pad.size_x, pad.size_y) / 2)
+            # P traces avoid everything except P pads
+            if net_id != p_net_id:
+                pth_by_avoid.setdefault(p_net_id, []).append(entry)
+            # N traces avoid everything except N pads
+            if net_id != n_net_id:
+                pth_by_avoid.setdefault(n_net_id, []).append(entry)
+
+    if not pth_by_avoid:
+        return segments
+    p_obs = len(pth_by_avoid.get(p_net_id, []))
+    n_obs = len(pth_by_avoid.get(n_net_id, []))
+    print(f"    Single-ended check: P avoids {p_obs} pads, N avoids {n_obs} pads")
+
+    min_dist = config.track_width / 2 + config.clearance
+    from kicad_parser import Segment
+
+    own_nets = {p_net_id, n_net_id}
+
+    def _seg_conflicts_for_net(sx, sy, ex, ey, net_id):
+        obstacles = pth_by_avoid.get(net_id, [])
+        for px, py, pr in obstacles:
+            if _point_to_seg_dist(px, py, sx, sy, ex, ey) < pr + min_dist:
+                return True
+        return False
+
+    def _find_clean_replacement(start_x, start_y, end_x, end_y, layer, net_id):
+        """Find a conflict-free path from start to end."""
+        if not _seg_conflicts_for_net(start_x, start_y, end_x, end_y, net_id):
+            return [Segment(start_x, start_y, end_x, end_y, config.track_width, layer, net_id)]
+        for approach_dist in [1.5, 2.5, 4.0]:
+            for angle_deg in range(0, 360, 15):
+                angle = math.radians(angle_deg)
+                mid_x = end_x + approach_dist * math.cos(angle)
+                mid_y = end_y + approach_dist * math.sin(angle)
+                if (not _seg_conflicts_for_net(start_x, start_y, mid_x, mid_y, net_id) and
+                    not _seg_conflicts_for_net(mid_x, mid_y, end_x, end_y, net_id)):
+                    return [
+                        Segment(start_x, start_y, mid_x, mid_y, config.track_width, layer, net_id),
+                        Segment(mid_x, mid_y, end_x, end_y, config.track_width, layer, net_id),
+                    ]
+        return None
+
+    # Process each net: find the last clean segment, drop everything after it,
+    # and add a direct connection from the last clean point to the target pad.
+    result = []
+    other_segs = [s for s in segments if s.net_id not in own_nets]
+    result.extend(other_segs)
+    total_fixed = 0
+
+    targets = {p_net_id: p_target, n_net_id: n_target}
+
+    for net_id in [p_net_id, n_net_id]:
+        net_segs = [s for s in segments if s.net_id == net_id]
+        if not net_segs:
+            continue
+
+        target = targets[net_id]
+        obstacles = pth_by_avoid.get(net_id, [])
+
+        # Walk segments, keep clean ones, drop conflicting tail
+        clean = []
+        last_clean_end = None
+        dropped = 0
+
+        for seg in net_segs:
+            conflicts = False
+            for px, py, pr in obstacles:
+                if _point_to_seg_dist(px, py, seg.start_x, seg.start_y, seg.end_x, seg.end_y) < pr + min_dist:
+                    conflicts = True
+                    break
+
+            if not conflicts:
+                clean.append(seg)
+                last_clean_end = (seg.end_x, seg.end_y, seg.layer)
+            else:
+                if last_clean_end is None:
+                    last_clean_end = (seg.start_x, seg.start_y, seg.layer)
+                dropped += 1
+
+        if dropped > 0 and last_clean_end:
+            # Add a direct single-ended connection to the target pad
+            bx, by, layer = last_clean_end
+            tx, ty = target
+            direct = Segment(bx, by, tx, ty, config.track_width, layer, net_id)
+
+            # Check if the direct connection also conflicts
+            direct_ok = True
+            for px, py, pr in obstacles:
+                if _point_to_seg_dist(px, py, bx, by, tx, ty) < pr + min_dist:
+                    direct_ok = False
+                    break
+
+            if direct_ok:
+                clean.append(direct)
+            else:
+                # Try angled approach
+                found = False
+                for dist_mm in [2.0, 3.0, 5.0]:
+                    for angle_deg in range(0, 360, 10):
+                        angle = math.radians(angle_deg)
+                        mx = tx + dist_mm * math.cos(angle)
+                        my = ty + dist_mm * math.sin(angle)
+                        c1 = any(_point_to_seg_dist(px, py, bx, by, mx, my) < pr + min_dist for px, py, pr in obstacles)
+                        c2 = any(_point_to_seg_dist(px, py, mx, my, tx, ty) < pr + min_dist for px, py, pr in obstacles)
+                        if not c1 and not c2:
+                            clean.append(Segment(bx, by, mx, my, config.track_width, layer, net_id))
+                            clean.append(Segment(mx, my, tx, ty, config.track_width, layer, net_id))
+                            found = True
+                            break
+                    if found:
+                        break
+                if not found:
+                    clean.append(direct)  # Last resort
+
+            total_fixed += dropped
+            print(f"    Single-ended approach: net {net_id} — dropped {dropped} segs, added direct to target")
+
+        result.extend(clean)
+
+    return result
+
+
 def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
                                     config: GridRouteConfig,
                                     obstacles: GridObstacleMap,
@@ -2059,6 +2210,17 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
     new_segments.extend(n_segs)
     new_vias.extend(n_vias)
     debug_connector_lines.extend(n_conn_lines)
+
+    # Single-ended approach: replace any segment that conflicts with a PTH pad
+    # (foreign or partner) with a conflict-free alternative.
+    before = len(new_segments)
+    new_segments = _single_ended_approach(
+        new_segments, pcb_data, config,
+        p_net_id, n_net_id,
+        p_end, n_end
+    )
+    if config.verbose:
+        print(f"    Single-ended check: {before} segs in, {len(new_segments)} out")
 
     # Create GND vias at layer changes if enabled (skip vias that conflict with copper)
     gnd_vias = _create_gnd_vias(
