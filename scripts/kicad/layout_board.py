@@ -1218,7 +1218,9 @@ def main():
     state = PlacementState(cfg.width, cfg.height, constraints.mfg())
 
     # Phase 2: Read footprint geometry
+    progress.start_step("Read geometry", "layout")
     fp_data, fp_sizes, pads_by_ref, fp_offsets = phase_2_read_geometry(board, fp_lookup, cfg)
+    progress.complete_step("Read geometry")
 
     # Build component height estimates for clearance filtering
     component_heights = {}
@@ -1226,7 +1228,9 @@ def main():
         component_heights[ref] = get_component_height(ref, str(fp_lookup[ref]))
 
     # Phase 1a: Module headers
+    progress.start_step("Module headers", "layout")
     placed = phase_3_modules(board, fp_lookup, constraints, cfg, pads_by_ref)
+    progress.complete_step("Module headers")
 
     # Register module headers and bodies in PlacementState
     for mod in constraints.modules():
@@ -1275,9 +1279,12 @@ def main():
     cartouche_data = compute_cartouche(cfg.theme, cart_clear_zone)
 
     # Phase 1b: Edge connectors (each registered in state immediately after placement)
+    progress.start_step("Edge connectors", "layout")
     edge_placed = phase_5_edge_connectors(board, fp_lookup, constraints, cfg, pads_by_ref, state,
                                            fp_sizes=fp_sizes)
     placed.update(edge_placed)
+    progress.complete_step("Edge connectors")
+    _render_progress("edge connectors")
 
     # Register labels for edge connectors (bodies already registered inside phase_5)
     for ref, (cx, cy) in edge_placed.items():
@@ -1301,6 +1308,7 @@ def main():
 
     # Phase 2: Analytical placement (group + near-constraints in one pass)
     # Falls back to V3 group placement if PyTorch is not available.
+    progress.start_step("Analytical placement", "layout")
     try:
         phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
                            fp_sizes, fp_offsets, netlist, component_heights,
@@ -1383,6 +1391,9 @@ def main():
         placed.update(near_placed)
 
     # Phase 3: Legalization (sort-and-place for analytical output)
+    progress.complete_step("Analytical placement")
+    _render_progress("placement")
+    progress.start_step("Legalization", "layout")
     print("\n=== Phase 3: Legalization ===")
     from placer.legalize import legalize_greedy, legalize, LegalizationError
     result = legalize_greedy(state)
@@ -1409,7 +1420,11 @@ def main():
             place_footprint(board, fp, cx, cy, current_angle, cfg)
             placed[r.name] = (cx, cy)  # sync placed dict with legalized positions
 
+    progress.complete_step("Legalization")
+    _render_progress("legalization")
+
     # Phase 4: Label placement — take full control of ref label positions.
+    progress.start_step("Label placement", "layout")
     # Build a fresh label state (body rects only, no stale label unions),
     # then place each label one at a time, registering each so subsequent
     # labels see previously-placed ones.
@@ -1444,24 +1459,23 @@ def main():
         cx, cy = ox + dx, oy + dy
         w, h = fp_sizes.get(ref, (2.0, 2.0))
 
-        # Try 8 candidate positions around the component, sorted by distance
-        candidates = [
-            (cx + w/2 + lw/2 + gap, cy),           # right
-            (cx - w/2 - lw/2 - gap, cy),           # left
-            (cx, cy - h/2 - lh/2 - gap),           # above
-            (cx, cy + h/2 + lh/2 + gap),           # below
-            (cx + w/2 + lw/2 + gap, cy - h/4),     # right-upper
-            (cx + w/2 + lw/2 + gap, cy + h/4),     # right-lower
-            (cx - w/2 - lw/2 - gap, cy - h/4),     # left-upper
-            (cx - w/2 - lw/2 - gap, cy + h/4),     # left-lower
-        ]
+        # Radial sweep: try positions at increasing distances from component center
+        import math
+        candidates = []
+        for dist_mult in [1.0, 1.5, 2.0, 3.0]:
+            for angle_deg in range(0, 360, 30):
+                angle = math.radians(angle_deg)
+                r = max(w, h) / 2 * dist_mult + max(lw, lh) / 2 + gap
+                lx = cx + r * math.cos(angle)
+                ly = cy + r * math.sin(angle)
+                candidates.append((lx, ly))
 
         best_pos = None
         best_dist = float('inf')
         for lx, ly in candidates:
             clx = max(lw/2, min(cfg.width - lw/2, lx))
             cly = max(lh/2, min(cfg.height - lh/2, ly))
-            if abs(clx - lx) + abs(cly - ly) > 3.0:
+            if abs(clx - lx) + abs(cly - ly) > 5.0:
                 continue
 
             test_x = clx - lw/2
@@ -1481,18 +1495,27 @@ def main():
             label_moved += 1
 
     print(f"  Repositioned {label_moved} labels")
+    progress.complete_step("Label placement")
 
     # Phase 5: Copper zones
+    progress.start_step("Copper zones", "layout")
     phase_8_copper_zones(board, cfg)
+    progress.complete_step("Copper zones")
 
     # Phase 6: Silkscreen
+    progress.start_step("Silkscreen", "layout")
     phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data)
+    progress.complete_step("Silkscreen")
 
     # Phase 7: Verification
+    progress.start_step("Verification", "layout")
     result = phase_10_verify(board, fp_lookup, fp_sizes, placed, cfg)
+    progress.complete_step("Verification")
 
     # Save the modified PCB file
     board.save()
+    _render_progress("final")
+    progress.finish("done")
     print(f"\n=== Layout complete: {len(placed)} components placed ===")
     return 0 if result["ok"] else 1
 
