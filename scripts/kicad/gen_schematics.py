@@ -2534,7 +2534,7 @@ def kvm_constraints():
     c.edge("J6", side="top", align="pcb_edge_marker", label="KV-01 HDMI IN", pcb_edge_offset=3.5)
     c.edge("J8", side="top", align="inset", label="KV-02 PWR")
     c.edge("J7", side="top", align="inset", label="KV-03 TARGET")
-    c.edge("J9", side="top", align="flush", label="KV-04 ETH")
+    c.edge("J9", side="top", align="flush", label="KV-04 ETH", rotation=0)
     # Bottom edge: internal connectors
     c.edge("J10", side="bottom", align="inset", label="KV-05 CSI")
     c.edge("J5", side="bottom", align="inset", label="KV-06 ATX")

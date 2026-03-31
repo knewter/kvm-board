@@ -67,20 +67,20 @@ def fixup_pth_pad_overlaps(results, pcb_data, config):
 
         new_segments = []
         for seg in segments:
-            # Check if this segment conflicts with a PTH pad on the OTHER net
-            other_net_id = n_net_id if seg.net_id == p_net_id else p_net_id
-            if seg.net_id != p_net_id and seg.net_id != n_net_id:
-                new_segments.append(seg)
-                continue
-
+            # Check if this segment conflicts with ANY PTH pad on a different net
             conflicting_pad = None
-            for pad in pth_pads.get(other_net_id, []):
-                pad_r = max(pad.size_x, pad.size_y) / 2 + config.clearance
-                if _segment_intersects_circle(
-                    seg.start_x, seg.start_y, seg.end_x, seg.end_y,
-                    pad.global_x, pad.global_y, pad_r
-                ):
-                    conflicting_pad = pad
+            for pad_net_id, pads in pth_pads.items():
+                if pad_net_id == seg.net_id:
+                    continue  # Same net — no conflict
+                for pad in pads:
+                    pad_r = max(pad.size_x, pad.size_y) / 2 + config.clearance
+                    if _segment_intersects_circle(
+                        seg.start_x, seg.start_y, seg.end_x, seg.end_y,
+                        pad.global_x, pad.global_y, pad_r
+                    ):
+                        conflicting_pad = pad
+                        break
+                if conflicting_pad:
                     break
 
             if conflicting_pad is None:

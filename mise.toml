@@ -654,7 +654,7 @@ $UV route_diff.py \
   --diff-pair-gap 0.15 --grid-step 0.05 \
   --max-ripup 5 --max-iterations 500000 \
   --via-cost 20 --routing-clearance-margin 1.3 \
-  --no-via-zones 174,88,182,96 \
+  --auto-pth-no-via-zones \
   --verbose || true
 
 # ── Step 5: Remaining single-ended signal nets (4 signal layers) ──

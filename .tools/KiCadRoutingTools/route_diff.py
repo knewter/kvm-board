@@ -97,6 +97,69 @@ from grid_router import GridObstacleMap, GridRouter
 
 
 
+def _auto_detect_pth_no_via_zones(pcb_data, net_ids, margin=2.0):
+    """Auto-detect no-via zones around PTH connector pads.
+
+    Finds all PTH pads (drill > 0) on the given nets, groups nearby pads
+    into clusters, and creates rectangular no-via zones around each cluster.
+
+    Args:
+        pcb_data: Parsed PCB data
+        net_ids: Net IDs being routed
+        margin: mm margin around pad cluster bounding box
+
+    Returns:
+        List of (x1, y1, x2, y2) zone tuples
+    """
+    # Collect all PTH pads on routed nets
+    pth_pads = []
+    net_id_set = set(net_ids)
+    for net_id in net_id_set:
+        for pad in pcb_data.pads_by_net.get(net_id, []):
+            if pad.drill > 0:
+                pth_pads.append(pad)
+
+    if not pth_pads:
+        return []
+
+    # Group pads into clusters (pads within 5mm of each other)
+    clusters = []
+    assigned = set()
+    for i, p in enumerate(pth_pads):
+        if i in assigned:
+            continue
+        cluster = [p]
+        assigned.add(i)
+        # Find all pads near this one
+        for j, p2 in enumerate(pth_pads):
+            if j in assigned:
+                continue
+            for c in cluster:
+                if math.sqrt((p2.global_x - c.global_x)**2 + (p2.global_y - c.global_y)**2) < 10.0:
+                    cluster.append(p2)
+                    assigned.add(j)
+                    break
+        clusters.append(cluster)
+
+    # Create zones from clusters
+    zones = []
+    for cluster in clusters:
+        if len(cluster) < 2:
+            continue  # Single pad — no zone needed
+        xs = [p.global_x for p in cluster]
+        ys = [p.global_y for p in cluster]
+        pad_r = max(max(p.size_x, p.size_y) / 2 for p in cluster)
+        x1 = min(xs) - pad_r - margin
+        y1 = min(ys) - pad_r - margin
+        x2 = max(xs) + pad_r + margin
+        y2 = max(ys) + pad_r + margin
+        zones.append((x1, y1, x2, y2))
+        print(f"  Auto PTH no-via zone: ({x1:.1f},{y1:.1f})-({x2:.1f},{y2:.1f}) "
+              f"covering {len(cluster)} pads")
+
+    return zones
+
+
 def _parse_no_via_zones(args_list):
     """Parse --no-via-zones X1,Y1,X2,Y2 [...] into list of tuples."""
     if not args_list:
@@ -179,6 +242,7 @@ def batch_route_diff_pairs(input_file: str, output_file: str, net_names: List[st
                 mps_segment_intersection: bool = False,
                 schematic_dir: Optional[str] = None,
                 no_via_zones: Optional[List[Tuple[float, float, float, float]]] = None,
+                auto_pth_no_via_zones: bool = False,
                 add_teardrops: bool = False,
                 return_results: bool = False,
                 pcb_data=None,
@@ -316,6 +380,13 @@ def batch_route_diff_pairs(input_file: str, output_file: str, net_names: List[st
     print(f"Found {len(diff_pairs)} differential pair(s)")
 
     # Find net IDs and filter already-routed nets
+    # Auto-detect no-via zones around PTH connector pads
+    if auto_pth_no_via_zones:
+        auto_zones = _auto_detect_pth_no_via_zones(pcb_data, list(diff_pair_net_ids))
+        if auto_zones:
+            existing = config.no_via_zones or []
+            config.no_via_zones = existing + auto_zones
+
     net_ids = resolve_net_ids(pcb_data, net_names)
     if not net_ids:
         print("No valid nets to route!")
@@ -870,6 +941,9 @@ Examples:
     parser.add_argument("--no-via-zones", nargs="*", default=None,
                         help="Rectangular zones where layer changes are blocked. Format: X1,Y1,X2,Y2 (mm). "
                              "Multiple zones: --no-via-zones 174,88,181,95 100,50,110,60")
+    parser.add_argument("--auto-pth-no-via-zones", action="store_true",
+                        help="Auto-detect PTH connector pads on routed nets and create no-via zones "
+                             "around them. Prevents layer changes near through-hole connectors.")
     parser.add_argument("--layers", "-l", nargs="+",
                         default=['F.Cu', 'B.Cu'],
                         help="Routing layers to use (default: F.Cu B.Cu)")
@@ -1121,4 +1195,5 @@ Examples:
                 mps_segment_intersection=args.mps_segment_intersection,
                 schematic_dir=args.schematic_dir,
                 no_via_zones=_parse_no_via_zones(args.no_via_zones),
+                auto_pth_no_via_zones=args.auto_pth_no_via_zones,
                 add_teardrops=args.add_teardrops)
