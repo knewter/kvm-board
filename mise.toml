@@ -679,6 +679,72 @@ $UV route.py \
   --no-bga-zones U5 --routing-clearance-margin 1.3 \
   --auto
 
+# ── Step 7: Fix zone clearance (kipy bug sets clearance=0 on zones) ──
+echo ""
+echo "=== Step 7: Fix zone clearance ==="
+python3 - "$FANOUT" "$ROUTED" <<'PYEOF'
+import sys
+for pcb in sys.argv[1:]:
+    try:
+        with open(pcb) as f: content = f.read()
+    except FileNotFoundError:
+        continue
+    changed = False
+    # Fix all zone clearances to 0.2mm (except keepouts which have clearance 0)
+    lines = content.split("\n")
+    out = []
+    in_keepout = False
+    for line in lines:
+        if "via_cluster_keepout" in line:
+            in_keepout = True
+        if in_keepout and "(polygon" in line:
+            in_keepout = False
+        if "(clearance 0" in line and not in_keepout:
+            if "(clearance 0.15)" in line or "(clearance 0)" in line:
+                line = line.replace("(clearance 0.15)", "(clearance 0.2)").replace("(clearance 0)", "(clearance 0.2)")
+                changed = True
+        out.append(line)
+    content = "\n".join(out)
+    # Remove entire GND zone on In1.Cu (zone def + fill) by finding its uuid
+    import re
+    # Find the GND In1.Cu zone and remove it entirely
+    # Remove GND zone on In1.Cu: find '(net "GND")' followed by '(layer "In1.Cu")'
+    marker = '(net "GND")'
+    pos = 0
+    while True:
+        idx = content.find(marker, pos)
+        if idx < 0:
+            break
+        # Check if "In1.Cu" follows within 100 chars
+        after = content[idx:idx+100]
+        if '(layer "In1.Cu")' in after:
+            # Walk backwards to find the zone start
+            zone_start = content.rfind("(zone", max(0, idx - 20), idx)
+            if zone_start >= 0:
+                # Walk forward from zone_start to find matching )
+                depth = 0
+                zone_end = zone_start
+                for i in range(zone_start, len(content)):
+                    if content[i] == "(":
+                        depth += 1
+                    elif content[i] == ")":
+                        depth -= 1
+                    if depth == 0:
+                        zone_end = i + 1
+                        break
+                removed = zone_end - zone_start
+                content = content[:zone_start] + content[zone_end:]
+                changed = True
+                print(f"  Removed GND In1.Cu zone ({removed} bytes) in {pcb}")
+                break
+        pos = idx + 1
+    if changed:
+        with open(pcb, "w") as f: f.write(content)
+        print(f"  Fixed zone settings in {pcb}")
+    else:
+        print(f"  No fixes needed in {pcb}")
+PYEOF
+
 echo ""
 echo "=== Done ==="
 echo "Fanout: $FANOUT"
