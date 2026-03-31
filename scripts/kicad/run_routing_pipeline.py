@@ -167,6 +167,11 @@ def fix_zone_clearance(pcb_paths, design_clearance=0.15):
             if in_zone and "(clearance 0)" in line:
                 line = line.replace("(clearance 0)", f"(clearance {design_clearance})")
                 clearance_fixed += 1
+            # Fix thermal bridge width — kipy writes 0 which means no copper spoke
+            # Keep thermal_gap=0 (direct connection, no relief pattern)
+            # but set bridge_width > 0 so KiCad creates actual copper
+            if in_zone and "(thermal_bridge_width 0)" in line:
+                line = line.replace("(thermal_bridge_width 0)", "(thermal_bridge_width 0.25)")
             out.append(line)
         # Strip stale fills
         final = []
@@ -324,7 +329,61 @@ def main():
     except Exception as e:
         progress.fail_step("3D export", str(e))
 
-    progress.finish("done")
+    # Connectivity validation
+    progress.start_step("Connectivity check", "validation")
+    try:
+        import json as _json
+        drc_path = os.path.join(ROOT, "site", "public", "pcb", "drc-results.json")
+        if os.path.exists(drc_path):
+            with open(drc_path) as f:
+                drc = _json.load(f)
+            shorts = sum(1 for v in drc.get('violations', []) if v.get('type') == 'shorting_items')
+            unconnected = drc.get('unconnected_items', [])
+
+            # Categorize unconnected
+            from collections import Counter
+            unconnected_nets = Counter()
+            for item in unconnected:
+                for i in item.get('items', []):
+                    desc = i.get('description', '')
+                    if '[' in desc:
+                        net = desc.split('[')[1].split(']')[0]
+                        unconnected_nets[net] += 1
+                        break
+
+            # Separate intentional vs real unconnected
+            intentional = sum(c for n, c in unconnected_nets.items() if 'unconnected' in n.lower())
+            real = len(unconnected) - intentional
+
+            print(f"\n=== Connectivity Report ===")
+            print(f"  Shorts: {shorts}")
+            print(f"  Unconnected: {real} real + {intentional} intentional = {len(unconnected)} total")
+            if unconnected_nets:
+                print(f"  Top unconnected nets:")
+                for net, count in unconnected_nets.most_common(10):
+                    if 'unconnected' not in net.lower():
+                        print(f"    {count:3d}x {net}")
+
+            progress.complete_step("Connectivity check", {
+                "shorts": shorts,
+                "unconnected": real,
+                "intentional": intentional,
+            })
+
+            if shorts > 0:
+                print(f"\n  FAIL: {shorts} shorts — board has electrical conflicts")
+            if real > 10:
+                print(f"\n  WARNING: {real} unconnected items — significant routing failures")
+            elif real > 0:
+                print(f"\n  INFO: {real} unconnected items remaining")
+            else:
+                print(f"\n  PASS: all nets connected (0 shorts, 0 unconnected)")
+        else:
+            progress.fail_step("Connectivity check", "DRC results not found")
+    except Exception as e:
+        progress.fail_step("Connectivity check", str(e))
+
+    progress.finish("done" if shorts == 0 else "failed")
     print(f"\n=== Done ===")
     print(f"Fanout: {fanout}")
     print(f"Routed: {routed}")
