@@ -736,9 +736,12 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="{{config_root}}"
-PCB="$ROOT/hardware/kvm-carrier.kicad_pcb"
+PCB="$ROOT/hardware/kvm-carrier-routed.kicad_pcb"
 SITE="$ROOT/site/public/pcb"
 mkdir -p "$SITE" "$ROOT/hardware/exports"
+
+echo "Injecting 3D models from library..."
+python3 "$ROOT/scripts/kicad/add_3d_models.py" "$PCB"
 
 echo "Rendering PNGs..."
 kicad-cli pcb render "$PCB" -o "$ROOT/hardware/exports/render.png" --width 1600 --height 1280
