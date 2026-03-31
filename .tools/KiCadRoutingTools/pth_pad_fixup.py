@@ -1,8 +1,7 @@
 """Post-routing fixup: re-route segments that pass through PTH pads.
 
-When the diff pair router creates P and N traces by offsetting from a centerline,
-traces can pass through PTH pads on other nets. This module detects conflicts
-and re-routes with detours, using a feedback loop to verify each detour is clean.
+Detours traces perpendicular to their direction to avoid PTH pads,
+with feedback loop that tries multiple offsets and directions.
 """
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ def _point_to_segment_dist(px, py, sx, sy, ex, ey):
 
 
 def _segment_conflicts(seg, obstacles, min_dist):
-    """Check if a segment conflicts with any obstacle (pad or via)."""
+    """Check if a segment conflicts with any obstacle."""
     for ox, oy, o_r in obstacles:
         dist = _point_to_segment_dist(ox, oy, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
         if dist < o_r + min_dist:
@@ -33,42 +32,59 @@ def _segment_conflicts(seg, obstacles, min_dist):
     return False
 
 
-def _make_detour(seg, cx, cy, clearance, detour_y, all_obstacles, config):
-    """Create a 3-segment detour around a pad at (cx, cy).
+def _make_detour(seg, cx, cy, pad_clearance, offset_dist, direction, all_obstacles, config):
+    """Create a 3-segment detour around a pad, perpendicular to the segment.
 
-    Returns (segments, has_conflict) — the detour segments and whether
-    they conflict with any obstacle.
+    The detour goes: start → waypoint1 → waypoint2 → end
+    where waypoints are offset perpendicular to the segment direction.
+
+    Args:
+        seg: Original segment
+        cx, cy: Pad center
+        pad_clearance: Required clearance from pad center
+        offset_dist: How far to offset perpendicular to segment
+        direction: +1 or -1 (which side of the segment to detour)
+        all_obstacles: List of (x, y, radius) obstacles
+        config: Routing config
     """
-    detour_x1 = cx - clearance
-    detour_x2 = cx + clearance
+    # Segment direction vector
+    seg_dx = seg.end_x - seg.start_x
+    seg_dy = seg.end_y - seg.start_y
+    seg_len = math.sqrt(seg_dx**2 + seg_dy**2)
+    if seg_len < 0.01:
+        return [seg], True  # Degenerate segment
 
-    # Clamp to segment x range
-    min_x = min(seg.start_x, seg.end_x)
-    max_x = max(seg.start_x, seg.end_x)
-    detour_x1 = max(detour_x1, min_x)
-    detour_x2 = min(detour_x2, max_x)
+    # Normalized direction and perpendicular
+    ux, uy = seg_dx / seg_len, seg_dy / seg_len
+    # Perpendicular: rotate 90°
+    px, py = -uy * direction, ux * direction
 
-    # Clamp x-range to avoid obstacles at the detour y-level
-    via_min_dist = config.via_size / 2 + config.track_width / 2 + config.clearance
-    for ox, oy, o_r in all_obstacles:
-        if abs(detour_y - oy) < via_min_dist + o_r:
-            if detour_x1 < ox < detour_x2:
-                # Obstacle within x-range — clamp to avoid
-                if ox - detour_x1 < detour_x2 - ox:
-                    detour_x2 = min(detour_x2, ox - via_min_dist - o_r)
-                else:
-                    detour_x1 = max(detour_x1, ox + via_min_dist + o_r)
+    # Waypoints: project pad center onto segment, then offset perpendicular
+    # t = how far along the segment the pad center projects
+    t = ((cx - seg.start_x) * ux + (cy - seg.start_y) * uy)
+    t = max(0, min(seg_len, t))
+
+    # Entry and exit points along the segment (before and after the pad)
+    margin = pad_clearance * 1.2
+    t1 = max(0, t - margin)
+    t2 = min(seg_len, t + margin)
+
+    # The four waypoints of the detour
+    entry_x = seg.start_x + ux * t1
+    entry_y = seg.start_y + uy * t1
+    wp1_x = entry_x + px * offset_dist
+    wp1_y = entry_y + py * offset_dist
+    exit_x = seg.start_x + ux * t2
+    exit_y = seg.start_y + uy * t2
+    wp2_x = exit_x + px * offset_dist
+    wp2_y = exit_y + py * offset_dist
 
     segs = [
-        Segment(seg.start_x, seg.start_y, detour_x1, detour_y,
-                seg.width, seg.layer, seg.net_id),
-        Segment(detour_x1, detour_y, detour_x2, detour_y,
-                seg.width, seg.layer, seg.net_id),
-        Segment(detour_x2, detour_y, seg.end_x, seg.end_y,
-                seg.width, seg.layer, seg.net_id),
+        Segment(seg.start_x, seg.start_y, wp1_x, wp1_y, seg.width, seg.layer, seg.net_id),
+        Segment(wp1_x, wp1_y, wp2_x, wp2_y, seg.width, seg.layer, seg.net_id),
+        Segment(wp2_x, wp2_y, seg.end_x, seg.end_y, seg.width, seg.layer, seg.net_id),
     ]
 
-    # Check if any detour segment conflicts with any obstacle
     min_clearance = config.track_width / 2 + config.clearance
     has_conflict = any(_segment_conflicts(s, all_obstacles, min_clearance) for s in segs)
     return segs, has_conflict
@@ -77,12 +93,9 @@ def _make_detour(seg, cx, cy, clearance, detour_y, all_obstacles, config):
 def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
     """Fix segments that pass through PTH pads on different nets.
 
-    Uses a feedback loop: try detour direction A, check for conflicts,
-    try direction B if A conflicts, increase clearance if both conflict.
-    Runs multiple passes since detours from one segment can create new
-    conflicts with other pads.
+    Uses perpendicular detours with feedback: tries both sides at
+    increasing offsets, re-scans after each pass.
     """
-    # Collect all PTH pads by net_id
     pth_pads = {}
     for net_id, pads in pcb_data.pads_by_net.items():
         for pad in pads:
@@ -92,8 +105,6 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
     if not pth_pads:
         return
 
-    # Build obstacle list: all PTH pads + all vias, tagged with net_id
-    # Format: (x, y, radius, net_id)
     all_obstacles_tagged = []
     for net_id, pads in pth_pads.items():
         for pad in pads:
@@ -103,7 +114,7 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
         for v in r.get('new_vias', []):
             all_obstacles_tagged.append((v.x, v.y, v.size / 2, v.net_id))
 
-    grand_total_fixed = 0
+    grand_total = 0
 
     for pass_num in range(max_passes):
         total_fixed = 0
@@ -113,9 +124,13 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
             if not segments:
                 continue
 
+            p_net_id = result.get('p_net_id')
+            n_net_id = result.get('n_net_id')
+            if p_net_id is None or n_net_id is None:
+                continue
+
             new_segments = []
             for seg in segments:
-                # Find conflicting PTH pad on a different net
                 conflicting_pad = None
                 for pad_net_id, pads in pth_pads.items():
                     if pad_net_id == seg.net_id:
@@ -135,7 +150,6 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
                     new_segments.append(seg)
                     continue
 
-                # Build obstacle list excluding same-net obstacles
                 obstacles_for_check = [(ox, oy, r) for ox, oy, r, nid in all_obstacles_tagged
                                        if nid != seg.net_id]
 
@@ -143,16 +157,14 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
                 cx, cy = conflicting_pad.global_x, conflicting_pad.global_y
                 base_clearance = pad_r + config.clearance + config.track_width / 2
 
-                # Try multiple detour strategies with feedback
                 best_detour = None
                 best_conflicts = True
 
                 for extra in [0.0, 0.1, 0.2, 0.5, 1.0]:
-                    clearance = base_clearance + extra
+                    offset = base_clearance + extra
                     for direction in [-1, 1]:
-                        detour_y = cy + direction * clearance
                         segs, has_conflict = _make_detour(
-                            seg, cx, cy, clearance, detour_y,
+                            seg, cx, cy, base_clearance, offset, direction,
                             obstacles_for_check, config
                         )
                         if not has_conflict:
@@ -173,9 +185,9 @@ def fixup_pth_pad_overlaps(results, pcb_data, config, max_passes=3):
 
             result['new_segments'] = new_segments
 
-        grand_total_fixed += total_fixed
+        grand_total += total_fixed
         if total_fixed == 0:
-            break  # No more conflicts found
+            break
 
-    if grand_total_fixed:
-        print(f"  PTH pad fixup: rerouted {grand_total_fixed} segments around pads ({pass_num + 1} passes)")
+    if grand_total:
+        print(f"  PTH pad fixup: rerouted {grand_total} segments around pads ({pass_num + 1} passes)")

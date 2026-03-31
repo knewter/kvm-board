@@ -84,8 +84,41 @@ def merge_ripped_route_costs(obstacles, ripped_route_layer_costs: Dict[int, np.n
 
 
 def _add_own_pth_pad_obstacles(obstacles, pcb_data, p_net_id, n_net_id, config, extra_clearance):
-    """No-op — PTH pad conflicts handled by post-routing fixup with feedback loop."""
-    pass
+    """Add own-pair PTH pads as high-cost soft obstacles in the A* router.
+
+    Through-hole pads physically block all layers. Without this, the
+    centerline router can route traces directly through the P pad's
+    copper barrel (or vice versa).
+
+    Uses stub proximity costs (soft obstacles) — the router strongly
+    avoids these areas but CAN route through them if there's no
+    alternative. The endpoint clearing in route_diff_pair_with_obstacles()
+    ensures the actual target pads remain reachable.
+    """
+    coord = GridCoord(config.grid_step)
+    pth_positions = []
+
+    for net_id in [p_net_id, n_net_id]:
+        for pad in pcb_data.pads_by_net.get(net_id, []):
+            if pad.drill <= 0:
+                continue  # SMD — skip
+            gx, gy = coord.to_grid(pad.global_x, pad.global_y)
+            pth_positions.append((gx, gy))
+
+    if not pth_positions:
+        return
+
+    # Radius covers the full PTH pad + clearance
+    max_pad_r = max(
+        max(p.size_x, p.size_y) / 2
+        for net_id in [p_net_id, n_net_id]
+        for p in pcb_data.pads_by_net.get(net_id, [])
+        if p.drill > 0
+    )
+    radius_grid = coord.to_grid_dist(max_pad_r + config.clearance + extra_clearance)
+    # High cost — router will strongly prefer to go around, not through
+    cost_grid = radius_grid * 20  # Very high — almost blocking, but router can still reach endpoints
+    obstacles.add_stub_proximity_costs_batch(pth_positions, radius_grid, cost_grid, False)
 
 
 def build_diff_pair_obstacles(
