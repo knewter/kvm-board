@@ -1191,8 +1191,28 @@ def main():
     fp_lookup = build_fp_lookup(board)
     print(f"Loaded PCB. {len(fp_lookup)} footprints found.")
 
+    # Progress reporting for dev server
+    from pipeline_progress import PipelineProgress
+    progress = PipelineProgress()
+
+    def _render_progress(label):
+        """Save board and render a snapshot for the dev server."""
+        try:
+            board.save()
+            import subprocess
+            render_path = os.path.join(root, "site", "public", "pcb", "pipeline-render.png")
+            subprocess.run([
+                "kicad-cli", "pcb", "render", pcb_path,
+                "-o", render_path, "--width", "1600", "--height", "1200"
+            ], timeout=30, capture_output=True)
+            progress.render_available("pipeline-render.png")
+        except Exception:
+            pass
+
     # Phase 1: Board outline
+    progress.start_step("Board outline", "layout")
     phase_1_board_outline(board, cfg)
+    progress.complete_step("Board outline")
 
     # Construct PlacementState for V2 occupied-rectangle tracking
     state = PlacementState(cfg.width, cfg.height, constraints.mfg())

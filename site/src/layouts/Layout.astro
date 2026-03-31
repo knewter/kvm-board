@@ -42,6 +42,7 @@ const { title = 'KVM Board — Open Source KVM-over-IP' } = Astro.props;
         <a href="/pipeline" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Pipeline</a>
         <a href="/placer-math" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Placer Math</a>
         <a href="https://gitlab.daringbit.com/josh/kvm-board" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">GitLab</a>
+        {import.meta.env.DEV && <a href="/dev" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70 hover:text-primary transition-all duration-150">&#9679; Dev</a>}
       </div>
     </div>
   </nav>
