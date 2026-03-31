@@ -1195,17 +1195,19 @@ def main():
     from pipeline_progress import PipelineProgress
     progress = PipelineProgress(reset=True)  # Layout is first — reset progress
 
-    def _render_progress(label):
+    def _render_progress(step_name):
         """Save board and render a snapshot for the dev server."""
         try:
             board.save()
             import subprocess
-            render_path = os.path.join(root, "site", "public", "pcb", "pipeline-render.png")
+            safe = step_name.lower().replace(' ', '-')
+            render_name = f"layout-{safe}.png"
+            render_path = os.path.join(root, "site", "public", "pcb", render_name)
             subprocess.run([
                 "kicad-cli", "pcb", "render", pcb_path,
                 "-o", render_path, "--width", "1600", "--height", "1200"
             ], timeout=30, capture_output=True)
-            progress.render_available("pipeline-render.png")
+            progress.render_available(render_name, step_name)
         except Exception:
             pass
 

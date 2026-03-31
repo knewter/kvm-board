@@ -217,16 +217,17 @@ def main():
     from pipeline_progress import PipelineProgress
     progress = PipelineProgress()  # Appends to layout progress
 
-    def _render_step(pcb_file, label):
+    def _render_step(pcb_file, step_name):
         """Render a snapshot after each routing step."""
         try:
-            render_name = f"step-{label.lower().replace(' ', '-')}.png"
+            safe_name = step_name.lower().replace(' ', '-').replace('+', 'plus')
+            render_name = f"step-{safe_name}.png"
             render_path = os.path.join(ROOT, "site", "public", "pcb", render_name)
             subprocess.run([
                 "kicad-cli", "pcb", "render", pcb_file,
                 "-o", render_path, "--width", "1600", "--height", "1200"
             ], timeout=30, capture_output=True)
-            progress.render_available(render_name)
+            progress.render_available(render_name, step_name)
         except Exception:
             pass
 

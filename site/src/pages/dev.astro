@@ -32,8 +32,9 @@ import Layout from '../layouts/Layout.astro';
         <!-- GLB viewer -->
         <div id="glb-container" class="hidden">
           <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-1">3D Model</div>
-          <div class="bg-base-300/50 aspect-[4/3] flex items-center justify-center">
-            <a id="glb-link" href="#" class="btn btn-sm btn-ghost text-xs" target="_blank">Open GLB</a>
+          <div class="bg-base-300/50 aspect-[4/3] relative">
+            <canvas id="glb-canvas" class="w-full h-full"></canvas>
+            <div id="glb-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-widest text-base-content/30">Loading 3D...</div>
           </div>
         </div>
       </div>
@@ -141,9 +142,12 @@ import Layout from '../layouts/Layout.astro';
           : s.status === 'failed' ? 'bg-error/5 border-l-2 border-error/30'
           : s.status === 'done' ? 'border-l-2 border-success/20'
           : 'border-l-2 border-transparent';
-        return `<div class="step-row flex items-center gap-2 px-2 py-1.5 ${bg}">
+        const hasRender = allRenders.some(r => r.step === s.name);
+        const cursor = hasRender ? 'cursor-pointer hover:bg-base-content/5' : '';
+        return `<div class="step-row flex items-center gap-2 px-2 py-1.5 ${bg} ${cursor}" ${hasRender ? `onclick="showStepRender('${s.name}')"` : ''}>
           <span class="w-4 flex-shrink-0 text-center">${icon(s.status)}</span>
           <span class="text-[0.65rem] flex-1 truncate">${s.name}</span>
+          ${hasRender ? '<span class="text-[0.5rem] text-base-content/20">&#128247;</span>' : ''}
           <span class="text-[0.55rem] tabular-nums text-base-content/25 flex-shrink-0">${dur}</span>
         </div>
         ${details ? `<div class="pl-8 text-[0.5rem] space-x-2 -mt-0.5 mb-0.5">${details}</div>` : ''}`;
@@ -187,11 +191,14 @@ import Layout from '../layouts/Layout.astro';
       const latest = allRenders[allRenders.length - 1];
       $('render-container').innerHTML = `<img src="/pcb/${latest.filename}?t=${latest.timestamp}" alt="Board" class="w-full h-full object-contain" />`;
 
-      // Thumbnails
+      // Thumbnails with step labels
       if (allRenders.length > 1) {
         $('render-thumbs').innerHTML = allRenders.map((r, i) =>
-          `<img src="/pcb/${r.filename}?t=${r.timestamp}" class="render-thumb ${i === allRenders.length - 1 ? 'active' : ''}"
-            onclick="document.querySelector('#render-container img').src='/pcb/${r.filename}?t=${r.timestamp}'; document.querySelectorAll('.render-thumb').forEach(t=>t.classList.remove('active')); this.classList.add('active')" />`
+          `<div class="flex flex-col items-center flex-shrink-0">
+            <img src="/pcb/${r.filename}?t=${r.timestamp}" data-step="${r.step || ''}" class="render-thumb ${i === allRenders.length - 1 ? 'active' : ''}"
+              onclick="document.querySelector('#render-container img').src='/pcb/${r.filename}?t=${r.timestamp}'; document.querySelectorAll('.render-thumb').forEach(t=>t.classList.remove('active')); this.classList.add('active')" />
+            <span class="text-[0.45rem] text-base-content/25 truncate max-w-[80px]">${r.step || ''}</span>
+          </div>`
         ).join('');
       }
     }
@@ -224,14 +231,71 @@ import Layout from '../layouts/Layout.astro';
       $('stats-panel').innerHTML = lines.length ? lines.join('') : '<div class="text-base-content/20">No data yet</div>';
     }
 
+    let glbLoaded = false;
     function renderGLB(d) {
       const steps = d.steps || [];
       const glbStep = steps.find(s => s.details?.glb);
-      if (glbStep) {
-        $('glb-container').classList.remove('hidden');
-        $('glb-link').href = `/pcb/${glbStep.details.glb}`;
-        $('glb-link').textContent = `Download ${glbStep.details.glb}`;
-      }
+      if (!glbStep || glbLoaded) return;
+      glbLoaded = true;
+      $('glb-container').classList.remove('hidden');
+
+      // Load Three.js GLB viewer
+      import('three').then(async THREE => {
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+
+        const canvas = $('glb-canvas');
+        const container = canvas.parentElement;
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.001, 100);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+
+        const controls = new OrbitControls(camera, canvas);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.5;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+        const top = new THREE.DirectionalLight(0xffffff, 0.8);
+        top.position.set(0, 100, 30);
+        scene.add(top);
+        const side = new THREE.DirectionalLight(0xffffff, 0.3);
+        side.position.set(80, 40, 60);
+        scene.add(side);
+
+        new GLTFLoader().load(`/pcb/${glbStep.details.glb}`,
+          gltf => {
+            const model = gltf.scene;
+            const box = new THREE.Box3().setFromObject(model);
+            model.position.sub(box.getCenter(new THREE.Vector3()));
+            scene.add(model);
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const dist = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+            camera.position.set(maxDim * 0.15, dist * 0.6, dist * 0.9);
+            camera.near = maxDim * 0.001;
+            camera.far = maxDim * 100;
+            camera.updateProjectionMatrix();
+            controls.target.set(0, 0, 0);
+            controls.update();
+            $('glb-loading').style.display = 'none';
+            (function anim() { requestAnimationFrame(anim); controls.update(); renderer.render(scene, camera); })();
+          },
+          p => { if (p.total) $('glb-loading').textContent = `Loading 3D... ${Math.round(p.loaded/p.total*100)}%`; },
+          e => { $('glb-loading').textContent = 'GLB load failed'; console.error(e); }
+        );
+
+        window.addEventListener('resize', () => {
+          camera.aspect = container.clientWidth / container.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+      });
     }
 
     function log(msg) {
@@ -296,6 +360,18 @@ import Layout from '../layouts/Layout.astro';
         }
       } catch(e) {}
     }
+
+    // Show render for a specific step
+    window.showStepRender = function(stepName) {
+      const render = allRenders.filter(r => r.step === stepName).pop();
+      if (render) {
+        $('render-container').innerHTML = `<img src="/pcb/${render.filename}?t=${render.timestamp}" alt="${stepName}" class="w-full h-full object-contain" />`;
+        // Highlight active thumb
+        document.querySelectorAll('.render-thumb').forEach(t => {
+          t.classList.toggle('active', t.dataset.step === stepName);
+        });
+      }
+    };
 
     setInterval(poll, POLL);
     poll();

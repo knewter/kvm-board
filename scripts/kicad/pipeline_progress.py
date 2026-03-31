@@ -94,9 +94,10 @@ class PipelineProgress:
                 break
         self.save()
 
-    def render_available(self, filename: str):
+    def render_available(self, filename: str, step_name: str = ""):
         self.data["renders"].append({
             "filename": filename,
+            "step": step_name,
             "timestamp": time.time(),
         })
         self.save()
