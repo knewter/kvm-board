@@ -84,7 +84,7 @@ def merge_ripped_route_costs(obstacles, ripped_route_layer_costs: Dict[int, np.n
 
 
 def _add_own_pth_pad_obstacles(obstacles, pcb_data, p_net_id, n_net_id, config, extra_clearance):
-    """No-op: PTH pad conflicts are handled by post-routing fixup instead."""
+    """No-op — PTH pad conflicts handled by post-routing fixup with feedback loop."""
     pass
 
 
