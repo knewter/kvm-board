@@ -557,7 +557,12 @@ def batch_route_diff_pairs(input_file: str, output_file: str, net_names: List[st
 
     # Build separate base obstacle map with extra clearance for diff pair centerline routing
     # Extra clearance = spacing from centerline to P/N track center
-    diff_pair_extra_clearance = (config.track_width + config.diff_pair_gap) / 2
+    # Extra clearance = full offset + half track width, ensuring the OUTER EDGE
+    # of the offset trace clears obstacles by config.clearance.
+    # Half-spacing alone only guarantees the centerline clears, not the trace edge.
+    # Extra clearance = half-spacing + half-track, ensuring the OUTER EDGE
+    # of the offset trace clears obstacles by config.clearance.
+    diff_pair_extra_clearance = (config.track_width + config.diff_pair_gap) / 2 + config.track_width / 2
     print(f"Building diff pair obstacle map (extra clearance: {diff_pair_extra_clearance:.3f}mm)...")
     dp_base_start = time.time()
     diff_pair_base_obstacles = build_base_obstacle_map(pcb_data, config, all_net_ids_to_route, diff_pair_extra_clearance)
