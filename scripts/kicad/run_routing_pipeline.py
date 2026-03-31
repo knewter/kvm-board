@@ -128,6 +128,10 @@ def step_route(step, defaults, pcb_in, pcb_out, overwrite=False):
         args.append(f'"{pcb_in}" --overwrite')
     else:
         args.append(f'"{pcb_in}" "{pcb_out}"')
+    # Pass net patterns if specified (otherwise --auto routes all unrouted)
+    net_patterns = step.get("nets", ["*"])
+    if net_patterns != ["*"]:
+        args.append(f'--nets {" ".join(f"\"{n}\"" for n in net_patterns)}')
     args.extend([
         '--auto',
         f'--layers {" ".join(step.get("layers", d.get("layers", ["F.Cu", "B.Cu"])))}',

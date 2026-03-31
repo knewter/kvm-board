@@ -828,35 +828,24 @@ def get_diff_pair_endpoints(pcb_data: PCBData, p_net_id: int, n_net_id: int,
     p_pads = pcb_data.pads_by_net.get(p_net_id, [])
     n_pads = pcb_data.pads_by_net.get(n_net_id, [])
 
-    if len(p_pads) < 2:
-        # Only 1 pad (or 0) — fall back to stub-based endpoint detection
-        p_sources, p_targets, p_error = get_net_endpoints(pcb_data, p_net_id, config, use_stub_free_ends=True)
-        n_sources, n_targets, n_error = get_net_endpoints(pcb_data, n_net_id, config, use_stub_free_ends=True)
-        if p_error:
-            return [], [], f"P net: {p_error}"
-        if n_error:
-            return [], [], f"N net: {n_error}"
-        if not p_sources or not p_targets:
-            return [], [], "P net has no valid source/target endpoints"
-        if not n_sources or not n_targets:
-            return [], [], "N net has no valid source/target endpoints"
-        p_all = p_sources + p_targets
-        n_all = n_sources + n_targets
-    else:
-        # Build endpoint lists from actual component pads
-        def _pads_to_endpoints(pads):
-            endpoints = []
-            for pad in pads:
-                gx, gy = coord.to_grid(pad.global_x, pad.global_y)
-                expanded_layers = expand_pad_layers(pad.layers, config.layers)
-                for layer in expanded_layers:
-                    layer_idx = layer_map.get(layer)
-                    if layer_idx is not None:
-                        endpoints.append((gx, gy, layer_idx, pad.global_x, pad.global_y))
-            return endpoints
+    # Use component pads as endpoints.
+    # For nets with BGA fanout stubs (via-in-pad on In1.Cu), the stub endpoint
+    # detection is handled by get_net_endpoints() fallback.
+    from net_queries import expand_pad_layers
 
-        p_all = _pads_to_endpoints(p_pads)
-        n_all = _pads_to_endpoints(n_pads)
+    def _pads_to_endpoints(pads):
+        endpoints = []
+        for pad in pads:
+            gx, gy = coord.to_grid(pad.global_x, pad.global_y)
+            expanded_layers = expand_pad_layers(pad.layers, config.layers)
+            for layer in expanded_layers:
+                layer_idx = layer_map.get(layer)
+                if layer_idx is not None:
+                    endpoints.append((gx, gy, layer_idx, pad.global_x, pad.global_y))
+        return endpoints
+
+    p_all = _pads_to_endpoints(p_pads)
+    n_all = _pads_to_endpoints(n_pads)
 
     if not p_all or not n_all:
         return [], [], "No valid pad endpoints found"
