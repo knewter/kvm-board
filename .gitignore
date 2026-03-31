@@ -1,6 +1,9 @@
-# Local tools (KiCad AppImage, router, AUR build)
-.tools/
+# Local tools (KiCad AppImage, AUR build)
 kicad-git/
+
+# Ignore .tools except KiCadRoutingTools (tracked directly)
+.tools/*
+!.tools/KiCadRoutingTools/
 
 # Brainstorming sessions
 .superpowers/
