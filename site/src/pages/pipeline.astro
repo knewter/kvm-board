@@ -1,0 +1,252 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Mermaid from '../components/Mermaid.astro';
+
+const overviewChart = `
+graph TD
+  GEN["gen_schematics.py<br/><i>Generate schematics + constraints</i>"]
+  LAYOUT["layout_board.py<br/><i>Smart placement via kipy IPC</i>"]
+  ROUTE["route_board.py<br/><i>Multi-stage autorouting</i>"]
+  DRC["kicad-cli pcb drc<br/><i>Design rules check</i>"]
+  RENDER["kicad-cli pcb render<br/><i>PNG + GLB export</i>"]
+
+  GEN -->|"Constraints + .kicad_sch"| LAYOUT
+  LAYOUT -->|"Placed .kicad_pcb"| ROUTE
+  ROUTE -->|"Routed .kicad_pcb"| DRC
+  DRC -->|"Pass"| RENDER
+  DRC -->|"Fail"| LAYOUT
+`;
+
+const layoutChart = `
+graph TD
+  subgraph ANCHOR["Phase 1 — Anchor"]
+    OUTLINE["Board Outline<br/><i>120 x 92mm Edge.Cuts</i>"]
+    GEOM["Geometry Scan<br/><i>Read footprint BBoxes + pads</i>"]
+    MODS["Module Headers<br/><i>ESP32 left, Duo S right</i>"]
+    EDGES["Edge Connectors<br/><i>6 connectors, best-fit</i>"]
+    NEAR["Near Constraints<br/><i>Topo-sort + radial search</i>"]
+
+    OUTLINE --> GEOM --> MODS --> EDGES --> NEAR
+  end
+
+  subgraph ANALYTICAL["Phase 2 — Analytical Placer"]
+    WARM["Warm Start<br/><i>V3 greedy positions</i>"]
+    NESTEROV["Nesterov GD Loop<br/><i>up to 5000 iterations</i>"]
+    WL["WirelengthLSE"]
+    DN["DensityField"]
+    BGA["BGAEscape"]
+    NR["NearPenalty"]
+    RUDY["RUDY Congestion"]
+    GAMMA["Gamma Schedule"]
+
+    WARM --> NESTEROV
+    WL --> NESTEROV
+    DN --> NESTEROV
+    BGA --> NESTEROV
+    NR --> NESTEROV
+    RUDY -.-> DN
+    GAMMA -.-> WL
+  end
+
+  subgraph FINISH["Phase 3 — Finalize"]
+    LEGAL["Legalization"]
+    LABELS["Label Placement"]
+    ZONES["Copper Zones"]
+    SILK["Silkscreen"]
+    VERIFY["Verification"]
+
+    LEGAL --> LABELS --> ZONES --> SILK --> VERIFY
+  end
+
+  ANCHOR --> ANALYTICAL --> FINISH
+`;
+
+const routingChart = `
+graph TD
+  INPUT["Placed .kicad_pcb"]
+  FANOUT["Stage 1: BGA Fanout<br/><i>Blind microvias F.Cu to In1.Cu</i>"]
+  POWER["Stage 2: Power Planes<br/><i>+1V2 via routing</i>"]
+  CSI["Stage 3: CSI Diff Pairs<br/><i>Impedance-controlled</i>"]
+  ETH["Stage 4: ETH Diff Pairs<br/><i>100Mbps Ethernet</i>"]
+  SIGNAL["Stage 5: Signal Nets<br/><i>Single-ended routing</i>"]
+  FALLBACK["Stage 6: Fallback<br/><i>Full stackup incl. GND plane</i>"]
+  FIXUP["Stage 7: Zone Fix<br/><i>Restore clearances</i>"]
+  OUTPUT["Routed .kicad_pcb"]
+
+  INPUT --> FANOUT --> POWER --> CSI --> ETH --> SIGNAL --> FALLBACK --> FIXUP --> OUTPUT
+`;
+
+const stackupChart = `
+graph LR
+  subgraph STACKUP["4-Layer Stackup"]
+    FCU["F.Cu — Signal + GND Pour"]
+    IN1["In1.Cu — GND Plane"]
+    IN2["In2.Cu — +3V3 Plane"]
+    BCU["B.Cu — Signal + GND Pour"]
+
+    FCU --- IN1 --- IN2 --- BCU
+  end
+`;
+---
+<Layout title="PCB Pipeline — KVM Board">
+
+<div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+
+  <!-- Header -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">DC-05 — PCB Design Automation</div>
+  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Pipeline</h1>
+  <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-10">
+    The fully automated PCB design pipeline — from schematic generation through placement,
+    routing, validation, and rendering. No manual KiCad steps.
+  </p>
+
+  <!-- Overview -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">OVERVIEW</div>
+  </div>
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-6">
+    <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">mise run kicad:build</code>
+    runs the full pipeline end-to-end. Every step is scripted. The only manual interaction is reviewing renders.
+  </p>
+
+  <Mermaid chart={overviewChart} />
+
+  <div class="grid grid-cols-2 gap-3 mt-6 mb-12">
+    <div class="border-l-2 border-base-300 pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">INPUTS</div>
+      <p class="text-xs font-light opacity-50">Python constraint declarations, KiCad symbol libraries, board config</p>
+    </div>
+    <div class="border-l-2 border-base-300 pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">OUTPUTS</div>
+      <p class="text-xs font-light opacity-50">Routed .kicad_pcb, PNG renders, GLB 3D model for site</p>
+    </div>
+  </div>
+
+
+  <!-- Layer Stackup -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">LAYER STACKUP</div>
+  </div>
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-6">
+    4-layer board: two signal layers with GND pours, a dedicated GND plane, and a dedicated +3V3 power plane.
+    Power nets (GND, +3V3, +1V2, +1V8, +2V5, +5V) are connected via copper planes, not routed traces.
+  </p>
+
+  <Mermaid chart={stackupChart} />
+
+  <div class="h-12"></div>
+
+
+  <!-- Layout Detail -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">PLACEMENT — layout_board.py</div>
+  </div>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed max-w-[720px] space-y-3 mb-6">
+    <p>
+      Placement happens in three phases. <strong class="font-semibold opacity-80">Phase 1</strong> anchors immovable components:
+      module sockets flush to board edges, connectors distributed along edges using best-fit-decreasing,
+      and near-constrained decoupling caps placed by topological sort.
+    </p>
+    <p>
+      <strong class="font-semibold opacity-80">Phase 2</strong> runs the analytical placer — a PyTorch-based Nesterov gradient descent
+      optimizer that simultaneously minimizes wirelength (LSE-smoothed HPWL), density (ePlace electric field),
+      BGA escape violations, and near-constraint distances. RUDY congestion feedback steers components
+      away from routing bottlenecks. γ doubles every 200 iterations for coarse-to-fine refinement.
+    </p>
+    <p>
+      <strong class="font-semibold opacity-80">Phase 3</strong> legalizes (resolve overlaps), places silkscreen labels,
+      creates copper zones, generates the USGC cartouche, and verifies no edge/overlap violations remain.
+    </p>
+  </div>
+
+  <Mermaid chart={layoutChart} />
+
+  <div class="grid grid-cols-4 gap-3 mt-6 mb-12">
+    <div class="border-l-2 border-secondary pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">OBJECTIVE TERMS</div>
+      <p class="text-xs font-light opacity-50">WirelengthLSE, DensityField, BGAEscape, NearPenalty</p>
+    </div>
+    <div class="border-l-2 border-secondary pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">SCHEDULE</div>
+      <p class="text-xs font-light opacity-50">γ × 2 every 200 iters, RUDY every 50, density weight adaptive</p>
+    </div>
+    <div class="border-l-2 border-secondary pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">CONVERGENCE</div>
+      <p class="text-xs font-light opacity-50">≤ 5000 iterations, Nesterov momentum 0.9, LR 0.05µm</p>
+    </div>
+    <div class="border-l-2 border-secondary pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">LEGALIZATION</div>
+      <p class="text-xs font-light opacity-50">Greedy sort-and-place, then iterative push-apart (≤ 500 iters)</p>
+    </div>
+  </div>
+
+
+  <!-- Routing Detail -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">ROUTING — route_board.py</div>
+  </div>
+
+  <div class="text-sm font-light opacity-60 leading-relaxed max-w-[720px] space-y-3 mb-6">
+    <p>
+      Routing is a <strong class="font-semibold opacity-80">7-stage pipeline</strong> using KiCadRoutingTools. Each stage handles
+      a specific net class with appropriate constraints, ordered from most constrained to least.
+    </p>
+    <p>
+      <strong class="font-semibold opacity-80">BGA fanout</strong> comes first — blind microvias from F.Cu to In1.Cu for the TC358743
+      HDMI capture IC, with differential pair awareness for HDMI/CSI signals.
+      Then <strong class="font-semibold opacity-80">power planes</strong>, <strong class="font-semibold opacity-80">differential pairs</strong> (CSI and Ethernet with impedance control),
+      <strong class="font-semibold opacity-80">single-ended signals</strong>, and a <strong class="font-semibold opacity-80">full-stackup fallback</strong> that uses the GND plane
+      for any remaining unrouted nets.
+    </p>
+  </div>
+
+  <Mermaid chart={routingChart} />
+
+  <div class="grid grid-cols-3 gap-3 mt-6 mb-12">
+    <div class="border-l-2 border-accent pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">DIFF PAIR NETS</div>
+      <p class="text-xs font-light opacity-50">CSI_* (camera), ETH_* (ethernet) — 0.15mm gap, impedance-controlled</p>
+    </div>
+    <div class="border-l-2 border-accent pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">SIGNAL ROUTING</div>
+      <p class="text-xs font-light opacity-50">0.2mm traces, 0.45mm vias, 0.05mm grid, ≤ 5 ripup attempts</p>
+    </div>
+    <div class="border-l-2 border-accent pl-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">POWER NETS</div>
+      <p class="text-xs font-light opacity-50">GND, +3V3, +5V via copper planes — not routed as traces</p>
+    </div>
+  </div>
+
+
+  <!-- Key Files -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">KEY FILES</div>
+  </div>
+
+  <div class="overflow-x-auto mb-12">
+    <table class="table table-sm w-full">
+      <tbody>
+        <tr class="hover"><td class="w-[280px] text-[0.65rem] font-semibold opacity-60">scripts/kicad/gen_schematics.py</td><td class="text-xs font-light opacity-50">Generates .kicad_sch files + kvm_constraints()</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/layout_board.py</td><td class="text-xs font-light opacity-50">Placement orchestrator — reads constraints, runs all phases via kipy IPC</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/route_board.py</td><td class="text-xs font-light opacity-50">7-stage routing pipeline via KiCadRoutingTools</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/board_config.py</td><td class="text-xs font-light opacity-50">BoardConfig dataclass — dimensions, stackup, analytical params, theme</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/constraints.py</td><td class="text-xs font-light opacity-50">Constraint types: edge, group, near, module, exclusion, manufacturing</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/analytical.py</td><td class="text-xs font-light opacity-50">AnalyticalPlacer — PyTorch Nesterov GD with 4 penalty terms</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/wl.py</td><td class="text-xs font-light opacity-50">WirelengthLSE — log-sum-exp smooth HPWL</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/density_field.py</td><td class="text-xs font-light opacity-50">DensityFieldPenalty — ePlace FFT Poisson solver</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/congestion.py</td><td class="text-xs font-light opacity-50">RUDYEstimator — routing demand/supply congestion</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/legalize.py</td><td class="text-xs font-light opacity-50">Post-analytical overlap resolution (greedy + iterative)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Footer -->
+  <footer class="text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30 pb-8">
+    KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/placer-math" class="text-primary">Placer Math</a> —
+    <a href="/docs/setup" class="text-primary">Setup</a>
+  </footer>
+
+</div>
+
+</Layout>

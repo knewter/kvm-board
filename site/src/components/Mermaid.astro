@@ -1,0 +1,40 @@
+---
+import { renderMermaidSVG } from 'beautiful-mermaid';
+
+interface Props {
+  chart: string;
+  theme?: string;
+}
+
+const { chart, theme = 'catppuccin-mocha' } = Astro.props;
+let svg = renderMermaidSVG(chart.trim(), { theme });
+
+// Strip inline style on <svg> (sets --bg:#FFF etc that overrides our theme)
+svg = svg.replace(/<svg([^>]*)\s*style="[^"]*"/, '<svg$1');
+
+// Replace Inter font with JetBrains Mono
+svg = svg.replace(
+  /@import url\([^)]+\);\s*text \{ font-family: [^}]+\}/,
+  "text { font-family: 'JetBrains Mono', monospace; font-size: 13px; }"
+);
+---
+<div
+  class="mermaid-diagram border border-base-300 p-4 overflow-x-auto"
+  set:html={svg}
+/>
+<style is:global>
+  .mermaid-diagram svg {
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    display: block;
+    /* Theme colors from DaisyUI */
+    --bg: var(--color-base-200);
+    --fg: var(--color-base-content);
+    --line: var(--color-base-300);
+    --accent: var(--color-primary);
+    /* Secondary text (edge labels) */
+    --muted: var(--color-secondary);
+    background: transparent;
+  }
+</style>

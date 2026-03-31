@@ -105,7 +105,7 @@ const lightThemes = themes.filter(t => !t.dark);
   const storageKey = 'kvm-theme';
   const modal = document.getElementById('theme-modal') as HTMLDialogElement;
 
-  document.getElementById('btn-theme')!.addEventListener('click', () => {
+  document.getElementById('btn-theme')?.addEventListener('click', () => {
     updateActive();
     modal.showModal();
   });
