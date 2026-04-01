@@ -1,5 +1,5 @@
 export const HdmiCapture = () => (
-  <subcircuit name="HDMI_CAP">
+  <subcircuit name="HDMI_CAP" pcbX="0mm" pcbY="-10mm">
     {/* === TC358743XBG HDMI-to-CSI-2 Bridge IC + decoupling === */}
     <group name="HDMI_IC">
       <chip

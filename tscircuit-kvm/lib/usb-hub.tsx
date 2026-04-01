@@ -1,5 +1,5 @@
 export const UsbHub = () => (
-  <subcircuit name="USB_HUB">
+  <subcircuit name="USB_HUB" pcbX="20mm" pcbY="-10mm">
     <group name="HUB_GROUP">
       <chip
         name="U_HUB"
