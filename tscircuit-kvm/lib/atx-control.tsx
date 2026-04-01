@@ -1,5 +1,5 @@
 export const AtxControl = () => (
-  <subcircuit name="ATX_CTRL" pcbX="10mm" pcbY="20mm">
+  <subcircuit name="ATX_CTRL">
     {/* PWR button channel — SoC drives optocoupler to ATX */}
     <group name="PWR_CH">
       <chip name="U_ATX_PWR" footprint="soic4"

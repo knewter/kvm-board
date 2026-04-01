@@ -14,9 +14,9 @@ export const Connectors = () => (
         pin17: "GND5", pin18: "HDMI_5V", pin19: "HDMI_HPD",
         pin20: "SHIELD",
       }}
-      pcbX={-35} pcbY={-44} pcbRotation={90} />
+      />
 
-    {/* USB-C power input — top-center-left */}
+    {/* USB-C power input */}
     <chip name="J_USB_PWR" footprint="dip16_p2.54mm"
       pinLabels={{
         pin1: "GND1", pin2: "VBUS1", pin3: "CC1",
@@ -27,9 +27,9 @@ export const Connectors = () => (
         pin13: "GND4", pin14: "VBUS4",
         pin15: "GND5", pin16: "GND6",
       }}
-      pcbX={-10} pcbY={-44} pcbRotation={90} />
+      />
 
-    {/* USB-C target — top center */}
+    {/* USB-C target */}
     <chip name="J_USB_TGT" footprint="dip8_p2.54mm"
       pinLabels={{
         pin1: "GND1", pin2: "VBUS1",
@@ -37,9 +37,9 @@ export const Connectors = () => (
         pin5: "GND2", pin6: "VBUS2",
         pin7: "GND3", pin8: "GND4",
       }}
-      pcbX={10} pcbY={-44} pcbRotation={90} />
+      />
 
-    {/* RJ45 Ethernet — top-right */}
+    {/* RJ45 Ethernet */}
     <chip name="J_ETH" footprint="dip8_p2.54mm"
       pinLabels={{
         pin1: "ETH_TXP", pin2: "ETH_TXN",
@@ -47,9 +47,7 @@ export const Connectors = () => (
         pin5: "NC2", pin6: "ETH_RXN",
         pin7: "NC3", pin8: "NC4",
       }}
-      pcbX={30} pcbY={-44} pcbRotation={90} />
-
-    {/* === Bottom edge connectors (Y = +44mm) === */}
+      />
 
     {/* CSI FPC 15-pin */}
     <chip name="J_CSI" footprint="pinrow15_p0.5mm"
@@ -63,11 +61,11 @@ export const Connectors = () => (
         pin10: "GND4", pin11: "GND5", pin12: "GND6",
         pin13: "I2C_SCL", pin14: "I2C_SDA", pin15: "V3_3",
       }}
-      pcbX={-15} pcbY={44} />
+      />
 
     {/* ATX 10-pin header */}
     <pinheader name="J_ATX" pinCount={10} gender="male" pitch="2.54mm"
-      footprint="dip10_p2.54mm" pcbX={15} pcbY={44} />
+      footprint="dip10_p2.54mm" />
 
     {/* === Traces === */}
 

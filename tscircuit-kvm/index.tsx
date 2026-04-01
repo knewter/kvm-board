@@ -16,29 +16,16 @@ import { AtxControl } from "./lib/atx-control"
 import { Connectors } from "./lib/connectors"
 
 /**
- * kehVM Carrier Board — 120mm x 92mm, 4-layer.
+ * kehVM Carrier Board — 4-layer.
  *
- * Layout: edge components manually positioned, interior auto-packed.
- * Autorouter: auto-cloud for complex boards (sequential-trace fails >50 traces).
+ * Let tscircuit's packer decide board size and component positions.
+ * Only module sockets have position constraints (they must be on opposite edges).
  */
 export default () => (
-  <board
-    width="120mm"
-    height="92mm"
-    layers={4}
-    autorouter="auto-local"
-    defaultTraceWidth="0.2mm"
-    minTraceWidth="0.15mm"
-  >
-    {/* Edge-pinned: module sockets (manually positioned on left/right edges) */}
+  <board width="150mm" height="120mm" layers={4} autorouter="auto-local">
     <Esp32S3 />
     <MilkVDuoS />
-
-    {/* Edge-pinned: connectors (manually positioned on top/bottom edges) */}
     <Connectors />
-
-    {/* Interior: auto-packed functional blocks */}
-    {/* The packer minimizes trace length between connected components */}
     <HdmiCapture />
     <UsbHub />
     <PowerSupply />

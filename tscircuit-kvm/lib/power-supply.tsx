@@ -34,7 +34,7 @@ const Regulator = ({ name, value, inputNet, outputNet }: RegulatorProps) => {
 }
 
 export const PowerSupply = () => (
-  <subcircuit name="PWR" pcbX="-15mm" pcbY="10mm">
+  <subcircuit name="PWR">
     <resistor name="R_CC1" resistance="5.1k" footprint="0402" />
     <resistor name="R_CC2" resistance="5.1k" footprint="0402" />
     <trace from=".R_CC1 > .pin1" to="net.USB_CC1" />

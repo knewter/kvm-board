@@ -9,7 +9,7 @@
  */
 
 export const Esp32S3 = () => (
-  <subcircuit name="ESP32" pcbX="-46mm" pcbY="0mm">
+  <subcircuit name="ESP32">
     <pinheader
       name="J_ESP"
       pinCount={44}
