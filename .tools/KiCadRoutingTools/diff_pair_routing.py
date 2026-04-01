@@ -2049,15 +2049,13 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
     ]
     obstacles.set_endpoint_exempt(endpoint_positions, exempt_radius_grid)
 
-    # Clear ONLY the own-pair PTH pad obstacles (added by _add_own_pth_pad_obstacles).
-    # These are the P and N target/source pads that the router must reach.
-    extra_clearance = (config.track_width + config.diff_pair_gap) / 2  # half-spacing
-    # We clear the pad area + setback so the probe can find a start position.
-    # We do NOT clear a giant radius — that would remove other nets' pad obstacles.
+    # Endpoint clearing: only clear the PAD AREA of own-pair PTH pads so the
+    # centerline can reach the endpoint cells. Do NOT clear a large radius —
+    # the own-pair PTH obstacles must remain so the centerline approaches from
+    # outside the pin pair, not between the two pads.
     from obstacle_map import expand_pad_layers, iter_pad_blocked_cells
     import numpy as np
 
-    setback_mm = config.track_width + config.diff_pair_gap + config.via_size
     cells_to_clear = []
     for net_id in [p_net_id, n_net_id]:
         for pad in pcb_data.pads_by_net.get(net_id, []):
@@ -2066,24 +2064,12 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
             gx, gy = coord.to_grid(pad.global_x, pad.global_y)
             half_w = pad.size_x / 2
             half_h = pad.size_y / 2
-            # Clear the pad area + setback + half-spacing so centerline probe works
-            margin = config.track_width / 2 + config.clearance + extra_clearance + setback_mm
+            # Clear ONLY the pad footprint + minimal clearance for the probe
+            # to find a start position. Do NOT add setback or extra_clearance.
+            margin = config.track_width / 2 + config.clearance
             for cell_gx, cell_gy in iter_pad_blocked_cells(gx, gy, half_w, half_h, margin, config.grid_step, 0):
                 for layer_idx in range(len(config.layers)):
                     cells_to_clear.append([cell_gx, cell_gy, layer_idx])
-
-    # Also clear around centerline midpoints
-    src_mid_gx = (endpoint_positions[0][0] + endpoint_positions[1][0]) // 2
-    src_mid_gy = (endpoint_positions[0][1] + endpoint_positions[1][1]) // 2
-    tgt_mid_gx = (endpoint_positions[2][0] + endpoint_positions[3][0]) // 2
-    tgt_mid_gy = (endpoint_positions[2][1] + endpoint_positions[3][1]) // 2
-    mid_r = coord.to_grid_dist(setback_mm + config.clearance)
-    for mgx, mgy in [(src_mid_gx, src_mid_gy), (tgt_mid_gx, tgt_mid_gy)]:
-        for dx in range(-mid_r, mid_r + 1):
-            for dy in range(-mid_r, mid_r + 1):
-                if dx*dx + dy*dy <= mid_r*mid_r:
-                    for layer_idx in range(len(config.layers)):
-                        cells_to_clear.append([mgx + dx, mgy + dy, layer_idx])
 
     if cells_to_clear:
         obstacles.remove_blocked_cells_batch(np.array(cells_to_clear, dtype=np.int32))

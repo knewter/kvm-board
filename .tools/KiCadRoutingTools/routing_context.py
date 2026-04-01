@@ -102,11 +102,20 @@ def _add_own_pth_pad_obstacles(obstacles, pcb_data, p_net_id, n_net_id, config, 
     # Both P and N must clear the pad, requiring the centerline to be
     # pad_radius + clearance + extra_clearance*2 away.
     own_pad_extra = extra_clearance * 2
+    own_pth_count = 0
     for net_id in [p_net_id, n_net_id]:
         for pad in pcb_data.pads_by_net.get(net_id, []):
             if pad.drill <= 0:
                 continue  # SMD — skip
+            own_pth_count += 1
+            pad_radius = max(pad.size_x, pad.size_y) / 2
+            total_radius = pad_radius + config.clearance + own_pad_extra
+            gx, gy = coord.to_grid(pad.global_x, pad.global_y)
+            print(f"      OWN-PTH: {pad.component_ref}.{pad.pad_number} at ({pad.global_x:.1f},{pad.global_y:.1f}) "
+                  f"grid=({gx},{gy}) radius={total_radius:.2f}mm ({total_radius/config.grid_step:.0f} cells)")
             _add_pad_obstacle(obstacles, pad, coord, layer_map, config, own_pad_extra)
+    if own_pth_count > 0:
+        print(f"    Added {own_pth_count} own-pair PTH pad obstacles (extra={own_pad_extra:.2f}mm)")
 
 
 def build_diff_pair_obstacles(
