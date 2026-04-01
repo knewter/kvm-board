@@ -249,7 +249,8 @@ no_bga_zones = ["U5"]
 name = "Single-ended signals"
 tool = "route"
 nets = ["*"]
-layers = ["F.Cu", "B.Cu"]
+layers = ["F.Cu", "In1.Cu", "B.Cu"]
+layer_costs = [1.0, 3.0, 1.0]
 no_bga_zones = ["U5"]
 
 [[routing.steps]]
