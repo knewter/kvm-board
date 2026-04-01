@@ -109,8 +109,19 @@ def generate_tracks_from_routes(
     neighbor_count = 0
 
     for route in routes:
-        # Via-in-pad: no escape trace, via handles connection
+        # Via-in-pad: create escape trace on inner layer from pad to BGA edge.
+        # Without this, the router can't reach the pad (F.Cu blocked by fanout,
+        # and the router's probe doesn't handle via transitions at the start cell).
         if getattr(route, 'via_in_pad', False):
+            # The route was created with a valid exit_pos by create_single_ended_route()
+            # before being marked as via_in_pad. Use it for a straight escape trace.
+            from bga_fanout.constants import POSITION_TOLERANCE
+            dx = abs(route.exit_pos[0] - route.pad_pos[0])
+            dy = abs(route.exit_pos[1] - route.pad_pos[1])
+            if dx > POSITION_TOLERANCE or dy > POSITION_TOLERANCE:
+                # Straight trace on inner layer from pad to exit
+                tracks.append(create_track(route.pad_pos, route.exit_pos, track_width,
+                                           route.layer, route.net_id, route.pair_id))
             inner_count += 1
             continue
 

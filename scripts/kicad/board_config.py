@@ -64,7 +64,7 @@ class BoardConfig:
     legalization_stall_window: int = 50
 
     # Analytical placement (V4)
-    analytical_max_iterations: int = 5000
+    analytical_max_iterations: int = 5000   # overridden by PLACER_MAX_ITER env var
     analytical_gamma_step: int = 200        # iterations between γ doublings
     analytical_target_overflow: float = 0.30
     analytical_density_bin_size: float = 1.0  # mm
@@ -72,6 +72,7 @@ class BoardConfig:
     analytical_hpwl_weight: float = 1.0
     analytical_density_weight: float = 0.01  # initial, adjusted by overflow feedback
     analytical_bga_weight: float = 0.5
+    analytical_lr_scale: float = 1.0       # multiplier for LR (0.5 = half speed for feedback rounds)
     analytical_near_weight: float = 1.0
     analytical_rotation_rounds: int = 3
     analytical_nesterov_lr: float = 0.05     # learning rate (in micron-space)

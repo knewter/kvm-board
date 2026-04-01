@@ -1023,26 +1023,11 @@ def generate_bga_fanout(footprint: Footprint,
             # Create routes for both P and N
             # In adjacent-channel mode, p_channel and n_channel are different
             for pad_info, offset, is_p_route, route_ch in [(p_pad, p_offset, True, p_channel), (n_pad, n_offset, False, n_channel)]:
-                # Staggered-layer diff pair escape: N pad uses via-in-pad to inner layer
-                # P pad keeps channel escape on F.Cu (one trace fits in the 0.5mm pitch channel)
-                # Check if THIS specific pad is inner (not the pair-level is_edge flag)
-                pad_is_inner = not is_edge_pad(pad_info.global_x, pad_info.global_y, grid)[0]
-                if via_in_pad and pad_is_inner and not is_p_route:
-                    route = FanoutRoute(
-                        pad=pad_info,
-                        pad_pos=(pad_info.global_x, pad_info.global_y),
-                        stub_end=(pad_info.global_x, pad_info.global_y),
-                        exit_pos=(pad_info.global_x, pad_info.global_y),
-                        channel=route_ch,
-                        escape_dir=escape_dir,
-                        is_edge=False,
-                        layer=layers[1] if len(layers) > 1 else layers[0],
-                        pair_id=pair_id,
-                        is_p=False,
-                        via_in_pad=True,
-                    )
-                    routes.append(route)
-                    continue
+                # Diff pair N pads always use F.Cu channel escape (not via-in-pad).
+                # Via-in-pad creates a microvia but no escape trace, leaving the N pad
+                # invisible to the diff pair router. The half-edge escape below creates
+                # a proper F.Cu trace through the BGA channel so both P and N have
+                # same-layer endpoints for centerline routing.
                 if is_half_edge:
                     # Half-edge pair: one pad on edge, one inner
                     # Edge pad: goes straight out to BGA edge

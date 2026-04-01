@@ -115,18 +115,23 @@ def extract_feedback(
         failed_net_weights[net_name] = new_weight
 
     # --- build congestion_bins ---
-    # Map each failed pad position to a density grid bin; severity is always 2.0.
-    SEVERITY = 2.0
-    seen_bins: set[tuple[int, int]] = set()
-    congestion_bins: list[list] = []
+    # Map each failed pad position to a density grid bin.
+    # Severity = number of failures at each bin position (weighted by count).
+    # A bin with 5 failures pushes harder than a bin with 1.
+    bin_counts: dict[tuple[int, int], int] = {}
     for positions in failed_pad_positions.values():
         for x, y in positions:
             bin_x = int(x / density_bin_size_mm)
             bin_y = int(y / density_bin_size_mm)
             key = (bin_x, bin_y)
-            if key not in seen_bins:
-                seen_bins.add(key)
-                congestion_bins.append([bin_x, bin_y, SEVERITY])
+            bin_counts[key] = bin_counts.get(key, 0) + 1
+
+    # Normalize severity: 1 failure = 1.5, max failures = 3.0
+    max_count = max(bin_counts.values()) if bin_counts else 1
+    congestion_bins: list[list] = []
+    for (bin_x, bin_y), count in bin_counts.items():
+        severity = 1.5 + 1.5 * (count / max_count)
+        congestion_bins.append([bin_x, bin_y, round(severity, 2)])
 
     # --- build zone_conflicts from DRC shorts ---
     # Deduplicate by rounding to nearest mm.

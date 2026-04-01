@@ -233,6 +233,10 @@ def rebalance_layers(
         for route in routes:
             if route.layer != max_layer:
                 continue
+            # Never rebalance via-in-pad routes — their layer determines the
+            # blind microvia target layer. Moving to F.Cu creates invalid vias.
+            if getattr(route, 'via_in_pad', False):
+                continue
 
             if route.pair_id:
                 if route.pair_id in processed_pairs:

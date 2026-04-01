@@ -844,14 +844,52 @@ def get_diff_pair_endpoints(pcb_data: PCBData, p_net_id: int, n_net_id: int,
                     endpoints.append((gx, gy, layer_idx, pad.global_x, pad.global_y))
         return endpoints
 
+    # Also include stub free ends and via positions as endpoints
+    # BGA fanout creates escape traces whose free ends may be better endpoints
+    # than the pad positions (which are inside the congested BGA area)
+    net_segments_p = [s for s in pcb_data.segments if s.net_id == p_net_id]
+    net_segments_n = [s for s in pcb_data.segments if s.net_id == n_net_id]
+
+    from connectivity import find_connected_groups, find_stub_free_ends
+
+    def _add_stub_endpoints(segments, pads, endpoints_list):
+        """Add stub free ends as additional endpoints."""
+        if not segments:
+            return
+        groups = find_connected_groups(segments)
+        for group in groups:
+            free_ends = find_stub_free_ends(group, pads)
+            for x, y, layer in free_ends:
+                layer_idx = layer_map.get(layer)
+                if layer_idx is not None:
+                    gx, gy = coord.to_grid(x, y)
+                    endpoints_list.append((gx, gy, layer_idx, x, y))
+
     p_all = _pads_to_endpoints(p_pads)
     n_all = _pads_to_endpoints(n_pads)
+
+    _add_stub_endpoints(net_segments_p, p_pads, p_all)
+    _add_stub_endpoints(net_segments_n, n_pads, n_all)
 
     if not p_all or not n_all:
         return [], [], "No valid pad endpoints found"
 
-    # Pair up P and N endpoints: find the two P-N pairs that are closest
-    # to each other (one pair = source side, other pair = target side)
+    # Group endpoints by physical location (unique x,y position)
+    def _group_by_position(endpoints):
+        """Group endpoints by physical position, return list of (x, y, best_endpoint)."""
+        groups = {}
+        for ep in endpoints:
+            key = (round(ep[3], 2), round(ep[4], 2))
+            if key not in groups:
+                groups[key] = ep
+        return list(groups.values())
+
+    p_unique = _group_by_position(p_all)
+    n_unique = _group_by_position(n_all)
+
+    # For 3+ pad nets, find the two closest P-N PAIRS by inter-pair distance
+    # (minimizing route length), not by P-N gap (which picks tight connectors
+    # like FPC instead of the closest component pair).
     def find_closest_pair(p_endpoints, n_endpoints):
         """Find the P and N endpoints that are closest to each other on same layer."""
         best_p, best_n = None, None
@@ -868,22 +906,56 @@ def get_diff_pair_endpoints(pcb_data: PCBData, p_net_id: int, n_net_id: int,
                     best_p, best_n = p, n
         return best_p, best_n, best_dist
 
-    # Find the closest P-N pair - this becomes one end ("source")
-    p_src, n_src, src_dist = find_closest_pair(p_all, n_all)
-    if p_src is None or n_src is None:
-        return [], [], "Could not find matching P and N endpoints on same layer"
+    def _pair_center(p_ep, n_ep):
+        """Get center position of a P-N pair."""
+        return ((p_ep[3] + n_ep[3]) / 2, (p_ep[4] + n_ep[4]) / 2)
 
-    # Remove the matched endpoints and find the next closest pair ("target")
-    # For pad-based endpoints, remove all entries at the same position
-    p_remaining = [p for p in p_all if (p[3], p[4]) != (p_src[3], p_src[4])]
-    n_remaining = [n for n in n_all if (n[3], n[4]) != (n_src[3], n_src[4])]
+    # Find all valid P-N pairings at each component location.
+    # A valid pair has P and N close together (same component, within 10mm).
+    pn_pairs = []  # List of (p_ep, n_ep, pn_gap_mm)
+    for p in p_unique:
+        for n in n_unique:
+            if p[2] != n[2]:  # same layer required
+                continue
+            gap_mm = abs(p[3] - n[3]) + abs(p[4] - n[4])
+            if gap_mm < 10.0:  # P and N within 10mm = same component
+                pn_pairs.append((p, n, gap_mm))
 
-    if not p_remaining or not n_remaining:
-        return [], [], "Not enough endpoints for source and target"
-
-    p_tgt, n_tgt, tgt_dist = find_closest_pair(p_remaining, n_remaining)
-    if p_tgt is None or n_tgt is None:
-        return [], [], "Could not find matching P and N target endpoints on same layer"
+    if len(pn_pairs) < 2:
+        # Fallback to original algorithm
+        p_src, n_src, src_dist = find_closest_pair(p_all, n_all)
+        if p_src is None or n_src is None:
+            return [], [], "Could not find matching P and N endpoints on same layer"
+        p_remaining = [p for p in p_all if (p[3], p[4]) != (p_src[3], p_src[4])]
+        n_remaining = [n for n in n_all if (n[3], n[4]) != (n_src[3], n_src[4])]
+        if not p_remaining or not n_remaining:
+            return [], [], "Not enough endpoints for source and target"
+        p_tgt, n_tgt, tgt_dist = find_closest_pair(p_remaining, n_remaining)
+        if p_tgt is None or n_tgt is None:
+            return [], [], "Could not find matching P and N target endpoints on same layer"
+    else:
+        # Find the two P-N pairs with minimum inter-pair center distance (shortest route).
+        # This prevents picking J10 FPC (tight P-N) + U5 BGA (tight P-N) when
+        # J2 header → U5 BGA is a much shorter route.
+        best_route = float('inf')
+        p_src, n_src, p_tgt, n_tgt = None, None, None, None
+        for i, (p1, n1, g1) in enumerate(pn_pairs):
+            c1 = _pair_center(p1, n1)
+            for j, (p2, n2, g2) in enumerate(pn_pairs):
+                if j <= i:
+                    continue
+                c2 = _pair_center(p2, n2)
+                # Pairs must be at different components (centers > 5mm apart)
+                # Use Euclidean distance — Manhattan overvalues routes that are
+                # close in one axis but far in another (e.g. J10→U5 vertical traverse)
+                inter_dist = math.sqrt((c1[0] - c2[0])**2 + (c1[1] - c2[1])**2)
+                if inter_dist < 5.0:
+                    continue
+                if inter_dist < best_route:
+                    best_route = inter_dist
+                    p_src, n_src, p_tgt, n_tgt = p1, n1, p2, n2
+        if p_src is None:
+            return [], [], "Could not find two P-N pairs at different locations"
 
     # Build the paired source and target tuples
     paired_sources = [(
@@ -1611,11 +1683,17 @@ def _point_to_seg_dist(px, py, sx, sy, ex, ey):
     return math.sqrt((px - sx - t * dx)**2 + (py - sy - t * dy)**2)
 
 
-def _drop_pth_conflicting_segments(segments, pcb_data, config, p_net_id, n_net_id):
+def _drop_pth_conflicting_segments(segments, pcb_data, config, p_net_id, n_net_id,
+                                    endpoint_positions=None):
     """Drop segments that conflict with PTH pads (foreign or partner-net).
 
-    The dropped segments will be reconnected by the single-ended router
-    in Steps 5/6, which can thread through dense pad fields using A*.
+    Own-net pads are excluded (P segments skip P-net pads). Partner-net and
+    foreign-net PTH pads remain as obstacles because the diff pair connector
+    jog geometry can physically overlap partner pad copper.
+
+    Note: ideally own-pair pads would be excluded too (the P trace is expected
+    near the N pad), but the connector jog segments clip partner pads by ~0.1mm.
+    Until the jog geometry is fixed to maintain clearance, these drops are needed.
     """
     own_nets = {p_net_id, n_net_id}
     pth_by_avoid = {}
@@ -1638,16 +1716,35 @@ def _drop_pth_conflicting_segments(segments, pcb_data, config, p_net_id, n_net_i
     result = []
     dropped = 0
 
+    # Build reverse lookup: pad position → net name for debug output
+    _pad_net_names = {}
+    for net_id, pads in pcb_data.pads_by_net.items():
+        net_name = pcb_data.nets.get(net_id, None)
+        if net_name:
+            for pad in pads:
+                if pad.drill > 0:
+                    _pad_net_names[(round(pad.global_x, 2), round(pad.global_y, 2))] = (
+                        net_name.name, f"{pad.component_ref}.{pad.pad_number}")
+
     for seg in segments:
         if seg.net_id not in own_nets:
             result.append(seg)
             continue
         obstacles = pth_by_avoid.get(seg.net_id, [])
-        conflicts = any(
-            _point_to_seg_dist(ox, oy, seg.start_x, seg.start_y, seg.end_x, seg.end_y) < orad + min_dist
-            for ox, oy, orad in obstacles
-        )
-        if conflicts:
+        conflicting_pad = None
+        for ox, oy, orad in obstacles:
+            dist = _point_to_seg_dist(ox, oy, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
+            if dist < orad + min_dist:
+                conflicting_pad = (ox, oy, orad, dist)
+                break
+        if conflicting_pad:
+            ox, oy, orad, dist = conflicting_pad
+            pad_info = _pad_net_names.get((round(ox, 2), round(oy, 2)), ("?", "?"))
+            net_name = pcb_data.nets.get(seg.net_id, None)
+            seg_net = net_name.name if net_name else f"net_{seg.net_id}"
+            print(f"      DROP {seg_net} seg ({seg.start_x:.1f},{seg.start_y:.1f})->({seg.end_x:.1f},{seg.end_y:.1f}) "
+                  f"conflicts with {pad_info[1]} [{pad_info[0]}] at ({ox:.1f},{oy:.1f}) "
+                  f"dist={dist:.2f}mm < {orad + min_dist:.2f}mm")
             dropped += 1
         else:
             result.append(seg)

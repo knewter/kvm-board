@@ -857,23 +857,46 @@ def extract_footprints_and_pads(content: str, nets: Dict[int, Net]) -> Tuple[Dic
     return footprints, pads_by_net
 
 
-def extract_vias(content: str) -> List[Via]:
+def extract_vias(content: str, nets: Dict[int, Net] = None) -> List[Via]:
     """Extract all vias from PCB file."""
     vias = []
 
-    # Find via blocks - (free yes) is optional between layers and net
-    via_pattern = r'\(via\s+\(at\s+([\d.-]+)\s+([\d.-]+)\)\s+\(size\s+([\d.-]+)\)\s+\(drill\s+([\d.-]+)\)\s+\(layers\s+"([^"]+)"\s+"([^"]+)"\)\s+(?:\(free\s+(yes|no)\)\s+)?\(net\s+(\d+)\)\s+\(uuid\s+"([^"]+)"\)'
+    # Build name→id lookup for KiCad 10 (net "name") format
+    name_to_id = {}
+    if nets:
+        for nid, net in nets.items():
+            name_to_id[net.name] = nid
+
+    # Find via blocks - handles standard, micro, and blind vias
+    # Net reference can be numeric (net 42) or name-based (net "NetName")
+    # (free yes) is optional between layers and net
+    via_pattern = (
+        r'\(via(?:\s+(?:micro|blind))?\s+'
+        r'\(at\s+([\d.-]+)\s+([\d.-]+)\)\s+'
+        r'\(size\s+([\d.-]+)\)\s+'
+        r'\(drill\s+([\d.-]+)\)\s+'
+        r'\(layers\s+"([^"]+)"\s+"([^"]+)"\)\s+'
+        r'(?:\(free\s+(yes|no)\)\s+)?'
+        r'\(net\s+(?:(\d+)|"([^"]*)")\)\s+'
+        r'\(uuid\s+"([^"]+)"\)'
+    )
 
     for m in re.finditer(via_pattern, content, re.DOTALL):
         free_value = m.group(7)  # "yes", "no", or None
+        # Net ID: either numeric group(8) or name-based group(9)
+        if m.group(8) is not None:
+            net_id = int(m.group(8))
+        else:
+            net_name = m.group(9)
+            net_id = name_to_id.get(net_name, 0)
         via = Via(
             x=float(m.group(1)),
             y=float(m.group(2)),
             size=float(m.group(3)),
             drill=float(m.group(4)),
             layers=[m.group(5), m.group(6)],
-            net_id=int(m.group(8)),
-            uuid=m.group(9),
+            net_id=net_id,
+            uuid=m.group(10),
             free=(free_value == "yes")
         )
         vias.append(via)
@@ -881,14 +904,24 @@ def extract_vias(content: str) -> List[Via]:
     return vias
 
 
-def extract_segments(content: str) -> List[Segment]:
+def extract_segments(content: str, nets: Dict[int, Net] = None) -> List[Segment]:
     """Extract all track segments from PCB file."""
     segments = []
 
-    # Find segment blocks
-    segment_pattern = r'\(segment\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)\s+\(width\s+([\d.-]+)\)\s+\(layer\s+"([^"]+)"\)\s+\(net\s+(\d+)\)\s+\(uuid\s+"([^"]+)"\)'
+    # Build name→id lookup for KiCad 10 (net "name") format
+    name_to_id = {}
+    if nets:
+        for nid, net in nets.items():
+            name_to_id[net.name] = nid
+
+    # Find segment blocks — net can be numeric or name-based
+    segment_pattern = r'\(segment\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)\s+\(width\s+([\d.-]+)\)\s+\(layer\s+"([^"]+)"\)\s+\(net\s+(?:(\d+)|"([^"]*)")\)\s+\(uuid\s+"([^"]+)"\)'
 
     for m in re.finditer(segment_pattern, content, re.DOTALL):
+        if m.group(7) is not None:
+            net_id = int(m.group(7))
+        else:
+            net_id = name_to_id.get(m.group(8), 0)
         segment = Segment(
             start_x=float(m.group(1)),
             start_y=float(m.group(2)),
@@ -896,8 +929,8 @@ def extract_segments(content: str) -> List[Segment]:
             end_y=float(m.group(4)),
             width=float(m.group(5)),
             layer=m.group(6),
-            net_id=int(m.group(7)),
-            uuid=m.group(8),
+            net_id=net_id,
+            uuid=m.group(9),
             # Store original strings for exact file matching
             start_x_str=m.group(1),
             start_y_str=m.group(2),
@@ -1023,8 +1056,8 @@ def parse_kicad_pcb(filepath: str) -> PCBData:
     board_info = extract_layers(content)
     nets = extract_nets(content)
     footprints, pads_by_net = extract_footprints_and_pads(content, nets)
-    vias = extract_vias(content)
-    segments = extract_segments(content)
+    vias = extract_vias(content, nets)
+    segments = extract_segments(content, nets)
     zones = extract_zones(content)
 
     return PCBData(

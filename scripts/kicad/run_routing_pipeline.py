@@ -388,6 +388,9 @@ def main():
     except Exception as e:
         progress.fail_step("DRC", str(e))
 
+    # TODO: Adaptive GND stitching — needs smarter via placement that doesn't
+    # fragment existing zone fills. Current implementation makes GND worse.
+
     # 3D model injection + final render + GLB export
     progress.start_step("3D export", "render")
     try:

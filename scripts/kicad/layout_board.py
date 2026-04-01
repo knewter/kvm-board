@@ -1131,6 +1131,7 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         zone_pads=zone_pads,
         escape_corridors=escape_corridors,
     )
+    placer._lr_scale = getattr(cfg, 'analytical_lr_scale', 1.0)
     # Warm start: ALL components get V3 positions (not just fixed)
     for i, ref in enumerate(comp_refs):
         if ref in v3_placed:
@@ -1307,6 +1308,13 @@ def main():
         with open(feedback_path) as f:
             routing_feedback = json.load(f)
         print(f"  Loaded routing feedback from {feedback_path}")
+
+    # Iteration loop overrides: fewer iterations and lower LR for feedback rounds
+    # so the placer nudges components instead of re-solving from scratch
+    if os.environ.get("PLACER_MAX_ITER"):
+        cfg.analytical_max_iterations = int(os.environ["PLACER_MAX_ITER"])
+    if os.environ.get("PLACER_LR_SCALE"):
+        cfg.analytical_lr_scale = float(os.environ["PLACER_LR_SCALE"])
 
     # Phase 2: Analytical placement (group + near-constraints in one pass)
     # Falls back to V3 group placement if PyTorch is not available.

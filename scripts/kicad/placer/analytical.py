@@ -396,7 +396,12 @@ class AnalyticalPlacer:
 
         avg_comp_w = float(self._density_term.real_widths_um.mean())
         self.lr = avg_comp_w * 0.05
-        print(f"  LR = {self.lr:.1f} (avg comp width = {avg_comp_w:.0f}µm)")
+        # Apply LR scale from iteration loop (lower for feedback rounds = nudge, not redesign)
+        if hasattr(self, '_lr_scale') and self._lr_scale != 1.0:
+            self.lr *= self._lr_scale
+            print(f"  LR = {self.lr:.1f} (avg comp width = {avg_comp_w:.0f}µm, scale={self._lr_scale})")
+        else:
+            print(f"  LR = {self.lr:.1f} (avg comp width = {avg_comp_w:.0f}µm)")
 
         fixed_2d = self._fixed_mask.unsqueeze(1).expand_as(pos)
 
@@ -576,7 +581,13 @@ class AnalyticalPlacer:
         # Dump diagnostics to CSV + PNG
         if self.diagnostics:
             import csv
+            # Write to both /tmp and site/public/pcb for dev server access
+            import os as _os
+            site_pcb = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(
+                _os.path.dirname(_os.path.abspath(__file__))))), "site", "public", "pcb")
             csv_path = "/tmp/placer_diagnostics.csv"
+            if _os.path.isdir(site_pcb):
+                csv_path = _os.path.join(site_pcb, "placer_diagnostics.csv")
             with open(csv_path, "w", newline="") as f:
                 writer = csv.DictWriter(f, fieldnames=self.diagnostics[0].keys())
                 writer.writeheader()

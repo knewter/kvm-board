@@ -30,12 +30,19 @@ FANOUT_PCB = os.path.join(HARDWARE, "kvm-carrier-fanout.kicad_pcb")
 ROUTED_PCB = os.path.join(HARDWARE, "kvm-carrier-routed.kicad_pcb")
 
 
-def run_placement(feedback_path: str | None) -> None:
-    """Run mise run kicad:layout, optionally with ROUTING_FEEDBACK env var."""
+def run_placement(feedback_path: str | None, is_feedback_round: bool = False) -> None:
+    """Run mise run kicad:layout, optionally with ROUTING_FEEDBACK env var.
+
+    For feedback rounds (round > 0), reduce iterations and LR so the placer
+    nudges components based on congestion feedback instead of re-solving.
+    """
     print("  Running placement...")
     env = os.environ.copy()
     if feedback_path and os.path.exists(feedback_path):
         env["ROUTING_FEEDBACK"] = feedback_path
+    if is_feedback_round:
+        env["PLACER_MAX_ITER"] = "2000"   # nudge, don't redesign
+        env["PLACER_LR_SCALE"] = "0.3"    # 30% of normal LR
     result = subprocess.run(
         ["mise", "run", "kicad:layout"],
         cwd=ROOT,
@@ -177,8 +184,9 @@ def main() -> None:
     for round_num in range(MAX_ROUNDS):
         print(f"--- Round {round_num} ---")
 
-        # 1. Place
-        run_placement(FEEDBACK_PATH if feedback else None)
+        # 1. Place (feedback rounds use lower LR + fewer iterations)
+        run_placement(FEEDBACK_PATH if feedback else None,
+                      is_feedback_round=(round_num > 0))
 
         # 2. Route
         router_log = run_routing()

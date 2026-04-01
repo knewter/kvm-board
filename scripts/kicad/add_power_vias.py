@@ -220,12 +220,122 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
     return content, len(vias_added)
 
 
+def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_drill=0.2):
+    """Add GND stitching vias at DRC-reported disconnection points.
+
+    Parses unconnected GND items from DRC JSON, places vias at the midpoint
+    between each disconnected pair. This targets the specific disconnect
+    locations instead of using a fixed grid.
+    """
+    import json
+
+    if drc_path is None or not os.path.exists(drc_path):
+        return content, 0
+
+    with open(drc_path) as f:
+        drc = json.load(f)
+
+    # Find GND net ID
+    gnd_id = None
+    for nid, net in pcb.nets.items():
+        if net.name == "GND":
+            gnd_id = nid
+            break
+    if gnd_id is None:
+        return content, 0
+
+    # Parse GND unconnected items — each has two position items
+    import re
+    gnd_disconnects = []
+    for item in drc.get("unconnected_items", []):
+        items = item.get("items", [])
+        if len(items) < 2:
+            continue
+        # Check if this is a GND item
+        is_gnd = False
+        for sub in items:
+            desc = sub.get("description", "")
+            if "[GND]" in desc:
+                is_gnd = True
+                break
+        if not is_gnd:
+            continue
+        pos_a = items[0].get("pos", {})
+        pos_b = items[1].get("pos", {})
+        xa, ya = pos_a.get("x"), pos_a.get("y")
+        xb, yb = pos_b.get("x"), pos_b.get("y")
+        if xa is not None and ya is not None and xb is not None and yb is not None:
+            gnd_disconnects.append((float(xa), float(ya), float(xb), float(yb)))
+
+    if not gnd_disconnects:
+        return content, 0
+
+    # Build obstacle map
+    obstacles = []
+    for nid, pads in pcb.pads_by_net.items():
+        for p in pads:
+            r = max(p.size_x, p.size_y) / 2
+            obstacles.append((p.global_x, p.global_y, r))
+    for v in pcb.vias:
+        obstacles.append((v.x, v.y, v.size / 2))
+
+    min_clearance = via_size / 2 + 0.15
+
+    def _can_place(x, y):
+        for ox, oy, orad in obstacles:
+            if math.sqrt((x - ox)**2 + (y - oy)**2) < orad + min_clearance:
+                return False
+        for seg in pcb.segments:
+            dist = _point_to_seg_dist(x, y, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
+            if dist < seg.width / 2 + min_clearance:
+                return False
+        return True
+
+    vias_added = []
+    for xa, ya, xb, yb in gnd_disconnects:
+        # Try midpoint first
+        mx, my = (xa + xb) / 2, (ya + yb) / 2
+        placed = False
+        if _can_place(mx, my):
+            vias_added.append(_via_sexpr(mx, my, via_size, via_drill, ["F.Cu", "B.Cu"], gnd_id))
+            obstacles.append((mx, my, via_size / 2))
+            placed = True
+        else:
+            # Try offsets around midpoint in a spiral pattern
+            for r in [1.0, 2.0, 3.0]:
+                for angle_deg in range(0, 360, 45):
+                    angle = math.radians(angle_deg)
+                    vx = mx + r * math.cos(angle)
+                    vy = my + r * math.sin(angle)
+                    if _can_place(vx, vy):
+                        vias_added.append(_via_sexpr(vx, vy, via_size, via_drill, ["F.Cu", "B.Cu"], gnd_id))
+                        obstacles.append((vx, vy, via_size / 2))
+                        placed = True
+                        break
+                if placed:
+                    break
+
+    if vias_added:
+        via_text = "\n".join(vias_added)
+        last_paren = content.rfind(")")
+        content = content[:last_paren] + "\n" + via_text + "\n" + content[last_paren:]
+
+    print(f"  Adaptive GND stitching: {len(vias_added)}/{len(gnd_disconnects)} disconnect points bridged")
+    return content, len(vias_added)
+
+
 def main():
     if len(sys.argv) < 2:
-        print("Usage: add_power_vias.py <pcb_file>")
+        print("Usage: add_power_vias.py <pcb_file> [--drc <drc_json>]")
         sys.exit(1)
 
     pcb_path = sys.argv[1]
+    drc_path = None
+    if "--drc" in sys.argv:
+        idx = sys.argv.index("--drc")
+        if idx + 1 < len(sys.argv):
+            drc_path = sys.argv[idx + 1]
+
     pcb = parse_kicad_pcb(pcb_path)
 
     with open(pcb_path) as f:
@@ -234,10 +344,17 @@ def main():
     content, gnd_count = add_gnd_stitching_vias(pcb, content)
     content, power_count = add_power_plane_vias(pcb, content)
 
+    # Adaptive GND stitching from DRC results
+    if drc_path:
+        content, adaptive_count = add_adaptive_gnd_stitching(pcb, content, drc_path)
+    else:
+        adaptive_count = 0
+
     with open(pcb_path, "w") as f:
         f.write(content)
 
-    print(f"  Total: {gnd_count + power_count} vias added to {pcb_path}")
+    total = gnd_count + power_count + adaptive_count
+    print(f"  Total: {total} vias added to {pcb_path}")
 
 
 if __name__ == "__main__":

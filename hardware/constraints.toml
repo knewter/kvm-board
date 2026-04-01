@@ -233,9 +233,10 @@ layers = ["F.Cu", "B.Cu"]
 name = "+2V5 power routing"
 tool = "route"
 nets = ["+2V5"]
-layers = ["F.Cu", "B.Cu"]
+layers = ["F.Cu", "In1.Cu", "B.Cu"]
 track_width = 0.3
 max_iterations = 2000000
+no_bga_zones = ["U5"]
 
 [[routing.steps]]
 name = "Single-ended signals"
@@ -245,6 +246,13 @@ layers = ["F.Cu", "B.Cu"]
 no_bga_zones = ["U5"]
 
 [[routing.steps]]
+name = "ETH reconnection"
+tool = "route"
+nets = ["ETH_*"]
+layers = ["F.Cu", "B.Cu"]
+max_iterations = 2000000
+
+[[routing.steps]]
 name = "Full-stackup fallback"
 tool = "route"
 nets = ["*"]
@@ -252,6 +260,4 @@ layers = ["F.Cu", "In1.Cu", "B.Cu"]
 layer_costs = [1.0, 2.0, 1.0]
 no_bga_zones = ["U5"]
 max_ripup = 3
-
-# ETH finishing step removed — creates shorts when re-routing over existing traces
-# The single-ended fallback handles ETH reconnection via the manifest
+max_iterations = 2000000

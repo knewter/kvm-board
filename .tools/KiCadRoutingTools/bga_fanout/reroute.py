@@ -477,8 +477,11 @@ def resolve_collisions(routes: List[FanoutRoute], tracks: List[Dict],
             if is_single_ended:
                 net_id = int(identifier[4:])
                 # Update routes for this single-ended net
+                # Skip via-in-pad routes — their layer determines the blind microvia target
                 for route in routes:
                     if route.net_id == net_id and route.pair_id is None:
+                        if getattr(route, 'via_in_pad', False):
+                            continue
                         route.layer = new_layer
                 # Update tracks for this single-ended net
                 for track in tracks:
@@ -559,6 +562,9 @@ def resolve_collisions(routes: List[FanoutRoute], tracks: List[Dict],
                             continue
                         if other_route.channel is None:
                             continue
+                        # Never jog via-in-pad routes — their layer is fixed
+                        if getattr(other_route, 'via_in_pad', False):
+                            continue
                         # Check if they use the same channel (or the alternate channel we tried)
                         if other_route.channel == route.channel:
                             conflicting_routes.append(other_route)
@@ -573,7 +579,11 @@ def resolve_collisions(routes: List[FanoutRoute], tracks: List[Dict],
                         conflicting_dist = get_distance_to_escape_edge(conflicting, grid)
 
                         # Decide which route to jog based on distance to escape edge
-                        if route_dist > conflicting_dist:
+                        # Never jog via-in-pad routes
+                        if getattr(route, 'via_in_pad', False):
+                            to_jog = conflicting
+                            to_keep = route
+                        elif route_dist > conflicting_dist:
                             # route is farther from edge - jog route instead of conflicting
                             to_jog = route
                             to_keep = conflicting
