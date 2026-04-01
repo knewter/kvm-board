@@ -9,37 +9,30 @@ import { Connectors } from "./lib/connectors"
 /**
  * kehVM Carrier Board — 120mm x 92mm, 4-layer.
  *
- * Layout zones:
- *   Left edge:   ESP32-S3 module socket (DIP-44, 25.4mm wide)
- *   Right edge:  Milk-V Duo S module socket (DIP-40, 15.24mm wide)
- *   Top edge:    HDMI, USB-C x2, RJ45 connectors
- *   Bottom edge: CSI FPC, ATX header
- *   Center:      ICs and passives (HDMI capture, USB hub, power, ATX control)
- *
- * Interior available: roughly X[-20..+35], Y[-25..+25]
+ * Layout: edge components manually positioned, interior auto-packed.
+ * Autorouter: auto-cloud for complex boards (sequential-trace fails >50 traces).
  */
 export default () => (
-  <board width="120mm" height="92mm" layers={4} autorouter="sequential-trace">
-    {/* Edge-pinned: module sockets */}
+  <board
+    width="120mm"
+    height="92mm"
+    layers={4}
+    autorouter="sequential-trace"
+    defaultTraceWidth="0.2mm"
+    minTraceWidth="0.15mm"
+  >
+    {/* Edge-pinned: module sockets (manually positioned on left/right edges) */}
     <Esp32S3 />
     <MilkVDuoS />
 
-    {/* Edge-pinned: connectors */}
+    {/* Edge-pinned: connectors (manually positioned on top/bottom edges) */}
     <Connectors />
 
-    {/* Interior subcircuits — positioned to avoid edge components */}
-    <group name="INTERIOR" pcbX="5mm" pcbY="0mm">
-      {/* HDMI capture (BGA + passives) — center, closer to HDMI connector (top) */}
-      <HdmiCapture />
-
-      {/* USB hub — between Duo S (right) and center, near USB connectors */}
-      <UsbHub />
-
-      {/* Power supply — left-center, under ESP32 module area */}
-      <PowerSupply />
-
-      {/* ATX control — bottom-center, near ATX connector */}
-      <AtxControl />
-    </group>
+    {/* Interior: auto-packed functional blocks */}
+    {/* The packer minimizes trace length between connected components */}
+    <HdmiCapture />
+    <UsbHub />
+    <PowerSupply />
+    <AtxControl />
   </board>
 )
