@@ -118,6 +118,7 @@ class AnalyticalPlacer:
         routing_feedback: dict = None,
         zone_pads: list[dict] = None,
         escape_corridors: list[tuple[float, float, float, float]] = None,
+        macro_halo_mm: float = 0.0,
     ) -> None:
         if device is None:
             self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -142,13 +143,21 @@ class AnalyticalPlacer:
         self.w_bg = w_bg
         self.w_nr = w_nr
 
-        # Component geometry in microns
-        self._comp_widths_um = torch.tensor(
-            [w * MM_TO_UM for w in comp_widths_mm], dtype=torch.float32, device=self.device
-        )
-        self._comp_heights_um = torch.tensor(
-            [h * MM_TO_UM for h in comp_heights_mm], dtype=torch.float32, device=self.device
-        )
+        # Component geometry in microns — with macro halos for BGA/QFN.
+        # Halos inflate the density term's view of BGA/QFN components,
+        # pushing neighbors away to create routing channels.
+        # Cypress/AutoDMP approach: fixed inflation at init, not gradual.
+        halo_um = macro_halo_mm * MM_TO_UM
+        widths_um = [w * MM_TO_UM for w in comp_widths_mm]
+        heights_um = [h * MM_TO_UM for h in comp_heights_mm]
+        if halo_um > 0 and bga_indices:
+            for idx in bga_indices:
+                widths_um[idx] += 2 * halo_um
+                heights_um[idx] += 2 * halo_um
+            print(f"  Macro halos: {len(bga_indices)} BGA/QFN inflated by {macro_halo_mm:.1f}mm/side")
+
+        self._comp_widths_um = torch.tensor(widths_um, dtype=torch.float32, device=self.device)
+        self._comp_heights_um = torch.tensor(heights_um, dtype=torch.float32, device=self.device)
 
         # Fixed mask
         self._fixed_mask = torch.tensor(fixed_mask, dtype=torch.bool, device=self.device)
@@ -249,17 +258,6 @@ class AnalyticalPlacer:
         if zone_pads:
             self._rudy.set_zone_supply_mask(zone_pads, zone_clearance_factor=2.0)
             print(f"  Zone-aware RUDY: {len(zone_pads)} zone pads reduce routing supply")
-
-        # Escape corridor soft exclusions (BGA fanout paths)
-        if escape_corridors:
-            for x1, y1, x2, y2 in escape_corridors:
-                cx_um = (x1 + x2) / 2 * MM_TO_UM
-                cy_um = (y1 + y2) / 2 * MM_TO_UM
-                radius_um = max(x2 - x1, y2 - y1) / 2 * MM_TO_UM
-                self._density_term.add_soft_exclusions(
-                    [(cx_um, cy_um, radius_um)], scale=0.2
-                )
-            print(f"  Fanout corridors: {len(escape_corridors)} escape path soft exclusions")
 
         # Store net names for feedback lookup
         self._net_names = tensors.get("net_names", [])

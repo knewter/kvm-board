@@ -1130,6 +1130,7 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         routing_feedback=routing_feedback,
         zone_pads=zone_pads,
         escape_corridors=escape_corridors,
+        macro_halo_mm=cfg.analytical_macro_halo_mm,
     )
     placer._lr_scale = getattr(cfg, 'analytical_lr_scale', 1.0)
     # Warm start: ALL components get V3 positions (not just fixed)
