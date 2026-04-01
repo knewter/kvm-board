@@ -119,6 +119,8 @@ class AnalyticalPlacer:
         zone_pads: list[dict] = None,
         escape_corridors: list[tuple[float, float, float, float]] = None,
         macro_halo_mm: float = 0.0,
+        w_xing: float = 1.0,
+        xing_overflow_threshold: float = 0.25,
     ) -> None:
         if device is None:
             self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -249,15 +251,16 @@ class AnalyticalPlacer:
             max_distances_um=max_dists_t,
         ).to(self.device)
 
-        # 5. RUDY congestion estimator (non-differentiable, used to modulate density)
-        self._rudy = RUDYEstimator(
-            board_w_um=self.board_w_um,
-            board_h_um=self.board_h_um,
-            bin_size_mm=density_bin_size,
-        )
-        if zone_pads:
-            self._rudy.set_zone_supply_mask(zone_pads, zone_clearance_factor=2.0)
-            print(f"  Zone-aware RUDY: {len(zone_pads)} zone pads reduce routing supply")
+        # 5. Net crossing penalty (replaces RUDY congestion modulation)
+        from placer.net_crossing import NetCrossing
+        self._crossing_term = NetCrossing(
+            pin_comp_idx=tensors["pin_comp_idx"],
+            pin_offset_x=tensors["pin_offset_x"] * MM_TO_UM,
+            pin_offset_y=tensors["pin_offset_y"] * MM_TO_UM,
+            net_mask=tensors["net_mask"],
+        ).to(self.device)
+        self._w_xing_max = w_xing if w_xing is not None else 1.0
+        self._xing_overflow_threshold = xing_overflow_threshold
 
         # Store net names for feedback lookup
         self._net_names = tensors.get("net_names", [])
@@ -293,9 +296,6 @@ class AnalyticalPlacer:
                                  for x, y, r in zone_conflicts]
                 self._density_term.add_soft_exclusions(exclusions_um, scale=0.3)
                 print(f"  Routing feedback: {len(zone_conflicts)} zone conflict exclusions")
-
-        # Net tensor info for RUDY bbox computation
-        self._net_tensors = tensors
 
         # Output storage
         self.loss_history: list[float] = []
@@ -416,17 +416,6 @@ class AnalyticalPlacer:
                 gamma = gamma * 2.0
                 self._wl_term.gamma = gamma
 
-            # ---- RUDY congestion update (phase 2 only) ----
-            if it % self.rudy_interval == 0:
-                with torch.no_grad():
-                    bboxes = self._compute_net_bboxes(pos)
-                    if bboxes.shape[0] > 0:
-                        demand = self._rudy.compute_demand(bboxes)
-                        cong = self._rudy.congestion_ratio(demand)
-                        dy, dx = self._density_term.My, self._density_term.Mx
-                        if cong.shape[0] == dy and cong.shape[1] == dx:
-                            self._density_term.modulate_target(cong)
-
             # ---- Nesterov lookahead ----
             y = pos + beta * velocity
             y = y.detach().requires_grad_(True)
@@ -439,9 +428,22 @@ class AnalyticalPlacer:
             grad_dn = torch.autograd.grad(loss_dn, y, retain_graph=True)[0]  # DCT: raw grad is repulsive
 
             loss_nr = self._near_term(y)
-            grad_nr = torch.autograd.grad(loss_nr, y)[0]
+            grad_nr = torch.autograd.grad(loss_nr, y, retain_graph=True)[0]
 
-            total_loss = loss_wl + w_dn * loss_dn + w_nr * loss_nr
+            # ---- Net crossing penalty (activates after density settles) ----
+            overflow = self._density_term._last_overflow
+            if overflow < self._xing_overflow_threshold:
+                xing_ramp = min(1.0, (self._xing_overflow_threshold - overflow) / 0.05)
+                w_xing = self._w_xing_max * xing_ramp
+                loss_xing = self._crossing_term(y)
+                grad_xing = torch.autograd.grad(loss_xing, y)[0]
+                grad_xing = torch.nan_to_num(grad_xing, nan=0.0)
+            else:
+                w_xing = 0.0
+                loss_xing = torch.tensor(0.0, device=y.device)
+                grad_xing = torch.zeros_like(grad_wl)
+
+            total_loss = loss_wl + w_dn * loss_dn + w_nr * loss_nr + w_xing * loss_xing
 
             # ---- NaN protection ----
             grad_wl = torch.nan_to_num(grad_wl, nan=0.0)
@@ -452,10 +454,12 @@ class AnalyticalPlacer:
             wl_norm = grad_wl.norm().clamp(min=1e-6)
             dn_norm = grad_dn.norm().clamp(min=1e-6)
             nr_norm = grad_nr.norm().clamp(min=1e-6)
+            xing_norm = grad_xing.norm().clamp(min=1e-6)
 
             grad = (grad_wl
                     + w_dn * (wl_norm / dn_norm) * grad_dn
-                    + w_nr * (wl_norm / nr_norm) * grad_nr)
+                    + w_nr * (wl_norm / nr_norm) * grad_nr
+                    + w_xing * (wl_norm / xing_norm) * grad_xing)
 
             # ---- Per-component preconditioning ----
             grad = grad * precond_2d
@@ -553,6 +557,8 @@ class AnalyticalPlacer:
                     "density": float(loss_dn.detach()),
                     "bga": 0.0,
                     "near": float(loss_nr.detach()),
+                    "net_crossings": float(loss_xing.detach()) if w_xing > 0 else 0.0,
+                    "w_xing": w_xing,
                     "overflow": overflow,
                     "w_dn": w_dn,
                     "gamma": gamma,
