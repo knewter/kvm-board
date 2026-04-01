@@ -71,9 +71,9 @@ class BoardConfig:
     analytical_hpwl_weight: float = 1.0
     analytical_density_weight: float = 0.01  # initial, adjusted by overflow feedback
     analytical_bga_weight: float = 0.5
-    analytical_macro_halo_mm: float = 2.0    # mm added to each side of BGA/QFN in density term
+    analytical_macro_halo_mm: float = 1.0    # mm added to each side of BGA/QFN in density term
     analytical_net_crossing_weight: float = 1.0
-    analytical_net_crossing_overflow_threshold: float = 0.25
+    analytical_net_crossing_overflow_threshold: float = 0.30
     analytical_lr_scale: float = 1.0       # multiplier for LR (0.5 = half speed for feedback rounds)
     analytical_near_weight: float = 1.0
     analytical_rotation_rounds: int = 3
