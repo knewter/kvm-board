@@ -1,23 +1,17 @@
 /**
- * Edge connectors — positioned on board edges per constraints.toml.
+ * Edge connectors — NO subcircuit wrapper.
+ * Each connector is placed directly in the board with pcbX/pcbY.
+ * This prevents the packer from moving them as a group.
  *
- * Board: 150x120mm. Center = (0,0).
- * Top edge: Y = -58mm (2mm inset). Connectors spread along X, rotated 90° so pins face inward.
- * Bottom edge: Y = +58mm.
- * Left edge: X = -73mm (modules take the edges, connectors near them).
- * Right edge: X = +73mm.
- *
- * From constraints.toml:
- *   Top:    HDMI (J6), USB-C PWR (J8), USB-C TGT (J7), ETH (J9)
- *   Bottom: CSI (J10), ATX (J5)
+ * Board: 150x120mm. Top edge Y=-60, bottom Y=+60.
  */
 
 export const Connectors = () => (
-  <subcircuit name="CONN">
-    {/* === Top edge: Y = -58mm, spread along X === */}
+  <>
+    {/* === Top edge: Y = -55mm, spread along X, rotated 90° === */}
 
     <chip name="J_HDMI" footprint="dip20_p2.54mm"
-      pcbX={-40} pcbY={-58} pcbRotation={90}
+      pcbX={-35} pcbY={-55} pcbRotation={90}
       pinLabels={{
         pin1: "HDMID2P", pin2: "GND1", pin3: "HDMID2N",
         pin4: "HDMID1P", pin5: "GND2", pin6: "HDMID1N",
@@ -30,7 +24,7 @@ export const Connectors = () => (
       }} />
 
     <chip name="J_USB_PWR" footprint="dip16_p2.54mm"
-      pcbX={-10} pcbY={-58} pcbRotation={90}
+      pcbX={-5} pcbY={-55} pcbRotation={90}
       pinLabels={{
         pin1: "GND1", pin2: "VBUS1", pin3: "CC1",
         pin4: "DP1", pin5: "DM1",
@@ -42,7 +36,7 @@ export const Connectors = () => (
       }} />
 
     <chip name="J_USB_TGT" footprint="dip8_p2.54mm"
-      pcbX={15} pcbY={-58} pcbRotation={90}
+      pcbX={18} pcbY={-55} pcbRotation={90}
       pinLabels={{
         pin1: "GND1", pin2: "VBUS1",
         pin3: "DP", pin4: "DM",
@@ -51,7 +45,7 @@ export const Connectors = () => (
       }} />
 
     <chip name="J_ETH" footprint="dip8_p2.54mm"
-      pcbX={35} pcbY={-58} pcbRotation={90}
+      pcbX={35} pcbY={-55} pcbRotation={90}
       pinLabels={{
         pin1: "ETH_TXP", pin2: "ETH_TXN",
         pin3: "ETH_RXP", pin4: "NC1",
@@ -59,10 +53,10 @@ export const Connectors = () => (
         pin7: "NC3", pin8: "NC4",
       }} />
 
-    {/* === Bottom edge: Y = +58mm === */}
+    {/* === Bottom edge: Y = +55mm === */}
 
     <chip name="J_CSI" footprint="pinrow15_p0.5mm"
-      pcbX={-20} pcbY={58}
+      pcbX={-15} pcbY={55}
       pinLabels={{
         pin1: "GND1",
         pin2: "CSI_D0N", pin3: "CSI_D0P",
@@ -75,11 +69,10 @@ export const Connectors = () => (
       }} />
 
     <pinheader name="J_ATX" pinCount={10} gender="male" pitch="2.54mm"
-      footprint="dip10_p2.54mm" pcbX={20} pcbY={58} />
+      footprint="dip10_p2.54mm" pcbX={15} pcbY={55} />
 
-    {/* === Traces === */}
+    {/* === Traces (now at board level, no .CONN prefix) === */}
 
-    {/* HDMI */}
     <trace from=".J_HDMI > .HDMID0P" to="net.HDMID0P" />
     <trace from=".J_HDMI > .HDMID0N" to="net.HDMID0N" />
     <trace from=".J_HDMI > .HDMID1P" to="net.HDMID1P" />
@@ -100,7 +93,6 @@ export const Connectors = () => (
     <trace from=".J_HDMI > .GND5" to="net.GND" />
     <trace from=".J_HDMI > .SHIELD" to="net.GND" />
 
-    {/* USB-C power */}
     <trace from=".J_USB_PWR > .VBUS1" to="net.VBUS" />
     <trace from=".J_USB_PWR > .VBUS2" to="net.VBUS" />
     <trace from=".J_USB_PWR > .VBUS3" to="net.VBUS" />
@@ -116,7 +108,6 @@ export const Connectors = () => (
     <trace from=".J_USB_PWR > .GND5" to="net.GND" />
     <trace from=".J_USB_PWR > .GND6" to="net.GND" />
 
-    {/* USB-C target */}
     <trace from=".J_USB_TGT > .VBUS1" to="net.USB_TARGET_VBUS" />
     <trace from=".J_USB_TGT > .VBUS2" to="net.USB_TARGET_VBUS" />
     <trace from=".J_USB_TGT > .DP" to="net.USB_DN1_DP" />
@@ -126,13 +117,11 @@ export const Connectors = () => (
     <trace from=".J_USB_TGT > .GND3" to="net.GND" />
     <trace from=".J_USB_TGT > .GND4" to="net.GND" />
 
-    {/* Ethernet */}
     <trace from=".J_ETH > .ETH_TXP" to="net.ETH_TXP" />
     <trace from=".J_ETH > .ETH_TXN" to="net.ETH_TXN" />
     <trace from=".J_ETH > .ETH_RXP" to="net.ETH_RXP" />
     <trace from=".J_ETH > .ETH_RXN" to="net.ETH_RXN" />
 
-    {/* CSI FPC */}
     <trace from=".J_CSI > .CSI_D0P" to="net.CSI_D0P" />
     <trace from=".J_CSI > .CSI_D0N" to="net.CSI_D0N" />
     <trace from=".J_CSI > .CSI_D1P" to="net.CSI_D1P" />
@@ -149,7 +138,6 @@ export const Connectors = () => (
     <trace from=".J_CSI > .GND5" to="net.GND" />
     <trace from=".J_CSI > .GND6" to="net.GND" />
 
-    {/* ATX header */}
     <trace from=".J_ATX > .pin1" to="net.PWR_BTN" />
     <trace from=".J_ATX > .pin2" to="net.GND" />
     <trace from=".J_ATX > .pin3" to="net.RST_BTN" />
@@ -160,5 +148,5 @@ export const Connectors = () => (
     <trace from=".J_ATX > .pin8" to="net.PWR_LED_N" />
     <trace from=".J_ATX > .pin9" to="net.V5" />
     <trace from=".J_ATX > .pin10" to="net.GND" />
-  </subcircuit>
+  </>
 )
