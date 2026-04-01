@@ -184,9 +184,16 @@ def main() -> None:
     for round_num in range(MAX_ROUNDS):
         print(f"--- Round {round_num} ---")
 
-        # 1. Place (feedback rounds use lower LR + fewer iterations)
-        run_placement(FEEDBACK_PATH if feedback else None,
-                      is_feedback_round=(round_num > 0))
+        if round_num == 0:
+            # Round 0: use the existing board layout as-is.
+            # Don't re-run placement — the static pipeline already produced
+            # a good layout. Just route + DRC to establish the baseline.
+            print("  Using existing layout (no placement)")
+        else:
+            # Feedback rounds: re-run placement from the previous round's
+            # board positions with congestion feedback applied.
+            run_placement(FEEDBACK_PATH,
+                          is_feedback_round=True)
 
         # 2. Route
         router_log = run_routing()
@@ -197,7 +204,7 @@ def main() -> None:
         print(f"  Actionable violations: {violations}")
 
         # 4. Convergence check
-        if violations >= best_violations:
+        if round_num > 0 and violations >= best_violations:
             print(f"  No improvement (best was round {best_round} with {best_violations} violations)")
             print(f"  Restoring round {best_round}...")
             restore_round(best_round)
@@ -214,6 +221,7 @@ def main() -> None:
         # 5. Extract feedback for next round
         feedback = extract_and_save_feedback(drc, router_log, feedback)
         print(f"  Feedback: {len(feedback.get('failed_net_weights', {}))} failed nets, "
+              f"{len(feedback.get('congestion_bins', []))} congestion bins, "
               f"{len(feedback.get('zone_conflicts', []))} zone conflicts")
         print()
 
