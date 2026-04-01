@@ -126,11 +126,12 @@ def extract_feedback(
             key = (bin_x, bin_y)
             bin_counts[key] = bin_counts.get(key, 0) + 1
 
-    # Normalize severity: 1 failure = 1.5, max failures = 3.0
+    # Normalize severity: 1 failure = 2.0, max failures = 5.0
+    # Higher severity = stronger density repulsion at congested bins
     max_count = max(bin_counts.values()) if bin_counts else 1
     congestion_bins: list[list] = []
     for (bin_x, bin_y), count in bin_counts.items():
-        severity = 1.5 + 1.5 * (count / max_count)
+        severity = 2.0 + 3.0 * (count / max_count)
         congestion_bins.append([bin_x, bin_y, round(severity, 2)])
 
     # --- build zone_conflicts from DRC shorts ---

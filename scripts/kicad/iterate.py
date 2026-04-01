@@ -41,8 +41,8 @@ def run_placement(feedback_path: str | None, is_feedback_round: bool = False) ->
     if feedback_path and os.path.exists(feedback_path):
         env["ROUTING_FEEDBACK"] = feedback_path
     if is_feedback_round:
-        env["PLACER_MAX_ITER"] = "2000"   # nudge, don't redesign
-        env["PLACER_LR_SCALE"] = "0.3"    # 30% of normal LR
+        env["PLACER_MAX_ITER"] = "3000"   # enough iterations to act on feedback
+        env["PLACER_LR_SCALE"] = "0.7"    # 70% of normal LR — substantial moves
     result = subprocess.run(
         ["mise", "run", "kicad:layout"],
         cwd=ROOT,
