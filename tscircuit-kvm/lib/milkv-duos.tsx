@@ -13,7 +13,7 @@ export const MilkVDuoS = () => (
       gender="female"
       pitch="2.54mm"
       doubleRow={true}
-      footprint="pinrow40_p2.54mm"
+      footprint="dip40_p2.54mm_w15.24mm"
       pcbX="7.62mm"
       pcbY="0mm"
       pcbRotation={90}
@@ -25,7 +25,7 @@ export const MilkVDuoS = () => (
       gender="female"
       pitch="2.54mm"
       doubleRow={true}
-      footprint="pinrow40_p2.54mm"
+      footprint="dip40_p2.54mm_w15.24mm"
       pcbX="-7.62mm"
       pcbY="0mm"
       pcbRotation={90}

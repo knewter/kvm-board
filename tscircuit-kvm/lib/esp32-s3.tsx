@@ -13,7 +13,7 @@ export const Esp32S3 = () => (
       gender="female"
       pitch="2.54mm"
       doubleRow={true}
-      footprint="pinrow44_p2.54mm"
+      footprint="dip44_p2.54mm_w25.4mm"
       pcbX="-12.7mm"
       pcbY="0mm"
       pcbRotation={90}
@@ -25,7 +25,7 @@ export const Esp32S3 = () => (
       gender="female"
       pitch="2.54mm"
       doubleRow={true}
-      footprint="pinrow44_p2.54mm"
+      footprint="dip44_p2.54mm_w25.4mm"
       pcbX="12.7mm"
       pcbY="0mm"
       pcbRotation={90}
