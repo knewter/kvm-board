@@ -388,38 +388,9 @@ def main():
     except Exception as e:
         progress.fail_step("DRC", str(e))
 
-    # Adaptive GND stitching — place vias at DRC-reported GND disconnect points
-    progress.start_step("Adaptive GND stitching", "postprocess")
-    try:
-        if os.path.exists(drc_json):
-            sys.path.insert(0, os.path.join(ROOT, "scripts", "kicad"))
-            sys.path.insert(0, os.path.join(ROOT, ".tools", "KiCadRoutingTools"))
-            from kicad_parser import parse_kicad_pcb as _parse
-            from add_power_vias import add_adaptive_gnd_stitching
-            for pcb_file in [routed]:
-                if os.path.exists(pcb_file):
-                    _pcb = _parse(pcb_file)
-                    with open(pcb_file) as _f:
-                        _content = _f.read()
-                    _content, _count = add_adaptive_gnd_stitching(_pcb, _content, drc_json)
-                    if _count > 0:
-                        with open(pcb_file, "w") as _f:
-                            _f.write(_content)
-            # Re-run DRC after adding vias (kicad-cli refills zones internally)
-            subprocess.run([
-                "kicad-cli", "pcb", "drc", routed,
-                "--format", "json", "--refill-zones", "--output", drc_json
-            ], timeout=120)
-            if os.path.exists(drc_json):
-                with open(drc_json) as f:
-                    drc = _json.load(f)
-                shorts = sum(1 for v in drc.get('violations', []) if v.get('type') == 'shorting_items')
-                unconnected = len(drc.get('unconnected_items', []))
-                progress.set_drc(shorts, unconnected, len(drc.get('violations', [])))
-        progress.complete_step("Adaptive GND stitching")
-    except Exception as e:
-        print(f"  Adaptive GND stitching failed: {e}")
-        progress.fail_step("Adaptive GND stitching", str(e))
+    # Adaptive GND stitching disabled — placing vias at disconnect midpoints
+    # fragments zone fills, making GND worse (20→28). The fixed 10mm grid
+    # is better; GND fragmentation should be addressed by placement iteration.
 
     # 3D model injection + final render + GLB export
     progress.start_step("3D export", "render")

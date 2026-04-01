@@ -636,7 +636,8 @@ def _generate_debug_arrows(center_src_x, center_src_y, src_dir_x, src_dir_y,
 
 def _float_path_to_geometry(float_path, net_id, original_start, original_end, sign,
                             src_stub_dir, tgt_stub_dir, src_extension, tgt_extension,
-                            config, layer_names):
+                            config, layer_names,
+                            partner_start=None, partner_end=None, pcb_data=None):
     """Convert floating-point path (x, y, layer) to segments and vias.
 
     Adds extension segments to ensure P and N connectors are parallel.
@@ -661,6 +662,89 @@ def _float_path_to_geometry(float_path, net_id, original_start, original_end, si
     vias = []
     connector_lines = []  # Debug lines for connectors
     num_segments = len(float_path) - 1
+
+    def _get_partner_pth_pads(partner_pos):
+        """Get PTH pads at the partner endpoint position for clearance checking."""
+        if partner_pos is None or pcb_data is None:
+            return []
+        pads = []
+        for net_pads in pcb_data.pads_by_net.values():
+            for pad in net_pads:
+                if pad.drill <= 0:
+                    continue
+                if abs(pad.global_x - partner_pos[0]) < 0.5 and abs(pad.global_y - partner_pos[1]) < 0.5:
+                    pads.append(pad)
+        return pads
+
+    def _connector_with_pth_clearance(from_pt, to_pt, partner_pos, layer_name):
+        """Create connector segments that route around partner PTH pads.
+
+        Instead of straight from_pt → to_pt (which can clip the partner pad),
+        jog outward first: from_pt → waypoint → to_pt.
+        The waypoint is offset away from the partner pad so the trace
+        approaches the target from the outside of the pin pair.
+        """
+        partner_pads = _get_partner_pth_pads(partner_pos)
+        if not partner_pads:
+            # No partner PTH pad — straight connector
+            if partner_pos is not None:
+                print(f"      NO-PAD: partner_pos=({partner_pos[0]:.1f},{partner_pos[1]:.1f}) "
+                      f"from=({from_pt[0]:.1f},{from_pt[1]:.1f}) to=({to_pt[0]:.1f},{to_pt[1]:.1f})")
+            segs.append(Segment(start_x=from_pt[0], start_y=from_pt[1],
+                                end_x=to_pt[0], end_y=to_pt[1],
+                                width=config.track_width, layer=layer_name, net_id=net_id))
+            return
+
+        # Check if straight connector clips any partner pad
+        clipped = False
+        clip_pad = None
+        min_clearance = config.track_width / 2 + config.clearance
+        for pad in partner_pads:
+            dist = _point_to_seg_dist(pad.global_x, pad.global_y,
+                                       from_pt[0], from_pt[1], to_pt[0], to_pt[1])
+            pad_radius = max(pad.size_x, pad.size_y) / 2
+            if dist < pad_radius + min_clearance:
+                clipped = True
+                clip_pad = pad
+                break
+
+        if not clipped:
+            # Straight connector is fine
+            segs.append(Segment(start_x=from_pt[0], start_y=from_pt[1],
+                                end_x=to_pt[0], end_y=to_pt[1],
+                                width=config.track_width, layer=layer_name, net_id=net_id))
+            return
+
+        print(f"      JOG: connector ({from_pt[0]:.1f},{from_pt[1]:.1f})->({to_pt[0]:.1f},{to_pt[1]:.1f}) "
+              f"clips {clip_pad.component_ref}.{clip_pad.pad_number} at ({clip_pad.global_x:.1f},{clip_pad.global_y:.1f}) "
+              f"dist={dist:.2f}mm, routing around")
+
+        # Jog outward: approach the target pad from the outside of the pin pair.
+        # "Outside" = away from the partner pad.
+        pad_radius = max(clip_pad.size_x, clip_pad.size_y) / 2
+        margin = pad_radius + min_clearance + 0.1  # extra 0.1mm safety
+
+        dx = to_pt[0] - clip_pad.global_x  # direction from partner to target
+        dy = to_pt[1] - clip_pad.global_y
+
+        if abs(dx) > abs(dy):
+            # Pads are side-by-side (different X columns) — jog in X
+            jog_sign = 1.0 if dx > 0 else -1.0
+            waypoint_x = to_pt[0] + jog_sign * margin * 0.3  # push further from partner
+            waypoint_y = from_pt[1]  # stay at path Y
+        else:
+            # Pads are stacked (different Y rows) — jog in Y
+            jog_sign = 1.0 if dy > 0 else -1.0
+            waypoint_x = from_pt[0]
+            waypoint_y = to_pt[1] + jog_sign * margin * 0.3
+
+        # from_pt → waypoint → to_pt
+        segs.append(Segment(start_x=from_pt[0], start_y=from_pt[1],
+                            end_x=waypoint_x, end_y=waypoint_y,
+                            width=config.track_width, layer=layer_name, net_id=net_id))
+        segs.append(Segment(start_x=waypoint_x, start_y=waypoint_y,
+                            end_x=to_pt[0], end_y=to_pt[1],
+                            width=config.track_width, layer=layer_name, net_id=net_id))
 
     # Add connecting segment from original start if needed
     if original_start and len(float_path) > 0:
@@ -688,35 +772,13 @@ def _float_path_to_geometry(float_path, net_id, original_start, original_end, si
                 ext_x = orig_x + src_stub_dir[0] * src_extension
                 ext_y = orig_y + src_stub_dir[1] * src_extension
 
-                segs.append(Segment(
-                    start_x=orig_x, start_y=orig_y,
-                    end_x=ext_x, end_y=ext_y,
-                    width=config.track_width,
-                    layer=first_layer_name,
-                    net_id=net_id
-                ))
-                # Connector from extension to route
-                segs.append(Segment(
-                    start_x=ext_x, start_y=ext_y,
-                    end_x=first_x, end_y=first_y,
-                    width=config.track_width,
-                    layer=first_layer_name,
-                    net_id=net_id
-                ))
-                if config.debug_lines:
-                    connector_lines.append(((orig_x, orig_y), (ext_x, ext_y)))
-                    connector_lines.append(((ext_x, ext_y), (first_x, first_y)))
+                _connector_with_pth_clearance(
+                    (orig_x, orig_y), (ext_x, ext_y), partner_start, first_layer_name)
+                _connector_with_pth_clearance(
+                    (ext_x, ext_y), (first_x, first_y), partner_start, first_layer_name)
             else:
-                # No extension needed, direct connector
-                segs.append(Segment(
-                    start_x=orig_x, start_y=orig_y,
-                    end_x=first_x, end_y=first_y,
-                    width=config.track_width,
-                    layer=first_layer_name,
-                    net_id=net_id
-                ))
-                if config.debug_lines:
-                    connector_lines.append(((orig_x, orig_y), (first_x, first_y)))
+                _connector_with_pth_clearance(
+                    (orig_x, orig_y), (first_x, first_y), partner_start, first_layer_name)
 
     # Convert path segments
     for i in range(num_segments):
@@ -772,36 +834,13 @@ def _float_path_to_geometry(float_path, net_id, original_start, original_end, si
                 ext_x = orig_x + tgt_stub_dir[0] * tgt_extension
                 ext_y = orig_y + tgt_stub_dir[1] * tgt_extension
 
-                # Connector from route to extension point
-                segs.append(Segment(
-                    start_x=last_x, start_y=last_y,
-                    end_x=ext_x, end_y=ext_y,
-                    width=config.track_width,
-                    layer=last_layer_name,
-                    net_id=net_id
-                ))
-                # Extension back to stub endpoint
-                segs.append(Segment(
-                    start_x=ext_x, start_y=ext_y,
-                    end_x=orig_x, end_y=orig_y,
-                    width=config.track_width,
-                    layer=last_layer_name,
-                    net_id=net_id
-                ))
-                if config.debug_lines:
-                    connector_lines.append(((last_x, last_y), (ext_x, ext_y)))
-                    connector_lines.append(((ext_x, ext_y), (orig_x, orig_y)))
+                _connector_with_pth_clearance(
+                    (last_x, last_y), (ext_x, ext_y), partner_end, last_layer_name)
+                _connector_with_pth_clearance(
+                    (ext_x, ext_y), (orig_x, orig_y), partner_end, last_layer_name)
             else:
-                # No extension needed, direct connector
-                segs.append(Segment(
-                    start_x=last_x, start_y=last_y,
-                    end_x=orig_x, end_y=orig_y,
-                    width=config.track_width,
-                    layer=last_layer_name,
-                    net_id=net_id
-                ))
-                if config.debug_lines:
-                    connector_lines.append(((last_x, last_y), (orig_x, orig_y)))
+                _connector_with_pth_clearance(
+                    (last_x, last_y), (orig_x, orig_y), partner_end, last_layer_name)
 
     return segs, vias, connector_lines
 
@@ -2360,21 +2399,23 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
         tgt_stub_dir_tuple, p_sign
     )
 
-    # Convert P path
+    # Convert P path (partner = N positions for PTH clearance)
     p_segs, p_vias, p_conn_lines = _float_path_to_geometry(
         p_float_path, p_net_id, p_start, p_end, p_sign,
         src_stub_dir_tuple, tgt_stub_dir_tuple, src_p_ext, tgt_p_ext,
-        config, layer_names
+        config, layer_names,
+        partner_start=n_start, partner_end=n_end, pcb_data=pcb_data
     )
     new_segments.extend(p_segs)
     new_vias.extend(p_vias)
     debug_connector_lines.extend(p_conn_lines)
 
-    # Convert N path
+    # Convert N path (partner = P positions for PTH clearance)
     n_segs, n_vias, n_conn_lines = _float_path_to_geometry(
         n_float_path, n_net_id, n_start, n_end, n_sign,
         src_stub_dir_tuple, tgt_stub_dir_tuple, src_n_ext, tgt_n_ext,
-        config, layer_names
+        config, layer_names,
+        partner_start=p_start, partner_end=p_end, pcb_data=pcb_data
     )
     new_segments.extend(n_segs)
     new_vias.extend(n_vias)
