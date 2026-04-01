@@ -1,11 +1,10 @@
 /**
- * Milk-V Duo S module socket — DIP-40 (2x20 pins, 15.24mm row spacing).
- * Right board edge. Board is 150x120mm, right edge at X=+75mm.
- * DIP-40 is 15.24mm wide, so center at X = 75 - 15.24/2 = 67.38mm.
+ * Milk-V Duo S — DIP-40, right edge.
+ * No subcircuit wrapper — flat at board level so pcbX/pcbY is respected.
  */
 
 export const MilkVDuoS = () => (
-  <subcircuit name="DUOS">
+  <>
     <pinheader
       name="J_DUOS"
       pinCount={40}
@@ -16,7 +15,6 @@ export const MilkVDuoS = () => (
       pcbY={0}
     />
 
-    {/* Inner column (pins 1-20) */}
     <trace from=".J_DUOS > .pin1" to="net.USB_UP_DP" />
     <trace from=".J_DUOS > .pin2" to="net.USB_UP_DM" />
     <trace from=".J_DUOS > .pin3" to="net.CSI_D0P" />
@@ -31,8 +29,6 @@ export const MilkVDuoS = () => (
     <trace from=".J_DUOS > .pin14" to="net.ETH_RXN" />
     <trace from=".J_DUOS > .pin19" to="net.PWR_BTN_L" />
     <trace from=".J_DUOS > .pin20" to="net.RST_BTN_L" />
-
-    {/* Outer column (pins 21-40) */}
     <trace from=".J_DUOS > .pin21" to="net.GND" />
     <trace from=".J_DUOS > .pin22" to="net.GND" />
     <trace from=".J_DUOS > .pin23" to="net.HDD_LED_SENSE" />
@@ -44,5 +40,5 @@ export const MilkVDuoS = () => (
     <trace from=".J_DUOS > .pin38" to="net.I2C_SDA" />
     <trace from=".J_DUOS > .pin39" to="net.V5" />
     <trace from=".J_DUOS > .pin40" to="net.V3_3" />
-  </subcircuit>
+  </>
 )
