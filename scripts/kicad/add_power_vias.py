@@ -176,40 +176,80 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
                 continue
 
             # Find a clear position near the pad for the via
-            # Try: at pad center, then offsets
+            # Radial sweep: 24 angles at 3 distances (0, 1mm, 2mm, 3mm)
             px, py = pad.global_x, pad.global_y
             placed = False
 
-            for dx, dy in [(0, 0), (0.5, 0), (-0.5, 0), (0, 0.5), (0, -0.5),
-                           (0.3, 0.3), (-0.3, 0.3), (0.3, -0.3), (-0.3, -0.3),
-                           (0.8, 0), (-0.8, 0), (0, 0.8), (0, -0.8)]:
-                vx, vy = px + dx, py + dy
-                clear = True
+            def _is_clear(vx, vy):
                 for ox, oy, orad in obstacles:
                     if abs(vx - ox) < 0.01 and abs(vy - oy) < 0.01:
-                        continue  # Skip self
-                    dist = math.sqrt((vx - ox)**2 + (vy - oy)**2)
-                    if dist < orad + min_clearance:
-                        clear = False
+                        continue
+                    if math.sqrt((vx - ox)**2 + (vy - oy)**2) < orad + min_clearance:
+                        return False
+                for seg in pcb.segments:
+                    if seg.net_id == net_id:
+                        continue
+                    if _point_to_seg_dist(vx, vy, seg.start_x, seg.start_y,
+                                          seg.end_x, seg.end_y) < seg.width / 2 + min_clearance:
+                        return False
+                return True
+
+            # Try at pad center first
+            if _is_clear(px, py):
+                vias_added.append(_via_sexpr(px, py, via_size, via_drill, ["F.Cu", plane_layer], net_id))
+                obstacles.append((px, py, via_size / 2))
+                placed = True
+
+            # Radial sweep at increasing distances
+            if not placed:
+                trace_width = 0.3
+                trace_clearance = via_size / 2 + 0.15  # same as via clearance
+                for radius in [0.5, 1.0, 1.5, 2.0, 3.0]:
+                    for angle_deg in range(0, 360, 15):
+                        angle = math.radians(angle_deg)
+                        vx = px + radius * math.cos(angle)
+                        vy = py + radius * math.sin(angle)
+                        if not _is_clear(vx, vy):
+                            continue
+                        # Check that the trace from pad to via doesn't cross other nets
+                        trace_clear = True
+                        # Check against segments
+                        for seg in pcb.segments:
+                            if seg.net_id == net_id:
+                                continue
+                            d = _point_to_seg_dist(seg.start_x, seg.start_y, px, py, vx, vy)
+                            if d < seg.width / 2 + trace_width / 2 + 0.15:
+                                trace_clear = False
+                                break
+                            d2 = _point_to_seg_dist(seg.end_x, seg.end_y, px, py, vx, vy)
+                            if d2 < seg.width / 2 + trace_width / 2 + 0.15:
+                                trace_clear = False
+                                break
+                        # Check against pads (SMD and PTH)
+                        if trace_clear:
+                            for ox, oy, orad in obstacles:
+                                if abs(ox - px) < 0.01 and abs(oy - py) < 0.01:
+                                    continue  # Skip own pad
+                                d = _point_to_seg_dist(ox, oy, px, py, vx, vy)
+                                if d < orad + trace_width / 2 + 0.15:
+                                    trace_clear = False
+                                    break
+                        if not trace_clear:
+                            continue
+                        vias_added.append(_via_sexpr(vx, vy, via_size, via_drill,
+                                                     ["F.Cu", plane_layer], net_id))
+                        obstacles.append((vx, vy, via_size / 2))
+                        if radius > 0.1:
+                            uid = str(uuid.uuid4())
+                            trace = (f'\t(segment (start {px:.6f} {py:.6f}) '
+                                     f'(end {vx:.6f} {vy:.6f}) '
+                                     f'(width {trace_width}) (layer "F.Cu") '
+                                     f'(net {net_id}) (uuid "{uid}"))')
+                            vias_added.append(trace)
+                        placed = True
                         break
-
-                if clear:
-                    # Check against traces too
-                    for seg in pcb.segments:
-                        if seg.net_id == net_id:
-                            continue  # Same net traces are OK
-                        dist = _point_to_seg_dist(vx, vy, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
-                        if dist < seg.width / 2 + min_clearance:
-                            clear = False
-                            break
-
-                if clear:
-                    # Via from F.Cu to the power plane layer
-                    layers = ["F.Cu", plane_layer]
-                    vias_added.append(_via_sexpr(vx, vy, via_size, via_drill, layers, net_id))
-                    obstacles.append((vx, vy, via_size / 2))
-                    placed = True
-                    break
+                    if placed:
+                        break
 
     if vias_added:
         via_text = "\n".join(vias_added)
