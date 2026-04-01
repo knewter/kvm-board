@@ -1685,29 +1685,22 @@ def _point_to_seg_dist(px, py, sx, sy, ex, ey):
 
 def _drop_pth_conflicting_segments(segments, pcb_data, config, p_net_id, n_net_id,
                                     endpoint_positions=None):
-    """Drop segments that conflict with PTH pads (foreign or partner-net).
+    """Drop segments that conflict with foreign PTH pads.
 
-    Own-net pads are excluded (P segments skip P-net pads). Partner-net and
-    foreign-net PTH pads remain as obstacles because the diff pair connector
-    jog geometry can physically overlap partner pad copper.
-
-    Note: ideally own-pair pads would be excluded too (the P trace is expected
-    near the N pad), but the connector jog segments clip partner pads by ~0.1mm.
-    Until the jog geometry is fixed to maintain clearance, these drops are needed.
+    Own-pair pads (both P and N) are excluded — the diff pair P trace is
+    expected to pass near the N pad at the target connector (adjacent pins).
+    Only pads on nets OUTSIDE the diff pair are obstacles.
     """
     own_nets = {p_net_id, n_net_id}
-    pth_by_avoid = {}
+    pth_obstacles = []
     for net_id, pads in pcb_data.pads_by_net.items():
-        if net_id == 0:
+        if net_id == 0 or net_id in own_nets:
             continue
         for pad in pads:
             if pad.drill <= 0:
                 continue
-            entry = (pad.global_x, pad.global_y, max(pad.size_x, pad.size_y) / 2)
-            if net_id != p_net_id:
-                pth_by_avoid.setdefault(p_net_id, []).append(entry)
-            if net_id != n_net_id:
-                pth_by_avoid.setdefault(n_net_id, []).append(entry)
+            pth_obstacles.append((pad.global_x, pad.global_y, max(pad.size_x, pad.size_y) / 2))
+    pth_by_avoid = {p_net_id: pth_obstacles, n_net_id: pth_obstacles}
 
     if not pth_by_avoid:
         return segments

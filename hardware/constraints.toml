@@ -223,6 +223,13 @@ layers = ["F.Cu", "B.Cu"]
 no_bga_zones = ["U5"]
 
 [[routing.steps]]
+name = "HDMI differential pairs"
+tool = "route_diff"
+nets = ["HDMI*"]
+layers = ["F.Cu", "B.Cu"]
+no_bga_zones = ["U5"]
+
+[[routing.steps]]
 name = "ETH differential pairs"
 tool = "route_diff"
 nets = ["ETH_*"]
