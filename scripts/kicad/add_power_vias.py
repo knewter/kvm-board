@@ -203,7 +203,31 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
             # Radial sweep at increasing distances
             if not placed:
                 trace_width = 0.3
-                trace_clearance = via_size / 2 + 0.15  # same as via clearance
+                min_trace_cl = trace_width / 2 + 0.15
+
+                def _trace_segment_clear(x1, y1, x2, y2):
+                    """Check if a trace segment is clear of all obstacles."""
+                    for seg in pcb.segments:
+                        if seg.net_id == net_id:
+                            continue
+                        if _point_to_seg_dist(seg.start_x, seg.start_y, x1, y1, x2, y2) < seg.width / 2 + min_trace_cl:
+                            return False
+                        if _point_to_seg_dist(seg.end_x, seg.end_y, x1, y1, x2, y2) < seg.width / 2 + min_trace_cl:
+                            return False
+                    for ox, oy, orad in obstacles:
+                        if abs(ox - px) < 0.01 and abs(oy - py) < 0.01:
+                            continue
+                        if _point_to_seg_dist(ox, oy, x1, y1, x2, y2) < orad + min_trace_cl:
+                            return False
+                    return True
+
+                def _make_trace(x1, y1, x2, y2):
+                    uid = str(uuid.uuid4())
+                    return (f'\t(segment (start {x1:.6f} {y1:.6f}) '
+                            f'(end {x2:.6f} {y2:.6f}) '
+                            f'(width {trace_width}) (layer "F.Cu") '
+                            f'(net {net_id}) (uuid "{uid}"))')
+
                 for radius in [0.5, 1.0, 1.5, 2.0, 3.0]:
                     for angle_deg in range(0, 360, 15):
                         angle = math.radians(angle_deg)
@@ -211,43 +235,43 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
                         vy = py + radius * math.sin(angle)
                         if not _is_clear(vx, vy):
                             continue
-                        # Check that the trace from pad to via doesn't cross other nets
-                        trace_clear = True
-                        # Check against segments
-                        for seg in pcb.segments:
-                            if seg.net_id == net_id:
-                                continue
-                            d = _point_to_seg_dist(seg.start_x, seg.start_y, px, py, vx, vy)
-                            if d < seg.width / 2 + trace_width / 2 + 0.15:
-                                trace_clear = False
-                                break
-                            d2 = _point_to_seg_dist(seg.end_x, seg.end_y, px, py, vx, vy)
-                            if d2 < seg.width / 2 + trace_width / 2 + 0.15:
-                                trace_clear = False
-                                break
-                        # Check against pads (SMD and PTH)
-                        if trace_clear:
-                            for ox, oy, orad in obstacles:
-                                if abs(ox - px) < 0.01 and abs(oy - py) < 0.01:
-                                    continue  # Skip own pad
-                                d = _point_to_seg_dist(ox, oy, px, py, vx, vy)
-                                if d < orad + trace_width / 2 + 0.15:
-                                    trace_clear = False
-                                    break
-                        if not trace_clear:
-                            continue
-                        vias_added.append(_via_sexpr(vx, vy, via_size, via_drill,
-                                                     ["F.Cu", plane_layer], net_id))
-                        obstacles.append((vx, vy, via_size / 2))
-                        if radius > 0.1:
-                            uid = str(uuid.uuid4())
-                            trace = (f'\t(segment (start {px:.6f} {py:.6f}) '
-                                     f'(end {vx:.6f} {vy:.6f}) '
-                                     f'(width {trace_width}) (layer "F.Cu") '
-                                     f'(net {net_id}) (uuid "{uid}"))')
-                            vias_added.append(trace)
-                        placed = True
-                        break
+
+                        # Try straight line first
+                        if _trace_segment_clear(px, py, vx, vy):
+                            vias_added.append(_via_sexpr(vx, vy, via_size, via_drill,
+                                                         ["F.Cu", plane_layer], net_id))
+                            obstacles.append((vx, vy, via_size / 2))
+                            if radius > 0.1:
+                                vias_added.append(_make_trace(px, py, vx, vy))
+                            placed = True
+                            break
+
+                        # Try L-shaped path: horizontal then vertical
+                        mid1 = (vx, py)  # horizontal first
+                        if (_is_clear(mid1[0], mid1[1]) and
+                            _trace_segment_clear(px, py, mid1[0], mid1[1]) and
+                            _trace_segment_clear(mid1[0], mid1[1], vx, vy)):
+                            vias_added.append(_via_sexpr(vx, vy, via_size, via_drill,
+                                                         ["F.Cu", plane_layer], net_id))
+                            obstacles.append((vx, vy, via_size / 2))
+                            vias_added.append(_make_trace(px, py, mid1[0], mid1[1]))
+                            vias_added.append(_make_trace(mid1[0], mid1[1], vx, vy))
+                            placed = True
+                            break
+
+                        # Try L-shaped path: vertical then horizontal
+                        mid2 = (px, vy)
+                        if (_is_clear(mid2[0], mid2[1]) and
+                            _trace_segment_clear(px, py, mid2[0], mid2[1]) and
+                            _trace_segment_clear(mid2[0], mid2[1], vx, vy)):
+                            vias_added.append(_via_sexpr(vx, vy, via_size, via_drill,
+                                                         ["F.Cu", plane_layer], net_id))
+                            obstacles.append((vx, vy, via_size / 2))
+                            vias_added.append(_make_trace(px, py, mid2[0], mid2[1]))
+                            vias_added.append(_make_trace(mid2[0], mid2[1], vx, vy))
+                            placed = True
+                            break
+
                     if placed:
                         break
 
