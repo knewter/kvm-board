@@ -1480,9 +1480,11 @@ def generate_bga_fanout(footprint: Footprint,
     # Smart layer assignment (keeps diff pairs together, avoids existing tracks)
     assign_layers_smart(routes, layers, track_width, clearance, diff_pair_gap, existing_tracks, no_inner_top_layer)
 
-    # Calculate jog length = distance from BGA edge to first pad row/col
-    # This is half the pitch (since edge is pitch/2 from first pad)
-    jog_length = min(grid.pitch_x, grid.pitch_y) / 2
+    # Calculate jog length — the 45° bend at the exit that spreads traces apart.
+    # Longer jog = more spacing between adjacent escape trace endpoints.
+    # Minimum: pitch/2 (0.25mm for 0.5mm BGA). Add track_width so adjacent
+    # traces have at least 1 track width of clearance at the exit.
+    jog_length = min(grid.pitch_x, grid.pitch_y) / 2 + track_width
     print(f"  Jog length: {jog_length:.2f} mm")
 
     # Calculate jog_end for each route based on layer
@@ -1572,7 +1574,7 @@ def main():
                              'Matching P/N pairs will be routed together on same layer.')
     parser.add_argument('--diff-pair-gap', type=float, default=0.1,
                         help='Gap between differential pair traces in mm')
-    parser.add_argument('--exit-margin', type=float, default=0.5,
+    parser.add_argument('--exit-margin', type=float, default=1.0,
                         help='Distance past BGA boundary')
     parser.add_argument('--primary-escape', '-p', choices=['horizontal', 'vertical'],
                         default='horizontal',

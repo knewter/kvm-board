@@ -2049,10 +2049,9 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
     ]
     obstacles.set_endpoint_exempt(endpoint_positions, exempt_radius_grid)
 
-    # Endpoint clearing: only clear the PAD AREA of own-pair PTH pads so the
-    # centerline can reach the endpoint cells. Do NOT clear a large radius —
-    # the own-pair PTH obstacles must remain so the centerline approaches from
-    # outside the pin pair, not between the two pads.
+    # Endpoint clearing for own-pair PTH pads.
+    # Clear pad footprint only — the probe approaches from outside the pin pair
+    # via the connector jog geometry.
     from obstacle_map import expand_pad_layers, iter_pad_blocked_cells
     import numpy as np
 
@@ -2064,8 +2063,6 @@ def route_diff_pair_with_obstacles(pcb_data: PCBData, diff_pair: DiffPairNet,
             gx, gy = coord.to_grid(pad.global_x, pad.global_y)
             half_w = pad.size_x / 2
             half_h = pad.size_y / 2
-            # Clear ONLY the pad footprint + minimal clearance for the probe
-            # to find a start position. Do NOT add setback or extra_clearance.
             margin = config.track_width / 2 + config.clearance
             for cell_gx, cell_gy in iter_pad_blocked_cells(gx, gy, half_w, half_h, margin, config.grid_step, 0):
                 for layer_idx in range(len(config.layers)):
