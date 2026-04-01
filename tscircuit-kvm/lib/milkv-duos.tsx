@@ -1,11 +1,7 @@
 /**
- * Milk-V Duo S module socket — single DIP-40 (2x20 pins).
- * Board: 21mm x 51mm. Row spacing: 15.24mm (0.6", standard DIP-40).
- * Right board edge. Outer row flush to edge, module plugs in from the right.
- *
- * DIP pin numbering: pins 1-20 down the left side, pins 21-40 up the right side.
- * "Outer" (board edge) = pins 21-40 (right column).
- * "Inner" (toward center) = pins 1-20 (left column).
+ * Milk-V Duo S module socket — DIP-40 (2x20 pins, 15.24mm row spacing).
+ * Right board edge. Board is 150x120mm, right edge at X=+75mm.
+ * DIP-40 is 15.24mm wide, so center at X = 75 - 15.24/2 = 67.38mm.
  */
 
 export const MilkVDuoS = () => (
@@ -16,9 +12,11 @@ export const MilkVDuoS = () => (
       gender="female"
       pitch="2.54mm"
       footprint="dip40_p2.54mm_w15.24mm"
+      pcbX={67}
+      pcbY={0}
     />
 
-    {/* Left column (pins 1-20) = inner header toward board center */}
+    {/* Inner column (pins 1-20) */}
     <trace from=".J_DUOS > .pin1" to="net.USB_UP_DP" />
     <trace from=".J_DUOS > .pin2" to="net.USB_UP_DM" />
     <trace from=".J_DUOS > .pin3" to="net.CSI_D0P" />
@@ -34,7 +32,7 @@ export const MilkVDuoS = () => (
     <trace from=".J_DUOS > .pin19" to="net.PWR_BTN_L" />
     <trace from=".J_DUOS > .pin20" to="net.RST_BTN_L" />
 
-    {/* Right column (pins 21-40) = outer header at board edge */}
+    {/* Outer column (pins 21-40) */}
     <trace from=".J_DUOS > .pin21" to="net.GND" />
     <trace from=".J_DUOS > .pin22" to="net.GND" />
     <trace from=".J_DUOS > .pin23" to="net.HDD_LED_SENSE" />

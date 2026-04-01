@@ -1,11 +1,7 @@
 /**
- * ESP32-S3-DevKitC-1 module socket — single DIP-44 (2x22 pins).
- * Board: 70mm x 28mm. Row spacing: 25.4mm (1.0").
- * Left board edge. Outer row flush to edge, module plugs in from the left.
- *
- * DIP pin numbering: pins 1-22 down the left side, pins 23-44 up the right side.
- * "Outer" (board edge) = pins 1-22 (left column, facing left edge).
- * "Inner" (toward center) = pins 23-44 (right column).
+ * ESP32-S3 module socket — DIP-44 (2x22 pins, 25.4mm row spacing).
+ * Left board edge. Board is 150x120mm, left edge at X=-75mm.
+ * DIP-44 is 25.4mm wide, so center at X = -75 + 25.4/2 = -62.3mm.
  */
 
 export const Esp32S3 = () => (
@@ -16,6 +12,8 @@ export const Esp32S3 = () => (
       gender="female"
       pitch="2.54mm"
       footprint="dip44_p2.54mm_w25.4mm"
+      pcbX={-62}
+      pcbY={0}
     />
 
     {/* Left column (pins 1-22) = outer header at board edge */}

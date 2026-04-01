@@ -1,5 +1,4 @@
 // Polyfill: Map.entries().map() doesn't exist in modern Node.js
-// The capacity-autorouter uses this pattern and crashes without it
 const _origEntries = Map.prototype.entries
 Map.prototype.entries = function() {
   const iter = _origEntries.call(this)
@@ -16,16 +15,23 @@ import { AtxControl } from "./lib/atx-control"
 import { Connectors } from "./lib/connectors"
 
 /**
- * kehVM Carrier Board — 4-layer.
+ * kehVM Carrier Board — 150mm x 120mm, 4-layer.
  *
- * Let tscircuit's packer decide board size and component positions.
- * Only module sockets have position constraints (they must be on opposite edges).
+ * Edge components have pcbX/pcbY set directly on their chips/pinheaders.
+ * Interior components auto-packed by tscircuit.
  */
 export default () => (
   <board width="150mm" height="120mm" layers={4} autorouter="auto-local">
+    {/* === Left edge: ESP32 module socket === */}
     <Esp32S3 />
+
+    {/* === Right edge: Milk-V Duo S module socket === */}
     <MilkVDuoS />
+
+    {/* === Top + Bottom edges: connectors === */}
     <Connectors />
+
+    {/* === Interior: auto-packed === */}
     <HdmiCapture />
     <UsbHub />
     <PowerSupply />
