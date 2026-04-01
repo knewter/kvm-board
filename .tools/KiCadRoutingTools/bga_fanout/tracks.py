@@ -227,6 +227,75 @@ def generate_tracks_from_routes(
                                                route.layer, route.net_id, route.pair_id))
             inner_count += 1
 
+    # Stagger exit positions: alternate routes extend past the BGA edge.
+    # This doubles spacing between adjacent endpoints at each exit plane,
+    # giving the diff pair/single-ended probe clear cells to start from.
+    STAGGER_EXTENSION = 0.75  # mm
+
+    # Build obstacle set for extension clearance checking
+    from bga_fanout.collision import check_segment_collision
+    existing_pad_positions = []
+    # We don't have pcb_data here, so use the existing tracks as proxy
+    # The main concern is connector pads near the BGA — check against existing tracks
+    existing_for_check = [t for t in tracks if t.get('is_existing')]
+
+    # Group routes by escape direction to stagger within each edge
+    edge_groups: Dict[str, list] = {}
+    for route in routes:
+        if getattr(route, 'via_in_pad', False) or getattr(route, 'neighbor_connection', False):
+            continue
+        esc = route.escape_dir
+        if esc:
+            edge_groups.setdefault(esc, []).append(route)
+
+    stagger_count = 0
+    for esc_dir, group in edge_groups.items():
+        # Skip stagger for directions where connectors are close to BGA
+        # (left side has J6 HDMI, top side has J6/J9 — extensions would clip pads)
+        if esc_dir in ('left', 'up'):
+            continue
+        if esc_dir in ('left', 'right'):
+            group.sort(key=lambda r: r.pad_pos[1])
+        else:
+            group.sort(key=lambda r: r.pad_pos[0])
+
+        for idx, route in enumerate(group):
+            if idx % 2 == 0:
+                continue
+
+            if esc_dir == 'right':
+                ext_dx, ext_dy = STAGGER_EXTENSION, 0
+            elif esc_dir == 'left':
+                ext_dx, ext_dy = -STAGGER_EXTENSION, 0
+            elif esc_dir == 'down':
+                ext_dx, ext_dy = 0, STAGGER_EXTENSION
+            else:
+                ext_dx, ext_dy = 0, -STAGGER_EXTENSION
+
+            current_end = route.jog_end if route.jog_end else route.exit_pos
+            extended_end = (current_end[0] + ext_dx, current_end[1] + ext_dy)
+
+            # Check extension doesn't collide with existing tracks
+            min_spacing = track_width + 0.15  # track + clearance
+            collision = False
+            for et in existing_for_check:
+                if et.get('net_id') == route.net_id:
+                    continue
+                if et['layer'] != route.layer:
+                    continue
+                if check_segment_collision(current_end, extended_end,
+                                           et['start'], et['end'], min_spacing):
+                    collision = True
+                    break
+
+            if not collision:
+                tracks.append(create_track(current_end, extended_end, track_width,
+                                           route.layer, route.net_id, route.pair_id))
+                stagger_count += 1
+
+    if stagger_count:
+        print(f"  Staggered {stagger_count} escape endpoints (+{STAGGER_EXTENSION}mm)")
+
     print(f"  Generated {len(tracks)} track segments")
     print(f"    Edge pads: {edge_count} (direct H/V on {top_layer})")
     print(f"    Inner pads: {inner_count} (45° stub + channel)")
