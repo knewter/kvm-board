@@ -12,7 +12,6 @@ export const MilkVDuoS = () => (
       pinCount={40}
       gender="female"
       pitch="2.54mm"
-      doubleRow={true}
       footprint="dip40_p2.54mm_w15.24mm"
       pcbX="7.62mm"
       pcbY="0mm"
@@ -24,7 +23,6 @@ export const MilkVDuoS = () => (
       pinCount={40}
       gender="female"
       pitch="2.54mm"
-      doubleRow={true}
       footprint="dip40_p2.54mm_w15.24mm"
       pcbX="-7.62mm"
       pcbY="0mm"

@@ -1,30 +1,29 @@
 /**
- * ESP32-S3-DevKitC-1 module socket — 2x 2x22 (44-pin) female headers.
- * Board: 70mm x 28mm. Header spacing: 25.4mm (1.0", standard breadboard width).
+ * ESP32-S3-DevKitC-1 module socket — 2x DIP-40 female headers.
+ * Board: 70mm x 28mm. Header spacing: 25.4mm (1.0").
  * Left board edge. Headers run vertically so module plugs in from the left.
+ *
+ * DIP-40 footprint = 2 rows of 20 pins. The DIP footprint handles dual-row.
+ * Do NOT use doubleRow with DIP footprints (it would double again).
  */
 
 export const Esp32S3 = () => (
   <subcircuit name="ESP32" pcbX="-47mm" pcbY="0mm">
-    {/* Outer header (board edge side) — left edge */}
     <pinheader
       name="J_ESP_OUTER"
       pinCount={44}
       gender="female"
       pitch="2.54mm"
-      doubleRow={true}
       footprint="dip44_p2.54mm_w25.4mm"
       pcbX="-12.7mm"
       pcbY="0mm"
       pcbRotation={90}
     />
-    {/* Inner header — 25.4mm to the right of outer */}
     <pinheader
       name="J_ESP_INNER"
       pinCount={44}
       gender="female"
       pitch="2.54mm"
-      doubleRow={true}
       footprint="dip44_p2.54mm_w25.4mm"
       pcbX="12.7mm"
       pcbY="0mm"
