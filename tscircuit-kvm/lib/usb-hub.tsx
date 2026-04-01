@@ -26,7 +26,6 @@ export const UsbHub = () => (
           pin19: "GND1",
           pin20: "GND2",
           pin21: "RESET_N",
-          pin37: "GND_PAD",
         }}
       />
       {/* Decoupling caps */}
@@ -81,7 +80,6 @@ export const UsbHub = () => (
     {/* GND pins */}
     <trace from=".HUB_GROUP > .U_HUB > .GND1" to="net.GND" />
     <trace from=".HUB_GROUP > .U_HUB > .GND2" to="net.GND" />
-    <trace from=".HUB_GROUP > .U_HUB > .GND_PAD" to="net.GND" />
 
     {/* Crystal oscillator */}
     <trace from=".X_HUB > .XIN" to=".HUB_GROUP > .U_HUB > .XTALIN" />

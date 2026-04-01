@@ -62,7 +62,7 @@ export const Connectors = () => (
       pcbY={40} />
 
     {/* ATX 10-pin header */}
-    <pinheader name="J_ATX" pinCount={10} gender="male" pitch="2.54mm" doubleRow={true} pcbY={40} />
+    <pinheader name="J_ATX" pinCount={10} gender="male" pitch="2.54mm" doubleRow={true} footprint="pinrow10_p2.54mm" pcbY={40} />
 
     {/* === Traces === */}
 

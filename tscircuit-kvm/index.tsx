@@ -7,7 +7,7 @@ import { AtxControl } from "./lib/atx-control"
 import { Connectors } from "./lib/connectors"
 
 export default () => (
-  <board width="120mm" height="92mm" layers={4}>
+  <board width="120mm" height="92mm" layers={4} autorouter="sequential-trace">
     <PowerSupply />
     <HdmiCapture />
     <UsbHub />

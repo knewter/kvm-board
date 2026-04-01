@@ -1,9 +1,35 @@
+/**
+ * Milk-V Duo S module socket — 2x 1x13 (26-pin) female headers.
+ * Right board edge. Outer header flush to edge, inner 25mm inward.
+ * Headers run vertically (rotated 90°) so the module plugs in from the right.
+ */
+
 export const MilkVDuoS = () => (
-  <subcircuit name="DUOS">
-    {/* Outer header (board edge side) */}
-    <pinheader name="J_DUOS_OUTER" pinCount={26} gender="female" pitch="2.54mm" doubleRow={true} pcbX="-12.5mm" />
-    {/* Inner header */}
-    <pinheader name="J_DUOS_INNER" pinCount={26} gender="female" pitch="2.54mm" doubleRow={true} pcbX="12.5mm" />
+  <subcircuit name="DUOS" pcbX="47.5mm" pcbY="0mm">
+    {/* Outer header (board edge side) — right edge */}
+    <pinheader
+      name="J_DUOS_OUTER"
+      pinCount={26}
+      gender="female"
+      pitch="2.54mm"
+      doubleRow={true}
+      footprint="pinrow26_p2.54mm"
+      pcbX="12.5mm"
+      pcbY="0mm"
+      pcbRotation={90}
+    />
+    {/* Inner header — 25mm to the left of outer */}
+    <pinheader
+      name="J_DUOS_INNER"
+      pinCount={26}
+      gender="female"
+      pitch="2.54mm"
+      doubleRow={true}
+      footprint="pinrow26_p2.54mm"
+      pcbX="-12.5mm"
+      pcbY="0mm"
+      pcbRotation={90}
+    />
 
     {/* Outer header net connections */}
     <trace from=".J_DUOS_OUTER > .pin1" to="net.V3_3" />
