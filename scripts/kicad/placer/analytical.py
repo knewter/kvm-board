@@ -1,17 +1,17 @@
 """Analytical placement engine — Nesterov gradient descent with all terms.
 
-Combines WirelengthLSE, DensityFieldPenalty, BGAEscapePenalty, and
-NearConstraintPenalty into a single optimisation loop using Nesterov
-momentum (lookahead) gradient descent.
+Combines WirelengthLSE, DensityFieldPenalty, BGAEscapePenalty,
+NearConstraintPenalty, and NetCrossing into a single optimisation loop
+using Nesterov momentum (lookahead) gradient descent.
 
 Features:
 - Fixed-component masking (zero gradients for fixed refs)
 - Projected GD: zero outward-pointing gradients at board edges
 - Clamp to board bounds after each step
 - Adaptive gamma schedule (doubles every gamma_step iterations)
-- Density weight overflow feedback (w_dn adapts to actual overflow)
-- RUDY congestion update at regular intervals
-- Diagnostic logging every 50 iterations
+- Macro halos: BGA/QFN components inflated in density term (Cypress-style)
+- Net crossing penalty: differentiable crossing loss activates after density settles
+- Diagnostic logging every 100 iterations
 
 All internal computation is in **microns** (mm x 1000).  Input and output
 positions are in **mm**.
@@ -27,7 +27,6 @@ from torch import Tensor
 
 from placer.wl import WirelengthLSE
 from placer.density_field import DensityFieldPenalty
-from placer.congestion import RUDYEstimator
 from placer.bga import BGAEscapePenalty
 from placer.near_penalty import NearConstraintPenalty
 from placer.netlist import Netlist
@@ -76,8 +75,12 @@ class AnalyticalPlacer:
         Target density overflow ratio.
     density_bin_size : float
         Density grid bin size in mm.
-    rudy_interval : int
-        Recompute RUDY congestion every this many iterations.
+    macro_halo_mm : float
+        Halo inflation per side for BGA/QFN components in density term.
+    w_xing : float
+        Net crossing penalty weight.
+    xing_overflow_threshold : float
+        Overflow level below which net crossing penalty activates.
     w_wl, w_dn, w_bg, w_nr : float
         Weights for wirelength, density, BGA, and near-constraint terms.
     lr : float
@@ -107,7 +110,6 @@ class AnalyticalPlacer:
         gamma_step: int = 200,
         target_overflow: float = 0.10,
         density_bin_size: float = 1.0,
-        rudy_interval: int = 50,
         w_wl: float = 1.0,
         w_dn: float = 0.01,
         w_bg: float = 0.5,
@@ -117,7 +119,6 @@ class AnalyticalPlacer:
         device: Optional[torch.device] = None,
         routing_feedback: dict = None,
         zone_pads: list[dict] = None,
-        escape_corridors: list[tuple[float, float, float, float]] = None,
         macro_halo_mm: float = 0.0,
         w_xing: float = 1.0,
         xing_overflow_threshold: float = 0.25,
@@ -135,7 +136,6 @@ class AnalyticalPlacer:
         self.max_iterations = max_iterations
         self.gamma_step = gamma_step
         self.target_overflow = target_overflow
-        self.rudy_interval = rudy_interval
         self.lr = lr
         self.momentum = momentum
 
@@ -304,44 +304,6 @@ class AnalyticalPlacer:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
-
-    def _compute_net_bboxes(self, positions_um: Tensor) -> Tensor:
-        """Compute per-net bounding boxes from current positions (um).
-
-        Returns (num_nets, 4) tensor [x_min, y_min, x_max, y_max] or empty.
-        """
-        pin_comp_idx = self._net_tensors["pin_comp_idx"]  # (N_nets, max_pins)
-        net_mask = self._net_tensors["net_mask"]           # (N_nets, max_pins)
-
-        if pin_comp_idx.numel() == 0:
-            return torch.zeros((0, 4), dtype=torch.float32, device=self.device)
-
-        pin_offset_x = self._net_tensors["pin_offset_x"] * MM_TO_UM
-        pin_offset_y = self._net_tensors["pin_offset_y"] * MM_TO_UM
-
-        # Gather component positions
-        comp_pos = positions_um.detach()[pin_comp_idx]  # (N_nets, max_pins, 2)
-        pin_x = comp_pos[:, :, 0] + pin_offset_x
-        pin_y = comp_pos[:, :, 1] + pin_offset_y
-
-        # Mask invalid pins with large/small values
-        big = torch.tensor(1e12, dtype=torch.float32, device=self.device)
-        pin_x_min = torch.where(net_mask, pin_x, big)
-        pin_x_max = torch.where(net_mask, pin_x, -big)
-        pin_y_min = torch.where(net_mask, pin_y, big)
-        pin_y_max = torch.where(net_mask, pin_y, -big)
-
-        bboxes = torch.stack([
-            pin_x_min.min(dim=1).values.clamp(0, self.board_w_um),
-            pin_y_min.min(dim=1).values.clamp(0, self.board_h_um),
-            pin_x_max.max(dim=1).values.clamp(0, self.board_w_um),
-            pin_y_max.max(dim=1).values.clamp(0, self.board_h_um),
-        ], dim=1)  # (N_nets, 4)
-
-        # Replace any NaN with zeros
-        bboxes = torch.nan_to_num(bboxes, nan=0.0)
-
-        return bboxes
 
     def _project_gradients(self, grad: Tensor, pos: Tensor) -> Tensor:
         """Zero outward-pointing gradient components for components at board edges.

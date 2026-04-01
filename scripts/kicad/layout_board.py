@@ -985,41 +985,6 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
     if zone_pads:
         print(f"  {len(zone_pads)} zone-connected pads for RUDY supply reduction")
 
-    # --- 4c. Compute BGA escape corridors ---
-    from placer.bga import compute_escape_corridors
-    escape_corridors = []
-    for i in bga_indices:
-        ref = comp_refs[i]
-        if ref not in fp_lookup:
-            continue
-        fp = fp_lookup[ref]
-        # Get pad positions via bounding box center — BGA pads are regular grid
-        try:
-            bbox = board.get_item_bounding_box(fp)
-            fp_cx = bbox.pos.x / 1e6 - cfg.origin_x
-            fp_cy = bbox.pos.y / 1e6 - cfg.origin_y
-            # Get pads for this footprint from the all_pads list
-            fp_pads = [p for p in all_pads
-                       if hasattr(p, 'id') and hasattr(fp, 'id')]
-        except Exception:
-            fp_cx, fp_cy = fp_sizes.get(ref, (0, 0))
-            fp_cx, fp_cy = fp_cx / 2, fp_cy / 2
-
-        # Use footprint size to estimate BGA pad grid
-        w, h = fp_sizes.get(ref, (5.0, 5.0))
-        # Create escape corridors for the 4 edges of the BGA
-        half_w, half_h = w / 2, h / 2
-        fp_x = fp.position.x / 1e6 - cfg.origin_x
-        fp_y = fp.position.y / 1e6 - cfg.origin_y
-        # Simple: corridors extending from each edge
-        for dx in [-half_w, 0, half_w]:
-            escape_corridors.append((fp_x + dx - 0.25, fp_y - half_h - 1.0,
-                                     fp_x + dx + 0.25, fp_y - half_h))  # up
-            escape_corridors.append((fp_x + dx - 0.25, fp_y + half_h,
-                                     fp_x + dx + 0.25, fp_y + half_h + 1.0))  # down
-    if escape_corridors:
-        print(f"  {len(escape_corridors)} BGA escape corridor soft exclusions")
-
     # --- 5. Collect exclusion zones ---
     exclusions = [(ez.x1, ez.y1, ez.x2, ez.y2) for ez in constraints.exclusions()]
     # Add resolved anchored exclusions from state
@@ -1129,7 +1094,6 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         device=_device,
         routing_feedback=routing_feedback,
         zone_pads=zone_pads,
-        escape_corridors=escape_corridors,
         macro_halo_mm=cfg.analytical_macro_halo_mm,
         w_xing=cfg.analytical_net_crossing_weight,
         xing_overflow_threshold=cfg.analytical_net_crossing_overflow_threshold,
