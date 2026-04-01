@@ -1,51 +1,35 @@
 /**
- * ESP32-S3-DevKitC-1 module socket — 2x DIP-40 female headers.
- * Board: 70mm x 28mm. Header spacing: 25.4mm (1.0").
- * Left board edge. Headers run vertically so module plugs in from the left.
+ * ESP32-S3-DevKitC-1 module socket — single DIP-44 (2x22 pins).
+ * Board: 70mm x 28mm. Row spacing: 25.4mm (1.0").
+ * Left board edge. Outer row flush to edge, module plugs in from the left.
  *
- * DIP-40 footprint = 2 rows of 20 pins. The DIP footprint handles dual-row.
- * Do NOT use doubleRow with DIP footprints (it would double again).
+ * DIP pin numbering: pins 1-22 down the left side, pins 23-44 up the right side.
+ * "Outer" (board edge) = pins 1-22 (left column, facing left edge).
+ * "Inner" (toward center) = pins 23-44 (right column).
  */
 
 export const Esp32S3 = () => (
-  <subcircuit name="ESP32" pcbX="-47mm" pcbY="0mm">
+  <subcircuit name="ESP32" pcbX="-34mm" pcbY="0mm">
     <pinheader
-      name="J_ESP_OUTER"
+      name="J_ESP"
       pinCount={44}
       gender="female"
       pitch="2.54mm"
       footprint="dip44_p2.54mm_w25.4mm"
-      pcbX="-12.7mm"
-      pcbY="0mm"
-      pcbRotation={0}
-    />
-    <pinheader
-      name="J_ESP_INNER"
-      pinCount={44}
-      gender="female"
-      pitch="2.54mm"
-      footprint="dip44_p2.54mm_w25.4mm"
-      pcbX="12.7mm"
-      pcbY="0mm"
-      pcbRotation={0}
     />
 
-    {/* Power — outer header */}
-    <trace from=".J_ESP_OUTER > .pin1" to="net.V3_3" />
-    <trace from=".J_ESP_OUTER > .pin2" to="net.GND" />
-    <trace from=".J_ESP_OUTER > .pin43" to="net.V3_3" />
-    <trace from=".J_ESP_OUTER > .pin44" to="net.GND" />
+    {/* Left column (pins 1-22) = outer header at board edge */}
+    <trace from=".J_ESP > .pin1" to="net.V3_3" />
+    <trace from=".J_ESP > .pin2" to="net.GND" />
+    <trace from=".J_ESP > .pin21" to="net.GND" />
+    <trace from=".J_ESP > .pin22" to="net.V3_3" />
 
-    {/* USB from hub downstream port — inner header */}
-    <trace from=".J_ESP_INNER > .pin25" to="net.USB_DN2_DP" />
-    <trace from=".J_ESP_INNER > .pin26" to="net.USB_DN2_DM" />
-
-    {/* UART crosslink — inner header */}
-    <trace from=".J_ESP_INNER > .pin37" to="net.ESP32_TO_DUOS" />
-    <trace from=".J_ESP_INNER > .pin38" to="net.DUOS_TO_ESP32" />
-
-    {/* I2C — inner header */}
-    <trace from=".J_ESP_INNER > .pin15" to="net.I2C_SDA" />
-    <trace from=".J_ESP_INNER > .pin16" to="net.I2C_SCL" />
+    {/* Right column (pins 23-44) = inner header toward center */}
+    <trace from=".J_ESP > .pin25" to="net.USB_DN2_DP" />
+    <trace from=".J_ESP > .pin26" to="net.USB_DN2_DM" />
+    <trace from=".J_ESP > .pin37" to="net.ESP32_TO_DUOS" />
+    <trace from=".J_ESP > .pin38" to="net.DUOS_TO_ESP32" />
+    <trace from=".J_ESP > .pin39" to="net.I2C_SDA" />
+    <trace from=".J_ESP > .pin40" to="net.I2C_SCL" />
   </subcircuit>
 )
