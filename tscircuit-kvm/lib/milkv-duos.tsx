@@ -9,7 +9,7 @@
  */
 
 export const MilkVDuoS = () => (
-  <subcircuit name="DUOS" pcbX="52mm" pcbY="0mm">
+  <subcircuit name="DUOS" pcbX="52.5mm" pcbY="0mm">
     <pinheader
       name="J_DUOS"
       pinCount={40}
