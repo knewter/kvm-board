@@ -1,3 +1,12 @@
+// Polyfill: Map.entries().map() doesn't exist in modern Node.js
+// The capacity-autorouter uses this pattern and crashes without it
+const _origEntries = Map.prototype.entries
+Map.prototype.entries = function() {
+  const iter = _origEntries.call(this)
+  const arr = Array.from(iter) as any
+  return arr
+}
+
 import { PowerSupply } from "./lib/power-supply"
 import { HdmiCapture } from "./lib/hdmi-capture"
 import { UsbHub } from "./lib/usb-hub"
@@ -17,7 +26,7 @@ export default () => (
     width="120mm"
     height="92mm"
     layers={4}
-    autorouter="sequential-trace"
+    autorouter="auto-local"
     defaultTraceWidth="0.2mm"
     minTraceWidth="0.15mm"
   >
