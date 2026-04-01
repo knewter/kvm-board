@@ -15,7 +15,7 @@ export const MilkVDuoS = () => (
       footprint="dip40_p2.54mm_w15.24mm"
       pcbX="7.62mm"
       pcbY="0mm"
-      pcbRotation={90}
+      pcbRotation={0}
     />
     {/* Inner header — 15.24mm to the left of outer (DIP-40 standard) */}
     <pinheader
@@ -26,7 +26,7 @@ export const MilkVDuoS = () => (
       footprint="dip40_p2.54mm_w15.24mm"
       pcbX="-7.62mm"
       pcbY="0mm"
-      pcbRotation={90}
+      pcbRotation={0}
     />
 
     {/* Outer header net connections (active pins only — rest are GPIO) */}

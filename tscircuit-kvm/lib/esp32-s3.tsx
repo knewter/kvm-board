@@ -17,7 +17,7 @@ export const Esp32S3 = () => (
       footprint="dip44_p2.54mm_w25.4mm"
       pcbX="-12.7mm"
       pcbY="0mm"
-      pcbRotation={90}
+      pcbRotation={0}
     />
     <pinheader
       name="J_ESP_INNER"
@@ -27,7 +27,7 @@ export const Esp32S3 = () => (
       footprint="dip44_p2.54mm_w25.4mm"
       pcbX="12.7mm"
       pcbY="0mm"
-      pcbRotation={90}
+      pcbRotation={0}
     />
 
     {/* Power — outer header */}
