@@ -93,7 +93,7 @@ def step_route_planes(step, defaults, pcb):
     return run(" \\\n    ".join(args))
 
 
-def step_route_diff(step, defaults, pcb):
+def step_route_diff(step, defaults, pcb, reverse_mps=False):
     d = defaults
     args = [
         f'{UV} route_diff.py',
@@ -116,6 +116,8 @@ def step_route_diff(step, defaults, pcb):
         args.append(f'--no-bga-zones {ref}')
     if step.get("auto_pth_no_via_zones"):
         args.append("--auto-pth-no-via-zones")
+    if reverse_mps:
+        args.append("--mps-reverse-rounds")
     return run(" \\\n    ".join(args) + " || true")
 
 
@@ -274,18 +276,21 @@ def main():
         elif tool == "route_planes":
             rc, stdout = step_route_planes(step, defaults, fanout)
         elif tool == "route_diff":
-            # Retry diff pair routing up to 3 times, keep best result
-            import shutil
+            # Retry diff pair routing up to 5 times, keep best result
+            import shutil, random
+            max_retries = step.get("retries", 5)
             best_rc, best_stdout, best_routed = None, '', 0
             backup = fanout + ".retry-backup"
             shutil.copy2(fanout, backup)
 
-            for attempt in range(3):
+            for attempt in range(max_retries):
                 if attempt > 0:
                     shutil.copy2(backup, fanout)  # Restore clean state
-                    print(f"  Retry {attempt+1}/3 for {name}...")
+                    print(f"  Retry {attempt+1}/{max_retries} for {name}...")
 
-                rc, stdout = step_route_diff(step, defaults, fanout)
+                # Alternate MPS ordering on odd attempts for diversity
+                rc, stdout = step_route_diff(step, defaults, fanout,
+                                             reverse_mps=(attempt % 2 == 1))
                 summary = _parse_json_summary(stdout)
                 routed_count = summary.get('successful', 0)
 
