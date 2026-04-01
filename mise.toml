@@ -454,6 +454,14 @@ wait
 description = "Run all simulations (power, ATX, integration)"
 depends = ["sim:power", "sim:atx", "sim:integration"]
 
+[tasks."tscircuit:dev"]
+description = "Run tscircuit dev server (http://localhost:3020)"
+run = "cd {{config_root}}/tscircuit-kvm && npx tsci dev"
+
+[tasks."tscircuit:build"]
+description = "Build tscircuit project"
+run = "cd {{config_root}}/tscircuit-kvm && npx tsci build"
+
 [tasks."site:dev"]
 description = "Run Astro dev server with hot reload (http://localhost:4321)"
 run = "cd {{config_root}}/site && npx astro dev"

@@ -1,0 +1,56 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="tscircuit — kehVM">
+  <div class="min-h-screen bg-base-200">
+    <div class="bg-base-100 border-b border-base-300 px-6 py-3 flex items-center justify-between sticky top-12 z-40">
+      <div class="flex items-center gap-4">
+        <span class="w-2 h-2 rounded-full" id="ts-status"></span>
+        <span class="text-xs font-bold uppercase tracking-widest">tscircuit</span>
+        <span class="text-xs px-2 py-0.5 font-mono bg-base-200" id="ts-label">loading</span>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="setView('pcb')" class="btn btn-xs btn-ghost" id="btn-pcb">PCB</button>
+        <button onclick="setView('sch')" class="btn btn-xs btn-ghost" id="btn-sch">Schematic</button>
+        <button onclick="setView('3d')" class="btn btn-xs btn-ghost" id="btn-3d">3D</button>
+        <a href="/dev" class="btn btn-xs btn-ghost">KiCad Pipeline</a>
+      </div>
+    </div>
+
+    <iframe
+      id="ts-frame"
+      src="http://localhost:3020"
+      class="w-full border-0"
+      style="height: calc(100vh - 100px);"
+    ></iframe>
+  </div>
+
+  <script is:inline>
+    const frame = document.getElementById('ts-frame');
+    const status = document.getElementById('ts-status');
+    const label = document.getElementById('ts-label');
+
+    // Check if tscircuit dev server is running
+    function checkServer() {
+      fetch('http://localhost:3020', { mode: 'no-cors' })
+        .then(() => {
+          status.className = 'w-2 h-2 rounded-full bg-success';
+          label.textContent = 'connected';
+        })
+        .catch(() => {
+          status.className = 'w-2 h-2 rounded-full bg-error';
+          label.textContent = 'offline — run: mise run tscircuit:dev';
+        });
+    }
+    checkServer();
+    setInterval(checkServer, 5000);
+
+    function setView(v) {
+      // tscircuit dev server URL hash controls the view
+      const base = 'http://localhost:3020';
+      if (v === 'pcb') frame.src = base + '#file=index.tsx&main_component=index.tsx';
+      if (v === 'sch') frame.src = base + '#file=index.tsx&main_component=index.tsx&view=schematic';
+      if (v === '3d') frame.src = base + '#file=index.tsx&main_component=index.tsx&view=3d';
+    }
+  </script>
+</Layout>
