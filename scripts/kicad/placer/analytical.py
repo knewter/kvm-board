@@ -9,6 +9,7 @@ Features:
 - Projected GD: zero outward-pointing gradients at board edges
 - Clamp to board bounds after each step
 - Adaptive gamma schedule (doubles every gamma_step iterations)
+- RUDY congestion modulation at regular intervals
 - Macro halos: BGA/QFN components inflated in density term (Cypress-style)
 - Net crossing penalty: differentiable crossing loss activates after density settles
 - Diagnostic logging every 100 iterations
@@ -27,6 +28,7 @@ from torch import Tensor
 
 from placer.wl import WirelengthLSE
 from placer.density_field import DensityFieldPenalty
+from placer.congestion import RUDYEstimator
 from placer.bga import BGAEscapePenalty
 from placer.near_penalty import NearConstraintPenalty
 from placer.netlist import Netlist
@@ -75,6 +77,8 @@ class AnalyticalPlacer:
         Target density overflow ratio.
     density_bin_size : float
         Density grid bin size in mm.
+    rudy_interval : int
+        Recompute RUDY congestion every this many iterations.
     macro_halo_mm : float
         Halo inflation per side for BGA/QFN components in density term.
     w_xing : float
@@ -110,6 +114,7 @@ class AnalyticalPlacer:
         gamma_step: int = 200,
         target_overflow: float = 0.10,
         density_bin_size: float = 1.0,
+        rudy_interval: int = 50,
         w_wl: float = 1.0,
         w_dn: float = 0.01,
         w_bg: float = 0.5,
@@ -136,6 +141,7 @@ class AnalyticalPlacer:
         self.max_iterations = max_iterations
         self.gamma_step = gamma_step
         self.target_overflow = target_overflow
+        self.rudy_interval = rudy_interval
         self.lr = lr
         self.momentum = momentum
 
@@ -145,21 +151,27 @@ class AnalyticalPlacer:
         self.w_bg = w_bg
         self.w_nr = w_nr
 
-        # Component geometry in microns — with macro halos for BGA/QFN.
-        # Halos inflate the density term's view of BGA/QFN components,
-        # pushing neighbors away to create routing channels.
-        # Cypress/AutoDMP approach: fixed inflation at init, not gradual.
+        # Component geometry in microns — real sizes used for preconditioning.
+        # Macro halos are applied only to the density term (separate tensors).
+        self._comp_widths_um = torch.tensor(
+            [w * MM_TO_UM for w in comp_widths_mm], dtype=torch.float32, device=self.device
+        )
+        self._comp_heights_um = torch.tensor(
+            [h * MM_TO_UM for h in comp_heights_mm], dtype=torch.float32, device=self.device
+        )
+
+        # Halo-inflated sizes for density term only.
+        # The density term applies its own 1.2x inflation on top, so we
+        # compensate: halo replaces the 1.2x for BGA/QFN components.
+        # Effective density size = real * 1.2 + halo (additive, not compound).
         halo_um = macro_halo_mm * MM_TO_UM
-        widths_um = [w * MM_TO_UM for w in comp_widths_mm]
-        heights_um = [h * MM_TO_UM for h in comp_heights_mm]
+        density_widths = self._comp_widths_um.clone()
+        density_heights = self._comp_heights_um.clone()
         if halo_um > 0 and bga_indices:
             for idx in bga_indices:
-                widths_um[idx] += 2 * halo_um
-                heights_um[idx] += 2 * halo_um
-            print(f"  Macro halos: {len(bga_indices)} BGA/QFN inflated by {macro_halo_mm:.1f}mm/side")
-
-        self._comp_widths_um = torch.tensor(widths_um, dtype=torch.float32, device=self.device)
-        self._comp_heights_um = torch.tensor(heights_um, dtype=torch.float32, device=self.device)
+                density_widths[idx] += 2 * halo_um
+                density_heights[idx] += 2 * halo_um
+            print(f"  Macro halos: {len(bga_indices)} BGA/QFN inflated by {macro_halo_mm:.1f}mm/side (density only)")
 
         # Fixed mask
         self._fixed_mask = torch.tensor(fixed_mask, dtype=torch.bool, device=self.device)
@@ -203,12 +215,12 @@ class AnalyticalPlacer:
             board_dim_um=(self.board_w_um, self.board_h_um),
         ).to(self.device)
 
-        # 2. Density field penalty
+        # 2. Density field penalty (uses halo-inflated sizes for BGA/QFN)
         self._density_term = DensityFieldPenalty(
             board_w_um=self.board_w_um,
             board_h_um=self.board_h_um,
-            comp_widths_um=self._comp_widths_um,
-            comp_heights_um=self._comp_heights_um,
+            comp_widths_um=density_widths,
+            comp_heights_um=density_heights,
             bin_size_mm=density_bin_size,
         ).to(self.device)
 
@@ -251,7 +263,7 @@ class AnalyticalPlacer:
             max_distances_um=max_dists_t,
         ).to(self.device)
 
-        # 5. Net crossing penalty (replaces RUDY congestion modulation)
+        # 5. Net crossing penalty (supplements RUDY congestion modulation)
         from placer.net_crossing import NetCrossing
         self._crossing_term = NetCrossing(
             pin_comp_idx=tensors["pin_comp_idx"],
@@ -261,6 +273,19 @@ class AnalyticalPlacer:
         ).to(self.device)
         self._w_xing_max = w_xing if w_xing is not None else 1.0
         self._xing_overflow_threshold = xing_overflow_threshold
+
+        # 6. RUDY congestion estimator (non-differentiable, modulates density)
+        self._rudy = RUDYEstimator(
+            board_w_um=self.board_w_um,
+            board_h_um=self.board_h_um,
+            bin_size_mm=density_bin_size,
+        )
+        if zone_pads:
+            self._rudy.set_zone_supply_mask(zone_pads, zone_clearance_factor=2.0)
+            print(f"  Zone-aware RUDY: {len(zone_pads)} zone pads reduce routing supply")
+
+        # Net tensor info for RUDY bbox computation
+        self._net_tensors = tensors
 
         # Store net names for feedback lookup
         self._net_names = tensors.get("net_names", [])
@@ -304,6 +329,39 @@ class AnalyticalPlacer:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _compute_net_bboxes(self, positions_um: Tensor) -> Tensor:
+        """Compute per-net bounding boxes from current positions (um).
+
+        Returns (num_nets, 4) tensor [x_min, y_min, x_max, y_max] or empty.
+        """
+        pin_comp_idx = self._net_tensors["pin_comp_idx"]
+        net_mask = self._net_tensors["net_mask"]
+
+        if pin_comp_idx.numel() == 0:
+            return torch.zeros((0, 4), dtype=torch.float32, device=self.device)
+
+        pin_offset_x = self._net_tensors["pin_offset_x"] * MM_TO_UM
+        pin_offset_y = self._net_tensors["pin_offset_y"] * MM_TO_UM
+
+        comp_pos = positions_um.detach()[pin_comp_idx]
+        pin_x = comp_pos[:, :, 0] + pin_offset_x
+        pin_y = comp_pos[:, :, 1] + pin_offset_y
+
+        big = torch.tensor(1e12, dtype=torch.float32, device=self.device)
+        pin_x_min = torch.where(net_mask, pin_x, big)
+        pin_x_max = torch.where(net_mask, pin_x, -big)
+        pin_y_min = torch.where(net_mask, pin_y, big)
+        pin_y_max = torch.where(net_mask, pin_y, -big)
+
+        bboxes = torch.stack([
+            pin_x_min.min(dim=1).values.clamp(0, self.board_w_um),
+            pin_y_min.min(dim=1).values.clamp(0, self.board_h_um),
+            pin_x_max.max(dim=1).values.clamp(0, self.board_w_um),
+            pin_y_max.max(dim=1).values.clamp(0, self.board_h_um),
+        ], dim=1)
+
+        return torch.nan_to_num(bboxes, nan=0.0)
 
     def _project_gradients(self, grad: Tensor, pos: Tensor) -> Tensor:
         """Zero outward-pointing gradient components for components at board edges.
@@ -377,6 +435,17 @@ class AnalyticalPlacer:
             if it > 0 and it % max(self.gamma_step, 400) == 0:
                 gamma = gamma * 2.0
                 self._wl_term.gamma = gamma
+
+            # ---- RUDY congestion update ----
+            if it % self.rudy_interval == 0:
+                with torch.no_grad():
+                    bboxes = self._compute_net_bboxes(pos)
+                    if bboxes.shape[0] > 0:
+                        demand = self._rudy.compute_demand(bboxes)
+                        cong = self._rudy.congestion_ratio(demand)
+                        dy, dx = self._density_term.My, self._density_term.Mx
+                        if cong.shape[0] == dy and cong.shape[1] == dx:
+                            self._density_term.modulate_target(cong)
 
             # ---- Nesterov lookahead ----
             y = pos + beta * velocity
