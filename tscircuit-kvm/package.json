@@ -1,0 +1,15 @@
+{
+  "name": "kehvm-carrier",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsci dev",
+    "build": "tsci build",
+    "build:kicad": "tsci build --kicad-project"
+  },
+  "devDependencies": {
+    "@tscircuit/core": "^0.0.1123",
+    "circuit-json": "^0.0.403",
+    "tscircuit": "^0.0.1568"
+  }
+}
