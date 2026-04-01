@@ -2214,9 +2214,25 @@ def gen_connectors(root_uuid, page="8"):
     s_out += global_label("USB_CC2", snap(usbc_cc2_x + 15.24), usbc_cc2_y, rotation=0)
     s_out += wire(usbc_cc2_x, usbc_cc2_y, snap(usbc_cc2_x + 15.24), usbc_cc2_y)
 
-    # D+ A6 (sym_y=7.62), B6 (sym_y=5.08), D- A7 (sym_y=12.7), B7 (sym_y=10.16) → no_connect
-    for nc_sym_y in [7.62, 5.08, 12.7, 10.16]:
-        s_out += no_connect(snap(j5x + 15.24), snap(j5y - nc_sym_y))
+    # D+/D- connect to USB hub upstream port (same as J7 USB-A TARGET)
+    # USB 2.0 over USB-C: A6=D+, A7=D-, B6=D+, B7=D- (both orientations same signal)
+    # A6 D+ (sym_y=7.62)
+    usbc_dp_x = snap(j5x + 15.24)
+    usbc_dp_y = snap(j5y - 7.62)
+    s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp_y, rotation=0)
+    s_out += wire(usbc_dp_x, usbc_dp_y, snap(usbc_dp_x + 15.24), usbc_dp_y)
+    # B6 D+ (sym_y=5.08) → same net
+    usbc_dp2_y = snap(j5y - 5.08)
+    s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp2_y, rotation=0)
+    s_out += wire(usbc_dp_x, usbc_dp2_y, snap(usbc_dp_x + 15.24), usbc_dp2_y)
+    # A7 D- (sym_y=12.7)
+    usbc_dm_y = snap(j5y - 12.7)
+    s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm_y, rotation=0)
+    s_out += wire(usbc_dp_x, usbc_dm_y, snap(usbc_dp_x + 15.24), usbc_dm_y)
+    # B7 D- (sym_y=10.16) → same net
+    usbc_dm2_y = snap(j5y - 10.16)
+    s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm2_y, rotation=0)
+    s_out += wire(usbc_dp_x, usbc_dm2_y, snap(usbc_dp_x + 15.24), usbc_dm2_y)
 
     # USB 2.0 16P: SBU1 A8 and SBU2 B8 still exist → no_connect
     # A8 SBU1 (sym_y=2.54), B8 SBU2 (sym_y=0)

@@ -104,8 +104,15 @@ stack = "vertical"
 spacing = 4
 
 [[groups]]
+name = "tc358743_filter"
+refs = ["C24", "C28", "C29", "C30"]
+zone = "center"
+stack = "vertical"
+spacing = 2
+
+[[groups]]
 name = "usb_hub_caps"
-refs = ["C28", "C29", "C30", "C31", "C32", "C23", "C24", "C25", "R8", "R9", "C40"]
+refs = ["C31", "C32", "C23", "C25", "R8", "R9", "C40"]
 zone = "center"
 stack = "vertical"
 spacing = 1

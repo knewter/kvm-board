@@ -1,109 +1,109 @@
 {
-  "started_at": 1775057486.853748,
-  "status": "done",
+  "started_at": 1775060043.2622132,
+  "status": "failed",
   "steps": [
     {
       "name": "Board outline",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057486.853902,
-      "completed_at": 1775057486.8696897,
+      "started_at": 1775060043.2623813,
+      "completed_at": 1775060043.2661176,
       "details": {}
     },
     {
       "name": "Read geometry",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057486.8699315,
-      "completed_at": 1775057486.9356465,
+      "started_at": 1775060043.2662876,
+      "completed_at": 1775060043.3200974,
       "details": {}
     },
     {
       "name": "Module headers",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057486.9381237,
-      "completed_at": 1775057486.941947,
+      "started_at": 1775060043.3221374,
+      "completed_at": 1775060043.3254418,
       "details": {}
     },
     {
       "name": "Edge connectors",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057486.9423733,
-      "completed_at": 1775057487.2733955,
+      "started_at": 1775060043.3257546,
+      "completed_at": 1775060043.6709352,
       "details": {}
     },
     {
       "name": "Analytical placement",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057488.4492338,
-      "completed_at": 1775057800.8293808,
+      "started_at": 1775060044.8684275,
+      "completed_at": 1775060348.0648324,
       "details": {}
     },
     {
       "name": "Legalization",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057801.89996,
-      "completed_at": 1775057802.0112147,
+      "started_at": 1775060349.1746342,
+      "completed_at": 1775060349.2899594,
       "details": {}
     },
     {
       "name": "Label placement",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057803.1482196,
-      "completed_at": 1775057803.1834843,
+      "started_at": 1775060350.448275,
+      "completed_at": 1775060350.4814715,
       "details": {}
     },
     {
       "name": "Copper zones",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057803.1959655,
-      "completed_at": 1775057805.3619266,
+      "started_at": 1775060350.4817815,
+      "completed_at": 1775060352.7561996,
       "details": {}
     },
     {
       "name": "Silkscreen",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057805.3622894,
-      "completed_at": 1775057805.3714335,
+      "started_at": 1775060352.756534,
+      "completed_at": 1775060352.7668493,
       "details": {}
     },
     {
       "name": "Verification",
       "tool": "layout",
       "status": "done",
-      "started_at": 1775057805.3716683,
-      "completed_at": 1775057805.393798,
+      "started_at": 1775060352.7671626,
+      "completed_at": 1775060352.7933092,
       "details": {}
     },
     {
       "name": "BGA fanout",
       "tool": "bga_fanout",
       "status": "done",
-      "started_at": 1775057806.9070928,
-      "completed_at": 1775057807.1394145,
+      "started_at": 1775060354.5200746,
+      "completed_at": 1775060354.7073023,
       "details": {}
     },
     {
       "name": "+1V2 power plane",
       "tool": "route_planes",
       "status": "done",
-      "started_at": 1775057808.3268797,
-      "completed_at": 1775057809.307679,
+      "started_at": 1775060355.7962086,
+      "completed_at": 1775060356.8392522,
       "details": {}
     },
     {
       "name": "CSI differential pairs",
       "tool": "route_diff",
       "status": "done",
-      "started_at": 1775057810.51901,
-      "completed_at": 1775057837.920244,
+      "started_at": 1775060358.031126,
+      "completed_at": 1775060385.7905805,
       "details": {
         "routed": 0,
         "failed": 3,
@@ -114,8 +114,8 @@
       "name": "HDMI differential pairs",
       "tool": "route_diff",
       "status": "done",
-      "started_at": 1775057839.0263963,
-      "completed_at": 1775057866.6878698,
+      "started_at": 1775060386.9646852,
+      "completed_at": 1775060413.787708,
       "details": {
         "routed": 0,
         "failed": 4,
@@ -126,8 +126,8 @@
       "name": "ETH differential pairs",
       "tool": "route_diff",
       "status": "done",
-      "started_at": 1775057867.8911352,
-      "completed_at": 1775057895.721839,
+      "started_at": 1775060414.8864365,
+      "completed_at": 1775060441.4666982,
       "details": {
         "routed": 0,
         "failed": 2,
@@ -138,11 +138,11 @@
       "name": "+2V5 power routing",
       "tool": "route",
       "status": "done",
-      "started_at": 1775057896.8527703,
-      "completed_at": 1775057900.998101,
+      "started_at": 1775060442.644381,
+      "completed_at": 1775060446.1584136,
       "details": {
-        "routed": 1,
-        "failed": 0,
+        "routed": 0,
+        "failed": 1,
         "vias": 0
       }
     },
@@ -150,31 +150,31 @@
       "name": "Single-ended signals",
       "tool": "route",
       "status": "done",
-      "started_at": 1775057902.1024024,
-      "completed_at": 1775057937.665249,
+      "started_at": 1775060447.2234347,
+      "completed_at": 1775060497.043238,
       "details": {
-        "routed": 49,
-        "failed": 15,
-        "vias": 109
+        "routed": 50,
+        "failed": 17,
+        "vias": 96
       }
     },
     {
       "name": "ETH reconnection",
       "tool": "route",
       "status": "done",
-      "started_at": 1775057938.8719947,
-      "completed_at": 1775057939.5057566,
+      "started_at": 1775060498.1644948,
+      "completed_at": 1775060498.71563,
       "details": {}
     },
     {
       "name": "Full-stackup fallback",
       "tool": "route",
       "status": "done",
-      "started_at": 1775057940.7161884,
-      "completed_at": 1775057970.078386,
+      "started_at": 1775060499.8084846,
+      "completed_at": 1775060528.0686748,
       "details": {
         "routed": 0,
-        "failed": 15,
+        "failed": 18,
         "vias": 0
       }
     },
@@ -182,34 +182,34 @@
       "name": "Power vias",
       "tool": "postprocess",
       "status": "done",
-      "started_at": 1775057971.137209,
-      "completed_at": 1775057972.567892,
+      "started_at": 1775060529.120048,
+      "completed_at": 1775060530.662338,
       "details": {}
     },
     {
       "name": "Zone clearance fix",
       "tool": "postprocess",
       "status": "done",
-      "started_at": 1775057972.568519,
-      "completed_at": 1775057972.5862143,
+      "started_at": 1775060530.662858,
+      "completed_at": 1775060530.6780236,
       "details": {}
     },
     {
       "name": "Zone refill",
       "tool": "postprocess",
       "status": "done",
-      "started_at": 1775057972.586626,
-      "completed_at": 1775057986.7763953,
+      "started_at": 1775060530.6886234,
+      "completed_at": 1775060541.6881988,
       "details": {}
     },
     {
       "name": "DRC",
       "tool": "validation",
       "status": "done",
-      "started_at": 1775057986.8127718,
-      "completed_at": 1775057990.5855393,
+      "started_at": 1775060541.7321885,
+      "completed_at": 1775060545.4543855,
       "details": {
-        "shorts": 0,
+        "shorts": 1,
         "unconnected": 49
       }
     },
@@ -217,8 +217,8 @@
       "name": "3D export",
       "tool": "render",
       "status": "done",
-      "started_at": 1775057990.5862796,
-      "completed_at": 1775058003.6604764,
+      "started_at": 1775060545.4551103,
+      "completed_at": 1775060559.0769997,
       "details": {
         "glb": "pipeline-board.glb"
       }
@@ -227,10 +227,10 @@
       "name": "Connectivity check",
       "tool": "validation",
       "status": "done",
-      "started_at": 1775058003.6610858,
-      "completed_at": 1775058003.7105622,
+      "started_at": 1775060559.1203434,
+      "completed_at": 1775060559.1228714,
       "details": {
-        "shorts": 0,
+        "shorts": 1,
         "unconnected": 46,
         "intentional": 3
       }
@@ -240,81 +240,81 @@
     {
       "filename": "layout-edge-connectors.png",
       "step": "edge connectors",
-      "timestamp": 1775057488.3851635
+      "timestamp": 1775060044.8057022
     },
     {
       "filename": "layout-placement.png",
       "step": "placement",
-      "timestamp": 1775057801.8996403
+      "timestamp": 1775060349.1743462
     },
     {
       "filename": "layout-legalization.png",
       "step": "legalization",
-      "timestamp": 1775057803.147886
+      "timestamp": 1775060350.4476962
     },
     {
       "filename": "layout-final.png",
       "step": "final",
-      "timestamp": 1775057806.4231024
+      "timestamp": 1775060353.922782
     },
     {
       "filename": "step-bga-fanout.png",
       "step": "BGA fanout",
-      "timestamp": 1775057808.3203824
+      "timestamp": 1775060355.7715304
     },
     {
       "filename": "step-plus1v2-power-plane.png",
       "step": "+1V2 power plane",
-      "timestamp": 1775057810.5048733
+      "timestamp": 1775060358.0055094
     },
     {
       "filename": "step-csi-differential-pairs.png",
       "step": "CSI differential pairs",
-      "timestamp": 1775057839.0038638
+      "timestamp": 1775060386.9641135
     },
     {
       "filename": "step-hdmi-differential-pairs.png",
       "step": "HDMI differential pairs",
-      "timestamp": 1775057867.8816428
+      "timestamp": 1775060414.8675673
     },
     {
       "filename": "step-eth-differential-pairs.png",
       "step": "ETH differential pairs",
-      "timestamp": 1775057896.8524172
+      "timestamp": 1775060442.6439443
     },
     {
       "filename": "step-plus2v5-power-routing.png",
       "step": "+2V5 power routing",
-      "timestamp": 1775057902.08922
+      "timestamp": 1775060447.2056012
     },
     {
       "filename": "step-single-ended-signals.png",
       "step": "Single-ended signals",
-      "timestamp": 1775057938.8674145
+      "timestamp": 1775060498.1640942
     },
     {
       "filename": "step-eth-reconnection.png",
       "step": "ETH reconnection",
-      "timestamp": 1775057940.7034903
+      "timestamp": 1775060499.7867553
     },
     {
       "filename": "step-full-stackup-fallback.png",
       "step": "Full-stackup fallback",
-      "timestamp": 1775057971.1366942
+      "timestamp": 1775060529.1195862
     },
     {
       "filename": "pipeline-render.png",
       "step": "",
-      "timestamp": 1775057993.1230166
+      "timestamp": 1775060547.7416701
     }
   ],
   "drc": {
-    "shorts": 0,
+    "shorts": 1,
     "unconnected": 49,
-    "violations": 294,
-    "timestamp": 1775057990.585032
+    "violations": 298,
+    "timestamp": 1775060545.4539554
   },
-  "shorts": 0,
+  "shorts": 1,
   "unconnected": 49,
-  "finished_at": 1775058003.7207532
+  "finished_at": 1775060559.1266148
 }
