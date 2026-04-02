@@ -1,1 +1,363 @@
-pub fn placeholder() {}
+use std::fmt::Write;
+
+use crate::model::DesignGraph;
+
+/// Standard KiCad non-copper layers included in every board file.
+const NON_COPPER_LAYERS: &[(&str, &str)] = &[
+    ("B.Adhes", "user"),
+    ("F.Adhes", "user"),
+    ("B.Paste", "user"),
+    ("F.Paste", "user"),
+    ("B.SilkS", "user"),
+    ("F.SilkS", "user"),
+    ("B.Mask", "user"),
+    ("F.Mask", "user"),
+    ("Dwgs.User", "user"),
+    ("Cmts.User", "user"),
+    ("Eco1.User", "user"),
+    ("Eco2.User", "user"),
+    ("Edge.Cuts", "user"),
+    ("Margin", "user"),
+    ("B.CrtYd", "user"),
+    ("F.CrtYd", "user"),
+    ("B.Fab", "user"),
+    ("F.Fab", "user"),
+];
+
+impl DesignGraph {
+    /// Export the design graph to a KiCad 10 `.kicad_pcb` S-expression string.
+    pub fn to_kicad_pcb(&self) -> String {
+        let mut s = String::with_capacity(8192);
+
+        // Header
+        writeln!(s, "(kicad_pcb (version 20240108) (generator \"designgraph\") (generator_version \"0.1\")").unwrap();
+        writeln!(s).unwrap();
+
+        // General section
+        writeln!(s, "  (general").unwrap();
+        writeln!(s, "    (thickness 1.6)").unwrap();
+        writeln!(s, "    (legacy_teardrops no)").unwrap();
+        writeln!(s, "  )").unwrap();
+        writeln!(s).unwrap();
+
+        // Layers
+        self.write_layers(&mut s);
+        writeln!(s).unwrap();
+
+        // Setup
+        writeln!(s, "  (setup").unwrap();
+        writeln!(s, "    (pad_to_mask_clearance 0)").unwrap();
+        writeln!(s, "  )").unwrap();
+        writeln!(s).unwrap();
+
+        // Nets
+        self.write_nets(&mut s);
+        writeln!(s).unwrap();
+
+        // Board outline (Edge.Cuts)
+        self.write_board_outline(&mut s);
+        writeln!(s).unwrap();
+
+        // Footprints
+        self.write_footprints(&mut s);
+
+        // Traces
+        self.write_traces(&mut s);
+
+        // Vias
+        self.write_vias(&mut s);
+
+        // Close
+        writeln!(s, ")").unwrap();
+
+        s
+    }
+
+    fn write_layers(&self, s: &mut String) {
+        writeln!(s, "  (layers").unwrap();
+
+        // Copper layers based on board layer count
+        let copper_layers: Vec<(u8, &str, &str)> = match self.board.layers {
+            4 => vec![
+                (0, "F.Cu", "signal"),
+                (1, "In1.Cu", "power"),
+                (2, "In2.Cu", "power"),
+                (31, "B.Cu", "signal"),
+            ],
+            2 => vec![
+                (0, "F.Cu", "signal"),
+                (31, "B.Cu", "signal"),
+            ],
+            _ => vec![
+                (0, "F.Cu", "signal"),
+                (31, "B.Cu", "signal"),
+            ],
+        };
+
+        for (id, name, ty) in &copper_layers {
+            writeln!(s, "    ({id} \"{name}\" {ty})").unwrap();
+        }
+
+        // Non-copper layers, numbered from 32
+        for (i, (name, ty)) in NON_COPPER_LAYERS.iter().enumerate() {
+            writeln!(s, "    ({} \"{name}\" {ty})", 32 + i).unwrap();
+        }
+
+        writeln!(s, "  )").unwrap();
+    }
+
+    fn write_nets(&self, s: &mut String) {
+        // Net 0 is always the unconnected net
+        writeln!(s, "  (net 0 \"\")").unwrap();
+        for (i, net) in self.nets.iter().enumerate() {
+            writeln!(s, "  (net {} \"{}\")", i + 1, net.name).unwrap();
+        }
+    }
+
+    fn write_board_outline(&self, s: &mut String) {
+        let w = self.board.width;
+        let h = self.board.height;
+        // A4 page: 297 x 210, with title block offset
+        let ox = (297.0 - w) / 2.0;
+        let oy = (210.0 - h) / 2.0 - 10.0;
+
+        let corners = [
+            (ox, oy),
+            (ox + w, oy),
+            (ox + w, oy + h),
+            (ox, oy + h),
+        ];
+
+        for i in 0..4 {
+            let (x1, y1) = corners[i];
+            let (x2, y2) = corners[(i + 1) % 4];
+            writeln!(
+                s,
+                "  (gr_line (start {x1:.4} {y1:.4}) (end {x2:.4} {y2:.4}) (stroke (width 0.05) (type default)) (layer \"Edge.Cuts\"))"
+            ).unwrap();
+        }
+    }
+
+    fn write_footprints(&self, s: &mut String) {
+        let positions = self.placement.as_ref();
+
+        for comp in &self.components {
+            let (x, y, rot) = if let Some(pl) = positions {
+                if let Some(pos) = pl.positions.get(&comp.ref_) {
+                    (pos.x, pos.y, pos.rotation)
+                } else {
+                    (0.0, 0.0, 0.0)
+                }
+            } else {
+                (0.0, 0.0, 0.0)
+            };
+
+            writeln!(s, "  (footprint \"{}\"", comp.footprint).unwrap();
+            if rot != 0.0 {
+                writeln!(s, "    (at {x:.4} {y:.4} {rot:.1})").unwrap();
+            } else {
+                writeln!(s, "    (at {x:.4} {y:.4})").unwrap();
+            }
+            writeln!(s, "    (layer \"F.Cu\")").unwrap();
+            writeln!(
+                s,
+                "    (fp_text reference \"{}\" (at 0 -2) (layer \"F.SilkS\") (effects (font (size 1 1) (thickness 0.15))))",
+                comp.ref_
+            ).unwrap();
+            writeln!(
+                s,
+                "    (fp_text value \"{}\" (at 0 2) (layer \"F.Fab\") (effects (font (size 1 1) (thickness 0.15))))",
+                comp.value
+            ).unwrap();
+            writeln!(s, "  )").unwrap();
+        }
+    }
+
+    fn write_traces(&self, s: &mut String) {
+        let routing = match &self.routing {
+            Some(r) => r,
+            None => return,
+        };
+
+        // Find net index by name
+        let net_index = |name: &str| -> usize {
+            self.nets.iter().position(|n| n.name == name).map(|i| i + 1).unwrap_or(0)
+        };
+
+        for trace in &routing.traces {
+            let net_id = net_index(&trace.net);
+            for window in trace.points.windows(2) {
+                let (x1, y1) = window[0];
+                let (x2, y2) = window[1];
+                writeln!(
+                    s,
+                    "  (segment (start {x1:.4} {y1:.4}) (end {x2:.4} {y2:.4}) (width {:.4}) (layer \"{}\") (net {net_id}))",
+                    trace.width, trace.layer
+                ).unwrap();
+            }
+        }
+    }
+
+    fn write_vias(&self, s: &mut String) {
+        let routing = match &self.routing {
+            Some(r) => r,
+            None => return,
+        };
+
+        let net_index = |name: &str| -> usize {
+            self.nets.iter().position(|n| n.name == name).map(|i| i + 1).unwrap_or(0)
+        };
+
+        for via in &routing.vias {
+            let net_id = net_index(&via.net);
+            writeln!(
+                s,
+                "  (via (at {:.4} {:.4}) (size {:.4}) (drill {:.4}) (layers \"{}\" \"{}\") (net {net_id}))",
+                via.x, via.y, via.diameter, via.drill, via.layers.0, via.layers.1
+            ).unwrap();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::model::{
+        Board, Component, DesignGraph, Net,
+        placement::{Placement, Position},
+        routing::{Routing, Trace, Via},
+    };
+    use indexmap::IndexMap;
+    use std::collections::HashMap;
+
+    fn minimal_graph() -> DesignGraph {
+        let mut positions = HashMap::new();
+        positions.insert("U1".into(), Position { x: 100.0, y: 80.0, rotation: 0.0 });
+        positions.insert("R1".into(), Position { x: 110.0, y: 85.0, rotation: 90.0 });
+
+        DesignGraph {
+            board: Board {
+                name: "test-board".into(),
+                description: Some("Test board".into()),
+                revision: Some("1.0".into()),
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+            },
+            components: vec![
+                Component {
+                    ref_: "U1".into(),
+                    value: "IC".into(),
+                    footprint: "Package_QFP:LQFP-48".into(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: IndexMap::new(),
+                },
+                Component {
+                    ref_: "R1".into(),
+                    value: "10k".into(),
+                    footprint: "Resistor_SMD:R_0402".into(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: IndexMap::new(),
+                },
+            ],
+            nets: vec![
+                Net { name: "VCC".into(), pins: vec![], port: None, class: None },
+                Net { name: "GND".into(), pins: vec![], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: Some(Routing {
+                traces: vec![Trace {
+                    net: "VCC".into(),
+                    layer: "F.Cu".into(),
+                    width: 0.25,
+                    points: vec![(100.0, 80.0), (110.0, 80.0), (110.0, 85.0)],
+                }],
+                vias: vec![Via {
+                    net: "GND".into(),
+                    x: 105.0,
+                    y: 82.0,
+                    diameter: 0.8,
+                    drill: 0.4,
+                    layers: ("F.Cu".into(), "B.Cu".into()),
+                }],
+            }),
+            violations: vec![],
+        }
+    }
+
+    #[test]
+    fn export_produces_valid_kicad_pcb() {
+        let dg = minimal_graph();
+        let pcb = dg.to_kicad_pcb();
+
+        // Header
+        assert!(pcb.contains("(kicad_pcb (version 20240108)"));
+        assert!(pcb.contains("(generator \"designgraph\")"));
+
+        // Layers
+        assert!(pcb.contains("\"F.Cu\" signal"));
+        assert!(pcb.contains("\"In1.Cu\" power"));
+        assert!(pcb.contains("\"In2.Cu\" power"));
+        assert!(pcb.contains("\"B.Cu\" signal"));
+
+        // Nets
+        assert!(pcb.contains("(net 0 \"\")"));
+        assert!(pcb.contains("(net 1 \"VCC\")"));
+        assert!(pcb.contains("(net 2 \"GND\")"));
+
+        // Board outline
+        assert!(pcb.contains("(layer \"Edge.Cuts\")"));
+
+        // Footprints with positions
+        assert!(pcb.contains("(footprint \"Package_QFP:LQFP-48\""));
+        assert!(pcb.contains("(at 100.0000 80.0000)"));
+        assert!(pcb.contains("(at 110.0000 85.0000 90.0)"));
+        assert!(pcb.contains("(fp_text reference \"U1\""));
+        assert!(pcb.contains("(fp_text reference \"R1\""));
+        assert!(pcb.contains("(fp_text value \"10k\""));
+
+        // Traces
+        assert!(pcb.contains("(segment (start 100.0000 80.0000) (end 110.0000 80.0000)"));
+        assert!(pcb.contains("(net 1)")); // VCC = net 1
+
+        // Vias
+        assert!(pcb.contains("(via (at 105.0000 82.0000)"));
+        assert!(pcb.contains("(net 2)")); // GND = net 2
+    }
+
+    #[test]
+    fn export_without_placement_defaults_to_origin() {
+        let dg = DesignGraph {
+            board: Board {
+                name: "bare".into(),
+                description: None,
+                revision: None,
+                width: 50.0,
+                height: 50.0,
+                layers: 2,
+                stackup: None,
+            },
+            components: vec![Component {
+                ref_: "C1".into(),
+                value: "100nF".into(),
+                footprint: "Capacitor_SMD:C_0402".into(),
+                mpn: None,
+                subcircuit: None,
+                pins: IndexMap::new(),
+            }],
+            nets: vec![],
+            constraints: None,
+            placement: None,
+            routing: None,
+            violations: vec![],
+        };
+
+        let pcb = dg.to_kicad_pcb();
+        assert!(pcb.contains("(at 0.0000 0.0000)"));
+        // 2-layer board should not have inner copper layers
+        assert!(!pcb.contains("In1.Cu"));
+    }
+}
