@@ -793,6 +793,18 @@ echo "=== Pipeline complete ==="
 echo "Render: hardware/exports/render.png"
 """
 
+[tasks."designgraph:build"]
+description = "Build the designgraph Rust crate"
+run = "cargo build -p designgraph"
+
+[tasks."designgraph:test"]
+description = "Run designgraph tests"
+run = "cargo test -p designgraph -- --nocapture"
+
+[tasks."designgraph:python"]
+description = "Build Python bindings for designgraph"
+run = "cd crates/designgraph && maturin develop --features python"
+
 [tasks."kicad:iterate"]
 description = "Placement-routing iteration loop (converges to best DRC)"
 run = """
