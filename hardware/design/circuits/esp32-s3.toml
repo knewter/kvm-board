@@ -1,0 +1,86 @@
+[subcircuit]
+name = "ESP32-S3"
+description = "ESP32-S3 module socket headers - 2x 40-pin"
+
+[ports]
+USB_DN1_DP = "USB_DN1_DP"
+USB_DN1_DM = "USB_DN1_DM"
+DUOS_TO_ESP32 = "DUOS_TO_ESP32"
+ESP32_TO_DUOS = "ESP32_TO_DUOS"
+I2C_SDA = "I2C_SDA"
+I2C_SCL = "I2C_SCL"
+V3_3 = "+3V3"
+GND = "GND"
+
+# -- Header 1: 2x20 pin header --
+
+[[component]]
+ref = "J3"
+value = "ESP32-S3-Header1"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical"
+mpn = "PinHeader_2x20_2.54mm"
+
+# -- Header 2: 2x20 pin header --
+
+[[component]]
+ref = "J4"
+value = "ESP32-S3-Header2"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical"
+mpn = "PinHeader_2x20_2.54mm"
+
+# -- Nets --
+
+# Power from J3
+[[net]]
+name = "J3_3V3"
+pins = ["J3.1", "J3.40"]
+port = "V3_3"
+
+[[net]]
+name = "J3_GND"
+pins = ["J3.2", "J3.28", "J3.39"]
+port = "GND"
+
+# USB downstream port 1
+[[net]]
+name = "USB_DN1_DM"
+pins = ["J3.25"]
+port = "USB_DN1_DM"
+
+[[net]]
+name = "USB_DN1_DP"
+pins = ["J3.26"]
+port = "USB_DN1_DP"
+
+# UART to Duo S
+[[net]]
+name = "ESP32_TO_DUOS"
+pins = ["J3.37"]
+port = "ESP32_TO_DUOS"
+
+[[net]]
+name = "DUOS_TO_ESP32"
+pins = ["J3.38"]
+port = "DUOS_TO_ESP32"
+
+# I2C from J4
+[[net]]
+name = "I2C_SDA"
+pins = ["J4.15"]
+port = "I2C_SDA"
+
+[[net]]
+name = "I2C_SCL"
+pins = ["J4.16"]
+port = "I2C_SCL"
+
+# Power from J4
+[[net]]
+name = "J4_3V3"
+pins = ["J4.20"]
+port = "V3_3"
+
+[[net]]
+name = "J4_GND"
+pins = ["J4.19", "J4.21", "J4.22", "J4.23", "J4.24", "J4.25", "J4.26", "J4.27", "J4.28", "J4.29", "J4.30", "J4.31", "J4.32", "J4.33", "J4.34", "J4.35", "J4.36", "J4.37", "J4.38", "J4.39", "J4.40"]
+port = "GND"

@@ -1,0 +1,193 @@
+[subcircuit]
+name = "ATX Control"
+description = "Optocoupler-isolated ATX power/reset/LED signals"
+
+[ports]
+PWR_BTN_L = "PWR_BTN_L"
+RST_BTN_L = "RST_BTN_L"
+PWR_LED_P = "PWR_LED_P"
+PWR_LED_N = "PWR_LED_N"
+HDD_LED_P = "HDD_LED_P"
+HDD_LED_N = "HDD_LED_N"
+PWR_LED_SENSE = "PWR_LED_SENSE"
+HDD_LED_SENSE = "HDD_LED_SENSE"
+V3_3 = "+3V3"
+GND = "GND"
+
+# -- Drive optocouplers (power button, reset button) --
+
+[[component]]
+ref = "U7"
+value = "PC817"
+footprint = "Package_SO:SOP-4_4.4x2.6mm_P1.27mm"
+mpn = "PC817X2NIP0F"
+pins = { "1" = "anode", "2" = "cathode", "3" = "collector", "4" = "emitter" }
+
+[[component]]
+ref = "U8"
+value = "PC817"
+footprint = "Package_SO:SOP-4_4.4x2.6mm_P1.27mm"
+mpn = "PC817X2NIP0F"
+pins = { "1" = "anode", "2" = "cathode", "3" = "collector", "4" = "emitter" }
+
+# -- Sense optocouplers (power LED, HDD LED) --
+
+[[component]]
+ref = "U9"
+value = "PC817"
+footprint = "Package_SO:SOP-4_4.4x2.6mm_P1.27mm"
+mpn = "PC817X2NIP0F"
+pins = { "1" = "anode", "2" = "cathode", "3" = "collector", "4" = "emitter" }
+
+[[component]]
+ref = "U10"
+value = "PC817"
+footprint = "Package_SO:SOP-4_4.4x2.6mm_P1.27mm"
+mpn = "PC817X2NIP0F"
+pins = { "1" = "anode", "2" = "cathode", "3" = "collector", "4" = "emitter" }
+
+# -- Drive resistors (330R current limiting) --
+
+[[component]]
+ref = "R10"
+value = "330"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-07330RL"
+
+[[component]]
+ref = "R11"
+value = "330"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-07330RL"
+
+# -- Sense pull-up resistors (10k) --
+
+[[component]]
+ref = "R12"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+[[component]]
+ref = "R13"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# -- ATX 2x5 front-panel header --
+
+[[component]]
+ref = "J5"
+value = "ATX_FP"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical"
+mpn = "PinHeader_2x05_2.54mm"
+
+# -- Nets --
+
+# U7: Power button drive (GPIO -> R10 -> opto LED -> GND; collector -> ATX header)
+[[net]]
+name = "PWR_BTN_DRIVE"
+pins = ["R10.2", "U7.1"]
+
+[[net]]
+name = "PWR_BTN_R_IN"
+pins = ["R10.1"]
+port = "V3_3"
+
+[[net]]
+name = "U7_CATHODE_GND"
+pins = ["U7.2"]
+port = "GND"
+
+[[net]]
+name = "PWR_BTN_L"
+pins = ["U7.3", "J5.1"]
+port = "PWR_BTN_L"
+
+[[net]]
+name = "U7_EMITTER_GND"
+pins = ["U7.4"]
+port = "GND"
+
+# U8: Reset button drive
+[[net]]
+name = "RST_BTN_DRIVE"
+pins = ["R11.2", "U8.1"]
+
+[[net]]
+name = "RST_BTN_R_IN"
+pins = ["R11.1"]
+port = "V3_3"
+
+[[net]]
+name = "U8_CATHODE_GND"
+pins = ["U8.2"]
+port = "GND"
+
+[[net]]
+name = "RST_BTN_L"
+pins = ["U8.3", "J5.3"]
+port = "RST_BTN_L"
+
+[[net]]
+name = "U8_EMITTER_GND"
+pins = ["U8.4"]
+port = "GND"
+
+# U9: Power LED sense (ATX LED drives opto; collector -> pull-up -> sense output)
+[[net]]
+name = "PWR_LED_P"
+pins = ["U9.1", "J5.5"]
+port = "PWR_LED_P"
+
+[[net]]
+name = "PWR_LED_N"
+pins = ["U9.2", "J5.6"]
+port = "PWR_LED_N"
+
+[[net]]
+name = "PWR_LED_SENSE"
+pins = ["U9.3", "R12.1"]
+port = "PWR_LED_SENSE"
+
+[[net]]
+name = "PWR_SENSE_PULLUP"
+pins = ["R12.2"]
+port = "V3_3"
+
+[[net]]
+name = "U9_EMITTER_GND"
+pins = ["U9.4"]
+port = "GND"
+
+# U10: HDD LED sense
+[[net]]
+name = "HDD_LED_P"
+pins = ["U10.1", "J5.7"]
+port = "HDD_LED_P"
+
+[[net]]
+name = "HDD_LED_N"
+pins = ["U10.2", "J5.8"]
+port = "HDD_LED_N"
+
+[[net]]
+name = "HDD_LED_SENSE"
+pins = ["U10.3", "R13.1"]
+port = "HDD_LED_SENSE"
+
+[[net]]
+name = "HDD_SENSE_PULLUP"
+pins = ["R13.2"]
+port = "V3_3"
+
+[[net]]
+name = "U10_EMITTER_GND"
+pins = ["U10.4"]
+port = "GND"
+
+# ATX header power/ground
+[[net]]
+name = "ATX_GND"
+pins = ["J5.2", "J5.4", "J5.9"]
+port = "GND"

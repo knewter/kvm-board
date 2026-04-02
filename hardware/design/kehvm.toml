@@ -1,0 +1,239 @@
+[board]
+name = "kehVM"
+description = "KVM-Over-IP Carrier Board"
+revision = "0.2.0"
+width = 120.0
+height = 92.0
+layers = 4
+stackup = ["F.Cu", "In1.Cu:GND", "In2.Cu:+3V3", "B.Cu"]
+
+[imports]
+pwr = "circuits/power-supply.toml"
+hdmi = "circuits/hdmi-capture.toml"
+usb = "circuits/usb-hub.toml"
+duos = "circuits/milkv-duos.toml"
+esp32 = "circuits/esp32-s3.toml"
+atx = "circuits/atx-control.toml"
+conn = "circuits/connectors.toml"
+
+# ── Power rails ──────────────────────────────────────────────────────
+# These nets merge port-connected nets from multiple subcircuits.
+# The port mechanism auto-merges nets with the same resolved name,
+# so we only need explicit board-level [[net]] entries for nets that
+# add pins beyond what the subcircuit ports already provide.
+
+[[net]]
+name = "+5V"
+pins = []
+class = "power"
+
+[[net]]
+name = "+3V3"
+pins = []
+class = "power"
+
+[[net]]
+name = "+2V5"
+pins = []
+class = "power"
+
+[[net]]
+name = "+1V8"
+pins = []
+class = "power"
+
+[[net]]
+name = "+1V2"
+pins = []
+class = "power"
+
+[[net]]
+name = "GND"
+pins = []
+class = "power"
+
+# ── HDMI signals: connector <-> TC358743 ─────────────────────────────
+
+[[net]]
+name = "HDMID0P"
+pins = []
+
+[[net]]
+name = "HDMID0N"
+pins = []
+
+[[net]]
+name = "HDMID1P"
+pins = []
+
+[[net]]
+name = "HDMID1N"
+pins = []
+
+[[net]]
+name = "HDMID2P"
+pins = []
+
+[[net]]
+name = "HDMID2N"
+pins = []
+
+[[net]]
+name = "HDMICP"
+pins = []
+
+[[net]]
+name = "HDMICN"
+pins = []
+
+# ── CSI-2 lanes: TC358743 <-> FPC connector <-> Duo S ────────────────
+
+[[net]]
+name = "CSI_D0P"
+pins = []
+
+[[net]]
+name = "CSI_D0N"
+pins = []
+
+[[net]]
+name = "CSI_D1P"
+pins = []
+
+[[net]]
+name = "CSI_D1N"
+pins = []
+
+[[net]]
+name = "CSI_CKP"
+pins = []
+
+[[net]]
+name = "CSI_CKN"
+pins = []
+
+# ── USB hub: upstream to connectors, downstream to modules ───────────
+
+[[net]]
+name = "USB_UP_DP"
+pins = []
+
+[[net]]
+name = "USB_UP_DM"
+pins = []
+
+[[net]]
+name = "USB_DN1_DP"
+pins = []
+
+[[net]]
+name = "USB_DN1_DM"
+pins = []
+
+[[net]]
+name = "USB_DN2_DP"
+pins = []
+
+[[net]]
+name = "USB_DN2_DM"
+pins = []
+
+# ── USB-C CC lines: connector <-> power supply pull-downs ────────────
+
+[[net]]
+name = "USB_CC1"
+pins = []
+
+[[net]]
+name = "USB_CC2"
+pins = []
+
+# ── I2C bus: TC358743 <-> Duo S <-> ESP32 ────────────────────────────
+
+[[net]]
+name = "I2C_SCL"
+pins = []
+
+[[net]]
+name = "I2C_SDA"
+pins = []
+
+# ── HDMI control signals ─────────────────────────────────────────────
+
+[[net]]
+name = "CEC"
+pins = []
+
+[[net]]
+name = "DDC_SCL"
+pins = []
+
+[[net]]
+name = "DDC_SDA"
+pins = []
+
+[[net]]
+name = "HDMI_HPD"
+pins = []
+
+# ── UART: Duo S <-> ESP32 ────────────────────────────────────────────
+
+[[net]]
+name = "DUOS_TO_ESP32"
+pins = []
+
+[[net]]
+name = "ESP32_TO_DUOS"
+pins = []
+
+# ── Ethernet: Duo S <-> RJ45 connector ───────────────────────────────
+
+[[net]]
+name = "ETH_TXP"
+pins = []
+
+[[net]]
+name = "ETH_TXN"
+pins = []
+
+[[net]]
+name = "ETH_RXP"
+pins = []
+
+[[net]]
+name = "ETH_RXN"
+pins = []
+
+# ── ATX control: optocouplers <-> ATX header (via connectors) ────────
+
+[[net]]
+name = "PWR_BTN_L"
+pins = []
+
+[[net]]
+name = "RST_BTN_L"
+pins = []
+
+[[net]]
+name = "PWR_LED_P"
+pins = []
+
+[[net]]
+name = "PWR_LED_N"
+pins = []
+
+[[net]]
+name = "HDD_LED_P"
+pins = []
+
+[[net]]
+name = "HDD_LED_N"
+pins = []
+
+[[net]]
+name = "PWR_LED_SENSE"
+pins = []
+
+[[net]]
+name = "HDD_LED_SENSE"
+pins = []

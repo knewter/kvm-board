@@ -1,0 +1,201 @@
+[subcircuit]
+name = "USB Hub"
+description = "USB2514B 4-port USB 2.0 hub controller"
+
+[ports]
+USB_UP_DP = "USB_UP_DP"
+USB_UP_DM = "USB_UP_DM"
+USB_DN1_DP = "USB_DN1_DP"
+USB_DN1_DM = "USB_DN1_DM"
+USB_DN2_DP = "USB_DN2_DP"
+USB_DN2_DM = "USB_DN2_DM"
+USB_HUB_RESET_N = "USB_HUB_RESET_N"
+V3_3 = "+3V3"
+GND = "GND"
+
+# -- USB2514B hub controller --
+
+[[component]]
+ref = "U6"
+value = "USB2514B"
+footprint = "Package_DFN_QFN:QFN-36-1EP_6x6mm_P0.5mm_EP3.7x3.7mm"
+mpn = "USB2514B-AEZG"
+
+# -- 24MHz crystal --
+
+[[component]]
+ref = "X2"
+value = "24MHz"
+footprint = "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm"
+
+[[component]]
+ref = "C38"
+value = "20p"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+
+[[component]]
+ref = "C39"
+value = "20p"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+
+# -- RBIAS resistor --
+
+[[component]]
+ref = "R8"
+value = "12k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+
+# -- Reset pull-up --
+
+[[component]]
+ref = "R9"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# -- Decoupling caps --
+
+[[component]]
+ref = "C23"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C25"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C31"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C32"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C40"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# -- Filter caps (CRFILT/PLLFILT) --
+
+[[component]]
+ref = "C41"
+value = "10n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B103KB5NNNC"
+
+[[component]]
+ref = "C42"
+value = "10n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B103KB5NNNC"
+
+# -- Nets --
+
+# Upstream USB port
+[[net]]
+name = "USB_UP_DP"
+pins = ["U6.26"]
+port = "USB_UP_DP"
+
+[[net]]
+name = "USB_UP_DM"
+pins = ["U6.27"]
+port = "USB_UP_DM"
+
+# Downstream port 1 (to ESP32-S3)
+[[net]]
+name = "USB_DN1_DP"
+pins = ["U6.1"]
+port = "USB_DN1_DP"
+
+[[net]]
+name = "USB_DN1_DM"
+pins = ["U6.2"]
+port = "USB_DN1_DM"
+
+# Downstream port 2 (to Milk-V Duo S)
+[[net]]
+name = "USB_DN2_DP"
+pins = ["U6.3"]
+port = "USB_DN2_DP"
+
+[[net]]
+name = "USB_DN2_DM"
+pins = ["U6.4"]
+port = "USB_DN2_DM"
+
+# Reset
+[[net]]
+name = "USB_HUB_RESET_N"
+pins = ["U6.33", "R9.1"]
+port = "USB_HUB_RESET_N"
+
+[[net]]
+name = "RESET_PULLUP"
+pins = ["R9.2"]
+port = "V3_3"
+
+# Crystal
+[[net]]
+name = "XTAL_IN"
+pins = ["U6.24", "X2.1", "C38.1"]
+
+[[net]]
+name = "XTAL_OUT"
+pins = ["U6.22", "X2.2", "C39.1"]
+
+[[net]]
+name = "XTAL_GND"
+pins = ["C38.2", "C39.2"]
+port = "GND"
+
+# RBIAS
+[[net]]
+name = "RBIAS_PIN"
+pins = ["U6.25", "R8.1"]
+
+[[net]]
+name = "RBIAS_GND"
+pins = ["R8.2"]
+port = "GND"
+
+# Filter caps
+[[net]]
+name = "CRFILT"
+pins = ["U6.28", "C41.1"]
+
+[[net]]
+name = "CRFILT_GND"
+pins = ["C41.2"]
+port = "GND"
+
+[[net]]
+name = "PLLFILT"
+pins = ["U6.11", "C42.1"]
+
+[[net]]
+name = "PLLFILT_GND"
+pins = ["C42.2"]
+port = "GND"
+
+# Power
+[[net]]
+name = "VCC_3V3"
+pins = ["U6.5", "U6.10", "U6.15", "U6.23", "U6.29", "U6.36", "C23.1", "C25.1", "C31.1", "C32.1", "C40.1"]
+port = "V3_3"
+
+# Ground
+[[net]]
+name = "HUB_GND"
+pins = ["U6.37", "C23.2", "C25.2", "C31.2", "C32.2", "C40.2"]
+port = "GND"

@@ -434,6 +434,48 @@ max_distance = 5.0
     }
 
     #[test]
+    fn test_load_full_board() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../hardware/design/kehvm.toml");
+        if !path.exists() {
+            eprintln!("Skipping: kehvm.toml not found at {:?}", path);
+            return;
+        }
+        let design = load_design(&path).unwrap();
+        assert_eq!(design.board.name, "kehVM");
+        assert!(
+            design.components.len() >= 50,
+            "expected >= 50 components, got {}",
+            design.components.len()
+        );
+        assert!(
+            design.nets.len() >= 30,
+            "expected >= 30 nets, got {}",
+            design.nets.len()
+        );
+
+        // Verify component prefixing
+        let pwr_u1 = design.components.iter().find(|c| c.ref_ == "pwr.U1");
+        assert!(pwr_u1.is_some(), "pwr.U1 should exist");
+        assert_eq!(pwr_u1.unwrap().value, "AMS1117-3.3");
+
+        let hdmi_u5 = design.components.iter().find(|c| c.ref_ == "hdmi.U5");
+        assert!(hdmi_u5.is_some(), "hdmi.U5 should exist");
+
+        // Verify power nets merge across subcircuits
+        let gnd = design.nets.iter().find(|n| n.name == "GND");
+        assert!(gnd.is_some(), "GND net should exist");
+        assert!(
+            gnd.unwrap().pins.len() >= 10,
+            "GND should have many pins merged from subcircuits, got {}",
+            gnd.unwrap().pins.len()
+        );
+
+        let v3_3 = design.nets.iter().find(|n| n.name == "+3V3");
+        assert!(v3_3.is_some(), "+3V3 net should exist");
+    }
+
+    #[test]
     fn test_subcircuit_not_found() {
         let tmp = TempDir::new().unwrap();
         let board_toml = r#"

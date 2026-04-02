@@ -1,0 +1,257 @@
+[subcircuit]
+name = "Connectors"
+description = "External I/O receptacles"
+
+[ports]
+# HDMI signals
+HDMID0P = "HDMID0P"
+HDMID0N = "HDMID0N"
+HDMID1P = "HDMID1P"
+HDMID1N = "HDMID1N"
+HDMID2P = "HDMID2P"
+HDMID2N = "HDMID2N"
+HDMICP = "HDMICP"
+HDMICN = "HDMICN"
+CEC = "CEC"
+DDC_SCL = "DDC_SCL"
+DDC_SDA = "DDC_SDA"
+HPD = "HDMI_HPD"
+# USB
+USB_UP_DP = "USB_UP_DP"
+USB_UP_DM = "USB_UP_DM"
+USB_CC1 = "USB_CC1"
+USB_CC2 = "USB_CC2"
+# Ethernet
+ETH_TXP = "ETH_TXP"
+ETH_TXN = "ETH_TXN"
+ETH_RXP = "ETH_RXP"
+ETH_RXN = "ETH_RXN"
+# CSI
+CSI_D0P = "CSI_D0P"
+CSI_D0N = "CSI_D0N"
+CSI_D1P = "CSI_D1P"
+CSI_D1N = "CSI_D1N"
+CSI_CKP = "CSI_CKP"
+CSI_CKN = "CSI_CKN"
+# ATX
+PWR_BTN_L = "PWR_BTN_L"
+RST_BTN_L = "RST_BTN_L"
+PWR_LED_P = "PWR_LED_P"
+PWR_LED_N = "PWR_LED_N"
+HDD_LED_P = "HDD_LED_P"
+HDD_LED_N = "HDD_LED_N"
+# Power
+VBUS = "+5V"
+GND = "GND"
+
+# -- J6: HDMI Type-A receptacle --
+
+[[component]]
+ref = "J6"
+value = "HDMI_A"
+footprint = "Connector_Video:HDMI_A_Amphenol_10029449-x01xLF_Horizontal"
+mpn = "10029449-111RLF"
+
+# -- J7: USB-A receptacle (target connection) --
+
+[[component]]
+ref = "J7"
+value = "USB_A"
+footprint = "Connector_USB:USB_A_Molex_67643_Horizontal"
+mpn = "67643-0910"
+
+# -- J8: USB-C receptacle (power input) --
+
+[[component]]
+ref = "J8"
+value = "USB_C"
+footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
+mpn = "TYPE-C-31-M-12"
+
+# -- J9: RJ45 Ethernet --
+
+[[component]]
+ref = "J9"
+value = "RJ45"
+footprint = "Connector_RJ:RJ45_Amphenol_RJHSE538X"
+mpn = "RJHSE5081"
+
+# -- J10: CSI FPC 15-pin --
+
+[[component]]
+ref = "J10"
+value = "CSI_FPC_15"
+footprint = "Connector_FFC-FPC:Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal"
+mpn = "FH12-15S-0.5SH"
+
+# -- Nets --
+
+# HDMI connector signals
+[[net]]
+name = "HDMID2P"
+pins = ["J6.1"]
+port = "HDMID2P"
+
+[[net]]
+name = "HDMID2N"
+pins = ["J6.3"]
+port = "HDMID2N"
+
+[[net]]
+name = "HDMID1P"
+pins = ["J6.4"]
+port = "HDMID1P"
+
+[[net]]
+name = "HDMID1N"
+pins = ["J6.6"]
+port = "HDMID1N"
+
+[[net]]
+name = "HDMID0P"
+pins = ["J6.7"]
+port = "HDMID0P"
+
+[[net]]
+name = "HDMID0N"
+pins = ["J6.9"]
+port = "HDMID0N"
+
+[[net]]
+name = "HDMICP"
+pins = ["J6.10"]
+port = "HDMICP"
+
+[[net]]
+name = "HDMICN"
+pins = ["J6.12"]
+port = "HDMICN"
+
+[[net]]
+name = "CEC"
+pins = ["J6.13"]
+port = "CEC"
+
+[[net]]
+name = "DDC_SCL"
+pins = ["J6.15"]
+port = "DDC_SCL"
+
+[[net]]
+name = "DDC_SDA"
+pins = ["J6.16"]
+port = "DDC_SDA"
+
+[[net]]
+name = "HPD"
+pins = ["J6.19"]
+port = "HPD"
+
+[[net]]
+name = "HDMI_GND"
+pins = ["J6.2", "J6.5", "J6.8", "J6.11", "J6.17", "J6.SH"]
+port = "GND"
+
+# USB-A connector
+[[net]]
+name = "USB_UP_DP"
+pins = ["J7.3"]
+port = "USB_UP_DP"
+
+[[net]]
+name = "USB_UP_DM"
+pins = ["J7.2"]
+port = "USB_UP_DM"
+
+[[net]]
+name = "USB_A_GND"
+pins = ["J7.4", "J7.SH"]
+port = "GND"
+
+# USB-C power connector
+[[net]]
+name = "USB_C_VBUS"
+pins = ["J8.A4", "J8.B4", "J8.A9", "J8.B9"]
+port = "VBUS"
+
+[[net]]
+name = "USB_CC1"
+pins = ["J8.A5"]
+port = "USB_CC1"
+
+[[net]]
+name = "USB_CC2"
+pins = ["J8.B5"]
+port = "USB_CC2"
+
+[[net]]
+name = "USB_C_DP"
+pins = ["J8.A6", "J8.B6"]
+port = "USB_UP_DP"
+
+[[net]]
+name = "USB_C_DM"
+pins = ["J8.A7", "J8.B7"]
+port = "USB_UP_DM"
+
+[[net]]
+name = "USB_C_GND"
+pins = ["J8.A1", "J8.A12", "J8.B1", "J8.B12", "J8.S1"]
+port = "GND"
+
+# RJ45 Ethernet
+[[net]]
+name = "ETH_TXP"
+pins = ["J9.1"]
+port = "ETH_TXP"
+
+[[net]]
+name = "ETH_TXN"
+pins = ["J9.2"]
+port = "ETH_TXN"
+
+[[net]]
+name = "ETH_RXP"
+pins = ["J9.3"]
+port = "ETH_RXP"
+
+[[net]]
+name = "ETH_RXN"
+pins = ["J9.6"]
+port = "ETH_RXN"
+
+# CSI FPC connector
+[[net]]
+name = "CSI_FPC_GND"
+pins = ["J10.1", "J10.4", "J10.7", "J10.10", "J10.11", "J10.12", "J10.13", "J10.14", "J10.15"]
+port = "GND"
+
+[[net]]
+name = "CSI_D0P"
+pins = ["J10.2"]
+port = "CSI_D0P"
+
+[[net]]
+name = "CSI_D0N"
+pins = ["J10.3"]
+port = "CSI_D0N"
+
+[[net]]
+name = "CSI_D1P"
+pins = ["J10.5"]
+port = "CSI_D1P"
+
+[[net]]
+name = "CSI_D1N"
+pins = ["J10.6"]
+port = "CSI_D1N"
+
+[[net]]
+name = "CSI_CKP"
+pins = ["J10.8"]
+port = "CSI_CKP"
+
+[[net]]
+name = "CSI_CKN"
+pins = ["J10.9"]
+port = "CSI_CKN"

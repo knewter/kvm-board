@@ -1,0 +1,150 @@
+[subcircuit]
+name = "Milk-V Duo S"
+description = "Module socket headers - 2x 26-pin"
+
+[ports]
+I2C_SDA = "I2C_SDA"
+I2C_SCL = "I2C_SCL"
+CSI_D0P = "CSI_D0P"
+CSI_D0N = "CSI_D0N"
+CSI_D1P = "CSI_D1P"
+CSI_D1N = "CSI_D1N"
+CSI_CKP = "CSI_CKP"
+CSI_CKN = "CSI_CKN"
+DUOS_TO_ESP32 = "DUOS_TO_ESP32"
+ESP32_TO_DUOS = "ESP32_TO_DUOS"
+ETH_TXP = "ETH_TXP"
+ETH_TXN = "ETH_TXN"
+ETH_RXP = "ETH_RXP"
+ETH_RXN = "ETH_RXN"
+USB_DN2_DP = "USB_DN2_DP"
+USB_DN2_DM = "USB_DN2_DM"
+HDMI_HPD = "HDMI_HPD"
+V3_3 = "+3V3"
+V5 = "+5V"
+GND = "GND"
+
+# -- Header 1: 2x13 pin header --
+
+[[component]]
+ref = "J1"
+value = "MilkV-DuoS-Header1"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical"
+mpn = "PinHeader_2x13_2.54mm"
+
+# -- Header 2: 2x13 pin header --
+
+[[component]]
+ref = "J2"
+value = "MilkV-DuoS-Header2"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical"
+mpn = "PinHeader_2x13_2.54mm"
+
+# -- Nets --
+
+# J1 signal pins
+[[net]]
+name = "J1_3V3"
+pins = ["J1.1", "J1.17"]
+port = "V3_3"
+
+[[net]]
+name = "J1_5V"
+pins = ["J1.2", "J1.4"]
+port = "V5"
+
+[[net]]
+name = "J1_GND"
+pins = ["J1.6", "J1.9", "J1.14", "J1.20", "J1.25"]
+port = "GND"
+
+[[net]]
+name = "I2C_SDA"
+pins = ["J1.3"]
+port = "I2C_SDA"
+
+[[net]]
+name = "I2C_SCL"
+pins = ["J1.5"]
+port = "I2C_SCL"
+
+[[net]]
+name = "DUOS_TO_ESP32"
+pins = ["J1.8"]
+port = "DUOS_TO_ESP32"
+
+[[net]]
+name = "ESP32_TO_DUOS"
+pins = ["J1.10"]
+port = "ESP32_TO_DUOS"
+
+# J2 signal pins
+[[net]]
+name = "CSI_D0P"
+pins = ["J2.1"]
+port = "CSI_D0P"
+
+[[net]]
+name = "CSI_D0N"
+pins = ["J2.2"]
+port = "CSI_D0N"
+
+[[net]]
+name = "CSI_D1P"
+pins = ["J2.3"]
+port = "CSI_D1P"
+
+[[net]]
+name = "CSI_D1N"
+pins = ["J2.4"]
+port = "CSI_D1N"
+
+[[net]]
+name = "CSI_CKP"
+pins = ["J2.5"]
+port = "CSI_CKP"
+
+[[net]]
+name = "CSI_CKN"
+pins = ["J2.6"]
+port = "CSI_CKN"
+
+[[net]]
+name = "USB_DN2_DP"
+pins = ["J2.7"]
+port = "USB_DN2_DP"
+
+[[net]]
+name = "USB_DN2_DM"
+pins = ["J2.8"]
+port = "USB_DN2_DM"
+
+[[net]]
+name = "ETH_TXP"
+pins = ["J2.9"]
+port = "ETH_TXP"
+
+[[net]]
+name = "ETH_TXN"
+pins = ["J2.10"]
+port = "ETH_TXN"
+
+[[net]]
+name = "ETH_RXP"
+pins = ["J2.11"]
+port = "ETH_RXP"
+
+[[net]]
+name = "ETH_RXN"
+pins = ["J2.12"]
+port = "ETH_RXN"
+
+[[net]]
+name = "HDMI_HPD"
+pins = ["J2.13"]
+port = "HDMI_HPD"
+
+[[net]]
+name = "J2_GND"
+pins = ["J2.14", "J2.17", "J2.20", "J2.25"]
+port = "GND"

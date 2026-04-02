@@ -1,0 +1,357 @@
+[subcircuit]
+name = "HDMI Capture"
+description = "TC358743XBG HDMI-to-CSI-2 bridge"
+
+[ports]
+HDMID0P = "HDMID0P"
+HDMID0N = "HDMID0N"
+HDMID1P = "HDMID1P"
+HDMID1N = "HDMID1N"
+HDMID2P = "HDMID2P"
+HDMID2N = "HDMID2N"
+HDMICP = "HDMICP"
+HDMICN = "HDMICN"
+CSI_D0P = "CSI_D0P"
+CSI_D0N = "CSI_D0N"
+CSI_D1P = "CSI_D1P"
+CSI_D1N = "CSI_D1N"
+CSI_CKP = "CSI_CKP"
+CSI_CKN = "CSI_CKN"
+I2C_SCL = "I2C_SCL"
+I2C_SDA = "I2C_SDA"
+DDC_SCL = "DDC_SCL"
+DDC_SDA = "DDC_SDA"
+CEC = "CEC"
+HDMI_HPD = "HDMI_HPD"
+TC358743_RESETN = "TC358743_RESETN"
+V3_3 = "+3V3"
+V2_5 = "+2V5"
+V1_2 = "+1V2"
+GND = "GND"
+
+# -- TC358743XBG HDMI-to-CSI bridge --
+
+[[component]]
+ref = "U5"
+value = "TC358743XBG"
+footprint = "Package_BGA:csBGA-64_5x5mm_Layout8x8_P0.5mm"
+mpn = "TC358743XBG"
+
+# -- 27MHz reference crystal --
+
+[[component]]
+ref = "X1"
+value = "27MHz"
+footprint = "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm"
+mpn = "ABM8-272-T3"
+
+[[component]]
+ref = "C26"
+value = "10p"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+
+[[component]]
+ref = "C27"
+value = "10p"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+
+# -- Ferrite beads for analog power filtering --
+
+[[component]]
+ref = "FB1"
+value = "600R"
+footprint = "Inductor_SMD:L_0603_1608Metric"
+mpn = "BLM18PG601SN1D"
+
+[[component]]
+ref = "FB2"
+value = "600R"
+footprint = "Inductor_SMD:L_0603_1608Metric"
+mpn = "BLM18PG601SN1D"
+
+# -- I2C pull-ups --
+
+[[component]]
+ref = "R4"
+value = "4.7k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
+
+[[component]]
+ref = "R5"
+value = "4.7k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
+
+# -- Reset pull-up --
+
+[[component]]
+ref = "R6"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# -- REXT resistor --
+
+[[component]]
+ref = "R7"
+value = "2k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+
+# -- Decoupling caps --
+
+[[component]]
+ref = "C16"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C17"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C18"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C19"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C20"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C21"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C22"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C24"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# -- Nets --
+
+# HDMI input differential pairs (exposed as ports for connector wiring)
+[[net]]
+name = "HDMID0P"
+pins = ["U5.G5"]
+port = "HDMID0P"
+
+[[net]]
+name = "HDMID0N"
+pins = ["U5.H5"]
+port = "HDMID0N"
+
+[[net]]
+name = "HDMID1P"
+pins = ["U5.B3"]
+port = "HDMID1P"
+
+[[net]]
+name = "HDMID1N"
+pins = ["U5.H2"]
+port = "HDMID1N"
+
+[[net]]
+name = "HDMID2P"
+pins = ["U5.B4"]
+port = "HDMID2P"
+
+[[net]]
+name = "HDMID2N"
+pins = ["U5.H3"]
+port = "HDMID2N"
+
+[[net]]
+name = "HDMICP"
+pins = ["U5.G3"]
+port = "HDMICP"
+
+[[net]]
+name = "HDMICN"
+pins = ["U5.H6"]
+port = "HDMICN"
+
+# CSI-2 output differential pairs
+[[net]]
+name = "CSI_D0P"
+pins = ["U5.C1"]
+port = "CSI_D0P"
+
+[[net]]
+name = "CSI_D0N"
+pins = ["U5.C2"]
+port = "CSI_D0N"
+
+[[net]]
+name = "CSI_D1P"
+pins = ["U5.D1"]
+port = "CSI_D1P"
+
+[[net]]
+name = "CSI_D1N"
+pins = ["U5.D2"]
+port = "CSI_D1N"
+
+[[net]]
+name = "CSI_CKP"
+pins = ["U5.E1"]
+port = "CSI_CKP"
+
+[[net]]
+name = "CSI_CKN"
+pins = ["U5.E2"]
+port = "CSI_CKN"
+
+# I2C bus
+[[net]]
+name = "I2C_SCL"
+pins = ["U5.G6", "R4.1"]
+port = "I2C_SCL"
+
+[[net]]
+name = "I2C_SDA"
+pins = ["U5.G1", "R5.1"]
+port = "I2C_SDA"
+
+[[net]]
+name = "I2C_PULLUP_VCC"
+pins = ["R4.2", "R5.2"]
+port = "V3_3"
+
+# DDC (HDMI EDID I2C)
+[[net]]
+name = "DDC_SCL"
+pins = ["U5.H4"]
+port = "DDC_SCL"
+
+[[net]]
+name = "DDC_SDA"
+pins = ["U5.G4"]
+port = "DDC_SDA"
+
+# Control signals
+[[net]]
+name = "CEC"
+pins = ["U5.B6"]
+port = "CEC"
+
+[[net]]
+name = "HDMI_HPD"
+pins = ["U5.A1"]
+port = "HDMI_HPD"
+
+[[net]]
+name = "TC358743_RESETN"
+pins = ["U5.A3", "R6.1"]
+port = "TC358743_RESETN"
+
+[[net]]
+name = "RESETN_PULLUP"
+pins = ["R6.2"]
+port = "V3_3"
+
+# REXT (external reference resistor to GND)
+[[net]]
+name = "REXT_PIN"
+pins = ["U5.TEST", "R7.1"]
+
+[[net]]
+name = "REXT_GND"
+pins = ["R7.2"]
+port = "GND"
+
+# Crystal oscillator
+[[net]]
+name = "XTAL_IN"
+pins = ["U5.H1", "X1.1", "C26.1"]
+
+[[net]]
+name = "XTAL_OUT"
+pins = ["X1.2", "C27.1"]
+
+[[net]]
+name = "XTAL_GND"
+pins = ["C26.2", "C27.2"]
+port = "GND"
+
+# Ferrite bead filtered analog rails
+[[net]]
+name = "AVDD33_IN"
+pins = ["FB1.1"]
+port = "V3_3"
+
+[[net]]
+name = "AVDD33_FILT"
+pins = ["FB1.2", "U5.F3", "U5.B1", "C16.1", "C17.1"]
+
+[[net]]
+name = "AVDD12_IN"
+pins = ["FB2.1"]
+port = "V1_2"
+
+[[net]]
+name = "AVDD12_FILT"
+pins = ["FB2.2", "U5.B2", "U5.D3", "C18.1", "C19.1"]
+
+# Digital power decoupling
+[[net]]
+name = "VDDC_1V2"
+pins = ["U5.G2", "U5.C3", "C20.1", "C21.1"]
+port = "V1_2"
+
+[[net]]
+name = "VDDIO_3V3"
+pins = ["U5.F5", "U5.F4", "C22.1"]
+port = "V3_3"
+
+[[net]]
+name = "VDD_MIPI"
+pins = ["U5.H7", "U5.C6"]
+port = "V1_2"
+
+[[net]]
+name = "AVDD25"
+pins = ["U5.B5"]
+port = "V2_5"
+
+# PCKIN filter
+[[net]]
+name = "PCKIN_FILT"
+pins = ["U5.F6", "C24.1"]
+
+[[net]]
+name = "PCKIN_GND"
+pins = ["C24.2"]
+port = "GND"
+
+# Decoupling cap GND connections
+[[net]]
+name = "DECAP_GND"
+pins = ["C16.2", "C17.2", "C18.2", "C19.2", "C20.2", "C21.2", "C22.2"]
+port = "GND"
+
+# IC ground pins
+[[net]]
+name = "IC_GND"
+pins = ["U5.A2", "U5.C4", "U5.C5", "U5.D4", "U5.D5", "U5.D6", "U5.E3", "U5.E4", "U5.E5", "U5.H8"]
+port = "GND"
