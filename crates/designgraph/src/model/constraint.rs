@@ -15,6 +15,8 @@ pub struct EdgeConstraint {
     pub side: String,
     pub align: Option<String>,
     pub label: Option<String>,
+    pub pcb_edge_offset: Option<f64>,
+    pub rotation: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

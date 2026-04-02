@@ -60,16 +60,35 @@ pub struct NetDef {
 }
 
 /// Raw TOML structure for a constraints file.
+///
+/// The real `constraints.toml` also contains `[board]` and `[routing]` sections.
+/// We capture `[board]` metadata and ignore `[routing]` (consumed by the routing pipeline).
 #[derive(Debug, Deserialize)]
 pub struct ConstraintsToml {
-    #[serde(rename = "module", default)]
+    #[serde(default)]
+    pub board: Option<ConstraintsBoardDef>,
+    #[serde(default)]
     pub modules: Vec<ModuleDef>,
-    #[serde(rename = "edge", default)]
+    #[serde(default)]
     pub edges: Vec<EdgeDef>,
-    #[serde(rename = "group", default)]
+    #[serde(default)]
     pub groups: Vec<GroupDef>,
-    #[serde(rename = "near", default)]
+    #[serde(default)]
     pub near: Vec<NearDef>,
+    /// Routing config — consumed by the routing pipeline, not the DesignGraph.
+    #[serde(default)]
+    pub routing: Option<toml::Value>,
+}
+
+/// Board metadata from the constraints file (name, revision, etc.).
+#[derive(Debug, Deserialize)]
+pub struct ConstraintsBoardDef {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub revision: Option<String>,
+    pub date: Option<String>,
+    pub url: Option<String>,
+    pub back_text: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,6 +106,8 @@ pub struct EdgeDef {
     pub side: String,
     pub align: Option<String>,
     pub label: Option<String>,
+    pub pcb_edge_offset: Option<f64>,
+    pub rotation: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]

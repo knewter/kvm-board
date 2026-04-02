@@ -130,6 +130,8 @@ pub fn load_constraints(design: &mut DesignGraph, path: &Path) -> Result<(), Loa
                         side: e.side,
                         align: e.align,
                         label: e.label,
+                        pcb_edge_offset: e.pcb_edge_offset,
+                        rotation: e.rotation,
                     })
                     .collect(),
             )
@@ -257,13 +259,13 @@ class = "power"
 
         // Constraints file
         let constraints_toml = r#"
-[[edge]]
+[[edges]]
 ref = "J1"
 side = "left"
 align = "center"
 label = "KV-01 PWR"
 
-[[group]]
+[[groups]]
 name = "psu_caps"
 refs = ["psu.C1", "psu.C2"]
 zone = "near_psu"
@@ -353,6 +355,82 @@ max_distance = 5.0
         assert_eq!(near[0].ref_, "psu.C1");
         assert_eq!(near[0].target, "psu.U1");
         assert_eq!(near[0].max_distance, Some(5.0));
+    }
+
+    #[test]
+    fn test_load_real_constraints() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../hardware/constraints.toml");
+        if !path.exists() {
+            eprintln!("Skipping: constraints.toml not found at {:?}", path);
+            return;
+        }
+
+        // Create a minimal design to attach constraints to
+        let mut design = DesignGraph {
+            board: Board {
+                name: "test".into(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+            },
+            components: Vec::new(),
+            nets: Vec::new(),
+            constraints: None,
+            placement: None,
+            routing: None,
+            violations: Vec::new(),
+        };
+
+        load_constraints(&mut design, &path).unwrap();
+
+        let constraints = design.constraints.as_ref().expect("constraints should be set");
+
+        let modules = constraints.module.as_ref().expect("modules should be present");
+        assert!(
+            modules.len() >= 2,
+            "Expected at least 2 modules, got {}",
+            modules.len()
+        );
+
+        let edges = constraints.edge.as_ref().expect("edges should be present");
+        assert!(
+            edges.len() >= 6,
+            "Expected at least 6 edge constraints, got {}",
+            edges.len()
+        );
+
+        let groups = constraints.group.as_ref().expect("groups should be present");
+        assert!(
+            groups.len() >= 5,
+            "Expected at least 5 groups, got {}",
+            groups.len()
+        );
+
+        let near = constraints.near.as_ref().expect("near should be present");
+        assert!(
+            near.len() >= 5,
+            "Expected at least 5 near constraints, got {}",
+            near.len()
+        );
+
+        // Spot-check specific values
+        let hdmi_edge = edges.iter().find(|e| e.ref_ == "J6").expect("J6 edge");
+        assert_eq!(hdmi_edge.side, "top");
+        assert_eq!(hdmi_edge.align.as_deref(), Some("pcb_edge_marker"));
+        assert_eq!(hdmi_edge.label.as_deref(), Some("KV-01 HDMI IN"));
+        assert_eq!(hdmi_edge.pcb_edge_offset, Some(3.5));
+
+        let eth_edge = edges.iter().find(|e| e.ref_ == "J9").expect("J9 edge");
+        assert_eq!(eth_edge.rotation, Some(0.0));
+
+        let esp_module = modules.iter().find(|m| m.name == "ESP32").expect("ESP32 module");
+        assert_eq!(esp_module.headers, vec!["J3", "J4"]);
+        assert_eq!(esp_module.spacing, Some(25.0));
+        assert_eq!(esp_module.edge.as_deref(), Some("left"));
     }
 
     #[test]
