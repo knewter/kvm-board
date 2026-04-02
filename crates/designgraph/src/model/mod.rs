@@ -1,0 +1,26 @@
+pub mod board;
+pub mod component;
+pub mod net;
+pub mod constraint;
+pub mod placement;
+pub mod routing;
+pub mod violation;
+
+pub use board::Board;
+pub use component::Component;
+pub use net::Net;
+pub use constraint::Constraints;
+pub use placement::Placement;
+pub use routing::Routing;
+pub use violation::Violation;
+
+#[derive(Debug, Clone)]
+pub struct DesignGraph {
+    pub board: Board,
+    pub components: Vec<Component>,
+    pub nets: Vec<Net>,
+    pub constraints: Option<Constraints>,
+    pub placement: Option<Placement>,
+    pub routing: Option<Routing>,
+    pub violations: Vec<Violation>,
+}

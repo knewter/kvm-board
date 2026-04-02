@@ -1,0 +1,43 @@
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Constraints {
+    pub edge: Option<Vec<EdgeConstraint>>,
+    pub module: Option<Vec<ModuleConstraint>>,
+    pub group: Option<Vec<GroupConstraint>>,
+    pub near: Option<Vec<NearConstraint>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EdgeConstraint {
+    #[serde(rename = "ref")]
+    pub ref_: String,
+    pub side: String,
+    pub align: Option<String>,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ModuleConstraint {
+    pub name: String,
+    pub headers: Vec<String>,
+    pub spacing: Option<f64>,
+    pub edge: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GroupConstraint {
+    pub name: String,
+    pub refs: Vec<String>,
+    pub zone: Option<String>,
+    pub stack: Option<String>,
+    pub spacing: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct NearConstraint {
+    #[serde(rename = "ref")]
+    pub ref_: String,
+    pub target: String,
+    pub max_distance: Option<f64>,
+}
