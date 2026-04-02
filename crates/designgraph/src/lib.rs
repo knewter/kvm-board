@@ -4,4 +4,7 @@ pub mod export;
 pub mod import;
 pub mod validate;
 
+#[cfg(feature = "python")]
+mod python;
+
 pub use model::DesignGraph;
