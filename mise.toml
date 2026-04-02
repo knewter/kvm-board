@@ -813,3 +813,12 @@ set -euo pipefail
 cd "{{config_root}}/scripts/kicad"
 uv run iterate.py
 """
+
+[tasks."kicad:converge"]
+description = "Run placement-routing convergence loop"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cd "{{config_root}}/scripts/kicad"
+uv run converge.py
+"""
