@@ -11,6 +11,7 @@ round results, manages snapshots, and produces a typed ConvergenceResult.
 
 from __future__ import annotations
 
+import csv
 import glob
 import json
 import os
@@ -19,11 +20,13 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 HARDWARE = ROOT / "hardware"
+METRICS_DIR = ROOT / "site" / "public" / "pcb"
 
 
 @dataclass
@@ -147,6 +150,11 @@ class ConvergenceEngine:
                 print(f"  Violations: {result.violations} "
                       f"({result.shorts} shorts, {result.unconnected} unconnected)")
 
+                # Log metrics for this round
+                self._log_round(result, best_round, int(best_violations)
+                                if best_violations != float("inf") else result.violations,
+                                rounds, "running")
+
                 # Regression check (rounds > 0 only)
                 if round_num > 0 and result.violations >= best_violations:
                     print(f"  No improvement (best was round {best_round} "
@@ -173,6 +181,9 @@ class ConvergenceEngine:
                         f"{len(feedback.get('zone_conflicts', []))} zone conflicts"
                     )
                 print()
+
+            # Write final "complete" state
+            self._write_state(best_round, int(best_violations), rounds, "complete")
 
         finally:
             self._cleanup()
@@ -338,6 +349,74 @@ class ConvergenceEngine:
         # Save feedback for potential external inspection
         routing_feedback.save_feedback(feedback, self._feedback_path)
         return feedback
+
+    # ------------------------------------------------------------------
+    # Metrics logging
+    # ------------------------------------------------------------------
+
+    def _log_round(
+        self,
+        result: RoundResult,
+        best_round: int,
+        best_violations: int,
+        rounds: list[RoundResult],
+        status: str,
+    ) -> None:
+        """Append CSV row and write JSON state for a completed round."""
+        METRICS_DIR.mkdir(parents=True, exist_ok=True)
+
+        csv_path = METRICS_DIR / "convergence_metrics.csv"
+        write_header = not csv_path.exists()
+
+        fb = result.feedback or {}
+        row = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "round": result.round_num,
+            "shorts": result.shorts,
+            "unconnected": result.unconnected,
+            "violations": result.violations,
+            "failed_nets": len(fb.get("failed_net_weights", {})),
+            "congestion_bins": len(fb.get("congestion_bins", [])),
+            "zone_conflicts": len(fb.get("zone_conflicts", [])),
+        }
+
+        with open(csv_path, "a", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(row.keys()))
+            if write_header:
+                writer.writeheader()
+            writer.writerow(row)
+
+        self._write_state(best_round, best_violations, rounds, status)
+
+    def _write_state(
+        self,
+        best_round: int,
+        best_violations: int,
+        rounds: list[RoundResult],
+        status: str,
+    ) -> None:
+        """Write convergence_state.json with current engine state."""
+        METRICS_DIR.mkdir(parents=True, exist_ok=True)
+
+        state = {
+            "current_round": rounds[-1].round_num if rounds else -1,
+            "best_round": best_round,
+            "best_violations": best_violations,
+            "status": status,
+            "rounds": [
+                {
+                    "round": r.round_num,
+                    "shorts": r.shorts,
+                    "unconnected": r.unconnected,
+                    "violations": r.violations,
+                }
+                for r in rounds
+            ],
+        }
+
+        state_path = METRICS_DIR / "convergence_state.json"
+        with open(state_path, "w") as f:
+            json.dump(state, f, indent=2)
 
     # ------------------------------------------------------------------
     # Snapshot management
