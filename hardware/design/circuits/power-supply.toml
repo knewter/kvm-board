@@ -1,0 +1,270 @@
+[subcircuit]
+name = "Power Supply"
+description = "5V USB-C input, 3.3V/2.5V/1.8V/1.2V regulation"
+
+[ports]
+VBUS = "+5V"
+V3_3 = "+3V3"
+V2_5 = "+2V5"
+V1_8 = "+1V8"
+V1_2 = "+1V2"
+GND = "GND"
+USB_CC1 = "USB_CC1"
+USB_CC2 = "USB_CC2"
+
+# -- USB-C CC pull-down resistors --
+
+[[component]]
+ref = "R1"
+value = "5.1k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-075K1L"
+
+[[component]]
+ref = "R2"
+value = "5.1k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-075K1L"
+
+# -- Power LED --
+
+[[component]]
+ref = "R3"
+value = "1k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-071KL"
+
+[[component]]
+ref = "D1"
+value = "PWR"
+footprint = "LED_SMD:LED_0805_2012Metric"
+mpn = "APHHS1005LZGKQBDZGKC"
+
+# -- Bulk input cap --
+
+[[component]]
+ref = "C1"
+value = "47u"
+footprint = "Capacitor_SMD:C_1206_3216Metric"
+mpn = "GRM31CR61C476ME15L"
+
+# -- 3.3V LDO (U1) --
+
+[[component]]
+ref = "U1"
+value = "AMS1117-3.3"
+footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+mpn = "AMS1117-3.3"
+pins = { "1" = "GND", "2" = "VOUT_3V3", "3" = "VIN_5V" }
+
+[[component]]
+ref = "C2"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C3"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C4"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# -- 1.8V LDO (U2) --
+
+[[component]]
+ref = "U2"
+value = "AMS1117-1.8"
+footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+mpn = "AMS1117-1.8"
+pins = { "1" = "GND", "2" = "VOUT_1V8", "3" = "VIN_3V3" }
+
+[[component]]
+ref = "C5"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C6"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C7"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# -- 1.2V LDO (U3) --
+
+[[component]]
+ref = "U3"
+value = "AMS1117-1.2"
+footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+mpn = "AMS1117-1.2"
+pins = { "1" = "GND", "2" = "VOUT_1V2", "3" = "VIN_3V3" }
+
+[[component]]
+ref = "C8"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C9"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C10"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# -- 2.5V LDO (U4) --
+
+[[component]]
+ref = "U4"
+value = "AMS1117-2.5"
+footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+mpn = "AMS1117-2.5"
+pins = { "1" = "GND", "2" = "VOUT_2V5", "3" = "VIN_3V3" }
+
+[[component]]
+ref = "C11"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C12"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C13"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# -- Nets --
+
+# USB-C CC pull-downs
+[[net]]
+name = "USB_CC1"
+pins = ["R1.1"]
+port = "USB_CC1"
+
+[[net]]
+name = "USB_CC2"
+pins = ["R2.1"]
+port = "USB_CC2"
+
+[[net]]
+name = "CC1_GND"
+pins = ["R1.2"]
+port = "GND"
+
+[[net]]
+name = "CC2_GND"
+pins = ["R2.2"]
+port = "GND"
+
+# Power LED
+[[net]]
+name = "LED_ANODE"
+pins = ["R3.2", "D1.2"]
+
+[[net]]
+name = "LED_5V"
+pins = ["R3.1"]
+port = "VBUS"
+
+[[net]]
+name = "LED_GND"
+pins = ["D1.1"]
+port = "GND"
+
+# Bulk cap
+[[net]]
+name = "BULK_5V"
+pins = ["C1.1"]
+port = "VBUS"
+
+[[net]]
+name = "BULK_GND"
+pins = ["C1.2"]
+port = "GND"
+
+# 3.3V LDO
+[[net]]
+name = "U1_VIN"
+pins = ["U1.3", "C2.1"]
+port = "VBUS"
+
+[[net]]
+name = "U1_VOUT"
+pins = ["U1.2", "C3.1", "C4.1"]
+port = "V3_3"
+
+[[net]]
+name = "U1_GND"
+pins = ["U1.1", "C2.2", "C3.2", "C4.2"]
+port = "GND"
+
+# 1.8V LDO
+[[net]]
+name = "U2_VIN"
+pins = ["U2.3", "C5.1"]
+port = "V3_3"
+
+[[net]]
+name = "U2_VOUT"
+pins = ["U2.2", "C6.1", "C7.1"]
+port = "V1_8"
+
+[[net]]
+name = "U2_GND"
+pins = ["U2.1", "C5.2", "C6.2", "C7.2"]
+port = "GND"
+
+# 1.2V LDO
+[[net]]
+name = "U3_VIN"
+pins = ["U3.3", "C8.1"]
+port = "V3_3"
+
+[[net]]
+name = "U3_VOUT"
+pins = ["U3.2", "C9.1", "C10.1"]
+port = "V1_2"
+
+[[net]]
+name = "U3_GND"
+pins = ["U3.1", "C8.2", "C9.2", "C10.2"]
+port = "GND"
+
+# 2.5V LDO
+[[net]]
+name = "U4_VIN"
+pins = ["U4.3", "C11.1"]
+port = "V3_3"
+
+[[net]]
+name = "U4_VOUT"
+pins = ["U4.2", "C12.1", "C13.1"]
+port = "V2_5"
+
+[[net]]
+name = "U4_GND"
+pins = ["U4.1", "C11.2", "C12.2", "C13.2"]
+port = "GND"
