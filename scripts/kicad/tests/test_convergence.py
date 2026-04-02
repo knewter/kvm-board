@@ -145,3 +145,102 @@ class TestExtractFeedback:
         # Congestion bins should have entries for positions from
         # both router summary pads and DRC unconnected positions
         assert len(feedback["congestion_bins"]) > 0
+
+
+# ---------------------------------------------------------------------------
+# Integration tests — mock pipeline (Task 6)
+# ---------------------------------------------------------------------------
+
+
+def _make_round_result(round_num: int, shorts: int, unconnected: int) -> RoundResult:
+    """Helper to build a RoundResult with given violation counts."""
+    return RoundResult(
+        round_num=round_num,
+        shorts=shorts,
+        unconnected=unconnected,
+        violations=shorts + unconnected,
+        feedback={
+            "failed_net_weights": {},
+            "congestion_bins": [],
+            "zone_conflicts": [],
+        },
+        pcb_path="/tmp/mock.kicad_pcb",
+    )
+
+
+class TestEngineHandlesCleanDRC:
+    def test_engine_handles_clean_drc(self, tmp_path):
+        """When the first round returns 0 violations, engine stops after 1 round."""
+        engine = ConvergenceEngine(max_rounds=5)
+        engine._tmpdir = str(tmp_path)
+
+        clean_result = _make_round_result(0, shorts=0, unconnected=0)
+
+        engine._run_round = MagicMock(return_value=clean_result)
+        engine._save_snapshot = MagicMock()
+        engine._restore_snapshot = MagicMock()
+        engine._cleanup = MagicMock()
+        engine._log_round = MagicMock()
+        engine._write_state = MagicMock()
+        engine._load_design_graph = MagicMock()
+
+        result = engine.solve()
+
+        assert result.best_violations == 0
+        assert result.best_round == 0
+        assert len(result.rounds) == 1
+        engine._run_round.assert_called_once()
+        engine._restore_snapshot.assert_not_called()
+
+
+class TestEngineStopsOnRegression:
+    def test_engine_stops_on_regression(self, tmp_path):
+        """Engine restores best round when violations regress."""
+        engine = ConvergenceEngine(max_rounds=5)
+        engine._tmpdir = str(tmp_path)
+
+        # Round 0: 10 violations, Round 1: 5 violations, Round 2: 8 (regression)
+        results = [
+            _make_round_result(0, shorts=2, unconnected=8),
+            _make_round_result(1, shorts=1, unconnected=4),
+            _make_round_result(2, shorts=3, unconnected=5),  # regression
+        ]
+        engine._run_round = MagicMock(side_effect=results)
+        engine._save_snapshot = MagicMock()
+        engine._restore_snapshot = MagicMock()
+        engine._cleanup = MagicMock()
+        engine._log_round = MagicMock()
+        engine._write_state = MagicMock()
+        engine._load_design_graph = MagicMock()
+
+        result = engine.solve()
+
+        assert result.best_round == 1
+        assert result.best_violations == 5
+        assert len(result.rounds) == 3
+        engine._restore_snapshot.assert_called_once_with(1)
+
+
+class TestEngineStopsOnZeroViolations:
+    def test_engine_stops_on_zero_violations(self, tmp_path):
+        """Engine stops immediately when a round hits 0 violations."""
+        engine = ConvergenceEngine(max_rounds=5)
+        engine._tmpdir = str(tmp_path)
+
+        clean_result = _make_round_result(0, shorts=0, unconnected=0)
+
+        engine._run_round = MagicMock(return_value=clean_result)
+        engine._save_snapshot = MagicMock()
+        engine._restore_snapshot = MagicMock()
+        engine._cleanup = MagicMock()
+        engine._log_round = MagicMock()
+        engine._write_state = MagicMock()
+        engine._load_design_graph = MagicMock()
+
+        result = engine.solve()
+
+        assert result.best_violations == 0
+        assert len(result.rounds) == 1
+        # Should NOT have called run_round more than once
+        assert engine._run_round.call_count == 1
+        engine._save_snapshot.assert_called_once_with(0)
