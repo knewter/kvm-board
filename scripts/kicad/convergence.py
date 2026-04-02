@@ -75,10 +75,14 @@ class ConvergenceEngine:
         max_rounds: int = 5,
         lr_scale_feedback: float = 0.7,
         placer_max_iter_feedback: int = 3000,
+        design_toml: str | None = None,
+        constraints_toml: str | None = None,
     ) -> None:
         self.max_rounds = max_rounds
         self.lr_scale_feedback = lr_scale_feedback
         self.placer_max_iter_feedback = placer_max_iter_feedback
+        self._design_toml = design_toml
+        self._constraints_toml = constraints_toml
 
         # Temp directory for snapshots and intermediate files
         self._tmpdir = tempfile.mkdtemp(prefix="convergence_")
@@ -88,6 +92,32 @@ class ConvergenceEngine:
         # PCB paths
         self._fanout_pcb = str(HARDWARE / "kvm-carrier-fanout.kicad_pcb")
         self._routed_pcb = str(HARDWARE / "kvm-carrier-routed.kicad_pcb")
+
+    # ------------------------------------------------------------------
+    # DesignGraph bridge
+    # ------------------------------------------------------------------
+
+    def _load_design_graph(self) -> None:
+        """Load DesignGraph from TOML files and export to KiCad PCB.
+
+        This is optional — if the designgraph module is not installed,
+        the step is silently skipped.
+        """
+        if not self._design_toml or not self._constraints_toml:
+            return
+
+        try:
+            import designgraph  # type: ignore[import-untyped]
+        except ImportError:
+            print("  designgraph module not available — skipping DesignGraph export")
+            return
+
+        print("  Loading DesignGraph from TOML...")
+        graph = designgraph.DesignGraph.from_toml(
+            self._design_toml, self._constraints_toml
+        )
+        graph.export_kicad_pcb(self._fanout_pcb)
+        print(f"  Exported to {self._fanout_pcb}")
 
     # ------------------------------------------------------------------
     # Public API
@@ -103,6 +133,9 @@ class ConvergenceEngine:
         print(f"=== Convergence Engine ({self.max_rounds} max rounds) ===")
         print(f"  lr_scale={self.lr_scale_feedback}, max_iter={self.placer_max_iter_feedback}")
         print()
+
+        # Optional: load DesignGraph before first round
+        self._load_design_graph()
 
         try:
             for round_num in range(self.max_rounds):

@@ -40,12 +40,26 @@ def main() -> int:
         default=3000,
         help="Max placer iterations for feedback rounds (default: 3000)",
     )
+    parser.add_argument(
+        "--design-toml",
+        type=str,
+        default=None,
+        help="Path to DesignGraph design TOML file (optional)",
+    )
+    parser.add_argument(
+        "--constraints-toml",
+        type=str,
+        default=None,
+        help="Path to DesignGraph constraints TOML file (optional)",
+    )
     args = parser.parse_args()
 
     engine = ConvergenceEngine(
         max_rounds=args.max_rounds,
         lr_scale_feedback=args.lr_scale,
         placer_max_iter_feedback=args.max_iter,
+        design_toml=args.design_toml,
+        constraints_toml=args.constraints_toml,
     )
 
     result = engine.solve()
