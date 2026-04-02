@@ -1,1 +1,271 @@
-pub fn placeholder() {}
+use std::path::Path;
+
+use crate::model::placement::{Placement, Position};
+use crate::model::DesignGraph;
+
+/// Parse an `(at X Y)` or `(at X Y R)` expression and return a Position.
+pub fn parse_at(input: &str) -> Option<Position> {
+    let input = input.trim();
+    // Strip outer parens if present
+    let inner = if input.starts_with('(') && input.ends_with(')') {
+        &input[1..input.len() - 1]
+    } else {
+        input
+    };
+    let inner = inner.trim();
+    if !inner.starts_with("at ") {
+        return None;
+    }
+    let rest = &inner[3..];
+    let tokens: Vec<&str> = rest.split_whitespace().collect();
+    if tokens.len() < 2 {
+        return None;
+    }
+    let x = tokens[0].parse::<f64>().ok()?;
+    let y = tokens[1].parse::<f64>().ok()?;
+    let rotation = if tokens.len() >= 3 {
+        tokens[2].parse::<f64>().unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    Some(Position { x, y, rotation })
+}
+
+/// Extract a reference designator from an `fp_text reference "REF"` expression.
+pub fn extract_reference(input: &str) -> Option<String> {
+    let marker = "fp_text reference \"";
+    let start = input.find(marker)? + marker.len();
+    let end = input[start..].find('"')? + start;
+    Some(input[start..end].to_string())
+}
+
+impl DesignGraph {
+    /// Read a `.kicad_pcb` file and update component positions from footprint blocks.
+    /// Returns the number of positions successfully read back.
+    pub fn load_kicad_pcb_positions(&mut self, path: &Path) -> Result<usize, std::io::Error> {
+        let content = std::fs::read_to_string(path)?;
+        let lines: Vec<&str> = content.lines().collect();
+
+        // Ensure placement exists
+        if self.placement.is_none() {
+            self.placement = Some(Placement {
+                positions: std::collections::HashMap::new(),
+            });
+        }
+
+        // Collect known refs for matching
+        let known_refs: std::collections::HashSet<String> =
+            self.components.iter().map(|c| c.ref_.clone()).collect();
+
+        let mut count = 0usize;
+        let mut i = 0;
+
+        while i < lines.len() {
+            let line = lines[i].trim();
+
+            // Detect start of a footprint block
+            if line.starts_with("(footprint ") {
+                let mut at_pos: Option<Position> = None;
+                let mut ref_name: Option<String> = None;
+                let mut depth: i32 = 0;
+
+                // Count opening parens on the footprint line itself
+                for ch in line.chars() {
+                    match ch {
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        _ => {}
+                    }
+                }
+
+                // Check if (at ...) is on the same line as (footprint ...)
+                if let Some(at_start) = line.find("(at ") {
+                    let substr = &line[at_start..];
+                    if let Some(end) = substr.find(')') {
+                        at_pos = parse_at(&substr[..=end]);
+                    }
+                }
+
+                // Scan subsequent lines within this footprint block
+                let mut j = i + 1;
+                while j < lines.len() && depth > 0 {
+                    let inner = lines[j].trim();
+
+                    for ch in inner.chars() {
+                        match ch {
+                            '(' => depth += 1,
+                            ')' => depth -= 1,
+                            _ => {}
+                        }
+                    }
+
+                    // Extract (at X Y R) — only take the first one (footprint-level)
+                    if at_pos.is_none() {
+                        if let Some(at_start) = inner.find("(at ") {
+                            let substr = &inner[at_start..];
+                            if let Some(end) = substr.find(')') {
+                                at_pos = parse_at(&substr[..=end]);
+                            }
+                        }
+                    }
+
+                    // Extract reference
+                    if ref_name.is_none() {
+                        if inner.contains("fp_text reference") {
+                            ref_name = extract_reference(inner);
+                        }
+                    }
+
+                    j += 1;
+                }
+
+                // If we got both ref and position, and the ref is known, update
+                if let (Some(ref r), Some(ref pos)) = (&ref_name, &at_pos) {
+                    if known_refs.contains(r.as_str()) {
+                        self.placement
+                            .as_mut()
+                            .unwrap()
+                            .positions
+                            .insert(r.clone(), pos.clone());
+                        count += 1;
+                    }
+                }
+
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+
+        Ok(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Board, Component, DesignGraph};
+    use indexmap::IndexMap;
+    use std::io::Write as IoWrite;
+
+    #[test]
+    fn test_parse_at_with_rotation() {
+        let pos = parse_at("(at 100.5 80.2 90)").unwrap();
+        assert!((pos.x - 100.5).abs() < 1e-9);
+        assert!((pos.y - 80.2).abs() < 1e-9);
+        assert!((pos.rotation - 90.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_parse_at_without_rotation() {
+        let pos = parse_at("(at 50.0 60.0)").unwrap();
+        assert!((pos.x - 50.0).abs() < 1e-9);
+        assert!((pos.y - 60.0).abs() < 1e-9);
+        assert!((pos.rotation - 0.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_parse_at_invalid() {
+        assert!(parse_at("(something 1 2)").is_none());
+        assert!(parse_at("").is_none());
+    }
+
+    #[test]
+    fn test_extract_reference() {
+        let input = r#"(fp_text reference "U5" (at 0 -2) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))"#;
+        assert_eq!(extract_reference(input).unwrap(), "U5");
+    }
+
+    #[test]
+    fn test_extract_reference_missing() {
+        assert!(extract_reference("(fp_text value \"10k\")").is_none());
+    }
+
+    #[test]
+    fn test_load_kicad_pcb_positions() {
+        // Write a minimal PCB file to a temp file
+        let dir = std::env::temp_dir().join("designgraph_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let pcb_path = dir.join("test_import.kicad_pcb");
+
+        let pcb_content = r#"(kicad_pcb (version 20240108) (generator "test")
+  (footprint "Package_QFP:LQFP-48"
+    (at 105.5 82.3 180)
+    (layer "F.Cu")
+    (fp_text reference "U1" (at 0 -2) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+    (fp_text value "IC" (at 0 2) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+  )
+  (footprint "Resistor_SMD:R_0402"
+    (at 110.0 90.0)
+    (layer "F.Cu")
+    (fp_text reference "R1" (at 0 -2) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+    (fp_text value "10k" (at 0 2) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+  )
+  (footprint "Capacitor_SMD:C_0402"
+    (at 120.0 95.0 45)
+    (layer "F.Cu")
+    (fp_text reference "C99" (at 0 -2) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+    (fp_text value "100nF" (at 0 2) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+  )
+)"#;
+
+        {
+            let mut f = std::fs::File::create(&pcb_path).unwrap();
+            f.write_all(pcb_content.as_bytes()).unwrap();
+        }
+
+        let mut dg = DesignGraph {
+            board: Board {
+                name: "test".into(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+            },
+            components: vec![
+                Component {
+                    ref_: "U1".into(),
+                    value: "IC".into(),
+                    footprint: "Package_QFP:LQFP-48".into(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: IndexMap::new(),
+                },
+                Component {
+                    ref_: "R1".into(),
+                    value: "10k".into(),
+                    footprint: "Resistor_SMD:R_0402".into(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: IndexMap::new(),
+                },
+            ],
+            nets: vec![],
+            constraints: None,
+            placement: None,
+            routing: None,
+            violations: vec![],
+        };
+
+        let count = dg.load_kicad_pcb_positions(&pcb_path).unwrap();
+
+        // C99 is not a known component, so only U1 and R1 should be read
+        assert_eq!(count, 2);
+
+        let pl = dg.placement.as_ref().unwrap();
+        let u1 = pl.positions.get("U1").unwrap();
+        assert!((u1.x - 105.5).abs() < 1e-9);
+        assert!((u1.y - 82.3).abs() < 1e-9);
+        assert!((u1.rotation - 180.0).abs() < 1e-9);
+
+        let r1 = pl.positions.get("R1").unwrap();
+        assert!((r1.x - 110.0).abs() < 1e-9);
+        assert!((r1.y - 90.0).abs() < 1e-9);
+        assert!((r1.rotation - 0.0).abs() < 1e-9);
+
+        // Cleanup
+        let _ = std::fs::remove_file(&pcb_path);
+    }
+}
