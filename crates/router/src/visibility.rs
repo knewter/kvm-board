@@ -91,9 +91,14 @@ pub fn build_visibility_graph(
     // A segment is blocked if it properly intersects any obstacle edge.
     // We check against the original (non-expanded) obstacle rects so that
     // routes can pass along the expanded corners but not through components.
-    let obstacle_edges: Vec<Segment> = obstacles
+    //
+    // Exception: if a segment endpoint is inside an obstacle rect (i.e. a pin
+    // that lives inside its component footprint), we skip intersection checks
+    // against that particular obstacle's edges. This allows routes to
+    // originate from / terminate at pins within component footprints.
+    let obstacle_edge_groups: Vec<[Segment; 4]> = obstacles
         .iter()
-        .flat_map(|o| o.rect.edges())
+        .map(|o| o.rect.edges())
         .collect();
 
     let mut edges = Vec::new();
@@ -101,7 +106,15 @@ pub fn build_visibility_graph(
     for i in 0..n {
         for j in (i + 1)..n {
             let seg = Segment::new(nodes[i], nodes[j]);
-            let blocked = obstacle_edges.iter().any(|oe| segments_properly_cross(&seg, oe));
+            let blocked = obstacle_edge_groups.iter().enumerate().any(|(oi, obs_edges)| {
+                // Skip this obstacle if either endpoint is inside it (pin inside footprint)
+                let pi_inside = obstacles[oi].rect.contains(&nodes[i]);
+                let pj_inside = obstacles[oi].rect.contains(&nodes[j]);
+                if pi_inside || pj_inside {
+                    return false;
+                }
+                obs_edges.iter().any(|oe| segments_properly_cross(&seg, oe))
+            });
             if !blocked {
                 let dist = nodes[i].distance_to(&nodes[j]);
                 edges.push((i, j, dist));
