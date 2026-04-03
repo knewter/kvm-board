@@ -1,1 +1,288 @@
-// Visibility graph — to be implemented
+use crate::geometry::{Point, Rect, Segment};
+use crate::obstacles::{BoardBounds, Obstacle};
+
+/// A visibility graph: nodes are pin locations and expanded obstacle corners,
+/// edges connect pairs with unobstructed line-of-sight.
+#[derive(Debug, Clone)]
+pub struct VisibilityGraph {
+    /// All nodes in the graph.
+    pub nodes: Vec<Point>,
+    /// Edges as (from_index, to_index, euclidean_distance).
+    pub edges: Vec<(usize, usize, f64)>,
+    /// Human-readable label for each node (e.g. "pin:U1-3", "corner:R1-TL").
+    pub node_labels: Vec<String>,
+}
+
+impl VisibilityGraph {
+    /// Get all neighbours of a node, returned as (neighbour_index, distance).
+    pub fn neighbors(&self, node: usize) -> Vec<(usize, f64)> {
+        let mut result = Vec::new();
+        for &(a, b, d) in &self.edges {
+            if a == node {
+                result.push((b, d));
+            } else if b == node {
+                result.push((a, d));
+            }
+        }
+        result
+    }
+}
+
+/// Pin location with a label, used as input to the visibility graph.
+#[derive(Debug, Clone)]
+pub struct PinLocation {
+    pub point: Point,
+    pub label: String,
+}
+
+/// Build a visibility graph from pin locations and obstacles.
+///
+/// - `pins`: source/target pin locations to connect
+/// - `obstacles`: component bounding boxes
+/// - `bounds`: board outline (nodes outside bounds are excluded)
+/// - `clearance`: expansion margin around obstacles (mm) for routing clearance
+///
+/// Algorithm (O(n^2 * k) where n = nodes, k = obstacle edges):
+/// 1. Add all pin locations as nodes
+/// 2. Expand each obstacle rect by clearance, add the 4 corners as nodes
+///    (only if inside board bounds and not inside any other expanded obstacle)
+/// 3. For each pair of nodes, check if the line segment between them
+///    intersects any (non-expanded) obstacle edge. If clear, add edge.
+pub fn build_visibility_graph(
+    pins: &[PinLocation],
+    obstacles: &[Obstacle],
+    bounds: &BoardBounds,
+    clearance: f64,
+) -> VisibilityGraph {
+    let mut nodes = Vec::new();
+    let mut labels = Vec::new();
+
+    // Expanded obstacle rects (for corner generation and interior checks).
+    let expanded: Vec<Rect> = obstacles.iter().map(|o| o.rect.expanded(clearance)).collect();
+
+    // 1. Add pin nodes.
+    for pin in pins {
+        nodes.push(pin.point);
+        labels.push(pin.label.clone());
+    }
+
+    // 2. Add expanded obstacle corners.
+    let corner_names = ["TL", "TR", "BR", "BL"];
+    for (i, obs) in obstacles.iter().enumerate() {
+        let corners = expanded[i].corners();
+        for (ci, corner) in corners.iter().enumerate() {
+            // Skip if outside board bounds.
+            if !bounds.contains(corner) {
+                continue;
+            }
+            // Skip if inside another expanded obstacle.
+            let inside_other = expanded.iter().enumerate().any(|(j, exp)| {
+                j != i && is_strictly_inside(corner, exp)
+            });
+            if inside_other {
+                continue;
+            }
+            nodes.push(*corner);
+            labels.push(format!("corner:{}-{}", obs.component_ref, corner_names[ci]));
+        }
+    }
+
+    // 3. Build edges: check line-of-sight between all node pairs.
+    // A segment is blocked if it properly intersects any obstacle edge.
+    // We check against the original (non-expanded) obstacle rects so that
+    // routes can pass along the expanded corners but not through components.
+    let obstacle_edges: Vec<Segment> = obstacles
+        .iter()
+        .flat_map(|o| o.rect.edges())
+        .collect();
+
+    let mut edges = Vec::new();
+    let n = nodes.len();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let seg = Segment::new(nodes[i], nodes[j]);
+            let blocked = obstacle_edges.iter().any(|oe| segments_properly_cross(&seg, oe));
+            if !blocked {
+                let dist = nodes[i].distance_to(&nodes[j]);
+                edges.push((i, j, dist));
+            }
+        }
+    }
+
+    VisibilityGraph {
+        nodes,
+        edges,
+        node_labels: labels,
+    }
+}
+
+/// Check if a point is strictly inside a rect (not on the boundary).
+fn is_strictly_inside(p: &Point, r: &Rect) -> bool {
+    let margin = 1e-6;
+    p.x > r.x + margin
+        && p.x < r.x + r.w - margin
+        && p.y > r.y + margin
+        && p.y < r.y + r.h - margin
+}
+
+/// Check if two segments properly cross each other (interior intersection).
+/// This is similar to `Segment::intersects` but excludes shared-endpoint cases
+/// where a segment starts/ends exactly at an obstacle corner — those are
+/// allowed since corner nodes sit on the obstacle boundary by design.
+fn segments_properly_cross(a: &Segment, b: &Segment) -> bool {
+    // If they share an endpoint, that is not a blocking intersection.
+    if points_close(a.p1, b.p1) || points_close(a.p1, b.p2)
+        || points_close(a.p2, b.p1) || points_close(a.p2, b.p2)
+    {
+        return false;
+    }
+    a.intersects(b)
+}
+
+fn points_close(a: Point, b: Point) -> bool {
+    (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pin(x: f64, y: f64, label: &str) -> PinLocation {
+        PinLocation {
+            point: Point::new(x, y),
+            label: label.to_string(),
+        }
+    }
+
+    #[test]
+    fn no_obstacles_direct_visibility() {
+        let pins = vec![
+            pin(10.0, 10.0, "A"),
+            pin(90.0, 70.0, "B"),
+            pin(50.0, 40.0, "C"),
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &[], &bounds, 0.5);
+
+        // 3 pins, no obstacles => 3 nodes, 3 edges (complete graph on 3 nodes)
+        assert_eq!(graph.nodes.len(), 3);
+        assert_eq!(graph.edges.len(), 3);
+
+        // Every pin should see every other pin
+        let n_a = graph.neighbors(0);
+        assert_eq!(n_a.len(), 2);
+    }
+
+    #[test]
+    fn obstacle_blocks_direct_path() {
+        // Two pins on opposite sides of a wide obstacle
+        let pins = vec![
+            pin(5.0, 25.0, "left"),
+            pin(95.0, 25.0, "right"),
+        ];
+        let obstacles = vec![
+            Obstacle {
+                id: 0,
+                rect: Rect::new(40.0, 10.0, 20.0, 30.0), // blocks y=25 line between x=40..60
+                component_ref: "U1".to_string(),
+                layer: "F.Cu".to_string(),
+            },
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &obstacles, &bounds, 0.5);
+
+        // There should be no direct edge between pin 0 (left) and pin 1 (right)
+        let direct = graph.edges.iter().any(|&(a, b, _)| {
+            (a == 0 && b == 1) || (a == 1 && b == 0)
+        });
+        assert!(!direct, "direct path should be blocked by obstacle");
+
+        // But there should be corner nodes that allow routing around
+        assert!(graph.nodes.len() > 2, "should have corner nodes");
+        assert!(!graph.edges.is_empty(), "should have some edges for routing around");
+
+        // Each pin should have at least one neighbor (a corner node)
+        assert!(!graph.neighbors(0).is_empty(), "left pin should see some corners");
+        assert!(!graph.neighbors(1).is_empty(), "right pin should see some corners");
+    }
+
+    #[test]
+    fn corner_nodes_outside_bounds_excluded() {
+        // Obstacle at the very edge — some expanded corners will be outside
+        let pins = vec![pin(50.0, 50.0, "center")];
+        let obstacles = vec![
+            Obstacle {
+                id: 0,
+                rect: Rect::new(0.0, 0.0, 10.0, 10.0), // top-left corner of board
+                component_ref: "R1".to_string(),
+                layer: "F.Cu".to_string(),
+            },
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &obstacles, &bounds, 1.0);
+
+        // TL corner (-1, -1) is outside board, should be excluded
+        let has_negative = graph.nodes.iter().any(|p| p.x < -0.5 || p.y < -0.5);
+        assert!(!has_negative, "no nodes should be outside board bounds");
+    }
+
+    #[test]
+    fn neighbors_returns_both_directions() {
+        let pins = vec![
+            pin(10.0, 10.0, "A"),
+            pin(20.0, 10.0, "B"),
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &[], &bounds, 0.5);
+
+        let n0 = graph.neighbors(0);
+        let n1 = graph.neighbors(1);
+        assert_eq!(n0.len(), 1);
+        assert_eq!(n1.len(), 1);
+        assert_eq!(n0[0].0, 1);
+        assert_eq!(n1[0].0, 0);
+    }
+
+    #[test]
+    fn path_around_obstacle_exists() {
+        // Verify that a multi-hop path exists around the obstacle
+        let pins = vec![
+            pin(5.0, 25.0, "left"),
+            pin(95.0, 25.0, "right"),
+        ];
+        let obstacles = vec![
+            Obstacle {
+                id: 0,
+                rect: Rect::new(40.0, 10.0, 20.0, 30.0),
+                component_ref: "U1".to_string(),
+                layer: "F.Cu".to_string(),
+            },
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &obstacles, &bounds, 0.5);
+
+        // BFS to verify connectivity between pin 0 and pin 1
+        let path_exists = bfs_connected(&graph, 0, 1);
+        assert!(path_exists, "there must be a path around the obstacle");
+    }
+
+    /// Simple BFS connectivity check for testing.
+    fn bfs_connected(graph: &VisibilityGraph, start: usize, goal: usize) -> bool {
+        let mut visited = vec![false; graph.nodes.len()];
+        let mut queue = std::collections::VecDeque::new();
+        visited[start] = true;
+        queue.push_back(start);
+        while let Some(current) = queue.pop_front() {
+            if current == goal {
+                return true;
+            }
+            for (neighbor, _) in graph.neighbors(current) {
+                if !visited[neighbor] {
+                    visited[neighbor] = true;
+                    queue.push_back(neighbor);
+                }
+            }
+        }
+        false
+    }
+}
