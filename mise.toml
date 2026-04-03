@@ -822,3 +822,16 @@ set -euo pipefail
 cd "{{config_root}}/scripts/kicad"
 uv run converge.py
 """
+
+[tasks."kicad:converge:watch"]
+description = "Run convergence loop with site dev server for live preview"
+run = """
+#!/usr/bin/env bash
+cd {{config_root}}/site && npx astro dev &
+SITE_PID=$!
+sleep 3
+echo "Site dev server at http://localhost:4321/converge"
+cd {{config_root}} && uv run scripts/kicad/converge.py "$@"
+echo "Convergence complete. Press Ctrl+C to stop site."
+wait $SITE_PID
+"""
