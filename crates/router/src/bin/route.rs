@@ -1,0 +1,83 @@
+use std::path::Path;
+use std::process;
+
+use designgraph::toml_parser::load_design;
+use designgraph::model::routing::{Routing, Trace};
+use pcb_router::router::{route_design, RoutingConfig};
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+
+    if args.len() < 2 {
+        eprintln!("Usage: route <design.toml> [output.kicad_pcb]");
+        process::exit(1);
+    }
+
+    let design_path = Path::new(&args[1]);
+    let output_path = args.get(2).map(|s| s.as_str());
+
+    // Load design
+    eprintln!("Loading design from {:?}...", design_path);
+    let mut design = match load_design(design_path) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("Error loading design: {e}");
+            process::exit(1);
+        }
+    };
+
+    eprintln!(
+        "  Board: {} ({}x{} mm, {} layers)",
+        design.board.name, design.board.width, design.board.height, design.board.layers
+    );
+    eprintln!("  Components: {}", design.components.len());
+    eprintln!("  Nets: {}", design.nets.len());
+
+    // Route
+    let config = RoutingConfig::default();
+    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}...",
+        config.clearance, config.trace_width, config.max_iterations);
+
+    let result = route_design(&design, &config);
+
+    // Summary
+    eprintln!("\n--- Routing Summary ---");
+    eprintln!("  Iterations: {}", result.iterations);
+    eprintln!("  Routed: {} nets", result.routes.len());
+    eprintln!("  Failed: {} nets", result.failed.len());
+
+    if !result.failed.is_empty() {
+        eprintln!("  Failed nets:");
+        for name in &result.failed {
+            eprintln!("    - {name}");
+        }
+    }
+
+    // Write routes back to the design graph
+    let traces: Vec<Trace> = result.routes.iter().map(|r| Trace {
+        net: r.net_name.clone(),
+        layer: r.layer.clone(),
+        width: r.width,
+        points: r.points.clone(),
+    }).collect();
+
+    design.routing = Some(Routing {
+        traces,
+        vias: Vec::new(),
+    });
+
+    // Export
+    if let Some(out_path) = output_path {
+        let pcb = design.to_kicad_pcb();
+        match std::fs::write(out_path, &pcb) {
+            Ok(()) => eprintln!("Wrote {out_path} ({} bytes)", pcb.len()),
+            Err(e) => {
+                eprintln!("Error writing output: {e}");
+                process::exit(1);
+            }
+        }
+    } else {
+        // Write to stdout
+        print!("{}", design.to_kicad_pcb());
+    }
+}

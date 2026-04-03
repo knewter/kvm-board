@@ -805,6 +805,10 @@ run = "cargo test -p designgraph -- --nocapture"
 description = "Build Python bindings for designgraph"
 run = "cd crates/designgraph && maturin develop --features python"
 
+[tasks."designgraph:route"]
+description = "Route using Rust visibility-graph router"
+run = "cargo run -p pcb-router --bin route -- hardware/design/kehvm.toml hardware/kvm-carrier-routed.kicad_pcb"
+
 [tasks."kicad:iterate"]
 description = "Placement-routing iteration loop (converges to best DRC)"
 run = """
