@@ -1,0 +1,252 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Convergence Dashboard">
+  <div class="min-h-screen bg-base-200">
+    <!-- Header bar -->
+    <div class="bg-base-100 border-b border-base-300 px-6 py-3 flex items-center justify-between sticky top-12 z-40">
+      <div class="flex items-center gap-4">
+        <span id="pulse" class="w-2 h-2 rounded-full bg-base-content/20"></span>
+        <span class="text-xs font-bold uppercase tracking-widest">Convergence</span>
+        <span id="status-badge" class="text-xs px-2 py-0.5 font-mono bg-base-200">idle</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="/dev" class="text-xs text-base-content/40 hover:text-primary transition-colors">Pipeline</a>
+        <a href="/tscircuit" class="text-xs text-base-content/40 hover:text-primary transition-colors">tscircuit</a>
+      </div>
+    </div>
+
+    <div class="max-w-[1400px] mx-auto p-4 grid grid-cols-12 gap-4">
+
+      <!-- Left: Chart + Best result -->
+      <div class="col-span-3 space-y-3">
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Violations per Round</div>
+          <canvas id="chart" class="w-full" height="200"></canvas>
+        </div>
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Best Result</div>
+          <div id="best-panel" class="space-y-2">
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div id="best-round" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Round</div>
+              </div>
+              <div>
+                <div id="best-shorts" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Shorts</div>
+              </div>
+              <div>
+                <div id="best-unconnected" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Open</div>
+              </div>
+            </div>
+            <div class="text-center">
+              <div id="best-violations" class="text-3xl font-bold tabular-nums text-base-content/15">--</div>
+              <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Total Violations</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Board render -->
+      <div class="col-span-6 space-y-3">
+        <div id="render-container" class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden">
+          <span class="text-base-content/15 text-xs">No render yet</span>
+        </div>
+        <div id="round-label" class="text-center text-xs text-base-content/30 tabular-nums"></div>
+      </div>
+
+      <!-- Right: Rounds table + Feedback -->
+      <div class="col-span-3 space-y-3">
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Rounds</div>
+          <div id="rounds-table" class="overflow-y-auto max-h-64">
+            <table class="table table-xs w-full">
+              <thead>
+                <tr class="text-[0.55rem] uppercase tracking-wider text-base-content/30">
+                  <th>Round</th>
+                  <th class="text-right">Shorts</th>
+                  <th class="text-right">Open</th>
+                  <th class="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody id="rounds-body">
+                <tr><td colspan="4" class="text-center text-base-content/20">No data</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Feedback</div>
+          <div id="feedback" class="text-xs text-base-content/40 space-y-1 max-h-48 overflow-y-auto">
+            <div>Waiting for convergence data...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.3; }
+      50% { opacity: 1; }
+    }
+    .pulse-active {
+      animation: pulse-glow 1.5s ease-in-out infinite;
+      background-color: oklch(var(--p));
+    }
+  </style>
+
+  <script is:inline>
+    const POLL = 2000;
+    let prev = null;
+    const $ = s => document.getElementById(s);
+
+    function drawChart(rounds) {
+      const canvas = $('chart');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+      const W = rect.width;
+      const H = rect.height;
+
+      ctx.clearRect(0, 0, W, H);
+      if (!rounds.length) return;
+
+      const maxV = Math.max(...rounds.map(r => r.violations), 1);
+      const barW = Math.max(8, Math.min(40, (W - 40) / rounds.length - 4));
+      const gap = 4;
+      const chartH = H - 24;
+      const startX = (W - rounds.length * (barW + gap)) / 2;
+
+      rounds.forEach((r, i) => {
+        const x = startX + i * (barW + gap);
+        const shortsH = (r.shorts / maxV) * chartH;
+        const openH = (r.unconnected / maxV) * chartH;
+
+        // Shorts (red) stacked on bottom
+        ctx.fillStyle = 'oklch(0.65 0.2 25)';
+        ctx.fillRect(x, H - 16 - shortsH - openH, barW, shortsH);
+
+        // Unconnected (blue) stacked on top of shorts
+        ctx.fillStyle = 'oklch(0.65 0.15 250)';
+        ctx.fillRect(x, H - 16 - openH, barW, openH);
+
+        // Label
+        ctx.fillStyle = 'oklch(0.5 0 0)';
+        ctx.font = '9px JetBrains Mono, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('R' + r.round, x + barW / 2, H - 4);
+      });
+    }
+
+    function updateBest(data) {
+      if (data.best_round == null) return;
+      const best = data.rounds.find(r => r.round === data.best_round);
+      if (!best) return;
+
+      $('best-round').textContent = best.round;
+      $('best-round').className = 'text-2xl font-bold tabular-nums text-primary';
+
+      const sc = best.shorts === 0 ? 'text-success' : 'text-error';
+      $('best-shorts').textContent = best.shorts;
+      $('best-shorts').className = `text-2xl font-bold tabular-nums ${sc}`;
+
+      $('best-unconnected').textContent = best.unconnected;
+      $('best-unconnected').className = 'text-2xl font-bold tabular-nums text-base-content/60';
+
+      $('best-violations').textContent = best.violations;
+      $('best-violations').className = `text-3xl font-bold tabular-nums ${best.violations === 0 ? 'text-success' : 'text-warning'}`;
+    }
+
+    function updateRoundsTable(rounds) {
+      if (!rounds.length) return;
+      $('rounds-body').innerHTML = rounds.map(r => {
+        const sc = r.shorts === 0 ? 'text-success' : 'text-error';
+        return `<tr class="hover">
+          <td class="font-mono tabular-nums">R${r.round}</td>
+          <td class="text-right font-mono tabular-nums ${sc}">${r.shorts}</td>
+          <td class="text-right font-mono tabular-nums">${r.unconnected}</td>
+          <td class="text-right font-mono tabular-nums font-medium">${r.violations}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function updateRender(data) {
+      const img = $('render-container').querySelector('img');
+      const src = '/pcb/pipeline-render.png?t=' + Date.now();
+      if (img) {
+        img.src = src;
+      } else {
+        $('render-container').innerHTML = `<img src="${src}" alt="Board render" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<span class=\\'text-base-content/15 text-xs\\'>Render not available</span>'" />`;
+      }
+      const label = data.status === 'running'
+        ? `Round ${data.current_round} in progress...`
+        : data.status === 'complete'
+        ? `Complete — best: R${data.best_round} (${data.best_violations} violations)`
+        : '';
+      $('round-label').textContent = label;
+    }
+
+    function updateFeedback(data) {
+      const lines = [];
+      if (data.rounds.length > 1) {
+        const last = data.rounds[data.rounds.length - 1];
+        const prev = data.rounds[data.rounds.length - 2];
+        const delta = last.violations - prev.violations;
+        const arrow = delta < 0 ? 'Improved' : delta > 0 ? 'Regressed' : 'No change';
+        lines.push(`R${last.round}: ${last.violations} violations (${arrow}${delta !== 0 ? ' by ' + Math.abs(delta) : ''})`);
+      }
+      if (data.best_round != null) {
+        lines.push(`Best so far: R${data.best_round} with ${data.best_violations} violations`);
+      }
+      if (data.status === 'complete') {
+        lines.push('Convergence loop complete.');
+      } else if (data.status === 'running') {
+        lines.push(`Running round ${data.current_round}...`);
+      }
+      if (lines.length) {
+        $('feedback').innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+      }
+    }
+
+    function updateStatus(data) {
+      const badge = $('status-badge');
+      badge.textContent = data.status;
+      badge.className = `text-xs px-2 py-0.5 font-mono ${
+        data.status === 'running' ? 'bg-primary/20 text-primary' :
+        data.status === 'complete' ? 'bg-success/20 text-success' : 'bg-base-200'
+      }`;
+      const pulse = $('pulse');
+      pulse.className = data.status === 'running'
+        ? 'w-2 h-2 rounded-full pulse-active'
+        : 'w-2 h-2 rounded-full bg-base-content/20';
+    }
+
+    async function poll() {
+      try {
+        const r = await fetch('/pcb/convergence_state.json?t=' + Date.now());
+        if (!r.ok) return;
+        const d = await r.json();
+        const j = JSON.stringify(d);
+        if (j === prev) return;
+        prev = j;
+
+        drawChart(d.rounds || []);
+        updateBest(d);
+        updateRoundsTable(d.rounds || []);
+        updateRender(d);
+        updateFeedback(d);
+        updateStatus(d);
+      } catch (e) {}
+    }
+
+    setInterval(poll, POLL);
+    poll();
+  </script>
+</Layout>
