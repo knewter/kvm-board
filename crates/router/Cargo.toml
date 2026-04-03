@@ -1,0 +1,12 @@
+[package]
+name = "pcb-router"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+designgraph = { path = "../designgraph" }
+ordered-float = "4"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
