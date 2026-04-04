@@ -2555,3 +2555,39 @@ def kvm_constraints():
 
 if __name__ == "__main__":
     main()
+
+
+# ── Pin position extraction helper ────────────────────────────────
+# Extracts pin connection points from KiCad symbol library at runtime.
+# This prevents hardcoded coordinates from going stale when libraries update.
+
+def _extract_pin_positions(lib_name: str, sym_name: str) -> dict:
+    """Extract pin name → (sym_x, sym_y) mapping from a KiCad symbol.
+
+    Returns the 'at' coordinates (the wire connection points) for each pin.
+    These are in symbol-local coordinates — to get schematic coordinates:
+        sch_x = placement_x + sym_x
+        sch_y = placement_y - sym_y  (KiCad Y is inverted in schematics)
+    """
+    import re as _re
+    sym_text = extract_symbol(lib_name, sym_name)
+    pins = {}
+    for m in _re.finditer(
+        r'\(pin\s+\w+\s+\w+\s+\(at\s+([\d.-]+)\s+([\d.-]+)',
+        sym_text
+    ):
+        px, py = float(m.group(1)), float(m.group(2))
+        # Find the pin name that follows
+        rest = sym_text[m.end():]
+        name_m = _re.search(r'\(name\s+"([^"]+)"', rest)
+        if name_m:
+            name = name_m.group(1)
+            if name not in pins:
+                pins[name] = (px, py)
+            else:
+                # Duplicate pin name (e.g. D+ appears twice) — store as list
+                if isinstance(pins[name], list):
+                    pins[name].append((px, py))
+                else:
+                    pins[name] = [pins[name], (px, py)]
+    return pins
