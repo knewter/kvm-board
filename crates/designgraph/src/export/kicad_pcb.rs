@@ -138,6 +138,12 @@ impl DesignGraph {
         }
     }
 
+    /// Strip subcircuit prefix from a component ref.
+    /// "pwr.R1" → "R1", "hdmi.U5" → "U5", "R1" → "R1"
+    fn kicad_ref(ref_: &str) -> &str {
+        ref_.rsplit('.').next().unwrap_or(ref_)
+    }
+
     fn write_footprints(&self, s: &mut String) {
         let positions = self.placement.as_ref();
 
@@ -152,6 +158,8 @@ impl DesignGraph {
                 (0.0, 0.0, 0.0)
             };
 
+            let ref_name = Self::kicad_ref(&comp.ref_);
+
             writeln!(s, "  (footprint \"{}\"", comp.footprint).unwrap();
             if rot != 0.0 {
                 writeln!(s, "    (at {x:.4} {y:.4} {rot:.1})").unwrap();
@@ -161,14 +169,17 @@ impl DesignGraph {
             writeln!(s, "    (layer \"F.Cu\")").unwrap();
             writeln!(
                 s,
-                "    (fp_text reference \"{}\" (at 0 -2) (layer \"F.SilkS\") (effects (font (size 1 1) (thickness 0.15))))",
-                comp.ref_
+                "    (property \"Reference\" \"{}\"", ref_name
             ).unwrap();
-            writeln!(
-                s,
-                "    (fp_text value \"{}\" (at 0 2) (layer \"F.Fab\") (effects (font (size 1 1) (thickness 0.15))))",
-                comp.value
-            ).unwrap();
+            writeln!(s, "      (at 0 -2)").unwrap();
+            writeln!(s, "      (layer \"F.SilkS\")").unwrap();
+            writeln!(s, "      (effects (font (size 1 1) (thickness 0.15)))").unwrap();
+            writeln!(s, "    )").unwrap();
+            writeln!(s, "    (property \"Value\" \"{}\"", comp.value).unwrap();
+            writeln!(s, "      (at 0 2)").unwrap();
+            writeln!(s, "      (layer \"F.Fab\")").unwrap();
+            writeln!(s, "      (effects (font (size 1 1) (thickness 0.15)))").unwrap();
+            writeln!(s, "    )").unwrap();
             writeln!(s, "  )").unwrap();
         }
     }

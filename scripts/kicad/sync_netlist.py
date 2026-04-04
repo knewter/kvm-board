@@ -117,19 +117,31 @@ def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
         pad_match = re.match(r'\s+\(pad "(\w+)"', line)
         if pad_match and current_ref:
             current_pad = pad_match.group(1)
-            # Look ahead for the (net "...") line within this pad block
+            correct_net = pin_to_net.get((current_ref, current_pad))
+            if not correct_net:
+                continue
+
+            # Look ahead for existing (net "...") or the closing ) of the pad
+            found_net = False
             for j in range(i + 1, min(i + 10, len(lines))):
                 net_match = re.match(r'(\s+)\(net "([^"]*)"\)', lines[j])
                 if net_match:
-                    indent = net_match.group(1)
                     old_net = net_match.group(2)
-                    correct_net = pin_to_net.get((current_ref, current_pad))
-                    if correct_net and correct_net != old_net:
+                    if correct_net != old_net:
+                        indent = net_match.group(1)
                         lines[j] = f'{indent}(net "{correct_net}")\n'
                         updated += 1
+                    found_net = True
                     break
-                # Stop looking if we hit another pad or close paren
-                if re.match(r'\s+\(pad ', lines[j]) or lines[j].strip() == ')':
+                # If we hit closing ) of the pad block, insert net before it
+                if lines[j].strip() == ')':
+                    indent = re.match(r'(\s*)', lines[j]).group(1)
+                    lines.insert(j, f'{indent}\t(net "{correct_net}")\n')
+                    updated += 1
+                    found_net = True
+                    break
+                # Stop if we hit another pad
+                if re.match(r'\s+\(pad ', lines[j]):
                     break
 
     with open(pcb_path, "w") as f:
