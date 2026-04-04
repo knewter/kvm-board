@@ -8,3 +8,4 @@ baseline	38	0	38	0	keep	baseline from convergence round 2
 0fd2f8e	0	0	0	0	keep	USB-C J8 schematic fix: 0 ERC issues (was 11)
 ffe75e0	518	199	319	281	discard	USB-C fix breaks routing (new nets conflict with existing layout)
 b1d3e8f	0	0	0	0	keep	ZERO ERC violations (was 30): USB-C fix + custom sym + all pins connected
+4834849	116	34	82	0	keep	unified pipeline: TOML→DesignGraph→PCB→layout→route (first run)
