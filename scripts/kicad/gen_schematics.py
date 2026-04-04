@@ -2189,75 +2189,74 @@ def gen_connectors(root_uuid, page="8"):
         mpn="TYPE-C-31-M-12",
     )
 
-    # Pin tip positions from USB_C_Receptacle_USB2.0_16P symbol library:
-    #   Right-side pins (rot=180): tip at (10.16, sym_y) → sch (j5x+10.16, j5y-sym_y)
-    #   Bottom pins (rot=90): tip at (sym_x, sym_y+5.08) → sch (j5x+sym_x, j5y-sym_y-5.08)
+    # Pin 'at' positions = wire connection points (NOT tips — KiCad terminology:
+    # the 'at' coord IS where wires connect, pin extends AWAY from 'at' into body).
     #
-    # Actual pin positions from library (verified):
-    #   VBUS:   base(15.24, 15.24)  rot=180 → tip(10.16, 15.24)
-    #   CC1:    base(15.24, 10.16)  rot=180 → tip(10.16, 10.16)
-    #   CC2:    base(15.24,  7.62)  rot=180 → tip(10.16,  7.62)
-    #   D-:     base(15.24,  2.54)  rot=180 → tip(10.16,  2.54) (A7)
-    #   D-:     base(15.24,  0.00)  rot=180 → tip(10.16,  0.00) (B7)
-    #   D+:     base(15.24, -2.54)  rot=180 → tip(10.16, -2.54) (A6)
-    #   D+:     base(15.24, -5.08)  rot=180 → tip(10.16, -5.08) (B6)
-    #   SBU1:   base(15.24,-12.70)  rot=180 → tip(10.16,-12.70) (A8)
-    #   SBU2:   base(15.24,-15.24)  rot=180 → tip(10.16,-15.24) (B8)
-    #   GND:    base( 0.00,-22.86)  rot=90  → tip( 0.00,-17.78)
-    #   SHIELD: base(-7.62,-22.86)  rot=90  → tip(-7.62,-17.78)
+    # Actual pin 'at' positions from USB_C_Receptacle_USB2.0_16P library:
+    #   VBUS:   at(15.24, 15.24)  rot=180  → wire connects at (j5x+15.24, j5y-15.24)
+    #   CC1:    at(15.24, 10.16)  rot=180  → wire connects at (j5x+15.24, j5y-10.16)
+    #   CC2:    at(15.24,  7.62)  rot=180  → wire connects at (j5x+15.24, j5y-7.62)
+    #   D-:     at(15.24,  2.54)  rot=180  → (j5x+15.24, j5y-2.54)   (A7)
+    #   D-:     at(15.24,  0.00)  rot=180  → (j5x+15.24, j5y)        (B7)
+    #   D+:     at(15.24, -2.54)  rot=180  → (j5x+15.24, j5y+2.54)   (A6)
+    #   D+:     at(15.24, -5.08)  rot=180  → (j5x+15.24, j5y+5.08)   (B6)
+    #   SBU1:   at(15.24,-12.70)  rot=180  → (j5x+15.24, j5y+12.70)  (A8)
+    #   SBU2:   at(15.24,-15.24)  rot=180  → (j5x+15.24, j5y+15.24)  (B8)
+    #   GND:    at( 0.00,-22.86)  rot=90   → (j5x, j5y+22.86)
+    #   SHIELD: at(-7.62,-22.86)  rot=90   → (j5x-7.62, j5y+22.86)
 
-    # VBUS → +5V (tip at sym 10.16, 15.24)
-    usbc_vbus_x = snap(j5x + 10.16)
+    # VBUS → +5V
+    usbc_vbus_x = snap(j5x + 15.24)
     usbc_vbus_y = snap(j5y - 15.24)
     s_out += place_symbol(
         "power:+5V", next_ref("#PWR"), None, "+5V", usbc_vbus_x, usbc_vbus_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # CC1 (tip at sym 10.16, 10.16) → USB_CC1 global label
-    usbc_cc1_x = snap(j5x + 10.16)
+    # CC1 → USB_CC1
+    usbc_cc1_x = snap(j5x + 15.24)
     usbc_cc1_y = snap(j5y - 10.16)
     s_out += global_label("USB_CC1", snap(usbc_cc1_x + 15.24), usbc_cc1_y, rotation=0)
     s_out += wire(usbc_cc1_x, usbc_cc1_y, snap(usbc_cc1_x + 15.24), usbc_cc1_y)
 
-    # CC2 (tip at sym 10.16, 7.62) → USB_CC2 global label
-    usbc_cc2_x = snap(j5x + 10.16)
+    # CC2 → USB_CC2
+    usbc_cc2_x = snap(j5x + 15.24)
     usbc_cc2_y = snap(j5y - 7.62)
     s_out += global_label("USB_CC2", snap(usbc_cc2_x + 15.24), usbc_cc2_y, rotation=0)
     s_out += wire(usbc_cc2_x, usbc_cc2_y, snap(usbc_cc2_x + 15.24), usbc_cc2_y)
 
-    # D+/D- connect to USB hub upstream port
-    # D+ A6 (tip at sym 10.16, -2.54) and B6 (tip at sym 10.16, -5.08)
-    usbc_dp_x = snap(j5x + 10.16)
-    usbc_dp_y = snap(j5y + 2.54)   # sym_y=-2.54 → sch j5y-(-2.54) = j5y+2.54
+    # D+ A6 (sym_y=-2.54 → sch j5y+2.54) and B6 (sym_y=-5.08 → sch j5y+5.08)
+    usbc_dp_x = snap(j5x + 15.24)
+    usbc_dp_y = snap(j5y + 2.54)
     s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dp_y, snap(usbc_dp_x + 15.24), usbc_dp_y)
-    usbc_dp2_y = snap(j5y + 5.08)  # B6: sym_y=-5.08 → j5y+5.08
+    usbc_dp2_y = snap(j5y + 5.08)
     s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp2_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dp2_y, snap(usbc_dp_x + 15.24), usbc_dp2_y)
-    # D- A7 (tip at sym 10.16, 2.54) and B7 (tip at sym 10.16, 0.00)
-    usbc_dm_y = snap(j5y - 2.54)   # A7: sym_y=2.54 → j5y-2.54
+
+    # D- A7 (sym_y=2.54 → sch j5y-2.54) and B7 (sym_y=0 → sch j5y)
+    usbc_dm_y = snap(j5y - 2.54)
     s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dm_y, snap(usbc_dp_x + 15.24), usbc_dm_y)
-    usbc_dm2_y = snap(j5y - 0.0)   # B7: sym_y=0.00 → j5y
+    usbc_dm2_y = snap(j5y)
     s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm2_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dm2_y, snap(usbc_dp_x + 15.24), usbc_dm2_y)
 
-    # SBU1/SBU2 → no_connect (tips at sym 10.16, -12.70 and -15.24)
+    # SBU1/SBU2 → no_connect (sym_y=-12.70→j5y+12.70, sym_y=-15.24→j5y+15.24)
     for nc_sym_y in [-12.70, -15.24]:
-        s_out += no_connect(snap(j5x + 10.16), snap(j5y - nc_sym_y))
+        s_out += no_connect(snap(j5x + 15.24), snap(j5y - nc_sym_y))
 
-    # GND (tip at sym 0, -17.78) → sch (j5x, j5y+17.78)
+    # GND (at sym 0, -22.86 → sch j5x, j5y+22.86)
     usbc_gnd_x = snap(j5x)
-    usbc_gnd_y = snap(j5y + 17.78)
+    usbc_gnd_y = snap(j5y + 22.86)
     s_out += place_symbol(
         "power:GND", next_ref("#PWR"), None, "GND", usbc_gnd_x, usbc_gnd_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # SHIELD (tip at sym -7.62, -17.78) → sch (j5x-7.62, j5y+17.78) → GND
+    # SHIELD (at sym -7.62, -22.86 → sch j5x-7.62, j5y+22.86) → GND
     usbc_sh_x = snap(j5x - 7.62)
-    usbc_sh_y = snap(j5y + 17.78)
+    usbc_sh_y = snap(j5y + 22.86)
     s_out += place_symbol(
         "power:GND", next_ref("#PWR"), None, "GND", usbc_sh_x, usbc_sh_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
