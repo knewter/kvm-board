@@ -48,7 +48,7 @@ def _point_to_seg_dist(px, py, sx, sy, ex, ey):
     return math.sqrt((px-sx-t*dx)**2 + (py-sy-t*dy)**2)
 
 
-def add_gnd_stitching_vias(pcb, content, grid_mm=10.0, via_size=0.45, via_drill=0.2):
+def add_gnd_stitching_vias(pcb, content, grid_mm=5.0, via_size=0.45, via_drill=0.2):
     """Add GND stitching vias on a grid across the board."""
     # Find GND net ID
     gnd_id = None
