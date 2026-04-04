@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Fast convergence — run with: uv run fast_converge.py (from scripts/kicad/)"""
 """Fast convergence loop — DesignGraph + in-process layout + GPU.
 
 Architecture:
@@ -56,7 +55,7 @@ def run_gen():
     print(f"  Gen: {time.time()-t0:.1f}s")
 
 
-def run_layout(round_num=0, feedback_path=None, use_gpu=False):
+def run_layout(round_num=0, feedback_path=None, use_gpu=True):
     """Run layout_board.main() in-process. Requires torch + kicad-python."""
     if round_num > 0:
         os.environ["PLACER_MAX_ITER"] = "3000"
@@ -72,6 +71,8 @@ def run_layout(round_num=0, feedback_path=None, use_gpu=False):
 
     if use_gpu:
         os.environ["PLACER_DEVICE"] = "cuda"
+    else:
+        os.environ.pop("PLACER_DEVICE", None)
 
     t0 = time.time()
     import gen_schematics
@@ -167,7 +168,7 @@ def write_convergence_state(rounds, best_round, best_v, status="running"):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-rounds", type=int, default=3)
-    parser.add_argument("--gpu", action="store_true")
+    parser.add_argument("--cpu", action="store_true", help="Force CPU (default: use GPU if available)")
     args = parser.parse_args()
 
     print("=== Fast Convergence (DesignGraph + in-process placer) ===\n")
@@ -191,7 +192,7 @@ def main():
             rf.save_feedback(feedback, feedback_path)
 
         try:
-            run_layout(rnd, feedback_path if feedback else None, args.gpu)
+            run_layout(rnd, feedback_path if feedback else None, use_gpu=not args.cpu)
         except Exception as e:
             print(f"  Layout failed: {e}")
             import traceback; traceback.print_exc()
