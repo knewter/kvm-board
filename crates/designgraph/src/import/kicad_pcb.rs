@@ -53,9 +53,19 @@ impl DesignGraph {
             });
         }
 
-        // Collect known refs for matching
-        let known_refs: std::collections::HashSet<String> =
-            self.components.iter().map(|c| c.ref_.clone()).collect();
+        // Build mapping: KiCad ref (e.g. "R1") → DesignGraph ref (e.g. "pwr.R1")
+        // Components may have subcircuit prefixes in DesignGraph but not in KiCad.
+        let mut kicad_to_dg: std::collections::HashMap<String, String> =
+            std::collections::HashMap::new();
+        for comp in &self.components {
+            // Map both the full ref and the suffix (after last dot)
+            kicad_to_dg.insert(comp.ref_.clone(), comp.ref_.clone());
+            if let Some(dot_pos) = comp.ref_.rfind('.') {
+                let suffix = &comp.ref_[dot_pos + 1..];
+                // Only map if not already taken (first match wins)
+                kicad_to_dg.entry(suffix.to_string()).or_insert_with(|| comp.ref_.clone());
+            }
+        }
 
         let mut count = 0usize;
         let mut i = 0;
@@ -109,10 +119,21 @@ impl DesignGraph {
                         }
                     }
 
-                    // Extract reference
+                    // Extract reference (KiCad 9: fp_text reference, KiCad 10: property "Reference")
                     if ref_name.is_none() {
                         if inner.contains("fp_text reference") {
                             ref_name = extract_reference(inner);
+                        } else if inner.contains("\"Reference\"") {
+                            // KiCad 10 format: (property "Reference" "R1" ...)
+                            if let Some(start) = inner.find("\"Reference\"") {
+                                let after = &inner[start + 12..]; // skip "Reference"
+                                if let Some(q1) = after.find('"') {
+                                    let rest = &after[q1 + 1..];
+                                    if let Some(q2) = rest.find('"') {
+                                        ref_name = Some(rest[..q2].to_string());
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -121,12 +142,12 @@ impl DesignGraph {
 
                 // If we got both ref and position, and the ref is known, update
                 if let (Some(ref r), Some(ref pos)) = (&ref_name, &at_pos) {
-                    if known_refs.contains(r.as_str()) {
+                    if let Some(dg_ref) = kicad_to_dg.get(r.as_str()) {
                         self.placement
                             .as_mut()
                             .unwrap()
                             .positions
-                            .insert(r.clone(), pos.clone());
+                            .insert(dg_ref.clone(), pos.clone());
                         count += 1;
                     }
                 }
