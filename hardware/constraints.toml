@@ -188,10 +188,10 @@ max_distance = 15
 #   - 3D model injection (for rendering)
 
 [routing.defaults]
-track_width = 0.2
-clearance = 0.15
-via_size = 0.45
-via_drill = 0.2
+track_width = 0.15
+clearance = 0.1
+via_size = 0.3
+via_drill = 0.15
 grid_step = 0.05
 via_cost = 20
 max_iterations = 500000
