@@ -1056,14 +1056,14 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
                 continue
             if ref not in fp_lookup:
                 continue
-        fp_size = fp_sizes.get(ref, (2, 1))
-        pos = place_near(target_pos, fp_size, nc.max_distance, v3_state)
-        if pos:
-            cx, cy = pos
-            v3_placed[ref] = (cx, cy)
-            dx, dy = fp_offsets.get(ref, (0, 0))
-            place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
-            register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+            fp_size = fp_sizes.get(ref, (2, 1))
+            pos = place_near(target_pos, fp_size, nc.max_distance, v3_state)
+            if pos:
+                cx, cy = pos
+                v3_placed[ref] = (cx, cy)
+                dx, dy = fp_offsets.get(ref, (0, 0))
+                place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
+                register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
 
         v3_wl_refs = [ref for ref in comp_refs if ref in v3_placed]
         print(f"  V3 placed {len(v3_placed)} components")
