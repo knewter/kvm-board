@@ -1078,7 +1078,11 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         print(f"  Warm start from {len(v3_placed)} existing positions")
 
     # --- 7. Create analytical placer with V3 warm start ---
-    _device = _torch.device('cpu')
+    _device_name = os.environ.get("PLACER_DEVICE", "cpu")
+    if _device_name == "cuda" and _torch.cuda.is_available():
+        _device = _torch.device('cuda')
+    else:
+        _device = _torch.device('cpu')
     print(f"  Device: {_device}")
 
     placer = AnalyticalPlacer(

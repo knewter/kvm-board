@@ -849,3 +849,11 @@ cd {{config_root}} && uv run scripts/kicad/converge.py "$@"
 echo "Convergence complete. Press Ctrl+C to stop site."
 wait $SITE_PID
 """
+
+[tasks."kicad:fast-converge"]
+description = "Fast convergence: DesignGraph + in-process placer + GPU support"
+run = "python3 scripts/kicad/fast_converge.py"
+
+[tasks."kicad:fast-converge:gpu"]
+description = "Fast convergence with GPU acceleration"
+run = "python3 scripts/kicad/fast_converge.py --gpu"

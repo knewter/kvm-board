@@ -3,18 +3,22 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Fast convergence loop using DesignGraph for data loading.
+"""Fast convergence loop — DesignGraph + in-process layout + GPU.
 
-Instead of calling mise run kicad:layout (3+ minutes per round via
-subprocess), this loads the design from TOML via DesignGraph (13ms),
-runs the analytical placer in-process, and exports directly.
+Architecture:
+  1. DesignGraph loads board from TOML (13ms)
+  2. layout_board.main() runs IN-PROCESS (no subprocess overhead)
+  3. sync_netlist syncs pad nets from schematic
+  4. Routing runs as subprocess (KiCadRoutingTools)
+  5. DRC runs as subprocess (kicad-cli)
+  6. Feedback extracted → repeat
 
-The routing step still calls KiCadRoutingTools externally (it's the
-one part that can't run in-process yet). But the placement feedback
-loop is 100x faster.
+Key speedup: layout_board.main() called directly instead of via
+`mise run kicad:layout` subprocess. Saves ~10s of shell/mise/uv overhead
+per round. Also enables GPU placement via --gpu flag.
 
 Usage:
-    python3 fast_converge.py [--max-rounds N]
+    python3 fast_converge.py [--max-rounds N] [--gpu]
 """
 from __future__ import annotations
 
@@ -28,209 +32,212 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 HARDWARE = ROOT / "hardware"
+_SCRIPT_DIR = Path(__file__).resolve().parent
 
-# Add scripts dir to path
-sys.path.insert(0, str(ROOT / "scripts" / "kicad"))
+sys.path.insert(0, str(_SCRIPT_DIR))
 
 
 def load_design():
-    """Load design from TOML via DesignGraph."""
+    """Load design from TOML via DesignGraph (13ms)."""
     try:
         from designgraph import DesignGraph
         t0 = time.time()
-        design = DesignGraph.from_toml(str(HARDWARE / "design" / "kehvm.toml"))
-        dt = time.time() - t0
-        print(f"  DesignGraph: {design.component_count()} components, "
-              f"{design.net_count()} nets in {dt*1000:.0f}ms")
-        return design
+        d = DesignGraph.from_toml(str(HARDWARE / "design" / "kehvm.toml"))
+        print(f"  DesignGraph: {d.component_count()} comps, {d.net_count()} nets "
+              f"({(time.time()-t0)*1000:.0f}ms)")
+        return d
     except ImportError:
-        print("  WARNING: designgraph not available, falling back to file-based")
+        print("  designgraph not available — using file-based path")
         return None
 
 
-def run_placement(design, feedback=None, round_num=0):
-    """Run analytical placement, writing results to DesignGraph."""
-    from board_config import BoardConfig
-    cfg = BoardConfig()
+def run_gen():
+    """Generate schematics."""
+    t0 = time.time()
+    subprocess.run(["mise", "run", "kicad:gen"],
+                   cwd=str(ROOT), capture_output=True)
+    print(f"  Gen: {time.time()-t0:.1f}s")
 
-    if design:
-        # Export current state to PCB for the placer to read
-        pcb_path = str(HARDWARE / "kvm-carrier.kicad_pcb")
-        design.to_kicad_pcb(pcb_path)
 
-    # Still need to call layout_board.py as it does more than just placement
-    # (edge connectors, groups, legalization, zones, silkscreen)
-    env = os.environ.copy()
-    if feedback:
-        import routing_feedback as rf
-        feedback_path = "/tmp/fast_converge_feedback.json"
-        rf.save_feedback(feedback, feedback_path)
-        env["ROUTING_FEEDBACK"] = feedback_path
-
+def run_layout_inprocess(round_num=0, feedback_path=None, use_gpu=False):
+    """Run layout_board.main() in-process."""
+    # Set env vars that layout_board reads
     if round_num > 0:
-        env["PLACER_MAX_ITER"] = "3000"
-        env["PLACER_LR_SCALE"] = "0.7"
+        os.environ["PLACER_MAX_ITER"] = "3000"
+        os.environ["PLACER_LR_SCALE"] = "0.7"
+    else:
+        os.environ.pop("PLACER_MAX_ITER", None)
+        os.environ.pop("PLACER_LR_SCALE", None)
+
+    if feedback_path and os.path.exists(feedback_path):
+        os.environ["ROUTING_FEEDBACK"] = feedback_path
+    else:
+        os.environ.pop("ROUTING_FEEDBACK", None)
+
+    if use_gpu:
+        os.environ["PLACER_DEVICE"] = "cuda"
+    else:
+        os.environ.pop("PLACER_DEVICE", None)
 
     t0 = time.time()
-    result = subprocess.run(
-        ["mise", "run", "kicad:layout"],
-        cwd=str(ROOT), env=env,
-        capture_output=True, text=True,
-    )
-    dt = time.time() - t0
-    print(f"  Placement: {dt:.1f}s")
-
-    if design:
-        # Read positions back into DesignGraph
-        pcb_path = str(HARDWARE / "kvm-carrier.kicad_pcb")
-        count = design.load_kicad_pcb_positions(pcb_path)
-        print(f"  Read back {count} positions")
+    try:
+        import layout_board
+        # Reset ref counters (they persist across calls)
+        import gen_schematics
+        gen_schematics._ref_counters.clear()
+        result = layout_board.main()
+        dt = time.time() - t0
+        print(f"  Layout (in-process): {dt:.1f}s")
+        return result
+    except Exception as e:
+        dt = time.time() - t0
+        print(f"  Layout in-process failed ({dt:.1f}s): {e}")
+        # Fallback to subprocess
+        env = os.environ.copy()
+        subprocess.run(["mise", "run", "kicad:layout"], cwd=str(ROOT), env=env)
+        print(f"  Layout (subprocess fallback): {time.time()-t0:.1f}s")
+        return 1
 
 
 def run_netlist_sync():
-    """Sync schematic netlist to PCB."""
+    """Sync pad nets from schematic → PCB."""
     t0 = time.time()
-    result = subprocess.run(
-        ["python3", str(ROOT / "scripts" / "kicad" / "sync_netlist.py"),
-         str(HARDWARE / "kvm-carrier.kicad_pcb")],
-        cwd=str(ROOT), capture_output=True, text=True,
-    )
-    dt = time.time() - t0
-    # Also sync fanout PCB
-    fanout = HARDWARE / "kvm-carrier-fanout.kicad_pcb"
-    if fanout.exists():
-        subprocess.run(
-            ["python3", str(ROOT / "scripts" / "kicad" / "sync_netlist.py"),
-             str(fanout)],
-            cwd=str(ROOT), capture_output=True, text=True,
-        )
-    print(f"  Netlist sync: {dt:.1f}s")
+    for name in ["kvm-carrier.kicad_pcb", "kvm-carrier-fanout.kicad_pcb"]:
+        pcb = HARDWARE / name
+        if pcb.exists():
+            subprocess.run(
+                ["python3", str(_SCRIPT_DIR / "sync_netlist.py"), str(pcb)],
+                cwd=str(ROOT), capture_output=True,
+            )
+    print(f"  Netlist sync: {time.time()-t0:.1f}s")
 
 
 def run_routing():
-    """Run the routing pipeline."""
+    """Run routing (subprocess — the bottleneck)."""
     t0 = time.time()
     result = subprocess.run(
         ["mise", "run", "kicad:route:auto"],
         cwd=str(ROOT), capture_output=True, text=True,
     )
-    dt = time.time() - t0
     log = (result.stdout or "") + "\n" + (result.stderr or "")
-    print(f"  Routing: {dt:.1f}s")
+    print(f"  Routing: {time.time()-t0:.1f}s")
     return log
 
 
 def run_drc():
-    """Run DRC and return parsed results."""
+    """Run DRC."""
     routed = HARDWARE / "kvm-carrier-routed.kicad_pcb"
-    drc_path = Path("/tmp/fast_converge_drc.json")
-
+    drc_json = Path("/tmp/fast_converge_drc.json")
     subprocess.run([
         "kicad-cli", "pcb", "drc", str(routed),
         "--format", "json", "--refill-zones",
-        "--output", str(drc_path),
+        "--output", str(drc_json),
     ], cwd=str(ROOT), capture_output=True)
-
-    if drc_path.exists():
-        drc = json.loads(drc_path.read_text())
-        shorts = sum(1 for v in drc.get("violations", [])
-                     if v.get("type") == "shorting_items")
-        unconnected = len(drc.get("unconnected_items", []))
-        return {"drc": drc, "shorts": shorts, "unconnected": unconnected}
+    if drc_json.exists():
+        drc = json.loads(drc_json.read_text())
+        s = sum(1 for v in drc.get("violations", []) if v.get("type") == "shorting_items")
+        u = len(drc.get("unconnected_items", []))
+        return {"drc": drc, "shorts": s, "unconnected": u}
     return {"drc": {}, "shorts": 0, "unconnected": 0}
 
 
-def extract_feedback(drc_result, router_log, previous_feedback):
-    """Extract routing feedback for next placement round."""
+def extract_feedback(drc_result, router_log, prev):
+    """Extract placement feedback from DRC + routing results."""
     import routing_feedback
     drc = drc_result["drc"]
-
-    router_summaries = []
+    summaries = []
     for line in router_log.splitlines():
-        line = line.strip()
-        if line.startswith("JSON_SUMMARY: "):
+        stripped = line.strip()
+        if stripped.startswith("JSON_SUMMARY: "):
             try:
-                router_summaries.append(json.loads(line[len("JSON_SUMMARY: "):]))
+                summaries.append(json.loads(stripped[len("JSON_SUMMARY: "):]))
             except json.JSONDecodeError:
                 pass
-
-    drc_shorts = [v for v in drc.get("violations", [])
-                  if v.get("type") == "shorting_items"]
-    previous_weights = (previous_feedback or {}).get("failed_net_weights", {})
-
     return routing_feedback.extract_feedback(
-        router_summaries=router_summaries,
-        drc_shorts=drc_shorts,
-        previous_net_weights=previous_weights,
-        density_bin_size_mm=1.0,
-        board_w_mm=120.0, board_h_mm=92.0,
+        router_summaries=summaries,
+        drc_shorts=[v for v in drc.get("violations", []) if v.get("type") == "shorting_items"],
+        previous_net_weights=(prev or {}).get("failed_net_weights", {}),
+        density_bin_size_mm=1.0, board_w_mm=120.0, board_h_mm=92.0,
         drc_unconnected=drc.get("unconnected_items", []),
     )
 
 
+def write_convergence_state(rounds, best_round, best_v, status="running"):
+    """Write state for live dashboard."""
+    state_dir = ROOT / "site" / "public" / "pcb"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    state = {
+        "current_round": rounds[-1]["round"] if rounds else -1,
+        "best_round": best_round,
+        "best_violations": int(best_v) if best_v < float("inf") else 0,
+        "status": status,
+        "rounds": rounds,
+    }
+    (state_dir / "convergence_state.json").write_text(json.dumps(state, indent=2))
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Fast convergence loop")
+    parser = argparse.ArgumentParser()
     parser.add_argument("--max-rounds", type=int, default=3)
+    parser.add_argument("--gpu", action="store_true")
     args = parser.parse_args()
 
-    print("=== Fast Convergence Loop ===")
-    print()
+    print("=== Fast Convergence (DesignGraph + in-process placer) ===\n")
 
-    # Load design
     design = load_design()
+    run_gen()
 
-    # Generate schematics
-    print("Generating schematics...")
-    subprocess.run(["mise", "run", "kicad:gen"],
-                   cwd=str(ROOT), capture_output=True)
-
-    best_violations = float("inf")
+    best_v = float("inf")
     best_round = -1
     feedback = None
+    feedback_path = "/tmp/fast_converge_feedback.json"
+    rounds = []
 
-    for round_num in range(args.max_rounds):
+    for rnd in range(args.max_rounds):
         t0 = time.time()
-        print(f"\n--- Round {round_num} ---")
+        print(f"\n--- Round {rnd} ---")
 
-        # 1. Placement
-        if round_num == 0:
-            print("  Using existing layout (round 0)")
-        else:
-            run_placement(design, feedback, round_num)
+        # 1. Layout (in-process)
+        if feedback:
+            import routing_feedback as rf
+            rf.save_feedback(feedback, feedback_path)
 
-        # 2. Netlist sync (ensure schematic nets flow to PCB)
+        run_layout_inprocess(rnd, feedback_path if feedback else None, args.gpu)
+
+        # 2. Netlist sync
         run_netlist_sync()
 
-        # 3. Routing
+        # 3. Routing (subprocess)
         router_log = run_routing()
 
         # 4. DRC
-        drc_result = run_drc()
-        violations = drc_result["shorts"] + drc_result["unconnected"]
+        drc = run_drc()
+        v = drc["shorts"] + drc["unconnected"]
         dt = time.time() - t0
 
-        print(f"  Result: {drc_result['shorts']} shorts, "
-              f"{drc_result['unconnected']} unconnected "
-              f"({violations} total) in {dt:.1f}s")
+        round_data = {"round": rnd, "shorts": drc["shorts"],
+                      "unconnected": drc["unconnected"], "violations": v}
+        rounds.append(round_data)
+        write_convergence_state(rounds, best_round, best_v)
 
-        # 5. Check convergence
-        if violations < best_violations:
-            best_violations = violations
-            best_round = round_num
-        elif round_num > 0:
-            print(f"  Regressed (best was round {best_round} with {best_violations})")
+        print(f"  → {drc['shorts']}S {drc['unconnected']}U = {v} total [{dt:.0f}s]")
+
+        if v < best_v:
+            best_v = v
+            best_round = rnd
+        elif rnd > 0:
+            print(f"  Regressed (best: R{best_round} = {best_v})")
             break
 
-        if violations == 0:
-            print("  CONVERGED — zero violations!")
+        if v == 0:
+            print("  CONVERGED!")
             break
 
-        # 6. Extract feedback
-        feedback = extract_feedback(drc_result, router_log, feedback)
-        failed_nets = len(feedback.get("failed_net_weights", {}))
-        print(f"  Feedback: {failed_nets} failed nets")
+        feedback = extract_feedback(drc, router_log, feedback)
+        print(f"  Feedback: {len(feedback.get('failed_net_weights', {}))} failed nets")
 
-    print(f"\n=== Best: round {best_round} with {best_violations} violations ===")
+    write_convergence_state(rounds, best_round, best_v, "complete")
+    print(f"\n=== Best: R{best_round} = {best_v} violations ===")
 
 
 if __name__ == "__main__":
