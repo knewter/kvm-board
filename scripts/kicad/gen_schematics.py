@@ -2189,13 +2189,19 @@ def gen_connectors(root_uuid, page="8"):
         mpn="TYPE-C-31-M-12",
     )
 
-    # Pin connection points (base of pin, where wire connects):
-    # Right-side pins (at 15.24, sym_y, 180): connect at (j5x+15.24, j5y-sym_y)
-    # Bottom GND pins (at 0, -40.64, 90):     connect at (j5x+0,     j5y+40.64)
-    # Bottom SHIELD (at -7.62, -40.64, 90):   connect at (j5x-7.62,  j5y+40.64)
+    # Pin connection points: wires connect at pin TIPS, not bases.
+    # Right-side pins (at 15.24, sym_y, 180) with length 5.08:
+    #   tip at sym(15.24 - 5.08, sym_y) = sym(10.16, sym_y)
+    #   → sch at (j5x + 10.16, j5y - sym_y)
+    # Bottom GND pins (at 0, -40.64, 90) with length 5.08:
+    #   tip at sym(0, -40.64 - 5.08) = sym(0, -45.72)
+    #   → sch at (j5x + 0, j5y + 45.72)
+    # Bottom SHIELD (at -7.62, -40.64, 90):
+    #   tip at sym(-7.62, -45.72)
+    #   → sch at (j5x - 7.62, j5y + 45.72)
     #
     # VBUS A4 (sym_y=25.4) → +5V  [A9/B4/B9 are hidden duplicates at same location]
-    usbc_vbus_x = snap(j5x + 15.24)
+    usbc_vbus_x = snap(j5x + 10.16)
     usbc_vbus_y = snap(j5y - 25.4)
     s_out += place_symbol(
         "power:+5V", next_ref("#PWR"), None, "+5V", usbc_vbus_x, usbc_vbus_y,
@@ -2203,13 +2209,13 @@ def gen_connectors(root_uuid, page="8"):
     )
 
     # CC1 A5 (sym_y=20.32) → USB_CC1 global label (to power supply 5.1k pull-down)
-    usbc_cc1_x = snap(j5x + 15.24)
+    usbc_cc1_x = snap(j5x + 10.16)
     usbc_cc1_y = snap(j5y - 20.32)
     s_out += global_label("USB_CC1", snap(usbc_cc1_x + 15.24), usbc_cc1_y, rotation=0)
     s_out += wire(usbc_cc1_x, usbc_cc1_y, snap(usbc_cc1_x + 15.24), usbc_cc1_y)
 
     # CC2 B5 (sym_y=17.78) → USB_CC2 global label
-    usbc_cc2_x = snap(j5x + 15.24)
+    usbc_cc2_x = snap(j5x + 10.16)
     usbc_cc2_y = snap(j5y - 17.78)
     s_out += global_label("USB_CC2", snap(usbc_cc2_x + 15.24), usbc_cc2_y, rotation=0)
     s_out += wire(usbc_cc2_x, usbc_cc2_y, snap(usbc_cc2_x + 15.24), usbc_cc2_y)
@@ -2217,7 +2223,7 @@ def gen_connectors(root_uuid, page="8"):
     # D+/D- connect to USB hub upstream port (same as J7 USB-A TARGET)
     # USB 2.0 over USB-C: A6=D+, A7=D-, B6=D+, B7=D- (both orientations same signal)
     # A6 D+ (sym_y=7.62)
-    usbc_dp_x = snap(j5x + 15.24)
+    usbc_dp_x = snap(j5x + 10.16)
     usbc_dp_y = snap(j5y - 7.62)
     s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dp_y, snap(usbc_dp_x + 15.24), usbc_dp_y)
@@ -2234,22 +2240,22 @@ def gen_connectors(root_uuid, page="8"):
     s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm2_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dm2_y, snap(usbc_dp_x + 15.24), usbc_dm2_y)
 
-    # USB 2.0 16P: SBU1 A8 and SBU2 B8 still exist → no_connect
-    # A8 SBU1 (sym_y=2.54), B8 SBU2 (sym_y=0)
+    # USB 2.0 16P: SBU1 A8 and SBU2 B8 still exist → no_connect at pin tips
+    # A8 SBU1 (sym_y=2.54), B8 SBU2 (sym_y=0) — tips at (j5x + 10.16, ...)
     for nc_sym_y in [2.54, 0.0]:
-        s_out += no_connect(snap(j5x + 15.24), snap(j5y - nc_sym_y))
+        s_out += no_connect(snap(j5x + 10.16), snap(j5y - nc_sym_y))
 
-    # GND pins A1/A12/B1/B12 at bottom: connect at (j5x, j5y+40.64) → GND power symbol
+    # GND pins A1/A12/B1/B12 at bottom: tips at (j5x, j5y+45.72) (base -40.64 + length 5.08)
     usbc_gnd_x = snap(j5x)
-    usbc_gnd_y = snap(j5y + 40.64)
+    usbc_gnd_y = snap(j5y + 45.72)
     s_out += place_symbol(
         "power:GND", next_ref("#PWR"), None, "GND", usbc_gnd_x, usbc_gnd_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # S1 (SHIELD) at (-7.62, -40.64, 90): connect at (j5x-7.62, j5y+40.64) → GND
+    # S1 (SHIELD) at (-7.62, -40.64, 90): tip at (j5x-7.62, j5y+45.72) → GND
     usbc_sh_x = snap(j5x - 7.62)
-    usbc_sh_y = snap(j5y + 40.64)
+    usbc_sh_y = snap(j5y + 45.72)
     s_out += place_symbol(
         "power:GND", next_ref("#PWR"), None, "GND", usbc_sh_x, usbc_sh_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
