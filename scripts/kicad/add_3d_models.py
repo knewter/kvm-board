@@ -18,6 +18,10 @@ FOOTPRINT_DIRS = [
     os.path.expanduser("~/.local/share/kicad/footprints"),
 ]
 
+# Local 3D model fallback directory (for models not in system KiCad install)
+LOCAL_3D_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "hardware", "3dmodels")
+
 
 def find_footprint_library_path(fp_name: str) -> str | None:
     """Find the .kicad_mod file for a footprint name like 'Resistor_SMD:R_0402_1005Metric'."""
@@ -109,10 +113,26 @@ def add_models_to_pcb(pcb_path: str) -> int:
         content = content[:fp_end] + "\n" + model_block + "\n\t" + content[fp_end:]
         added += 1
 
+    # Fix model paths: replace ${KICAD_3DMODEL_DIR} refs for models that
+    # only exist in our local fallback directory
+    fixed = 0
+    for model_match in re.finditer(r'\$\{KICAD_3DMODEL_DIR\}/([^"]+\.step)', content):
+        rel_path = model_match.group(1)
+        system_path = os.path.join("/usr/share/kicad/3dmodels", rel_path)
+        local_path = os.path.join(LOCAL_3D_DIR, rel_path)
+        if not os.path.exists(system_path) and os.path.exists(local_path):
+            content = content.replace(
+                f"${{KICAD_3DMODEL_DIR}}/{rel_path}",
+                local_path,
+            )
+            fixed += 1
+
     with open(pcb_path, "w") as f:
         f.write(content)
 
     print(f"  Added {added} 3D models, {skipped} already had models")
+    if fixed:
+        print(f"  Fixed {fixed} model paths to use local fallbacks")
     if not_found:
         print(f"  Not found in library: {', '.join(sorted(not_found))}")
 
