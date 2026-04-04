@@ -388,7 +388,7 @@ def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_d
     return content, len(vias_added)
 
 
-def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
+def add_gnd_pad_vias(pcb, content, via_size=0.45, via_drill=0.2):
     """Add a via next to every GND SMD pad, connecting F.Cu to In1.Cu (GND plane).
 
     This is the PRIMARY GND connection method — each pad gets its own via to
@@ -414,7 +414,7 @@ def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
     for v in pcb.vias:
         obstacles.append((v.x, v.y, v.size / 2))
 
-    min_clearance = via_size / 2 + 0.10  # tighter clearance for small vias
+    min_clearance = via_size / 2 + 0.15  # match board minimum clearance
 
     def _is_clear(vx, vy):
         for ox, oy, orad in obstacles:
