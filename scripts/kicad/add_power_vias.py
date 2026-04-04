@@ -432,15 +432,10 @@ def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
 
         px, py = pad.global_x, pad.global_y
 
-        # Try at pad center first
-        if _is_clear(px, py):
-            vias_added.append(_via_sexpr(px, py, via_size, via_drill, ["F.Cu", "In1.Cu"], gnd_id))
-            obstacles.append((px, py, via_size / 2))
-            continue
-
-        # Radial sweep near the pad
+        # Never place via at exact pad center (causes holes_co_located DRC violation).
+        # Always offset slightly. Start with small offsets near the pad.
         placed = False
-        for radius in [0.4, 0.6, 0.8, 1.0]:
+        for radius in [0.3, 0.5, 0.7, 1.0]:
             for angle_deg in range(0, 360, 30):
                 angle = math.radians(angle_deg)
                 vx = px + radius * math.cos(angle)
