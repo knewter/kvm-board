@@ -2294,15 +2294,21 @@ def gen_connectors(root_uuid, page="8"):
         "ETH_PAD2", "ETH_RXN", "ETH_PAD3", "ETH_PAD4",
     ]
     eth_cross = {"ETH_TXP", "ETH_TXN", "ETH_RXP", "ETH_RXN"}
+    eth_nc = {"ETH_PAD1", "ETH_PAD2", "ETH_PAD3", "ETH_PAD4"}
     for sym_y, net in zip(eth_pin_symy, eth_nets):
         px = snap(j3x - 5.08)
         py = snap(j3y - sym_y)
-        lx = snap(px - label_offset)
-        if net in eth_cross:
+        if net in eth_nc:
+            # Unused RJ45 pins → no_connect
+            s_out += no_connect(px, py)
+        elif net in eth_cross:
+            lx = snap(px - label_offset)
             s_out += global_label(net, lx, py, rotation=180)
+            s_out += wire(lx, py, px, py)
         else:
+            lx = snap(px - label_offset)
             s_out += net_label(net, lx, py, 180)
-        s_out += wire(lx, py, px, py)
+            s_out += wire(lx, py, px, py)
 
     s_out += text_note("RJ45 magnetics selected at PCB layout", snap(j3x + 10.16), snap(j3y - 15.24))
 
