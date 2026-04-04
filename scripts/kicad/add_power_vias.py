@@ -405,7 +405,10 @@ def main():
     with open(pcb_path) as f:
         content = f.read()
 
-    content, gnd_count = add_gnd_stitching_vias(pcb, content)
+    content, gnd_pad_count = add_gnd_pad_vias(pcb, content)
+    # Skip blanket stitching grid — per-pad vias are sufficient
+    # content, gnd_count = add_gnd_stitching_vias(pcb, content)
+    gnd_count = 0
     content, power_count = add_power_plane_vias(pcb, content)
 
     # Adaptive GND stitching from DRC results
@@ -417,9 +420,83 @@ def main():
     with open(pcb_path, "w") as f:
         f.write(content)
 
-    total = gnd_count + power_count + adaptive_count
+    total = gnd_pad_count + gnd_count + power_count + adaptive_count
     print(f"  Total: {total} vias added to {pcb_path}")
 
 
 if __name__ == "__main__":
     main()
+
+
+def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
+    """Add a via next to every GND SMD pad, connecting F.Cu to In1.Cu (GND plane).
+
+    This is the PRIMARY GND connection method — each pad gets its own via to
+    the dedicated GND plane. The stitching grid is supplementary.
+
+    Uses smaller vias (0.3mm) than power vias to fit in tight spaces near pads.
+    """
+    # Find GND net ID
+    gnd_id = None
+    for nid, net in pcb.nets.items():
+        if net.name == "GND":
+            gnd_id = nid
+            break
+    if gnd_id is None:
+        print("  GND pad vias: GND net not found")
+        return content, 0
+
+    # Build obstacle map
+    obstacles = []
+    for nid, pads in pcb.pads_by_net.items():
+        for p in pads:
+            obstacles.append((p.global_x, p.global_y, max(p.size_x, p.size_y) / 2))
+    for v in pcb.vias:
+        obstacles.append((v.x, v.y, v.size / 2))
+
+    min_clearance = via_size / 2 + 0.10  # tighter clearance for small vias
+
+    def _is_clear(vx, vy):
+        for ox, oy, orad in obstacles:
+            if abs(vx - ox) < 0.01 and abs(vy - oy) < 0.01:
+                continue
+            if math.sqrt((vx - ox)**2 + (vy - oy)**2) < orad + min_clearance:
+                return False
+        return True
+
+    vias_added = []
+    gnd_pads = pcb.pads_by_net.get(gnd_id, [])
+    for pad in gnd_pads:
+        if pad.drill > 0:
+            continue  # PTH already connects all layers
+
+        px, py = pad.global_x, pad.global_y
+
+        # Try at pad center first
+        if _is_clear(px, py):
+            vias_added.append(_via_sexpr(px, py, via_size, via_drill, ["F.Cu", "In1.Cu"], gnd_id))
+            obstacles.append((px, py, via_size / 2))
+            continue
+
+        # Radial sweep near the pad
+        placed = False
+        for radius in [0.4, 0.6, 0.8, 1.0]:
+            for angle_deg in range(0, 360, 30):
+                angle = math.radians(angle_deg)
+                vx = px + radius * math.cos(angle)
+                vy = py + radius * math.sin(angle)
+                if _is_clear(vx, vy):
+                    vias_added.append(_via_sexpr(vx, vy, via_size, via_drill, ["F.Cu", "In1.Cu"], gnd_id))
+                    obstacles.append((vx, vy, via_size / 2))
+                    placed = True
+                    break
+            if placed:
+                break
+
+    if vias_added:
+        via_text = "\n".join(vias_added)
+        last_paren = content.rfind(")")
+        content = content[:last_paren] + "\n" + via_text + "\n" + content[last_paren:]
+
+    print(f"  GND pad vias: added {len(vias_added)} vias for {len(gnd_pads)} GND pads")
+    return content, len(vias_added)
