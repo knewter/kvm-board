@@ -93,22 +93,29 @@ def generate_pcb_from_toml():
 
 @timed
 def run_layout(feedback_path=None, round_num=0):
-    """Run placement via subprocess."""
-    env = os.environ.copy()
+    """Run placement IN-PROCESS (no subprocess). Uses CUDA if available."""
     if round_num > 0 and feedback_path:
-        env["ROUTING_FEEDBACK"] = feedback_path
-        env["PLACER_MAX_ITER"] = "3000"
-        env["PLACER_LR_SCALE"] = "0.7"
+        os.environ["ROUTING_FEEDBACK"] = feedback_path
+        os.environ["PLACER_MAX_ITER"] = "3000"
+        os.environ["PLACER_LR_SCALE"] = "0.7"
+    else:
+        os.environ.pop("ROUTING_FEEDBACK", None)
+        os.environ.pop("PLACER_MAX_ITER", None)
+        os.environ.pop("PLACER_LR_SCALE", None)
 
-    result = subprocess.run(
-        ["mise", "run", "kicad:layout"],
-        cwd=str(ROOT), env=env, capture_output=True, text=True,
-    )
-    # Extract key info from output
-    output = (result.stdout or "") + (result.stderr or "")
-    for line in output.split("\n"):
-        if any(k in line for k in ["legali", "overlap", "placed", "complete"]):
-            print(f"  {line.strip()}")
+    # Default to GPU if available
+    import torch
+    if torch.cuda.is_available():
+        os.environ["PLACER_DEVICE"] = "cuda"
+
+    import gen_schematics
+    gen_schematics._ref_counters.clear()
+
+    import layout_board
+    import importlib
+    importlib.reload(gen_schematics)
+    importlib.reload(layout_board)
+    result = layout_board.main()
 
 
 @timed
@@ -223,6 +230,9 @@ def main():
     print("  UNIFIED PCB PIPELINE")
     print("  Source: hardware/design/kehvm.toml")
     print("=" * 60)
+
+    # Clear old convergence data so dashboard doesn't show stale results
+    write_state([], -1, 0, "starting")
 
     # Generate PCB from TOML (only on first run)
     if not args.skip_generate:
