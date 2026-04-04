@@ -74,10 +74,11 @@ def generate_pcb_from_toml():
     print(f"  Synced {updated} pad nets")
 
     # Verify
+    import re as _re
     with open(pcb_path) as f:
         content = f.read()
     pads = content.count("(pad ")
-    nets = len(re.findall(r'\(net "[^"]+"\)', content))
+    nets = len(_re.findall(r'\(net "[^"]+"\)', content))
     print(f"  Result: {pads} pads, {nets} net assignments")
 
 
