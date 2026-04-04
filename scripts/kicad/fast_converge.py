@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-# /// script
-# requires-python = ">=3.12"
-# dependencies = []
-# ///
+"""Fast convergence — run with: uv run fast_converge.py (from scripts/kicad/)"""
 """Fast convergence loop — DesignGraph + in-process layout + GPU.
 
 Architecture:
@@ -59,9 +56,8 @@ def run_gen():
     print(f"  Gen: {time.time()-t0:.1f}s")
 
 
-def run_layout_inprocess(round_num=0, feedback_path=None, use_gpu=False):
-    """Run layout_board.main() in-process."""
-    # Set env vars that layout_board reads
+def run_layout(round_num=0, feedback_path=None, use_gpu=False):
+    """Run layout_board.main() in-process. Requires torch + kicad-python."""
     if round_num > 0:
         os.environ["PLACER_MAX_ITER"] = "3000"
         os.environ["PLACER_LR_SCALE"] = "0.7"
@@ -76,27 +72,19 @@ def run_layout_inprocess(round_num=0, feedback_path=None, use_gpu=False):
 
     if use_gpu:
         os.environ["PLACER_DEVICE"] = "cuda"
-    else:
-        os.environ.pop("PLACER_DEVICE", None)
 
     t0 = time.time()
-    try:
-        import layout_board
-        # Reset ref counters (they persist across calls)
-        import gen_schematics
-        gen_schematics._ref_counters.clear()
-        result = layout_board.main()
-        dt = time.time() - t0
-        print(f"  Layout (in-process): {dt:.1f}s")
-        return result
-    except Exception as e:
-        dt = time.time() - t0
-        print(f"  Layout in-process failed ({dt:.1f}s): {e}")
-        # Fallback to subprocess
-        env = os.environ.copy()
-        subprocess.run(["mise", "run", "kicad:layout"], cwd=str(ROOT), env=env)
-        print(f"  Layout (subprocess fallback): {time.time()-t0:.1f}s")
-        return 1
+    import gen_schematics
+    gen_schematics._ref_counters.clear()  # Reset between rounds
+
+    import layout_board
+    # Reload to pick up env var changes
+    import importlib
+    importlib.reload(layout_board)
+    result = layout_board.main()
+    dt = time.time() - t0
+    print(f"  Layout (in-process): {dt:.1f}s")
+    return result
 
 
 def run_netlist_sync():
@@ -202,7 +190,11 @@ def main():
             import routing_feedback as rf
             rf.save_feedback(feedback, feedback_path)
 
-        run_layout_inprocess(rnd, feedback_path if feedback else None, args.gpu)
+        try:
+            run_layout(rnd, feedback_path if feedback else None, args.gpu)
+        except Exception as e:
+            print(f"  Layout failed: {e}")
+            import traceback; traceback.print_exc()
 
         # 2. Netlist sync
         run_netlist_sync()
