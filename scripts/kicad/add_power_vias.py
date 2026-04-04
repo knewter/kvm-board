@@ -388,46 +388,6 @@ def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_d
     return content, len(vias_added)
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: add_power_vias.py <pcb_file> [--drc <drc_json>]")
-        sys.exit(1)
-
-    pcb_path = sys.argv[1]
-    drc_path = None
-    if "--drc" in sys.argv:
-        idx = sys.argv.index("--drc")
-        if idx + 1 < len(sys.argv):
-            drc_path = sys.argv[idx + 1]
-
-    pcb = parse_kicad_pcb(pcb_path)
-
-    with open(pcb_path) as f:
-        content = f.read()
-
-    content, gnd_pad_count = add_gnd_pad_vias(pcb, content)
-    # Skip blanket stitching grid — per-pad vias are sufficient
-    # content, gnd_count = add_gnd_stitching_vias(pcb, content)
-    gnd_count = 0
-    content, power_count = add_power_plane_vias(pcb, content)
-
-    # Adaptive GND stitching from DRC results
-    if drc_path:
-        content, adaptive_count = add_adaptive_gnd_stitching(pcb, content, drc_path)
-    else:
-        adaptive_count = 0
-
-    with open(pcb_path, "w") as f:
-        f.write(content)
-
-    total = gnd_pad_count + gnd_count + power_count + adaptive_count
-    print(f"  Total: {total} vias added to {pcb_path}")
-
-
-if __name__ == "__main__":
-    main()
-
-
 def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
     """Add a via next to every GND SMD pad, connecting F.Cu to In1.Cu (GND plane).
 
@@ -500,3 +460,44 @@ def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
 
     print(f"  GND pad vias: added {len(vias_added)} vias for {len(gnd_pads)} GND pads")
     return content, len(vias_added)
+
+
+def main():
+    if len(sys.argv) < 2:
+        print("Usage: add_power_vias.py <pcb_file> [--drc <drc_json>]")
+        sys.exit(1)
+
+    pcb_path = sys.argv[1]
+    drc_path = None
+    if "--drc" in sys.argv:
+        idx = sys.argv.index("--drc")
+        if idx + 1 < len(sys.argv):
+            drc_path = sys.argv[idx + 1]
+
+    pcb = parse_kicad_pcb(pcb_path)
+
+    with open(pcb_path) as f:
+        content = f.read()
+
+    content, gnd_pad_count = add_gnd_pad_vias(pcb, content)
+    # Skip blanket stitching grid — per-pad vias are sufficient
+    # content, gnd_count = add_gnd_stitching_vias(pcb, content)
+    gnd_count = 0
+    content, power_count = add_power_plane_vias(pcb, content)
+
+    # Adaptive GND stitching from DRC results
+    if drc_path:
+        content, adaptive_count = add_adaptive_gnd_stitching(pcb, content, drc_path)
+    else:
+        adaptive_count = 0
+
+    with open(pcb_path, "w") as f:
+        f.write(content)
+
+    total = gnd_pad_count + gnd_count + power_count + adaptive_count
+    print(f"  Total: {total} vias added to {pcb_path}")
+
+
+if __name__ == "__main__":
+    main()
+
