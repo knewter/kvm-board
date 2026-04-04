@@ -51,22 +51,12 @@ def generate_pcb_from_toml():
 
     design_path = str(HARDWARE / "design" / "kehvm.toml")
     pcb_path = str(HARDWARE / "kvm-carrier.kicad_pcb")
-    existing_pcb = pcb_path  # for seeding positions
 
     # 1. Load from TOML
     d = DesignGraph.from_toml(design_path)
     print(f"  TOML: {d.component_count()} components, {d.net_count()} nets")
 
-    # 2. Seed positions from existing PCB (if it has real footprints)
-    import re
-    if os.path.exists(existing_pcb):
-        with open(existing_pcb) as f:
-            content = f.read()
-        if content.count("(pad ") > 100:  # has real footprints, not placeholders
-            count = d.load_kicad_pcb_positions(existing_pcb)
-            print(f"  Seeded {count} positions")
-
-    # 3. Export placeholder PCB
+    # 2. Export PCB — placer will determine positions from constraints
     d.to_kicad_pcb(pcb_path)
 
     # 4. Embed footprints from library
