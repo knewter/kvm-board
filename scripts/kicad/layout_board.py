@@ -802,8 +802,13 @@ def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=No
 
         print(f"  Cartouche: {len(cartouche['lines'])} lines, {len(cartouche['texts'])} texts")
 
-    # --- Connector labels ---
-    labels = compute_labels(constraints, placed)
+    # --- Connector labels (with collision avoidance) ---
+    # Build occupied rects from component bodies for collision checking
+    occupied = [(r.x, r.y, r.w, r.h) for r in state.occupied]
+    labels = compute_labels(constraints, placed,
+                           occupied_rects=occupied,
+                           board_width=cfg.width,
+                           board_height=cfg.height)
     for lbl in labels:
         create_text(lbl["text"], lbl["x"], lbl["y"], lbl["size"])
     print(f"  Connector labels: {len(labels)}")
