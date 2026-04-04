@@ -857,3 +857,7 @@ run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py"
 [tasks."kicad:fast-converge:cpu"]
 description = "Fast convergence forced CPU (no GPU)"
 run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py --cpu"
+
+[tasks."kicad:unified"]
+description = "Unified pipeline: TOML → generate → layout → route → DRC (with convergence)"
+run = "python3 {{config_root}}/scripts/kicad/unified_pipeline.py"
