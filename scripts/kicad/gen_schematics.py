@@ -1490,6 +1490,7 @@ MILKV_CROSS_SHEET = {
     "ETH_RXP", "ETH_RXN",
     "USB_DN2_DP", "USB_DN2_DM",     # USB to hub downstream port 2
     "HDMI_HPD",                     # HPD output from TC358743 to Duo S GPIO
+    "PWR_BTN", "RST_BTN",           # ATX control optocoupler inputs from SoC
 }
 
 MILKV_J1_LABELS = {
@@ -1506,7 +1507,7 @@ MILKV_J2_LABELS = {
     1: "CSI_D0P", 2: "CSI_D0N", 3: "CSI_D1P", 4: "CSI_D1N",
     5: "CSI_CKP", 6: "CSI_CKN", 7: "USB_DN2_DP", 8: "USB_DN2_DM",
     9: "ETH_TXP", 10: "ETH_TXN", 11: "ETH_RXP", 12: "ETH_RXN",
-    13: "HDMI_HPD", 14: "GND", 15: "GPIO_B", 16: "GPIO_C",
+    13: "HDMI_HPD", 14: "GND", 15: "PWR_BTN", 16: "RST_BTN",
     17: "GND", 18: "GPIO_D", 19: "GPIO_E", 20: "GND",
     21: "GPIO_F", 22: "GPIO_G", 23: "GPIO_H", 24: "GPIO_I",
     25: "GND", 26: "GPIO_J",
@@ -1853,7 +1854,8 @@ def gen_atx_control(root_uuid, page="7"):
             # GPIO input label at R pin2 (rx, ry-3.81) — single-sheet net_label
             gpio_lx = snap(rx - 15.24)
             r_p1_y  = snap(ry - 3.81)
-            s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
+            # Use global_label so the SoC can drive this from a header pin
+            s_out += global_label(gpio_sig, gpio_lx, r_p1_y, rotation=180)
             s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
 
             # Wire R pin1 → Anode. Net label at junction names the net.
