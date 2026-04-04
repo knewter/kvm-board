@@ -257,7 +257,7 @@ name = "Single-ended signals"
 tool = "route"
 nets = ["*"]
 layers = ["F.Cu", "In1.Cu", "B.Cu"]
-layer_costs = [1.0, 3.0, 1.0]
+layer_costs = [1.0, 1.5, 1.0]
 no_bga_zones = ["U5"]
 
 [[routing.steps]]
@@ -274,5 +274,5 @@ nets = ["*"]
 layers = ["F.Cu", "In1.Cu", "B.Cu"]
 layer_costs = [1.0, 2.0, 1.0]
 no_bga_zones = ["U5"]
-max_ripup = 10
-max_iterations = 5000000
+max_ripup = 3
+max_iterations = 2000000
