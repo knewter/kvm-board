@@ -771,8 +771,8 @@ ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"
 """
 
 [tasks."kicad:netlist"]
-description = "Sync PCB netlist from schematic (headless pcbnew)"
-run = "uv run scripts/kicad/update_netlist.py hardware/kvm-carrier.kicad_pcb"
+description = "Sync PCB pad nets from schematic netlist (no pcbnew needed)"
+run = "python3 scripts/kicad/sync_netlist.py hardware/kvm-carrier.kicad_pcb"
 
 [tasks."kicad:build"]
 description = "Full PCB pipeline: gen → netlist → layout → route → DRC → render"
