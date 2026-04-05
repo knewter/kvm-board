@@ -108,16 +108,22 @@ def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
     current_ref = None
 
     for i, line in enumerate(lines):
-        # Track which component we're in
-        ref_match = re.search(r'"Reference"\s+"(\w+)"', line)
+        # Track which component we're in (handles both "R1" and "pwr.R1")
+        ref_match = re.search(r'"Reference"\s+"([^"]+)"', line)
+        if not ref_match:
+            ref_match = re.search(r'reference\s+"([^"]+)"', line)
         if ref_match:
             current_ref = ref_match.group(1)
 
         # Track pad name
-        pad_match = re.match(r'\s+\(pad "(\w+)"', line)
+        pad_match = re.match(r'\s+\(pad "([^"]+)"', line)
         if pad_match and current_ref:
             current_pad = pad_match.group(1)
+            # Try full ref first, then strip subcircuit prefix (pwr.R1 → R1)
             correct_net = pin_to_net.get((current_ref, current_pad))
+            if not correct_net and "." in current_ref:
+                bare_ref = current_ref.rsplit(".", 1)[1]
+                correct_net = pin_to_net.get((bare_ref, current_pad))
             if not correct_net:
                 continue
 
