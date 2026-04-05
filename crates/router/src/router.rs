@@ -1001,6 +1001,146 @@ mod tests {
     }
 
     #[test]
+    fn third_net_routes_around_two_blocking_traces() {
+        // Three nets on a small board. Net1 and Net2 create a corridor,
+        // Net3 must route through the gap between them.
+        // This tests that the visibility graph has enough resolution
+        // (obstacle corner nodes) to find paths between close traces.
+        let mut positions = StdHashMap::new();
+        // Net1: horizontal at y=39.4
+        positions.insert("A1".to_string(), Position { x: 10.0, y: 39.4, rotation: 0.0 });
+        positions.insert("A2".to_string(), Position { x: 90.0, y: 39.4, rotation: 0.0 });
+        // Net2: horizontal at y=40.6 — 1.2mm gap (barely fits 0.55mm trace+clearance)
+        positions.insert("B1".to_string(), Position { x: 10.0, y: 40.6, rotation: 0.0 });
+        positions.insert("B2".to_string(), Position { x: 90.0, y: 40.6, rotation: 0.0 });
+        // Net3: left-to-right through the 1.2mm gap (y=40)
+        positions.insert("C1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
+        positions.insert("C2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+
+        let mk = |net: &str| {
+            let mut pins = IndexMap::new();
+            pins.insert("1".to_string(), net.to_string());
+            pins
+        };
+
+        let design = DesignGraph {
+            board: Board {
+                name: "corridor".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 2, stackup: None,
+            },
+            components: vec![
+                Component { ref_: "A1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n1") },
+                Component { ref_: "A2".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n1") },
+                Component { ref_: "B1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n2") },
+                Component { ref_: "B2".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n2") },
+                Component { ref_: "C1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n3") },
+                Component { ref_: "C2".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n3") },
+            ],
+            nets: vec![
+                Net { name: "n1".to_string(), pins: vec!["A1.1".to_string(), "A2.1".to_string()], port: None, class: None },
+                Net { name: "n2".to_string(), pins: vec!["B1.1".to_string(), "B2.1".to_string()], port: None, class: None },
+                Net { name: "n3".to_string(), pins: vec!["C1.1".to_string(), "C2.1".to_string()], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None,
+            violations: vec![],
+        };
+
+        // The gap between n1 (y=39.4) and n2 (y=40.6) is 1.2mm.
+        // With trace_width=0.25 + clearance=0.3 = 0.55mm per trace, fits.
+        let config = RoutingConfig {
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        assert_eq!(
+            result.failed.len(), 0,
+            "all 3 nets should route through corridor, failed: {:?}",
+            result.failed
+        );
+    }
+
+    #[test]
+    fn five_parallel_nets_all_route() {
+        // 5 horizontal nets stacked vertically at y=20,30,40,50,60.
+        // Then a 6th net must cross all 5 vertically from top to bottom.
+        // On single layer this requires a detour around the end of each trace.
+        // This tests that the router can navigate accumulated obstacles.
+        let mut positions = StdHashMap::new();
+        let mut components = Vec::new();
+        let mut nets = Vec::new();
+
+        // 5 horizontal nets
+        for i in 0..5u32 {
+            let y = 20.0 + i as f64 * 10.0; // y=20,30,40,50,60
+            let ref_l = format!("H{}L", i);
+            let ref_r = format!("H{}R", i);
+            let net = format!("horiz_{}", i);
+            positions.insert(ref_l.clone(), Position { x: 20.0, y, rotation: 0.0 });
+            positions.insert(ref_r.clone(), Position { x: 80.0, y, rotation: 0.0 });
+            let mut pl = IndexMap::new(); pl.insert("1".to_string(), net.clone());
+            let mut pr = IndexMap::new(); pr.insert("1".to_string(), net.clone());
+            components.push(Component { ref_: ref_l.clone(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pl });
+            components.push(Component { ref_: ref_r.clone(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pr });
+            nets.push(Net { name: net, pins: vec![format!("{}.1", ref_l), format!("{}.1", ref_r)], port: None, class: None });
+        }
+
+        // 6th net: vertical, pins are AT the same Y as horizontal nets
+        // (pin VT at y=20 = same as horiz_0, pin VB at y=60 = same as horiz_4)
+        // This means VT is INSIDE horiz_0's trace AABB.
+        positions.insert("VT".to_string(), Position { x: 50.0, y: 20.0, rotation: 0.0 });
+        positions.insert("VB".to_string(), Position { x: 50.0, y: 60.0, rotation: 0.0 });
+        let mut pvt = IndexMap::new(); pvt.insert("1".to_string(), "vert".to_string());
+        let mut pvb = IndexMap::new(); pvb.insert("1".to_string(), "vert".to_string());
+        components.push(Component { ref_: "VT".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pvt });
+        components.push(Component { ref_: "VB".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pvb });
+        nets.push(Net { name: "vert".to_string(), pins: vec!["VT.1".to_string(), "VB.1".to_string()], port: None, class: None });
+
+        let design = DesignGraph {
+            board: Board { name: "dense".to_string(), description: None, revision: None, width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components, nets,
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        // Single layer first: vert net must detour around all 5 traces
+        let config_sl = RoutingConfig {
+            multilayer: false,
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result_sl = route_design(&design, &config_sl);
+        // Single layer: the vert net's pins are inside trace AABBs.
+        // It must find a path around the end of each horizontal trace.
+        // This SHOULD work — the obstacle corners provide detour nodes.
+        assert_eq!(
+            result_sl.failed.len(), 0,
+            "all 6 nets should route on single layer via detour, failed: {:?}",
+            result_sl.failed
+        );
+
+        // Multilayer: the vertical net should use a via to cross under
+        let config_ml = RoutingConfig {
+            multilayer: true,
+            via_cost: 5.0,
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result_ml = route_design(&design, &config_ml);
+        assert_eq!(
+            result_ml.failed.len(), 0,
+            "all 6 nets should route multilayer, failed: {:?}",
+            result_ml.failed
+        );
+    }
+
+    #[test]
     fn crossing_nets_use_via_in_multilayer() {
         // Same crossing scenario but with multilayer. The second net should
         // use a via to B.Cu to cross the first net's trace on F.Cu.

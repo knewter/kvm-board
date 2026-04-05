@@ -200,21 +200,27 @@ pub fn build_visibility_graph_full(
                 let pj_inside = obstacles[oi].rect.contains(&nodes[j]);
                 if pi_inside || pj_inside {
                     let is_trace = obstacles[oi].component_ref.starts_with("trace:");
-                    if is_trace {
-                        // For trace obstacles: bypass only if endpoint belongs
-                        // to the same net (pin escaping its own trace).
-                        let trace_net = &obstacles[oi].component_ref[6..];
-                        let prefix = format!("pin:{}.", trace_net);
-                        let i_same = pi_inside && labels[i].starts_with(&prefix);
-                        let j_same = pj_inside && labels[j].starts_with(&prefix);
-                        if i_same || j_same {
-                            return false; // same-net: allow escape
-                        }
-                        // different-net inside trace AABB: check edges
-                    } else {
+                    if !is_trace {
                         // Component footprint: always allow pin escape
                         return false;
                     }
+                    // Trace obstacle: check net membership
+                    let trace_net = &obstacles[oi].component_ref[6..];
+                    let prefix = format!("pin:{}.", trace_net);
+                    let i_same = pi_inside && labels[i].starts_with(&prefix);
+                    let j_same = pj_inside && labels[j].starts_with(&prefix);
+                    if i_same || j_same {
+                        return false; // same-net: allow escape
+                    }
+                    if pi_inside && pj_inside {
+                        // Both endpoints inside the same trace AABB, different net.
+                        // This edge crosses through the trace — block it.
+                        return obs_edges.iter().any(|oe| segments_properly_cross(&seg, oe));
+                    }
+                    // Only one endpoint inside: pin needs to escape the AABB.
+                    // Allow it here, the TraceSegmentObstacle check below
+                    // enforces actual trace clearance.
+                    return false;
                 }
                 obs_edges.iter().any(|oe| segments_properly_cross(&seg, oe))
             });
@@ -496,17 +502,23 @@ mod tests {
             id: 0,
             layer: "F.Cu".to_string(),
         };
+        // Matching line-segment obstacle for the same trace
+        let trace_seg = TraceSegmentObstacle {
+            segment: Segment::new(Point::new(20.0, 50.0), Point::new(80.0, 50.0)),
+            half_width: 2.0,
+            net_name: "A".to_string(),
+            layer: "F.Cu".to_string(),
+        };
         let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
-        let graph = build_visibility_graph(&pins, &[trace_obs], &bounds, 0.5);
+        let graph = build_visibility_graph_full(
+            &pins, &[trace_obs], &bounds, 0.5, None, &[trace_seg]);
 
         // Pin C (idx 2, inside trace AABB) should NOT have direct visibility
-        // to pin D (idx 3, outside), because the trace blocks it.
+        // to pin D (idx 3, outside), because the trace segment blocks it.
         let c_neighbors: Vec<usize> = graph.neighbors(2).iter().map(|&(n, _)| n).collect();
 
-        // Fixed: trace AABB bypass only applies to component footprints.
-        // Different-net pins inside trace AABBs are now properly blocked.
         assert!(!c_neighbors.contains(&3),
-            "different-net pin inside trace AABB must NOT see through it");
+            "different-net pin inside trace AABB must NOT see through it (line-seg check)");
     }
 
     #[test]
