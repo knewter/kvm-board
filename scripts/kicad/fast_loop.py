@@ -32,6 +32,63 @@ def log(msg: str):
     print(msg, flush=True)
 
 
+def add_zones_to_pcb(pcb_path: str, cfg) -> None:
+    """Add GND copper pour zones to the PCB for F.Cu, B.Cu, and In1.Cu."""
+    with open(pcb_path) as f:
+        content = f.read()
+
+    # Board outline in page coordinates
+    ox, oy = cfg.origin_x, cfg.origin_y
+    x1, y1 = ox, oy
+    x2, y2 = ox + cfg.width, oy + cfg.height
+    margin = 0.3  # zone edge clearance
+
+    zones = []
+    # GND pour on F.Cu and B.Cu (signal layers)
+    for layer in ["F.Cu", "B.Cu"]:
+        zones.append(f'''  (zone (net 0) (net_name "GND") (layer "{layer}") (hatch edge 0.5)
+    (connect_pads (clearance 0.15))
+    (min_thickness 0.1)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (polygon (pts
+      (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
+      (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
+    ))
+  )''')
+
+    # GND plane on In1.Cu
+    zones.append(f'''  (zone (net 0) (net_name "GND") (layer "In1.Cu") (hatch edge 0.5)
+    (connect_pads (clearance 0.15))
+    (min_thickness 0.1)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (polygon (pts
+      (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
+      (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
+    ))
+  )''')
+
+    # +3V3 plane on In2.Cu
+    zones.append(f'''  (zone (net 0) (net_name "+3V3") (layer "In2.Cu") (hatch edge 0.5)
+    (priority 1)
+    (connect_pads (clearance 0.15))
+    (min_thickness 0.1)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (polygon (pts
+      (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
+      (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
+    ))
+  )''')
+
+    # Insert zones before the closing paren
+    zone_text = "\n".join(zones)
+    last_paren = content.rfind(")")
+    if last_paren >= 0:
+        content = content[:last_paren] + "\n" + zone_text + "\n)\n"
+
+    with open(pcb_path, "w") as f:
+        f.write(content)
+
+
 def extract_netlist_from_toml(design_path: Path) -> dict[tuple[str, str], str]:
     """Build pin-to-net mapping directly from design TOML.
 
@@ -317,6 +374,25 @@ def main():
             log(f"[{time.time()-t0:.1f}s] Legalization done")
             complete_step(f"R{rnd} Legalization")
 
+        # 6b. Re-apply module pairing after legalization
+        # Legalization may break header alignment — fix by averaging Y
+        # and enforcing spacing in X.
+        ref_to_idx_k = {r: i for i, r in enumerate(pi.kicad_refs)}
+        for mc in pi.module_constraints:
+            headers = mc.get("headers", [])
+            spacing = mc.get("spacing", 25.0)
+            valid = [(h, pi.comp_refs[ref_to_idx_k[h]]) for h in headers if h in ref_to_idx_k]
+            if len(valid) < 2:
+                continue
+            # Average the legalized positions
+            avg_x = sum(positions[cr][0] for _, cr in valid) / len(valid)
+            avg_y = sum(positions[cr][1] for _, cr in valid) / len(valid)
+            for i_h, (_, cr) in enumerate(valid):
+                x = avg_x + (i_h - (len(valid) - 1) / 2.0) * spacing
+                x = max(pi.comp_widths[pi.comp_refs.index(cr)] / 2 + 1.0,
+                        min(x, cfg.width - pi.comp_widths[pi.comp_refs.index(cr)] / 2 - 1.0))
+                positions[cr] = (x, avg_y)
+
         # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
         # DesignGraph exports to KiCad page coordinates, so add board origin offset.
@@ -344,7 +420,10 @@ def main():
 
         # Sync netlist into PCB
         update_pcb_nets(Path(pcb_path), pin_to_net)
-        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist)")
+
+        # Add copper pour zones (GND on F.Cu/B.Cu, GND plane on In1.Cu)
+        add_zones_to_pcb(pcb_path, cfg)
+        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones)")
 
         # Render after placement (skip intermediate rounds for speed)
         is_last_round = (rnd == args.rounds - 1)
