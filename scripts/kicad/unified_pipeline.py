@@ -64,8 +64,10 @@ def generate_pcb_from_toml():
     embedded = embed_footprints_in_pcb(pcb_path)
     print(f"  Embedded {embedded} footprints")
 
-    # 5. Generate schematics
-    subprocess.run(["mise", "run", "kicad:gen"], cwd=str(ROOT), capture_output=True)
+    # 5. Generate schematics (in-process)
+    import gen_schematics
+    gen_schematics._ref_counters.clear()
+    gen_schematics.main()
 
     # 6. Sync netlist
     from sync_netlist import extract_netlist_via_kicad_cli, update_pcb_nets
@@ -125,17 +127,17 @@ def sync_netlist_to_pcbs():
 
 @timed
 def run_routing():
-    """Run routing pipeline."""
-    result = subprocess.run(
-        ["mise", "run", "kicad:route:auto"],
-        cwd=str(ROOT), capture_output=True, text=True,
-    )
-    log = (result.stdout or "") + "\n" + (result.stderr or "")
-    # Print summary
-    for line in log.split("\n"):
-        if any(k in line for k in ["Shorts:", "Unconnected:", "FAIL", "WARNING"]):
-            print(f"  {line.strip()}")
-    return log
+    """Run routing pipeline. Calls run_routing_pipeline.main() directly.
+
+    The routing steps internally call KiCadRoutingTools (separate tool)
+    via subprocess — that's unavoidable since it has its own deps.
+    But we don't go through mise/uv layers anymore.
+    """
+    import run_routing_pipeline
+    run_routing_pipeline.main()
+    # TODO: run_routing_pipeline.main() prints to stdout.
+    # We should refactor it to return results instead.
+    return ""
 
 
 @timed

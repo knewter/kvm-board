@@ -194,14 +194,8 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
                         return False
                 return True
 
-            # Try at pad center first
-            if _is_clear(px, py):
-                vias_added.append(_via_sexpr(px, py, via_size, via_drill, ["F.Cu", plane_layer], net_id))
-                obstacles.append((px, py, via_size / 2))
-                placed = True
-
-            # Radial sweep at increasing distances
-            if not placed:
+            # Never place via at exact pad center (causes holes_co_located).
+            # Start with radial sweep at small offsets.
                 trace_width = 0.3
                 min_trace_cl = trace_width / 2 + 0.15
 
