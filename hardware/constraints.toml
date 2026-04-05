@@ -244,7 +244,6 @@ name = "ETH differential pairs"
 tool = "route_diff"
 nets = ["ETH_*"]
 layers = ["F.Cu", "B.Cu"]
-# auto_pth_no_via_zones disabled — blocks J9 pads, preventing ETH routing
 
 [[routing.steps]]
 name = "+2V5 power routing"
