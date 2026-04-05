@@ -38,8 +38,8 @@ def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
     # Import NetInfo from the netlist module
     from placer.netlist import NetInfo
 
-    design_path = str(Path(os.environ.get("DESIGN_TOML",
-        str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"))))
+    default_design = str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml")
+    design_path = str(Path(os.environ.get("DESIGN_TOML", default_design)))
 
     with open(design_path, "rb") as f:
         board_toml = tomllib.load(f)
@@ -137,9 +137,9 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         elif side == "bottom":
             bottom_connectors.append((idx, kref, w, h))
         elif side == "left":
-            initial_positions[idx] = (w / 2 + 1.0, bh / 2)
+            initial_positions[idx] = (w / 2 + cfg.edge_margin, bh / 2)
         elif side == "right":
-            initial_positions[idx] = (bw - w / 2 - 1.0, bh / 2)
+            initial_positions[idx] = (bw - w / 2 - cfg.edge_margin, bh / 2)
 
     # Distribute top-edge connectors evenly
     if top_connectors:
@@ -147,7 +147,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         gap = (bw - total_w) / (len(top_connectors) + 1)
         x_cursor = gap
         for idx, kref, w, h in top_connectors:
-            initial_positions[idx] = (x_cursor + w / 2, h / 2 + 1.0)
+            initial_positions[idx] = (x_cursor + w / 2, h / 2 + cfg.edge_margin)
             x_cursor += w + gap
 
     # Distribute bottom-edge connectors evenly
@@ -156,7 +156,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         gap = (bw - total_w) / (len(bottom_connectors) + 1)
         x_cursor = gap
         for idx, kref, w, h in bottom_connectors:
-            initial_positions[idx] = (x_cursor + w / 2, bh - h / 2 - 1.0)
+            initial_positions[idx] = (x_cursor + w / 2, bh - h / 2 - cfg.edge_margin)
             x_cursor += w + gap
 
     # Module headers: place as pairs on specified edge
@@ -172,9 +172,9 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
             h = pi.comp_heights[idx]
             y_center = bh / 2 + (i_h - 0.5) * spacing * 0.5
             if edge == "left":
-                initial_positions[idx] = (w / 2 + 1.0, y_center)
+                initial_positions[idx] = (w / 2 + cfg.edge_margin, y_center)
             elif edge == "right":
-                initial_positions[idx] = (bw - w / 2 - 1.0, y_center)
+                initial_positions[idx] = (bw - w / 2 - cfg.edge_margin, y_center)
 
     if initial_positions:
         print(f"  Fixed positions: {len(initial_positions)} edge/module components")
@@ -193,9 +193,14 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         near_max_dists=near_max_dists,
         bga_indices=pi.bga_indices,
         bga_radii_mm=pi.bga_radii,
-        max_iterations=min(cfg.analytical_max_iterations, 2000),
+        max_iterations=cfg.analytical_max_iterations,
         device=device,
         lr_scale=cfg.analytical_lr_scale,
+        target_density=cfg.analytical_target_density,
+        density_bin_size_mm=cfg.analytical_density_bin_size,
+        w_dn=cfg.analytical_density_weight,
+        w_nr=cfg.analytical_near_weight,
+        momentum=cfg.analytical_nesterov_momentum,
         initial_positions=initial_positions,
     )
 
@@ -220,17 +225,17 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         x, y = result[comp_ref]
 
         if side == "top":
-            y = h / 2 + 1.0  # snap to top edge with 1mm margin
+            y = h / 2 + cfg.edge_margin  # snap to top edge with 1mm margin
         elif side == "bottom":
-            y = bh - h / 2 - 1.0
+            y = bh - h / 2 - cfg.edge_margin
         elif side == "left":
-            x = w / 2 + 1.0
+            x = w / 2 + cfg.edge_margin
         elif side == "right":
-            x = bw - w / 2 - 1.0
+            x = bw - w / 2 - cfg.edge_margin
 
         # Clamp along-edge position to board bounds
-        x = max(w / 2 + 0.5, min(x, bw - w / 2 - 0.5))
-        y = max(h / 2 + 0.5, min(y, bh - h / 2 - 0.5))
+        x = max(w / 2 + cfg.edge_margin * 0.5, min(x, bw - w / 2 - cfg.edge_margin * 0.5))
+        y = max(h / 2 + cfg.edge_margin * 0.5, min(y, bh - h / 2 - cfg.edge_margin * 0.5))
         result[comp_ref] = (x, y)
 
     # Apply module constraints: pair headers on specified edge
@@ -250,22 +255,32 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
             w = pi.comp_widths[idx]
             h = pi.comp_heights[idx]
             y_pos = avg_y + (i_h - (len(valid) - 1) / 2) * spacing
-            y_pos = max(h / 2 + 0.5, min(y_pos, bh - h / 2 - 0.5))
+            y_pos = max(h / 2 + cfg.edge_margin * 0.5, min(y_pos, bh - h / 2 - cfg.edge_margin * 0.5))
             if edge == "left":
-                result[pi.comp_refs[idx]] = (w / 2 + 1.0, y_pos)
+                result[pi.comp_refs[idx]] = (w / 2 + cfg.edge_margin, y_pos)
             elif edge == "right":
-                result[pi.comp_refs[idx]] = (bw - w / 2 - 1.0, y_pos)
+                result[pi.comp_refs[idx]] = (bw - w / 2 - cfg.edge_margin, y_pos)
 
     return result
 
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Place components from DesignGraph TOML")
+    parser.add_argument("design", nargs="?",
+                        default=str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"),
+                        help="Path to design TOML")
+    parser.add_argument("-o", "--output", default="/tmp/placed-from-dg.kicad_pcb")
+    cli = parser.parse_args()
+
     t0 = time.time()
-    cfg = BoardConfig()
+    design_path = Path(cli.design)
+    constraints_path = design_path.parent.parent / "constraints.toml"
+    cfg = BoardConfig.from_toml(design_path, constraints_path)
 
     pi = PlacerInput.from_toml(
-        str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"),
-        str(SCRIPTS.parent.parent / "hardware" / "constraints.toml"),
+        str(design_path),
+        str(constraints_path) if constraints_path.exists() else None,
     )
     print(f"Loaded {len(pi.comp_refs)} components, {len(pi.bga_indices)} BGAs")
 
@@ -273,12 +288,10 @@ if __name__ == "__main__":
     dt = time.time() - t0
     print(f"\nPlaced {len(positions)} components in {dt:.1f}s")
 
-    # Write positions to DesignGraph and export
-    # Add board origin offset for KiCad page coordinates
     from designgraph import DesignGraph
-    d = DesignGraph.from_toml(str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"))
+    d = DesignGraph.from_toml(str(design_path))
     ox, oy = cfg.origin_x, cfg.origin_y
     for ref, (x, y) in positions.items():
         d.set_position(ref, x + ox, y + oy, 0.0)
-    d.to_kicad_pcb("/tmp/placed-from-dg.kicad_pcb")
-    print(f"Exported to /tmp/placed-from-dg.kicad_pcb")
+    d.to_kicad_pcb(cli.output)
+    print(f"Exported to {cli.output}")

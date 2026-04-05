@@ -106,10 +106,15 @@ def place_fast(
     # Gamma schedule
     gamma = 5.0 / max(board_w, board_h)
 
+    # Adaptive iteration count: scale with component count
+    # ~30 iters per component, clamped to [500, max_iterations]
+    effective_iters = max(500, min(max_iterations, N * 30))
+    max_iterations = effective_iters
+
     # Learning rate from average component width
     avg_w = float(widths.mean())
     lr = avg_w * 0.05 * lr_scale
-    print(f"  LR={lr:.1f}, gamma={gamma:.2e}, iters={max_iterations}")
+    print(f"  LR={lr:.1f}, gamma={gamma:.2e}, iters={max_iterations} (N={N})")
 
     # Preconditioning: smaller components move more
     areas = widths * heights

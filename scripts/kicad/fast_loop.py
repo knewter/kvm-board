@@ -112,11 +112,49 @@ def inject_traces_into_pcb(pcb_path: str, traces: list[str]):
 
 def main():
     import argparse
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Fast placement-routing loop")
+    parser.add_argument("design", nargs="?", default=None,
+                        help="Path to design TOML (default: hardware/design/kehvm.toml)")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--skip-route", action="store_true", help="Skip routing (placement + DRC only)")
     parser.add_argument("--skip-legalize", action="store_true", help="Skip legalization")
+    parser.add_argument("--clearance", type=float, default=None,
+                        help="Component clearance in mm (default: from board config)")
     args = parser.parse_args()
+
+    # Resolve design TOML path
+    if args.design:
+        design_toml = Path(args.design).resolve()
+    else:
+        design_toml = HARDWARE / "design" / "kehvm.toml"
+    if not design_toml.exists():
+        print(f"Error: design TOML not found: {design_toml}")
+        sys.exit(1)
+
+    # Derive other paths from design TOML location
+    # Convention: design/<name>.toml → constraints.toml is in parent dir
+    #             schematic is hardware/<board-name>.kicad_sch
+    #             PCB output is hardware/<board-name>.kicad_pcb
+    design_dir = design_toml.parent       # e.g. hardware/design/
+    hw_dir = design_dir.parent            # e.g. hardware/
+    constraints_toml = hw_dir / "constraints.toml"
+
+    # Find the main schematic and PCB files
+    # Look for .kicad_pro files to determine the project name, or find the
+    # top-level schematic (the one without a parent sheet reference)
+    import tomllib
+    with open(design_toml, "rb") as f:
+        board_info = tomllib.load(f).get("board", {})
+
+    # Try to find project file to get the canonical name
+    pro_files = list(hw_dir.glob("*.kicad_pro"))
+    if pro_files:
+        board_name = pro_files[0].stem
+    else:
+        board_name = board_info.get("name", design_toml.stem).lower().replace(" ", "-")
+
+    sch_path = hw_dir / f"{board_name}.kicad_sch"
+    pcb_path = str(hw_dir / f"{board_name}.kicad_pcb")
 
     log("=== FAST LOOP ===")
     total_t0 = time.time()
@@ -158,56 +196,61 @@ def main():
         "best_violations": 0, "rounds": [],
     }, indent=2))
 
-    # 1. Load design from TOML via Rust DesignGraph
+    # 1. Load board config from design TOML
     t0 = time.time()
+    from board_config import BoardConfig
+    cfg = BoardConfig.from_toml(design_toml, constraints_toml)
+    log(f"  Board: {cfg.width}x{cfg.height}mm, {cfg.layers} layers")
+
     from designgraph import DesignGraph
-    log(f"[{time.time()-t0:.3f}s] DesignGraph imported")
+    log(f"[{time.time()-t0:.3f}s] Config loaded")
 
     # 2. Generate schematics (needed for netlist sync via kicad-cli)
     t0 = time.time()
-    import gen_schematics
-    gen_schematics._ref_counters.clear()
-    gen_schematics.main()
-    log(f"[{time.time()-t0:.1f}s] Schematics generated")
+    try:
+        import gen_schematics
+        gen_schematics._ref_counters.clear()
+        gen_schematics.main()
+        log(f"[{time.time()-t0:.1f}s] Schematics generated")
+    except (ImportError, AttributeError):
+        log(f"[{time.time()-t0:.1f}s] No schematic generator (using existing schematics)")
 
     # 3. Build PlacerInput from TOML (component sizes, constraints, BGA info)
     t0 = time.time()
     from designgraph_bridge import PlacerInput
-    from board_config import BoardConfig
-    cfg = BoardConfig()
 
     pi = PlacerInput.from_toml(
-        str(HARDWARE / "design" / "kehvm.toml"),
-        str(HARDWARE / "constraints.toml"),
+        str(design_toml),
+        str(constraints_toml) if constraints_toml.exists() else None,
     )
     log(f"[{time.time()-t0:.3f}s] PlacerInput: {len(pi.comp_refs)} components, {len(pi.bga_indices)} BGAs")
 
     # 4. Extract netlist once (used for all rounds)
     t0 = time.time()
     from sync_netlist import extract_netlist_via_kicad_cli, update_pcb_nets
-    pin_to_net = extract_netlist_via_kicad_cli(HARDWARE / "kvm-carrier.kicad_sch")
-    log(f"[{time.time()-t0:.1f}s] Netlist extracted ({len(pin_to_net)} pin-net mappings)")
+    pin_to_net = {}
+    if sch_path.exists():
+        pin_to_net = extract_netlist_via_kicad_cli(sch_path)
+        log(f"[{time.time()-t0:.1f}s] Netlist extracted ({len(pin_to_net)} pin-net mappings)")
+    else:
+        log(f"[{time.time()-t0:.1f}s] No schematic found at {sch_path}, skipping netlist sync")
 
-    # Build component size lookup for legalization
+    # Component sizes for legalization
     comp_widths = {ref: pi.comp_widths[i] for i, ref in enumerate(pi.comp_refs)}
     comp_heights = {ref: pi.comp_heights[i] for i, ref in enumerate(pi.comp_refs)}
 
-    # Fixed refs (edge connectors + module headers)
-    fixed_refs = set()
-    for ec in pi.edge_constraints:
-        fixed_refs.add(ec.get("ref", ""))
-    for mc in pi.module_constraints:
-        for h in mc.get("headers", []):
-            fixed_refs.add(h)
+    # Fixed refs (none — edge connectors slide along their edge)
+    fixed_refs: set[str] = set()
 
     # Rust router binary
     rust_router = str(ROOT / "target" / "release" / "route")
-    design_toml = str(HARDWARE / "design" / "kehvm.toml")
+
+    # Clearance: CLI arg > config > default 1.0mm
+    clearance = args.clearance if args.clearance is not None else cfg.min_component_clearance
 
     best_v = float("inf")
     best_round = -1
     feedback = None
-    pcb_path = str(HARDWARE / "kvm-carrier.kicad_pcb")
 
     for rnd in range(args.rounds):
         round_t0 = time.time()
@@ -228,7 +271,7 @@ def main():
             positions = legalize_positions(
                 positions, comp_widths, comp_heights,
                 cfg.width, cfg.height, fixed_refs,
-                clearance=1.0,  # 1mm clearance between component courtyards
+                clearance=clearance,
             )
             log(f"[{time.time()-t0:.1f}s] Legalization done")
             complete_step(f"R{rnd} Legalization")
@@ -238,7 +281,7 @@ def main():
         # DesignGraph exports to KiCad page coordinates, so add board origin offset.
         t0 = time.time()
         ox, oy = cfg.origin_x, cfg.origin_y
-        design_fresh = DesignGraph.from_toml(str(HARDWARE / "design" / "kehvm.toml"))
+        design_fresh = DesignGraph.from_toml(str(design_toml))
         for ref, (x, y) in positions.items():
             design_fresh.set_position(ref, x + ox, y + oy, 0.0)
         design_fresh.to_kicad_pcb(pcb_path)
@@ -264,9 +307,9 @@ def main():
         if not args.skip_route:
             emit_step(f"R{rnd} Routing", "router")
             t0 = time.time()
-            rust_out = "/tmp/rust-routed-loop.kicad_pcb"
+            rust_out = f"/tmp/{board_name}-routed-loop.kicad_pcb"
             result = subprocess.run(
-                [rust_router, design_toml, rust_out, "--positions", pcb_path],
+                [rust_router, str(design_toml), rust_out, "--positions", pcb_path],
                 capture_output=True, text=True, timeout=30,
             )
             n_traces = 0
@@ -289,7 +332,7 @@ def main():
         # 9. DRC
         emit_step(f"R{rnd} DRC", "drc")
         t0 = time.time()
-        drc_path = Path("/tmp/fast_loop_drc.json")
+        drc_path = Path(f"/tmp/{board_name}-drc.json")
         subprocess.run([
             "kicad-cli", "pcb", "drc", pcb_path,
             "--format", "json", "--refill-zones",

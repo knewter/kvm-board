@@ -17,11 +17,26 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Footprint library paths
-FOOTPRINT_DIRS = [
-    "/usr/share/kicad/footprints",
-    os.path.expanduser("~/.local/share/kicad/footprints"),
-]
+def _discover_footprint_dirs() -> list[str]:
+    """Find KiCad footprint library directories (platform-aware)."""
+    import platform
+    candidates = [
+        # Linux
+        "/usr/share/kicad/footprints",
+        os.path.expanduser("~/.local/share/kicad/footprints"),
+        # macOS
+        "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
+        os.path.expanduser("~/Library/Application Support/kicad/footprints"),
+        # Flatpak
+        "/var/lib/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/footprints",
+    ]
+    # Also check KICAD_FOOTPRINT_DIR env var
+    env_dir = os.environ.get("KICAD_FOOTPRINT_DIR")
+    if env_dir:
+        candidates.insert(0, env_dir)
+    return [d for d in candidates if os.path.isdir(d)]
+
+FOOTPRINT_DIRS = _discover_footprint_dirs()
 
 
 def footprint_size_mm(fp_name: str) -> tuple[float, float]:
