@@ -32,6 +32,48 @@ def log(msg: str):
     print(msg, flush=True)
 
 
+def extract_netlist_from_toml(design_path: Path) -> dict[tuple[str, str], str]:
+    """Build pin-to-net mapping directly from design TOML.
+
+    Returns {(component_ref, pin_number): net_name}.
+    No schematic generation or kicad-cli needed.
+    """
+    import tomllib
+
+    with open(design_path, "rb") as f:
+        board = tomllib.load(f)
+
+    pin_to_net: dict[tuple[str, str], str] = {}
+
+    # Process subcircuit imports
+    for alias, rel in board.get("imports", {}).items():
+        sub_path = design_path.parent / rel
+        if not sub_path.exists():
+            continue
+        with open(sub_path, "rb") as f:
+            sub = tomllib.load(f)
+
+        for net_def in sub.get("net", []):
+            net_name = net_def["name"]
+            port = net_def.get("port")
+            resolved = port if port else f"/{alias}/{net_name}"
+
+            for pin_ref in net_def.get("pins", []):
+                parts = pin_ref.rsplit(".", 1)
+                if len(parts) == 2:
+                    pin_to_net[(parts[0], parts[1])] = resolved
+
+    # Process top-level nets
+    for net_def in board.get("net", []):
+        net_name = net_def["name"]
+        for pin_ref in net_def.get("pins", []):
+            parts = pin_ref.rsplit(".", 1)
+            if len(parts) == 2:
+                pin_to_net[(parts[0], parts[1])] = net_name
+
+    return pin_to_net
+
+
 def legalize_positions(
     positions: dict[str, tuple[float, float]],
     comp_widths: dict[str, float],
@@ -205,17 +247,7 @@ def main():
     from designgraph import DesignGraph
     log(f"[{time.time()-t0:.3f}s] Config loaded")
 
-    # 2. Generate schematics (needed for netlist sync via kicad-cli)
-    t0 = time.time()
-    try:
-        import gen_schematics
-        gen_schematics._ref_counters.clear()
-        gen_schematics.main()
-        log(f"[{time.time()-t0:.1f}s] Schematics generated")
-    except (ImportError, AttributeError):
-        log(f"[{time.time()-t0:.1f}s] No schematic generator (using existing schematics)")
-
-    # 3. Build PlacerInput from TOML (component sizes, constraints, BGA info)
+    # 2. Build PlacerInput from TOML (component sizes, constraints, BGA info)
     t0 = time.time()
     from designgraph_bridge import PlacerInput
 
@@ -225,15 +257,11 @@ def main():
     )
     log(f"[{time.time()-t0:.3f}s] PlacerInput: {len(pi.comp_refs)} components, {len(pi.bga_indices)} BGAs")
 
-    # 4. Extract netlist once (used for all rounds)
+    # 3. Extract netlist directly from TOML (no schematic generation needed)
     t0 = time.time()
-    from sync_netlist import extract_netlist_via_kicad_cli, update_pcb_nets
-    pin_to_net = {}
-    if sch_path.exists():
-        pin_to_net = extract_netlist_via_kicad_cli(sch_path)
-        log(f"[{time.time()-t0:.1f}s] Netlist extracted ({len(pin_to_net)} pin-net mappings)")
-    else:
-        log(f"[{time.time()-t0:.1f}s] No schematic found at {sch_path}, skipping netlist sync")
+    from sync_netlist import update_pcb_nets
+    pin_to_net = extract_netlist_from_toml(design_toml)
+    log(f"[{time.time()-t0:.3f}s] Netlist from TOML: {len(pin_to_net)} pin-net mappings")
 
     # Component sizes for legalization
     comp_widths = {ref: pi.comp_widths[i] for i, ref in enumerate(pi.comp_refs)}
