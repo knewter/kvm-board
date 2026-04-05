@@ -16,6 +16,12 @@ fn main() {
     let design_path = Path::new(&args[1]);
     let output_path = args.get(2).map(|s| s.as_str());
 
+    // Optional: --positions <pcb_file> to seed component positions
+    let positions_path = args.iter()
+        .position(|a| a == "--positions")
+        .and_then(|i| args.get(i + 1))
+        .map(|s| Path::new(s.as_str()));
+
     // Load design
     eprintln!("Loading design from {:?}...", design_path);
     let mut design = match load_design(design_path) {
@@ -25,6 +31,14 @@ fn main() {
             process::exit(1);
         }
     };
+
+    // Load positions from existing PCB if provided
+    if let Some(pos_path) = positions_path {
+        match design.load_kicad_pcb_positions(pos_path) {
+            Ok(count) => eprintln!("  Loaded {count} positions from {:?}", pos_path),
+            Err(e) => eprintln!("  Warning: could not load positions: {e}"),
+        }
+    }
 
     eprintln!(
         "  Board: {} ({}x{} mm, {} layers)",

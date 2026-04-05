@@ -114,6 +114,7 @@ impl PyDesignGraph {
     fn board_dimensions(&self) -> (f64, f64) {
         (self.inner.board.width, self.inner.board.height)
     }
+
 }
 
 /// The designgraph Python module.
