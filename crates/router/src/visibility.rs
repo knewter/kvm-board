@@ -199,12 +199,22 @@ pub fn build_visibility_graph_full(
                 let pi_inside = obstacles[oi].rect.contains(&nodes[i]);
                 let pj_inside = obstacles[oi].rect.contains(&nodes[j]);
                 if pi_inside || pj_inside {
-                    // Pin inside obstacle — skip this obstacle.
-                    // This allows pins to escape their own footprint and also
-                    // lets pins that fall inside trace AABBs route through.
-                    // TODO: replace AABB trace obstacles with actual line-segment
-                    // obstacles to avoid the false-positive containment issue.
-                    return false;
+                    let is_trace = obstacles[oi].component_ref.starts_with("trace:");
+                    if is_trace {
+                        // For trace obstacles: bypass only if endpoint belongs
+                        // to the same net (pin escaping its own trace).
+                        let trace_net = &obstacles[oi].component_ref[6..];
+                        let prefix = format!("pin:{}.", trace_net);
+                        let i_same = pi_inside && labels[i].starts_with(&prefix);
+                        let j_same = pj_inside && labels[j].starts_with(&prefix);
+                        if i_same || j_same {
+                            return false; // same-net: allow escape
+                        }
+                        // different-net inside trace AABB: check edges
+                    } else {
+                        // Component footprint: always allow pin escape
+                        return false;
+                    }
                 }
                 obs_edges.iter().any(|oe| segments_properly_cross(&seg, oe))
             });
@@ -493,13 +503,10 @@ mod tests {
         // to pin D (idx 3, outside), because the trace blocks it.
         let c_neighbors: Vec<usize> = graph.neighbors(2).iter().map(|&(n, _)| n).collect();
 
-        // KNOWN BUG: Pin C (net B, inside trace A's AABB) CAN see through to D.
-        // The AABB representation causes false containment — many pins fall inside
-        // trace AABBs on a crowded board. The fix (checking net membership) blocks
-        // too many routes. Need line-segment obstacles instead of AABB.
-        // For now, accept crossings in exchange for routability.
-        assert!(c_neighbors.contains(&3),
-            "KNOWN: different-net pin inside trace AABB sees through (AABB limitation)");
+        // Fixed: trace AABB bypass only applies to component footprints.
+        // Different-net pins inside trace AABBs are now properly blocked.
+        assert!(!c_neighbors.contains(&3),
+            "different-net pin inside trace AABB must NOT see through it");
     }
 
     #[test]
