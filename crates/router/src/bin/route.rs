@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process;
 
 use designgraph::toml_parser::load_design;
-use designgraph::model::routing::{Routing, Trace};
+use designgraph::model::routing::{Routing, Trace, Via};
 use pcb_router::router::{route_design, RoutingConfig};
 
 fn main() {
@@ -48,16 +48,22 @@ fn main() {
     eprintln!("  Nets: {}", design.nets.len());
 
     // Route
-    let config = RoutingConfig::default();
-    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}...",
-        config.clearance, config.trace_width, config.max_iterations);
+    let multilayer = args.iter().any(|a| a == "--multilayer");
+    let mut config = RoutingConfig::default();
+    config.multilayer = multilayer;
+    if multilayer {
+        config.via_cost = 20.0;
+    }
+    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}...",
+        config.clearance, config.trace_width, config.max_iterations, config.multilayer);
 
     let result = route_design(&design, &config);
 
     // Summary
     eprintln!("\n--- Routing Summary ---");
     eprintln!("  Iterations: {}", result.iterations);
-    eprintln!("  Routed: {} nets", result.routes.len());
+    eprintln!("  Routed: {} trace segments", result.routes.len());
+    eprintln!("  Vias: {}", result.vias.len());
     eprintln!("  Failed: {} nets", result.failed.len());
 
     if !result.failed.is_empty() {
@@ -75,9 +81,18 @@ fn main() {
         points: r.points.clone(),
     }).collect();
 
+    let vias: Vec<Via> = result.vias.iter().map(|v| Via {
+        net: v.net_name.clone(),
+        x: v.x,
+        y: v.y,
+        diameter: v.diameter,
+        drill: v.drill,
+        layers: (v.layers.0.clone(), v.layers.1.clone()),
+    }).collect();
+
     design.routing = Some(Routing {
         traces,
-        vias: Vec::new(),
+        vias,
     });
 
     // Export
