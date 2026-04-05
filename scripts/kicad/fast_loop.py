@@ -358,38 +358,29 @@ def main():
         ], capture_output=True, timeout=30)
         emit_render(render_name, f"R{rnd} placed")
 
-        # 8. Route using Rust router
+        # 8. Route using KiCadRoutingTools (multi-layer, diff pairs, BGA fanout)
         if not args.skip_route:
             emit_step(f"R{rnd} Routing", "router")
             t0 = time.time()
-            rust_out = f"/tmp/{board_name}-routed-loop.kicad_pcb"
-            result = subprocess.run(
-                [rust_router, str(design_toml), rust_out, "--positions", pcb_path],
-                capture_output=True, text=True, timeout=30,
-            )
-            n_traces = 0
-            if result.returncode == 0:
-                traces = extract_traces_from_pcb(rust_out)
-                if traces:
-                    inject_traces_into_pcb(pcb_path, traces)
-                    n_traces = len(traces)
-                    log(f"[{time.time()-t0:.1f}s] Routing: {n_traces} traces injected")
-                else:
-                    log(f"[{time.time()-t0:.1f}s] Routing: no traces produced")
-            else:
-                log(f"[{time.time()-t0:.1f}s] Routing FAILED: {result.stderr[:200]}")
-            if result.stderr:
-                for line in result.stderr.splitlines():
-                    if "Routed:" in line or "Failed:" in line or "Iterations:" in line:
-                        log(f"    {line.strip()}")
-            complete_step(f"R{rnd} Routing", {"traces": n_traces})
+            try:
+                import run_routing_pipeline
+                import importlib
+                importlib.reload(run_routing_pipeline)
+                run_routing_pipeline.main()
+                log(f"[{time.time()-t0:.1f}s] Routing done")
+                complete_step(f"R{rnd} Routing")
+            except Exception as e:
+                log(f"[{time.time()-t0:.1f}s] Routing FAILED: {e}")
+                complete_step(f"R{rnd} Routing", {"error": str(e)[:200]})
 
-        # 9. DRC
+        # 9. DRC — check routed PCB if routing was done, otherwise placed PCB
         emit_step(f"R{rnd} DRC", "drc")
         t0 = time.time()
+        routed_pcb = str(hw_dir / f"{board_name}-routed.kicad_pcb")
+        drc_target = routed_pcb if (not args.skip_route and Path(routed_pcb).exists()) else pcb_path
         drc_path = Path(f"/tmp/{board_name}-drc.json")
         subprocess.run([
-            "kicad-cli", "pcb", "drc", pcb_path,
+            "kicad-cli", "pcb", "drc", drc_target,
             "--format", "json", "--refill-zones",
             "--output", str(drc_path),
         ], capture_output=True)
@@ -422,16 +413,16 @@ def main():
         # Render after DRC (shows routed board if routing was done)
         render_name2 = f"round-{rnd}-drc.png"
         subprocess.run([
-            "kicad-cli", "pcb", "render", pcb_path,
+            "kicad-cli", "pcb", "render", drc_target,
             "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
         ], capture_output=True, timeout=30)
-        emit_render(render_name2, f"R{rnd} DRC")
+        emit_render(render_name2, f"R{rnd} routed")
 
         # 3D render (GLB export for interactive viewer)
         emit_step(f"R{rnd} 3D Export", "render")
         glb_path = str(state_dir / "pipeline-board.glb")
         glb_result = subprocess.run([
-            "kicad-cli", "pcb", "export", "glb", pcb_path,
+            "kicad-cli", "pcb", "export", "glb", drc_target,
             "-o", glb_path,
         ], capture_output=True, timeout=60)
         if glb_result.returncode == 0:
