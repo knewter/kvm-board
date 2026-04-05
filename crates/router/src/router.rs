@@ -9,8 +9,8 @@ use crate::multilayer::{
     as_visibility_graph, build_multilayer_graph_with_grid, extract_vias_from_path,
     split_path_by_layer, Layer, ViaConstraints,
 };
-use crate::obstacles::{extract_obstacles, obstacles_from_trace};
-use crate::visibility::{build_visibility_graph_with_grid, PinLocation};
+use crate::obstacles::{extract_obstacles, obstacles_from_trace, trace_segments_from_path, TraceSegmentObstacle};
+use crate::visibility::{build_visibility_graph_full, build_visibility_graph_with_grid, PinLocation};
 
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
@@ -231,6 +231,8 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
         // Accumulated obstacles from previously-routed nets in this iteration.
         let mut accumulated_obstacles = obstacles.clone();
         let mut next_obs_id = accumulated_obstacles.len();
+        // Accurate trace segment obstacles for line-segment crossing checks.
+        let mut accumulated_trace_segs: Vec<TraceSegmentObstacle> = Vec::new();
 
         // Determine net ordering: on subsequent iterations, route previously-failed
         // nets first (they get priority in the obstacle-free space).
@@ -274,12 +276,13 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
                 .collect();
 
             let grid = if config.grid_step > 0.0 { Some(config.grid_step) } else { None };
-            let graph = build_visibility_graph_with_grid(
+            let graph = build_visibility_graph_full(
                 &net_pin_locs,
                 &accumulated_obstacles,
                 &bounds,
                 config.clearance,
                 grid,
+                &accumulated_trace_segs,
             );
 
             // Pin indices are 0..pins.len() in this per-net graph.
@@ -317,7 +320,7 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
             }
 
             if net_routed && net_points.len() >= 2 {
-                // Add this trace as obstacles for subsequent nets.
+                // Add as AABB obstacles (for corner generation + coarse blocking)
                 let trace_obs = obstacles_from_trace(
                     &net_points,
                     trace_obstacle_half_width,
@@ -327,6 +330,10 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
                 );
                 next_obs_id += trace_obs.len();
                 accumulated_obstacles.extend(trace_obs);
+                // Add as accurate trace segments (for line-segment crossing checks)
+                let trace_segs = trace_segments_from_path(
+                    &net_points, trace_obstacle_half_width, "F.Cu", net_name);
+                accumulated_trace_segs.extend(trace_segs);
 
                 routes.push(RouteResult {
                     net_name: net_name.clone(),

@@ -87,6 +87,37 @@ impl Segment {
     }
 }
 
+impl Segment {
+    /// Minimum distance from a point to this segment.
+    pub fn distance_to_point(&self, p: &Point) -> f64 {
+        let dx = self.p2.x - self.p1.x;
+        let dy = self.p2.y - self.p1.y;
+        let len_sq = dx * dx + dy * dy;
+        if len_sq < 1e-20 {
+            return p.distance_to(&self.p1);
+        }
+        // Project p onto the segment, clamped to [0,1]
+        let t = ((p.x - self.p1.x) * dx + (p.y - self.p1.y) * dy) / len_sq;
+        let t = t.clamp(0.0, 1.0);
+        let proj = Point::new(self.p1.x + t * dx, self.p1.y + t * dy);
+        p.distance_to(&proj)
+    }
+
+    /// Minimum distance between two segments.
+    pub fn min_distance_to(&self, other: &Segment) -> f64 {
+        // If they intersect, distance is 0
+        if self.intersects(other) {
+            return 0.0;
+        }
+        // Otherwise, minimum of all endpoint-to-segment distances
+        let d1 = self.distance_to_point(&other.p1);
+        let d2 = self.distance_to_point(&other.p2);
+        let d3 = other.distance_to_point(&self.p1);
+        let d4 = other.distance_to_point(&self.p2);
+        d1.min(d2).min(d3).min(d4)
+    }
+}
+
 /// Sign of cross product (p2-p1) x (p3-p1).
 /// Returns 1, -1, or 0.
 fn cross_sign(p1: Point, p2: Point, p3: Point) -> i8 {

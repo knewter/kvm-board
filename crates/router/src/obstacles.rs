@@ -1,4 +1,4 @@
-use crate::geometry::{Point, Rect};
+use crate::geometry::{Point, Rect, Segment};
 use designgraph::DesignGraph;
 
 /// A rectangular obstacle on the PCB (a placed component footprint).
@@ -11,6 +11,20 @@ pub struct Obstacle {
     /// Component reference designator (e.g. "R1", "U3").
     pub component_ref: String,
     /// Layer name (e.g. "F.Cu").
+    pub layer: String,
+}
+
+/// A trace segment obstacle — stores the actual centerline so visibility
+/// checks can test line-segment crossing instead of AABB containment.
+#[derive(Debug, Clone)]
+pub struct TraceSegmentObstacle {
+    /// The trace centerline segment.
+    pub segment: Segment,
+    /// Half-width of the trace (trace_width/2 + clearance).
+    pub half_width: f64,
+    /// Net name this trace belongs to.
+    pub net_name: String,
+    /// Layer.
     pub layer: String,
 }
 
@@ -252,6 +266,31 @@ pub fn obstacles_from_trace(
         id += 1;
     }
     obstacles
+}
+
+/// Create trace segment obstacles from a routed path.
+/// These store the actual centerline for accurate crossing checks.
+pub fn trace_segments_from_path(
+    points: &[(f64, f64)],
+    half_width: f64,
+    layer: &str,
+    net_name: &str,
+) -> Vec<TraceSegmentObstacle> {
+    points.windows(2)
+        .filter_map(|w| {
+            let (x0, y0) = w[0];
+            let (x1, y1) = w[1];
+            if (x1 - x0).abs() < 1e-6 && (y1 - y0).abs() < 1e-6 {
+                return None;
+            }
+            Some(TraceSegmentObstacle {
+                segment: Segment::new(Point::new(x0, y0), Point::new(x1, y1)),
+                half_width,
+                net_name: net_name.to_string(),
+                layer: layer.to_string(),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
