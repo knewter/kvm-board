@@ -39,12 +39,16 @@ def _discover_footprint_dirs() -> list[str]:
 FOOTPRINT_DIRS = _discover_footprint_dirs()
 
 
-def footprint_size_mm(fp_name: str) -> tuple[float, float]:
-    """Get footprint dimensions from library or estimate from name.
+def footprint_size_mm(fp_name: str) -> tuple[float, float, float, float]:
+    """Get footprint dimensions and center offset from KiCad library.
 
-    Returns (width_mm, height_mm).
+    Returns (width_mm, height_mm, center_offset_x, center_offset_y).
+    The center offset is the distance from the footprint origin to its
+    geometric center. For SMD parts this is ~(0,0). For pin headers,
+    the origin is at pin 1 so the offset can be large.
+
+    Falls back to a generic 3x3mm if not found in any library.
     """
-    # Try reading from library
     if ":" in fp_name:
         lib, name = fp_name.split(":", 1)
         for fp_dir in FOOTPRINT_DIRS:
@@ -52,48 +56,33 @@ def footprint_size_mm(fp_name: str) -> tuple[float, float]:
             if os.path.exists(mod_path):
                 return _parse_footprint_size(mod_path)
 
-    # Fallback: estimate from name
-    fn = fp_name.lower()
-    if "0402" in fn: return (1.0, 0.5)
-    if "0603" in fn: return (1.6, 0.8)
-    if "0805" in fn: return (2.0, 1.25)
-    if "1206" in fn: return (3.2, 1.6)
-    if "sot-223" in fn or "sot223" in fn: return (6.5, 3.5)
-    if "bga" in fn:
-        # Try to extract size from name like "csBGA-64_5x5mm"
-        m = re.search(r'(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)mm', fn)
-        if m:
-            return (float(m.group(1)), float(m.group(2)))
-        return (5.0, 5.0)
-    if "qfn" in fn:
-        m = re.search(r'(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)mm', fn)
-        if m:
-            return (float(m.group(1)), float(m.group(2)))
-        return (6.0, 6.0)
-    if "soic" in fn or "sop" in fn: return (5.0, 4.0)
-    if "pinheader" in fn or "conn" in fn:
-        # Try to extract pin count
-        m = re.search(r'2x(\d+)', fn)
-        if m:
-            pins_per_row = int(m.group(1))
-            return (5.08, pins_per_row * 2.54)
-        return (5.0, 30.0)
-    if "crystal" in fn or "3225" in fn: return (3.2, 2.5)
-    return (3.0, 3.0)
+    # Not found — warn and use a generic size
+    print(f"  WARNING: footprint not in library: {fp_name} (using 3x3mm default)")
+    return (3.0, 3.0, 0.0, 0.0)
 
 
-def _parse_footprint_size(mod_path: str) -> tuple[float, float]:
-    """Parse courtyard from a .kicad_mod file to get dimensions.
+def _parse_footprint_size(mod_path: str) -> tuple[float, float, float, float]:
+    """Parse courtyard from a .kicad_mod file to get dimensions and center offset.
+
+    Returns (width, height, center_offset_x, center_offset_y).
+    The center offset is the distance from the footprint origin to the
+    geometric center of the courtyard. For SMD components this is ~(0,0).
+    For pin headers, the origin is at pin 1 so the offset is large.
 
     Prefers courtyard (CrtYd) layer extents. Falls back to all geometry + pads.
-    Handles both fp_line and fp_rect (KiCad 10 format).
     """
     with open(mod_path) as f:
         content = f.read()
 
+    def _extents(xs, ys):
+        w = max(xs) - min(xs)
+        h = max(ys) - min(ys)
+        cx = (max(xs) + min(xs)) / 2  # center offset from origin
+        cy = (max(ys) + min(ys)) / 2
+        return (max(w, 0.5), max(h, 0.5), cx, cy)
+
     # First try: courtyard layer only (most accurate for clearance)
     crt_xs, crt_ys = [], []
-    # fp_line on CrtYd: (fp_line (start X Y) (end X Y) ... (layer "F.CrtYd"))
     for m in re.finditer(
         r'\(fp_line\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\).*?CrtYd',
         content, re.DOTALL,
@@ -101,7 +90,6 @@ def _parse_footprint_size(mod_path: str) -> tuple[float, float]:
         crt_xs.extend([float(m.group(1)), float(m.group(3))])
         crt_ys.extend([float(m.group(2)), float(m.group(4))])
 
-    # fp_rect on CrtYd: (fp_rect (start X Y) (end X Y) ... (layer "F.CrtYd"))
     for m in re.finditer(
         r'\(fp_rect\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\).*?CrtYd',
         content, re.DOTALL,
@@ -110,11 +98,9 @@ def _parse_footprint_size(mod_path: str) -> tuple[float, float]:
         crt_ys.extend([float(m.group(2)), float(m.group(4))])
 
     if crt_xs and crt_ys:
-        w = max(crt_xs) - min(crt_xs)
-        h = max(crt_ys) - min(crt_ys)
-        return (max(w, 0.5), max(h, 0.5))
+        return _extents(crt_xs, crt_ys)
 
-    # Fallback: all fp_line + fp_rect extents
+    # Fallback: all geometry + pads
     xs, ys = [], []
     for m in re.finditer(r'\(fp_line\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)', content):
         xs.extend([float(m.group(1)), float(m.group(3))])
@@ -122,17 +108,13 @@ def _parse_footprint_size(mod_path: str) -> tuple[float, float]:
     for m in re.finditer(r'\(fp_rect\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)', content):
         xs.extend([float(m.group(1)), float(m.group(3))])
         ys.extend([float(m.group(2)), float(m.group(4))])
-
-    # Also check pads for extent
     for m in re.finditer(r'\(pad\s+.*?\(at\s+([\d.-]+)\s+([\d.-]+)', content):
         xs.append(float(m.group(1)))
         ys.append(float(m.group(2)))
 
     if xs and ys:
-        w = max(xs) - min(xs)
-        h = max(ys) - min(ys)
-        return (max(w, 0.5), max(h, 0.5))
-    return (3.0, 3.0)
+        return _extents(xs, ys)
+    return (3.0, 3.0, 0.0, 0.0)
 
 
 @dataclass
@@ -142,9 +124,10 @@ class PlacerInput:
     board_h: float
     comp_refs: list[str]          # ["pwr.R1", "pwr.R2", ...]
     kicad_refs: list[str]         # ["R1", "R2", ...] (stripped prefixes)
-    comp_widths: list[float]      # mm
+    comp_widths: list[float]      # mm (courtyard extent)
     comp_heights: list[float]     # mm
     comp_footprints: list[str]    # footprint names
+    comp_origin_offsets: list[tuple[float, float]]  # (cx, cy) offset from origin to center
 
     # Net connectivity: list of (net_name, [(comp_idx, pin_name), ...])
     nets: list[tuple[str, list[tuple[int, str]]]]
@@ -197,10 +180,12 @@ class PlacerInput:
         footprints = [ref_footprints.get(r, "") for r in refs]
         widths = []
         heights = []
+        origin_offsets = []
         for fp in footprints:
-            w_mm, h_mm = footprint_size_mm(fp)
+            w_mm, h_mm, ox, oy = footprint_size_mm(fp)
             widths.append(w_mm)
             heights.append(h_mm)
+            origin_offsets.append((ox, oy))
 
         # BGA/QFN detection
         bga_indices = []
@@ -242,7 +227,7 @@ class PlacerInput:
             board_w=w, board_h=h,
             comp_refs=refs, kicad_refs=kicad_refs,
             comp_widths=widths, comp_heights=heights,
-            comp_footprints=footprints,
+            comp_footprints=footprints, comp_origin_offsets=origin_offsets,
             nets=nets,
             bga_indices=bga_indices, bga_radii=bga_radii,
             edge_constraints=edge_c, group_constraints=group_c,

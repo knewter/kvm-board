@@ -326,9 +326,19 @@ def main():
         t0 = time.time()
         ox, oy = cfg.origin_x, cfg.origin_y
         design_fresh = DesignGraph.from_toml(str(design_toml))
+        # Convert center coordinates to origin coordinates:
+        # The placer works in center coords, but set_position sets the footprint
+        # origin. For pin headers, origin ≠ center (origin is at pin 1).
+        ref_to_idx_pi = {r: i for i, r in enumerate(pi.comp_refs)}
         for ref, (x, y) in positions.items():
             rot = rotations.get(ref, 0.0)
-            design_fresh.set_position(ref, x + ox, y + oy, rot)
+            # Subtract center offset so the component center ends up at (x, y)
+            idx = ref_to_idx_pi.get(ref)
+            if idx is not None:
+                co_x, co_y = pi.comp_origin_offsets[idx]
+                design_fresh.set_position(ref, x + ox - co_x, y + oy - co_y, rot)
+            else:
+                design_fresh.set_position(ref, x + ox, y + oy, rot)
         design_fresh.to_kicad_pcb(pcb_path)
 
         # Embed real footprints from KiCad library
