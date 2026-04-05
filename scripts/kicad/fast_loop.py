@@ -443,7 +443,7 @@ def main():
             rust_out = f"/tmp/{board_name}-rust-routed.kicad_pcb"
             result = subprocess.run(
                 [rust_router, str(design_toml), rust_out,
-                 "--positions", pcb_path, "--multilayer"],
+                 "--positions", pcb_path, "--multilayer", "--grid-step", "0.1"],
                 capture_output=True, text=True, timeout=60,
             )
             if result.returncode == 0 and Path(rust_out).exists():
