@@ -91,7 +91,8 @@ class NetCrossing(nn.Module):
         Tensor scalar — total crossing penalty (differentiable).
         """
         if self._num_segments < 2:
-            return torch.tensor(0.0, device=positions.device, requires_grad=True)
+            # Return a zero that's part of the graph (sum of positions * 0)
+            return (positions * 0).sum()
 
         # Compute pin positions for each segment endpoint
         seg_net = self._seg_net

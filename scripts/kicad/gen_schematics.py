@@ -1490,6 +1490,7 @@ MILKV_CROSS_SHEET = {
     "ETH_RXP", "ETH_RXN",
     "USB_DN2_DP", "USB_DN2_DM",     # USB to hub downstream port 2
     "HDMI_HPD",                     # HPD output from TC358743 to Duo S GPIO
+    "PWR_BTN", "RST_BTN",           # ATX control optocoupler inputs from SoC
 }
 
 MILKV_J1_LABELS = {
@@ -1506,7 +1507,7 @@ MILKV_J2_LABELS = {
     1: "CSI_D0P", 2: "CSI_D0N", 3: "CSI_D1P", 4: "CSI_D1N",
     5: "CSI_CKP", 6: "CSI_CKN", 7: "USB_DN2_DP", 8: "USB_DN2_DM",
     9: "ETH_TXP", 10: "ETH_TXN", 11: "ETH_RXP", 12: "ETH_RXN",
-    13: "HDMI_HPD", 14: "GND", 15: "GPIO_B", 16: "GPIO_C",
+    13: "HDMI_HPD", 14: "GND", 15: "PWR_BTN", 16: "RST_BTN",
     17: "GND", 18: "GPIO_D", 19: "GPIO_E", 20: "GND",
     21: "GPIO_F", 22: "GPIO_G", 23: "GPIO_H", 24: "GPIO_I",
     25: "GND", 26: "GPIO_J",
@@ -1853,7 +1854,8 @@ def gen_atx_control(root_uuid, page="7"):
             # GPIO input label at R pin2 (rx, ry-3.81) — single-sheet net_label
             gpio_lx = snap(rx - 15.24)
             r_p1_y  = snap(ry - 3.81)
-            s_out += net_label(gpio_sig, gpio_lx, r_p1_y, 180)
+            # Use global_label so the SoC can drive this from a header pin
+            s_out += global_label(gpio_sig, gpio_lx, r_p1_y, rotation=180)
             s_out += wire(gpio_lx, r_p1_y, rx, r_p1_y)
 
             # Wire R pin1 → Anode. Net label at junction names the net.
@@ -2189,67 +2191,74 @@ def gen_connectors(root_uuid, page="8"):
         mpn="TYPE-C-31-M-12",
     )
 
-    # Pin connection points (base of pin, where wire connects):
-    # Right-side pins (at 15.24, sym_y, 180): connect at (j5x+15.24, j5y-sym_y)
-    # Bottom GND pins (at 0, -40.64, 90):     connect at (j5x+0,     j5y+40.64)
-    # Bottom SHIELD (at -7.62, -40.64, 90):   connect at (j5x-7.62,  j5y+40.64)
+    # Pin 'at' positions = wire connection points (NOT tips — KiCad terminology:
+    # the 'at' coord IS where wires connect, pin extends AWAY from 'at' into body).
     #
-    # VBUS A4 (sym_y=25.4) → +5V  [A9/B4/B9 are hidden duplicates at same location]
+    # Actual pin 'at' positions from USB_C_Receptacle_USB2.0_16P library:
+    #   VBUS:   at(15.24, 15.24)  rot=180  → wire connects at (j5x+15.24, j5y-15.24)
+    #   CC1:    at(15.24, 10.16)  rot=180  → wire connects at (j5x+15.24, j5y-10.16)
+    #   CC2:    at(15.24,  7.62)  rot=180  → wire connects at (j5x+15.24, j5y-7.62)
+    #   D-:     at(15.24,  2.54)  rot=180  → (j5x+15.24, j5y-2.54)   (A7)
+    #   D-:     at(15.24,  0.00)  rot=180  → (j5x+15.24, j5y)        (B7)
+    #   D+:     at(15.24, -2.54)  rot=180  → (j5x+15.24, j5y+2.54)   (A6)
+    #   D+:     at(15.24, -5.08)  rot=180  → (j5x+15.24, j5y+5.08)   (B6)
+    #   SBU1:   at(15.24,-12.70)  rot=180  → (j5x+15.24, j5y+12.70)  (A8)
+    #   SBU2:   at(15.24,-15.24)  rot=180  → (j5x+15.24, j5y+15.24)  (B8)
+    #   GND:    at( 0.00,-22.86)  rot=90   → (j5x, j5y+22.86)
+    #   SHIELD: at(-7.62,-22.86)  rot=90   → (j5x-7.62, j5y+22.86)
+
+    # VBUS → +5V
     usbc_vbus_x = snap(j5x + 15.24)
-    usbc_vbus_y = snap(j5y - 25.4)
+    usbc_vbus_y = snap(j5y - 15.24)
     s_out += place_symbol(
         "power:+5V", next_ref("#PWR"), None, "+5V", usbc_vbus_x, usbc_vbus_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # CC1 A5 (sym_y=20.32) → USB_CC1 global label (to power supply 5.1k pull-down)
+    # CC1 → USB_CC1
     usbc_cc1_x = snap(j5x + 15.24)
-    usbc_cc1_y = snap(j5y - 20.32)
+    usbc_cc1_y = snap(j5y - 10.16)
     s_out += global_label("USB_CC1", snap(usbc_cc1_x + 15.24), usbc_cc1_y, rotation=0)
     s_out += wire(usbc_cc1_x, usbc_cc1_y, snap(usbc_cc1_x + 15.24), usbc_cc1_y)
 
-    # CC2 B5 (sym_y=17.78) → USB_CC2 global label
+    # CC2 → USB_CC2
     usbc_cc2_x = snap(j5x + 15.24)
-    usbc_cc2_y = snap(j5y - 17.78)
+    usbc_cc2_y = snap(j5y - 7.62)
     s_out += global_label("USB_CC2", snap(usbc_cc2_x + 15.24), usbc_cc2_y, rotation=0)
     s_out += wire(usbc_cc2_x, usbc_cc2_y, snap(usbc_cc2_x + 15.24), usbc_cc2_y)
 
-    # D+/D- connect to USB hub upstream port (same as J7 USB-A TARGET)
-    # USB 2.0 over USB-C: A6=D+, A7=D-, B6=D+, B7=D- (both orientations same signal)
-    # A6 D+ (sym_y=7.62)
+    # D+ A6 (sym_y=-2.54 → sch j5y+2.54) and B6 (sym_y=-5.08 → sch j5y+5.08)
     usbc_dp_x = snap(j5x + 15.24)
-    usbc_dp_y = snap(j5y - 7.62)
+    usbc_dp_y = snap(j5y + 2.54)
     s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dp_y, snap(usbc_dp_x + 15.24), usbc_dp_y)
-    # B6 D+ (sym_y=5.08) → same net
-    usbc_dp2_y = snap(j5y - 5.08)
+    usbc_dp2_y = snap(j5y + 5.08)
     s_out += global_label("USB_UP_DP", snap(usbc_dp_x + 15.24), usbc_dp2_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dp2_y, snap(usbc_dp_x + 15.24), usbc_dp2_y)
-    # A7 D- (sym_y=12.7)
-    usbc_dm_y = snap(j5y - 12.7)
+
+    # D- A7 (sym_y=2.54 → sch j5y-2.54) and B7 (sym_y=0 → sch j5y)
+    usbc_dm_y = snap(j5y - 2.54)
     s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dm_y, snap(usbc_dp_x + 15.24), usbc_dm_y)
-    # B7 D- (sym_y=10.16) → same net
-    usbc_dm2_y = snap(j5y - 10.16)
+    usbc_dm2_y = snap(j5y)
     s_out += global_label("USB_UP_DM", snap(usbc_dp_x + 15.24), usbc_dm2_y, rotation=0)
     s_out += wire(usbc_dp_x, usbc_dm2_y, snap(usbc_dp_x + 15.24), usbc_dm2_y)
 
-    # USB 2.0 16P: SBU1 A8 and SBU2 B8 still exist → no_connect
-    # A8 SBU1 (sym_y=2.54), B8 SBU2 (sym_y=0)
-    for nc_sym_y in [2.54, 0.0]:
+    # SBU1/SBU2 → no_connect (sym_y=-12.70→j5y+12.70, sym_y=-15.24→j5y+15.24)
+    for nc_sym_y in [-12.70, -15.24]:
         s_out += no_connect(snap(j5x + 15.24), snap(j5y - nc_sym_y))
 
-    # GND pins A1/A12/B1/B12 at bottom: connect at (j5x, j5y+40.64) → GND power symbol
+    # GND (at sym 0, -22.86 → sch j5x, j5y+22.86)
     usbc_gnd_x = snap(j5x)
-    usbc_gnd_y = snap(j5y + 40.64)
+    usbc_gnd_y = snap(j5y + 22.86)
     s_out += place_symbol(
         "power:GND", next_ref("#PWR"), None, "GND", usbc_gnd_x, usbc_gnd_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
     )
 
-    # S1 (SHIELD) at (-7.62, -40.64, 90): connect at (j5x-7.62, j5y+40.64) → GND
+    # SHIELD (at sym -7.62, -22.86 → sch j5x-7.62, j5y+22.86) → GND
     usbc_sh_x = snap(j5x - 7.62)
-    usbc_sh_y = snap(j5y + 40.64)
+    usbc_sh_y = snap(j5y + 22.86)
     s_out += place_symbol(
         "power:GND", next_ref("#PWR"), None, "GND", usbc_sh_x, usbc_sh_y,
         root_uuid=root_uuid, ref_dx=1.27, ref_dy=-1.27, val_dx=1.27, val_dy=1.27,
@@ -2287,15 +2296,21 @@ def gen_connectors(root_uuid, page="8"):
         "ETH_PAD2", "ETH_RXN", "ETH_PAD3", "ETH_PAD4",
     ]
     eth_cross = {"ETH_TXP", "ETH_TXN", "ETH_RXP", "ETH_RXN"}
+    eth_nc = {"ETH_PAD1", "ETH_PAD2", "ETH_PAD3", "ETH_PAD4"}
     for sym_y, net in zip(eth_pin_symy, eth_nets):
         px = snap(j3x - 5.08)
         py = snap(j3y - sym_y)
-        lx = snap(px - label_offset)
-        if net in eth_cross:
+        if net in eth_nc:
+            # Unused RJ45 pins → no_connect
+            s_out += no_connect(px, py)
+        elif net in eth_cross:
+            lx = snap(px - label_offset)
             s_out += global_label(net, lx, py, rotation=180)
+            s_out += wire(lx, py, px, py)
         else:
+            lx = snap(px - label_offset)
             s_out += net_label(net, lx, py, 180)
-        s_out += wire(lx, py, px, py)
+            s_out += wire(lx, py, px, py)
 
     s_out += text_note("RJ45 magnetics selected at PCB layout", snap(j3x + 10.16), snap(j3y - 15.24))
 
@@ -2548,3 +2563,39 @@ def kvm_constraints():
 
 if __name__ == "__main__":
     main()
+
+
+# ── Pin position extraction helper ────────────────────────────────
+# Extracts pin connection points from KiCad symbol library at runtime.
+# This prevents hardcoded coordinates from going stale when libraries update.
+
+def _extract_pin_positions(lib_name: str, sym_name: str) -> dict:
+    """Extract pin name → (sym_x, sym_y) mapping from a KiCad symbol.
+
+    Returns the 'at' coordinates (the wire connection points) for each pin.
+    These are in symbol-local coordinates — to get schematic coordinates:
+        sch_x = placement_x + sym_x
+        sch_y = placement_y - sym_y  (KiCad Y is inverted in schematics)
+    """
+    import re as _re
+    sym_text = extract_symbol(lib_name, sym_name)
+    pins = {}
+    for m in _re.finditer(
+        r'\(pin\s+\w+\s+\w+\s+\(at\s+([\d.-]+)\s+([\d.-]+)',
+        sym_text
+    ):
+        px, py = float(m.group(1)), float(m.group(2))
+        # Find the pin name that follows
+        rest = sym_text[m.end():]
+        name_m = _re.search(r'\(name\s+"([^"]+)"', rest)
+        if name_m:
+            name = name_m.group(1)
+            if name not in pins:
+                pins[name] = (px, py)
+            else:
+                # Duplicate pin name (e.g. D+ appears twice) — store as list
+                if isinstance(pins[name], list):
+                    pins[name].append((px, py))
+                else:
+                    pins[name] = [pins[name], (px, py)]
+    return pins

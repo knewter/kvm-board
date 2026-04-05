@@ -1,320 +1,86 @@
 {
-  "started_at": 1775061106.7960691,
+  "started_at": 1775366803.387451,
   "status": "done",
   "steps": [
     {
-      "name": "Board outline",
-      "tool": "layout",
+      "name": "R0 Placement",
+      "tool": "placer",
       "status": "done",
-      "started_at": 1775061106.796187,
-      "completed_at": 1775061106.7995467,
-      "details": {}
-    },
-    {
-      "name": "Read geometry",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061106.7996652,
-      "completed_at": 1775061106.8529406,
-      "details": {}
-    },
-    {
-      "name": "Module headers",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061106.8549623,
-      "completed_at": 1775061106.858149,
-      "details": {}
-    },
-    {
-      "name": "Edge connectors",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061106.858443,
-      "completed_at": 1775061107.170355,
-      "details": {}
-    },
-    {
-      "name": "Analytical placement",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061108.2729793,
-      "completed_at": 1775061354.843042,
-      "details": {}
-    },
-    {
-      "name": "Legalization",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061355.8670905,
-      "completed_at": 1775061356.0155113,
-      "details": {}
-    },
-    {
-      "name": "Label placement",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061356.9732158,
-      "completed_at": 1775061357.0048656,
-      "details": {}
-    },
-    {
-      "name": "Copper zones",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061357.0050936,
-      "completed_at": 1775061358.9964337,
-      "details": {}
-    },
-    {
-      "name": "Silkscreen",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061358.9967573,
-      "completed_at": 1775061359.0048032,
-      "details": {}
-    },
-    {
-      "name": "Verification",
-      "tool": "layout",
-      "status": "done",
-      "started_at": 1775061359.0049553,
-      "completed_at": 1775061359.0307133,
-      "details": {}
-    },
-    {
-      "name": "BGA fanout",
-      "tool": "bga_fanout",
-      "status": "done",
-      "started_at": 1775061360.4453692,
-      "completed_at": 1775061360.6452076,
-      "details": {}
-    },
-    {
-      "name": "+1V2 power plane",
-      "tool": "route_planes",
-      "status": "done",
-      "started_at": 1775061361.686648,
-      "completed_at": 1775061362.6653998,
-      "details": {}
-    },
-    {
-      "name": "CSI differential pairs",
-      "tool": "route_diff",
-      "status": "done",
-      "started_at": 1775061363.7130585,
-      "completed_at": 1775061386.9832666,
+      "started_at": 1775366803.4672012,
       "details": {
-        "routed": 0,
-        "failed": 3,
-        "vias": 0
-      }
+        "components": 70
+      },
+      "completed_at": 1775366809.6421628
     },
     {
-      "name": "HDMI differential pairs",
-      "tool": "route_diff",
+      "name": "R0 Legalization",
+      "tool": "legalize",
       "status": "done",
-      "started_at": 1775061387.9986744,
-      "completed_at": 1775061412.1962385,
+      "started_at": 1775366809.6592476,
+      "details": {},
+      "completed_at": 1775366809.671846
+    },
+    {
+      "name": "R0 Routing",
+      "tool": "router",
+      "status": "done",
+      "started_at": 1775366810.8605204,
+      "details": {},
+      "completed_at": 1775367095.4122522
+    },
+    {
+      "name": "R0 DRC",
+      "tool": "drc",
+      "status": "done",
+      "started_at": 1775367095.4124634,
       "details": {
-        "routed": 0,
-        "failed": 4,
-        "vias": 0
-      }
+        "shorts": 12,
+        "unconnected": 38,
+        "total_violations": 1012,
+        "breakdown": {
+          "clearance": 499,
+          "holes_co_located": 199,
+          "silk_over_copper": 80,
+          "via_diameter": 61,
+          "silk_overlap": 39,
+          "track_dangling": 21,
+          "via_dangling": 16,
+          "lib_footprint_mismatch": 14,
+          "courtyards_overlap": 12,
+          "shorting_items": 12
+        }
+      },
+      "completed_at": 1775367099.4096096
     },
     {
-      "name": "ETH differential pairs",
-      "tool": "route_diff",
-      "status": "done",
-      "started_at": 1775061413.2000196,
-      "completed_at": 1775061436.0423899,
-      "details": {
-        "routed": 0,
-        "failed": 2,
-        "vias": 0
-      }
-    },
-    {
-      "name": "+2V5 power routing",
-      "tool": "route",
-      "status": "done",
-      "started_at": 1775061437.04447,
-      "completed_at": 1775061440.0443628,
-      "details": {
-        "routed": 0,
-        "failed": 1,
-        "vias": 0
-      }
-    },
-    {
-      "name": "Single-ended signals",
-      "tool": "route",
-      "status": "done",
-      "started_at": 1775061441.1303723,
-      "completed_at": 1775061489.496773,
-      "details": {
-        "routed": 53,
-        "failed": 13,
-        "vias": 160
-      }
-    },
-    {
-      "name": "ETH reconnection",
-      "tool": "route",
-      "status": "done",
-      "started_at": 1775061490.5714316,
-      "completed_at": 1775061491.0718923,
-      "details": {}
-    },
-    {
-      "name": "Full-stackup fallback",
-      "tool": "route",
-      "status": "done",
-      "started_at": 1775061492.1353083,
-      "completed_at": 1775061523.9697876,
-      "details": {
-        "routed": 0,
-        "failed": 15,
-        "vias": 0
-      }
-    },
-    {
-      "name": "Power vias",
-      "tool": "postprocess",
-      "status": "done",
-      "started_at": 1775061525.005001,
-      "completed_at": 1775061526.9361959,
-      "details": {}
-    },
-    {
-      "name": "Zone clearance fix",
-      "tool": "postprocess",
-      "status": "done",
-      "started_at": 1775061526.9366655,
-      "completed_at": 1775061526.9651067,
-      "details": {}
-    },
-    {
-      "name": "Zone refill",
-      "tool": "postprocess",
-      "status": "done",
-      "started_at": 1775061526.965428,
-      "completed_at": 1775061538.1648188,
-      "details": {}
-    },
-    {
-      "name": "DRC",
-      "tool": "validation",
-      "status": "done",
-      "started_at": 1775061538.251044,
-      "completed_at": 1775061542.0389266,
-      "details": {
-        "shorts": 0,
-        "unconnected": 41
-      }
-    },
-    {
-      "name": "3D export",
+      "name": "R0 3D Export",
       "tool": "render",
       "status": "done",
-      "started_at": 1775061542.0395854,
-      "completed_at": 1775061554.1538703,
+      "started_at": 1775367101.3892076,
       "details": {
         "glb": "pipeline-board.glb"
-      }
-    },
-    {
-      "name": "Connectivity check",
-      "tool": "validation",
-      "status": "done",
-      "started_at": 1775061554.1545012,
-      "completed_at": 1775061554.1572003,
-      "details": {
-        "shorts": 0,
-        "unconnected": 38,
-        "intentional": 3
-      }
+      },
+      "completed_at": 1775367105.4004734
     }
   ],
   "renders": [
     {
-      "filename": "layout-edge-connectors.png",
-      "step": "edge connectors",
-      "timestamp": 1775061108.2194104
+      "filename": "round-0-placed.png",
+      "label": "R0 placed",
+      "step": "R0 placed",
+      "timestamp": 1775366810.8600636
     },
     {
-      "filename": "layout-placement.png",
-      "step": "placement",
-      "timestamp": 1775061355.866802
-    },
-    {
-      "filename": "layout-legalization.png",
-      "step": "legalization",
-      "timestamp": 1775061356.9728994
-    },
-    {
-      "filename": "layout-final.png",
-      "step": "final",
-      "timestamp": 1775061360.0387607
-    },
-    {
-      "filename": "step-bga-fanout.png",
-      "step": "BGA fanout",
-      "timestamp": 1775061361.6863375
-    },
-    {
-      "filename": "step-plus1v2-power-plane.png",
-      "step": "+1V2 power plane",
-      "timestamp": 1775061363.7126608
-    },
-    {
-      "filename": "step-csi-differential-pairs.png",
-      "step": "CSI differential pairs",
-      "timestamp": 1775061387.9983044
-    },
-    {
-      "filename": "step-hdmi-differential-pairs.png",
-      "step": "HDMI differential pairs",
-      "timestamp": 1775061413.1996012
-    },
-    {
-      "filename": "step-eth-differential-pairs.png",
-      "step": "ETH differential pairs",
-      "timestamp": 1775061437.044081
-    },
-    {
-      "filename": "step-plus2v5-power-routing.png",
-      "step": "+2V5 power routing",
-      "timestamp": 1775061441.1192393
-    },
-    {
-      "filename": "step-single-ended-signals.png",
-      "step": "Single-ended signals",
-      "timestamp": 1775061490.560456
-    },
-    {
-      "filename": "step-eth-reconnection.png",
-      "step": "ETH reconnection",
-      "timestamp": 1775061492.1347668
-    },
-    {
-      "filename": "step-full-stackup-fallback.png",
-      "step": "Full-stackup fallback",
-      "timestamp": 1775061525.004564
-    },
-    {
-      "filename": "pipeline-render.png",
-      "step": "",
-      "timestamp": 1775061544.3719516
+      "filename": "round-0-drc.png",
+      "label": "R0 routed",
+      "step": "R0 routed",
+      "timestamp": 1775367101.3363283
     }
   ],
   "drc": {
-    "shorts": 0,
-    "unconnected": 41,
-    "violations": 345,
-    "timestamp": 1775061542.025001
+    "shorts": 12,
+    "unconnected": 38,
+    "violations": 1012
   },
-  "shorts": 0,
-  "unconnected": 41,
-  "finished_at": 1775061554.1576464
+  "finished_at": 1775367105.401893
 }

@@ -33,18 +33,21 @@ side = "top"
 align = "pcb_edge_marker"
 label = "KV-01 HDMI IN"
 pcb_edge_offset = 3.5
+rotation = 180  # HDMI opening faces board edge (up)
 
 [[edges]]
 ref = "J8"
 side = "top"
 align = "inset"
 label = "KV-02 PWR"
+rotation = 180  # USB-C opening faces board edge (up)
 
 [[edges]]
 ref = "J7"
 side = "top"
 align = "inset"
 label = "KV-03 TARGET"
+rotation = 180  # USB-A opening faces board edge (up)
 
 [[edges]]
 ref = "J9"
@@ -188,10 +191,10 @@ max_distance = 15
 #   - 3D model injection (for rendering)
 
 [routing.defaults]
-track_width = 0.2
-clearance = 0.15
-via_size = 0.45
-via_drill = 0.2
+track_width = 0.15
+clearance = 0.1
+via_size = 0.3
+via_drill = 0.15
 grid_step = 0.05
 via_cost = 20
 max_iterations = 500000
@@ -241,7 +244,6 @@ name = "ETH differential pairs"
 tool = "route_diff"
 nets = ["ETH_*"]
 layers = ["F.Cu", "B.Cu"]
-# auto_pth_no_via_zones disabled — blocks J9 pads, preventing ETH routing
 
 [[routing.steps]]
 name = "+2V5 power routing"
@@ -257,7 +259,7 @@ name = "Single-ended signals"
 tool = "route"
 nets = ["*"]
 layers = ["F.Cu", "In1.Cu", "B.Cu"]
-layer_costs = [1.0, 3.0, 1.0]
+layer_costs = [1.0, 1.5, 1.0]
 no_bga_zones = ["U5"]
 
 [[routing.steps]]

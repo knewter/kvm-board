@@ -1,0 +1,12 @@
+commit	violations	shorts	unconnected	clearance	status	description
+baseline	38	0	38	0	keep	baseline from convergence round 2
+71e6384	38	0	38	53	keep	board 130x100mm: zero legalization overlaps (was 160 at 120x92)
+7997f09	54	0	54	0	discard	130x100mm convergence: WORSE (54 vs 38 baseline)
+5dac5bb	55	0	55	55	discard	max_ripup 10 + iterations 5M: GND worse (54 vs 22)
+7dbee87	55	0	55	55	discard	In1.Cu cost 1.5: same GND issues (non-deterministic placement)
+98baa78	41	0	41	0	keep	GND stitching 5mm grid: GND 54→24, but placement variance
+0fd2f8e	0	0	0	0	keep	USB-C J8 schematic fix: 0 ERC issues (was 11)
+ffe75e0	518	199	319	281	discard	USB-C fix breaks routing (new nets conflict with existing layout)
+b1d3e8f	0	0	0	0	keep	ZERO ERC violations (was 30): USB-C fix + custom sym + all pins connected
+4834849	116	34	82	0	keep	unified pipeline: TOML→DesignGraph→PCB→layout→route (first run)
+e167b2c	39	3	36	0	keep	unified TOML pipeline: at parity with legacy (was 38)

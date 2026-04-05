@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process;
 
 use designgraph::toml_parser::load_design;
-use designgraph::model::routing::{Routing, Trace};
+use designgraph::model::routing::{Routing, Trace, Via};
 use pcb_router::router::{route_design, RoutingConfig};
 
 fn main() {
@@ -16,6 +16,12 @@ fn main() {
     let design_path = Path::new(&args[1]);
     let output_path = args.get(2).map(|s| s.as_str());
 
+    // Optional: --positions <pcb_file> to seed component positions
+    let positions_path = args.iter()
+        .position(|a| a == "--positions")
+        .and_then(|i| args.get(i + 1))
+        .map(|s| Path::new(s.as_str()));
+
     // Load design
     eprintln!("Loading design from {:?}...", design_path);
     let mut design = match load_design(design_path) {
@@ -26,6 +32,14 @@ fn main() {
         }
     };
 
+    // Load positions from existing PCB if provided
+    if let Some(pos_path) = positions_path {
+        match design.load_kicad_pcb_positions(pos_path) {
+            Ok(count) => eprintln!("  Loaded {count} positions from {:?}", pos_path),
+            Err(e) => eprintln!("  Warning: could not load positions: {e}"),
+        }
+    }
+
     eprintln!(
         "  Board: {} ({}x{} mm, {} layers)",
         design.board.name, design.board.width, design.board.height, design.board.layers
@@ -34,16 +48,32 @@ fn main() {
     eprintln!("  Nets: {}", design.nets.len());
 
     // Route
-    let config = RoutingConfig::default();
-    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}...",
-        config.clearance, config.trace_width, config.max_iterations);
+    let multilayer = args.iter().any(|a| a == "--multilayer");
+    let mut config = RoutingConfig::default();
+    config.multilayer = multilayer;
+    if multilayer {
+        config.via_cost = 20.0;
+    }
+
+    // Optional: --grid-step <mm>
+    if let Some(gs) = args.iter()
+        .position(|a| a == "--grid-step")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse::<f64>().ok())
+    {
+        config.grid_step = gs;
+    }
+
+    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",
+        config.clearance, config.trace_width, config.max_iterations, config.multilayer, config.grid_step);
 
     let result = route_design(&design, &config);
 
     // Summary
     eprintln!("\n--- Routing Summary ---");
     eprintln!("  Iterations: {}", result.iterations);
-    eprintln!("  Routed: {} nets", result.routes.len());
+    eprintln!("  Routed: {} trace segments", result.routes.len());
+    eprintln!("  Vias: {}", result.vias.len());
     eprintln!("  Failed: {} nets", result.failed.len());
 
     if !result.failed.is_empty() {
@@ -61,9 +91,18 @@ fn main() {
         points: r.points.clone(),
     }).collect();
 
+    let vias: Vec<Via> = result.vias.iter().map(|v| Via {
+        net: v.net_name.clone(),
+        x: v.x,
+        y: v.y,
+        diameter: v.diameter,
+        drill: v.drill,
+        layers: (v.layers.0.clone(), v.layers.1.clone()),
+    }).collect();
+
     design.routing = Some(Routing {
         traces,
-        vias: Vec::new(),
+        vias,
     });
 
     // Export

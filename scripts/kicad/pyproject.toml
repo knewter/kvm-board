@@ -1,0 +1,14 @@
+[project]
+name = "kvm-pcb-pipeline"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "torch",
+    "kicad-python",
+]
+
+[tool.uv]
+find-links = ["../../target/wheels"]
+
+[project.optional-dependencies]
+designgraph = ["designgraph"]

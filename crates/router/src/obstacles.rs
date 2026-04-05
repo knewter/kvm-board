@@ -1,4 +1,4 @@
-use crate::geometry::{Point, Rect};
+use crate::geometry::{Point, Rect, Segment};
 use designgraph::DesignGraph;
 
 /// A rectangular obstacle on the PCB (a placed component footprint).
@@ -11,6 +11,20 @@ pub struct Obstacle {
     /// Component reference designator (e.g. "R1", "U3").
     pub component_ref: String,
     /// Layer name (e.g. "F.Cu").
+    pub layer: String,
+}
+
+/// A trace segment obstacle — stores the actual centerline so visibility
+/// checks can test line-segment crossing instead of AABB containment.
+#[derive(Debug, Clone)]
+pub struct TraceSegmentObstacle {
+    /// The trace centerline segment.
+    pub segment: Segment,
+    /// Half-width of the trace (trace_width/2 + clearance).
+    pub half_width: f64,
+    /// Net name this trace belongs to.
+    pub net_name: String,
+    /// Layer.
     pub layer: String,
 }
 
@@ -212,6 +226,73 @@ pub fn extract_obstacles(design: &DesignGraph) -> (Vec<Obstacle>, BoardBounds) {
     (obstacles, bounds)
 }
 
+/// Create rectangular obstacles from a routed trace's line segments.
+///
+/// Each segment of the trace becomes a thin axis-aligned bounding box
+/// expanded by `half_width` (trace_width/2) on each side. This ensures
+/// subsequent nets maintain clearance from already-routed traces.
+///
+/// `next_id` is the starting obstacle ID; returns the obstacles and the
+/// next available ID.
+pub fn obstacles_from_trace(
+    points: &[(f64, f64)],
+    half_width: f64,
+    layer: &str,
+    net_name: &str,
+    next_id: usize,
+) -> Vec<Obstacle> {
+    let mut obstacles = Vec::new();
+    let mut id = next_id;
+    for window in points.windows(2) {
+        let (x0, y0) = window[0];
+        let (x1, y1) = window[1];
+        // Bounding box of the segment, expanded by half_width on all sides.
+        let min_x = x0.min(x1) - half_width;
+        let max_x = x0.max(x1) + half_width;
+        let min_y = y0.min(y1) - half_width;
+        let max_y = y0.max(y1) + half_width;
+        let w = max_x - min_x;
+        let h = max_y - min_y;
+        // Skip degenerate segments.
+        if w < 1e-6 && h < 1e-6 {
+            continue;
+        }
+        obstacles.push(Obstacle {
+            id,
+            rect: Rect::new(min_x, min_y, w, h),
+            component_ref: format!("trace:{}", net_name),
+            layer: layer.to_string(),
+        });
+        id += 1;
+    }
+    obstacles
+}
+
+/// Create trace segment obstacles from a routed path.
+/// These store the actual centerline for accurate crossing checks.
+pub fn trace_segments_from_path(
+    points: &[(f64, f64)],
+    half_width: f64,
+    layer: &str,
+    net_name: &str,
+) -> Vec<TraceSegmentObstacle> {
+    points.windows(2)
+        .filter_map(|w| {
+            let (x0, y0) = w[0];
+            let (x1, y1) = w[1];
+            if (x1 - x0).abs() < 1e-6 && (y1 - y0).abs() < 1e-6 {
+                return None;
+            }
+            Some(TraceSegmentObstacle {
+                segment: Segment::new(Point::new(x0, y0), Point::new(x1, y1)),
+                half_width,
+                net_name: net_name.to_string(),
+                layer: layer.to_string(),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,6 +398,22 @@ mod tests {
         assert!(bounds.contains(&Point::new(0.0, 0.0)));
         assert!(!bounds.contains(&Point::new(-1.0, 0.0)));
         assert!(!bounds.contains(&Point::new(50.0, 81.0)));
+    }
+
+    #[test]
+    fn obstacles_from_trace_creates_rects() {
+        let points = vec![(10.0, 20.0), (30.0, 20.0), (30.0, 40.0)];
+        let obs = obstacles_from_trace(&points, 0.5, "F.Cu", "net1", 100);
+        assert_eq!(obs.len(), 2);
+        // First segment: horizontal from (10,20) to (30,20), half_width=0.5
+        assert!((obs[0].rect.x - 9.5).abs() < 1e-6);
+        assert!((obs[0].rect.y - 19.5).abs() < 1e-6);
+        assert!((obs[0].rect.w - 21.0).abs() < 1e-6); // 30-10 + 1.0
+        assert!((obs[0].rect.h - 1.0).abs() < 1e-6);  // 0 + 1.0
+        assert_eq!(obs[0].component_ref, "trace:net1");
+        assert_eq!(obs[0].layer, "F.Cu");
+        assert_eq!(obs[0].id, 100);
+        assert_eq!(obs[1].id, 101);
     }
 
     #[test]

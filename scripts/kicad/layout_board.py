@@ -802,8 +802,13 @@ def phase_9_silkscreen(board, cfg, constraints, placed, state, cartouche_data=No
 
         print(f"  Cartouche: {len(cartouche['lines'])} lines, {len(cartouche['texts'])} texts")
 
-    # --- Connector labels ---
-    labels = compute_labels(constraints, placed)
+    # --- Connector labels (with collision avoidance) ---
+    # Build occupied rects from component bodies for collision checking
+    occupied = [(r.x, r.y, r.w, r.h) for r in state.occupied]
+    labels = compute_labels(constraints, placed,
+                           occupied_rects=occupied,
+                           board_width=cfg.width,
+                           board_height=cfg.height)
     for lbl in labels:
         create_text(lbl["text"], lbl["x"], lbl["y"], lbl["size"])
     print(f"  Connector labels: {len(labels)}")
@@ -1051,14 +1056,14 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
                 continue
             if ref not in fp_lookup:
                 continue
-        fp_size = fp_sizes.get(ref, (2, 1))
-        pos = place_near(target_pos, fp_size, nc.max_distance, v3_state)
-        if pos:
-            cx, cy = pos
-            v3_placed[ref] = (cx, cy)
-            dx, dy = fp_offsets.get(ref, (0, 0))
-            place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
-            register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
+            fp_size = fp_sizes.get(ref, (2, 1))
+            pos = place_near(target_pos, fp_size, nc.max_distance, v3_state)
+            if pos:
+                cx, cy = pos
+                v3_placed[ref] = (cx, cy)
+                dx, dy = fp_offsets.get(ref, (0, 0))
+                place_footprint(board, fp_lookup[ref], cx - dx, cy - dy, 0, cfg)
+                register_in_state(v3_state, board, fp_lookup[ref], ref, cx, cy, fp_sizes, cfg)
 
         v3_wl_refs = [ref for ref in comp_refs if ref in v3_placed]
         print(f"  V3 placed {len(v3_placed)} components")
@@ -1073,7 +1078,11 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
         print(f"  Warm start from {len(v3_placed)} existing positions")
 
     # --- 7. Create analytical placer with V3 warm start ---
-    _device = _torch.device('cpu')
+    _device_name = os.environ.get("PLACER_DEVICE", "cpu")
+    if _device_name == "cuda" and _torch.cuda.is_available():
+        _device = _torch.device('cuda')
+    else:
+        _device = _torch.device('cpu')
     print(f"  Device: {_device}")
 
     placer = AnalyticalPlacer(

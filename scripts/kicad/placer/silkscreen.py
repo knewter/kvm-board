@@ -167,8 +167,14 @@ def compute_cartouche(theme: dict, clear_zone: dict) -> dict:
     return {"box": {"x1": bx1, "y1": by1, "x2": bx2, "y2": by2}, "lines": lines, "texts": texts}
 
 
-def compute_labels(constraints: "Constraints", placed_positions: dict[str, tuple[float, float]]) -> list[dict]:
-    """Generate silkscreen connector labels.
+def compute_labels(
+    constraints: "Constraints",
+    placed_positions: dict[str, tuple[float, float]],
+    occupied_rects: list[tuple[float, float, float, float]] | None = None,
+    board_width: float = 120.0,
+    board_height: float = 92.0,
+) -> list[dict]:
+    """Generate silkscreen connector labels with collision avoidance.
 
     Parameters
     ----------
@@ -176,47 +182,91 @@ def compute_labels(constraints: "Constraints", placed_positions: dict[str, tuple
         Placement constraints; only EdgeConstraints with non-empty labels are
         processed.
     placed_positions:
-        Dict of ``{ref: (x, y)}`` for each placed component.  Refs not present
-        here are silently skipped.
+        Dict of ``{ref: (x, y)}`` for each placed component.
+    occupied_rects:
+        List of (x, y, w, h) rects to avoid overlapping (component bodies,
+        other labels, etc.). If None, no collision checking is done.
+    board_width, board_height:
+        Board dimensions for clamping labels inside the board.
 
     Returns
     -------
     list[dict]
         Each item: ``{"text": ..., "x": ..., "y": ..., "size": ..., "ref": ...}``
     """
+    import math as _math
+
     labels: list[dict] = []
+    placed_label_rects: list[tuple[float, float, float, float]] = []
+
+    def _overlaps_any(lx, ly, lw, lh):
+        """Check if a label rect overlaps any occupied rect or placed label."""
+        for rx, ry, rw, rh in (occupied_rects or []):
+            if not (lx + lw < rx or lx > rx + rw or ly + lh < ry or ly > ry + rh):
+                return True
+        for rx, ry, rw, rh in placed_label_rects:
+            if not (lx + lw < rx or lx > rx + rw or ly + lh < ry or ly > ry + rh):
+                return True
+        return False
 
     for ec in constraints.edges():
-        # Skip unlabelled connectors or refs without a known position
         if not ec.label:
             continue
         if ec.ref not in placed_positions:
             continue
 
         cx, cy = placed_positions[ec.ref]
+        # Estimate label size (chars * font_size * 0.6 width factor)
+        lw = len(ec.label) * _BODY_SIZE * 0.6
+        lh = _BODY_SIZE * 1.5
 
-        # Position label on the "outside" of the board edge — i.e. away from
-        # the board interior.  For top-edge connectors the outside is at small
-        # Y (the connector already overhangs at ~y=0), but the label should
-        # appear just *inside* the board, so we offset downward (larger Y).
-        # For bottom-edge connectors the label goes upward (smaller Y).
-        if ec.side == "top":
-            lx = cx
-            ly = cy + _LABEL_OFFSET
-        elif ec.side == "bottom":
-            lx = cx
-            ly = cy - _LABEL_OFFSET
-        elif ec.side == "left":
-            lx = cx + _LABEL_OFFSET
-            ly = cy
-        elif ec.side == "right":
-            lx = cx - _LABEL_OFFSET
-            ly = cy
+        # Primary offset direction based on edge
+        offsets = {
+            "top":    (0, _LABEL_OFFSET),
+            "bottom": (0, -_LABEL_OFFSET),
+            "left":   (_LABEL_OFFSET, 0),
+            "right":  (-_LABEL_OFFSET, 0),
+        }
+        dx, dy = offsets.get(ec.side, (0, _LABEL_OFFSET))
+
+        # Try primary position, then radial sweep if it overlaps
+        best_pos = None
+        best_dist = float('inf')
+
+        candidates = [(cx + dx, cy + dy)]
+        # Add radial candidates if collision checking is enabled
+        if occupied_rects is not None:
+            for dist_mult in [1.0, 1.5, 2.0, 3.0]:
+                for angle_deg in range(0, 360, 30):
+                    angle = _math.radians(angle_deg)
+                    r = _LABEL_OFFSET * dist_mult
+                    candidates.append((cx + r * _math.cos(angle), cy + r * _math.sin(angle)))
+
+        for lx, ly in candidates:
+            # Clamp to board
+            lx = max(lw / 2, min(board_width - lw / 2, lx))
+            ly = max(lh / 2, min(board_height - lh / 2, ly))
+
+            rect_x = lx - lw / 2
+            rect_y = ly - lh / 2
+
+            if occupied_rects is not None and _overlaps_any(rect_x, rect_y, lw, lh):
+                continue
+
+            dist = ((lx - cx) ** 2 + (ly - cy) ** 2) ** 0.5
+            if dist < best_dist:
+                best_dist = dist
+                best_pos = (lx, ly, lw, lh)
+
+        if best_pos:
+            lx, ly, lw, lh = best_pos
+            labels.append({"text": ec.label, "x": lx, "y": ly, "size": _BODY_SIZE, "ref": ec.ref})
+            placed_label_rects.append((lx - lw / 2, ly - lh / 2, lw, lh))
         else:
-            lx = cx
-            ly = cy + _LABEL_OFFSET
-
-        labels.append({"text": ec.label, "x": lx, "y": ly, "size": _BODY_SIZE, "ref": ec.ref})
+            # Fallback: place at primary offset even if it overlaps
+            lx = cx + dx
+            ly = cy + dy
+            labels.append({"text": ec.label, "x": lx, "y": ly, "size": _BODY_SIZE, "ref": ec.ref})
 
     return labels
 

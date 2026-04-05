@@ -770,23 +770,33 @@ echo "Done. Files:"
 ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"
 """
 
+[tasks."kicad:netlist"]
+description = "Sync PCB pad nets from schematic netlist (no pcbnew needed)"
+run = "python3 scripts/kicad/sync_netlist.py hardware/kvm-carrier.kicad_pcb"
+
 [tasks."kicad:build"]
-description = "Full PCB pipeline: layout → route → DRC → render"
+description = "Full PCB pipeline: gen → netlist → layout → route → DRC → render"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 echo "=== PCB Build Pipeline ==="
 echo ""
-echo "Step 1: Layout (smart placement)..."
+echo "Step 1: Generate schematics..."
+mise run kicad:gen
+echo ""
+echo "Step 2: Sync netlist to PCB..."
+mise run kicad:netlist || echo "WARNING: Netlist sync failed (pcbnew not available?)"
+echo ""
+echo "Step 3: Layout (smart placement)..."
 mise run kicad:layout
 echo ""
-echo "Step 2: Autoroute signal nets..."
-mise run kicad:route:auto || echo "WARNING: Routing incomplete (some nets may need manual routing)"
+echo "Step 4: Autoroute signal nets..."
+mise run kicad:route:auto || echo "WARNING: Routing incomplete"
 echo ""
-echo "Step 3: Design Rules Check..."
+echo "Step 5: Design Rules Check..."
 mise run kicad:drc || echo "WARNING: DRC violations found"
 echo ""
-echo "Step 4: Render..."
+echo "Step 6: Render..."
 mise run kicad:render
 echo ""
 echo "=== Pipeline complete ==="
@@ -839,3 +849,15 @@ cd {{config_root}} && uv run scripts/kicad/converge.py "$@"
 echo "Convergence complete. Press Ctrl+C to stop site."
 wait $SITE_PID
 """
+
+[tasks."kicad:fast-converge"]
+description = "Fast convergence: DesignGraph + in-process placer (GPU default)"
+run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py"
+
+[tasks."kicad:fast-converge:cpu"]
+description = "Fast convergence forced CPU (no GPU)"
+run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py --cpu"
+
+[tasks."kicad:unified"]
+description = "Unified pipeline: TOML → in-process layout (GPU) → route → DRC"
+run = "cd {{config_root}}/scripts/kicad && uv run python unified_pipeline.py"
