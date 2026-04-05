@@ -228,7 +228,7 @@ def main():
             positions = legalize_positions(
                 positions, comp_widths, comp_heights,
                 cfg.width, cfg.height, fixed_refs,
-                clearance=1.5,  # 1.5mm clearance to avoid solder_mask_bridge
+                clearance=1.0,  # 1mm clearance between component courtyards
             )
             log(f"[{time.time()-t0:.1f}s] Legalization done")
             complete_step(f"R{rnd} Legalization")
