@@ -383,9 +383,34 @@ def main():
             "breakdown": dict(types.most_common(10)),
         })
 
-        # Copy DRC results for dashboard
+        # Update progress with DRC data (dashboard reads d.drc.*)
         import shutil
         shutil.copy2(str(drc_path), str(state_dir / "drc-results.json"))
+        progress["drc"] = {
+            "shorts": shorts, "unconnected": unconnected,
+            "violations": total_drc,
+        }
+        progress_path.write_text(json.dumps(progress, indent=2))
+
+        # Render after DRC (shows routed board if routing was done)
+        render_name2 = f"round-{rnd}-drc.png"
+        subprocess.run([
+            "kicad-cli", "pcb", "render", pcb_path,
+            "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
+        ], capture_output=True, timeout=30)
+        emit_render(render_name2, f"R{rnd} DRC")
+
+        # 3D render (GLB export for interactive viewer)
+        emit_step(f"R{rnd} 3D Export", "render")
+        glb_path = str(state_dir / "pipeline-board.glb")
+        glb_result = subprocess.run([
+            "kicad-cli", "pcb", "export", "glb", pcb_path,
+            "-o", glb_path,
+        ], capture_output=True, timeout=60)
+        if glb_result.returncode == 0:
+            complete_step(f"R{rnd} 3D Export", {"glb": "pipeline-board.glb"})
+        else:
+            complete_step(f"R{rnd} 3D Export", {"error": "GLB export failed"})
 
         # Write dashboard state
         state = {
@@ -429,7 +454,8 @@ def main():
     state["best_round"] = best_round
     (state_dir / "convergence_state.json").write_text(json.dumps(state, indent=2))
 
-    progress["status"] = "complete"
+    progress["status"] = "done"
+    progress["finished_at"] = time.time()
     progress_path.write_text(json.dumps(progress, indent=2))
 
     total_dt = time.time() - total_t0
