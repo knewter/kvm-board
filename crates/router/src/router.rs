@@ -10,7 +10,7 @@ use crate::multilayer::{
     split_path_by_layer, Layer, ViaConstraints,
 };
 use crate::obstacles::{extract_obstacles, obstacles_from_trace, trace_segments_from_path, TraceSegmentObstacle};
-use crate::visibility::{build_visibility_graph_full, build_visibility_graph_with_grid, PinLocation};
+use crate::visibility::{build_visibility_graph_full, PinLocation};
 
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
@@ -206,6 +206,13 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
 
     // Collect net pins, replacing BGA center positions with escape via positions.
     let net_pins = collect_net_pins_with_fanout(design, &fanout);
+
+    // If grid_step > 0, use the grid-based router (both single and multilayer).
+    if config.grid_step > 0.0 {
+        let mut result = crate::grid_router::route_design_grid(design, config, &net_pins);
+        merge_fanout_into_result(&mut result, &fanout);
+        return result;
+    }
 
     // If multilayer routing is enabled, delegate to the multi-layer router.
     if config.multilayer {
