@@ -54,8 +54,18 @@ fn main() {
     if multilayer {
         config.via_cost = 20.0;
     }
-    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}...",
-        config.clearance, config.trace_width, config.max_iterations, config.multilayer);
+
+    // Optional: --grid-step <mm>
+    if let Some(gs) = args.iter()
+        .position(|a| a == "--grid-step")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse::<f64>().ok())
+    {
+        config.grid_step = gs;
+    }
+
+    eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",
+        config.clearance, config.trace_width, config.max_iterations, config.multilayer, config.grid_step);
 
     let result = route_design(&design, &config);
 

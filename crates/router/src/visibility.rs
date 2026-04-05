@@ -35,24 +35,44 @@ pub struct PinLocation {
     pub label: String,
 }
 
-/// Build a visibility graph from pin locations and obstacles.
+/// Build a visibility graph from pin locations and obstacles (no grid points).
 ///
-/// - `pins`: source/target pin locations to connect
-/// - `obstacles`: component bounding boxes
-/// - `bounds`: board outline (nodes outside bounds are excluded)
-/// - `clearance`: expansion margin around obstacles (mm) for routing clearance
-///
-/// Algorithm (O(n^2 * k) where n = nodes, k = obstacle edges):
-/// 1. Add all pin locations as nodes
-/// 2. Expand each obstacle rect by clearance, add the 4 corners as nodes
-///    (only if inside board bounds and not inside any other expanded obstacle)
-/// 3. For each pair of nodes, check if the line segment between them
-///    intersects any (non-expanded) obstacle edge. If clear, add edge.
+/// This is the original API. For the grid-enhanced version, use
+/// `build_visibility_graph_with_grid`.
 pub fn build_visibility_graph(
     pins: &[PinLocation],
     obstacles: &[Obstacle],
     bounds: &BoardBounds,
     clearance: f64,
+) -> VisibilityGraph {
+    build_visibility_graph_with_grid(pins, obstacles, bounds, clearance, None)
+}
+
+/// Build a visibility graph from pin locations, obstacles, and optional grid points.
+///
+/// - `pins`: source/target pin locations to connect
+/// - `obstacles`: component bounding boxes
+/// - `bounds`: board outline (nodes outside bounds are excluded)
+/// - `clearance`: expansion margin around obstacles (mm) for routing clearance
+/// - `grid_step`: if `Some(step)`, add intermediate grid points every `step` mm
+///   across the board area. Grid points inside expanded obstacles are excluded.
+///   This helps the A* find paths through dense obstacle fields.
+///
+/// Algorithm:
+/// 1. Add all pin locations as nodes
+/// 2. Expand each obstacle rect by clearance, add the 4 corners as nodes
+///    (only if inside board bounds and not inside any other expanded obstacle)
+/// 3. If grid_step is set, add grid points at regular intervals (excluding those
+///    inside any expanded obstacle)
+/// 4. For each pair of nodes, check if the line segment between them
+///    intersects any (non-expanded) obstacle edge. If clear, add edge.
+///    Grid-node edges are distance-limited for performance.
+pub fn build_visibility_graph_with_grid(
+    pins: &[PinLocation],
+    obstacles: &[Obstacle],
+    bounds: &BoardBounds,
+    clearance: f64,
+    grid_step: Option<f64>,
 ) -> VisibilityGraph {
     let mut nodes = Vec::new();
     let mut labels = Vec::new();
@@ -87,7 +107,37 @@ pub fn build_visibility_graph(
         }
     }
 
-    // 3. Build edges: check line-of-sight between all node pairs.
+    // Track how many pin + corner nodes exist before adding grid points.
+    let non_grid_count = nodes.len();
+
+    // 3. Add sparse grid points across the board area.
+    if let Some(step) = grid_step {
+        if step > 0.0 {
+            // Start half a step inside the board to avoid edge-hugging nodes.
+            let half = step / 2.0;
+            let mut gx = bounds.origin.x + half;
+            while gx < bounds.origin.x + bounds.width {
+                let mut gy = bounds.origin.y + half;
+                while gy < bounds.origin.y + bounds.height {
+                    let p = Point::new(gx, gy);
+                    // Skip if inside any expanded obstacle.
+                    let inside = expanded.iter().any(|exp| is_strictly_inside(&p, exp));
+                    if !inside {
+                        // Skip if too close to an existing node (avoid duplicates).
+                        let too_close = nodes.iter().any(|n| n.distance_to(&p) < step * 0.25);
+                        if !too_close {
+                            nodes.push(p);
+                            labels.push(format!("grid:{:.1},{:.1}", gx, gy));
+                        }
+                    }
+                    gy += step;
+                }
+                gx += step;
+            }
+        }
+    }
+
+    // 4. Build edges: check line-of-sight between all node pairs.
     // A segment is blocked if it properly intersects any obstacle edge.
     // We check against the original (non-expanded) obstacle rects so that
     // routes can pass along the expanded corners but not through components.
@@ -101,10 +151,36 @@ pub fn build_visibility_graph(
         .map(|o| o.rect.edges())
         .collect();
 
+    // Distance cutoffs for edges involving grid nodes to keep O(n^2) manageable.
+    // Grid-to-grid: connect only nearby neighbors (~1.5x step = diagonal neighbor).
+    // Grid-to-non-grid: moderate reach (~3x step).
+    // Non-grid to non-grid: no distance limit (same as before grid was added).
+    let step_val = grid_step.unwrap_or(0.0);
+    let grid_grid_max_sq = (step_val * 1.5) * (step_val * 1.5);
+    let grid_other_max_sq = (step_val * 3.0) * (step_val * 3.0);
+
     let mut edges = Vec::new();
     let n = nodes.len();
     for i in 0..n {
         for j in (i + 1)..n {
+            let i_is_grid = i >= non_grid_count;
+            let j_is_grid = j >= non_grid_count;
+
+            // Apply distance cutoffs only for edges involving grid nodes.
+            if i_is_grid || j_is_grid {
+                let dx = nodes[i].x - nodes[j].x;
+                let dy = nodes[i].y - nodes[j].y;
+                let dist_sq = dx * dx + dy * dy;
+                let max_sq = if i_is_grid && j_is_grid {
+                    grid_grid_max_sq
+                } else {
+                    grid_other_max_sq
+                };
+                if dist_sq > max_sq {
+                    continue;
+                }
+            }
+
             let seg = Segment::new(nodes[i], nodes[j]);
             let blocked = obstacle_edge_groups.iter().enumerate().any(|(oi, obs_edges)| {
                 // Skip this obstacle if either endpoint is inside it (pin inside footprint)
@@ -277,6 +353,81 @@ mod tests {
         // BFS to verify connectivity between pin 0 and pin 1
         let path_exists = bfs_connected(&graph, 0, 1);
         assert!(path_exists, "there must be a path around the obstacle");
+    }
+
+    #[test]
+    fn grid_points_added_and_connected() {
+        let pins = vec![
+            pin(5.0, 25.0, "left"),
+            pin(95.0, 25.0, "right"),
+        ];
+        let obstacles = vec![
+            Obstacle {
+                id: 0,
+                rect: Rect::new(40.0, 10.0, 20.0, 30.0),
+                component_ref: "U1".to_string(),
+                layer: "F.Cu".to_string(),
+            },
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+
+        // Without grid
+        let graph_no_grid = build_visibility_graph(&pins, &obstacles, &bounds, 0.5);
+        // With grid
+        let graph_with_grid = build_visibility_graph_with_grid(
+            &pins, &obstacles, &bounds, 0.5, Some(10.0),
+        );
+
+        // Grid version should have more nodes
+        assert!(
+            graph_with_grid.nodes.len() > graph_no_grid.nodes.len(),
+            "grid graph should have more nodes: {} vs {}",
+            graph_with_grid.nodes.len(),
+            graph_no_grid.nodes.len()
+        );
+
+        // Grid labels should include grid: prefixed labels
+        let grid_count = graph_with_grid.node_labels.iter()
+            .filter(|l| l.starts_with("grid:"))
+            .count();
+        assert!(grid_count > 0, "should have grid nodes");
+
+        // Path should still exist
+        assert!(bfs_connected(&graph_with_grid, 0, 1), "path should exist with grid");
+    }
+
+    #[test]
+    fn grid_points_not_inside_obstacles() {
+        let pins = vec![pin(5.0, 5.0, "A")];
+        let obstacles = vec![
+            Obstacle {
+                id: 0,
+                rect: Rect::new(20.0, 20.0, 60.0, 40.0), // Large obstacle
+                component_ref: "BIG".to_string(),
+                layer: "F.Cu".to_string(),
+            },
+        ];
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph_with_grid(
+            &pins, &obstacles, &bounds, 0.5, Some(5.0),
+        );
+
+        // Expanded obstacle is (19.5, 19.5, 61.0, 41.0)
+        // No grid node should be strictly inside the expanded obstacle.
+        let exp = Rect::new(20.0, 20.0, 60.0, 40.0).expanded(0.5);
+        for (i, node) in graph.nodes.iter().enumerate() {
+            if graph.node_labels[i].starts_with("grid:") {
+                let inside = node.x > exp.x + 1e-6
+                    && node.x < exp.x + exp.w - 1e-6
+                    && node.y > exp.y + 1e-6
+                    && node.y < exp.y + exp.h - 1e-6;
+                assert!(
+                    !inside,
+                    "grid node {:?} is inside expanded obstacle",
+                    node
+                );
+            }
+        }
     }
 
     /// Simple BFS connectivity check for testing.

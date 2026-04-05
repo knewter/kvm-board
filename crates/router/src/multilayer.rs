@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use crate::geometry::Point;
 use crate::obstacles::{BoardBounds, Obstacle};
-use crate::visibility::{build_visibility_graph, PinLocation, VisibilityGraph};
+use crate::visibility::{build_visibility_graph_with_grid, PinLocation, VisibilityGraph};
 
 /// PCB signal layer identifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -144,7 +144,28 @@ pub fn build_multilayer_graph(
     bounds: &BoardBounds,
     clearance: f64,
     via_cost: f64,
+    via_constraints: &ViaConstraints,
+) -> MultiLayerGraph {
+    build_multilayer_graph_with_grid(
+        pins,
+        obstacles_per_layer,
+        bounds,
+        clearance,
+        via_cost,
+        via_constraints,
+        None,
+    )
+}
+
+/// Build a multi-layer visibility graph with optional grid points.
+pub fn build_multilayer_graph_with_grid(
+    pins: &[PinLocation],
+    obstacles_per_layer: &HashMap<Layer, Vec<Obstacle>>,
+    bounds: &BoardBounds,
+    clearance: f64,
+    via_cost: f64,
     _via_constraints: &ViaConstraints,
+    grid_step: Option<f64>,
 ) -> MultiLayerGraph {
     let layers = Layer::all();
     let mut all_nodes: Vec<(Point, Layer)> = Vec::new();
@@ -163,7 +184,7 @@ pub fn build_multilayer_graph(
         let empty_obs = Vec::new();
         let layer_obstacles = obstacles_per_layer.get(&layer).unwrap_or(&empty_obs);
 
-        let graph = build_visibility_graph(pins, layer_obstacles, bounds, clearance);
+        let graph = build_visibility_graph_with_grid(pins, layer_obstacles, bounds, clearance, grid_step);
 
         // Add nodes with layer annotation.
         for (i, point) in graph.nodes.iter().enumerate() {
@@ -289,21 +310,23 @@ pub fn split_path_by_layer(
     let mut current_layer = graph.layer(path[0]);
     let mut current_points: Vec<(f64, f64)> = Vec::new();
 
-    for &idx in path {
+    for (path_pos, &idx) in path.iter().enumerate() {
         let layer = graph.layer(idx);
         let p = graph.point(idx);
 
         if layer != current_layer {
             // Layer transition — close current segment and start new one.
             // The via point belongs to both segments.
-            if current_points.len() >= 1 {
+            if !current_points.is_empty() {
                 segments.push((current_layer, current_points.clone()));
             }
             current_points.clear();
             // The via point starts the new segment at the same (x,y).
             // Use the last point from the previous segment since it's the same location.
-            let prev_p = graph.point(path[path.iter().position(|&i| i == idx).unwrap() - 1]);
-            current_points.push((prev_p.x, prev_p.y));
+            if path_pos > 0 {
+                let prev_p = graph.point(path[path_pos - 1]);
+                current_points.push((prev_p.x, prev_p.y));
+            }
             current_layer = layer;
         }
 
