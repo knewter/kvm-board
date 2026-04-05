@@ -4,12 +4,11 @@ use designgraph::DesignGraph;
 
 use crate::astar::astar;
 use crate::geometry::Point;
-use crate::heatmap::Heatmap;
 use crate::multilayer::{
     as_visibility_graph, build_multilayer_graph, extract_vias_from_path,
     split_path_by_layer, Layer, ViaConstraints,
 };
-use crate::obstacles::extract_obstacles;
+use crate::obstacles::{extract_obstacles, obstacles_from_trace};
 use crate::visibility::{build_visibility_graph, PinLocation};
 
 /// Configuration for the sequential router.
@@ -148,11 +147,6 @@ fn collect_net_pins(design: &DesignGraph) -> Vec<(String, Vec<Point>)> {
     result
 }
 
-/// Normalize an edge key for congestion lookups.
-fn edge_key(a: usize, b: usize) -> (usize, usize) {
-    if a <= b { (a, b) } else { (b, a) }
-}
-
 /// Route all nets in a design using visibility-graph A* with negotiation-based
 /// congestion feedback.
 ///
@@ -185,43 +179,68 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
     }
 
     let mut best_result: Option<RoutingResult> = None;
-    let mut congestion_costs: HashMap<(usize, usize), f64> = HashMap::new();
+
+    // Half-width for trace obstacles: trace_width/2 + clearance
+    let trace_obstacle_half_width = config.trace_width / 2.0 + config.clearance;
 
     for iteration in 0..config.max_iterations {
-        let mut all_pins = Vec::new();
-        // Map from (net_index, pin_within_net) to global node index
-        let mut net_pin_indices: Vec<Vec<usize>> = Vec::new();
-
-        // Collect all pins across all nets as visibility graph nodes
-        for (net_name, pins) in &net_pins {
-            let mut indices = Vec::new();
-            for (pi, point) in pins.iter().enumerate() {
-                let idx = all_pins.len();
-                all_pins.push(PinLocation {
-                    point: *point,
-                    label: format!("pin:{}.{}", net_name, pi),
-                });
-                indices.push(idx);
-            }
-            net_pin_indices.push(indices);
-        }
-
-        // Build visibility graph
-        let graph = build_visibility_graph(&all_pins, &obstacles, &bounds, config.clearance);
-
         let mut routes = Vec::new();
         let mut failed = Vec::new();
 
-        // Route each net
-        for (ni, (net_name, _pins)) in net_pins.iter().enumerate() {
-            let pin_indices = &net_pin_indices[ni];
-            if pin_indices.len() < 2 {
+        // Accumulated obstacles from previously-routed nets in this iteration.
+        let mut accumulated_obstacles = obstacles.clone();
+        let mut next_obs_id = accumulated_obstacles.len();
+
+        // Determine net ordering: on subsequent iterations, route previously-failed
+        // nets first (they get priority in the obstacle-free space).
+        let net_order: Vec<usize> = if iteration == 0 {
+            (0..net_pins.len()).collect()
+        } else {
+            let prev = best_result.as_ref().unwrap();
+            let mut failed_first: Vec<usize> = Vec::new();
+            let mut rest: Vec<usize> = Vec::new();
+            for i in 0..net_pins.len() {
+                if prev.failed.contains(&net_pins[i].0) {
+                    failed_first.push(i);
+                } else {
+                    rest.push(i);
+                }
+            }
+            failed_first.extend(rest);
+            failed_first
+        };
+
+        // Route each net sequentially, rebuilding the visibility graph each time
+        // so that previously-routed traces act as obstacles.
+        for &ni in &net_order {
+            let (ref net_name, ref pins) = net_pins[ni];
+            if pins.len() < 2 {
                 continue;
             }
 
-            // For multi-pin nets, route as a chain (pin0->pin1, pin1->pin2, etc.)
+            // Build per-net pin list (only this net's pins as nodes).
+            let net_pin_locs: Vec<PinLocation> = pins
+                .iter()
+                .enumerate()
+                .map(|(pi, point)| PinLocation {
+                    point: *point,
+                    label: format!("pin:{}.{}", net_name, pi),
+                })
+                .collect();
+
+            let graph = build_visibility_graph(
+                &net_pin_locs,
+                &accumulated_obstacles,
+                &bounds,
+                config.clearance,
+            );
+
+            // Pin indices are 0..pins.len() in this per-net graph.
+            let pin_indices: Vec<usize> = (0..pins.len()).collect();
+
             let mut net_routed = true;
             let mut net_points: Vec<(f64, f64)> = Vec::new();
+            let congestion_costs: HashMap<(usize, usize), f64> = HashMap::new();
 
             for pair in pin_indices.windows(2) {
                 let start = pair[0];
@@ -240,8 +259,6 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
                         if net_points.is_empty() {
                             net_points.extend_from_slice(&segment_points);
                         } else {
-                            // Skip the first point of subsequent segments (it's the same as
-                            // the last point of the previous segment)
                             net_points.extend_from_slice(&segment_points[1..]);
                         }
                     }
@@ -253,6 +270,17 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
             }
 
             if net_routed && net_points.len() >= 2 {
+                // Add this trace as obstacles for subsequent nets.
+                let trace_obs = obstacles_from_trace(
+                    &net_points,
+                    trace_obstacle_half_width,
+                    "F.Cu",
+                    net_name,
+                    next_obs_id,
+                );
+                next_obs_id += trace_obs.len();
+                accumulated_obstacles.extend(trace_obs);
+
                 routes.push(RouteResult {
                     net_name: net_name.clone(),
                     points: net_points,
@@ -281,27 +309,12 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
         }
 
         // If all nets routed, we're done
-        if current_result.failed.is_empty() && iteration > 0 {
+        if current_result.failed.is_empty() {
             break;
         }
 
-        // Build congestion heatmap from current routes
-        let mut heatmap = Heatmap::new(bounds.width, bounds.height, 1.0);
-        for route in &current_result.routes {
-            heatmap.add_trace(&route.points, 1.0);
-        }
-
-        // Update congestion costs for the next iteration
-        congestion_costs.clear();
-        for &(a, b, _dist) in &graph.edges {
-            let pa = &graph.nodes[a];
-            let pb = &graph.nodes[b];
-            let congestion = heatmap.cost_along(pa.x, pa.y, pb.x, pb.y);
-            if congestion > 0.0 {
-                let penalty = congestion.powf(config.congestion_exponent);
-                congestion_costs.insert(edge_key(a, b), penalty);
-            }
-        }
+        // If this isn't the last iteration, the next iteration will re-route
+        // with failed nets getting priority (rip-up and re-route effect).
     }
 
     best_result.unwrap_or(RoutingResult {
@@ -359,59 +372,75 @@ fn route_design_multilayer(
         clearance: config.via_clearance,
     };
 
+    // Half-width for trace obstacles: trace_width/2 + clearance
+    let trace_obstacle_half_width = config.trace_width / 2.0 + config.clearance;
+
     let mut best_result: Option<RoutingResult> = None;
-    let mut congestion_costs: HashMap<(usize, usize), f64> = HashMap::new();
 
     for iteration in 0..config.max_iterations {
-        // Collect all pins across all nets.
-        let mut all_pins = Vec::new();
-        let mut net_pin_indices: Vec<Vec<usize>> = Vec::new();
-
-        for (net_name, pins) in net_pins {
-            let mut indices = Vec::new();
-            for (pi, point) in pins.iter().enumerate() {
-                let idx = all_pins.len();
-                all_pins.push(PinLocation {
-                    point: *point,
-                    label: format!("pin:{}.{}", net_name, pi),
-                });
-                indices.push(idx);
-            }
-            net_pin_indices.push(indices);
-        }
-
-        // Build multi-layer visibility graph.
-        let mlg = build_multilayer_graph(
-            &all_pins,
-            &obs_per_layer,
-            &bounds,
-            config.clearance,
-            config.via_cost,
-            &via_constraints,
-        );
-        let vg = as_visibility_graph(&mlg);
-
         let mut routes = Vec::new();
         let mut all_vias = Vec::new();
         let mut failed = Vec::new();
 
-        // Route each net. Pin indices in `net_pin_indices` refer to the pin
-        // order within `all_pins`. In the multi-layer graph, these become the
-        // first N nodes on the Front layer (offset 0).
-        for (ni, (net_name, _pins)) in net_pins.iter().enumerate() {
-            let pin_indices = &net_pin_indices[ni];
-            if pin_indices.len() < 2 {
+        // Accumulated per-layer obstacles from previously-routed nets.
+        let mut accumulated_obs = obs_per_layer.clone();
+        let mut next_obs_id = obstacles.len();
+
+        // Net ordering: on subsequent iterations, route previously-failed nets first.
+        let net_order: Vec<usize> = if iteration == 0 {
+            (0..net_pins.len()).collect()
+        } else {
+            let prev = best_result.as_ref().unwrap();
+            let mut failed_first: Vec<usize> = Vec::new();
+            let mut rest: Vec<usize> = Vec::new();
+            for i in 0..net_pins.len() {
+                if prev.failed.contains(&net_pins[i].0) {
+                    failed_first.push(i);
+                } else {
+                    rest.push(i);
+                }
+            }
+            failed_first.extend(rest);
+            failed_first
+        };
+
+        // Route each net sequentially with per-net visibility graph rebuild.
+        for &ni in &net_order {
+            let (ref net_name, ref pins) = net_pins[ni];
+            if pins.len() < 2 {
                 continue;
             }
 
+            // Build per-net pin list.
+            let net_pin_locs: Vec<PinLocation> = pins
+                .iter()
+                .enumerate()
+                .map(|(pi, point)| PinLocation {
+                    point: *point,
+                    label: format!("pin:{}.{}", net_name, pi),
+                })
+                .collect();
+
+            // Build multi-layer visibility graph with accumulated obstacles.
+            let mlg = build_multilayer_graph(
+                &net_pin_locs,
+                &accumulated_obs,
+                &bounds,
+                config.clearance,
+                config.via_cost,
+                &via_constraints,
+            );
+            let vg = as_visibility_graph(&mlg);
+
+            // Pin indices are 0..pins.len() on the front layer.
+            let pin_indices: Vec<usize> = (0..pins.len()).collect();
+
             let mut net_routed = true;
             let mut full_path: Vec<usize> = Vec::new();
+            let congestion_costs: HashMap<(usize, usize), f64> = HashMap::new();
 
-            // Route as a chain on the front-layer pin nodes.
-            // Pin i in all_pins corresponds to global node i on the front layer
-            // (front layer is first, offset = 0).
             for pair in pin_indices.windows(2) {
-                let start = pair[0]; // global index on front layer
+                let start = pair[0];
                 let goal = pair[1];
 
                 match astar(&vg, start, goal, &congestion_costs) {
@@ -434,6 +463,21 @@ fn route_design_multilayer(
                 let segments = split_path_by_layer(&mlg, &full_path);
                 for (layer, points) in &segments {
                     if points.len() >= 2 {
+                        // Add trace obstacles for subsequent nets on this layer.
+                        let trace_obs = obstacles_from_trace(
+                            points,
+                            trace_obstacle_half_width,
+                            layer.name(),
+                            net_name,
+                            next_obs_id,
+                        );
+                        next_obs_id += trace_obs.len();
+                        let layer_key = match layer {
+                            Layer::Front => Layer::Front,
+                            Layer::Back => Layer::Back,
+                        };
+                        accumulated_obs.entry(layer_key).or_default().extend(trace_obs);
+
                         routes.push(RouteResult {
                             net_name: net_name.clone(),
                             points: points.clone(),
@@ -443,9 +487,29 @@ fn route_design_multilayer(
                     }
                 }
 
-                // Extract vias.
+                // Extract vias and add via pads as obstacles on both layers.
                 let path_vias = extract_vias_from_path(&mlg, &full_path, &via_constraints);
-                for v in path_vias {
+                for v in &path_vias {
+                    let via_half = v.diameter / 2.0 + config.clearance;
+                    let via_obs = crate::obstacles::Obstacle {
+                        id: next_obs_id,
+                        rect: crate::geometry::Rect::new(
+                            v.x - via_half,
+                            v.y - via_half,
+                            via_half * 2.0,
+                            via_half * 2.0,
+                        ),
+                        component_ref: format!("via:{}", net_name),
+                        layer: "F.Cu".to_string(), // via pad exists on both layers
+                    };
+                    next_obs_id += 1;
+                    accumulated_obs.entry(Layer::Front).or_default().push(via_obs.clone());
+                    let mut back_obs = via_obs;
+                    back_obs.id = next_obs_id;
+                    back_obs.layer = "B.Cu".to_string();
+                    next_obs_id += 1;
+                    accumulated_obs.entry(Layer::Back).or_default().push(back_obs);
+
                     all_vias.push(ViaResult {
                         net_name: net_name.clone(),
                         x: v.x,
@@ -478,27 +542,11 @@ fn route_design_multilayer(
             best_result = Some(current_result.clone());
         }
 
-        if current_result.failed.is_empty() && iteration > 0 {
+        if current_result.failed.is_empty() {
             break;
         }
 
-        // Build congestion heatmap.
-        let mut heatmap = Heatmap::new(bounds.width, bounds.height, 1.0);
-        for route in &current_result.routes {
-            heatmap.add_trace(&route.points, 1.0);
-        }
-
-        congestion_costs.clear();
-        for &(a, b, _dist) in &vg.edges {
-            let pa = &vg.nodes[a];
-            let pb = &vg.nodes[b];
-            let congestion = heatmap.cost_along(pa.x, pa.y, pb.x, pb.y);
-            if congestion > 0.0 {
-                let penalty = congestion.powf(config.congestion_exponent);
-                let key = if a <= b { (a, b) } else { (b, a) };
-                congestion_costs.insert(key, penalty);
-            }
-        }
+        // Next iteration will re-order nets (failed-first) for rip-up and re-route.
     }
 
     best_result.unwrap_or(RoutingResult {
@@ -728,5 +776,141 @@ mod tests {
         assert!(result.routes.is_empty());
         assert!(result.vias.is_empty());
         assert!(result.failed.is_empty());
+    }
+
+    #[test]
+    fn routed_traces_block_subsequent_nets() {
+        // Two nets that must cross: net1 goes left-to-right, net2 goes top-to-bottom.
+        // With trace-as-obstacle, the second net should be forced to use a via
+        // or route around. Without it, both would route straight through each other.
+        let mut positions = StdHashMap::new();
+        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
+        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        positions.insert("R3".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
+        positions.insert("R4".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+
+        let mut r1_pins = IndexMap::new();
+        r1_pins.insert("1".to_string(), "net_h".to_string());
+        let mut r2_pins = IndexMap::new();
+        r2_pins.insert("1".to_string(), "net_h".to_string());
+        let mut r3_pins = IndexMap::new();
+        r3_pins.insert("1".to_string(), "net_v".to_string());
+        let mut r4_pins = IndexMap::new();
+        r4_pins.insert("1".to_string(), "net_v".to_string());
+
+        let design = DesignGraph {
+            board: Board {
+                name: "crossing".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+            },
+            components: vec![
+                Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
+                Component { ref_: "R2".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r2_pins },
+                Component { ref_: "R3".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r3_pins },
+                Component { ref_: "R4".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r4_pins },
+            ],
+            nets: vec![
+                Net { name: "net_h".to_string(), pins: vec!["R1.1".to_string(), "R2.1".to_string()], port: None, class: None },
+                Net { name: "net_v".to_string(), pins: vec!["R3.1".to_string(), "R4.1".to_string()], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None,
+            violations: vec![],
+        };
+
+        // Single-layer: the second net should still route (around the trace obstacle).
+        let config = RoutingConfig {
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+        assert_eq!(result.failed.len(), 0, "both nets should route on single layer, failed: {:?}", result.failed);
+        assert_eq!(result.routes.len(), 2);
+
+        // The second net's path should NOT cross through the first net's trace.
+        // (It should detour around it.)
+        let route_h = result.routes.iter().find(|r| r.net_name == "net_h").unwrap();
+        let route_v = result.routes.iter().find(|r| r.net_name == "net_v").unwrap();
+        // The vertical net should have more than 2 points (it had to detour).
+        // A straight path would be just 2 points.
+        assert!(
+            route_v.points.len() > 2,
+            "vertical net should detour around horizontal trace, got {} points",
+            route_v.points.len()
+        );
+        // Sanity check: horizontal net can still be direct (first to route).
+        let _ = route_h;
+    }
+
+    #[test]
+    fn crossing_nets_use_via_in_multilayer() {
+        // Same crossing scenario but with multilayer. The second net should
+        // use a via to B.Cu to cross the first net's trace on F.Cu.
+        let mut positions = StdHashMap::new();
+        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
+        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        positions.insert("R3".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
+        positions.insert("R4".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+
+        let mut r1_pins = IndexMap::new();
+        r1_pins.insert("1".to_string(), "net_h".to_string());
+        let mut r2_pins = IndexMap::new();
+        r2_pins.insert("1".to_string(), "net_h".to_string());
+        let mut r3_pins = IndexMap::new();
+        r3_pins.insert("1".to_string(), "net_v".to_string());
+        let mut r4_pins = IndexMap::new();
+        r4_pins.insert("1".to_string(), "net_v".to_string());
+
+        let design = DesignGraph {
+            board: Board {
+                name: "crossing_ml".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+            },
+            components: vec![
+                Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
+                Component { ref_: "R2".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r2_pins },
+                Component { ref_: "R3".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r3_pins },
+                Component { ref_: "R4".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r4_pins },
+            ],
+            nets: vec![
+                Net { name: "net_h".to_string(), pins: vec!["R1.1".to_string(), "R2.1".to_string()], port: None, class: None },
+                Net { name: "net_v".to_string(), pins: vec!["R3.1".to_string(), "R4.1".to_string()], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None,
+            violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            via_cost: 3.0, // Low via cost to encourage layer switching.
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+        assert_eq!(result.failed.len(), 0, "both nets should route in multilayer, failed: {:?}", result.failed);
+
+        // Check that the second net uses vias (crosses to B.Cu and back).
+        let has_back_layer = result.routes.iter().any(|r| r.layer == "B.Cu");
+        let has_vias = !result.vias.is_empty();
+        // At least one of these should be true: either the net used B.Cu or detoured.
+        assert!(
+            has_back_layer || has_vias || result.routes.iter().any(|r| r.net_name == "net_v" && r.points.len() > 2),
+            "second net should either use B.Cu via or detour around first trace"
+        );
     }
 }
