@@ -204,15 +204,15 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         initial_positions=initial_positions,
     )
 
-    # Collect results
-    result = {}
+    # Collect results: {ref: (x, y, rotation)}
+    result: dict[str, tuple[float, float, float]] = {}
     for i, ref in enumerate(pi.comp_refs):
         x = float(positions_mm[i, 0])
         y = float(positions_mm[i, 1])
-        result[ref] = (x, y)
+        result[ref] = (x, y, 0.0)
 
-    # Apply edge constraints: snap components to their designated edge
-    # while preserving their optimized position along that edge
+    # Apply edge constraints: snap components to their designated edge,
+    # rotate to face outward (connector opening toward board edge)
     for ec in pi.edge_constraints:
         kref = ec.get("ref", "")
         if kref not in ref_to_idx:
@@ -222,10 +222,11 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         w = pi.comp_widths[idx]
         h = pi.comp_heights[idx]
         side = ec.get("side", "top")
-        x, y = result[comp_ref]
+        rot = float(ec.get("rotation", 0))
+        x, y, _ = result[comp_ref]
 
         if side == "top":
-            y = h / 2 + cfg.edge_margin  # snap to top edge with 1mm margin
+            y = h / 2 + cfg.edge_margin
         elif side == "bottom":
             y = bh - h / 2 - cfg.edge_margin
         elif side == "left":
@@ -233,10 +234,9 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         elif side == "right":
             x = bw - w / 2 - cfg.edge_margin
 
-        # Clamp along-edge position to board bounds
         x = max(w / 2 + cfg.edge_margin * 0.5, min(x, bw - w / 2 - cfg.edge_margin * 0.5))
         y = max(h / 2 + cfg.edge_margin * 0.5, min(y, bh - h / 2 - cfg.edge_margin * 0.5))
-        result[comp_ref] = (x, y)
+        result[comp_ref] = (x, y, rot)
 
     # Apply module constraints: pair headers on specified edge
     for mc in pi.module_constraints:
@@ -245,11 +245,9 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         edge = mc.get("edge", "left")
         if len(headers) < 2:
             continue
-        # Find average position along the edge
         valid = [(href, ref_to_idx[href]) for href in headers if href in ref_to_idx]
         if not valid:
             continue
-        # Use the average y position from placement for centering
         avg_y = sum(result[pi.comp_refs[idx]][1] for _, idx in valid) / len(valid)
         for i_h, (href, idx) in enumerate(valid):
             w = pi.comp_widths[idx]
@@ -257,9 +255,9 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
             y_pos = avg_y + (i_h - (len(valid) - 1) / 2) * spacing
             y_pos = max(h / 2 + cfg.edge_margin * 0.5, min(y_pos, bh - h / 2 - cfg.edge_margin * 0.5))
             if edge == "left":
-                result[pi.comp_refs[idx]] = (w / 2 + cfg.edge_margin, y_pos)
+                result[pi.comp_refs[idx]] = (w / 2 + cfg.edge_margin, y_pos, 0.0)
             elif edge == "right":
-                result[pi.comp_refs[idx]] = (bw - w / 2 - cfg.edge_margin, y_pos)
+                result[pi.comp_refs[idx]] = (bw - w / 2 - cfg.edge_margin, y_pos, 0.0)
 
     return result
 

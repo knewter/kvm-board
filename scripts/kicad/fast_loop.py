@@ -267,8 +267,19 @@ def main():
     comp_widths = {ref: pi.comp_widths[i] for i, ref in enumerate(pi.comp_refs)}
     comp_heights = {ref: pi.comp_heights[i] for i, ref in enumerate(pi.comp_refs)}
 
-    # Fixed refs (none — edge connectors slide along their edge)
+    # Edge connectors and module headers are fixed during legalization —
+    # their positions are set by edge/module constraints in place(), and
+    # legalization must not move them.
     fixed_refs: set[str] = set()
+    ref_to_idx_k = {r: i for i, r in enumerate(pi.kicad_refs)}
+    for ec in pi.edge_constraints:
+        kref = ec.get("ref", "")
+        if kref in ref_to_idx_k:
+            fixed_refs.add(pi.comp_refs[ref_to_idx_k[kref]])
+    for mc in pi.module_constraints:
+        for href in mc.get("headers", []):
+            if href in ref_to_idx_k:
+                fixed_refs.add(pi.comp_refs[ref_to_idx_k[href]])
 
     # Rust router binary
     rust_router = str(ROOT / "target" / "release" / "route")
@@ -285,14 +296,19 @@ def main():
         log(f"\n--- Round {rnd} ---")
 
         # 5. Place components (in-process, PyTorch CUDA, DesignGraph-native)
+        # Returns {ref: (x, y, rotation)}
         emit_step(f"R{rnd} Placement", "placer")
         t0 = time.time()
         from place_from_designgraph import place
-        positions = place(pi, cfg)
-        log(f"[{time.time()-t0:.1f}s] Placement: {len(positions)} components")
-        complete_step(f"R{rnd} Placement", {"components": len(positions)})
+        placed = place(pi, cfg)
+        log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
+        complete_step(f"R{rnd} Placement", {"components": len(placed)})
 
-        # 6. Legalize — resolve overlaps
+        # Split positions (for legalization) and rotations (preserved through)
+        positions = {ref: (x, y) for ref, (x, y, _) in placed.items()}
+        rotations = {ref: rot for ref, (_, _, rot) in placed.items()}
+
+        # 6. Legalize — resolve overlaps (doesn't change rotations)
         if not args.skip_legalize:
             emit_step(f"R{rnd} Legalization", "legalize")
             t0 = time.time()
@@ -304,14 +320,15 @@ def main():
             log(f"[{time.time()-t0:.1f}s] Legalization done")
             complete_step(f"R{rnd} Legalization")
 
-        # 7. Export PCB from DesignGraph with legalized positions
+        # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
         # DesignGraph exports to KiCad page coordinates, so add board origin offset.
         t0 = time.time()
         ox, oy = cfg.origin_x, cfg.origin_y
         design_fresh = DesignGraph.from_toml(str(design_toml))
         for ref, (x, y) in positions.items():
-            design_fresh.set_position(ref, x + ox, y + oy, 0.0)
+            rot = rotations.get(ref, 0.0)
+            design_fresh.set_position(ref, x + ox, y + oy, rot)
         design_fresh.to_kicad_pcb(pcb_path)
 
         # Embed real footprints from KiCad library

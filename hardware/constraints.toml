@@ -33,18 +33,21 @@ side = "top"
 align = "pcb_edge_marker"
 label = "KV-01 HDMI IN"
 pcb_edge_offset = 3.5
+rotation = 180  # HDMI opening faces board edge (up)
 
 [[edges]]
 ref = "J8"
 side = "top"
 align = "inset"
 label = "KV-02 PWR"
+rotation = 180  # USB-C opening faces board edge (up)
 
 [[edges]]
 ref = "J7"
 side = "top"
 align = "inset"
 label = "KV-03 TARGET"
+rotation = 180  # USB-A opening faces board edge (up)
 
 [[edges]]
 ref = "J9"
