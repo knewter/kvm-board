@@ -150,6 +150,36 @@ pub fn build_visibility_graph_full(
         }
     }
 
+    // 3b. Add capsule detour nodes at perpendicular offsets from trace segments.
+    // These provide waypoints to route AROUND previously-routed traces.
+    for tobs in trace_obstacles {
+        let dx = tobs.segment.p2.x - tobs.segment.p1.x;
+        let dy = tobs.segment.p2.y - tobs.segment.p1.y;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-6 { continue; }
+        // Perpendicular unit vector
+        let px = -dy / len;
+        let py = dx / len;
+        let offset = tobs.half_width + clearance + 0.1; // just outside clearance zone
+
+        // 4 detour nodes: perpendicular offsets at each endpoint
+        for &(bx, by) in &[
+            (tobs.segment.p1.x, tobs.segment.p1.y),
+            (tobs.segment.p2.x, tobs.segment.p2.y),
+        ] {
+            for &sign in &[1.0_f64, -1.0] {
+                let p = Point::new(bx + px * offset * sign, by + py * offset * sign);
+                if !bounds.contains(&p) { continue; }
+                let inside_obs = expanded.iter().any(|exp| is_strictly_inside(&p, exp));
+                if inside_obs { continue; }
+                let too_close = nodes.iter().any(|n| n.distance_to(&p) < 0.2);
+                if too_close { continue; }
+                nodes.push(p);
+                labels.push(format!("detour:{}", tobs.net_name));
+            }
+        }
+    }
+
     // 4. Build edges: check line-of-sight between all node pairs.
     // A segment is blocked if it properly intersects any obstacle edge.
     // We check against the original (non-expanded) obstacle rects so that
@@ -235,8 +265,10 @@ pub fn build_visibility_graph_full(
                 if li.starts_with(&prefix) || lj.starts_with(&prefix) {
                     return false;
                 }
-                // Check if graph edge passes within clearance of the trace segment
-                seg.min_distance_to(&tobs.segment) < tobs.half_width
+                // Block only if the graph edge properly crosses the trace.
+                // Use segments_properly_cross (excludes shared endpoints) so
+                // that pins near/on a trace can still escape.
+                segments_properly_cross(&seg, &tobs.segment)
             });
             if !blocked && !trace_blocked {
                 let dist = nodes[i].distance_to(&nodes[j]);

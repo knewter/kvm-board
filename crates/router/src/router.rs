@@ -525,6 +525,7 @@ fn route_design_multilayer(
         // Accumulated per-layer obstacles from previously-routed nets.
         let mut accumulated_obs = obs_per_layer.clone();
         let mut next_obs_id = obstacles.len();
+        let mut accumulated_trace_segs: Vec<TraceSegmentObstacle> = Vec::new();
 
         // Net ordering strategy:
         // - Iteration 0: default order
@@ -570,7 +571,7 @@ fn route_design_multilayer(
                 })
                 .collect();
 
-            // Build multi-layer visibility graph with accumulated obstacles.
+            // Build multi-layer visibility graph with accumulated obstacles + trace segments.
             let grid = if config.grid_step > 0.0 { Some(config.grid_step) } else { None };
             let mlg = build_multilayer_graph_with_grid(
                 &net_pin_locs,
@@ -580,6 +581,7 @@ fn route_design_multilayer(
                 config.via_cost,
                 &via_constraints,
                 grid,
+                &accumulated_trace_segs,
             );
             let vg = as_visibility_graph(&mlg);
 
@@ -628,6 +630,10 @@ fn route_design_multilayer(
                             Layer::Back => Layer::Back,
                         };
                         accumulated_obs.entry(layer_key).or_default().extend(trace_obs);
+                        // Accumulate line-segment trace obstacles for crossing prevention
+                        let trace_segs = trace_segments_from_path(
+                            points, trace_obstacle_half_width, layer.name(), net_name);
+                        accumulated_trace_segs.extend(trace_segs);
 
                         routes.push(RouteResult {
                             net_name: net_name.clone(),
@@ -1203,5 +1209,141 @@ mod tests {
             has_back_layer || has_vias || result.routes.iter().any(|r| r.net_name == "net_v" && r.points.len() > 2),
             "second net should either use B.Cu via or detour around first trace"
         );
+    }
+
+    #[test]
+    fn diagonal_traces_no_crossing() {
+        // Two diagonal nets that cross in the center of the board.
+        // Net1: bottom-left (20,60) → top-right (80,20)
+        // Net2: top-left (20,20) → bottom-right (80,60)
+        // These form an X. With proper trace obstacles, net2 must use
+        // a via to B.Cu to cross under net1. With AABB-only obstacles,
+        // net2 crosses net1 on F.Cu because the AABB bypass lets it through.
+        let mut positions = StdHashMap::new();
+        positions.insert("D1".to_string(), Position { x: 20.0, y: 60.0, rotation: 0.0 });
+        positions.insert("D2".to_string(), Position { x: 80.0, y: 20.0, rotation: 0.0 });
+        positions.insert("D3".to_string(), Position { x: 20.0, y: 20.0, rotation: 0.0 });
+        positions.insert("D4".to_string(), Position { x: 80.0, y: 60.0, rotation: 0.0 });
+
+        let mk = |net: &str| {
+            let mut p = IndexMap::new();
+            p.insert("1".to_string(), net.to_string());
+            p
+        };
+        let design = DesignGraph {
+            board: Board { name: "diag".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components: vec![
+                Component { ref_: "D1".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
+                Component { ref_: "D2".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
+                Component { ref_: "D3".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d2") },
+                Component { ref_: "D4".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d2") },
+            ],
+            nets: vec![
+                Net { name: "d1".to_string(), pins: vec!["D1.1".to_string(), "D2.1".to_string()], port: None, class: None },
+                Net { name: "d2".to_string(), pins: vec!["D3.1".to_string(), "D4.1".to_string()], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            via_cost: 5.0,
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        assert_eq!(result.failed.len(), 0,
+            "both diagonal nets should route, failed: {:?}", result.failed);
+
+        // The key assertion: no same-layer crossings
+        let crossings = count_same_layer_crossings(&result);
+        assert_eq!(crossings, 0,
+            "diagonal nets must not cross on same layer, found {crossings}");
+    }
+
+    #[test]
+    fn four_nets_star_pattern_all_route_no_crossings() {
+        // 4 nets forming a star pattern through the center of the board.
+        // Each pair of opposite corners connected. All must route without
+        // crossing each other — using vias to switch layers.
+        let mut positions = StdHashMap::new();
+        // Net1: left→right (horizontal)
+        positions.insert("A1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
+        positions.insert("A2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        // Net2: top→bottom (vertical)
+        positions.insert("B1".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
+        positions.insert("B2".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+        // Net3: top-left→bottom-right (diagonal)
+        positions.insert("C1".to_string(), Position { x: 20.0, y: 15.0, rotation: 0.0 });
+        positions.insert("C2".to_string(), Position { x: 80.0, y: 65.0, rotation: 0.0 });
+        // Net4: bottom-left→top-right (diagonal)
+        positions.insert("D1".to_string(), Position { x: 20.0, y: 65.0, rotation: 0.0 });
+        positions.insert("D2".to_string(), Position { x: 80.0, y: 15.0, rotation: 0.0 });
+
+        let mk = |net: &str| {
+            let mut p = IndexMap::new();
+            p.insert("1".to_string(), net.to_string());
+            p
+        };
+        let mut components = Vec::new();
+        let mut nets = Vec::new();
+        for (r1, r2, net) in [("A1","A2","n1"),("B1","B2","n2"),("C1","C2","n3"),("D1","D2","n4")] {
+            components.push(Component { ref_: r1.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(net) });
+            components.push(Component { ref_: r2.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(net) });
+            nets.push(Net { name: net.to_string(), pins: vec![format!("{r1}.1"), format!("{r2}.1")], port: None, class: None });
+        }
+
+        let design = DesignGraph {
+            board: Board { name: "star".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components, nets,
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            via_cost: 5.0,
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        assert_eq!(result.failed.len(), 0,
+            "all 4 star nets should route, failed: {:?}", result.failed);
+
+        let crossings = count_same_layer_crossings(&result);
+        assert_eq!(crossings, 0,
+            "star pattern must have 0 same-layer crossings, found {crossings}");
+    }
+
+    /// Count actual line-segment crossings between different nets on the same layer.
+    fn count_same_layer_crossings(result: &RoutingResult) -> usize {
+        use crate::geometry::Segment;
+        let mut crossings = 0;
+        for i in 0..result.routes.len() {
+            for j in (i+1)..result.routes.len() {
+                let a = &result.routes[i];
+                let b = &result.routes[j];
+                if a.layer != b.layer || a.net_name == b.net_name { continue; }
+                for aw in a.points.windows(2) {
+                    let sa = Segment::new(Point::new(aw[0].0, aw[0].1), Point::new(aw[1].0, aw[1].1));
+                    for bw in b.points.windows(2) {
+                        let sb = Segment::new(Point::new(bw[0].0, bw[0].1), Point::new(bw[1].0, bw[1].1));
+                        if sa.intersects(&sb) {
+                            crossings += 1;
+                        }
+                    }
+                }
+            }
+        }
+        crossings
     }
 }

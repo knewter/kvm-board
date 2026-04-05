@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 
 use crate::geometry::Point;
-use crate::obstacles::{BoardBounds, Obstacle};
-use crate::visibility::{build_visibility_graph_with_grid, PinLocation, VisibilityGraph};
+use crate::obstacles::{BoardBounds, Obstacle, TraceSegmentObstacle};
+use crate::visibility::{build_visibility_graph_full, PinLocation, VisibilityGraph};
 
 /// PCB signal layer identifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -154,6 +154,7 @@ pub fn build_multilayer_graph(
         via_cost,
         via_constraints,
         None,
+        &[],
     )
 }
 
@@ -166,6 +167,7 @@ pub fn build_multilayer_graph_with_grid(
     via_cost: f64,
     _via_constraints: &ViaConstraints,
     grid_step: Option<f64>,
+    trace_obstacles: &[TraceSegmentObstacle],
 ) -> MultiLayerGraph {
     let layers = Layer::all();
     let mut all_nodes: Vec<(Point, Layer)> = Vec::new();
@@ -184,7 +186,13 @@ pub fn build_multilayer_graph_with_grid(
         let empty_obs = Vec::new();
         let layer_obstacles = obstacles_per_layer.get(&layer).unwrap_or(&empty_obs);
 
-        let graph = build_visibility_graph_with_grid(pins, layer_obstacles, bounds, clearance, grid_step);
+        // Filter trace obstacles for this layer
+        let layer_trace_obs: Vec<TraceSegmentObstacle> = trace_obstacles.iter()
+            .filter(|t| t.layer == layer.name())
+            .cloned()
+            .collect();
+        let graph = build_visibility_graph_full(
+            pins, layer_obstacles, bounds, clearance, grid_step, &layer_trace_obs);
 
         // Add nodes with layer annotation.
         for (i, point) in graph.nodes.iter().enumerate() {
