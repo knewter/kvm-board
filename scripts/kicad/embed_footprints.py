@@ -97,13 +97,15 @@ def embed_footprints_in_pcb(pcb_path: str) -> int:
         template = read_footprint_template(lib_path)
 
         # Modify the template:
-        # 1. Replace position
-        template = re.sub(
-            r'\(at [^)]+\)',
-            f'(at {x} {y} {rot})',
-            template,
-            count=1,
-        )
+        # Library .kicad_mod files don't have (at X Y) — they define footprints
+        # at the origin. We need to INSERT position, layer, and update ref/value.
+
+        # 1. Insert (at X Y R) and (layer "F.Cu") after the opening (footprint "..." line
+        # The library file starts like: (footprint "name"\n  (version ...)\n
+        # We insert position after the first line.
+        first_newline = template.index("\n")
+        position_line = f'\n\t\t(at {x} {y} {rot})\n\t\t(layer "F.Cu")'
+        template = template[:first_newline] + position_line + template[first_newline:]
 
         # 2. Replace reference
         template = re.sub(
