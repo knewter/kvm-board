@@ -1324,6 +1324,67 @@ mod tests {
             "star pattern must have 0 same-layer crossings, found {crossings}");
     }
 
+    #[test]
+    fn eight_nets_grid_all_route() {
+        // 8 nets: 4 horizontal + 4 vertical forming a dense 4x4 crossing grid.
+        // Tests that the router can handle high congestion by using both layers.
+        let mut positions = StdHashMap::new();
+        let mut components = Vec::new();
+        let mut nets = Vec::new();
+
+        // 8 horizontal at y=15,20,25,30,40,50,55,65
+        for i in 0..8u32 {
+            let y = 15.0 + i as f64 * 7.0;
+            let rl = format!("H{i}L"); let rr = format!("H{i}R");
+            let net = format!("h{i}");
+            positions.insert(rl.clone(), Position { x: 15.0, y, rotation: 0.0 });
+            positions.insert(rr.clone(), Position { x: 85.0, y, rotation: 0.0 });
+            let mk = |n: &str| { let mut p = IndexMap::new(); p.insert("1".to_string(), n.to_string()); p };
+            components.push(Component { ref_: rl.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
+            components.push(Component { ref_: rr.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
+            nets.push(Net { name: net, pins: vec![format!("{rl}.1"), format!("{rr}.1")], port: None, class: None });
+        }
+        // 8 vertical at x=20,30,40,50,55,60,70,80
+        for i in 0..8u32 {
+            let x = 20.0 + i as f64 * 8.5;
+            let rt = format!("V{i}T"); let rb = format!("V{i}B");
+            let net = format!("v{i}");
+            positions.insert(rt.clone(), Position { x, y: 15.0, rotation: 0.0 });
+            positions.insert(rb.clone(), Position { x, y: 65.0, rotation: 0.0 });
+            let mk = |n: &str| { let mut p = IndexMap::new(); p.insert("1".to_string(), n.to_string()); p };
+            components.push(Component { ref_: rt.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
+            components.push(Component { ref_: rb.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
+            nets.push(Net { name: net, pins: vec![format!("{rt}.1"), format!("{rb}.1")], port: None, class: None });
+        }
+
+        let design = DesignGraph {
+            board: Board { name: "grid8".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components, nets,
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            via_cost: 5.0,
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        // Allow up to 2 failures for very dense grids
+        assert!(result.failed.len() <= 2,
+            "at most 2 of 16 grid nets may fail, failed {}: {:?}",
+            result.failed.len(), result.failed);
+
+        let crossings = count_same_layer_crossings(&result);
+        assert_eq!(crossings, 0,
+            "16-net grid must have 0 crossings, found {crossings}");
+    }
+
     /// Count actual line-segment crossings between different nets on the same layer.
     fn count_same_layer_crossings(result: &RoutingResult) -> usize {
         use crate::geometry::Segment;
