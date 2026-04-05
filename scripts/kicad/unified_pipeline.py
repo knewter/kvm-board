@@ -153,11 +153,26 @@ def run_drc():
 
     if drc_path.exists():
         drc = json.loads(drc_path.read_text())
-        shorts = sum(1 for v in drc.get("violations", []) if v.get("type") == "shorting_items")
+        from collections import Counter
+        types = Counter(v.get("type", "?") for v in drc.get("violations", []))
+        shorts = types.get("shorting_items", 0)
         unconnected = len(drc.get("unconnected_items", []))
-        print(f"  DRC: {shorts} shorts, {unconnected} unconnected")
-        return {"drc": drc, "shorts": shorts, "unconnected": unconnected}
-    return {"drc": {}, "shorts": 0, "unconnected": 0}
+        total_violations = sum(types.values())
+        print(f"  DRC: {shorts} shorts, {unconnected} unconnected, {total_violations} total violations")
+        if total_violations > 0:
+            for vtype, count in types.most_common(5):
+                print(f"    {count:4d} {vtype}")
+
+        # Save to dashboard-accessible location
+        drc_summary = {k: v for k, v in types.items()}
+        drc_summary["_total"] = total_violations
+        drc_summary["_unconnected"] = unconnected
+        drc_summary_path = ROOT / "site" / "public" / "pcb" / "drc-summary.json"
+        drc_summary_path.write_text(json.dumps(drc_summary, indent=2))
+
+        return {"drc": drc, "shorts": shorts, "unconnected": unconnected,
+                "total_violations": total_violations, "violation_types": dict(types)}
+    return {"drc": {}, "shorts": 0, "unconnected": 0, "total_violations": 0, "violation_types": {}}
 
 
 def extract_feedback(drc_result, router_log, prev_feedback):
@@ -263,7 +278,9 @@ def main():
         v = drc["shorts"] + drc["unconnected"]
 
         round_data = {"round": rnd, "shorts": drc["shorts"],
-                      "unconnected": drc["unconnected"], "violations": v}
+                      "unconnected": drc["unconnected"], "violations": v,
+                      "total_drc": drc.get("total_violations", 0),
+                      "violation_types": drc.get("violation_types", {})}
         rounds.append(round_data)
         write_state(rounds, best_round, best_v)
 
