@@ -102,7 +102,7 @@ pub fn build_visibility_graph_full(
     // 1b. Add halo nodes around each pin when trace obstacles exist.
     // These provide escape routes when pins are surrounded by routed traces.
     if !trace_obstacles.is_empty() {
-        let halo_radius = clearance * 4.0;
+        let halo_radius = clearance * 8.0;
         for pin in pins {
             for k in 0..8 {
                 let angle = k as f64 * std::f64::consts::PI / 4.0;

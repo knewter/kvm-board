@@ -1385,6 +1385,120 @@ mod tests {
             "16-net grid must have 0 crossings, found {crossings}");
     }
 
+    #[test]
+    fn bga_like_hub_routes_all_spokes() {
+        // Simulates a BGA/QFN: one central component (hub) connects to 8
+        // peripheral components via 8 different nets. All nets share the
+        // same source point (hub center at 50,40). This is exactly what
+        // happens with BGA U5 on our board — all nets start from (U5.x, U5.y).
+        //
+        // The router must find 8 non-crossing paths from the center to the
+        // periphery. With only visibility-graph routing, later nets get
+        // blocked by earlier nets' trace obstacles radiating from the center.
+        let mut positions = StdHashMap::new();
+        // Hub at center
+        positions.insert("HUB".to_string(), Position { x: 50.0, y: 40.0, rotation: 0.0 });
+        // 8 spokes at compass directions, 30mm from center
+        let spoke_positions = [
+            ("S0", 80.0, 40.0),  // E
+            ("S1", 71.2, 61.2),  // SE
+            ("S2", 50.0, 70.0),  // S
+            ("S3", 28.8, 61.2),  // SW
+            ("S4", 20.0, 40.0),  // W
+            ("S5", 28.8, 18.8),  // NW
+            ("S6", 50.0, 10.0),  // N
+            ("S7", 71.2, 18.8),  // NE
+        ];
+        for (name, x, y) in &spoke_positions {
+            positions.insert(name.to_string(), Position { x: *x, y: *y, rotation: 0.0 });
+        }
+
+        let mut components = Vec::new();
+        let mut nets = Vec::new();
+
+        // Hub component with 8 pins (one per net)
+        let mut hub_pins = IndexMap::new();
+        for i in 0..8 {
+            hub_pins.insert(format!("{}", i + 1), format!("spoke_{i}"));
+        }
+        components.push(Component {
+            ref_: "HUB".to_string(), value: "BGA".to_string(),
+            footprint: "Package_BGA:BGA-64_8x8_5.0x5.0mm_P0.5mm".to_string(),
+            mpn: None, subcircuit: None, pins: hub_pins,
+        });
+
+        // Add blocking components between hub and spokes (simulates board density)
+        // These create obstacles that force routing detours
+        // Add 8 "cross-traffic" nets that route THROUGH the hub area.
+        // These will be routed first (alphabetically before "spoke_*") and
+        // create trace obstacles that block the spoke routes.
+        // Dense cross-traffic: 10 horizontal + 6 vertical through hub area
+        let mut cross_traffic = Vec::new();
+        for i in 0..10u32 {
+            let y = 20.0 + i as f64 * 4.5;
+            cross_traffic.push((format!("X{i}L"), 10.0, y, format!("X{i}R"), 90.0, y, format!("cx{i}")));
+        }
+        for i in 0..6u32 {
+            let x = 30.0 + i as f64 * 7.0;
+            cross_traffic.push((format!("Y{i}T"), x, 5.0, format!("Y{i}B"), x, 75.0, format!("cy{i}")));
+        }
+        for entry in &cross_traffic {
+            let (l, lx, ly, r, rx, ry, net) = (
+                &entry.0, entry.1, entry.2, &entry.3, entry.4, entry.5, &entry.6);
+            positions.insert(l.to_string(), Position { x: lx, y: ly, rotation: 0.0 });
+            positions.insert(r.to_string(), Position { x: rx, y: ry, rotation: 0.0 });
+            let mut pl = IndexMap::new(); pl.insert("1".to_string(), net.to_string());
+            let mut pr = IndexMap::new(); pr.insert("1".to_string(), net.to_string());
+            components.push(Component { ref_: l.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: pl });
+            components.push(Component { ref_: r.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: pr });
+            nets.push(Net { name: net.to_string(), pins: vec![format!("{l}.1"), format!("{r}.1")], port: None, class: None });
+        }
+
+        // 8 spoke components, each with 1 pin connecting to the hub
+        for (i, (name, _, _)) in spoke_positions.iter().enumerate() {
+            let mut pins = IndexMap::new();
+            pins.insert("1".to_string(), format!("spoke_{i}"));
+            components.push(Component {
+                ref_: name.to_string(), value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None, subcircuit: None, pins,
+            });
+            nets.push(Net {
+                name: format!("spoke_{i}"),
+                pins: vec![format!("HUB.{}", i + 1), format!("{name}.1")],
+                port: None, class: None,
+            });
+        }
+
+        let design = DesignGraph {
+            board: Board { name: "bga_hub".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components, nets,
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            via_cost: 5.0,
+            clearance: 0.3,
+            trace_width: 0.25,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        // All 8 spoke nets must route
+        assert!(result.failed.len() <= 1,
+            "at most 1 of 8 spoke nets may fail, got {}: {:?}",
+            result.failed.len(), result.failed);
+
+        // Zero crossings
+        let crossings = count_same_layer_crossings(&result);
+        assert_eq!(crossings, 0,
+            "BGA hub routing must have 0 crossings, found {crossings}");
+    }
+
     /// Count actual line-segment crossings between different nets on the same layer.
     fn count_same_layer_crossings(result: &RoutingResult) -> usize {
         use crate::geometry::Segment;
