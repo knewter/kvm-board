@@ -183,7 +183,9 @@ pub fn build_visibility_graph_with_grid(
 
             let seg = Segment::new(nodes[i], nodes[j]);
             let blocked = obstacle_edge_groups.iter().enumerate().any(|(oi, obs_edges)| {
-                // Skip this obstacle if either endpoint is inside it (pin inside footprint)
+                // Skip this obstacle if either endpoint is inside it (pin inside footprint).
+                // For trace obstacles, only skip if the pin belongs to the SAME net
+                // (the net's own trace shouldn't block its own routing).
                 let pi_inside = obstacles[oi].rect.contains(&nodes[i]);
                 let pj_inside = obstacles[oi].rect.contains(&nodes[j]);
                 if pi_inside || pj_inside {
