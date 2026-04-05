@@ -183,12 +183,22 @@ pub fn build_visibility_graph_with_grid(
 
             let seg = Segment::new(nodes[i], nodes[j]);
             let blocked = obstacle_edge_groups.iter().enumerate().any(|(oi, obs_edges)| {
-                // Skip this obstacle if either endpoint is inside it (pin inside footprint).
-                // For trace obstacles, only skip if the pin belongs to the SAME net
-                // (the net's own trace shouldn't block its own routing).
                 let pi_inside = obstacles[oi].rect.contains(&nodes[i]);
                 let pj_inside = obstacles[oi].rect.contains(&nodes[j]);
                 if pi_inside || pj_inside {
+                    // For trace obstacles: only skip if the endpoint belongs
+                    // to the same net as the trace. Different-net pins inside
+                    // a trace AABB should still be blocked.
+                    if obstacles[oi].component_ref.starts_with("trace:") {
+                        let trace_net = &obstacles[oi].component_ref[6..];
+                        let skip_i = pi_inside && labels[i].starts_with(&format!("pin:{}.", trace_net));
+                        let skip_j = pj_inside && labels[j].starts_with(&format!("pin:{}.", trace_net));
+                        if !skip_i && !skip_j {
+                            // Different-net pin inside trace AABB — check for crossing
+                            return obs_edges.iter().any(|oe| segments_properly_cross(&seg, oe));
+                        }
+                    }
+                    // Component obstacle or same-net trace: skip (pin escapes own footprint)
                     return false;
                 }
                 obs_edges.iter().any(|oe| segments_properly_cross(&seg, oe))
@@ -430,6 +440,84 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn trace_obstacle_blocks_different_net_pin_inside_aabb() {
+        // Scenario: A horizontal trace for net "A" runs from (20,50) to (80,50).
+        // Pin C at (50,50) belongs to net "B" and is INSIDE the trace AABB.
+        // Pin D at (50,10) is outside the AABB.
+        // Edge C→D should be BLOCKED because C is inside a trace obstacle
+        // for a different net, and the path exits through the trace.
+        //
+        // Currently this FAILS — the skip-if-inside exception lets C see through
+        // the trace obstacle regardless of net.
+
+        let pins = vec![
+            pin(10.0, 50.0, "pin:A.0"),  // net A source
+            pin(90.0, 50.0, "pin:A.1"),  // net A target
+            pin(50.0, 50.0, "pin:B.0"),  // net B — INSIDE trace A's AABB
+            pin(50.0, 10.0, "pin:B.1"),  // net B target — outside
+        ];
+        // Trace obstacle for net A: a wide rectangle covering (20,48)-(80,52)
+        // (trace from x=20..80 at y=50, width 4mm = ±2mm)
+        let trace_obs = Obstacle {
+            rect: Rect { x: 20.0, y: 48.0, w: 60.0, h: 4.0 },
+            component_ref: "trace:A".to_string(),
+            id: 0,
+            layer: "F.Cu".to_string(),
+        };
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &[trace_obs], &bounds, 0.5);
+
+        // Pin C (idx 2, inside trace AABB) should NOT have direct visibility
+        // to pin D (idx 3, outside), because the trace blocks it.
+        let c_neighbors: Vec<usize> = graph.neighbors(2).iter().map(|&(n, _)| n).collect();
+
+        // Pin C (net B, inside trace A's AABB) should NOT see through to pin D
+        assert!(!c_neighbors.contains(&3),
+            "different-net pin inside trace AABB must NOT see through it");
+    }
+
+    #[test]
+    fn trace_obstacle_allows_same_net_pin_inside_aabb() {
+        // Pin A.0 is inside trace A's AABB — same net, should be allowed to see out.
+        let pins = vec![
+            pin(50.0, 50.0, "pin:A.0"),
+            pin(50.0, 10.0, "pin:A.1"),
+        ];
+        let trace_obs = Obstacle {
+            rect: Rect { x: 20.0, y: 48.0, w: 60.0, h: 4.0 },
+            component_ref: "trace:A".to_string(),
+            id: 0,
+            layer: "F.Cu".to_string(),
+        };
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &[trace_obs], &bounds, 0.5);
+
+        // Same-net pin should be able to see through its own trace
+        let neighbors: Vec<usize> = graph.neighbors(0).iter().map(|&(n, _)| n).collect();
+        assert!(neighbors.contains(&1), "same-net pin should see through own trace");
+    }
+
+    #[test]
+    fn component_obstacle_allows_pin_inside() {
+        // Pin inside its own component footprint — should see out.
+        let pins = vec![
+            pin(50.0, 50.0, "pin:NET.0"),
+            pin(50.0, 10.0, "pin:NET.1"),
+        ];
+        let comp_obs = Obstacle {
+            rect: Rect { x: 45.0, y: 45.0, w: 10.0, h: 10.0 },
+            component_ref: "comp:U5".to_string(),
+            id: 0,
+            layer: "F.Cu".to_string(),
+        };
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 100.0, 80.0);
+        let graph = build_visibility_graph(&pins, &[comp_obs], &bounds, 0.5);
+
+        let neighbors: Vec<usize> = graph.neighbors(0).iter().map(|&(n, _)| n).collect();
+        assert!(neighbors.contains(&1), "pin inside component should see out");
     }
 
     /// Simple BFS connectivity check for testing.
