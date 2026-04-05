@@ -816,7 +816,10 @@ pub fn route_design_grid(
         };
     }
 
-    let trace_half_width = config.trace_width / 2.0 + config.clearance;
+    // Diagonal traces are wider than axis-aligned. Use sqrt(2)/2 ≈ 0.707
+    // factor for worst-case diagonal width to prevent simplified segments
+    // from crossing in continuous space.
+    let trace_half_width = config.trace_width * std::f64::consts::FRAC_1_SQRT_2 + config.clearance;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
     // Max iterations for A* per net: generous budget based on grid size.
@@ -1170,6 +1173,28 @@ mod tests {
         // Path should include a layer change.
         let has_via = r.path.windows(2).any(|w| w[0].2 != w[1].2);
         assert!(has_via, "path should use a via to cross blocked wall");
+    }
+
+    #[test]
+    #[test]
+    fn simplified_path_stays_on_grid() {
+        // A staircase path should simplify to keep all direction changes.
+        // The simplified path segments should not cross any blocked cells.
+        let path = vec![
+            (0, 0, 0), (1, 0, 0), (2, 0, 0), // horizontal
+            (2, 1, 0), (2, 2, 0),              // vertical
+            (3, 3, 0), (4, 4, 0),              // diagonal
+        ];
+        let simplified = simplify_path(&path);
+        // Should keep: start, direction changes, end
+        // (0,0) -> (2,0): horizontal run
+        // (2,0) -> (2,2): vertical run
+        // (2,2) -> (4,4): diagonal run
+        assert_eq!(simplified.len(), 4);
+        assert_eq!(simplified[0], (0, 0, 0));
+        assert_eq!(simplified[1], (2, 0, 0));
+        assert_eq!(simplified[2], (2, 2, 0));
+        assert_eq!(simplified[3], (4, 4, 0));
     }
 
     #[test]
