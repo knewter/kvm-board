@@ -185,6 +185,19 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
         );
     }
 
+    // Add fanout traces as obstacles so general routing avoids them.
+    let mut obstacles = obstacles;
+    if has_fanout {
+        let half_w = config.trace_width / 2.0 + config.clearance;
+        let mut next_id = obstacles.len();
+        for trace in &fanout.traces {
+            let pts: Vec<(f64, f64)> = trace.points.iter().map(|p| (p.0, p.1)).collect();
+            let obs = obstacles_from_trace(&pts, half_w, &trace.layer, &trace.net_name, next_id);
+            next_id += obs.len();
+            obstacles.extend(obs);
+        }
+    }
+
     // Collect net pins, replacing BGA center positions with escape via positions.
     let net_pins = collect_net_pins_with_fanout(design, &fanout);
 
