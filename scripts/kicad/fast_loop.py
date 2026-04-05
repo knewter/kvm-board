@@ -267,19 +267,15 @@ def main():
     comp_widths = {ref: pi.comp_widths[i] for i, ref in enumerate(pi.comp_refs)}
     comp_heights = {ref: pi.comp_heights[i] for i, ref in enumerate(pi.comp_refs)}
 
-    # Edge connectors and module headers are fixed during legalization —
-    # their positions are set by edge/module constraints in place(), and
-    # legalization must not move them.
+    # Edge connectors are fixed during legalization (snapped to board edges).
+    # Module headers are NOT fixed — the placer decides their position
+    # based on wirelength optimization + routing feedback.
     fixed_refs: set[str] = set()
     ref_to_idx_k = {r: i for i, r in enumerate(pi.kicad_refs)}
     for ec in pi.edge_constraints:
         kref = ec.get("ref", "")
         if kref in ref_to_idx_k:
             fixed_refs.add(pi.comp_refs[ref_to_idx_k[kref]])
-    for mc in pi.module_constraints:
-        for href in mc.get("headers", []):
-            if href in ref_to_idx_k:
-                fixed_refs.add(pi.comp_refs[ref_to_idx_k[href]])
 
     # Rust router binary
     rust_router = str(ROOT / "target" / "release" / "route")
@@ -483,31 +479,17 @@ def main():
             log("  CONVERGED!")
             break
 
-        # 10. Extract feedback for next round — from both DRC and router results
-        prev_weights = (feedback or {}).get("failed_net_weights", {})
-        failed_net_weights = dict(prev_weights)
-
-        # Gently boost weights for nets the router couldn't route
+        # 10. Extract feedback for next round.
+        # ONLY boost nets that the router couldn't route — these are the nets
+        # whose components need to be closer together. Don't boost from DRC
+        # shorts (those are trace quality issues, not placement issues).
+        # Reset weights each round — no accumulation.
+        failed_net_weights: dict[str, float] = {}
         for net_name in routing_result.get("failed_nets", []):
-            w = failed_net_weights.get(net_name, 1.0)
-            failed_net_weights[net_name] = min(w * 1.2, 3.0)  # 20% boost per round, cap at 3x
-
-        # Also boost from DRC shorts and unconnected
-        for vi in drc.get("violations", []):
-            if vi.get("type") == "shorting_items":
-                for item in vi.get("items", []):
-                    desc = item.get("description", "")
-                    # Extract net name from description like "... [NET_NAME] ..."
-                    import re as _re
-                    m = _re.search(r'\[([^\]]+)\]', desc)
-                    if m and m.group(1) not in ("", "<no net>"):
-                        net = m.group(1)
-                        w = failed_net_weights.get(net, 1.0)
-                        failed_net_weights[net] = min(w * 1.5, 10.0)
+            failed_net_weights[net_name] = 3.0  # 3x weight for failed nets
 
         feedback = {"failed_net_weights": failed_net_weights}
-        boosted = sum(1 for w in failed_net_weights.values() if w > 1.0)
-        log(f"  Feedback: {boosted} nets with boosted HPWL weight")
+        log(f"  Feedback: {len(failed_net_weights)} failed nets boosted 3x")
 
     # Final state
     state["status"] = "complete"
