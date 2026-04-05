@@ -3,13 +3,14 @@ use std::collections::HashMap;
 use designgraph::DesignGraph;
 
 use crate::astar::astar;
+use crate::bga_fanout::{detect_and_fanout_bgas, BgaFanoutResult};
 use crate::geometry::Point;
 use crate::multilayer::{
-    as_visibility_graph, build_multilayer_graph, extract_vias_from_path,
+    as_visibility_graph, build_multilayer_graph_with_grid, extract_vias_from_path,
     split_path_by_layer, Layer, ViaConstraints,
 };
 use crate::obstacles::{extract_obstacles, obstacles_from_trace};
-use crate::visibility::{build_visibility_graph, PinLocation};
+use crate::visibility::{build_visibility_graph_with_grid, PinLocation};
 
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
@@ -33,6 +34,10 @@ pub struct RoutingConfig {
     pub via_clearance: f64,
     /// Enable multi-layer routing (F.Cu + B.Cu). When false, routes on F.Cu only.
     pub multilayer: bool,
+    /// Grid step in mm for intermediate routing points in the visibility graph.
+    /// When > 0, adds a sparse grid of routing waypoints across the board to help
+    /// A* find paths through dense obstacle fields. Set to 0.0 to disable.
+    pub grid_step: f64,
 }
 
 impl Default for RoutingConfig {
@@ -41,12 +46,13 @@ impl Default for RoutingConfig {
             clearance: 0.3,
             trace_width: 0.25,
             via_cost: 5.0,
-            max_iterations: 5,
+            max_iterations: 10,
             congestion_exponent: 2.0,
             via_diameter: 0.2,
             via_drill: 0.1,
             via_clearance: 0.15,
             multilayer: false,
+            grid_step: 0.0,
         }
     }
 }
@@ -114,6 +120,10 @@ fn parse_pin_ref(pin_ref: &str) -> Option<(&str, &str)> {
 ///
 /// For each net, parses pin refs to find component refs, looks up the
 /// component's placement position, and returns (net_name, pin_positions).
+///
+/// Superseded by `collect_net_pins_with_fanout` which replaces BGA center
+/// positions with escape via positions from fanout.
+#[allow(dead_code)]
 fn collect_net_pins(design: &DesignGraph) -> Vec<(String, Vec<Point>)> {
     let placement = match &design.placement {
         Some(p) => p,
@@ -162,20 +172,38 @@ fn collect_net_pins(design: &DesignGraph) -> Vec<(String, Vec<Point>)> {
 /// 4. Return best result
 pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResult {
     let (obstacles, bounds) = extract_obstacles(design);
-    let net_pins = collect_net_pins(design);
+
+    // Run BGA fanout before general routing.
+    let fanout = detect_and_fanout_bgas(design);
+    let has_fanout = !fanout.traces.is_empty() || !fanout.vias.is_empty();
+    if has_fanout {
+        eprintln!(
+            "  BGA fanout: {} escape traces, {} vias, {} nets with escape points",
+            fanout.traces.len(),
+            fanout.vias.len(),
+            fanout.escape_points.len(),
+        );
+    }
+
+    // Collect net pins, replacing BGA center positions with escape via positions.
+    let net_pins = collect_net_pins_with_fanout(design, &fanout);
 
     // If multilayer routing is enabled, delegate to the multi-layer router.
     if config.multilayer {
-        return route_design_multilayer(design, config, &net_pins);
+        let mut result = route_design_multilayer(design, config, &net_pins);
+        merge_fanout_into_result(&mut result, &fanout);
+        return result;
     }
 
     if net_pins.is_empty() {
-        return RoutingResult {
+        let mut result = RoutingResult {
             routes: Vec::new(),
             vias: Vec::new(),
             failed: Vec::new(),
             iterations: 0,
         };
+        merge_fanout_into_result(&mut result, &fanout);
+        return result;
     }
 
     let mut best_result: Option<RoutingResult> = None;
@@ -193,6 +221,7 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
 
         // Determine net ordering: on subsequent iterations, route previously-failed
         // nets first (they get priority in the obstacle-free space).
+        // Even iterations reverse the rest ordering for diversity.
         let net_order: Vec<usize> = if iteration == 0 {
             (0..net_pins.len()).collect()
         } else {
@@ -205,6 +234,9 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
                 } else {
                     rest.push(i);
                 }
+            }
+            if iteration % 2 == 0 {
+                rest.reverse();
             }
             failed_first.extend(rest);
             failed_first
@@ -228,11 +260,13 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
                 })
                 .collect();
 
-            let graph = build_visibility_graph(
+            let grid = if config.grid_step > 0.0 { Some(config.grid_step) } else { None };
+            let graph = build_visibility_graph_with_grid(
                 &net_pin_locs,
                 &accumulated_obstacles,
                 &bounds,
                 config.clearance,
+                grid,
             );
 
             // Pin indices are 0..pins.len() in this per-net graph.
@@ -317,12 +351,92 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
         // with failed nets getting priority (rip-up and re-route effect).
     }
 
-    best_result.unwrap_or(RoutingResult {
+    let mut result = best_result.unwrap_or(RoutingResult {
         routes: Vec::new(),
         vias: Vec::new(),
         failed: net_pins.iter().map(|(name, _)| name.clone()).collect(),
         iterations: config.max_iterations,
-    })
+    });
+    merge_fanout_into_result(&mut result, &fanout);
+    result
+}
+
+/// Collect net pins, replacing BGA component-center positions with escape via
+/// positions from the BGA fanout. Nets that are fully handled by fanout
+/// (GND/power with via-in-pad) are excluded since they don't need routing.
+fn collect_net_pins_with_fanout(
+    design: &DesignGraph,
+    fanout: &BgaFanoutResult,
+) -> Vec<(String, Vec<Point>)> {
+    let placement = match &design.placement {
+        Some(p) => p,
+        None => return Vec::new(),
+    };
+
+    // Build a set of BGA component refs to know which components were fanned out.
+    let bga_refs: std::collections::HashSet<String> = design
+        .components
+        .iter()
+        .filter(|c| c.footprint.to_uppercase().contains("BGA"))
+        .map(|c| c.ref_.clone())
+        .collect();
+
+    let mut result = Vec::new();
+
+    for net in &design.nets {
+        let mut pins = Vec::new();
+
+        // Check if this net has escape points from BGA fanout.
+        if let Some(escape_pts) = fanout.escape_points.get(&net.name) {
+            for pt in escape_pts {
+                if !pins.iter().any(|p: &Point| p.distance_to(pt) < 0.01) {
+                    pins.push(*pt);
+                }
+            }
+        }
+
+        for pin_ref in &net.pins {
+            if let Some((comp_ref, _pin_name)) = parse_pin_ref(pin_ref) {
+                // Skip BGA component center positions — we use escape points instead.
+                if bga_refs.contains(comp_ref) || bga_refs.iter().any(|r| comp_ref.ends_with(&format!(".{}", r))) {
+                    continue;
+                }
+
+                if let Some(pos) = placement.positions.get(comp_ref) {
+                    let point = Point::new(pos.x, pos.y);
+                    if !pins.iter().any(|p: &Point| p.distance_to(&point) < 0.01) {
+                        pins.push(point);
+                    }
+                }
+            }
+        }
+
+        if pins.len() >= 2 {
+            result.push((net.name.clone(), pins));
+        }
+    }
+
+    result
+}
+
+/// Merge BGA fanout traces and vias into a routing result.
+fn merge_fanout_into_result(result: &mut RoutingResult, fanout: &BgaFanoutResult) {
+    // Prepend fanout traces.
+    let mut all_routes = fanout.traces.clone();
+    all_routes.extend(result.routes.drain(..));
+    result.routes = all_routes;
+
+    // Prepend fanout vias.
+    let mut all_vias: Vec<ViaResult> = fanout.vias.iter().map(|v| ViaResult {
+        net_name: v.net_name.clone(),
+        x: v.x,
+        y: v.y,
+        diameter: v.diameter,
+        drill: v.drill,
+        layers: (v.layers.0.clone(), v.layers.1.clone()),
+    }).collect();
+    all_vias.extend(result.vias.drain(..));
+    result.vias = all_vias;
 }
 
 /// Build per-layer obstacle maps from the flat obstacle list.
@@ -386,7 +500,10 @@ fn route_design_multilayer(
         let mut accumulated_obs = obs_per_layer.clone();
         let mut next_obs_id = obstacles.len();
 
-        // Net ordering: on subsequent iterations, route previously-failed nets first.
+        // Net ordering strategy:
+        // - Iteration 0: default order
+        // - Odd iterations: failed-first (rip-up and re-route)
+        // - Even iterations (>0): reverse order with failed-first (explore different orderings)
         let net_order: Vec<usize> = if iteration == 0 {
             (0..net_pins.len()).collect()
         } else {
@@ -399,6 +516,12 @@ fn route_design_multilayer(
                 } else {
                     rest.push(i);
                 }
+            }
+            // On even iterations, reverse the rest ordering to try different
+            // routing sequences. This helps when net A blocks net B in one
+            // order but not in the reverse.
+            if iteration % 2 == 0 {
+                rest.reverse();
             }
             failed_first.extend(rest);
             failed_first
@@ -422,13 +545,15 @@ fn route_design_multilayer(
                 .collect();
 
             // Build multi-layer visibility graph with accumulated obstacles.
-            let mlg = build_multilayer_graph(
+            let grid = if config.grid_step > 0.0 { Some(config.grid_step) } else { None };
+            let mlg = build_multilayer_graph_with_grid(
                 &net_pin_locs,
                 &accumulated_obs,
                 &bounds,
                 config.clearance,
                 config.via_cost,
                 &via_constraints,
+                grid,
             );
             let vg = as_visibility_graph(&mlg);
 
