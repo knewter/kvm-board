@@ -300,7 +300,8 @@ def main():
         emit_step(f"R{rnd} Placement", "placer")
         t0 = time.time()
         from place_from_designgraph import place
-        placed = place(pi, cfg)
+        net_weights = feedback.get("failed_net_weights", {}) if feedback else {}
+        placed = place(pi, cfg, net_weights=net_weights)
         log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
         complete_step(f"R{rnd} Placement", {"components": len(placed)})
 
@@ -349,35 +350,63 @@ def main():
         update_pcb_nets(Path(pcb_path), pin_to_net)
         log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist)")
 
-        # Render after placement
-        render_name = f"round-{rnd}-placed.png"
-        render_path = str(state_dir / render_name)
-        subprocess.run([
-            "kicad-cli", "pcb", "render", pcb_path,
-            "-o", render_path, "--width", "1600", "--height", "1200",
-        ], capture_output=True, timeout=30)
-        emit_render(render_name, f"R{rnd} placed")
+        # Render after placement (skip intermediate rounds for speed)
+        is_last_round = (rnd == args.rounds - 1)
+        if is_last_round or rnd == 0:
+            render_name = f"round-{rnd}-placed.png"
+            subprocess.run([
+                "kicad-cli", "pcb", "render", pcb_path,
+                "-o", str(state_dir / render_name), "--width", "1600", "--height", "1200",
+            ], capture_output=True, timeout=30)
+            emit_render(render_name, f"R{rnd} placed")
 
-        # 8. Route using KiCadRoutingTools (multi-layer, diff pairs, BGA fanout)
+        # 8. Route using Rust router (multi-layer with BGA fanout)
+        routing_result = {"routed": 0, "failed": 0, "failed_nets": [], "vias": 0, "traces": 0}
         if not args.skip_route:
             emit_step(f"R{rnd} Routing", "router")
             t0 = time.time()
-            try:
-                import run_routing_pipeline
-                import importlib
-                importlib.reload(run_routing_pipeline)
-                run_routing_pipeline.main()
-                log(f"[{time.time()-t0:.1f}s] Routing done")
-                complete_step(f"R{rnd} Routing")
-            except Exception as e:
-                log(f"[{time.time()-t0:.1f}s] Routing FAILED: {e}")
-                complete_step(f"R{rnd} Routing", {"error": str(e)[:200]})
+            rust_out = f"/tmp/{board_name}-rust-routed.kicad_pcb"
+            result = subprocess.run(
+                [rust_router, str(design_toml), rust_out,
+                 "--positions", pcb_path, "--multilayer"],
+                capture_output=True, text=True, timeout=60,
+            )
+            if result.returncode == 0 and Path(rust_out).exists():
+                # Extract traces from Rust router output and inject into our PCB
+                traces = extract_traces_from_pcb(rust_out)
+                if traces:
+                    inject_traces_into_pcb(pcb_path, traces)
+                # Parse routing summary from stderr
+                for line in (result.stderr or "").splitlines():
+                    if "Routed:" in line:
+                        try: routing_result["traces"] = int(line.split(":")[1].strip().split()[0])
+                        except: pass
+                    elif "Vias:" in line:
+                        try: routing_result["vias"] = int(line.split(":")[1].strip())
+                        except: pass
+                    elif "Failed:" in line and "nets" in line:
+                        try: routing_result["failed"] = int(line.split(":")[1].strip().split()[0])
+                        except: pass
+                    elif line.strip().startswith("- "):
+                        routing_result["failed_nets"].append(line.strip()[2:])
+                routing_result["routed"] = routing_result["traces"]
+                n_failed = routing_result["failed"]
+                log(f"[{time.time()-t0:.1f}s] Rust router: {len(traces)} traces, "
+                    f"{routing_result['vias']} vias, {n_failed} failed nets")
+                if routing_result["failed_nets"]:
+                    log(f"    Failed: {', '.join(routing_result['failed_nets'][:8])}")
+            else:
+                log(f"[{time.time()-t0:.1f}s] Routing FAILED: {(result.stderr or '')[:200]}")
+            complete_step(f"R{rnd} Routing", {
+                "traces": routing_result["traces"],
+                "vias": routing_result["vias"],
+                "failed": routing_result["failed"],
+            })
 
-        # 9. DRC — check routed PCB if routing was done, otherwise placed PCB
+        # 9. DRC — traces are injected into the placed PCB directly
         emit_step(f"R{rnd} DRC", "drc")
         t0 = time.time()
-        routed_pcb = str(hw_dir / f"{board_name}-routed.kicad_pcb")
-        drc_target = routed_pcb if (not args.skip_route and Path(routed_pcb).exists()) else pcb_path
+        drc_target = pcb_path
         drc_path = Path(f"/tmp/{board_name}-drc.json")
         subprocess.run([
             "kicad-cli", "pcb", "drc", drc_target,
@@ -410,25 +439,25 @@ def main():
         }
         progress_path.write_text(json.dumps(progress, indent=2))
 
-        # Render after DRC (shows routed board if routing was done)
-        render_name2 = f"round-{rnd}-drc.png"
-        subprocess.run([
-            "kicad-cli", "pcb", "render", drc_target,
-            "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
-        ], capture_output=True, timeout=30)
-        emit_render(render_name2, f"R{rnd} routed")
+        # Render + 3D only on first and last rounds
+        if is_last_round or rnd == 0:
+            render_name2 = f"round-{rnd}-routed.png"
+            subprocess.run([
+                "kicad-cli", "pcb", "render", drc_target,
+                "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
+            ], capture_output=True, timeout=30)
+            emit_render(render_name2, f"R{rnd} routed")
 
-        # 3D render (GLB export for interactive viewer)
-        emit_step(f"R{rnd} 3D Export", "render")
-        glb_path = str(state_dir / "pipeline-board.glb")
-        glb_result = subprocess.run([
-            "kicad-cli", "pcb", "export", "glb", drc_target,
-            "-o", glb_path,
-        ], capture_output=True, timeout=60)
-        if glb_result.returncode == 0:
-            complete_step(f"R{rnd} 3D Export", {"glb": "pipeline-board.glb"})
-        else:
-            complete_step(f"R{rnd} 3D Export", {"error": "GLB export failed"})
+            emit_step(f"R{rnd} 3D Export", "render")
+            glb_path = str(state_dir / "pipeline-board.glb")
+            glb_result = subprocess.run([
+                "kicad-cli", "pcb", "export", "glb", drc_target,
+                "-o", glb_path,
+            ], capture_output=True, timeout=60)
+            if glb_result.returncode == 0:
+                complete_step(f"R{rnd} 3D Export", {"glb": "pipeline-board.glb"})
+            else:
+                complete_step(f"R{rnd} 3D Export", {"error": "GLB export failed"})
 
         # Write dashboard state
         state = {
@@ -446,25 +475,39 @@ def main():
         if v < best_v:
             best_v = v
             best_round = rnd
-        elif rnd > 0:
-            log(f"  Regressed (best: R{best_round}={best_v})")
+        elif rnd > 0 and rnd - best_round >= 3:
+            log(f"  No improvement for 3 rounds (best: R{best_round}={best_v})")
             break
 
         if v == 0:
             log("  CONVERGED!")
             break
 
-        # 10. Extract feedback for next round
-        import routing_feedback
-        summaries = []
-        feedback = routing_feedback.extract_feedback(
-            router_summaries=summaries,
-            drc_shorts=[vi for vi in drc.get("violations", []) if vi.get("type") == "shorting_items"],
-            previous_net_weights=(feedback or {}).get("failed_net_weights", {}),
-            density_bin_size_mm=1.0, board_w_mm=cfg.width, board_h_mm=cfg.height,
-            drc_unconnected=drc.get("unconnected_items", []),
-        )
-        log(f"  Feedback: {len(feedback.get('failed_net_weights', {}))} failed nets")
+        # 10. Extract feedback for next round — from both DRC and router results
+        prev_weights = (feedback or {}).get("failed_net_weights", {})
+        failed_net_weights = dict(prev_weights)
+
+        # Gently boost weights for nets the router couldn't route
+        for net_name in routing_result.get("failed_nets", []):
+            w = failed_net_weights.get(net_name, 1.0)
+            failed_net_weights[net_name] = min(w * 1.2, 3.0)  # 20% boost per round, cap at 3x
+
+        # Also boost from DRC shorts and unconnected
+        for vi in drc.get("violations", []):
+            if vi.get("type") == "shorting_items":
+                for item in vi.get("items", []):
+                    desc = item.get("description", "")
+                    # Extract net name from description like "... [NET_NAME] ..."
+                    import re as _re
+                    m = _re.search(r'\[([^\]]+)\]', desc)
+                    if m and m.group(1) not in ("", "<no net>"):
+                        net = m.group(1)
+                        w = failed_net_weights.get(net, 1.0)
+                        failed_net_weights[net] = min(w * 1.5, 10.0)
+
+        feedback = {"failed_net_weights": failed_net_weights}
+        boosted = sum(1 for w in failed_net_weights.values() if w > 1.0)
+        log(f"  Feedback: {boosted} nets with boosted HPWL weight")
 
     # Final state
     state["status"] = "complete"

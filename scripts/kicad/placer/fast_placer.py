@@ -45,6 +45,7 @@ def place_fast(
     lr_scale: float = 1.0,
     momentum: float = 0.9,
     initial_positions: dict[int, tuple[float, float]] | None = None,
+    net_weights: dict[str, float] | None = None,
 ) -> Tensor:
     """Run Nesterov gradient descent with analytical gradients.
 
@@ -95,6 +96,16 @@ def place_fast(
     pin_offset_y = tensors["pin_offset_y"] * MM_TO_UM
     net_mask = tensors["net_mask"]
 
+    # Per-net weight tensor for WL-LSE (feedback from routing failures)
+    net_names = tensors.get("net_names", [])
+    wl_net_weights = None
+    if net_weights and net_names:
+        w_list = [net_weights.get(name, 1.0) for name in net_names]
+        if any(w != 1.0 for w in w_list):
+            wl_net_weights = torch.tensor(w_list, dtype=torch.float32, device=dev)
+            boosted = sum(1 for w in w_list if w > 1.0)
+            print(f"  Net weights: {boosted} nets boosted (from routing feedback)")
+
     # Near constraint tensors
     if near_pairs:
         pairs_t = torch.tensor(near_pairs, dtype=torch.int64, device=dev)
@@ -137,9 +148,10 @@ def place_fast(
             # Nesterov lookahead
             y = pos + beta * velocity
 
-            # 1. Wirelength gradient (analytical)
+            # 1. Wirelength gradient (analytical, with per-net weights from feedback)
             grad_wl, loss_wl = wl_lse_grad(
-                y, pin_comp_idx, pin_offset_x, pin_offset_y, net_mask, gamma)
+                y, pin_comp_idx, pin_offset_x, pin_offset_y, net_mask, gamma,
+                net_weights=wl_net_weights)
 
             # 2. Density gradient (analytical)
             grad_dn, loss_dn, overflow = density_bell_grad(

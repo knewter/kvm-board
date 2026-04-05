@@ -95,7 +95,7 @@ def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
     return netlist
 
 
-def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, tuple[float, float]]:
+def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None) -> dict[str, tuple[float, float]]:
     """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
 
     # Build netlist from TOML
@@ -202,6 +202,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, 
         w_nr=cfg.analytical_near_weight,
         momentum=cfg.analytical_nesterov_momentum,
         initial_positions=initial_positions,
+        net_weights=net_weights,
     )
 
     # Collect results: {ref: (x, y, rotation)}
