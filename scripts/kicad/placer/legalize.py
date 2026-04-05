@@ -390,17 +390,25 @@ def legalize(
 # Sort-and-place legalization (for analytical placement output)
 # ---------------------------------------------------------------------------
 
-def legalize_greedy(state: "PlacementState") -> LegalizationResult:
+def legalize_greedy(
+    state: "PlacementState",
+    clearance: float | None = None,
+) -> LegalizationResult:
     """Greedy sort-and-place legalization for continuous analytical positions.
 
     Sorts movable components by x-coordinate and places each at the nearest
-    non-overlapping position. Guarantees zero overlaps in one pass.
-    Better than iterative push-apart for high-overlap analytical output.
-    """
-    from dataclasses import dataclass
+    non-overlapping position with clearance margin. Guarantees zero overlaps
+    (with clearance) in one pass.
 
+    Parameters
+    ----------
+    clearance:
+        Minimum gap between component edges, in mm.
+        Defaults to state.mfg.min_component_clearance.
+    """
     board_w = state.board_w
     board_h = state.board_h
+    gap = clearance if clearance is not None else state.mfg.min_component_clearance
 
     # Separate fixed and movable rects
     fixed_rects = [r for r in state.occupied if getattr(r, 'fixed', False)]
@@ -409,46 +417,50 @@ def legalize_greedy(state: "PlacementState") -> LegalizationResult:
     if not movable_rects:
         return LegalizationResult(ok=True, iterations=0, total_displacement=0.0)
 
-    # Sort movable by x-coordinate (left to right)
-    movable_rects.sort(key=lambda r: r.x)
+    # Sort movable by area (largest first) — big components placed first
+    # get best positions, small components fill gaps
+    movable_rects.sort(key=lambda r: r.w * r.h, reverse=True)
 
-    # Placed rects start with fixed components
-    placed = [(r.x, r.y, r.w, r.h) for r in fixed_rects]
+    # Placed rects start with fixed components (inflated by clearance)
+    placed = [(r.x - gap, r.y - gap, r.w + 2*gap, r.h + 2*gap) for r in fixed_rects]
     total_displacement = 0.0
 
     for rect in movable_rects:
         target_x = rect.x + rect.w / 2  # target center
         target_y = rect.y + rect.h / 2
-        w, h = rect.w, rect.h
+        # Inflate component size by clearance for placement checks
+        w_eff = rect.w + 2 * gap
+        h_eff = rect.h + 2 * gap
 
-        # Find nearest non-overlapping position
+        # Find nearest non-overlapping position (using inflated sizes)
         best_x, best_y = _find_nearest_free(
-            target_x, target_y, w, h, placed, board_w, board_h)
+            target_x, target_y, w_eff, h_eff, placed, board_w, board_h, gap)
 
-        # Update rect position (top-left corner)
+        # Update rect position (top-left corner, without clearance inflation)
         old_cx = rect.x + rect.w / 2
         old_cy = rect.y + rect.h / 2
-        rect.x = best_x - w / 2
-        rect.y = best_y - h / 2
+        rect.x = best_x - rect.w / 2
+        rect.y = best_y - rect.h / 2
         total_displacement += abs(best_x - old_cx) + abs(best_y - old_cy)
 
-        placed.append((rect.x, rect.y, rect.w, rect.h))
+        # Record inflated rect for future overlap checks
+        placed.append((best_x - w_eff/2, best_y - h_eff/2, w_eff, h_eff))
 
-    # Verify zero overlaps
+    # Verify zero overlaps (with clearance)
     violations = []
     for i in range(len(state.occupied)):
         for j in range(i + 1, len(state.occupied)):
             a, b = state.occupied[i], state.occupied[j]
             ox = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
             oy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
-            if ox > 0.1 and oy > 0.1:
+            if ox > 0.01 and oy > 0.01:
                 violations.append((a.name, b.name))
 
     ok = len(violations) == 0
     if not ok:
         print(f"  legalize_greedy: {len(violations)} overlaps remain after sort-and-place")
     else:
-        print(f"  legalize_greedy: zero overlaps, displacement = {total_displacement:.1f}mm")
+        print(f"  legalize_greedy: zero overlaps (clearance={gap}mm), displacement = {total_displacement:.1f}mm")
 
     return LegalizationResult(ok=ok, iterations=1, total_displacement=total_displacement)
 
@@ -457,13 +469,19 @@ def _find_nearest_free(
     target_x: float, target_y: float,
     w: float, h: float,
     placed: list, board_w: float, board_h: float,
+    edge_margin: float = 0.3,
 ) -> tuple:
     """Find the nearest position to (target_x, target_y) where a rect of (w, h)
-    doesn't overlap any placed rect and stays within board bounds."""
+    doesn't overlap any placed rect and stays within board bounds.
+
+    edge_margin: minimum distance from component edge to board edge.
+    """
+    import math
 
     def _overlaps_any(cx, cy):
         x1, y1 = cx - w/2, cy - h/2
-        if x1 < 0 or y1 < 0 or x1 + w > board_w or y1 + h > board_h:
+        if (x1 < edge_margin or y1 < edge_margin or
+                x1 + w > board_w - edge_margin or y1 + h > board_h - edge_margin):
             return True
         for px, py, pw, ph in placed:
             if not (x1 >= px + pw or x1 + w <= px or y1 >= py + ph or y1 + h <= py):
@@ -475,13 +493,13 @@ def _find_nearest_free(
         return (target_x, target_y)
 
     # Expanding search in a spiral pattern
-    step = max(w, h) * 0.5  # search step = half component size
-    for radius_mult in range(1, 100):
+    step = max(w, h) * 0.3  # finer search step for better packing
+    for radius_mult in range(1, 200):
         radius = step * radius_mult
-        # Try 8 directions at this radius
-        for angle_idx in range(max(8, radius_mult * 4)):
-            import math
-            angle = 2 * math.pi * angle_idx / max(8, radius_mult * 4)
+        # More angles at larger radii for thorough coverage
+        n_angles = max(12, radius_mult * 6)
+        for angle_idx in range(n_angles):
+            angle = 2 * math.pi * angle_idx / n_angles
             cx = target_x + radius * math.cos(angle)
             cy = target_y + radius * math.sin(angle)
             if not _overlaps_any(cx, cy):

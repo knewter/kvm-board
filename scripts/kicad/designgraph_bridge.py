@@ -68,13 +68,43 @@ def footprint_size_mm(fp_name: str) -> tuple[float, float]:
 
 
 def _parse_footprint_size(mod_path: str) -> tuple[float, float]:
-    """Parse courtyard from a .kicad_mod file to get dimensions."""
+    """Parse courtyard from a .kicad_mod file to get dimensions.
+
+    Prefers courtyard (CrtYd) layer extents. Falls back to all geometry + pads.
+    Handles both fp_line and fp_rect (KiCad 10 format).
+    """
     with open(mod_path) as f:
         content = f.read()
 
-    # Find courtyard or fab layer extents
+    # First try: courtyard layer only (most accurate for clearance)
+    crt_xs, crt_ys = [], []
+    # fp_line on CrtYd: (fp_line (start X Y) (end X Y) ... (layer "F.CrtYd"))
+    for m in re.finditer(
+        r'\(fp_line\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\).*?CrtYd',
+        content, re.DOTALL,
+    ):
+        crt_xs.extend([float(m.group(1)), float(m.group(3))])
+        crt_ys.extend([float(m.group(2)), float(m.group(4))])
+
+    # fp_rect on CrtYd: (fp_rect (start X Y) (end X Y) ... (layer "F.CrtYd"))
+    for m in re.finditer(
+        r'\(fp_rect\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\).*?CrtYd',
+        content, re.DOTALL,
+    ):
+        crt_xs.extend([float(m.group(1)), float(m.group(3))])
+        crt_ys.extend([float(m.group(2)), float(m.group(4))])
+
+    if crt_xs and crt_ys:
+        w = max(crt_xs) - min(crt_xs)
+        h = max(crt_ys) - min(crt_ys)
+        return (max(w, 0.5), max(h, 0.5))
+
+    # Fallback: all fp_line + fp_rect extents
     xs, ys = [], []
     for m in re.finditer(r'\(fp_line\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)', content):
+        xs.extend([float(m.group(1)), float(m.group(3))])
+        ys.extend([float(m.group(2)), float(m.group(4))])
+    for m in re.finditer(r'\(fp_rect\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)', content):
         xs.extend([float(m.group(1)), float(m.group(3))])
         ys.extend([float(m.group(2)), float(m.group(4))])
 

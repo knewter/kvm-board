@@ -429,15 +429,28 @@ class AnalyticalPlacer:
         precond = precond / precond.mean()
         precond_2d = precond.unsqueeze(1).expand_as(pos)
 
-        for it in range(self.max_iterations):
+        # Adaptive iteration count: small boards converge fast
+        effective_iters = self.max_iterations
+        if self.num_comps < 200:
+            effective_iters = min(effective_iters, 2000)
+        print(f"  Iterations: {effective_iters} (components: {self.num_comps})")
+
+        # Diagnostic/RUDY intervals scale with iteration count
+        diag_interval = max(200, effective_iters // 10)
+        rudy_interval = max(100, self.rudy_interval)
+
+        import time as _time
+        t_start = _time.monotonic()
+
+        for it in range(effective_iters):
 
             # ---- Gamma schedule: double every gamma_step iterations ----
             if it > 0 and it % max(self.gamma_step, 400) == 0:
                 gamma = gamma * 2.0
                 self._wl_term.gamma = gamma
 
-            # ---- RUDY congestion update ----
-            if it % self.rudy_interval == 0:
+            # ---- RUDY congestion update (less frequent to save overhead) ----
+            if it % rudy_interval == 0:
                 with torch.no_grad():
                     bboxes = self._compute_net_bboxes(pos)
                     if bboxes.shape[0] > 0:
@@ -451,17 +464,16 @@ class AnalyticalPlacer:
             y = pos + beta * velocity
             y = y.detach().requires_grad_(True)
 
-            # ---- Compute per-term gradients ----
+            # ---- Compute per-term gradients (separate backward for normalization) ----
             loss_wl = self._wl_term(y)
             grad_wl = torch.autograd.grad(loss_wl, y, retain_graph=True)[0]
 
             loss_dn = self._density_term(y)
-            grad_dn = torch.autograd.grad(loss_dn, y, retain_graph=True)[0]  # DCT: raw grad is repulsive
+            grad_dn = torch.autograd.grad(loss_dn, y, retain_graph=True)[0]
 
             loss_nr = self._near_term(y)
             grad_nr = torch.autograd.grad(loss_nr, y, retain_graph=True)[0]
 
-            # ---- Net crossing penalty (activates after density settles) ----
             overflow = self._density_term._last_overflow
             if overflow < self._xing_overflow_threshold:
                 xing_ramp = min(1.0, (self._xing_overflow_threshold - overflow) / 0.05)
@@ -476,12 +488,11 @@ class AnalyticalPlacer:
 
             total_loss = loss_wl + w_dn * loss_dn + w_nr * loss_nr + w_xing * loss_xing
 
-            # ---- NaN protection ----
+            # ---- Per-term gradient normalization (balances WL vs density) ----
             grad_wl = torch.nan_to_num(grad_wl, nan=0.0)
             grad_dn = torch.nan_to_num(grad_dn, nan=0.0)
             grad_nr = torch.nan_to_num(grad_nr, nan=0.0)
 
-            # ---- Global gradient normalization ----
             wl_norm = grad_wl.norm().clamp(min=1e-6)
             dn_norm = grad_dn.norm().clamp(min=1e-6)
             nr_norm = grad_nr.norm().clamp(min=1e-6)
@@ -528,58 +539,10 @@ class AnalyticalPlacer:
 
             overflow = self._density_term._last_overflow
 
-            # ---- Diagnostics every 100 iterations ----
-            if it % 100 == 0:
-                # Compute per-term gradient norms (separate forward+backward per term)
-                wl_grad_norm = dn_grad_norm = bg_grad_norm = nr_grad_norm = 0.0
-                try:
-                    y2 = pos.clone().detach().requires_grad_(True)
-                    l_wl = self._wl_term(y2); l_wl.backward()
-                    wl_grad_norm = float(y2.grad.norm()); del y2
-
-                    y2 = pos.clone().detach().requires_grad_(True)
-                    l_dn = self._density_term(y2); l_dn.backward()
-                    dn_grad_norm = float(y2.grad.norm()); del y2
-
-                    if self._bga_term is not None:
-                        y2 = pos.clone().detach().requires_grad_(True)
-                        l_bg = self._bga_term(y2); l_bg.backward()
-                        bg_grad_norm = float(y2.grad.norm()); del y2
-
-                    y2 = pos.clone().detach().requires_grad_(True)
-                    l_nr = self._near_term(y2); l_nr.backward()
-                    nr_grad_norm = float(y2.grad.norm()); del y2
-                except Exception:
-                    pass  # gradient norms are diagnostic, don't crash on failure
-
-                # Position statistics
+            # ---- Diagnostics (less frequent to reduce overhead) ----
+            if it % diag_interval == 0 or it == effective_iters - 1:
                 pos_mm = pos.detach() / MM_TO_UM
                 movable_pos = pos_mm[~self._fixed_mask]
-                pos_mean_x = float(movable_pos[:, 0].mean())
-                pos_mean_y = float(movable_pos[:, 1].mean())
-                pos_std_x = float(movable_pos[:, 0].std())
-                pos_std_y = float(movable_pos[:, 1].std())
-                pos_min_x = float(movable_pos[:, 0].min())
-                pos_max_x = float(movable_pos[:, 0].max())
-                pos_min_y = float(movable_pos[:, 1].min())
-                pos_max_y = float(movable_pos[:, 1].max())
-
-                # Per-component gradient analysis (current step's grad)
-                grad_magnitudes = grad.norm(dim=1)
-                movable_grad = grad_magnitudes[~self._fixed_mask]
-                avg_displacement = float((self.lr * movable_grad).mean())
-                max_displacement = float((self.lr * movable_grad).max())
-
-                # Velocity magnitude
-                vel_magnitudes = velocity.norm(dim=1)
-                movable_vel = vel_magnitudes[~self._fixed_mask]
-
-                print(
-                    f"    pos: x=[{pos_min_x:.1f}..{pos_max_x:.1f}] y=[{pos_min_y:.1f}..{pos_max_y:.1f}] "
-                    f"mean=({pos_mean_x:.1f},{pos_mean_y:.1f}) std=({pos_std_x:.1f},{pos_std_y:.1f}) "
-                    f"| avg_disp={avg_displacement:.0f}µm max_disp={max_displacement:.0f}µm "
-                    f"| avg_vel={float(movable_vel.mean()):.0f}"
-                )
 
                 diag = {
                     "iteration": it,
@@ -593,24 +556,18 @@ class AnalyticalPlacer:
                     "overflow": overflow,
                     "w_dn": w_dn,
                     "gamma": gamma,
-                    "grad_norm_wl": wl_grad_norm,
-                    "grad_norm_dn": dn_grad_norm,
-                    "grad_norm_bg": bg_grad_norm,
-                    "grad_norm_nr": nr_grad_norm,
                     "grad_norm_total": float(grad_norm),
-                    "pos_mean_x": pos_mean_x,
-                    "pos_mean_y": pos_mean_y,
-                    "pos_std_x": pos_std_x,
-                    "pos_std_y": pos_std_y,
-                    "avg_displacement_um": avg_displacement,
-                    "max_displacement_um": max_displacement,
+                    "pos_mean_x": float(movable_pos[:, 0].mean()),
+                    "pos_mean_y": float(movable_pos[:, 1].mean()),
                     "lr": self.lr,
                 }
                 self.diagnostics.append(diag)
+
+                elapsed = _time.monotonic() - t_start
+                it_per_s = (it + 1) / elapsed if elapsed > 0 else 0
                 print(
-                    f"  iter {it:4d} | loss {loss_val:12.1f} | wl {diag['wl']:12.1f} | dn {diag['density']:10.1f} "
-                    f"| ovfl {overflow:.3f} | w_dn {w_dn:.6f} | γ {gamma:.2e} "
-                    f"| ‖∇wl‖ {wl_grad_norm:.1f} | ‖∇dn‖ {dn_grad_norm:.1f}"
+                    f"  iter {it:4d} | loss {loss_val:10.1f} | wl {diag['wl']:10.1f} | dn {diag['density']:8.1f} "
+                    f"| ovfl {overflow:.3f} | γ {gamma:.2e} | {it_per_s:.0f} it/s"
                 )
 
         # Dump diagnostics to CSV + PNG

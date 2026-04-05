@@ -1,0 +1,284 @@
+"""Place components using DesignGraph as the sole data source.
+
+No PCBEditor. No KiCad file parsing. DesignGraph provides:
+- Component list with footprint names → sizes
+- Net connectivity (pin refs) → wirelength optimization
+- Constraints (edge, group, near, module) → placement rules
+
+Outputs positions back into DesignGraph, which exports to KiCad.
+"""
+from __future__ import annotations
+
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import torch
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+
+from designgraph_bridge import PlacerInput, footprint_size_mm
+from board_config import BoardConfig
+from placer.netlist import Netlist
+
+
+def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
+    """Build a Netlist object from PlacerInput (DesignGraph-derived data).
+
+    Creates NetInfo objects with pads at component centers (0,0 offset).
+    The placer optimizes component-level wirelength which is correct for HPWL.
+    """
+    import tomllib
+    from dataclasses import dataclass, field as dc_field
+    from collections import defaultdict
+
+    # Import NetInfo from the netlist module
+    from placer.netlist import NetInfo
+
+    design_path = str(Path(os.environ.get("DESIGN_TOML",
+        str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"))))
+
+    with open(design_path, "rb") as f:
+        board_toml = tomllib.load(f)
+
+    ref_to_idx = {r: i for i, r in enumerate(pi.comp_refs)}
+
+    # Collect all nets: net_name → list of component refs
+    net_refs: dict[str, list[str]] = defaultdict(list)
+
+    for alias, rel_path in board_toml.get("imports", {}).items():
+        sub_path = Path(design_path).parent / rel_path
+        if not sub_path.exists():
+            continue
+        with open(sub_path, "rb") as f:
+            sub = tomllib.load(f)
+
+        for net_def in sub.get("net", []):
+            net_name = net_def["name"]
+            port = net_def.get("port")
+            resolved_name = net_name if port else f"/{alias}/{net_name}"
+
+            for pin_ref in net_def.get("pins", []):
+                full_ref = f"{alias}.{pin_ref}"
+                comp_ref = full_ref.rsplit(".", 1)[0]
+                if comp_ref in ref_to_idx:
+                    net_refs[resolved_name].append(comp_ref)
+
+    for net_def in board_toml.get("net", []):
+        net_name = net_def["name"]
+        for pin_ref in net_def.get("pins", []):
+            comp_ref = pin_ref.rsplit(".", 1)[0]
+            if comp_ref in ref_to_idx:
+                net_refs[net_name].append(comp_ref)
+
+    # Build Netlist with proper NetInfo objects
+    netlist = Netlist.__new__(Netlist)
+    netlist.nets = {}
+    netlist.ref_nets = defaultdict(set)
+    netlist.ref_positions = {}
+
+    for net_name, refs in net_refs.items():
+        unique_refs = list(dict.fromkeys(refs))  # deduplicate preserving order
+        if len(unique_refs) < 2:
+            continue
+        info = NetInfo(
+            name=net_name,
+            pads=[(ref, 0.0, 0.0) for ref in unique_refs],
+        )
+        netlist.nets[net_name] = info
+        for ref in unique_refs:
+            netlist.ref_nets[ref].add(net_name)
+
+    return netlist
+
+
+def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto") -> dict[str, tuple[float, float]]:
+    """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
+
+    # Build netlist from TOML
+    netlist = build_netlist_from_toml(pi)
+    print(f"  Nets: {len(netlist.nets)} ({sum(len(v.pads) for v in netlist.nets.values())} pin connections)")
+
+    # Edge connectors are NOT fixed — they slide along their edge.
+    # Only module headers with explicit positions would be fixed.
+    fixed_mask = [False] * len(pi.comp_refs)
+
+    # Near constraints
+    near_pairs = []
+    near_max_dists = []
+    ref_to_idx = {r: i for i, r in enumerate(pi.kicad_refs)}
+    for nc in pi.near_constraints:
+        ref = nc.get("ref", "")
+        target = nc.get("target", "")
+        if ref in ref_to_idx and target in ref_to_idx:
+            near_pairs.append((ref_to_idx[ref], ref_to_idx[target]))
+            near_max_dists.append(nc.get("max_distance", 10.0))
+
+    # Compute initial positions for edge-constrained components
+    initial_positions: dict[int, tuple[float, float]] = {}
+    bw, bh = cfg.width, cfg.height
+
+    # Edge connectors: place along specified board edge
+    top_connectors = []
+    bottom_connectors = []
+    for ec in pi.edge_constraints:
+        kref = ec.get("ref", "")
+        if kref not in ref_to_idx:
+            continue
+        idx = ref_to_idx[kref]
+        side = ec.get("side", "top")
+        w = pi.comp_widths[idx]
+        h = pi.comp_heights[idx]
+        if side == "top":
+            top_connectors.append((idx, kref, w, h))
+        elif side == "bottom":
+            bottom_connectors.append((idx, kref, w, h))
+        elif side == "left":
+            initial_positions[idx] = (w / 2 + 1.0, bh / 2)
+        elif side == "right":
+            initial_positions[idx] = (bw - w / 2 - 1.0, bh / 2)
+
+    # Distribute top-edge connectors evenly
+    if top_connectors:
+        total_w = sum(w for _, _, w, _ in top_connectors)
+        gap = (bw - total_w) / (len(top_connectors) + 1)
+        x_cursor = gap
+        for idx, kref, w, h in top_connectors:
+            initial_positions[idx] = (x_cursor + w / 2, h / 2 + 1.0)
+            x_cursor += w + gap
+
+    # Distribute bottom-edge connectors evenly
+    if bottom_connectors:
+        total_w = sum(w for _, _, w, _ in bottom_connectors)
+        gap = (bw - total_w) / (len(bottom_connectors) + 1)
+        x_cursor = gap
+        for idx, kref, w, h in bottom_connectors:
+            initial_positions[idx] = (x_cursor + w / 2, bh - h / 2 - 1.0)
+            x_cursor += w + gap
+
+    # Module headers: place as pairs on specified edge
+    for mc in pi.module_constraints:
+        headers = mc.get("headers", [])
+        spacing = mc.get("spacing", 25.0)
+        edge = mc.get("edge", "left")
+        for i_h, href in enumerate(headers):
+            if href not in ref_to_idx:
+                continue
+            idx = ref_to_idx[href]
+            w = pi.comp_widths[idx]
+            h = pi.comp_heights[idx]
+            y_center = bh / 2 + (i_h - 0.5) * spacing * 0.5
+            if edge == "left":
+                initial_positions[idx] = (w / 2 + 1.0, y_center)
+            elif edge == "right":
+                initial_positions[idx] = (bw - w / 2 - 1.0, y_center)
+
+    if initial_positions:
+        print(f"  Fixed positions: {len(initial_positions)} edge/module components")
+
+    # Use fast placer (analytical gradients, no autograd)
+    from placer.fast_placer import place_fast
+    positions_mm = place_fast(
+        board_w_mm=cfg.width,
+        board_h_mm=cfg.height,
+        comp_refs=pi.comp_refs,
+        comp_widths_mm=pi.comp_widths,
+        comp_heights_mm=pi.comp_heights,
+        fixed_mask=fixed_mask,
+        netlist=netlist,
+        near_pairs=near_pairs,
+        near_max_dists=near_max_dists,
+        bga_indices=pi.bga_indices,
+        bga_radii_mm=pi.bga_radii,
+        max_iterations=min(cfg.analytical_max_iterations, 2000),
+        device=device,
+        lr_scale=cfg.analytical_lr_scale,
+        initial_positions=initial_positions,
+    )
+
+    # Collect results
+    result = {}
+    for i, ref in enumerate(pi.comp_refs):
+        x = float(positions_mm[i, 0])
+        y = float(positions_mm[i, 1])
+        result[ref] = (x, y)
+
+    # Apply edge constraints: snap components to their designated edge
+    # while preserving their optimized position along that edge
+    for ec in pi.edge_constraints:
+        kref = ec.get("ref", "")
+        if kref not in ref_to_idx:
+            continue
+        idx = ref_to_idx[kref]
+        comp_ref = pi.comp_refs[idx]
+        w = pi.comp_widths[idx]
+        h = pi.comp_heights[idx]
+        side = ec.get("side", "top")
+        x, y = result[comp_ref]
+
+        if side == "top":
+            y = h / 2 + 1.0  # snap to top edge with 1mm margin
+        elif side == "bottom":
+            y = bh - h / 2 - 1.0
+        elif side == "left":
+            x = w / 2 + 1.0
+        elif side == "right":
+            x = bw - w / 2 - 1.0
+
+        # Clamp along-edge position to board bounds
+        x = max(w / 2 + 0.5, min(x, bw - w / 2 - 0.5))
+        y = max(h / 2 + 0.5, min(y, bh - h / 2 - 0.5))
+        result[comp_ref] = (x, y)
+
+    # Apply module constraints: pair headers on specified edge
+    for mc in pi.module_constraints:
+        headers = mc.get("headers", [])
+        spacing = mc.get("spacing", 25.0)
+        edge = mc.get("edge", "left")
+        if len(headers) < 2:
+            continue
+        # Find average position along the edge
+        valid = [(href, ref_to_idx[href]) for href in headers if href in ref_to_idx]
+        if not valid:
+            continue
+        # Use the average y position from placement for centering
+        avg_y = sum(result[pi.comp_refs[idx]][1] for _, idx in valid) / len(valid)
+        for i_h, (href, idx) in enumerate(valid):
+            w = pi.comp_widths[idx]
+            h = pi.comp_heights[idx]
+            y_pos = avg_y + (i_h - (len(valid) - 1) / 2) * spacing
+            y_pos = max(h / 2 + 0.5, min(y_pos, bh - h / 2 - 0.5))
+            if edge == "left":
+                result[pi.comp_refs[idx]] = (w / 2 + 1.0, y_pos)
+            elif edge == "right":
+                result[pi.comp_refs[idx]] = (bw - w / 2 - 1.0, y_pos)
+
+    return result
+
+
+if __name__ == "__main__":
+    t0 = time.time()
+    cfg = BoardConfig()
+
+    pi = PlacerInput.from_toml(
+        str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"),
+        str(SCRIPTS.parent.parent / "hardware" / "constraints.toml"),
+    )
+    print(f"Loaded {len(pi.comp_refs)} components, {len(pi.bga_indices)} BGAs")
+
+    positions = place(pi, cfg)
+    dt = time.time() - t0
+    print(f"\nPlaced {len(positions)} components in {dt:.1f}s")
+
+    # Write positions to DesignGraph and export
+    # Add board origin offset for KiCad page coordinates
+    from designgraph import DesignGraph
+    d = DesignGraph.from_toml(str(SCRIPTS.parent.parent / "hardware" / "design" / "kehvm.toml"))
+    ox, oy = cfg.origin_x, cfg.origin_y
+    for ref, (x, y) in positions.items():
+        d.set_position(ref, x + ox, y + oy, 0.0)
+    d.to_kicad_pcb("/tmp/placed-from-dg.kicad_pcb")
+    print(f"Exported to /tmp/placed-from-dg.kicad_pcb")
