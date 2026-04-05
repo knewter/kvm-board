@@ -99,6 +99,26 @@ pub fn build_visibility_graph_full(
         labels.push(pin.label.clone());
     }
 
+    // 1b. Add halo nodes around each pin when trace obstacles exist.
+    // These provide escape routes when pins are surrounded by routed traces.
+    if !trace_obstacles.is_empty() {
+        let halo_radius = clearance * 4.0;
+        for pin in pins {
+            for k in 0..8 {
+                let angle = k as f64 * std::f64::consts::PI / 4.0;
+                let p = Point::new(
+                    pin.point.x + halo_radius * angle.cos(),
+                    pin.point.y + halo_radius * angle.sin(),
+                );
+                if !bounds.contains(&p) { continue; }
+                let inside = expanded.iter().any(|exp| is_strictly_inside(&p, exp));
+                if inside { continue; }
+                nodes.push(p);
+                labels.push(format!("halo:{}", pin.label));
+            }
+        }
+    }
+
     // 2. Add expanded obstacle corners.
     let corner_names = ["TL", "TR", "BR", "BL"];
     for (i, obs) in obstacles.iter().enumerate() {
