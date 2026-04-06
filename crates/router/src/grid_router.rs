@@ -425,20 +425,27 @@ impl GridMap {
         self.blocked[idx] == 0
     }
 
-    /// VPR-style present cost with exponential pfac growth.
-    /// pfac grows as 0.5 * 1.3^iteration across PathFinder iterations.
-    /// By iteration 15, crossing one trace cell costs 30x ORTHO — far more
-    /// than a via (3x ORTHO), forcing layer transitions.
+    /// VPR-style present cost with exponential pfac growth, capped at 8.0 (OrthoRoute PCB tuning).
+    /// Formula: history_cost + pad_penalty + present_overuse * pfac + escape_zone_penalty
+    /// present_overuse = max(0, trace_blocked - 1): how many EXTRA nets share this cell.
     #[inline]
     fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
         if self.pad_blocked[idx] > 0 {
             cost += ORTHO_COST * 10;
         }
-        // Inside escape zones: crossing penalty scales with pfac.
-        // Iteration 0: pfac=5 → mild. Iteration 15: pfac=300 → prohibitive.
-        if self.net_excluded[idx] && self.trace_blocked[idx] > 0 {
-            cost += self.trace_blocked[idx] as i32 * pfac;
+        // VPR PathFinder: present overuse penalty — grows with each extra net sharing this cell.
+        // present_overuse = max(0, trace_blocked - 1): 0 if only one net, 1+ if multiple.
+        // Applies globally so overused cells are discouraged everywhere.
+        let tb = self.trace_blocked[idx] as i32;
+        if tb > 1 {
+            let present_overuse = tb - 1;
+            cost += present_overuse * pfac;
+        }
+        // Inside escape zones: an occupied cell costs an additional pfac penalty.
+        // This is on top of the present_overuse penalty above.
+        if self.net_excluded[idx] && tb > 0 {
+            cost += pfac;
         }
         cost
     }
@@ -1954,11 +1961,16 @@ pub fn route_design_grid(
             iterations: iteration + 1,
         };
 
-        // Count overuse for diagnostics (no history update — pfac alone handles convergence)
+        // Count overuse for diagnostics.
         let overused: u32 = iter_grid.trace_blocked.iter().filter(|&&tb| tb > 1).count() as u32;
-        // Grow pfac exponentially: crossing cost increases each iteration.
+        // VPR PathFinder history update: accumulate penalty on overused cells each iteration.
+        // history_cost grows linearly (no cap) — cells with repeated overuse become progressively
+        // more expensive, forcing nets to spread apart over iterations.
+        iter_grid.update_history_costs(&iter_grid.trace_blocked.clone(), history_increment);
+        history_cost = iter_grid.history_cost.clone();
+        // Grow pfac exponentially each iteration, capped at 8.0 (OrthoRoute PCB tuning).
         pfac_f *= pfac_mult;
-        pfac_f = pfac_f.min(100.0); // cap to prevent A* budget exhaustion
+        pfac_f = pfac_f.min(8.0); // OrthoRoute: cap at 8.0 for PCBs (100.0 causes A* budget exhaustion)
         eprintln!("  iter {}: {} failed, {} overused, pfac={:.1}", iteration, current_result.failed.len(), overused, pfac_f);
 
         // Best result: prefer fewer failures, then fewer overused cells.
