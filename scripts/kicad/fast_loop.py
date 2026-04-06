@@ -701,6 +701,7 @@ def main():
 
             for i_h, (_, cr) in enumerate(valid):
                 positions[cr] = (fx + i_h * spacing, fy)
+                fixed_refs.add(cr)  # Lock headers — DRC must not move them
 
         # 6c. Ensure module pairs don't overlap each other vertically.
         # Each module pair occupies a vertical band. If two pairs overlap,

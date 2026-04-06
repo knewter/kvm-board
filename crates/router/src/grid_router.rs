@@ -394,8 +394,8 @@ impl GridMap {
             let own = self.trace_owner[idx] == self.current_net_id
                 && self.trace_blocked[idx] == 1;
             if !own {
-                // Other net's trace: present cost proportional to occupancy.
-                cost += self.trace_blocked[idx] as i32 * ORTHO_COST;
+                // Other net's trace: present cost. Crossing 3 traces ≈ 1 via cost.
+                cost += self.trace_blocked[idx] as i32 * ORTHO_COST * 2;
             }
         }
 
