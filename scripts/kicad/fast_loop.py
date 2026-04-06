@@ -54,12 +54,12 @@ def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
     # Border rectangle (4 lines — gr_rect may have compatibility issues)
     for (lx1, ly1, lx2, ly2) in [(x1,y1,x2,y1), (x2,y1,x2,y2), (x2,y2,x1,y2), (x1,y2,x1,y1)]:
         items.append(f'  (gr_line (start {lx1:.4f} {ly1:.4f}) (end {lx2:.4f} {ly2:.4f}) '
-                     f'(stroke (width 0.15) (type solid)) (layer "F.SilkS"))')
+                     f'(stroke (width 0.15) (type default)) (layer "F.SilkS"))')
 
     # Horizontal divider (splits cartouche into top title and bottom info)
     mid_y = y1 + cart_h * 0.5
     items.append(f'  (gr_line (start {x1:.4f} {mid_y:.4f}) (end {x2:.4f} {mid_y:.4f}) '
-                 f'(stroke (width 0.1) (type solid)) (layer "F.SilkS"))')
+                 f'(stroke (width 0.1) (type default)) (layer "F.SilkS"))')
 
     # KiCad 10 requires (uuid ...) on gr_text items
     import hashlib
@@ -69,10 +69,19 @@ def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
 
     def gr_text(text, x, y, size, bold=False, align="center", seed=""):
         uid = _uuid(f"cartouche-{seed}-{text}")
-        bold_str = " bold" if bold else ""
-        return (f'  (gr_text "{text}" (at {x:.4f} {y:.4f}) (layer "F.SilkS")\n'
-                f'    (uuid "{uid}")\n'
-                f'    (effects (font (size {size} {size}) (thickness {size*0.13:.2f}){bold_str}) (justify {align})))')
+        bold_str = "\n\t\t\t\t(bold yes)" if bold else ""
+        justify = f"\n\t\t\t(justify {align})" if align != "center" else ""
+        return (f'\t(gr_text "{text}"\n'
+                f'\t\t(at {x:.4f} {y:.4f} 0)\n'
+                f'\t\t(layer "F.SilkS")\n'
+                f'\t\t(uuid "{uid}")\n'
+                f'\t\t(effects\n'
+                f'\t\t\t(font\n'
+                f'\t\t\t\t(size {size} {size})\n'
+                f'\t\t\t\t(thickness {size*0.15:.2f}){bold_str}\n'
+                f'\t\t\t){justify}\n'
+                f'\t\t)\n'
+                f'\t)')
 
     name = theme.get("name", "Board")
     name_x = (x1 + x2) / 2
@@ -518,11 +527,10 @@ def main():
         # Sync netlist into PCB
         update_pcb_nets(Path(pcb_path), pin_to_net)
 
-        # Add copper pour zones
+        # Add copper pour zones + cartouche
         add_zones_to_pcb(pcb_path, cfg)
-        # TODO: fix cartouche gr_text syntax for KiCad 10
-        # add_cartouche_to_pcb(pcb_path, cfg)
-        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones)")
+        add_cartouche_to_pcb(pcb_path, cfg)
+        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones + cartouche)")
 
         # Render after placement (skip intermediate rounds for speed)
         is_last_round = (rnd == args.rounds - 1)
