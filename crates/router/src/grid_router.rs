@@ -65,6 +65,18 @@ impl GridState {
         let l = self.layer as u64;
         (x << 28) | (y << 8) | l
     }
+
+    /// Unpack from u64 key.
+    #[inline]
+    fn from_key(key: u64) -> Self {
+        let l = (key & 0xFF) as u8;
+        let y = ((key >> 8) & 0xFFFFF) as i32;
+        let x = ((key >> 28) & 0xFFFFF) as i32;
+        // Sign-extend from 20-bit
+        let x = if x & 0x80000 != 0 { x | !0xFFFFF_i32 } else { x };
+        let y = if y & 0x80000 != 0 { y | !0xFFFFF_i32 } else { y };
+        Self { gx: x, gy: y, layer: l }
+    }
 }
 
 /// A* open-set entry, ordered by f-score (min-heap via reversed Ord).
@@ -223,19 +235,14 @@ impl GridMap {
         self.blocked[layer].contains_key(&key)
     }
 
-    /// Check if a via can be placed here.
+    /// Check if a via can be placed here (between two specific layers).
     #[inline]
     pub fn is_via_blocked(&self, gx: i32, gy: i32) -> bool {
-        if self.blocked_vias.contains_key(&pack_xy(gx, gy)) {
-            return true;
-        }
-        // Via must be unblocked on all layers.
-        for layer in 0..self.num_layers {
-            if self.blocked[layer].contains_key(&pack_xy(gx, gy)) {
-                return true;
-            }
-        }
-        false
+        // Only check the via-blocking map (dedicated via obstacles).
+        // Don't check per-layer blocked cells — a via only needs clearance
+        // from other vias, not from traces on the connected layers
+        // (the A* already checks layer blocking at the destination).
+        self.blocked_vias.contains_key(&pack_xy(gx, gy))
     }
 
     /// Paint a rectangular obstacle onto the grid (expanded by clearance).
@@ -496,7 +503,26 @@ pub fn grid_astar(
                 DIAG_COST
             };
 
-            let new_g = g + move_cost;
+            // Turn cost: penalize direction changes to encourage straight runs
+            let turn_cost = if let Some(&parent_key) = parents.get(&key) {
+                let parent = GridState::from_key(parent_key);
+                let prev_dx = (state.gx - parent.gx).signum();
+                let prev_dy = (state.gy - parent.gy).signum();
+                if prev_dx != dx || prev_dy != dy { ORTHO_COST / 10 } else { 0 }
+            } else {
+                0
+            };
+
+            // Direction preference: F.Cu prefers horizontal, B.Cu prefers vertical
+            let dir_penalty = if layer == 0 {
+                // F.Cu: penalize vertical movement
+                if dx == 0 && dy != 0 { ORTHO_COST / 10 } else { 0 }
+            } else {
+                // B.Cu: penalize horizontal movement
+                if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
+            };
+
+            let new_g = g + move_cost + turn_cost + dir_penalty;
             let new_state = GridState::new(nx, ny, state.layer);
             let new_key = new_state.as_key();
 
@@ -505,8 +531,10 @@ pub fn grid_astar(
                 g_costs.insert(new_key, new_g);
                 parents.insert(new_key, key);
                 let h = heuristic_multi(nx, ny, targets);
+                // Weighted A*: h_weight > 1 finds shorter paths faster
+                let h_weighted = h * 2; // h_weight = 2.0 (greedy A*)
                 open.push(OpenEntry {
-                    f_score: new_g + h,
+                    f_score: new_g + h_weighted,
                     g_score: new_g,
                     state: new_state,
                     counter,
@@ -816,10 +844,10 @@ pub fn route_design_grid(
         };
     }
 
-    // Diagonal traces are wider than axis-aligned. Use sqrt(2)/2 ≈ 0.707
-    // factor for worst-case diagonal width to prevent simplified segments
-    // from crossing in continuous space.
-    let trace_half_width = config.trace_width * std::f64::consts::FRAC_1_SQRT_2 + config.clearance;
+    // Obstacle expansion = routing_track_half_width + obstacle_half_width + clearance.
+    // Both the existing trace AND the new routing track have width, so we account
+    // for both halves. This matches KiCadRoutingTools' formula.
+    let trace_half_width = config.trace_width / 2.0 + config.trace_width / 2.0 + config.clearance;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
     // Max iterations for A* per net: generous budget based on grid size.
@@ -886,7 +914,10 @@ pub fn route_design_grid(
                 // the component's obstacle bounding box. We need to allow enough cells
                 // to create a path from the pin out of the obstacle.
                 iter_grid.clear_allowed();
-                let escape_radius = ((config.clearance + 5.0) / grid_step).ceil() as i32;
+                // Allow pins to escape their own component obstacle.
+                // Radius should be just enough to get outside the footprint,
+                // not a huge 5mm hole. Use component clearance + 1 grid cell.
+                let escape_radius = ((config.clearance + config.trace_width) / grid_step).ceil() as i32;
                 for &(px, py, _pl) in &[pair[0], pair[1]] {
                     for l in 0..num_layers {
                         for dy in -escape_radius..=escape_radius {
