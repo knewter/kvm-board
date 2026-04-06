@@ -367,34 +367,39 @@ impl GridMap {
     /// until shared cells become so expensive that nets find alternatives.
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // Net-excluded: current net's own component body → always passable
+        // Net-excluded: current net's own component body → always passable.
+        // Other nets' traces inside are soft-penalized via present_cost_at().
         if self.net_excluded[idx] {
             return true;
         }
-        // Allowed: pin escape zone → passable (overrides component blocking)
+        // Allowed: pin escape zone → passable
         if self.allowed[idx] {
             return true;
         }
-        // Component body → hard block (traces can't go through physical components)
+        // Component body → hard block
         self.blocked[idx] == 0
-        // NOTE: trace_blocked is NOT checked here — it's a soft cost, not a hard block.
-        // This is the core PathFinder principle: let all nets route, penalize sharing.
+        // trace_blocked is soft cost via present_cost_at(), not hard block.
     }
 
     /// PathFinder present cost: penalty for using a cell occupied by other nets.
     /// - Own-net traces: free (trace_owner == current_net_id)
-    /// - Other-net traces: present_cost = trace_blocked * PRESENT_FACTOR
+    /// - Other-net traces: 2x ORTHO per trace occupancy
+    /// - Other-net pads: very high cost (avoid routing through pads entirely)
     /// - History cost: accumulated from previous iterations' overuse
     #[inline]
     fn present_cost_at(&self, idx: usize) -> i32 {
         let mut cost = self.history_cost[idx];
 
+        // Other-net pad: moderate cost to discourage pad-vs-track shorts.
+        // Must be high enough to prefer detour but not so high it exhausts A* budget.
+        if self.pad_blocked[idx] > 0 {
+            cost += ORTHO_COST * 10;
+        }
+
         if self.trace_blocked[idx] > 0 {
-            // Check if this is our own trace
             let own = self.trace_owner[idx] == self.current_net_id
                 && self.trace_blocked[idx] == 1;
             if !own {
-                // Other net's trace: present cost. Crossing 3 traces ≈ 1 via cost.
                 cost += self.trace_blocked[idx] as i32 * ORTHO_COST * 2;
             }
         }
@@ -1367,9 +1372,8 @@ pub fn route_design_grid(
         };
     }
 
-    // Trace blocking radius: just the trace width (no clearance expansion).
-    // With PathFinder congestion negotiation, nearby routing is penalized via
-    // history costs rather than hard-blocked. DRC handles clearance violations.
+    // Trace blocking radius: trace width only (no clearance expansion).
+    // DRC clearance is handled by present_cost_at() soft penalties.
     let trace_half_width = config.trace_width;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
@@ -1405,10 +1409,14 @@ pub fn route_design_grid(
         // Reset grid to just component obstacles for each iteration.
         let mut iter_grid = GridMap::new(&bounds, grid_step, num_layers);
         iter_grid.paint_obstacles(&obstacles, config.clearance);
-        // Pad blocking disabled: creates too many unreachable areas in dense
-        // layouts (43 failed nets vs 6-8 without). The 199 shorts from traces
-        // crossing pads need a different fix (post-routing DRC + reroute).
-        // for pb in &all_pad_blocks { ... block_pad_cell ... }
+        // Paint ALL pad positions as pad_blocked (soft cost, not hard block).
+        // present_cost_at() adds 100x ORTHO for pad_blocked cells, strongly
+        // discouraging routes from crossing other nets' pads.
+        for pb in &all_pad_blocks {
+            for layer in 0..num_layers {
+                iter_grid.block_pad_cell(pb.gx, pb.gy, layer);
+            }
+        }
         // Paint cartouche exclusion zone.
         if let Some(ref page_cart) = cartouche_page_rect {
             for layer in 0..num_layers {
