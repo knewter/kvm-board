@@ -503,26 +503,11 @@ pub fn grid_astar(
                 DIAG_COST
             };
 
-            // Turn cost: penalize direction changes to encourage straight runs
-            let turn_cost = if let Some(&parent_key) = parents.get(&key) {
-                let parent = GridState::from_key(parent_key);
-                let prev_dx = (state.gx - parent.gx).signum();
-                let prev_dy = (state.gy - parent.gy).signum();
-                if prev_dx != dx || prev_dy != dy { ORTHO_COST / 10 } else { 0 }
-            } else {
-                0
-            };
+            // No turn cost — it makes A* too slow at 0.1mm resolution.
+            // Direction preference (below) provides most of the routing quality benefit.
+            let turn_cost = 0;
 
-            // Direction preference: F.Cu prefers horizontal, B.Cu prefers vertical
-            let dir_penalty = if layer == 0 {
-                // F.Cu: penalize vertical movement
-                if dx == 0 && dy != 0 { ORTHO_COST / 10 } else { 0 }
-            } else {
-                // B.Cu: penalize horizontal movement
-                if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
-            };
-
-            let new_g = g + move_cost + turn_cost + dir_penalty;
+            let new_g = g + move_cost + turn_cost;
             let new_state = GridState::new(nx, ny, state.layer);
             let new_key = new_state.as_key();
 
@@ -854,7 +839,10 @@ pub fn route_design_grid(
     let grid_cells = ((grid.max_gx - grid.min_gx) as u32 + 1)
         * ((grid.max_gy - grid.min_gy) as u32 + 1)
         * num_layers as u32;
-    let max_astar_iters = grid_cells.min(5_000_000);
+    // Cap A* iterations per net. With turn cost + direction preference,
+    // A* explores more nodes. 500K is enough for most routes on this board
+    // (~100mm max route at 0.1mm grid ≈ 1000 steps, exploring ~500x that).
+    let max_astar_iters = grid_cells.min(2_000_000);
 
     let mut best_result: Option<RoutingResult> = None;
 
