@@ -32,6 +32,72 @@ def log(msg: str):
     print(msg, flush=True)
 
 
+def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
+    """Add title block / cartouche to the PCB silkscreen layer."""
+    with open(pcb_path) as f:
+        content = f.read()
+
+    ox, oy = cfg.origin_x, cfg.origin_y
+    bw, bh = cfg.width, cfg.height
+    theme = cfg.theme
+
+    # Cartouche in bottom-right corner
+    cart_w = bw * 0.4
+    cart_h = bh * 0.25
+    x1 = ox + bw - cart_w - 1
+    y1 = oy + bh - cart_h - 1
+    x2 = ox + bw - 1
+    y2 = oy + bh - 1
+
+    items = []
+
+    # Border rectangle
+    items.append(f'  (gr_rect (start {x1:.4f} {y1:.4f}) (end {x2:.4f} {y2:.4f}) '
+                 f'(stroke (width 0.15) (type solid)) (fill none) (layer "F.SilkS"))')
+
+    # Horizontal divider (splits cartouche into top title and bottom info)
+    mid_y = y1 + cart_h * 0.5
+    items.append(f'  (gr_line (start {x1:.4f} {mid_y:.4f}) (end {x2:.4f} {mid_y:.4f}) '
+                 f'(stroke (width 0.1) (type solid)) (layer "F.SilkS"))')
+
+    # Board name (large, top half)
+    name = theme.get("name", "Board")
+    name_x = (x1 + x2) / 2
+    name_y = y1 + cart_h * 0.25
+    items.append(f'  (gr_text "{name}" (at {name_x:.4f} {name_y:.4f}) (layer "F.SilkS") '
+                 f'(effects (font (size 3 3) (thickness 0.4)) (justify center)))')
+
+    # Info row: revision, description, URL, date
+    rev = theme.get("rev", "0.1")
+    subtitle = theme.get("subtitle", "")
+    url = theme.get("url", "")
+
+    info_y = mid_y + cart_h * 0.15
+    items.append(f'  (gr_text "REV" (at {x1 + 5:.4f} {info_y:.4f}) (layer "F.SilkS") '
+                 f'(effects (font (size 1 1) (thickness 0.15)) (justify left)))')
+    items.append(f'  (gr_text "{rev}" (at {x1 + 15:.4f} {info_y:.4f}) (layer "F.SilkS") '
+                 f'(effects (font (size 1.5 1.5) (thickness 0.2)) (justify left)))')
+
+    info_y2 = mid_y + cart_h * 0.35
+    if subtitle:
+        items.append(f'  (gr_text "{subtitle}" (at {name_x:.4f} {info_y2:.4f}) (layer "F.SilkS") '
+                     f'(effects (font (size 1 1) (thickness 0.15)) (justify center)))')
+
+    info_y3 = mid_y + cart_h * 0.55
+    if url:
+        items.append(f'  (gr_text "{url}" (at {x1 + 15:.4f} {info_y3:.4f}) (layer "F.SilkS") '
+                     f'(effects (font (size 1 1) (thickness 0.15)) (justify left)))')
+
+    # Insert before closing paren
+    item_text = "\n".join(items)
+    last_paren = content.rfind(")")
+    if last_paren >= 0:
+        content = content[:last_paren] + "\n" + item_text + "\n)\n"
+
+    with open(pcb_path, "w") as f:
+        f.write(content)
+
+
 def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     """Add GND copper pour zones to the PCB for F.Cu, B.Cu, and In1.Cu."""
     with open(pcb_path) as f:
@@ -421,9 +487,10 @@ def main():
         # Sync netlist into PCB
         update_pcb_nets(Path(pcb_path), pin_to_net)
 
-        # Add copper pour zones (GND on F.Cu/B.Cu, GND plane on In1.Cu)
+        # Add copper pour zones and cartouche
         add_zones_to_pcb(pcb_path, cfg)
-        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones)")
+        add_cartouche_to_pcb(pcb_path, cfg)
+        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones + cartouche)")
 
         # Render after placement (skip intermediate rounds for speed)
         is_last_round = (rnd == args.rounds - 1)
