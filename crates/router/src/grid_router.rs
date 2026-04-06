@@ -706,6 +706,34 @@ impl GridMap {
         let x = rem / self.grid_height;
         (self.min_gx + x as i32, self.min_gy + y as i32, layer as u8)
     }
+
+    /// Clear a square escape corridor around a BGA pin, returning the
+    /// (index, saved_obstacle_value) pairs so the corridor can be restored.
+    /// Radius is given in grid cells.
+    pub fn clear_escape_corridor(&mut self, cx: i32, cy: i32, _num_layers: usize, radius: i32) -> Vec<(u32, u16)> {
+        let mut saved: Vec<(u32, u16)> = Vec::new();
+        for layer in 0..self.num_layers {
+            for dy in -radius..=radius {
+                for dx in -radius..=radius {
+                    if let Some(idx) = self.flat_index(cx + dx, cy + dy, layer) {
+                        let prev = self.blocked[idx];
+                        if prev != 0 {
+                            saved.push((idx as u32, prev));
+                            self.blocked[idx] = 0;
+                        }
+                    }
+                }
+            }
+        }
+        saved
+    }
+
+    /// Restore blocked values previously cleared by `clear_escape_corridor`.
+    pub fn restore_escape_corridor(&mut self, saved: &[(u32, u16)]) {
+        for &(idx, val) in saved {
+            self.blocked[idx as usize] = val;
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -902,12 +930,18 @@ pub fn grid_astar(
                 continue;
             }
 
-            // Direction preference: F.Cu=horizontal, B.Cu=vertical
-            // Small penalty (10% of step cost) for non-preferred direction
+            // Direction preference: F.Cu=horizontal, B.Cu=vertical.
+            // Penalty of 5x ORTHO_COST for wrong-direction moves — greater than
+            // the via transition cost (3x), so the router prefers a layer change
+            // over routing in the non-preferred direction on the same layer.
+            // Diagonal moves are penalized when they have a component in the
+            // non-preferred direction, preventing diagonal zigzag workarounds.
             let dir_penalty = if state.layer == 0 {
-                if dx == 0 && dy != 0 { ORTHO_COST / 10 } else { 0 }
+                // F.Cu prefers horizontal — penalize any move with a vertical component.
+                if dy != 0 { ORTHO_COST * 5 } else { 0 }
             } else {
-                if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
+                // B.Cu prefers vertical — penalize any move with a horizontal component.
+                if dx != 0 { ORTHO_COST * 5 } else { 0 }
             };
 
             // PathFinder: present cost (other-net occupancy) + history cost.
@@ -2631,5 +2665,20 @@ mod tests {
         assert_eq!(vias[0].3, 1); // to layer 1
         assert_eq!(vias[1].2, 1); // from layer 1
         assert_eq!(vias[1].3, 0); // to layer 0
+    }
+
+    #[test]
+    fn strong_direction_preference_forces_via() {
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 20.0, 20.0);
+        let grid = GridMap::new(&bounds, 0.1, 2);
+        let src = vec![(100, 50, 0u8)];
+        let tgt = vec![(100, 150, 0u8)];
+        let mut ws = AStarWorkspace::new(grid.flat_size());
+        let via_cost = 3 * ORTHO_COST;
+        let result = grid_astar(&grid, &src, &tgt, via_cost, 1_000_000, &mut ws, 0);
+        assert!(result.is_some(), "should find a path");
+        let path = result.unwrap().path;
+        let has_via = path.windows(2).any(|w| w[0].2 != w[1].2);
+        assert!(has_via, "strong H/V preference should force via for vertical route on F.Cu");
     }
 }
