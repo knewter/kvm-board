@@ -32,6 +32,54 @@ def log(msg: str):
     print(msg, flush=True)
 
 
+def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
+    """Extract actual pad positions from embedded footprints in the PCB.
+
+    Returns {net_name: [[x1,y1], [x2,y2], ...]} with global pad coordinates.
+    This gives the router actual pin positions instead of component centers.
+    """
+    import re as _re
+    import math as _math
+
+    with open(pcb_path) as f:
+        content = f.read()
+
+    # Find footprints with positions and references
+    footprints = []
+    for m in _re.finditer(
+        r'\(footprint\s+"[^"]*"[^\n]*\n\s+\(at\s+([\d.]+)\s+([\d.]+)(?:\s+([\d.]+))?\)', content
+    ):
+        fp_x, fp_y = float(m.group(1)), float(m.group(2))
+        fp_rot = float(m.group(3) or 0)
+        ref_m = _re.search(r'"Reference"\s+"([^"]+)"', content[m.start():m.start()+2000])
+        if ref_m:
+            footprints.append((ref_m.group(1), fp_x, fp_y, fp_rot, m.start()))
+
+    # Extract pads per net
+    from collections import defaultdict
+    net_pads: dict[str, list[list[float]]] = defaultdict(list)
+
+    for ref, fp_x, fp_y, fp_rot, start in footprints:
+        block = content[start:start+10000]
+        for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+\w+\s+\w+', block):
+            after = block[pm.start():pm.start()+300]
+            at_m = _re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
+            net_m = _re.search(r'\(net\s+"([^"]+)"\)', after)
+            if at_m and net_m:
+                lx, ly = float(at_m.group(1)), float(at_m.group(2))
+                net = net_m.group(1)
+                rot_r = _math.radians(fp_rot)
+                gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
+                gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                # Deduplicate (same position for same net)
+                existing = net_pads[net]
+                if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
+                    net_pads[net].append([round(gx, 4), round(gy, 4)])
+
+    # Only return nets with 2+ pads (routable)
+    return {n: pts for n, pts in net_pads.items() if len(pts) >= 2}
+
+
 def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
     """Add title block / cartouche to the PCB silkscreen layer."""
     with open(pcb_path) as f:
@@ -587,7 +635,13 @@ def main():
         # Add copper pour zones + cartouche
         add_zones_to_pcb(pcb_path, cfg)
         add_cartouche_to_pcb(pcb_path, cfg)
-        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones + cartouche)")
+
+        # Extract actual pad positions from embedded footprints for the router
+        pad_positions = extract_pad_positions(pcb_path)
+        pad_pos_path = f"/tmp/{board_name}-pad-positions.json"
+        with open(pad_pos_path, "w") as f:
+            json.dump(pad_positions, f)
+        log(f"[{time.time()-t0:.1f}s] PCB exported ({len(pad_positions)} nets with pad positions)")
 
         # Render after placement (skip intermediate rounds for speed)
         is_last_round = (rnd == args.rounds - 1)
@@ -607,7 +661,8 @@ def main():
             rust_out = f"/tmp/{board_name}-rust-routed.kicad_pcb"
             result = subprocess.run(
                 [rust_router, str(design_toml), rust_out,
-                 "--positions", pcb_path, "--multilayer", "--grid-step", "0.1"],
+                 "--positions", pcb_path, "--multilayer", "--grid-step", "0.1",
+                 "--pad-positions", pad_pos_path],
                 capture_output=True, text=True, timeout=60,
             )
             if result.returncode == 0 and Path(rust_out).exists():

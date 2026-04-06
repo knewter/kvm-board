@@ -22,6 +22,12 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .map(|s| Path::new(s.as_str()));
 
+    // Optional: --pad-positions <json_file> for actual pad coordinates
+    let pad_positions_path = args.iter()
+        .position(|a| a == "--pad-positions")
+        .and_then(|i| args.get(i + 1))
+        .map(|s| s.as_str());
+
     // Load design
     eprintln!("Loading design from {:?}...", design_path);
     let mut design = match load_design(design_path) {
@@ -62,6 +68,30 @@ fn main() {
         .and_then(|s| s.parse::<f64>().ok())
     {
         config.grid_step = gs;
+    }
+
+    // Load pad positions if provided
+    if let Some(pad_path) = pad_positions_path {
+        match std::fs::read_to_string(pad_path) {
+            Ok(json_str) => {
+                // Parse JSON: {"net_name": [[x1,y1], [x2,y2], ...], ...}
+                let parsed: std::collections::HashMap<String, Vec<Vec<f64>>> =
+                    serde_json::from_str(&json_str).unwrap_or_default();
+                let mut pad_map = std::collections::HashMap::new();
+                for (net, positions) in parsed {
+                    let pts: Vec<(f64, f64)> = positions.iter()
+                        .filter(|p| p.len() >= 2)
+                        .map(|p| (p[0], p[1]))
+                        .collect();
+                    if pts.len() >= 2 {
+                        pad_map.insert(net, pts);
+                    }
+                }
+                eprintln!("  Loaded {} nets with pad positions from {:?}", pad_map.len(), pad_path);
+                config.pad_positions = Some(pad_map);
+            }
+            Err(e) => eprintln!("  Warning: could not read pad positions: {e}"),
+        }
     }
 
     eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",

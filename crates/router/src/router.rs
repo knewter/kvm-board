@@ -38,6 +38,10 @@ pub struct RoutingConfig {
     /// When > 0, adds a sparse grid of routing waypoints across the board to help
     /// A* find paths through dense obstacle fields. Set to 0.0 to disable.
     pub grid_step: f64,
+    /// Override pin positions with actual pad coordinates from footprints.
+    /// Map of net_name -> [(x, y), ...] in page coordinates.
+    /// When set, routes from these positions instead of component centers.
+    pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64)>>>,
 }
 
 impl Default for RoutingConfig {
@@ -53,6 +57,7 @@ impl Default for RoutingConfig {
             via_clearance: 0.15,
             multilayer: false,
             grid_step: 0.0,
+            pad_positions: None,
         }
     }
 }
@@ -204,8 +209,21 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
         }
     }
 
-    // Collect net pins, replacing BGA center positions with escape via positions.
-    let net_pins = collect_net_pins_with_fanout(design, &fanout);
+    // Collect net pins. Use actual pad positions if provided, otherwise component centers.
+    let net_pins = if let Some(ref pad_pos) = config.pad_positions {
+        // Use actual pad positions from footprint geometry
+        let mut pins = Vec::new();
+        for (net_name, positions) in pad_pos {
+            let points: Vec<Point> = positions.iter().map(|&(x, y)| Point::new(x, y)).collect();
+            if points.len() >= 2 {
+                pins.push((net_name.clone(), points));
+            }
+        }
+        eprintln!("  Using {} nets with actual pad positions", pins.len());
+        pins
+    } else {
+        collect_net_pins_with_fanout(design, &fanout)
+    };
 
     // If grid_step > 0, use the grid-based router (both single and multilayer).
     if config.grid_step > 0.0 {
