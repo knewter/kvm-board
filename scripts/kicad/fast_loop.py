@@ -695,6 +695,35 @@ def main():
             fy = sum(positions[cr][1] for _, cr in valid) / len(valid)
             fy = max(max_h / 2 + 2.0, min(fy, cfg.height - max_h / 2 - 2.0))
 
+            # Check for overlaps with OTHER placed components along this edge.
+            # The module body spans from header 1 to header 2 in X, and max_h in Y.
+            # Push module Y to avoid overlapping any component (esp. tall connectors).
+            mod_x1 = fx - max_w / 2 - 1.0
+            mod_x2 = fx + spacing * (len(valid) - 1) + max_w / 2 + 1.0
+            mod_y1 = fy - max_h / 2
+            mod_y2 = fy + max_h / 2
+            module_refs = {cr for _, cr in valid}
+            for other_ref, (ox, oy) in positions.items():
+                if other_ref in module_refs:
+                    continue
+                ow = comp_widths.get(other_ref, 1.0)
+                oh = comp_heights.get(other_ref, 1.0)
+                # Check if other component overlaps the module zone
+                if (ox + ow/2 > mod_x1 and ox - ow/2 < mod_x2 and
+                    oy + oh/2 > mod_y1 and oy - oh/2 < mod_y2):
+                    # Overlap — push module below the conflicting component
+                    push_below = oy + oh/2 + 2.0 + max_h / 2
+                    push_above = oy - oh/2 - 2.0 - max_h / 2
+                    # Pick direction with less displacement
+                    if abs(push_below - fy) < abs(push_above - fy):
+                        fy = push_below
+                    else:
+                        fy = push_above
+                    fy = max(max_h / 2 + 2.0, min(fy, cfg.height - max_h / 2 - 2.0))
+                    # Recompute module zone
+                    mod_y1 = fy - max_h / 2
+                    mod_y2 = fy + max_h / 2
+
             # Clamp X to board bounds
             total_w = spacing * (len(valid) - 1) + max_w
             fx = max(max_w / 2 + 1.0, min(fx, cfg.width - total_w + max_w / 2 - 1.0))
