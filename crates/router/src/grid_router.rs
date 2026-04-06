@@ -1825,6 +1825,94 @@ pub fn route_design_grid(
             iter_grid.clear_net_excluded();
         }
 
+        // Deferred reroute: retry failed/ripped nets with escape corridor clearing.
+        let failed_snap: Vec<String> = failed.clone();
+        let mut recovered = 0u32;
+        for fname in &failed_snap {
+            let fni = match net_pins.iter().position(|(n, _)| n == fname) {
+                Some(i) => i, None => continue,
+            };
+            let (_, ref fp) = net_pins[fni];
+            if fp.len() < 2 || !net_trace_cells[fni].is_empty() { continue; }
+
+            iter_grid.clear_net_excluded();
+            iter_grid.set_current_net(fni as u32 + 1);
+            for fpin in fp {
+                for obs in &obstacles {
+                    let exp = obs.rect.expanded(config.clearance);
+                    if exp.contains(fpin) {
+                        let (gxm, gym) = (to_grid(exp.x, grid_step), to_grid(exp.y, grid_step));
+                        let (gxx, gyx) = (to_grid(exp.x+exp.w, grid_step), to_grid(exp.y+exp.h, grid_step));
+                        for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
+                            iter_grid.exclude_for_net(gx2, gy2, l);
+                        }}}
+                    }
+                }
+                let (fgx, fgy) = (to_grid(fpin.x, grid_step), to_grid(fpin.y, grid_step));
+                for l in 0..num_layers { for dy2 in -20..=20i32 { for dx2 in -20..=20i32 {
+                    iter_grid.exclude_for_net(fgx+dx2, fgy+dy2, l);
+                }}}
+            }
+            // Clear escape corridors around pins
+            let fgpins: Vec<(i32,i32,u8)> = fp.iter().map(|p| (to_grid(p.x,grid_step),to_grid(p.y,grid_step),0u8)).collect();
+            let mut fcorr: Vec<(u32,u16)> = Vec::new();
+            for &(px,py,_) in &fgpins {
+                fcorr.extend(iter_grid.clear_escape_corridor(px,py,num_layers,40));
+            }
+            let fedges = rmst_edges(&fgpins);
+            let mut fok = true;
+            for &(fs,ft) in &fedges {
+                let fsrc = vec![fgpins[fs]]; let ftgt = vec![fgpins[ft]];
+                iter_grid.clear_allowed();
+                for &(px,py,_) in &[fsrc[0],ftgt[0]] {
+                    let (wx,wy) = (to_world(px,grid_step),to_world(py,grid_step));
+                    for obs in &obstacles {
+                        let exp = obs.rect.expanded(config.clearance);
+                        if exp.contains(&Point::new(wx,wy)) {
+                            let (gxm,gym) = (to_grid(exp.x,grid_step),to_grid(exp.y,grid_step));
+                            let (gxx,gyx) = (to_grid(exp.x+exp.w,grid_step),to_grid(exp.y+exp.h,grid_step));
+                            for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
+                                iter_grid.allow_cell(gx2,gy2,l);
+                            }}}
+                        }
+                    }
+                }
+                workspace.reset();
+                let fr = grid_astar(&iter_grid,&fsrc,&ftgt,via_cost_grid,500_000,&mut workspace,pfac_grid);
+                let fr = match fr {
+                    Some(r) => Some(r),
+                    None => { workspace.reset(); grid_astar(&iter_grid,&ftgt,&fsrc,via_cost_grid,500_000,&mut workspace,pfac_grid).map(|mut r|{r.path.reverse();r}) }
+                };
+                match fr {
+                    Some(ar) => {
+                        let p = ar.path.clone();
+                        let c = paint_grid_path_onto_grid(&mut iter_grid,&p,trace_half_width,grid_step,fni as u32+1);
+                        net_trace_cells[fni].extend_from_slice(&c);
+                        let expand = (trace_half_width/grid_step).ceil() as i32;
+                        for &(gx,gy,layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
+                            iter_grid.exclude_for_net(gx+ex,gy+ey,layer as usize);
+                        }}}
+                        let simp = simplify_path(&p);
+                        let tight = manhattan_straighten(&simp);
+                        for (ls,pts) in split_grid_path_by_layer(&tight,grid_step) {
+                            if pts.len()>=2 { routes.push(RouteResult{net_name:fname.clone(),points:pts,layer:ls,width:config.trace_width}); }
+                        }
+                        for (vx,vy,_,_) in extract_grid_vias(&tight,grid_step,config.via_diameter,config.via_drill) {
+                            iter_grid.paint_via(vx,vy,config.via_diameter,config.clearance);
+                            all_vias.push(ViaResult{net_name:fname.clone(),x:vx,y:vy,diameter:config.via_diameter,drill:config.via_drill,layers:("F.Cu".to_string(),"B.Cu".to_string())});
+                        }
+                    }
+                    None => { fok = false; break; }
+                }
+            }
+            iter_grid.restore_escape_corridor(&fcorr);
+            iter_grid.clear_net_excluded();
+            if fok { failed.retain(|f| f != fname); recovered += 1; }
+        }
+        if recovered > 0 {
+            eprintln!("  Deferred reroute: {} of {} recovered", recovered, failed_snap.len());
+        }
+
         let current_result = RoutingResult {
             routes,
             vias: all_vias,
