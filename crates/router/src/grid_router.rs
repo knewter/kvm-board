@@ -1122,13 +1122,30 @@ pub fn route_design_grid(
                     let wy = to_world(py, grid_step);
 
                     if has_pad_positions {
-                        // Pad positions: pin is near component edge.
-                        // Allow a small radius to escape the clearance expansion.
-                        let r = ((config.clearance * 3.0 + config.trace_width) / grid_step).ceil() as i32;
-                        let r = r.max(3); // minimum 3 cells
+                        // Pad positions: find distance from pin to nearest free cell.
+                        // SMD pads near component edge need small escape (clearance only).
+                        // BGA/THT pads deep inside need larger escape.
+                        let mut escape_r = ((config.clearance * 3.0 + config.trace_width) / grid_step).ceil() as i32;
+                        escape_r = escape_r.max(3);
+
+                        // Check if pin is deep inside an obstacle — increase radius
+                        for obs in &obstacles {
+                            let exp = obs.rect.expanded(config.clearance);
+                            if exp.contains(&Point::new(wx, wy)) {
+                                // Distance from pin to nearest edge of expanded obstacle
+                                let dx_l = (wx - exp.x).abs();
+                                let dx_r = (exp.x + exp.w - wx).abs();
+                                let dy_t = (wy - exp.y).abs();
+                                let dy_b = (exp.y + exp.h - wy).abs();
+                                let min_edge_dist = dx_l.min(dx_r).min(dy_t).min(dy_b);
+                                let needed = ((min_edge_dist + config.clearance * 2.0) / grid_step).ceil() as i32;
+                                escape_r = escape_r.max(needed).min(80); // cap at 8mm
+                            }
+                        }
+
                         for l in 0..num_layers {
-                            for dy in -r..=r {
-                                for dx in -r..=r {
+                            for dy in -escape_r..=escape_r {
+                                for dx in -escape_r..=escape_r {
                                     iter_grid.allow_cell(px + dx, py + dy, l);
                                 }
                             }
