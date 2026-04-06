@@ -400,7 +400,9 @@ impl GridMap {
             let own = self.trace_owner[idx] == self.current_net_id
                 && self.trace_blocked[idx] == 1;
             if !own {
-                cost += self.trace_blocked[idx] as i32 * ORTHO_COST * 2;
+                // Crossing ONE trace cell must cost more than a via (3*ORTHO=30).
+                // At 5x (50 per cell), one crossing > via → forces layer change.
+                cost += self.trace_blocked[idx] as i32 * ORTHO_COST * 5;
             }
         }
 
@@ -1398,12 +1400,11 @@ pub fn route_design_grid(
     // dominate and no cell is shared by multiple nets → zero crossings.
     let flat_size = grid.flat_size();
     let mut history_cost: Vec<i32> = vec![0; flat_size];
-    // PathFinder: present cost only (no history accumulation for now).
-    // The present cost alone steers routes away from congestion. History
-    // would help convergence but our trace expansion creates phantom overuse
-    // (200K cells "shared" due to proximity, not actual overlap).
-    let history_increment = 0i32;
-    let history_cap = ORTHO_COST * 20;
+    // PathFinder history: accumulate cost on overused cells each iteration.
+    // Only counts cells with trace_blocked > 1 (actual sharing, not proximity).
+    // Gentle increment so nets have time to spread across iterations.
+    let history_increment = 1i32; // very gentle — 1 per overuse per iteration
+    let history_cap = ORTHO_COST * 5; // cap at 5x step cost (50)
 
     for iteration in 0..config.max_iterations {
         // Reset grid to just component obstacles for each iteration.
@@ -1510,12 +1511,12 @@ pub fn route_design_grid(
                         }
                     }
                 }
-                // Also exclude a zone around each pin — covers cases where the pin
-                // is near an obstacle boundary but not geometrically inside it
-                // (due to origin offsets in DIN headers).
+                // Pin escape: 2mm radius (20 cells) for pins not inside any
+                // obstacle. Small enough to avoid blasting through other
+                // components' pads, large enough for origin-offset edge cases.
                 let gx = to_grid(pin.x, grid_step);
                 let gy = to_grid(pin.y, grid_step);
-                let r = 50i32; // 5mm radius — large enough to escape any component
+                let r = 20i32; // 2mm radius
                 for l in 0..num_layers {
                     for dy in -r..=r {
                         for dx in -r..=r {
