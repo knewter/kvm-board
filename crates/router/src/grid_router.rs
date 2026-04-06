@@ -1486,36 +1486,64 @@ pub fn route_design_grid(
             let mut net_routed = true;
             let mut edge_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
 
-            // Per-net obstacle exclusion: mark all component obstacles containing
-            // ANY pin of this net as net_excluded. The current net can route through
-            // its own component body and its own traces, but NOT other nets' traces.
+            // Per-net obstacle exclusion: mark cells around each pin as net_excluded.
+            // For small components (< 5mm): exclude the full component body.
+            // For large components (BGA ICs): only exclude a radius around the pin
+            // to minimize the zone where crossings can occur.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
+            let small_threshold = 5.0; // mm — components smaller than this get full exclusion
             for pin in pins {
+                let gx = to_grid(pin.x, grid_step);
+                let gy = to_grid(pin.y, grid_step);
+                let mut used_full_obs = false;
+
                 for obs in &obstacles {
                     let exp = obs.rect.expanded(config.clearance);
                     if exp.contains(pin) {
-                        let gx_min = to_grid(exp.x, grid_step);
-                        let gy_min = to_grid(exp.y, grid_step);
-                        let gx_max = to_grid(exp.x + exp.w, grid_step);
-                        let gy_max = to_grid(exp.y + exp.h, grid_step);
-                        for l in 0..num_layers {
-                            for gy in gy_min..=gy_max {
-                                for gx in gx_min..=gx_max {
-                                    iter_grid.exclude_for_net(gx, gy, l);
+                        if exp.w < small_threshold && exp.h < small_threshold {
+                            // Small component: exclude full body
+                            let gx_min = to_grid(exp.x, grid_step);
+                            let gy_min = to_grid(exp.y, grid_step);
+                            let gx_max = to_grid(exp.x + exp.w, grid_step);
+                            let gy_max = to_grid(exp.y + exp.h, grid_step);
+                            for l in 0..num_layers {
+                                for gy2 in gy_min..=gy_max {
+                                    for gx2 in gx_min..=gx_max {
+                                        iter_grid.exclude_for_net(gx2, gy2, l);
+                                    }
                                 }
                             }
+                            used_full_obs = true;
                         }
+                        // Large component: just use BFS escape (below)
                     }
                 }
-                // Also exclude a small zone around pins not inside any obstacle
-                let gx = to_grid(pin.x, grid_step);
-                let gy = to_grid(pin.y, grid_step);
-                let r = ((config.clearance + config.trace_width) / grid_step).ceil() as i32;
-                for l in 0..num_layers {
-                    for dy in -r..=r {
-                        for dx in -r..=r {
-                            iter_grid.exclude_for_net(gx + dx, gy + dy, l);
+
+                if !used_full_obs {
+                    // Large component: compute escape radius from pin to nearest
+                    // obstacle edge, then exclude that radius around the pin.
+                    let mut escape_r = ((config.clearance * 3.0 + config.trace_width) / grid_step).ceil() as i32;
+                    escape_r = escape_r.max(3);
+                    let wx = to_world(gx, grid_step);
+                    let wy = to_world(gy, grid_step);
+                    for obs in &obstacles {
+                        let exp = obs.rect.expanded(config.clearance);
+                        if exp.contains(&Point::new(wx, wy)) {
+                            let dx_l = (wx - exp.x).abs();
+                            let dx_r = (exp.x + exp.w - wx).abs();
+                            let dy_t = (wy - exp.y).abs();
+                            let dy_b = (exp.y + exp.h - wy).abs();
+                            let min_edge_dist = dx_l.min(dx_r).min(dy_t).min(dy_b);
+                            let needed = ((min_edge_dist + config.clearance * 2.0) / grid_step).ceil() as i32;
+                            escape_r = escape_r.max(needed).min(80);
+                        }
+                    }
+                    for l in 0..num_layers {
+                        for dy in -escape_r..=escape_r {
+                            for dx in -escape_r..=escape_r {
+                                iter_grid.exclude_for_net(gx + dx, gy + dy, l);
+                            }
                         }
                     }
                 }
