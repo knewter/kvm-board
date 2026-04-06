@@ -217,38 +217,44 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         dir_a.cmp(&dir_b).then(a.channel_key.cmp(&b.channel_key))
     });
 
-    // Layer assignment: within each direction group, alternate F.Cu/B.Cu
-    // for pins sharing the same channel to prevent same-layer crossing.
-    // Also: inner ring pins go to B.Cu (they cross more channels to escape).
-    let mid_row = config.rows / 2;
-    let mid_col = config.cols / 2;
+    // Layer assignment for 0.5mm pitch BGA:
+    // At 0.5mm pitch with 0.15mm trace / 0.1mm clearance, ZERO traces fit
+    // between adjacent pads (channel = 0.25mm, trace needs 0.35mm).
+    // So ALL signal pins get via-in-pad and escape radially outward.
+    //
+    // Outer ring (perimeter): via-in-pad to F.Cu→B.Cu, escape on F.Cu outward.
+    //   These pins face open space — no inter-pad routing needed.
+    // Inner rings: via-in-pad to B.Cu, escape on B.Cu outward.
+    //   Their escape traces are BELOW the F.Cu outer ring traces — no crossing.
 
     for sig in &signals {
-        // Inner pins (rings 2+) escape on B.Cu to avoid crossing outer ring traces.
-        // Outer pins (rings 0-1) escape on F.Cu.
-        let is_inner = sig.row >= 2 && sig.row < config.rows - 2
-            && sig.col >= 2 && sig.col < config.cols - 2;
-        let layer = if is_inner { "B.Cu" } else { "F.Cu" };
+        let is_perimeter = sig.row == 0 || sig.row == config.rows - 1
+            || sig.col == 0 || sig.col == config.cols - 1;
+        let is_second_ring = !is_perimeter && (
+            sig.row == 1 || sig.row == config.rows - 2
+            || sig.col == 1 || sig.col == config.cols - 2
+        );
 
+        // Layer: perimeter + second ring on F.Cu, inner rings on B.Cu
+        let escape_layer = if is_perimeter || is_second_ring { "F.Cu" } else { "B.Cu" };
+
+        // ALL signal pins get via-in-pad (F.Cu→B.Cu transition at pad)
+        vias.push(ViaResult {
+            net_name: sig.net_name.clone(),
+            x: sig.pad.x, y: sig.pad.y,
+            diameter: 0.3, drill: 0.15,
+            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+        });
+
+        // Escape trace: short radial stub from pad to via outside courtyard
         traces.push(RouteResult {
             net_name: sig.net_name.clone(),
             points: vec![(sig.pad.x, sig.pad.y), (sig.via.x, sig.via.y)],
-            layer: layer.to_string(),
+            layer: escape_layer.to_string(),
             width: trace_width,
         });
 
-        // Via: if escape is on B.Cu, via goes from B.Cu pad (via-in-pad).
-        // If on F.Cu, via at escape point transitions to B.Cu for general routing.
-        if is_inner {
-            // Via-in-pad to B.Cu, then escape trace on B.Cu
-            vias.push(ViaResult {
-                net_name: sig.net_name.clone(),
-                x: sig.pad.x, y: sig.pad.y,
-                diameter: 0.3, drill: 0.15,
-                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
-            });
-        }
-        // Escape via at boundary (for general router access)
+        // Escape via at boundary (where general router picks up)
         vias.push(ViaResult {
             net_name: sig.net_name.clone(),
             x: sig.via.x, y: sig.via.y,

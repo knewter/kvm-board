@@ -1576,7 +1576,7 @@ pub fn route_design_grid(
                 // Pin escape: 2mm radius around each pin for origin-offset cases.
                 let gx = to_grid(pin.x, grid_step);
                 let gy = to_grid(pin.y, grid_step);
-                let r = 20i32;
+                let r = 5i32; // 0.5mm — just enough for pin escape, minimizes crossing zone
                 for l in 0..num_layers {
                     for dy in -r..=r {
                         for dx in -r..=r {
