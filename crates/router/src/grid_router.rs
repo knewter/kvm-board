@@ -412,19 +412,20 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body. Overrides trace + component blocking.
-        if self.net_excluded[idx] {
-            return true;
-        }
-        // Outside escape: traces hard-block.
+        // trace_blocked: HARD everywhere. Before routing each net, other nets'
+        // traces are removed from the net's component bodies via
+        // clear_traces_in_excluded(), giving clean escape. No override needed.
         if self.trace_blocked[idx] > 0 {
             return false;
+        }
+        // net_excluded: own component body → override component blocking only.
+        if self.net_excluded[idx] {
+            return true;
         }
         if self.allowed[idx] {
             return true;
         }
         self.blocked[idx] == 0
-        // pad_blocked is soft cost via present_cost_at, not hard block.
     }
 
     /// BFS from a pin inside a component body, clearing trace_blocked along
@@ -1696,6 +1697,32 @@ pub fn route_design_grid(
                 }
             }
 
+            // Clear traces in a small radius around each pin (not entire body).
+            // This gives escape without displacing too many other nets.
+            let mut body_saved: Vec<(u32, u16)> = Vec::new();
+            let mut displaced_nets: rustc_hash::FxHashSet<usize> = rustc_hash::FxHashSet::default();
+            let escape_clear_r = 8i32; // 0.8mm — enough for escape + trace width
+            for pin in pins {
+                let gx = to_grid(pin.x, grid_step);
+                let gy = to_grid(pin.y, grid_step);
+                for l in 0..num_layers {
+                    for dy in -escape_clear_r..=escape_clear_r {
+                        for dx in -escape_clear_r..=escape_clear_r {
+                            if let Some(idx) = iter_grid.cell_index(gx + dx, gy + dy, l) {
+                                if iter_grid.trace_blocked[idx] > 0 {
+                                    let owner = iter_grid.trace_owner[idx] as usize;
+                                    if owner > 0 && owner <= net_pins.len() && owner - 1 != ni {
+                                        displaced_nets.insert(owner - 1);
+                                    }
+                                    body_saved.push((idx as u32, iter_grid.trace_blocked[idx]));
+                                    iter_grid.trace_blocked[idx] = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             for (edge_idx, &(src_pin, tgt_pin)) in edges.iter().enumerate() {
                 let sources = vec![grid_pins[src_pin]];
                 let targets = vec![grid_pins[tgt_pin]];
@@ -1848,6 +1875,24 @@ pub fn route_design_grid(
                 }
             } else {
                 failed.push(net_name.clone());
+            }
+
+            // Restore body traces that were cleared for this net's escape.
+            iter_grid.restore_traces_in_excluded(&body_saved);
+
+            // Displaced nets: rip up conflicting ones for reroute in next iteration.
+            for &dnet in &displaced_nets {
+                let dname = &net_pins[dnet].0;
+                let has_conflict = net_trace_cells[dnet].iter().any(|&idx| {
+                    iter_grid.trace_blocked[idx as usize] > 1
+                });
+                if has_conflict {
+                    iter_grid.remove_net_traces(&net_trace_cells[dnet]);
+                    routes.retain(|r| r.net_name != *dname);
+                    all_vias.retain(|v| v.net_name != *dname);
+                    net_trace_cells[dnet].clear();
+                    if !failed.contains(dname) { failed.push(dname.clone()); }
+                }
             }
 
             // Clear net exclusion for the next net.
