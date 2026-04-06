@@ -615,11 +615,24 @@ def main():
 
         # Render + 3D only on first and last rounds
         if is_last_round or rnd == 0:
+            # 2D plot (PDF→PNG) shows actual copper traces; 3D render hides them
             render_name2 = f"round-{rnd}-routed.png"
+            pdf_path = str(state_dir / f"round-{rnd}-routed.pdf")
+            png_path = str(state_dir / render_name2)
             subprocess.run([
-                "kicad-cli", "pcb", "render", drc_target,
-                "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
+                "kicad-cli", "pcb", "export", "pdf", drc_target,
+                "-o", pdf_path, "--layers", "F.Cu,B.Cu,F.SilkS,Edge.Cuts",
             ], capture_output=True, timeout=30)
+            # Convert PDF to PNG
+            subprocess.run(["pdftoppm", "-png", "-r", "300", "-singlefile",
+                            pdf_path, png_path.replace(".png", "")],
+                           capture_output=True, timeout=15)
+            # Fallback to 3D render if pdftoppm not available
+            if not Path(png_path).exists():
+                subprocess.run([
+                    "kicad-cli", "pcb", "render", drc_target,
+                    "-o", png_path, "--width", "1600", "--height", "1200",
+                ], capture_output=True, timeout=30)
             emit_render(render_name2, f"R{rnd} routed")
 
             emit_step(f"R{rnd} 3D Export", "render")
