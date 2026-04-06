@@ -275,8 +275,6 @@ impl GridMap {
     }
 
     /// Remove a net's trace contributions from the grid.
-    /// After this, trace_blocked only contains OTHER nets' traces.
-    /// Call before routing net N so A* doesn't see its own traces as obstacles.
     pub fn remove_net_traces(&mut self, cells: &[u32]) {
         for &idx in cells {
             let i = idx as usize;
@@ -285,12 +283,34 @@ impl GridMap {
     }
 
     /// Restore a net's trace contributions to the grid.
-    /// Call after routing to re-add the net's traces for other nets to see.
     pub fn restore_net_traces(&mut self, cells: &[u32], net_id: u32) {
         for &idx in cells {
             let i = idx as usize;
             self.trace_blocked[i] = self.trace_blocked[i].saturating_add(1);
             self.trace_owner[i] = net_id;
+        }
+    }
+
+    /// Temporarily clear trace_blocked for all net_excluded cells.
+    /// Returns saved (idx, old_value) pairs for restoration.
+    /// This gives pins a clean escape through their component body
+    /// without crossing other nets' traces (they're removed, not overridden).
+    pub fn clear_traces_in_excluded(&mut self) -> Vec<(u32, u16)> {
+        let mut saved = Vec::new();
+        for &idx in &self.net_excluded_dirty {
+            let i = idx as usize;
+            if self.trace_blocked[i] > 0 {
+                saved.push((idx, self.trace_blocked[i]));
+                self.trace_blocked[i] = 0;
+            }
+        }
+        saved
+    }
+
+    /// Restore trace_blocked values that were cleared by clear_traces_in_excluded.
+    pub fn restore_traces_in_excluded(&mut self, saved: &[(u32, u16)]) {
+        for &(idx, val) in saved {
+            self.trace_blocked[idx as usize] = val;
         }
     }
 
@@ -389,14 +409,13 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body + own RMST edges → passable.
-        // Overrides trace_blocked for BGA/IC escape. Per-net removal ensures
-        // most trace_blocked is from other nets, but some crossing inside
-        // component bodies is unavoidable for escape.
+        // net_excluded: own component body → passable.
+        // Overrides trace_blocked for BGA escape. Crossings inside body
+        // are penalized via present_cost_at() to discourage unnecessary crossing.
         if self.net_excluded[idx] {
             return true;
         }
-        // Outside escape zones: other nets' traces hard-block.
+        // Outside escape: traces hard-block, no crossing possible.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
@@ -406,13 +425,18 @@ impl GridMap {
         self.blocked[idx] == 0
     }
 
-    /// Cost for congestion (history + pad proximity). No trace crossing cost
-    /// since trace_blocked is now hard — crossings are impossible.
+    /// Present cost: history + pad + crossing inside escape zones.
+    /// Outside escape zones, traces hard-block so no crossing cost needed.
+    /// Inside net_excluded, traces are passable but penalized here.
     #[inline]
     fn present_cost_at(&self, idx: usize) -> i32 {
         let mut cost = self.history_cost[idx];
         if self.pad_blocked[idx] > 0 {
             cost += ORTHO_COST * 10;
+        }
+        // Crossing penalty inside escape zones: mild to maintain routability.
+        if self.net_excluded[idx] && self.trace_blocked[idx] > 0 {
+            cost += self.trace_blocked[idx] as i32 * ORTHO_COST * 2;
         }
         cost
     }
