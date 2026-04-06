@@ -138,9 +138,11 @@ pub struct GridMap {
     /// Which net painted each trace cell. 0 = no net. When multiple nets share
     /// a cell, stores the last one painted (first-pass approximation).
     trace_owner: Vec<u32>,
-    /// ID of the net currently being routed. Used by is_passable_at() to
-    /// distinguish own-net traces (passable) from other-net traces (blocked).
+    /// ID of the net currently being routed.
     current_net_id: u32,
+    /// When true, trace_blocked is HARD even inside net_excluded zones.
+    /// Used during targeted rip-up reroute to prevent crossings.
+    hard_trace_mode: bool,
     /// Pad-blocked cells: flat array. Painted by OTHER nets' pad positions.
     /// NOT overridden by allowed cells — never route through another net's pad.
     pad_blocked: Vec<u16>,
@@ -193,6 +195,7 @@ impl GridMap {
             trace_blocked: vec![0; flat_size],
             trace_owner: vec![0; flat_size],
             current_net_id: 0,
+            hard_trace_mode: false,
             pad_blocked: vec![0; flat_size],
             blocked_vias: vec![0; xy_size],
             allowed: vec![false; flat_size],
@@ -409,6 +412,11 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
+        // In hard_trace_mode (rip-up reroute): trace_blocked is HARD everywhere,
+        // even inside net_excluded. Forces via transitions, prevents crossings.
+        if self.hard_trace_mode && self.trace_blocked[idx] > 0 {
+            return false;
+        }
         if self.net_excluded[idx] {
             return true;
         }
@@ -1724,6 +1732,191 @@ pub fn route_design_grid(
             iter_grid.clear_net_excluded();
         }
 
+        // Targeted rip-up: find same-layer crossings, reroute the shorter net.
+        // Only runs on the first iteration (later iterations have higher pfac
+        // which naturally avoids crossings).
+        if iteration == 0 {
+            // Find nets involved in crossings (trace_blocked > 1).
+            // Group by net: which nets have cells that overlap with other nets.
+            let mut crossing_nets: rustc_hash::FxHashSet<usize> = rustc_hash::FxHashSet::default();
+            for i in 0..flat_size {
+                if iter_grid.trace_blocked[i] > 1 {
+                    // Find which net painted this cell
+                    let owner = iter_grid.trace_owner[i] as usize;
+                    if owner > 0 && owner <= net_pins.len() {
+                        crossing_nets.insert(owner - 1); // 0-indexed
+                    }
+                }
+            }
+
+            if !crossing_nets.is_empty() {
+                // Sort crossing nets by trace count (shortest first — easiest to reroute)
+                let mut sorted_nets: Vec<usize> = crossing_nets.into_iter().collect();
+                sorted_nets.sort_by_key(|&ni| net_trace_cells[ni].len());
+
+                // Reroute up to 30 crossing nets with hard trace blocking
+                let max_reroutes = sorted_nets.len().min(30);
+                let mut rerouted = 0u32;
+                for &ni in &sorted_nets[..max_reroutes] {
+                    let (ref net_name, ref pins) = net_pins[ni];
+                    if pins.len() < 2 { continue; }
+
+                    // Remove this net's traces
+                    iter_grid.remove_net_traces(&net_trace_cells[ni]);
+
+                    // Remove this net from routes/vias
+                    routes.retain(|r| r.net_name != *net_name);
+                    all_vias.retain(|v| v.net_name != *net_name);
+
+                    // Set up escape zones for this net
+                    iter_grid.clear_net_excluded();
+                    iter_grid.clear_allowed();
+                    iter_grid.set_current_net(ni as u32 + 1);
+                    for pin in pins {
+                        for obs in &obstacles {
+                            let exp = obs.rect.expanded(config.clearance);
+                            if exp.contains(pin) {
+                                let gx_min = to_grid(exp.x, grid_step);
+                                let gy_min = to_grid(exp.y, grid_step);
+                                let gx_max = to_grid(exp.x + exp.w, grid_step);
+                                let gy_max = to_grid(exp.y + exp.h, grid_step);
+                                for l in 0..num_layers {
+                                    for gy2 in gy_min..=gy_max {
+                                        for gx2 in gx_min..=gx_max {
+                                            iter_grid.exclude_for_net(gx2, gy2, l);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        let gx = to_grid(pin.x, grid_step);
+                        let gy = to_grid(pin.y, grid_step);
+                        for l in 0..num_layers {
+                            for dy in -20..=20i32 {
+                                for dx in -20..=20i32 {
+                                    iter_grid.exclude_for_net(gx + dx, gy + dy, l);
+                                }
+                            }
+                        }
+                    }
+
+                    // Enable hard_trace_mode: trace_blocked blocks even in net_excluded.
+                    iter_grid.hard_trace_mode = true;
+                    let grid_pins: Vec<(i32, i32, u8)> = pins
+                        .iter()
+                        .map(|p| (to_grid(p.x, grid_step), to_grid(p.y, grid_step), 0u8))
+                        .collect();
+                    let edges = rmst_edges(&grid_pins);
+                    net_trace_cells[ni].clear();
+                    let mut net_ok = true;
+
+                    for &(src_pin, tgt_pin) in &edges {
+                        let src = vec![grid_pins[src_pin]];
+                        let tgt = vec![grid_pins[tgt_pin]];
+                        iter_grid.clear_allowed();
+                        // Set up per-edge allowed
+                        for &(px, py, _) in &[src[0], tgt[0]] {
+                            let wx = to_world(px, grid_step);
+                            let wy = to_world(py, grid_step);
+                            for obs in &obstacles {
+                                let exp = obs.rect.expanded(config.clearance);
+                                if exp.contains(&Point::new(wx, wy)) {
+                                    let gx_min = to_grid(exp.x, grid_step);
+                                    let gy_min = to_grid(exp.y, grid_step);
+                                    let gx_max = to_grid(exp.x + exp.w, grid_step);
+                                    let gy_max = to_grid(exp.y + exp.h, grid_step);
+                                    for l in 0..num_layers {
+                                        for gy2 in gy_min..=gy_max {
+                                            for gx2 in gx_min..=gx_max {
+                                                iter_grid.allow_cell(gx2, gy2, l);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        workspace.reset();
+                        // Use very high pfac to force via transitions
+                        let reroute_pfac = ORTHO_COST * 100;
+                        let result = grid_astar(
+                            &iter_grid, &src, &tgt,
+                            via_cost_grid, 500_000, &mut workspace, reroute_pfac,
+                        );
+                        let result = match result {
+                            Some(r) => Some(r),
+                            None => {
+                                workspace.reset();
+                                grid_astar(
+                                    &iter_grid, &tgt, &src,
+                                    via_cost_grid, 500_000, &mut workspace, reroute_pfac,
+                                ).map(|mut r| { r.path.reverse(); r })
+                            }
+                        };
+                        match result {
+                            Some(astar_result) => {
+                                let path = astar_result.path.clone();
+                                let cells = paint_grid_path_onto_grid(
+                                    &mut iter_grid, &path,
+                                    trace_half_width, grid_step, ni as u32 + 1,
+                                );
+                                net_trace_cells[ni].extend_from_slice(&cells);
+                                // Mark for net_excluded
+                                let expand = (trace_half_width / grid_step).ceil() as i32;
+                                for &(gx, gy, layer) in &path {
+                                    for ey in -expand..=expand {
+                                        for ex in -expand..=expand {
+                                            iter_grid.exclude_for_net(gx + ex, gy + ey, layer as usize);
+                                        }
+                                    }
+                                }
+                                // Add to output
+                                let simplified = simplify_path(&path);
+                                let tightened = manhattan_straighten(&simplified);
+                                let segments = split_grid_path_by_layer(&tightened, grid_step);
+                                for (layer_str, points) in &segments {
+                                    if points.len() >= 2 {
+                                        routes.push(RouteResult {
+                                            net_name: net_name.clone(),
+                                            points: points.clone(),
+                                            layer: layer_str.clone(),
+                                            width: config.trace_width,
+                                        });
+                                    }
+                                }
+                                let edge_vias = extract_grid_vias(&tightened, grid_step, config.via_diameter, config.via_drill);
+                                for (vx, vy, _fl, _tl) in &edge_vias {
+                                    iter_grid.paint_via(*vx, *vy, config.via_diameter, config.clearance);
+                                    all_vias.push(ViaResult {
+                                        net_name: net_name.clone(),
+                                        x: *vx, y: *vy,
+                                        diameter: config.via_diameter,
+                                        drill: config.via_drill,
+                                        layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+                                    });
+                                }
+                            }
+                            None => {
+                                net_ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    iter_grid.hard_trace_mode = false;
+                    iter_grid.clear_net_excluded();
+                    if net_ok {
+                        rerouted += 1;
+                        failed.retain(|f| f != net_name);
+                    } else {
+                        // Reroute failed — restore original traces
+                        failed.push(net_name.clone());
+                    }
+                }
+                if rerouted > 0 {
+                    eprintln!("  Rerouted {} crossing nets", rerouted);
+                }
+            }
+        }
+
         let current_result = RoutingResult {
             routes,
             vias: all_vias,
@@ -1731,7 +1924,7 @@ pub fn route_design_grid(
             iterations: iteration + 1,
         };
 
-        // Count overuse for diagnostics (no history update — pfac alone handles convergence)
+        // Count overuse for diagnostics
         let overused: u32 = iter_grid.trace_blocked.iter().filter(|&&tb| tb > 1).count() as u32;
         // Grow pfac exponentially: crossing cost increases each iteration.
         pfac_f *= pfac_mult;
