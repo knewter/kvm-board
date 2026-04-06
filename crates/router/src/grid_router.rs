@@ -1210,7 +1210,8 @@ pub fn route_design_grid(
                         y: *vy,
                         diameter: config.via_diameter,
                         drill: config.via_drill,
-                        layers: (layer_name(*from_l), layer_name(*to_l)),
+                        // KiCad expects layers in canonical order: F.Cu first
+                        layers: ("F.Cu".to_string(), "B.Cu".to_string()),
                     });
                 }
             } else {

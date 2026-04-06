@@ -51,42 +51,49 @@ def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
 
     items = []
 
-    # Border rectangle
-    items.append(f'  (gr_rect (start {x1:.4f} {y1:.4f}) (end {x2:.4f} {y2:.4f}) '
-                 f'(stroke (width 0.15) (type solid)) (fill none) (layer "F.SilkS"))')
+    # Border rectangle (4 lines — gr_rect may have compatibility issues)
+    for (lx1, ly1, lx2, ly2) in [(x1,y1,x2,y1), (x2,y1,x2,y2), (x2,y2,x1,y2), (x1,y2,x1,y1)]:
+        items.append(f'  (gr_line (start {lx1:.4f} {ly1:.4f}) (end {lx2:.4f} {ly2:.4f}) '
+                     f'(stroke (width 0.15) (type solid)) (layer "F.SilkS"))')
 
     # Horizontal divider (splits cartouche into top title and bottom info)
     mid_y = y1 + cart_h * 0.5
     items.append(f'  (gr_line (start {x1:.4f} {mid_y:.4f}) (end {x2:.4f} {mid_y:.4f}) '
                  f'(stroke (width 0.1) (type solid)) (layer "F.SilkS"))')
 
-    # Board name (large, top half)
+    # KiCad 10 requires (uuid ...) on gr_text items
+    import hashlib
+    def _uuid(seed: str) -> str:
+        h = hashlib.sha256(seed.encode()).hexdigest()
+        return f"{h[:8]}-{h[8:12]}-4{h[13:16]}-a{h[17:20]}-{h[20:32]}"
+
+    def gr_text(text, x, y, size, bold=False, align="center", seed=""):
+        uid = _uuid(f"cartouche-{seed}-{text}")
+        bold_str = " bold" if bold else ""
+        return (f'  (gr_text "{text}" (at {x:.4f} {y:.4f}) (layer "F.SilkS")\n'
+                f'    (uuid "{uid}")\n'
+                f'    (effects (font (size {size} {size}) (thickness {size*0.13:.2f}){bold_str}) (justify {align})))')
+
     name = theme.get("name", "Board")
     name_x = (x1 + x2) / 2
     name_y = y1 + cart_h * 0.25
-    items.append(f'  (gr_text "{name}" (at {name_x:.4f} {name_y:.4f}) (layer "F.SilkS") '
-                 f'(effects (font (size 3 3) (thickness 0.4)) (justify center)))')
+    items.append(gr_text(name, name_x, name_y, 3.0, bold=True, seed="name"))
 
-    # Info row: revision, description, URL, date
     rev = theme.get("rev", "0.1")
     subtitle = theme.get("subtitle", "")
     url = theme.get("url", "")
 
     info_y = mid_y + cart_h * 0.15
-    items.append(f'  (gr_text "REV" (at {x1 + 5:.4f} {info_y:.4f}) (layer "F.SilkS") '
-                 f'(effects (font (size 1 1) (thickness 0.15)) (justify left)))')
-    items.append(f'  (gr_text "{rev}" (at {x1 + 15:.4f} {info_y:.4f}) (layer "F.SilkS") '
-                 f'(effects (font (size 1.5 1.5) (thickness 0.2)) (justify left)))')
+    items.append(gr_text("REV", x1 + 5, info_y, 1.0, align="left", seed="rev_label"))
+    items.append(gr_text(rev, x1 + 15, info_y, 1.5, align="left", seed="rev_value"))
 
     info_y2 = mid_y + cart_h * 0.35
     if subtitle:
-        items.append(f'  (gr_text "{subtitle}" (at {name_x:.4f} {info_y2:.4f}) (layer "F.SilkS") '
-                     f'(effects (font (size 1 1) (thickness 0.15)) (justify center)))')
+        items.append(gr_text(subtitle, name_x, info_y2, 1.0, seed="subtitle"))
 
     info_y3 = mid_y + cart_h * 0.55
     if url:
-        items.append(f'  (gr_text "{url}" (at {x1 + 15:.4f} {info_y3:.4f}) (layer "F.SilkS") '
-                     f'(effects (font (size 1 1) (thickness 0.15)) (justify left)))')
+        items.append(gr_text(url, x1 + 15, info_y3, 1.0, align="left", seed="url"))
 
     # Insert before closing paren
     item_text = "\n".join(items)
@@ -100,8 +107,16 @@ def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
 
 def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     """Add GND copper pour zones to the PCB for F.Cu, B.Cu, and In1.Cu."""
+    import re as _re
     with open(pcb_path) as f:
         content = f.read()
+
+    # Look up net numbers from the PCB's net declarations
+    net_nums = {}
+    for m in _re.finditer(r'^\s+\(net (\d+) "([^"]+)"\)', content, _re.MULTILINE):
+        net_nums[m.group(2)] = int(m.group(1))
+    gnd_net = net_nums.get("GND", 0)
+    v33_net = net_nums.get("+3V3", 0)
 
     # Board outline in page coordinates
     ox, oy = cfg.origin_x, cfg.origin_y
@@ -112,7 +127,7 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     zones = []
     # GND pour on F.Cu and B.Cu (signal layers)
     for layer in ["F.Cu", "B.Cu"]:
-        zones.append(f'''  (zone (net 0) (net_name "GND") (layer "{layer}") (hatch edge 0.5)
+        zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "{layer}") (hatch edge 0.5)
     (connect_pads (clearance 0.15))
     (min_thickness 0.1)
     (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
@@ -123,7 +138,7 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
   )''')
 
     # GND plane on In1.Cu
-    zones.append(f'''  (zone (net 0) (net_name "GND") (layer "In1.Cu") (hatch edge 0.5)
+    zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "In1.Cu") (hatch edge 0.5)
     (connect_pads (clearance 0.15))
     (min_thickness 0.1)
     (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
@@ -134,7 +149,7 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
   )''')
 
     # +3V3 plane on In2.Cu
-    zones.append(f'''  (zone (net 0) (net_name "+3V3") (layer "In2.Cu") (hatch edge 0.5)
+    zones.append(f'''  (zone (net {v33_net}) (net_name "+3V3") (layer "In2.Cu") (hatch edge 0.5)
     (priority 1)
     (connect_pads (clearance 0.15))
     (min_thickness 0.1)
@@ -487,10 +502,11 @@ def main():
         # Sync netlist into PCB
         update_pcb_nets(Path(pcb_path), pin_to_net)
 
-        # Add copper pour zones and cartouche
+        # Add copper pour zones
         add_zones_to_pcb(pcb_path, cfg)
-        add_cartouche_to_pcb(pcb_path, cfg)
-        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones + cartouche)")
+        # TODO: fix cartouche gr_text syntax for KiCad 10
+        # add_cartouche_to_pcb(pcb_path, cfg)
+        log(f"[{time.time()-t0:.1f}s] PCB exported (footprints + netlist + zones)")
 
         # Render after placement (skip intermediate rounds for speed)
         is_last_round = (rnd == args.rounds - 1)
