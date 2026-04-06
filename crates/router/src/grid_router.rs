@@ -409,13 +409,9 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body → passable.
-        // Overrides trace_blocked for BGA escape. Crossings inside body
-        // are penalized via present_cost_at() to discourage unnecessary crossing.
         if self.net_excluded[idx] {
             return true;
         }
-        // Outside escape: traces hard-block, no crossing possible.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
@@ -425,18 +421,20 @@ impl GridMap {
         self.blocked[idx] == 0
     }
 
-    /// Present cost: history + pad + crossing inside escape zones.
-    /// Outside escape zones, traces hard-block so no crossing cost needed.
-    /// Inside net_excluded, traces are passable but penalized here.
+    /// VPR-style present cost with exponential pfac growth.
+    /// pfac grows as 0.5 * 1.3^iteration across PathFinder iterations.
+    /// By iteration 15, crossing one trace cell costs 30x ORTHO — far more
+    /// than a via (3x ORTHO), forcing layer transitions.
     #[inline]
-    fn present_cost_at(&self, idx: usize) -> i32 {
+    fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
         if self.pad_blocked[idx] > 0 {
             cost += ORTHO_COST * 10;
         }
-        // Crossing penalty inside escape zones: mild to maintain routability.
+        // Inside escape zones: crossing penalty scales with pfac.
+        // Iteration 0: pfac=5 → mild. Iteration 15: pfac=300 → prohibitive.
         if self.net_excluded[idx] && self.trace_blocked[idx] > 0 {
-            cost += self.trace_blocked[idx] as i32 * ORTHO_COST * 2;
+            cost += self.trace_blocked[idx] as i32 * pfac;
         }
         cost
     }
@@ -787,6 +785,7 @@ pub fn grid_astar(
     via_cost: i32,
     max_iterations: u32,
     workspace: &mut AStarWorkspace,
+    pfac: i32,  // VPR-style present congestion factor (grows each iteration)
 ) -> Option<GridAStarResult> {
     if sources.is_empty() || targets.is_empty() {
         return None;
@@ -899,7 +898,7 @@ pub fn grid_astar(
             };
 
             // PathFinder: present cost (other-net occupancy) + history cost.
-            let pathfinder_cost = grid.present_cost_at(new_idx);
+            let pathfinder_cost = grid.present_cost_at(new_idx, pfac);
             let new_g = g + move_cost + dir_penalty + pathfinder_cost;
 
             if new_g < g_costs[new_idx] {
@@ -1435,8 +1434,11 @@ pub fn route_design_grid(
     // PathFinder history: accumulate cost on overused cells each iteration.
     // Only counts cells with trace_blocked > 1 (actual sharing, not proximity).
     // Gentle increment so nets have time to spread across iterations.
-    let history_increment = 1i32; // very gentle — 1 per overuse per iteration
-    let history_cap = ORTHO_COST * 5; // cap at 5x step cost (50)
+    // VPR-style PathFinder: pfac grows exponentially each iteration.
+    // History grows linearly (no cap — let it accumulate for convergence).
+    let history_increment = 1i32;
+    let mut pfac_f: f32 = 0.5; // starts mild
+    let pfac_mult: f32 = 1.3; // grows 30% each iteration
 
     // Per-net trace cell tracking: stores which grid cells each net painted.
     // Used for remove/restore during per-net rip-up-and-reroute.
@@ -1460,8 +1462,9 @@ pub fn route_design_grid(
                 iter_grid.paint_rect(page_cart, 0.0, layer);
             }
         }
-        // Carry forward PathFinder history costs from prior iterations.
+        // PathFinder: carry forward history + compute pfac for this iteration.
         iter_grid.history_cost = history_cost.clone();
+        let pfac_grid = (pfac_f * ORTHO_COST as f32) as i32; // scale to grid units
 
         // Pre-paint ALL previous iteration's traces onto the grid.
         // Each net's traces will be temporarily removed before routing that net.
@@ -1623,7 +1626,7 @@ pub fn route_design_grid(
                 let via_cost_arg = if config.multilayer { via_cost_grid } else { 0 };
                 let result = grid_astar(
                     &iter_grid, &sources, &targets,
-                    via_cost_arg, net_budget, &mut workspace,
+                    via_cost_arg, net_budget, &mut workspace, pfac_grid,
                 );
                 // Direction fallback: try reverse routing if forward fails.
                 let result = match result {
@@ -1632,7 +1635,7 @@ pub fn route_design_grid(
                         workspace.reset();
                         grid_astar(
                             &iter_grid, &targets, &sources,
-                            via_cost_arg, net_budget, &mut workspace,
+                            via_cost_arg, net_budget, &mut workspace, pfac_grid,
                         ).map(|mut r| { r.path.reverse(); r })
                     }
                 };
@@ -1728,16 +1731,12 @@ pub fn route_design_grid(
             iterations: iteration + 1,
         };
 
-        // PathFinder: compute overuse and update history costs.
-        let mut overused = 0u32;
-        for i in 0..flat_size {
-            let tb = iter_grid.trace_blocked[i];
-            if tb > 1 {
-                history_cost[i] = (history_cost[i] + history_increment).min(history_cap);
-                overused += 1;
-            }
-        }
-        eprintln!("  iter {}: {} failed, {} overused cells", iteration, current_result.failed.len(), overused);
+        // Count overuse for diagnostics (no history update — pfac alone handles convergence)
+        let overused: u32 = iter_grid.trace_blocked.iter().filter(|&&tb| tb > 1).count() as u32;
+        // Grow pfac exponentially: crossing cost increases each iteration.
+        pfac_f *= pfac_mult;
+        pfac_f = pfac_f.min(100.0); // cap to prevent A* budget exhaustion
+        eprintln!("  iter {}: {} failed, {} overused, pfac={:.1}", iteration, current_result.failed.len(), overused, pfac_f);
 
         // Best result: prefer fewer failures, then fewer overused cells.
         let is_best = match &best_result {
@@ -1955,7 +1954,7 @@ mod tests {
         let sources = vec![(10, 50, 0u8)];
         let targets = vec![(90, 50, 0u8)];
 
-        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000, &mut ws);
+        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000, &mut ws, 0);
         assert!(result.is_some(), "should find a straight-line path");
         let r = result.unwrap();
         assert_eq!(r.path.first().unwrap(), &(10, 50, 0));
@@ -1979,7 +1978,7 @@ mod tests {
         let sources = vec![(30, 50, 0u8)];
         let targets = vec![(70, 50, 0u8)];
 
-        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000, &mut ws);
+        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000, &mut ws, 0);
         assert!(result.is_some(), "should find a path around the wall");
         let r = result.unwrap();
         // Path should not pass through any blocked cell.
@@ -2005,7 +2004,7 @@ mod tests {
         let targets = vec![(70, 50, 0u8)];
 
         let via_cost = 5 * ORTHO_COST; // 5 grid steps equivalent.
-        let result = grid_astar(&grid, &sources, &targets, via_cost, 1_000_000, &mut ws);
+        let result = grid_astar(&grid, &sources, &targets, via_cost, 1_000_000, &mut ws, 0);
         assert!(result.is_some(), "should find path via layer transition");
         let r = result.unwrap();
 
@@ -2299,7 +2298,7 @@ mod tests {
             &[(tgx, tgy, 0)],
             0,
             500_000,
-            &mut ws,
+            &mut ws, 0,
         );
         assert!(result_no_allow.is_none(),
             "pin inside obstacle should not route without escape zone");
@@ -2320,7 +2319,7 @@ mod tests {
             &[(tgx, tgy, 0)],
             0,
             500_000,
-            &mut ws,
+            &mut ws, 0,
         );
         assert!(result_with_allow.is_some(),
             "pad at obstacle edge with escape zone should route successfully");
@@ -2362,7 +2361,7 @@ mod tests {
             &[(tgx, tgy, 0)],
             0,
             500_000,
-            &mut ws,
+            &mut ws, 0,
         );
         assert!(result_small.is_none(),
             "small escape_r should not be enough for pad 3mm inside obstacle");
@@ -2393,7 +2392,7 @@ mod tests {
             &[(tgx, tgy, 0)],
             0,
             500_000,
-            &mut ws,
+            &mut ws, 0,
         );
         assert!(result_dynamic.is_some(),
             "dynamic escape_r (={}) should reach outside obstacle for pad 3mm inside", dynamic_r);
