@@ -409,15 +409,14 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // trace_blocked: HARD everywhere. No override.
-        // Own-net traces removed via remove_net_traces() before A*.
-        // Blocking nets removed via targeted rip-up when A* fails.
-        if self.trace_blocked[idx] > 0 {
-            return false;
-        }
-        // net_excluded: own component body → overrides component blocking only.
+        // net_excluded: own component body → passable (overrides everything).
+        // Crossings inside are penalized by pfac in present_cost_at().
         if self.net_excluded[idx] {
             return true;
+        }
+        // Outside escape zones: trace_blocked is HARD.
+        if self.trace_blocked[idx] > 0 {
+            return false;
         }
         if self.allowed[idx] {
             return true;
@@ -945,10 +944,10 @@ pub fn grid_astar(
             // non-preferred direction, preventing diagonal zigzag workarounds.
             let dir_penalty = if state.layer == 0 {
                 // F.Cu prefers horizontal — penalize any move with a vertical component.
-                if dy != 0 { ORTHO_COST * 5 } else { 0 }
+                if dy != 0 { ORTHO_COST * 2 } else { 0 }
             } else {
                 // B.Cu prefers vertical — penalize any move with a horizontal component.
-                if dx != 0 { ORTHO_COST * 5 } else { 0 }
+                if dx != 0 { ORTHO_COST * 2 } else { 0 }
             };
 
             // PathFinder: present cost (other-net occupancy) + history cost.

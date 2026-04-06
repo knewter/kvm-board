@@ -916,7 +916,7 @@ def main():
                 [rust_router, str(design_toml), rust_out,
                  "--positions", pcb_path, "--multilayer", "--grid-step", "0.1",
                  "--pad-positions", pad_pos_path],
-                capture_output=True, text=True, timeout=120,
+                capture_output=True, text=True, timeout=300,
             )
             if result.returncode == 0 and Path(rust_out).exists():
                 # Extract traces from Rust router output and inject into our PCB
