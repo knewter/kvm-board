@@ -44,7 +44,7 @@ impl Default for RoutingConfig {
     fn default() -> Self {
         RoutingConfig {
             clearance: 0.1,
-            trace_width: 0.2, // Visible in KiCad renders (0.1mm was invisible)
+            trace_width: 0.15, // JLCPCB minimum for outer layers
             via_cost: 5.0,
             max_iterations: 10,
             congestion_exponent: 2.0,
