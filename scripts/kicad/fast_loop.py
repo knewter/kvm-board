@@ -220,11 +220,13 @@ def legalize_positions(
     board_h: float,
     fixed_refs: set[str],
     clearance: float | None = None,
+    origin_offsets: dict[str, tuple[float, float]] | None = None,
 ) -> dict[str, tuple[float, float]]:
     """Run greedy legalization on placer output positions.
 
-    Converts positions (center-based) to PlacementState (top-left-based),
-    runs legalize_greedy, then converts back.
+    Positions are in CENTER coordinates. Converts to top-left for
+    PlacementState, accounting for origin offsets (pin headers have
+    origin at pin 1, not at center).
     """
     from constraints import ManufacturingConstraint
     from placer.occupied import PlacementState
@@ -233,7 +235,18 @@ def legalize_positions(
     mfg = ManufacturingConstraint()
     state = PlacementState(board_w, board_h, mfg)
 
+    offsets = origin_offsets or {}
+
     # Register all components (convert center → top-left)
+    # For components with origin != center, the top-left is:
+    #   top_left = center - origin_offset - (size/2 - origin_offset)
+    #            = center - size/2
+    # Wait — center IS at origin + offset. So:
+    #   origin = center - offset
+    #   top_left = origin - (some padding) ≈ center - offset - pad
+    # Actually the placer CENTER = geometric center of courtyard.
+    # top_left = center - w/2, center - h/2 (regardless of origin offset).
+    # The origin offset only matters for PCB export, not for legalization.
     for ref, (cx, cy) in positions.items():
         w = comp_widths.get(ref, 1.0)
         h = comp_heights.get(ref, 1.0)
@@ -455,9 +468,9 @@ def main():
             log(f"[{time.time()-t0:.1f}s] Legalization done")
             complete_step(f"R{rnd} Legalization")
 
-        # 6b. Re-apply module pairing after legalization
-        # Legalization may break header alignment — fix by averaging Y
-        # and enforcing spacing in X.
+        # 6b. Re-apply module pairing after legalization.
+        # Use the first header's legalized position, place second header
+        # at exactly +spacing in X, same Y. Clamp both to board bounds.
         ref_to_idx_k = {r: i for i, r in enumerate(pi.kicad_refs)}
         for mc in pi.module_constraints:
             headers = mc.get("headers", [])
@@ -465,14 +478,17 @@ def main():
             valid = [(h, pi.comp_refs[ref_to_idx_k[h]]) for h in headers if h in ref_to_idx_k]
             if len(valid) < 2:
                 continue
-            # Average the legalized positions
-            avg_x = sum(positions[cr][0] for _, cr in valid) / len(valid)
-            avg_y = sum(positions[cr][1] for _, cr in valid) / len(valid)
+            # Use first header's position as anchor
+            _, first_ref = valid[0]
+            fx, fy = positions[first_ref]
+            # Ensure the pair fits on the board
+            max_h = max(pi.comp_heights[pi.comp_refs.index(cr)] for _, cr in valid)
+            fy = max(max_h / 2 + 2.0, min(fy, cfg.height - max_h / 2 - 2.0))
+            total_w = spacing + pi.comp_widths[pi.comp_refs.index(valid[-1][1])]
+            fx = max(pi.comp_widths[pi.comp_refs.index(first_ref)] / 2 + 2.0,
+                     min(fx, cfg.width - total_w - 2.0))
             for i_h, (_, cr) in enumerate(valid):
-                x = avg_x + (i_h - (len(valid) - 1) / 2.0) * spacing
-                x = max(pi.comp_widths[pi.comp_refs.index(cr)] / 2 + 1.0,
-                        min(x, cfg.width - pi.comp_widths[pi.comp_refs.index(cr)] / 2 - 1.0))
-                positions[cr] = (x, avg_y)
+                positions[cr] = (fx + i_h * spacing, fy)
 
         # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
