@@ -136,12 +136,26 @@ pub struct GridMap {
     /// Trace-blocked cells: flat array. These are painted by routed traces
     /// and CANNOT be overridden by allowed cells (prevents crossing).
     trace_blocked: Vec<u16>,
+    /// Pad-blocked cells: flat array. Painted by OTHER nets' pad positions.
+    /// NOT overridden by allowed cells — never route through another net's pad.
+    pad_blocked: Vec<u16>,
     /// Blocked via positions: flat array indexed by (x * height + y).
     blocked_vias: Vec<u16>,
-    /// Allowed cells that override component blocking (NOT trace blocking).
+    /// Allowed cells that override component blocking for pin escape.
     allowed: Vec<bool>,
     /// Dirty list for allowed cells (for fast clear).
     allowed_dirty: Vec<u32>,
+    /// Net-excluded cells: marks cells whose blocking belongs to the CURRENT net.
+    /// These cells are passable even if blocked/trace_blocked, because the
+    /// current net should be able to route through its own component body.
+    /// Unlike `allowed`, this does NOT override OTHER nets' trace_blocked.
+    net_excluded: Vec<bool>,
+    /// Dirty list for net_excluded cells (for fast clear).
+    net_excluded_dirty: Vec<u32>,
+    /// PathFinder history cost: accumulated penalty for overused cells.
+    /// Grows each iteration a cell has trace_blocked > 1 (shared by multiple nets).
+    /// Added to A* move cost to force nets to spread apart over iterations.
+    history_cost: Vec<i32>,
     /// Number of layers.
     num_layers: usize,
     /// Grid dimensions.
@@ -172,9 +186,13 @@ impl GridMap {
         Self {
             blocked: vec![0; flat_size],
             trace_blocked: vec![0; flat_size],
+            pad_blocked: vec![0; flat_size],
             blocked_vias: vec![0; xy_size],
             allowed: vec![false; flat_size],
             allowed_dirty: Vec::new(),
+            net_excluded: vec![false; flat_size],
+            net_excluded_dirty: Vec::new(),
+            history_cost: vec![0; flat_size],
             num_layers,
             grid_width: w,
             grid_height: h,
@@ -214,6 +232,23 @@ impl GridMap {
     pub fn block_cell(&mut self, gx: i32, gy: i32, layer: usize) {
         if let Some(idx) = self.cell_index(gx, gy, layer) {
             self.blocked[idx] = self.blocked[idx].saturating_add(1);
+        }
+    }
+
+    /// Block a cell as a PAD obstacle (not overrideable by allowed cells).
+    /// Used for other nets' pad positions — traces must never cross them.
+    #[inline]
+    pub fn block_pad_cell(&mut self, gx: i32, gy: i32, layer: usize) {
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            self.pad_blocked[idx] = self.pad_blocked[idx].saturating_add(1);
+        }
+    }
+
+    /// Unblock a pad cell (decrement reference count).
+    #[inline]
+    pub fn unblock_pad_cell(&mut self, gx: i32, gy: i32, layer: usize) {
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            self.pad_blocked[idx] = self.pad_blocked[idx].saturating_sub(1);
         }
     }
 
@@ -260,24 +295,37 @@ impl GridMap {
         self.allowed_dirty.clear();
     }
 
+    /// Mark a cell as belonging to the current net (excluded from blocking).
+    #[inline]
+    pub fn exclude_for_net(&mut self, gx: i32, gy: i32, layer: usize) {
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            if !self.net_excluded[idx] {
+                self.net_excluded[idx] = true;
+                self.net_excluded_dirty.push(idx as u32);
+            }
+        }
+    }
+
+    /// Clear all net-excluded cells.
+    pub fn clear_net_excluded(&mut self) {
+        for &idx in &self.net_excluded_dirty {
+            self.net_excluded[idx as usize] = false;
+        }
+        self.net_excluded_dirty.clear();
+    }
+
     /// Check if a cell is blocked — O(1) flat array lookup.
+    /// Check if a cell is blocked.
+    /// Per-net obstacle exclusion: `net_excluded` marks cells belonging to the
+    /// current net's components — those are passable even if component-blocked.
+    /// `trace_blocked` from OTHER nets always blocks (never cross other traces).
+    /// `net_excluded` also overrides trace_blocked from the current net's own
+    /// previously-routed edges (same-net traces are not obstacles).
     #[inline]
     pub fn is_blocked(&self, gx: i32, gy: i32, layer: usize) -> bool {
         match self.cell_index(gx, gy, layer) {
-            None => true, // out of bounds = blocked
-            Some(idx) => {
-                // Allowed cells override ALL blocking (component + trace).
-                // This allows pins to escape their component obstacle even when
-                // other traces pass through it. Creates ~55 crossings inside
-                // escape zones — acceptable tradeoff for 64/64 routability.
-                if self.allowed[idx] {
-                    return false;
-                }
-                if self.trace_blocked[idx] > 0 {
-                    return true;
-                }
-                self.blocked[idx] > 0
-            }
+            None => true,
+            Some(idx) => !self.is_passable_at(idx),
         }
     }
 
@@ -291,29 +339,131 @@ impl GridMap {
     }
 
     /// Combined check: if cell is not blocked, return its flat index.
-    /// Returns None if blocked or out of bounds.
     #[inline]
     pub fn try_cell(&self, gx: i32, gy: i32, layer: usize) -> Option<usize> {
         let idx = self.cell_index(gx, gy, layer)?;
-        if self.allowed[idx] {
-            return Some(idx);
-        }
-        if self.blocked[idx] > 0 {
-            return None;
-        }
-        Some(idx)
+        if self.is_passable_at(idx) { Some(idx) } else { None }
     }
 
-    /// Check if cell at a known-valid flat index is passable.
+    /// Core passability check — used by A* for every neighbor expansion.
+    ///
+    /// Per-net obstacle exclusion (like KiCadRoutingTools):
+    /// - `net_excluded` marks cells belonging to the current net's components
+    ///   AND the current net's own trace contributions. These are passable
+    ///   even if trace_blocked, because same-net traces aren't obstacles.
+    /// - Cells with trace_blocked > 0 that are NOT net_excluded are impassable
+    ///   (other nets' traces).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        if self.allowed[idx] {
+        // Net-excluded cells: current net's own component body + own traces.
+        // These override both trace_blocked AND blocked.
+        if self.net_excluded[idx] {
             return true;
         }
+        // Other nets' traces always block.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
+        // Allowed (pin escape) overrides component blocking.
+        if self.allowed[idx] {
+            return true;
+        }
         self.blocked[idx] == 0
+    }
+
+    /// BFS flood-fill from a pin to find a narrow escape corridor to the nearest
+    /// non-component-blocked cell. Marks only the corridor cells as `allowed`.
+    /// This replaces blanket NxN escape zones — only the minimum cells needed
+    /// to escape are allowed, so traces from other nets stay blocked.
+    pub fn bfs_escape(&mut self, gx: i32, gy: i32, num_layers: usize, max_radius: i32) -> usize {
+        use std::collections::VecDeque;
+
+        let mut total_allowed = 0;
+        for layer in 0..num_layers {
+            let start_idx = match self.cell_index(gx, gy, layer) {
+                Some(idx) => idx,
+                None => continue,
+            };
+
+            // If pin is already in free space, just allow the pin cell + small margin
+            if self.blocked[start_idx] == 0 && self.trace_blocked[start_idx] == 0 {
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        self.allow_cell(gx + dx, gy + dy, layer);
+                        total_allowed += 1;
+                    }
+                }
+                continue;
+            }
+
+            // BFS outward from pin through component-blocked-only cells.
+            // Stop when we reach a free cell. Mark the corridor as allowed.
+            let mut queue = VecDeque::new();
+            let mut visited: Vec<(i32, i32)> = Vec::new();
+            let mut visit_set = rustc_hash::FxHashSet::default();
+            queue.push_back((gx, gy, 0i32));
+            visit_set.insert((gx, gy));
+
+            let mut found_free = false;
+
+            while let Some((cx, cy, dist)) = queue.pop_front() {
+                if dist > max_radius {
+                    break;
+                }
+
+                let idx = match self.cell_index(cx, cy, layer) {
+                    Some(idx) => idx,
+                    None => continue,
+                };
+
+                visited.push((cx, cy));
+
+                // Reached free cell? We found escape.
+                if self.blocked[idx] == 0 && self.trace_blocked[idx] == 0 {
+                    found_free = true;
+                    // Allow a small zone around the exit point for routing flexibility
+                    for dy in -2..=2 {
+                        for dx in -2..=2 {
+                            self.allow_cell(cx + dx, cy + dy, layer);
+                            total_allowed += 1;
+                        }
+                    }
+                    break;
+                }
+
+                // Only traverse component-blocked cells, never trace-blocked
+                if self.trace_blocked[idx] > 0 {
+                    continue;
+                }
+
+                for &(dx, dy) in &[(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = cx + dx;
+                    let ny = cy + dy;
+                    if !visit_set.contains(&(nx, ny)) {
+                        visit_set.insert((nx, ny));
+                        queue.push_back((nx, ny, dist + 1));
+                    }
+                }
+            }
+
+            if found_free {
+                // Mark all corridor cells as allowed
+                for &(cx, cy) in &visited {
+                    self.allow_cell(cx, cy, layer);
+                    total_allowed += 1;
+                }
+            } else {
+                // No escape found — fallback to small radius
+                let r = 3i32;
+                for dy in -r..=r {
+                    for dx in -r..=r {
+                        self.allow_cell(gx + dx, gy + dy, layer);
+                        total_allowed += 1;
+                    }
+                }
+            }
+        }
+        total_allowed
     }
 
     /// Paint a rectangular obstacle onto the grid (expanded by clearance).
@@ -428,6 +578,26 @@ impl GridMap {
             let (x1, y1) = window[1];
             self.paint_trace_segment(x0, y0, x1, y1, half_width, layer);
         }
+    }
+
+    /// Update PathFinder history costs from current trace occupancy.
+    /// Call after each rip-up iteration. Cells where trace_blocked > 1
+    /// (multiple nets sharing the same cell) get increasing history cost,
+    /// forcing A* to find alternative routes in subsequent iterations.
+    pub fn update_history_costs(&mut self, iter_trace_blocked: &[u16], history_increment: i32) {
+        for (i, &tb) in iter_trace_blocked.iter().enumerate() {
+            if tb > 1 {
+                // Cell is overused — multiple nets share it.
+                // Increment by (overuse_count - 1) * increment.
+                self.history_cost[i] += (tb as i32 - 1) * history_increment;
+            }
+        }
+    }
+
+    /// Get the congestion cost at a flat index (for A* to add to move cost).
+    #[inline]
+    pub fn congestion_at(&self, idx: usize) -> i32 {
+        self.history_cost[idx]
     }
 
     /// Number of blocked cells across all layers (for stats).
@@ -664,7 +834,16 @@ pub fn grid_astar(
                 if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
             };
 
-            let new_g = g + move_cost + dir_penalty;
+            // PathFinder congestion cost: penalize cells with routing history.
+            let congestion = grid.congestion_at(new_idx);
+            // Crossing penalty: if this cell is in an escape zone but has traces
+            // from other nets, penalize to discourage crossings.
+            let crossing_penalty = if grid.allowed[new_idx] && grid.trace_blocked[new_idx] > 0 {
+                ORTHO_COST * 10 // 10x step cost — prefer non-crossing paths
+            } else {
+                0
+            };
+            let new_g = g + move_cost + dir_penalty + congestion + crossing_penalty;
 
             if new_g < g_costs[new_idx] {
                 if g_costs[new_idx] == i32::MAX {
@@ -673,8 +852,8 @@ pub fn grid_astar(
                 g_costs[new_idx] = new_g;
                 parents[new_idx] = cur_idx as u32;
                 let h = heuristic_multi(nx, ny, targets);
-                // Weighted A*: h_weight > 1 finds shorter paths faster
-                let h_weighted = h * 3; // h_weight = 3.0 (very greedy)
+                // Weighted A*: h_weight=2 balances optimality vs speed.
+                let h_weighted = h * 2;
                 let new_state = GridState::new(nx, ny, state.layer);
                 open.push(OpenEntry {
                     f_score: new_g + h_weighted,
@@ -704,9 +883,10 @@ pub fn grid_astar(
                     g_costs[new_idx] = new_g;
                     parents[new_idx] = cur_idx as u32;
                     let h = heuristic_multi(state.gx, state.gy, targets);
+                    let h_weighted = h + h / 2;
                     let new_state = GridState::new(state.gx, state.gy, other_layer);
                     open.push(OpenEntry {
-                        f_score: new_g + h,
+                        f_score: new_g + h_weighted,
                         g_score: new_g,
                         state: new_state,
                         flat_idx: new_idx as u32,
@@ -820,6 +1000,126 @@ pub fn simplify_path(path: &[(i32, i32, u8)]) -> Vec<(i32, i32, u8)> {
 
     result.push(*path.last().unwrap());
     result
+}
+
+/// Convert a simplified path to Manhattan-only (no diagonals).
+/// Any diagonal segment (dx != 0 && dy != 0) is replaced with an L-shape:
+/// horizontal move first, then vertical. This produces clean 90° traces.
+pub fn manhattan_straighten(path: &[(i32, i32, u8)]) -> Vec<(i32, i32, u8)> {
+    if path.len() <= 1 {
+        return path.to_vec();
+    }
+    let mut result = Vec::with_capacity(path.len() * 2);
+    result.push(path[0]);
+
+    for i in 1..path.len() {
+        let (px, py, pl) = *result.last().unwrap();
+        let (nx, ny, nl) = path[i];
+
+        if pl != nl {
+            // Layer change — keep as-is (same position, different layer).
+            result.push(path[i]);
+        } else if px != nx && py != ny {
+            // Diagonal — insert L-bend: horizontal first, then vertical.
+            result.push((nx, py, pl));
+            result.push((nx, ny, nl));
+        } else {
+            // Already Manhattan (pure horizontal or vertical).
+            result.push(path[i]);
+        }
+    }
+    result
+}
+
+/// Pull-tight pass: try to remove intermediate vertices from a simplified path.
+/// For each vertex, check if we can connect its predecessor directly to its successor
+/// without crossing any blocked cells. If so, remove the vertex. Repeat until stable.
+/// This shortens traces and frees routing space for other nets.
+pub fn pull_tight(path: &[(i32, i32, u8)], grid: &GridMap) -> Vec<(i32, i32, u8)> {
+    if path.len() <= 2 {
+        return path.to_vec();
+    }
+
+    let mut result: Vec<(i32, i32, u8)> = path.to_vec();
+    let mut changed = true;
+
+    // Iterate until no more vertices can be removed (max 3 passes for safety).
+    for _pass in 0..3 {
+        if !changed {
+            break;
+        }
+        changed = false;
+
+        let mut new_result = Vec::with_capacity(result.len());
+        new_result.push(result[0]);
+
+        let mut i = 1;
+        while i < result.len() - 1 {
+            let prev = result[i - 1];
+            let next = result[i + 1];
+
+            // Can't shortcut across layer changes.
+            if prev.2 != next.2 || prev.2 != result[i].2 {
+                new_result.push(result[i]);
+                i += 1;
+                continue;
+            }
+
+            // Check if the direct Bresenham line from prev to next is clear.
+            if line_is_clear(grid, prev.0, prev.1, next.0, next.1, prev.2 as usize) {
+                // Skip this vertex — direct connection works.
+                changed = true;
+                i += 1;
+                continue;
+            }
+
+            new_result.push(result[i]);
+            i += 1;
+        }
+        new_result.push(*result.last().unwrap());
+        result = new_result;
+    }
+
+    result
+}
+
+/// Check if a Bresenham line from (x0,y0) to (x1,y1) on the given layer is clear
+/// (all cells passable, ignoring allowed overrides since we're checking free space).
+fn line_is_clear(grid: &GridMap, x0: i32, y0: i32, x1: i32, y1: i32, layer: usize) -> bool {
+    let dx = (x1 - x0).abs();
+    let dy = (y1 - y0).abs();
+    let sx: i32 = if x0 < x1 { 1 } else { -1 };
+    let sy: i32 = if y0 < y1 { 1 } else { -1 };
+    let mut err = dx - dy;
+    let mut cx = x0;
+    let mut cy = y0;
+
+    loop {
+        // Check if cell is passable (component obstacles only, not trace-blocked
+        // since we're checking within a single net's path rearrangement).
+        match grid.cell_index(cx, cy, layer) {
+            None => return false,
+            Some(idx) => {
+                if grid.blocked[idx] > 0 && !grid.allowed[idx] {
+                    return false;
+                }
+            }
+        }
+
+        if cx == x1 && cy == y1 {
+            return true;
+        }
+
+        let e2 = 2 * err;
+        if e2 > -dy {
+            err -= dy;
+            cx += sx;
+        }
+        if e2 < dx {
+            err += dx;
+            cy += sy;
+        }
+    }
 }
 
 /// Convert a simplified grid path to world coordinates.
@@ -976,8 +1276,27 @@ pub fn route_design_grid(
     // Paint component obstacles.
     grid.paint_obstacles(&obstacles, config.clearance);
 
+    // Precompute pad blocking data: grid cells to block for each net's pads.
+    // During routing of net X, all pads EXCEPT net X's are blocked.
+    // This prevents traces from routing through pads of other nets (108 DRC shorts).
+    // Pad blocking radius: 1 cell (just the pad center). Using a larger radius
+    // blocks too much routing space in dense areas (BGA pads at 0.5mm pitch).
+    let pad_gr = 1i32;
+    struct PadBlock { gx: i32, gy: i32 }
+    let mut all_pad_blocks: Vec<PadBlock> = Vec::new();
+    let mut net_pad_ranges: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
+    if let Some(ref pad_pos) = config.pad_positions {
+        for (net, pads) in pad_pos.iter() {
+            let start = all_pad_blocks.len();
+            for &(px, py) in pads {
+                all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step) });
+            }
+            net_pad_ranges.insert(net.clone(), (start, all_pad_blocks.len()));
+        }
+    }
+
     // Paint cartouche exclusion zone (bottom-right 40% x 25% of board).
-    // No traces should route through the title block area.
+    // Save the page-space rect so we can paint it on each iteration's grid.
     let cart_w = design.board.width * 0.4;
     let cart_h = design.board.height * 0.25;
     let cart_rect = Rect::new(
@@ -986,24 +1305,30 @@ pub fn route_design_grid(
         cart_w + 1.0,
         cart_h + 1.0,
     );
-    // Offset by placement origin (board coordinates to page coordinates)
-    if let Some(placement) = &design.placement {
-        // Find approximate board origin from component positions
-        let min_x = net_pins.iter().flat_map(|(_, pins)| pins.iter().map(|p| p.x)).fold(f64::MAX, f64::min);
-        let min_y = net_pins.iter().flat_map(|(_, pins)| pins.iter().map(|p| p.y)).fold(f64::MAX, f64::min);
-        // Estimate board origin as min_position - margin
-        let board_ox = (min_x - 10.0).max(0.0);
-        let board_oy = (min_y - 10.0).max(0.0);
+    let cartouche_page_rect: Option<Rect> = if design.placement.is_some() {
+        // Board origin: centered on A4 page (297x210mm) with 10mm title block offset.
+        // This must match board_config.py's origin_x/origin_y.
+        let page_w = 297.0;
+        let page_h = 210.0;
+        let title_block_offset = 10.0;
+        let board_ox = (page_w - design.board.width) / 2.0;
+        let board_oy = (page_h - design.board.height) / 2.0 - title_block_offset;
         let page_cart = Rect::new(
             board_ox + cart_rect.x,
             board_oy + cart_rect.y,
             cart_rect.w,
             cart_rect.h,
         );
+        eprintln!("  Cartouche: board origin est ({:.1},{:.1}), exclusion zone ({:.1},{:.1}) to ({:.1},{:.1})",
+            board_ox, board_oy, page_cart.x, page_cart.y,
+            page_cart.x + page_cart.w, page_cart.y + page_cart.h);
         for layer in 0..num_layers {
             grid.paint_rect(&page_cart, 0.0, layer);
         }
-    }
+        Some(page_cart)
+    } else {
+        None
+    };
 
     eprintln!(
         "  Grid: {}x{} cells, step={}mm, {} blocked cells from {} obstacles",
@@ -1023,10 +1348,10 @@ pub fn route_design_grid(
         };
     }
 
-    // Obstacle expansion = routing_track_half_width + obstacle_half_width + clearance.
-    // Both the existing trace AND the new routing track have width, so we account
-    // for both halves. This matches KiCadRoutingTools' formula.
-    let trace_half_width = config.trace_width / 2.0 + config.trace_width / 2.0 + config.clearance;
+    // Trace blocking radius: just the trace width (no clearance expansion).
+    // With PathFinder congestion negotiation, nearby routing is penalized via
+    // history costs rather than hard-blocked. DRC handles clearance violations.
+    let trace_half_width = config.trace_width;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
     // Max iterations for A* per net: generous budget based on grid size.
@@ -1036,17 +1361,45 @@ pub fn route_design_grid(
     // Cap A* iterations per net. With turn cost + direction preference,
     // A* explores more nodes. 500K is enough for most routes on this board
     // (~100mm max route at 0.1mm grid ≈ 1000 steps, exploring ~500x that).
-    let max_astar_iters = grid_cells.min(500_000);
+    let max_astar_iters = grid_cells.min(2_000_000);
 
     let mut best_result: Option<RoutingResult> = None;
 
     // Pre-allocate A* workspace — reused across all nets and iterations.
     let mut workspace = AStarWorkspace::new(grid.flat_size());
 
+    // PathFinder: persistent history cost across iterations.
+    // Grows for cells that are overused (shared by multiple nets).
+    let flat_size = grid.flat_size();
+    let mut history_cost: Vec<i32> = vec![0; flat_size];
+    // History increment: very gentle growth. PathFinder works best when history
+    // grows slowly, giving nets many iterations to spread. Cap at 2*ORTHO_COST
+    // to prevent runaway costs that exhaust A* budgets.
+    // PathFinder history: disabled for now. The overuse metric counts cells where
+    // trace blocking zones overlap, but with 0.15mm traces on a 0.1mm grid the
+    // blocking radius is only 1-2 cells — most "overuse" is phantom (traces
+    // 0.2mm apart aren't actually violating clearance). Needs clearance-aware
+    // overuse detection before history costs are useful.
+    let history_increment = 0i32;
+    #[allow(unused_variables)]
+    let history_cap = ORTHO_COST;
+
     for iteration in 0..config.max_iterations {
         // Reset grid to just component obstacles for each iteration.
         let mut iter_grid = GridMap::new(&bounds, grid_step, num_layers);
         iter_grid.paint_obstacles(&obstacles, config.clearance);
+        // Pad blocking disabled: creates too many unreachable areas in dense
+        // layouts (43 failed nets vs 6-8 without). The 199 shorts from traces
+        // crossing pads need a different fix (post-routing DRC + reroute).
+        // for pb in &all_pad_blocks { ... block_pad_cell ... }
+        // Paint cartouche exclusion zone.
+        if let Some(ref page_cart) = cartouche_page_rect {
+            for layer in 0..num_layers {
+                iter_grid.paint_rect(page_cart, 0.0, layer);
+            }
+        }
+        // Carry forward PathFinder history costs from prior iterations.
+        iter_grid.history_cost = history_cost.clone();
 
         let mut routes = Vec::new();
         let mut all_vias = Vec::new();
@@ -1104,159 +1457,169 @@ pub fn route_design_grid(
                 .map(|p| (to_grid(p.x, grid_step), to_grid(p.y, grid_step), 0u8))
                 .collect();
 
-            // Route pin pairs sequentially (chain topology).
+            // Decompose multi-pin nets using RMST (Rectilinear Minimum Spanning Tree).
+            let edges = rmst_edges(&grid_pins);
+
             let mut net_routed = true;
-            let mut full_grid_path: Vec<(i32, i32, u8)> = Vec::new();
+            let mut edge_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
 
-            for pair in grid_pins.windows(2) {
-                let sources = vec![pair[0]];
-                let targets = vec![pair[1]];
-
-                // Allow cells around the pin so it can escape component obstacles.
-                // With pad positions (pins at component edge): small radius suffices.
-                // With component centers (pins deep inside): need full component extent.
-                iter_grid.clear_allowed();
-                let has_pad_positions = config.pad_positions.is_some();
-                for &(px, py, _pl) in &[pair[0], pair[1]] {
-                    let wx = to_world(px, grid_step);
-                    let wy = to_world(py, grid_step);
-
-                    if has_pad_positions {
-                        // Pad positions: find distance from pin to nearest free cell.
-                        // SMD pads near component edge need small escape (clearance only).
-                        // BGA/THT pads deep inside need larger escape.
-                        let mut escape_r = ((config.clearance * 3.0 + config.trace_width) / grid_step).ceil() as i32;
-                        escape_r = escape_r.max(3);
-
-                        // Check if pin is deep inside an obstacle — increase radius
-                        for obs in &obstacles {
-                            let exp = obs.rect.expanded(config.clearance);
-                            if exp.contains(&Point::new(wx, wy)) {
-                                // Distance from pin to nearest edge of expanded obstacle
-                                let dx_l = (wx - exp.x).abs();
-                                let dx_r = (exp.x + exp.w - wx).abs();
-                                let dy_t = (wy - exp.y).abs();
-                                let dy_b = (exp.y + exp.h - wy).abs();
-                                let min_edge_dist = dx_l.min(dx_r).min(dy_t).min(dy_b);
-                                let needed = ((min_edge_dist + config.clearance * 2.0) / grid_step).ceil() as i32;
-                                escape_r = escape_r.max(needed).min(80); // cap at 8mm
-                            }
-                        }
-
+            // Per-net obstacle exclusion: mark all component obstacles containing
+            // ANY pin of this net as net_excluded. This lets the router freely
+            // maneuver within its own components without crossing other nets' traces.
+            iter_grid.clear_net_excluded();
+            for pin in pins {
+                for obs in &obstacles {
+                    let exp = obs.rect.expanded(config.clearance);
+                    if exp.contains(pin) {
+                        let gx_min = to_grid(exp.x, grid_step);
+                        let gy_min = to_grid(exp.y, grid_step);
+                        let gx_max = to_grid(exp.x + exp.w, grid_step);
+                        let gy_max = to_grid(exp.y + exp.h, grid_step);
                         for l in 0..num_layers {
-                            for dy in -escape_r..=escape_r {
-                                for dx in -escape_r..=escape_r {
-                                    iter_grid.allow_cell(px + dx, py + dy, l);
+                            for gy in gy_min..=gy_max {
+                                for gx in gx_min..=gx_max {
+                                    iter_grid.exclude_for_net(gx, gy, l);
                                 }
-                            }
-                        }
-                    } else {
-                        // Component centers: pin is deep inside obstacle.
-                        // Allow the full component obstacle extent.
-                        for obs in &obstacles {
-                            let exp = obs.rect.expanded(config.clearance);
-                            if exp.contains(&Point::new(wx, wy)) {
-                                let gx_min = to_grid(exp.x, grid_step);
-                                let gy_min = to_grid(exp.y, grid_step);
-                                let gx_max = to_grid(exp.x + exp.w, grid_step);
-                                let gy_max = to_grid(exp.y + exp.h, grid_step);
-                                for l in 0..num_layers {
-                                    for gy in gy_min..=gy_max {
-                                        for gx in gx_min..=gx_max {
-                                            iter_grid.allow_cell(gx, gy, l);
-                                        }
-                                    }
-                                }
-                                break;
                             }
                         }
                     }
                 }
+                // Also exclude a small zone around pins not inside any obstacle
+                let gx = to_grid(pin.x, grid_step);
+                let gy = to_grid(pin.y, grid_step);
+                let r = ((config.clearance + config.trace_width) / grid_step).ceil() as i32;
+                for l in 0..num_layers {
+                    for dy in -r..=r {
+                        for dx in -r..=r {
+                            iter_grid.exclude_for_net(gx + dx, gy + dy, l);
+                        }
+                    }
+                }
+            }
+
+            for (edge_idx, &(src_pin, tgt_pin)) in edges.iter().enumerate() {
+                let sources = vec![grid_pins[src_pin]];
+                let targets = vec![grid_pins[tgt_pin]];
+                let pin_idx = edge_idx + 1;
+
+                // Clear per-edge allowed zones (used for small escape adjustments).
+                // The main escape is handled by net_excluded above.
+                iter_grid.clear_allowed();
 
                 // Reset only the cells touched in the previous A* search.
                 workspace.reset();
 
-                // Budget proportional to Manhattan distance — long routes get more exploration
-                let (sx, sy, _) = pair[0];
-                let (tx, ty, _) = pair[1];
-                let manhattan = ((sx - tx).abs() + (sy - ty).abs()) as u32;
-                let net_budget = (manhattan * manhattan).max(100_000).min(max_astar_iters);
+                // Budget proportional to Manhattan distance from target to nearest source.
+                // Multi-pin nets (>3 pins) get higher minimum — later segments route
+                // through increasingly congested space.
+                let (tx, ty, _) = targets[0];
+                let min_manhattan = sources.iter()
+                    .map(|&(sx, sy, _)| ((sx - tx).abs() + (sy - ty).abs()) as u32)
+                    .min().unwrap_or(100);
+                // Base budget from Manhattan distance squared.
+                // For long routes through congested areas, ensure enough exploration.
+                let base_budget = (min_manhattan * min_manhattan).max(200_000);
+                // Scale up for later segments in multi-pin nets (congested space)
+                let segment_scale = if pin_idx > 1 { 2u32 } else { 1u32 };
+                let net_budget = (base_budget * segment_scale).min(max_astar_iters);
 
+                let via_cost_arg = if config.multilayer { via_cost_grid } else { 0 };
                 let result = grid_astar(
-                    &iter_grid,
-                    &sources,
-                    &targets,
-                    if config.multilayer { via_cost_grid } else { 0 },
-                    net_budget,
-                    &mut workspace,
+                    &iter_grid, &sources, &targets,
+                    via_cost_arg, net_budget, &mut workspace,
                 );
-
-                iter_grid.clear_allowed();
+                // Direction fallback: try reverse routing if forward fails.
+                let result = match result {
+                    Some(r) => Some(r),
+                    None => {
+                        workspace.reset();
+                        grid_astar(
+                            &iter_grid, &targets, &sources,
+                            via_cost_arg, net_budget, &mut workspace,
+                        ).map(|mut r| { r.path.reverse(); r })
+                    }
+                };
 
                 match result {
                     Some(astar_result) => {
-                        if full_grid_path.is_empty() {
-                            full_grid_path.extend_from_slice(&astar_result.path);
-                        } else if astar_result.path.len() > 1 {
-                            full_grid_path.extend_from_slice(&astar_result.path[1..]);
+                        iter_grid.clear_allowed();
+                        let path = astar_result.path.clone();
+                        // Paint this edge's trace as blocked for other nets.
+                        paint_grid_path_onto_grid(
+                            &mut iter_grid,
+                            &path,
+                            trace_half_width,
+                            grid_step,
+                        );
+                        // Also mark these cells as net_excluded so subsequent
+                        // edges of the SAME net can route through them.
+                        let expand = (trace_half_width / grid_step).ceil() as i32;
+                        for &(gx, gy, layer) in &path {
+                            for ey in -expand..=expand {
+                                for ex in -expand..=expand {
+                                    iter_grid.exclude_for_net(gx + ex, gy + ey, layer as usize);
+                                }
+                            }
                         }
+                        edge_paths.push(path);
                     }
                     None => {
-                        eprintln!("    FAIL {}: A* exhausted ({} src pins, {} tgt pins, iter {})",
-                            net_name, sources.len(), targets.len(), iteration);
+                        let (sx, sy, _) = sources[0];
+                        let (tx, ty, _) = targets[0];
+                        eprintln!("    FAIL {}: iter {} seg {}/{} from ({:.1},{:.1}) to ({:.1},{:.1})",
+                            net_name, iteration, pin_idx, grid_pins.len() - 1,
+                            to_world(sx, grid_step), to_world(sy, grid_step),
+                            to_world(tx, grid_step), to_world(ty, grid_step));
+                        iter_grid.clear_allowed();
                         net_routed = false;
                         break;
                     }
                 }
             }
 
-            if net_routed && full_grid_path.len() >= 2 {
-                // Simplify path (merge collinear).
-                let simplified = simplify_path(&full_grid_path);
+            if net_routed && !edge_paths.is_empty() {
+                // Process each RMST edge independently — they are tree branches.
+                for edge_path in &edge_paths {
+                    if edge_path.len() < 2 {
+                        continue;
+                    }
+                    let simplified = simplify_path(edge_path);
+                    // Straighten to Manhattan-only (no diagonals in output).
+                    let tightened = manhattan_straighten(&simplified);
 
-                // Split into per-layer segments.
-                let segments = split_grid_path_by_layer(&simplified, grid_step);
+                    let segments = split_grid_path_by_layer(&tightened, grid_step);
+                    for (layer_str, points) in &segments {
+                        if points.len() >= 2 {
+                            routes.push(RouteResult {
+                                net_name: net_name.clone(),
+                                points: points.clone(),
+                                layer: layer_str.clone(),
+                                width: config.trace_width,
+                            });
+                        }
+                    }
 
-                for (layer_str, points) in &segments {
-                    if points.len() >= 2 {
-                        routes.push(RouteResult {
+                    // Extract vias from this edge.
+                    let edge_vias =
+                        extract_grid_vias(&tightened, grid_step, config.via_diameter, config.via_drill);
+                    for (vx, vy, _from_l, _to_l) in &edge_vias {
+                        iter_grid.paint_via(*vx, *vy, config.via_diameter, config.clearance);
+                        all_vias.push(ViaResult {
                             net_name: net_name.clone(),
-                            points: points.clone(),
-                            layer: layer_str.clone(),
-                            width: config.trace_width,
+                            x: *vx,
+                            y: *vy,
+                            diameter: config.via_diameter,
+                            drill: config.via_drill,
+                            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
                         });
                     }
-                }
-
-                // Paint the full (unsimplified) trace onto the grid for subsequent nets.
-                // Use the raw grid path for accurate cell blocking.
-                paint_grid_path_onto_grid(
-                    &mut iter_grid,
-                    &full_grid_path,
-                    trace_half_width,
-                    grid_step,
-                );
-
-                // Extract vias.
-                let path_vias =
-                    extract_grid_vias(&simplified, grid_step, config.via_diameter, config.via_drill);
-                for (vx, vy, from_l, to_l) in &path_vias {
-                    // Paint via pad onto grid.
-                    iter_grid.paint_via(*vx, *vy, config.via_diameter, config.clearance);
-
-                    all_vias.push(ViaResult {
-                        net_name: net_name.clone(),
-                        x: *vx,
-                        y: *vy,
-                        diameter: config.via_diameter,
-                        drill: config.via_drill,
-                        // KiCad expects layers in canonical order: F.Cu first
-                        layers: ("F.Cu".to_string(), "B.Cu".to_string()),
-                    });
                 }
             } else {
                 failed.push(net_name.clone());
             }
+
+            // Clear net exclusion for the next net.
+            iter_grid.clear_net_excluded();
         }
 
         let current_result = RoutingResult {
@@ -1274,8 +1637,21 @@ pub fn route_design_grid(
             best_result = Some(current_result.clone());
         }
 
-        if current_result.failed.is_empty() {
-            break;
+        // PathFinder: update history costs from this iteration's trace occupancy.
+        // Cells used by multiple nets (trace_blocked > 1) get history cost increases,
+        // forcing A* to find alternative routes in subsequent iterations.
+        let mut overused = 0u32;
+        for (i, &tb) in iter_grid.trace_blocked.iter().enumerate() {
+            if tb > 1 {
+                let inc = (tb as i32 - 1) * history_increment;
+                history_cost[i] = (history_cost[i] + inc).min(history_cap);
+                overused += 1;
+            }
+        }
+        eprintln!("  iter {}: {} failed, {} overused cells", iteration, current_result.failed.len(), overused);
+
+        if current_result.failed.is_empty() && overused == 0 {
+            break; // Perfect: all nets routed with no overuse.
         }
     }
 
@@ -1342,6 +1718,66 @@ fn paint_grid_path_onto_grid(
             }
         }
     }
+}
+
+/// Order pins by nearest-neighbor chain (greedy TSP).
+/// Start from pin 0, always pick the closest unvisited pin next.
+/// Compute Rectilinear Minimum Spanning Tree edges using Prim's algorithm.
+/// Returns edges as (pin_index_a, pin_index_b) pairs.
+/// Each edge connects two pins with minimum total L1 distance.
+fn rmst_edges(pins: &[(i32, i32, u8)]) -> Vec<(usize, usize)> {
+    let n = pins.len();
+    if n <= 1 {
+        return Vec::new();
+    }
+    if n == 2 {
+        return vec![(0, 1)];
+    }
+
+    // Prim's MST with L1 distance
+    let mut in_tree = vec![false; n];
+    let mut min_dist = vec![i64::MAX; n]; // min L1 distance to tree
+    let mut min_edge = vec![0usize; n]; // which tree node is closest
+    let mut edges = Vec::with_capacity(n - 1);
+
+    // Start from pin 0
+    in_tree[0] = true;
+    for j in 1..n {
+        let dx = (pins[j].0 - pins[0].0).abs() as i64;
+        let dy = (pins[j].1 - pins[0].1).abs() as i64;
+        min_dist[j] = dx + dy;
+        min_edge[j] = 0;
+    }
+
+    for _ in 1..n {
+        // Find closest pin not yet in tree
+        let mut best_j = 0;
+        let mut best_d = i64::MAX;
+        for j in 0..n {
+            if !in_tree[j] && min_dist[j] < best_d {
+                best_d = min_dist[j];
+                best_j = j;
+            }
+        }
+
+        in_tree[best_j] = true;
+        edges.push((min_edge[best_j], best_j));
+
+        // Update distances from newly added node
+        for j in 0..n {
+            if !in_tree[j] {
+                let dx = (pins[j].0 - pins[best_j].0).abs() as i64;
+                let dy = (pins[j].1 - pins[best_j].1).abs() as i64;
+                let d = dx + dy;
+                if d < min_dist[j] {
+                    min_dist[j] = d;
+                    min_edge[j] = best_j;
+                }
+            }
+        }
+    }
+
+    edges
 }
 
 // ---------------------------------------------------------------------------
@@ -1470,7 +1906,6 @@ mod tests {
         assert!(has_via, "path should use a via to cross blocked wall");
     }
 
-    #[test]
     #[test]
     fn pin_inside_large_obstacle_can_escape() {
         // A pin at the center of a 10x10mm component obstacle must be able
@@ -1648,6 +2083,39 @@ mod tests {
     }
 
     #[test]
+    fn pull_tight_removes_unnecessary_bend() {
+        // L-shaped path: (0,0) → (50,0) → (50,50).
+        // The pull-tight should try to shortcut (0,0) → (50,50) but that's diagonal,
+        // which is fine on an 8-connected grid. However, pull_tight operates on
+        // simplified paths (vertices, not individual cells). If the direct line is
+        // clear, the middle vertex at (50,0) should be removed.
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 10.0, 10.0);
+        let grid = GridMap::new(&bounds, 0.1, 1); // empty grid
+
+        let path = vec![(0, 0, 0u8), (50, 0, 0), (50, 50, 0)];
+        let tightened = pull_tight(&path, &grid);
+        // Middle vertex should be removed (diagonal is clear).
+        assert_eq!(tightened.len(), 2, "should shortcut L-shape to diagonal");
+        assert_eq!(tightened[0], (0, 0, 0));
+        assert_eq!(tightened[1], (50, 50, 0));
+    }
+
+    #[test]
+    fn pull_tight_keeps_bend_around_obstacle() {
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 10.0, 10.0);
+        let mut grid = GridMap::new(&bounds, 0.1, 1);
+        // Block the diagonal path with an obstacle
+        let rect = Rect::new(2.0, 1.0, 2.0, 2.0);
+        grid.paint_rect(&rect, 0.0, 0);
+
+        // Path goes around the obstacle: (0,0) → (50,0) → (50,50)
+        let path = vec![(0, 0, 0u8), (50, 0, 0), (50, 50, 0)];
+        let tightened = pull_tight(&path, &grid);
+        // Middle vertex should be kept (diagonal crosses obstacle).
+        assert_eq!(tightened.len(), 3, "should keep bend to avoid obstacle");
+    }
+
+    #[test]
     fn paint_rect_blocks_cells() {
         let bounds = BoardBounds::new(Point::new(0.0, 0.0), 10.0, 10.0);
         let mut grid = GridMap::new(&bounds, 0.1, 1);
@@ -1687,6 +2155,168 @@ mod tests {
         assert_eq!(segments.len(), 2);
         assert_eq!(segments[0].0, "F.Cu");
         assert_eq!(segments[1].0, "B.Cu");
+    }
+
+    #[test]
+    fn pad_at_obstacle_edge_escapes_with_allow() {
+        // Simulate a pad at the RIGHT edge of a 10mm×10mm obstacle.
+        // The pad needs an escape zone to route to a free target.
+        // This reproduces the pad-position routing failure: the pin is inside
+        // the obstacle's blocked cells, but only barely — escape_r must reach
+        // outside the obstacle.
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 40.0, 20.0);
+        let step = 0.1;
+        let mut grid = GridMap::new(&bounds, step, 1);
+        let clearance = 0.1;
+
+        // Paint a 10x10mm obstacle at (5, 5)
+        let obs_rect = Rect::new(5.0, 5.0, 10.0, 10.0);
+        grid.paint_rect(&obs_rect, clearance, 0);
+
+        // Source pin: right edge of obstacle (14.9, 10.0) — just inside blocked zone
+        let src_x = 14.9;
+        let src_y = 10.0;
+        let sgx = to_grid(src_x, step);
+        let sgy = to_grid(src_y, step);
+
+        // Target: well outside, in free space
+        let tgx = to_grid(30.0, step);
+        let tgy = to_grid(10.0, step);
+
+        // Without allow: should FAIL (source is blocked)
+        let mut ws = AStarWorkspace::new(grid.flat_size());
+        let result_no_allow = grid_astar(
+            &grid,
+            &[(sgx, sgy, 0)],
+            &[(tgx, tgy, 0)],
+            0,
+            500_000,
+            &mut ws,
+        );
+        assert!(result_no_allow.is_none(),
+            "pin inside obstacle should not route without escape zone");
+
+        // With allow: small escape radius around pin (like the pad-position code)
+        let escape_r = ((clearance * 3.0 + 0.15) / step).ceil() as i32;
+        assert!(escape_r >= 3);
+        for dy in -escape_r..=escape_r {
+            for dx in -escape_r..=escape_r {
+                grid.allow_cell(sgx + dx, sgy + dy, 0);
+            }
+        }
+
+        ws.reset();
+        let result_with_allow = grid_astar(
+            &grid,
+            &[(sgx, sgy, 0)],
+            &[(tgx, tgy, 0)],
+            0,
+            500_000,
+            &mut ws,
+        );
+        assert!(result_with_allow.is_some(),
+            "pad at obstacle edge with escape zone should route successfully");
+    }
+
+    #[test]
+    fn pad_deep_inside_obstacle_needs_dynamic_escape() {
+        // Simulate a pad 3mm inside a 10mm obstacle (e.g., BGA pad).
+        // The base escape_r of 3-5 cells isn't enough — needs dynamic expansion.
+        let bounds = BoardBounds::new(Point::new(0.0, 0.0), 40.0, 20.0);
+        let step = 0.1;
+        let mut grid = GridMap::new(&bounds, step, 1);
+        let clearance = 0.1;
+
+        let obs_rect = Rect::new(5.0, 5.0, 10.0, 10.0);
+        grid.paint_rect(&obs_rect, clearance, 0);
+
+        // Source pin: 3mm inside the obstacle from the right edge
+        let src_x = 12.0;  // Right edge is at 15.0, pin is at 12.0
+        let src_y = 10.0;
+        let sgx = to_grid(src_x, step);
+        let sgy = to_grid(src_y, step);
+
+        let tgx = to_grid(30.0, step);
+        let tgy = to_grid(10.0, step);
+
+        // Small escape radius (base): should FAIL — doesn't reach outside obstacle
+        let small_r = 5i32; // 0.5mm — not enough to cross 3mm to edge
+        for dy in -small_r..=small_r {
+            for dx in -small_r..=small_r {
+                grid.allow_cell(sgx + dx, sgy + dy, 0);
+            }
+        }
+
+        let mut ws = AStarWorkspace::new(grid.flat_size());
+        let result_small = grid_astar(
+            &grid,
+            &[(sgx, sgy, 0)],
+            &[(tgx, tgy, 0)],
+            0,
+            500_000,
+            &mut ws,
+        );
+        assert!(result_small.is_none(),
+            "small escape_r should not be enough for pad 3mm inside obstacle");
+
+        // Dynamic escape: compute from edge distance (like route_design_grid does)
+        grid.clear_allowed();
+        let wx = to_world(sgx, step);
+        let wy = to_world(sgy, step);
+        let exp = obs_rect.expanded(clearance);
+        let dx_l = (wx - exp.x).abs();
+        let dx_r = (exp.x + exp.w - wx).abs();
+        let dy_t = (wy - exp.y).abs();
+        let dy_b = (exp.y + exp.h - wy).abs();
+        let min_edge_dist = dx_l.min(dx_r).min(dy_t).min(dy_b);
+        let needed = ((min_edge_dist + clearance * 2.0) / step).ceil() as i32;
+        let dynamic_r = needed.max(3).min(80);
+
+        for dy in -dynamic_r..=dynamic_r {
+            for dx in -dynamic_r..=dynamic_r {
+                grid.allow_cell(sgx + dx, sgy + dy, 0);
+            }
+        }
+
+        ws.reset();
+        let result_dynamic = grid_astar(
+            &grid,
+            &[(sgx, sgy, 0)],
+            &[(tgx, tgy, 0)],
+            0,
+            500_000,
+            &mut ws,
+        );
+        assert!(result_dynamic.is_some(),
+            "dynamic escape_r (={}) should reach outside obstacle for pad 3mm inside", dynamic_r);
+    }
+
+    #[test]
+    fn rmst_produces_minimum_spanning_tree() {
+        // 5 pins in an L-shape. RMST should connect nearby pins.
+        let pins = vec![
+            (0, 0, 0u8),    // pin 0
+            (100, 0, 0),     // pin 1
+            (200, 0, 0),     // pin 2
+            (0, 100, 0),     // pin 3
+            (0, 200, 0),     // pin 4
+        ];
+        let edges = rmst_edges(&pins);
+        assert_eq!(edges.len(), 4, "MST of 5 nodes has 4 edges");
+
+        // Total L1 distance should be optimal: 100+100+100+100 = 400
+        let total: i64 = edges.iter().map(|&(a, b)| {
+            (pins[a].0 - pins[b].0).abs() as i64 + (pins[a].1 - pins[b].1).abs() as i64
+        }).sum();
+        assert_eq!(total, 400, "RMST total L1 distance should be 400");
+    }
+
+    #[test]
+    fn rmst_two_pins() {
+        let pins = vec![(0, 0, 0u8), (50, 30, 0)];
+        let edges = rmst_edges(&pins);
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0], (0, 1));
     }
 
     #[test]

@@ -46,6 +46,7 @@ def place_fast(
     momentum: float = 0.9,
     initial_positions: dict[int, tuple[float, float]] | None = None,
     net_weights: dict[str, float] | None = None,
+    exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None,
 ) -> Tensor:
     """Run Nesterov gradient descent with analytical gradients.
 
@@ -136,6 +137,13 @@ def place_fast(
 
     bin_size_um = density_bin_size_mm * MM_TO_UM
 
+    # Convert exclusion zones from mm to µm for the density function
+    excl_zones_um = None
+    if exclusion_zones_mm:
+        excl_zones_um = [(x * MM_TO_UM, y * MM_TO_UM, w * MM_TO_UM, h * MM_TO_UM)
+                         for (x, y, w, h) in exclusion_zones_mm]
+        print(f"  Exclusion zones: {len(excl_zones_um)} zones (cartouche etc.)")
+
     t0 = time.monotonic()
     diag_interval = max(200, max_iterations // 10)
 
@@ -153,9 +161,10 @@ def place_fast(
                 y, pin_comp_idx, pin_offset_x, pin_offset_y, net_mask, gamma,
                 net_weights=wl_net_weights)
 
-            # 2. Density gradient (analytical)
+            # 2. Density gradient (analytical, with exclusion zones)
             grad_dn, loss_dn, overflow = density_bell_grad(
-                y, widths, heights, board_w, board_h, bin_size_um, target_density)
+                y, widths, heights, board_w, board_h, bin_size_um, target_density,
+                exclusion_zones=excl_zones_um)
 
             # 3. Near constraint gradient (analytical)
             grad_nr, loss_nr = near_constraint_grad(y, pairs_t, max_dists_t)

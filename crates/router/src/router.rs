@@ -204,17 +204,30 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
         }
     }
 
-    // Collect net pins. Use actual pad positions if provided, otherwise component centers.
+    // Power/ground nets are routed by copper planes, not traces.
+    let power_nets: std::collections::HashSet<&str> = [
+        "GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
+        "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND",
+    ].into_iter().collect();
+
+    // Collect net pins from pad positions (actual pads) or component centers (fallback).
     let net_pins = if let Some(ref pad_pos) = config.pad_positions {
-        // Use actual pad positions from footprint geometry
-        let mut pins = Vec::new();
-        for (net_name, positions) in pad_pos {
-            let points: Vec<Point> = positions.iter().map(|&(x, y)| Point::new(x, y)).collect();
-            if points.len() >= 2 {
-                pins.push((net_name.clone(), points));
+        let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
+            .filter_map(|(net, pts)| {
+                let points: Vec<Point> = pts.iter().map(|&(x, y)| Point::new(x, y)).collect();
+                if points.len() >= 2 { Some((net.clone(), points)) } else { None }
+            })
+            .collect();
+        // Also include non-power nets from DesignGraph that aren't in pad positions
+        let pad_nets: std::collections::HashSet<String> = pins.iter().map(|(n, _)| n.clone()).collect();
+        let center_pins = collect_net_pins_with_fanout(design, &fanout);
+        for (net, pts) in center_pins {
+            if !pad_nets.contains(&net) && !power_nets.contains(net.as_str()) {
+                pins.push((net, pts));
             }
         }
-        eprintln!("  Using {} nets with actual pad positions", pins.len());
+        eprintln!("  {} nets from pad positions, {} power nets excluded",
+            pad_pos.len(), power_nets.len());
         pins
     } else {
         collect_net_pins_with_fanout(design, &fanout)

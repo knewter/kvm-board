@@ -80,8 +80,18 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
     # Exclude power/ground nets — they connect via zones, not traces.
     power_nets = {"GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
                   "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
-    return {n: pts for n, pts in net_pads.items()
-            if len(pts) >= 2 and n not in power_nets and len(pts) <= 20}
+    result = {}
+    for n, pts in net_pads.items():
+        if len(pts) < 2 or n in power_nets:
+            continue
+        # For multi-pad nets, deduplicate to unique positions (within 0.5mm)
+        unique = []
+        for p in pts:
+            if not any(abs(p[0]-u[0]) < 0.5 and abs(p[1]-u[1]) < 0.5 for u in unique):
+                unique.append(p)
+        if len(unique) >= 2:
+            result[n] = unique
+    return result
 
 
 def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
@@ -364,6 +374,126 @@ def inject_traces_into_pcb(pcb_path: str, traces: list[str]):
         f.write(content)
 
 
+def placement_drc(
+    positions: dict[str, tuple[float, float]],
+    comp_widths: dict[str, float],
+    comp_heights: dict[str, float],
+    board_w: float, board_h: float,
+    clearance: float = 1.0,
+    cart_x1: float = 0, cart_y1: float = 0,
+    cart_x2: float = 0, cart_y2: float = 0,
+    fixed_refs: set[str] | None = None,
+) -> tuple[dict[str, tuple[float, float]], int]:
+    """Check and fix placement violations. Returns (fixed_positions, violation_count).
+
+    Checks:
+    1. Board edge violations — components extending past board boundary
+    2. Cartouche violations — components inside the title block zone
+    3. Courtyard overlaps — components too close to each other
+
+    Fixes violations by pushing components to valid positions.
+    """
+    fixed_refs = fixed_refs or set()
+    violations = 0
+    pos = dict(positions)
+
+    # 1. Board edge violations — clamp CENTER to board bounds.
+    # Don't clamp fixed/edge-constrained components (they're supposed to overhang).
+    for ref, (cx, cy) in list(pos.items()):
+        if ref in fixed_refs:
+            continue
+        # Just ensure the component center is on the board (components can overhang edges)
+        margin = 1.0
+        new_x = max(margin, min(cx, board_w - margin))
+        new_y = max(margin, min(cy, board_h - margin))
+        if new_x != cx or new_y != cy:
+            violations += 1
+            pos[ref] = (new_x, new_y)
+
+    # 2. Cartouche violations — push out of title block
+    if cart_x2 > cart_x1 and cart_y2 > cart_y1:
+        for ref, (cx, cy) in list(pos.items()):
+            if ref in fixed_refs:
+                continue
+            w = comp_widths.get(ref, 1.0)
+            h = comp_heights.get(ref, 1.0)
+            if (cx + w/2 > cart_x1 and cx - w/2 < cart_x2 and
+                cy + h/2 > cart_y1 and cy - h/2 < cart_y2):
+                dx_left = cx + w/2 - cart_x1
+                dy_up = cy + h/2 - cart_y1
+                if dx_left < dy_up:
+                    pos[ref] = (cx - dx_left - 1.0, cy)
+                else:
+                    pos[ref] = (cx, cy - dy_up - 1.0)
+                violations += 1
+
+    # 3. Courtyard overlaps — push apart
+    refs = list(pos.keys())
+    for pass_n in range(3):  # max 3 passes
+        moved = False
+        for i in range(len(refs)):
+            for j in range(i + 1, len(refs)):
+                ra, rb = refs[i], refs[j]
+                ax, ay = pos[ra]
+                bx, by = pos[rb]
+                wa = comp_widths.get(ra, 1.0)
+                ha = comp_heights.get(ra, 1.0)
+                wb = comp_widths.get(rb, 1.0)
+                hb = comp_heights.get(rb, 1.0)
+
+                # Required separation
+                sep_x = (wa + wb) / 2 + clearance
+                sep_y = (ha + hb) / 2 + clearance
+                dx = abs(ax - bx)
+                dy = abs(ay - by)
+
+                if dx < sep_x and dy < sep_y:
+                    # Overlap — push apart on the axis with less overlap
+                    overlap_x = sep_x - dx
+                    overlap_y = sep_y - dy
+                    violations += 1
+
+                    a_fixed = ra in fixed_refs
+                    b_fixed = rb in fixed_refs
+
+                    if overlap_x < overlap_y:
+                        # Push apart in X
+                        push = overlap_x / 2 + 0.1
+                        sign = 1.0 if ax < bx else -1.0
+                        if not a_fixed and not b_fixed:
+                            pos[ra] = (ax - sign * push, ay)
+                            pos[rb] = (bx + sign * push, by)
+                        elif not a_fixed:
+                            pos[ra] = (ax - sign * push * 2, ay)
+                        elif not b_fixed:
+                            pos[rb] = (bx + sign * push * 2, by)
+                        moved = True
+                    else:
+                        push = overlap_y / 2 + 0.1
+                        sign = 1.0 if ay < by else -1.0
+                        if not a_fixed and not b_fixed:
+                            pos[ra] = (ax, ay - sign * push)
+                            pos[rb] = (bx, by + sign * push)
+                        elif not a_fixed:
+                            pos[ra] = (ax, ay - sign * push * 2)
+                        elif not b_fixed:
+                            pos[rb] = (bx, by + sign * push * 2)
+                        moved = True
+        if not moved:
+            break
+
+    # Final clamp after all pushes
+    for ref, (cx, cy) in list(pos.items()):
+        if ref in fixed_refs:
+            continue
+        w = comp_widths.get(ref, 1.0)
+        h = comp_heights.get(ref, 1.0)
+        pos[ref] = (max(w/2 + 0.5, min(cx, board_w - w/2 - 0.5)),
+                     max(h/2 + 0.5, min(cy, board_h - h/2 - 0.5)))
+
+    return pos, violations
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="Fast placement-routing loop")
@@ -495,6 +625,10 @@ def main():
     # Clearance: CLI arg > config > default 1.0mm
     clearance = args.clearance if args.clearance is not None else cfg.min_component_clearance
 
+    # Cartouche dimensions (used for placement exclusion + PCB rendering)
+    cart_w = cfg.width * 0.4
+    cart_h = cfg.height * 0.25
+
     best_v = float("inf")
     best_round = -1
     feedback = None
@@ -509,7 +643,10 @@ def main():
         t0 = time.time()
         from place_from_designgraph import place
         net_weights = feedback.get("failed_net_weights", {}) if feedback else {}
-        placed = place(pi, cfg, net_weights=net_weights)
+        # Cartouche exclusion zone: the placer should avoid placing components here.
+        # This is in board-relative coordinates (0,0 = top-left of board).
+        cart_excl = [(cfg.width - cart_w - 1, cfg.height - cart_h - 1, cart_w + 1, cart_h + 1)]
+        placed = place(pi, cfg, net_weights=net_weights, exclusion_zones_mm=cart_excl)
         log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
         complete_step(f"R{rnd} Placement", {"components": len(placed)})
 
@@ -590,8 +727,7 @@ def main():
                                      module_bands[i-1][2], module_bands[i-1][3])
 
         # 6d. Push components out of cartouche exclusion zone
-        cart_w = cfg.width * 0.4
-        cart_h = cfg.height * 0.25
+        # (cart_w, cart_h defined above the round loop)
         cart_x1 = cfg.width - cart_w - 1
         cart_y1 = cfg.height - cart_h - 1
         for ref, (cx, cy) in list(positions.items()):
@@ -607,6 +743,69 @@ def main():
                     positions[ref] = (cx - dx_left - 1.0, cy)
                 else:
                     positions[ref] = (cx, cy - dy_up - 1.0)
+
+        # 6e. Placement DRC — catch overlaps, edge violations, cartouche violations.
+        # Runs after all placement fixups, before PCB export.
+        positions, n_violations = placement_drc(
+            positions, comp_widths, comp_heights,
+            cfg.width, cfg.height,
+            clearance=0.0,  # courtyard overlap handled by legalization
+            fixed_refs=fixed_refs,
+        )
+        if n_violations > 0:
+            log(f"  Placement DRC: {n_violations} violations fixed")
+
+        # 6f. Module Z-height exclusion — tall connectors (RJ45, USB-A, HDMI)
+        # must not be placed under module plug-in areas. The module body extends
+        # from header J1 to header J2 (or J3 to J4), and any tall component
+        # under that area would collide with the plugged-in module board.
+        tall_refs = set()  # components that are tall (connectors, ICs with heatsinks)
+        for ec in pi.edge_constraints:
+            tall_refs.add(pi.comp_refs[ref_to_idx_k.get(ec.get("ref", ""), -1)]
+                         if ec.get("ref", "") in ref_to_idx_k else "")
+        tall_refs.discard("")
+
+        for mc in pi.module_constraints:
+            headers = mc.get("headers", [])
+            valid = [(h, pi.comp_refs[ref_to_idx_k[h]]) for h in headers if h in ref_to_idx_k]
+            if len(valid) < 2:
+                continue
+            # Module keepout zone: rectangle from header 1 to header 2
+            xs = [positions[cr][0] for _, cr in valid]
+            ys = [positions[cr][1] for _, cr in valid]
+            header_hs = [pi.comp_heights[pi.comp_refs.index(cr)] for _, cr in valid]
+            max_hh = max(header_hs)
+            mod_x1 = min(xs) - 2.0
+            mod_x2 = max(xs) + 2.0
+            mod_y1 = min(ys) - max_hh / 2 - 1.0
+            mod_y2 = max(ys) + max_hh / 2 + 1.0
+
+            # Push tall components out of module keepout zone
+            for ref, (cx, cy) in list(positions.items()):
+                if ref in fixed_refs or ref in {cr for _, cr in valid}:
+                    continue
+                # Only check components taller than ~5mm (connectors, big ICs)
+                # SMD passives (0402, 0603) are ~1mm tall — no conflict
+                is_tall = ref in tall_refs
+                if not is_tall:
+                    continue
+                w = comp_widths.get(ref, 1.0)
+                h = comp_heights.get(ref, 1.0)
+                if (cx + w/2 > mod_x1 and cx - w/2 < mod_x2 and
+                    cy + h/2 > mod_y1 and cy - h/2 < mod_y2):
+                    # Push out of module zone — pick shortest escape direction
+                    escapes = [
+                        ("left", mod_x1 - w/2 - 1.0 - cx),
+                        ("right", mod_x2 + w/2 + 1.0 - cx),
+                        ("up", mod_y1 - h/2 - 1.0 - cy),
+                        ("down", mod_y2 + h/2 + 1.0 - cy),
+                    ]
+                    _, best_dx = min(escapes, key=lambda e: abs(e[1]))
+                    if best_dx == escapes[0][1] or best_dx == escapes[1][1]:
+                        positions[ref] = (cx + best_dx, cy)
+                    else:
+                        positions[ref] = (cx, cy + best_dx)
+                    log(f"    Z-height: pushed {ref} out of {mc.get('name', '?')} module zone")
 
         # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
@@ -667,7 +866,7 @@ def main():
                 [rust_router, str(design_toml), rust_out,
                  "--positions", pcb_path, "--multilayer", "--grid-step", "0.1",
                  "--pad-positions", pad_pos_path],
-                capture_output=True, text=True, timeout=60,
+                capture_output=True, text=True, timeout=120,
             )
             if result.returncode == 0 and Path(rust_out).exists():
                 # Extract traces from Rust router output and inject into our PCB
@@ -797,16 +996,44 @@ def main():
             break
 
         # 10. Extract feedback for next round.
-        # ONLY boost nets that the router couldn't route — these are the nets
-        # whose components need to be closer together. Don't boost from DRC
-        # shorts (those are trace quality issues, not placement issues).
-        # Reset weights each round — no accumulation.
+        # Parse failed SEGMENT info from router stderr to identify which specific
+        # pin pairs couldn't route. Boost the net weight proportionally to how
+        # far apart the failed endpoints are (the placer needs to bring them closer).
         failed_net_weights: dict[str, float] = {}
+        failed_segments: list[tuple[str, float, float, float, float]] = []
+        for line in (result.stderr or "").splitlines() if not args.skip_route else []:
+            # Parse: "FAIL net: iter N seg M/K from (x1,y1) to (x2,y2)"
+            if "FAIL" in line and "from (" in line and "iter 0" in line:
+                try:
+                    parts = line.strip().split("FAIL ")[1]
+                    net_name = parts.split(":")[0].strip()
+                    from_part = line.split("from (")[1].split(")")[0]
+                    to_part = line.split("to (")[1].split(")")[0]
+                    x1, y1 = float(from_part.split(",")[0]), float(from_part.split(",")[1])
+                    x2, y2 = float(to_part.split(",")[0]), float(to_part.split(",")[1])
+                    failed_segments.append((net_name, x1, y1, x2, y2))
+                except (IndexError, ValueError):
+                    pass
+
+        # For each failed segment, weight by distance between endpoints.
+        # Longer failed segments need more placement force to bring components closer.
+        for net_name, x1, y1, x2, y2 in failed_segments:
+            dist = abs(x2 - x1) + abs(y2 - y1)
+            # Scale: 5mm gap = 3x, 50mm gap = 10x
+            weight = 3.0 + (dist / 10.0)
+            failed_net_weights[net_name] = min(
+                max(failed_net_weights.get(net_name, 0), weight), 10.0
+            )
+
+        # Also include any failed nets not captured by segment parsing
         for net_name in routing_result.get("failed_nets", []):
-            failed_net_weights[net_name] = 3.0  # 3x weight for failed nets
+            if net_name not in failed_net_weights:
+                failed_net_weights[net_name] = 3.0
 
         feedback = {"failed_net_weights": failed_net_weights}
-        log(f"  Feedback: {len(failed_net_weights)} failed nets boosted 3x")
+        if failed_net_weights:
+            avg_w = sum(failed_net_weights.values()) / len(failed_net_weights)
+            log(f"  Feedback: {len(failed_net_weights)} failed nets, {len(failed_segments)} failed segments (avg {avg_w:.1f}x)")
 
     # Final state
     state["status"] = "complete"

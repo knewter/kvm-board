@@ -95,7 +95,7 @@ def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
     return netlist
 
 
-def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None) -> dict[str, tuple[float, float]]:
+def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None) -> dict[str, tuple[float, float]]:
     """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
 
     # Build netlist from TOML
@@ -150,10 +150,13 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
             initial_positions[idx] = (x_cursor + w / 2, h / 2 + cfg.edge_margin)
             x_cursor += w + gap
 
-    # Distribute bottom-edge connectors evenly
+    # Distribute bottom-edge connectors evenly, avoiding the cartouche zone.
+    # The cartouche occupies the right 40% + 1mm of the bottom edge.
     if bottom_connectors:
+        cart_start_x = bw * 0.6 - 1.0  # cartouche starts here
+        usable_w = cart_start_x  # only use the left portion
         total_w = sum(w for _, _, w, _ in bottom_connectors)
-        gap = (bw - total_w) / (len(bottom_connectors) + 1)
+        gap = max(1.0, (usable_w - total_w) / (len(bottom_connectors) + 1))
         x_cursor = gap
         for idx, kref, w, h in bottom_connectors:
             initial_positions[idx] = (x_cursor + w / 2, bh - h / 2 - cfg.edge_margin)
@@ -189,6 +192,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
         momentum=cfg.analytical_nesterov_momentum,
         initial_positions=initial_positions,
         net_weights=net_weights,
+        exclusion_zones_mm=exclusion_zones_mm,
     )
 
     # Collect results: {ref: (x, y, rotation)}
@@ -221,35 +225,58 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
         elif side == "right":
             x = bw - w / 2 - cfg.edge_margin
 
-        x = max(w / 2 + cfg.edge_margin * 0.5, min(x, bw - w / 2 - cfg.edge_margin * 0.5))
-        y = max(h / 2 + cfg.edge_margin * 0.5, min(y, bh - h / 2 - cfg.edge_margin * 0.5))
+        # Clamp so the component stays fully on-board.
+        # Account for origin offset (pin headers have origin at pin 1, not center).
+        co_x, co_y = pi.comp_origin_offsets[idx] if idx < len(pi.comp_origin_offsets) else (0, 0)
+        x_min = w / 2 + cfg.edge_margin - co_x
+        x_max = bw - w / 2 - cfg.edge_margin - co_x
+        y_min = h / 2 + cfg.edge_margin - co_y
+        y_max = bh - h / 2 - cfg.edge_margin - co_y
+        x = max(x_min, min(x, x_max))
+        y = max(y_min, min(y, y_max))
         result[comp_ref] = (x, y, rot)
 
     # Apply module constraints: pair headers side by side.
     # spacing = distance between the two header rows (module width).
     # Both headers share the same Y, separated in X by spacing.
-    # The placer decides WHERE on the board — not locked to edges.
+    # If edge is specified, lock the pair to that board edge.
     for mc in pi.module_constraints:
         headers = mc.get("headers", [])
         spacing = mc.get("spacing", 25.0)
+        mod_edge = mc.get("edge", "")
         if len(headers) < 2:
             continue
         valid = [(href, ref_to_idx[href]) for href in headers if href in ref_to_idx]
         if not valid:
             continue
 
-        # Use the placer's average position for both X and Y
-        avg_x = sum(result[pi.comp_refs[idx]][0] for _, idx in valid) / len(valid)
-        avg_y = sum(result[pi.comp_refs[idx]][1] for _, idx in valid) / len(valid)
         max_h = max(pi.comp_heights[idx] for _, idx in valid)
+        max_w = max(pi.comp_widths[idx] for _, idx in valid)
+
+        # Use the placer's optimized Y position (vertical placement along the edge)
+        avg_y = sum(result[pi.comp_refs[idx]][1] for _, idx in valid) / len(valid)
         avg_y = max(max_h / 2 + cfg.edge_margin, min(avg_y, bh - max_h / 2 - cfg.edge_margin))
 
-        # Place headers side by side centered on avg_x
+        # Determine X position based on edge constraint
+        if mod_edge == "left":
+            # First header flush to left edge, second header at +spacing
+            base_x = max_w / 2 + cfg.edge_margin
+        elif mod_edge == "right":
+            # Second header flush to right edge, first at -spacing
+            base_x = bw - max_w / 2 - cfg.edge_margin - spacing * (len(valid) - 1)
+        else:
+            # No edge: use placer's average X
+            base_x = sum(result[pi.comp_refs[idx]][0] for _, idx in valid) / len(valid)
+            base_x -= spacing * (len(valid) - 1) / 2.0
+
         for i_h, (href, idx) in enumerate(valid):
             w = pi.comp_widths[idx]
-            x = avg_x + (i_h - (len(valid) - 1) / 2.0) * spacing
-            x = max(w / 2 + cfg.edge_margin, min(x, bw - w / 2 - cfg.edge_margin))
-            result[pi.comp_refs[idx]] = (x, avg_y, 0.0)
+            h_comp = pi.comp_heights[idx]
+            co_x, co_y = pi.comp_origin_offsets[idx] if idx < len(pi.comp_origin_offsets) else (0, 0)
+            x = base_x + i_h * spacing
+            x = max(w / 2 + cfg.edge_margin - co_x, min(x, bw - w / 2 - cfg.edge_margin - co_x))
+            y_clamped = max(h_comp / 2 + cfg.edge_margin - co_y, min(avg_y, bh - h_comp / 2 - cfg.edge_margin - co_y))
+            result[pi.comp_refs[idx]] = (x, y_clamped, 0.0)
 
     return result
 

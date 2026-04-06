@@ -143,6 +143,7 @@ def density_bell_grad(
     board_h_um: float,
     bin_size_um: float,
     target_density: float = 0.7,
+    exclusion_zones: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[Tensor, float]:
     """Simplified density penalty: grid-based overlap measurement.
 
@@ -187,6 +188,17 @@ def density_bell_grad(
 
     # density (My, Mx) = Σ_i weights_i * oy_i * ox_i / bin_area
     density = torch.einsum('ij,ik,i->jk', oy, ox, weights) / bin_area  # utilization ratio
+
+    # Pre-fill exclusion zones (e.g., cartouche) to max density.
+    # Components will be repelled from these regions by the density gradient.
+    if exclusion_zones:
+        for (zx, zy, zw, zh) in exclusion_zones:
+            # Convert zone coordinates (µm) to bin indices
+            bx0 = max(0, int(zx / bin_size_um))
+            by0 = max(0, int(zy / bin_size_um))
+            bx1 = min(Mx, int((zx + zw) / bin_size_um) + 1)
+            by1 = min(My, int((zy + zh) / bin_size_um) + 1)
+            density[by0:by1, bx0:bx1] = 1.0  # 100% occupied
 
     # Penalty: L = Σ max(0, density - target_density)²
     excess = (density - target_density).clamp(min=0.0)
