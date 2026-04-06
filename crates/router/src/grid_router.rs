@@ -976,6 +976,35 @@ pub fn route_design_grid(
     // Paint component obstacles.
     grid.paint_obstacles(&obstacles, config.clearance);
 
+    // Paint cartouche exclusion zone (bottom-right 40% x 25% of board).
+    // No traces should route through the title block area.
+    let cart_w = design.board.width * 0.4;
+    let cart_h = design.board.height * 0.25;
+    let cart_rect = Rect::new(
+        design.board.width - cart_w - 1.0,
+        design.board.height - cart_h - 1.0,
+        cart_w + 1.0,
+        cart_h + 1.0,
+    );
+    // Offset by placement origin (board coordinates to page coordinates)
+    if let Some(placement) = &design.placement {
+        // Find approximate board origin from component positions
+        let min_x = net_pins.iter().flat_map(|(_, pins)| pins.iter().map(|p| p.x)).fold(f64::MAX, f64::min);
+        let min_y = net_pins.iter().flat_map(|(_, pins)| pins.iter().map(|p| p.y)).fold(f64::MAX, f64::min);
+        // Estimate board origin as min_position - margin
+        let board_ox = (min_x - 10.0).max(0.0);
+        let board_oy = (min_y - 10.0).max(0.0);
+        let page_cart = Rect::new(
+            board_ox + cart_rect.x,
+            board_oy + cart_rect.y,
+            cart_rect.w,
+            cart_rect.h,
+        );
+        for layer in 0..num_layers {
+            grid.paint_rect(&page_cart, 0.0, layer);
+        }
+    }
+
     eprintln!(
         "  Grid: {}x{} cells, step={}mm, {} blocked cells from {} obstacles",
         grid.max_gx - grid.min_gx,

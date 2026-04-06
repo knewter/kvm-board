@@ -499,7 +499,45 @@ def main():
             for i_h, (_, cr) in enumerate(valid):
                 positions[cr] = (fx + i_h * spacing, fy)
 
-        # 6c. Push components out of cartouche exclusion zone
+        # 6c. Ensure module pairs don't overlap each other vertically.
+        # Each module pair occupies a vertical band. If two pairs overlap,
+        # push them apart so plugged-in module boards don't collide.
+        module_bands = []  # (y_min, y_max, refs_list)
+        for mc in pi.module_constraints:
+            headers = mc.get("headers", [])
+            valid = [(h, pi.comp_refs[ref_to_idx_k[h]]) for h in headers if h in ref_to_idx_k]
+            if not valid:
+                continue
+            ys = [positions[cr][1] for _, cr in valid]
+            heights = [pi.comp_heights[pi.comp_refs.index(cr)] for _, cr in valid]
+            max_h = max(heights)
+            y_center = sum(ys) / len(ys)
+            module_bands.append((y_center - max_h / 2, y_center + max_h / 2,
+                                 [cr for _, cr in valid], max_h))
+
+        # Sort by Y center and push apart if overlapping
+        module_bands.sort(key=lambda b: (b[0] + b[1]) / 2)
+        for i in range(1, len(module_bands)):
+            prev_bot = module_bands[i-1][1]
+            curr_top = module_bands[i][0]
+            gap = 3.0  # minimum gap between module bodies
+            if curr_top < prev_bot + gap:
+                # Push current module down
+                shift = prev_bot + gap - curr_top
+                for cr in module_bands[i][2]:
+                    x, y = positions[cr]
+                    positions[cr] = (x, y + shift / 2)
+                # Also push previous module up
+                for cr in module_bands[i-1][2]:
+                    x, y = positions[cr]
+                    positions[cr] = (x, y - shift / 2)
+                # Update bands
+                module_bands[i] = (module_bands[i][0] + shift/2, module_bands[i][1] + shift/2,
+                                   module_bands[i][2], module_bands[i][3])
+                module_bands[i-1] = (module_bands[i-1][0] - shift/2, module_bands[i-1][1] - shift/2,
+                                     module_bands[i-1][2], module_bands[i-1][3])
+
+        # 6d. Push components out of cartouche exclusion zone
         cart_w = cfg.width * 0.4
         cart_h = cfg.height * 0.25
         cart_x1 = cfg.width - cart_w - 1
