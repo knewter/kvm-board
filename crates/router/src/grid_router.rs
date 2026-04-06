@@ -133,9 +133,14 @@ pub struct GridMap {
     /// Blocked cells: flat array of reference counts indexed by flat_index.
     /// blocked[flat_idx] > 0 means cell is blocked by component obstacles.
     blocked: Vec<u16>,
-    /// Trace-blocked cells: flat array. These are painted by routed traces
-    /// and CANNOT be overridden by allowed cells (prevents crossing).
+    /// Trace-blocked cells: reference count of how many nets' traces occupy each cell.
     trace_blocked: Vec<u16>,
+    /// Which net painted each trace cell. 0 = no net. When multiple nets share
+    /// a cell, stores the last one painted (first-pass approximation).
+    trace_owner: Vec<u32>,
+    /// ID of the net currently being routed. Used by is_passable_at() to
+    /// distinguish own-net traces (passable) from other-net traces (blocked).
+    current_net_id: u32,
     /// Pad-blocked cells: flat array. Painted by OTHER nets' pad positions.
     /// NOT overridden by allowed cells — never route through another net's pad.
     pad_blocked: Vec<u16>,
@@ -186,6 +191,8 @@ impl GridMap {
         Self {
             blocked: vec![0; flat_size],
             trace_blocked: vec![0; flat_size],
+            trace_owner: vec![0; flat_size],
+            current_net_id: 0,
             pad_blocked: vec![0; flat_size],
             blocked_vias: vec![0; xy_size],
             allowed: vec![false; flat_size],
@@ -252,12 +259,19 @@ impl GridMap {
         }
     }
 
-    /// Block a cell as a TRACE obstacle (not overrideable by allowed cells).
+    /// Block a cell as a TRACE obstacle, recording which net owns it.
     #[inline]
-    pub fn block_trace_cell(&mut self, gx: i32, gy: i32, layer: usize) {
+    pub fn block_trace_cell(&mut self, gx: i32, gy: i32, layer: usize, net_id: u32) {
         if let Some(idx) = self.cell_index(gx, gy, layer) {
             self.trace_blocked[idx] = self.trace_blocked[idx].saturating_add(1);
+            self.trace_owner[idx] = net_id;
         }
+    }
+
+    /// Set which net is currently being routed (for is_passable_at).
+    #[inline]
+    pub fn set_current_net(&mut self, net_id: u32) {
+        self.current_net_id = net_id;
     }
 
     /// Unblock a single cell (decrement reference count, remove at 0).
@@ -347,28 +361,43 @@ impl GridMap {
 
     /// Core passability check — used by A* for every neighbor expansion.
     ///
-    /// Per-net obstacle exclusion (like KiCadRoutingTools):
-    /// - `net_excluded` marks cells belonging to the current net's components
-    ///   AND the current net's own trace contributions. These are passable
-    ///   even if trace_blocked, because same-net traces aren't obstacles.
-    /// - Cells with trace_blocked > 0 that are NOT net_excluded are impassable
-    ///   (other nets' traces).
+    /// Per-net obstacle exclusion:
+    /// - `net_excluded` marks the current net's component body → passable.
+    ///   Other nets' traces inside the body are passable too (but penalized
+    ///   via crossing_cost_at) — this preserves BGA escape routability.
+    /// - Outside net_excluded zones, trace_blocked is a hard block.
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // Net-excluded cells: current net's own component body + own traces.
-        // These override both trace_blocked AND blocked.
         if self.net_excluded[idx] {
+            // Inside current net's component body: always passable.
+            // Other nets' traces here will be penalized via crossing_cost_at().
             return true;
         }
-        // Other nets' traces always block.
+        // Outside: trace blocking always wins.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
-        // Allowed (pin escape) overrides component blocking.
         if self.allowed[idx] {
             return true;
         }
         self.blocked[idx] == 0
+    }
+
+    /// Cost of crossing another net's trace inside an escape zone.
+    /// Returns 0 for own-net traces or cells with no traces.
+    /// Returns a heavy penalty for other-net trace crossings.
+    #[inline]
+    fn crossing_cost_at(&self, idx: usize) -> i32 {
+        if !self.net_excluded[idx] || self.trace_blocked[idx] == 0 {
+            return 0;
+        }
+        // Own-net traces are free to cross.
+        if self.trace_owner[idx] == self.current_net_id && self.trace_blocked[idx] == 1 {
+            return 0;
+        }
+        // Other-net trace: heavy penalty (20x step cost).
+        // Discourages crossings while keeping BGA escape possible.
+        ORTHO_COST * 20
     }
 
     /// BFS flood-fill from a pin to find a narrow escape corridor to the nearest
@@ -834,16 +863,10 @@ pub fn grid_astar(
                 if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
             };
 
-            // PathFinder congestion cost: penalize cells with routing history.
+            // PathFinder congestion cost + per-net crossing penalty.
             let congestion = grid.congestion_at(new_idx);
-            // Crossing penalty: if this cell is in an escape zone but has traces
-            // from other nets, penalize to discourage crossings.
-            let crossing_penalty = if grid.allowed[new_idx] && grid.trace_blocked[new_idx] > 0 {
-                ORTHO_COST * 10 // 10x step cost — prefer non-crossing paths
-            } else {
-                0
-            };
-            let new_g = g + move_cost + dir_penalty + congestion + crossing_penalty;
+            let crossing = grid.crossing_cost_at(new_idx);
+            let new_g = g + move_cost + dir_penalty + congestion + crossing;
 
             if new_g < g_costs[new_idx] {
                 if g_costs[new_idx] == i32::MAX {
@@ -1464,9 +1487,10 @@ pub fn route_design_grid(
             let mut edge_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
 
             // Per-net obstacle exclusion: mark all component obstacles containing
-            // ANY pin of this net as net_excluded. This lets the router freely
-            // maneuver within its own components without crossing other nets' traces.
+            // ANY pin of this net as net_excluded. The current net can route through
+            // its own component body and its own traces, but NOT other nets' traces.
             iter_grid.clear_net_excluded();
+            iter_grid.set_current_net(ni as u32 + 1);
             for pin in pins {
                 for obs in &obstacles {
                     let exp = obs.rect.expanded(config.clearance);
@@ -1550,6 +1574,7 @@ pub fn route_design_grid(
                             &path,
                             trace_half_width,
                             grid_step,
+                            ni as u32 + 1, // net_id (1-indexed, 0 = no net)
                         );
                         // Also mark these cells as net_excluded so subsequent
                         // edges of the SAME net can route through them.
@@ -1669,6 +1694,7 @@ fn paint_grid_path_onto_grid(
     path: &[(i32, i32, u8)],
     half_width: f64,
     grid_step: f64,
+    net_id: u32,
 ) {
     // Expand radius in grid cells.
     let expand = (half_width / grid_step).ceil() as i32;
@@ -1699,7 +1725,7 @@ fn paint_grid_path_onto_grid(
             // (not overrideable by escape zones — prevents crossings)
             for ey in -expand..=expand {
                 for ex in -expand..=expand {
-                    grid.block_trace_cell(cx + ex, cy + ey, layer);
+                    grid.block_trace_cell(cx + ex, cy + ey, layer, net_id);
                 }
             }
 
