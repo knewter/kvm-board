@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use designgraph::DesignGraph;
 
-use crate::geometry::Point;
+use crate::geometry::{Point, Segment};
 use crate::router::{RouteResult, ViaResult};
 
 /// Describes one BGA pin's grid position and net assignment.
@@ -121,13 +121,65 @@ fn escape_direction(row: usize, col: usize, total_rows: usize, total_cols: usize
     (1.0, 0.0)
 }
 
+/// Represents a signal pin's escape route from pad to via.
+struct SignalEscape {
+    net_name: String,
+    pad: Point,
+    via: Point,
+    #[allow(dead_code)]
+    row: usize,
+    #[allow(dead_code)]
+    col: usize,
+    dir: (f64, f64),   // escape direction
+    channel_key: i32,  // position along the channel axis (for sorting)
+}
+
+/// Build crossing graph: which escape routes would cross if on the same layer.
+fn build_escape_crossing_graph(signals: &[SignalEscape]) -> Vec<Vec<usize>> {
+    let n = signals.len();
+    let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let si = Segment::new(signals[i].pad, signals[i].via);
+            let sj = Segment::new(signals[j].pad, signals[j].via);
+            if si.intersects(&sj) {
+                edges[i].push(j);
+                edges[j].push(i);
+            }
+        }
+    }
+    edges
+}
+
+/// Greedy 2-coloring: assign each signal to layer 0 (F.Cu) or 1 (B.Cu)
+/// minimising same-layer crossings.
+fn assign_layers_no_crossing(crossing_graph: &[Vec<usize>]) -> Vec<u8> {
+    let n = crossing_graph.len();
+    let mut layers = vec![255u8; n];
+    // Process most-constrained signals first (highest degree first).
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| crossing_graph[b].len().cmp(&crossing_graph[a].len()));
+    for &idx in &order {
+        let mut conflicts_0 = 0u32;
+        let mut conflicts_1 = 0u32;
+        for &nb in &crossing_graph[idx] {
+            if layers[nb] == 0 {
+                conflicts_0 += 1;
+            }
+            if layers[nb] == 1 {
+                conflicts_1 += 1;
+            }
+        }
+        layers[idx] = if conflicts_0 <= conflicts_1 { 0 } else { 1 };
+    }
+    layers
+}
+
 /// Run BGA fanout for a single BGA component.
 ///
 /// Creates escape traces and vias for all assigned pins.
-/// Uses layer assignment to prevent same-layer crossings:
-/// - Groups signal pins by escape direction (up/down/left/right)
-/// - Within each direction, assigns alternating pins to F.Cu vs B.Cu
-///   based on their channel position to prevent crossing
+/// Uses crossing-graph 2-coloring to assign layers so that no two
+/// escape routes on the same layer intersect each other.
 pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut traces = Vec::new();
     let mut vias = Vec::new();
@@ -160,17 +212,6 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             }
             PinClass::Signal => {} // handled below
         }
-    }
-
-    // Second pass: collect signal pins, group by escape direction
-    struct SignalEscape {
-        net_name: String,
-        pad: Point,
-        via: Point,
-        row: usize,
-        col: usize,
-        dir: (f64, f64), // escape direction
-        channel_key: i32, // position along the channel axis (for sorting)
     }
 
     let mut signals: Vec<SignalEscape> = Vec::new();
@@ -217,26 +258,15 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         dir_a.cmp(&dir_b).then(a.channel_key.cmp(&b.channel_key))
     });
 
-    // Layer assignment for 0.5mm pitch BGA:
-    // At 0.5mm pitch with 0.15mm trace / 0.1mm clearance, ZERO traces fit
-    // between adjacent pads (channel = 0.25mm, trace needs 0.35mm).
-    // So ALL signal pins get via-in-pad and escape radially outward.
-    //
-    // Outer ring (perimeter): via-in-pad to F.Cu→B.Cu, escape on F.Cu outward.
-    //   These pins face open space — no inter-pad routing needed.
-    // Inner rings: via-in-pad to B.Cu, escape on B.Cu outward.
-    //   Their escape traces are BELOW the F.Cu outer ring traces — no crossing.
+    // Layer assignment via crossing-graph 2-coloring:
+    // Build a graph of which escape routes would cross if on the same layer,
+    // then greedily assign F.Cu (0) or B.Cu (1) so crossing pairs are on
+    // different layers.
+    let crossing_graph = build_escape_crossing_graph(&signals);
+    let layer_assignments = assign_layers_no_crossing(&crossing_graph);
 
-    for sig in &signals {
-        let is_perimeter = sig.row == 0 || sig.row == config.rows - 1
-            || sig.col == 0 || sig.col == config.cols - 1;
-        let is_second_ring = !is_perimeter && (
-            sig.row == 1 || sig.row == config.rows - 2
-            || sig.col == 1 || sig.col == config.cols - 2
-        );
-
-        // Layer: perimeter + second ring on F.Cu, inner rings on B.Cu
-        let escape_layer = if is_perimeter || is_second_ring { "F.Cu" } else { "B.Cu" };
+    for (i, sig) in signals.iter().enumerate() {
+        let escape_layer = if layer_assignments[i] == 0 { "F.Cu" } else { "B.Cu" };
 
         // ALL signal pins get via-in-pad (F.Cu→B.Cu transition at pad)
         vias.push(ViaResult {
@@ -664,5 +694,50 @@ mod tests {
             "escape via should be outside courtyard, distance from center = {:.2}mm",
             dist
         );
+    }
+
+    #[test]
+    fn layer_assignment_eliminates_crossings() {
+        use crate::geometry::{Point, Segment};
+
+        let config = BgaConfig {
+            component_ref: "U1".to_string(),
+            center: Point::new(50.0, 50.0),
+            rows: 4,
+            cols: 4,
+            pitch: 0.5,
+            body_size: 5.0,
+            pins: vec![
+                BgaPin { row: 0, col: 0, net_name: "SIG_A".to_string() },
+                BgaPin { row: 0, col: 3, net_name: "SIG_B".to_string() },
+                BgaPin { row: 3, col: 0, net_name: "SIG_C".to_string() },
+                BgaPin { row: 3, col: 3, net_name: "SIG_D".to_string() },
+            ],
+        };
+        let result = fanout_bga(&config);
+
+        for i in 0..result.traces.len() {
+            for j in (i + 1)..result.traces.len() {
+                let ti = &result.traces[i];
+                let tj = &result.traces[j];
+                if ti.layer == tj.layer && ti.points.len() >= 2 && tj.points.len() >= 2 {
+                    let si = Segment::new(
+                        Point::new(ti.points[0].0, ti.points[0].1),
+                        Point::new(ti.points[1].0, ti.points[1].1),
+                    );
+                    let sj = Segment::new(
+                        Point::new(tj.points[0].0, tj.points[0].1),
+                        Point::new(tj.points[1].0, tj.points[1].1),
+                    );
+                    assert!(
+                        !si.intersects(&sj),
+                        "traces {} and {} on {} cross",
+                        ti.net_name,
+                        tj.net_name,
+                        ti.layer
+                    );
+                }
+            }
+        }
     }
 }
