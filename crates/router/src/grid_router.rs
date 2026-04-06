@@ -1532,27 +1532,10 @@ pub fn route_design_grid(
         let mut all_vias = Vec::new();
         let mut failed = Vec::new();
 
-        // Net ordering: longest nets first on iteration 0 (they need the most space).
-        // Failed-first rip-up on subsequent iterations.
+        // Net ordering: crossing-minimizing on iteration 0 (non-crossing nets first,
+        // then by fewest crossings, then shortest). Failed-first rip-up on subsequent iterations.
         let net_order: Vec<usize> = if iteration == 0 {
-            let mut order: Vec<usize> = (0..net_pins.len()).collect();
-            // Sort by Manhattan distance between first and last pin (longest first)
-            order.sort_by(|&a, &b| {
-                let (_, pins_a) = &net_pins[a];
-                let (_, pins_b) = &net_pins[b];
-                let dist_a = if pins_a.len() >= 2 {
-                    let dx = (pins_a[0].x - pins_a.last().unwrap().x).abs();
-                    let dy = (pins_a[0].y - pins_a.last().unwrap().y).abs();
-                    dx + dy
-                } else { 0.0 };
-                let dist_b = if pins_b.len() >= 2 {
-                    let dx = (pins_b[0].x - pins_b.last().unwrap().x).abs();
-                    let dy = (pins_b[0].y - pins_b.last().unwrap().y).abs();
-                    dx + dy
-                } else { 0.0 };
-                dist_b.partial_cmp(&dist_a).unwrap_or(std::cmp::Ordering::Equal)
-            });
-            order
+            crate::net_ordering::crossing_minimizing_order(net_pins)
         } else {
             let prev = best_result.as_ref().unwrap();
             let mut failed_first: Vec<usize> = Vec::new();
