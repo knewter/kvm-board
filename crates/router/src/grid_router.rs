@@ -1075,12 +1075,18 @@ pub fn route_design_grid(
                 // Reset only the cells touched in the previous A* search.
                 workspace.reset();
 
+                // Budget proportional to Manhattan distance — long routes get more exploration
+                let (sx, sy, _) = pair[0];
+                let (tx, ty, _) = pair[1];
+                let manhattan = ((sx - tx).abs() + (sy - ty).abs()) as u32;
+                let net_budget = (manhattan * manhattan).max(100_000).min(max_astar_iters);
+
                 let result = grid_astar(
                     &iter_grid,
                     &sources,
                     &targets,
                     if config.multilayer { via_cost_grid } else { 0 },
-                    max_astar_iters,
+                    net_budget,
                     &mut workspace,
                 );
 
