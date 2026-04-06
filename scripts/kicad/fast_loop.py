@@ -667,24 +667,38 @@ def main():
             complete_step(f"R{rnd} Legalization")
 
         # 6b. Re-apply module pairing after legalization.
-        # Use the first header's legalized position, place second header
-        # at exactly +spacing in X, same Y. Clamp both to board bounds.
+        # Headers must be at the SAME Y, separated by exactly `spacing` in X.
+        # Respects edge constraints: left → flush to left, right → flush to right.
         ref_to_idx_k = {r: i for i, r in enumerate(pi.kicad_refs)}
         for mc in pi.module_constraints:
             headers = mc.get("headers", [])
             spacing = mc.get("spacing", 25.0)
+            mod_edge = mc.get("edge", "")
             valid = [(h, pi.comp_refs[ref_to_idx_k[h]]) for h in headers if h in ref_to_idx_k]
             if len(valid) < 2:
                 continue
-            # Use first header's position as anchor
-            _, first_ref = valid[0]
-            fx, fy = positions[first_ref]
-            # Ensure the pair fits on the board
+
+            max_w = max(pi.comp_widths[pi.comp_refs.index(cr)] for _, cr in valid)
             max_h = max(pi.comp_heights[pi.comp_refs.index(cr)] for _, cr in valid)
+
+            # Determine X position based on edge constraint
+            if mod_edge == "left":
+                fx = max_w / 2 + cfg.edge_margin
+            elif mod_edge == "right":
+                fx = cfg.width - max_w / 2 - cfg.edge_margin - spacing * (len(valid) - 1)
+            else:
+                # No edge: use average of legalized positions
+                fx = sum(positions[cr][0] for _, cr in valid) / len(valid)
+                fx -= spacing * (len(valid) - 1) / 2.0
+
+            # Use average Y from legalized positions, clamped to board
+            fy = sum(positions[cr][1] for _, cr in valid) / len(valid)
             fy = max(max_h / 2 + 2.0, min(fy, cfg.height - max_h / 2 - 2.0))
-            total_w = spacing + pi.comp_widths[pi.comp_refs.index(valid[-1][1])]
-            fx = max(pi.comp_widths[pi.comp_refs.index(first_ref)] / 2 + 2.0,
-                     min(fx, cfg.width - total_w - 2.0))
+
+            # Clamp X to board bounds
+            total_w = spacing * (len(valid) - 1) + max_w
+            fx = max(max_w / 2 + 1.0, min(fx, cfg.width - total_w + max_w / 2 - 1.0))
+
             for i_h, (_, cr) in enumerate(valid):
                 positions[cr] = (fx + i_h * spacing, fy)
 
