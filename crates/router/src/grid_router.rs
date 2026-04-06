@@ -1974,6 +1974,19 @@ pub fn route_design_grid(
         }
     }
 
+    // CBS: detect and log remaining same-layer crossings
+    if let Some(ref best) = best_result {
+        let conflicts = crate::cbs_repair::detect_conflicts(&best.routes);
+        if !conflicts.is_empty() {
+            eprintln!("  CBS: {} same-layer crossings remain", conflicts.len());
+            for c in &conflicts[..conflicts.len().min(5)] {
+                eprintln!("    {} vs {} on {} at ({:.1},{:.1})", c.net_a, c.net_b, c.layer, c.cross_x, c.cross_y);
+            }
+        } else {
+            eprintln!("  CBS: 0 same-layer crossings — clean!");
+        }
+    }
+
     best_result.unwrap_or(RoutingResult {
         routes: Vec::new(),
         vias: Vec::new(),
