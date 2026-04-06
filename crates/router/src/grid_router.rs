@@ -1413,8 +1413,7 @@ pub fn route_design_grid(
         };
     }
 
-    // Trace blocking radius: trace width only (no clearance expansion).
-    // DRC clearance is handled by present_cost_at() soft penalties.
+    // Trace blocking radius: trace width (center ± 2 cells at 0.1mm grid).
     let trace_half_width = config.trace_width;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
@@ -1576,7 +1575,7 @@ pub fn route_design_grid(
                 // Pin escape: 2mm radius around each pin for origin-offset cases.
                 let gx = to_grid(pin.x, grid_step);
                 let gy = to_grid(pin.y, grid_step);
-                let r = 5i32; // 0.5mm — just enough for pin escape, minimizes crossing zone
+                let r = 20i32; // 2mm pin escape radius (needed for DIN header origin offsets)
                 for l in 0..num_layers {
                     for dy in -r..=r {
                         for dx in -r..=r {
