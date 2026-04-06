@@ -1112,31 +1112,46 @@ pub fn route_design_grid(
                 let sources = vec![pair[0]];
                 let targets = vec![pair[1]];
 
-                // Allow cells in the pin's own component obstacle.
-                // allowed overrides component blocking AND trace_blocked,
-                // which means crossings can occur inside escape zones.
-                // This is a known tradeoff: 64/64 routability vs ~55 crossings.
-                // TODO: use pad positions instead of component centers to eliminate
-                // the need for escape zones entirely.
+                // Allow cells around the pin so it can escape component obstacles.
+                // With pad positions (pins at component edge): small radius suffices.
+                // With component centers (pins deep inside): need full component extent.
                 iter_grid.clear_allowed();
+                let has_pad_positions = config.pad_positions.is_some();
                 for &(px, py, _pl) in &[pair[0], pair[1]] {
                     let wx = to_world(px, grid_step);
                     let wy = to_world(py, grid_step);
-                    for obs in &obstacles {
-                        let exp = obs.rect.expanded(config.clearance);
-                        if exp.contains(&Point::new(wx, wy)) {
-                            let gx_min = to_grid(exp.x, grid_step);
-                            let gy_min = to_grid(exp.y, grid_step);
-                            let gx_max = to_grid(exp.x + exp.w, grid_step);
-                            let gy_max = to_grid(exp.y + exp.h, grid_step);
-                            for l in 0..num_layers {
-                                for gy in gy_min..=gy_max {
-                                    for gx in gx_min..=gx_max {
-                                        iter_grid.allow_cell(gx, gy, l);
-                                    }
+
+                    if has_pad_positions {
+                        // Pad positions: pin is near component edge.
+                        // Allow a small radius to escape the clearance expansion.
+                        let r = ((config.clearance * 3.0 + config.trace_width) / grid_step).ceil() as i32;
+                        let r = r.max(3); // minimum 3 cells
+                        for l in 0..num_layers {
+                            for dy in -r..=r {
+                                for dx in -r..=r {
+                                    iter_grid.allow_cell(px + dx, py + dy, l);
                                 }
                             }
-                            break;
+                        }
+                    } else {
+                        // Component centers: pin is deep inside obstacle.
+                        // Allow the full component obstacle extent.
+                        for obs in &obstacles {
+                            let exp = obs.rect.expanded(config.clearance);
+                            if exp.contains(&Point::new(wx, wy)) {
+                                let gx_min = to_grid(exp.x, grid_step);
+                                let gy_min = to_grid(exp.y, grid_step);
+                                let gx_max = to_grid(exp.x + exp.w, grid_step);
+                                let gy_max = to_grid(exp.y + exp.h, grid_step);
+                                for l in 0..num_layers {
+                                    for gy in gy_min..=gy_max {
+                                        for gx in gx_min..=gx_max {
+                                            iter_grid.allow_cell(gx, gy, l);
+                                        }
+                                    }
+                                }
+                                break;
+                            }
                         }
                     }
                 }

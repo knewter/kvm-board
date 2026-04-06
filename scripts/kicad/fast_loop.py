@@ -76,8 +76,12 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
                     net_pads[net].append([round(gx, 4), round(gy, 4)])
 
-    # Only return nets with 2+ pads (routable)
-    return {n: pts for n, pts in net_pads.items() if len(pts) >= 2}
+    # Only return nets with 2+ pads (routable).
+    # Exclude power/ground nets — they connect via zones, not traces.
+    power_nets = {"GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
+                  "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
+    return {n: pts for n, pts in net_pads.items()
+            if len(pts) >= 2 and n not in power_nets and len(pts) <= 20}
 
 
 def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
