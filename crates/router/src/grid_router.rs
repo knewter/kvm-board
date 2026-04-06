@@ -809,8 +809,8 @@ pub fn grid_astar(
         expanded += 1;
 
         if expanded >= max_iterations {
-            // Budget exhausted — the path exists but we ran out of search budget
-            return None; // caller will log this
+            eprintln!("      A* budget exhausted after {} expansions", expanded);
+            return None;
         }
 
         let g = entry.g_score;
@@ -916,6 +916,7 @@ pub fn grid_astar(
         }
     }
 
+    eprintln!("      A* open set empty after {} expansions", expanded);
     None
 }
 
@@ -1479,64 +1480,38 @@ pub fn route_design_grid(
             let mut net_routed = true;
             let mut edge_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
 
-            // Per-net obstacle exclusion: mark cells around each pin as net_excluded.
-            // For small components (< 5mm): exclude the full component body.
-            // For large components (BGA ICs): only exclude a radius around the pin
-            // to minimize the zone where crossings can occur.
+            // Per-net obstacle exclusion: mark ALL containing obstacles as net_excluded.
+            // With PathFinder soft costs, crossings inside the body are penalized
+            // via present_cost_at(), not hard-blocked. Full-body exclusion is safe.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
-            let small_threshold = 5.0; // mm — components smaller than this get full exclusion
             for pin in pins {
-                let gx = to_grid(pin.x, grid_step);
-                let gy = to_grid(pin.y, grid_step);
-                let mut used_full_obs = false;
-
                 for obs in &obstacles {
                     let exp = obs.rect.expanded(config.clearance);
                     if exp.contains(pin) {
-                        if exp.w < small_threshold && exp.h < small_threshold {
-                            // Small component: exclude full body
-                            let gx_min = to_grid(exp.x, grid_step);
-                            let gy_min = to_grid(exp.y, grid_step);
-                            let gx_max = to_grid(exp.x + exp.w, grid_step);
-                            let gy_max = to_grid(exp.y + exp.h, grid_step);
-                            for l in 0..num_layers {
-                                for gy2 in gy_min..=gy_max {
-                                    for gx2 in gx_min..=gx_max {
-                                        iter_grid.exclude_for_net(gx2, gy2, l);
-                                    }
+                        let gx_min = to_grid(exp.x, grid_step);
+                        let gy_min = to_grid(exp.y, grid_step);
+                        let gx_max = to_grid(exp.x + exp.w, grid_step);
+                        let gy_max = to_grid(exp.y + exp.h, grid_step);
+                        for l in 0..num_layers {
+                            for gy2 in gy_min..=gy_max {
+                                for gx2 in gx_min..=gx_max {
+                                    iter_grid.exclude_for_net(gx2, gy2, l);
                                 }
                             }
-                            used_full_obs = true;
                         }
-                        // Large component: just use BFS escape (below)
                     }
                 }
-
-                if !used_full_obs {
-                    // Large component: compute escape radius from pin to nearest
-                    // obstacle edge, then exclude that radius around the pin.
-                    let mut escape_r = ((config.clearance * 3.0 + config.trace_width) / grid_step).ceil() as i32;
-                    escape_r = escape_r.max(3);
-                    let wx = to_world(gx, grid_step);
-                    let wy = to_world(gy, grid_step);
-                    for obs in &obstacles {
-                        let exp = obs.rect.expanded(config.clearance);
-                        if exp.contains(&Point::new(wx, wy)) {
-                            let dx_l = (wx - exp.x).abs();
-                            let dx_r = (exp.x + exp.w - wx).abs();
-                            let dy_t = (wy - exp.y).abs();
-                            let dy_b = (exp.y + exp.h - wy).abs();
-                            let min_edge_dist = dx_l.min(dx_r).min(dy_t).min(dy_b);
-                            let needed = ((min_edge_dist + config.clearance * 2.0) / grid_step).ceil() as i32;
-                            escape_r = escape_r.max(needed).min(80);
-                        }
-                    }
-                    for l in 0..num_layers {
-                        for dy in -escape_r..=escape_r {
-                            for dx in -escape_r..=escape_r {
-                                iter_grid.exclude_for_net(gx + dx, gy + dy, l);
-                            }
+                // Also exclude a zone around each pin — covers cases where the pin
+                // is near an obstacle boundary but not geometrically inside it
+                // (due to origin offsets in DIN headers).
+                let gx = to_grid(pin.x, grid_step);
+                let gy = to_grid(pin.y, grid_step);
+                let r = 50i32; // 5mm radius — large enough to escape any component
+                for l in 0..num_layers {
+                    for dy in -r..=r {
+                        for dx in -r..=r {
+                            iter_grid.exclude_for_net(gx + dx, gy + dy, l);
                         }
                     }
                 }
@@ -1547,9 +1522,28 @@ pub fn route_design_grid(
                 let targets = vec![grid_pins[tgt_pin]];
                 let pin_idx = edge_idx + 1;
 
-                // Clear per-edge allowed zones (used for small escape adjustments).
-                // The main escape is handled by net_excluded above.
+                // Per-edge escape: allow source/target containing obstacles.
                 iter_grid.clear_allowed();
+                for &(px, py, _pl) in &[sources[0], targets[0]] {
+                    let wx = to_world(px, grid_step);
+                    let wy = to_world(py, grid_step);
+                    for obs in &obstacles {
+                        let exp = obs.rect.expanded(config.clearance);
+                        if exp.contains(&Point::new(wx, wy)) {
+                            let gx_min = to_grid(exp.x, grid_step);
+                            let gy_min = to_grid(exp.y, grid_step);
+                            let gx_max = to_grid(exp.x + exp.w, grid_step);
+                            let gy_max = to_grid(exp.y + exp.h, grid_step);
+                            for l in 0..num_layers {
+                                for gy2 in gy_min..=gy_max {
+                                    for gx2 in gx_min..=gx_max {
+                                        iter_grid.allow_cell(gx2, gy2, l);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // Reset only the cells touched in the previous A* search.
                 workspace.reset();
@@ -1563,10 +1557,10 @@ pub fn route_design_grid(
                     .min().unwrap_or(100);
                 // Base budget from Manhattan distance squared.
                 // For long routes through congested areas, ensure enough exploration.
-                let base_budget = (min_manhattan * min_manhattan).max(200_000);
-                // Scale up for later segments in multi-pin nets (congested space)
-                let segment_scale = if pin_idx > 1 { 2u32 } else { 1u32 };
-                let net_budget = (base_budget * segment_scale).min(max_astar_iters);
+                // PathFinder explores more nodes (soft costs inflate g-scores),
+                // so budget needs to be higher than hard-blocking mode.
+                let base_budget = (min_manhattan * min_manhattan).max(500_000);
+                let net_budget = base_budget.min(max_astar_iters);
 
                 let via_cost_arg = if config.multilayer { via_cost_grid } else { 0 };
                 let result = grid_astar(

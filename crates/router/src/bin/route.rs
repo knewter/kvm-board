@@ -58,7 +58,7 @@ fn main() {
     let mut config = RoutingConfig::default();
     config.multilayer = multilayer;
     if multilayer {
-        config.via_cost = 20.0;
+        config.via_cost = 5.0; // low via cost — encourage layer transitions to avoid congestion
     }
 
     // Optional: --grid-step <mm>
