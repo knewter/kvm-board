@@ -131,12 +131,14 @@ const DIAG_COST: i32 = 1414; // sqrt(2) * 1000
 /// Reference counting supports incremental add/remove of obstacles.
 pub struct GridMap {
     /// Blocked cells: flat array of reference counts indexed by flat_index.
-    /// blocked[flat_idx] > 0 means cell is blocked.
+    /// blocked[flat_idx] > 0 means cell is blocked by component obstacles.
     blocked: Vec<u16>,
+    /// Trace-blocked cells: flat array. These are painted by routed traces
+    /// and CANNOT be overridden by allowed cells (prevents crossing).
+    trace_blocked: Vec<u16>,
     /// Blocked via positions: flat array indexed by (x * height + y).
     blocked_vias: Vec<u16>,
-    /// Allowed cells that override blocking (source/target pins inside obstacles).
-    /// Flat array indexed by flat_index.
+    /// Allowed cells that override component blocking (NOT trace blocking).
     allowed: Vec<bool>,
     /// Dirty list for allowed cells (for fast clear).
     allowed_dirty: Vec<u32>,
@@ -169,6 +171,7 @@ impl GridMap {
 
         Self {
             blocked: vec![0; flat_size],
+            trace_blocked: vec![0; flat_size],
             blocked_vias: vec![0; xy_size],
             allowed: vec![false; flat_size],
             allowed_dirty: Vec::new(),
@@ -214,6 +217,14 @@ impl GridMap {
         }
     }
 
+    /// Block a cell as a TRACE obstacle (not overrideable by allowed cells).
+    #[inline]
+    pub fn block_trace_cell(&mut self, gx: i32, gy: i32, layer: usize) {
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            self.trace_blocked[idx] = self.trace_blocked[idx].saturating_add(1);
+        }
+    }
+
     /// Unblock a single cell (decrement reference count, remove at 0).
     #[inline]
     pub fn unblock_cell(&mut self, gx: i32, gy: i32, layer: usize) {
@@ -255,9 +266,15 @@ impl GridMap {
         match self.cell_index(gx, gy, layer) {
             None => true, // out of bounds = blocked
             Some(idx) => {
-                // Allowed cells override blocking.
                 if self.allowed[idx] {
+                    // Allowed cells override component blocking.
+                    // They also override trace blocking when the cell is inside
+                    // a component obstacle (pin escaping through routed traces).
                     return false;
+                }
+                // Outside escape zones: trace_blocked prevents crossings
+                if self.trace_blocked[idx] > 0 {
+                    return true;
                 }
                 self.blocked[idx] > 0
             }
@@ -290,8 +307,13 @@ impl GridMap {
     /// Check if cell at a known-valid flat index is passable.
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // Safety: caller ensures idx is in bounds.
-        self.allowed[idx] || self.blocked[idx] == 0
+        if self.allowed[idx] {
+            return true; // escape zone overrides everything
+        }
+        if self.trace_blocked[idx] > 0 {
+            return false; // trace obstacles block (outside escape zones)
+        }
+        self.blocked[idx] == 0
     }
 
     /// Paint a rectangular obstacle onto the grid (expanded by clearance).
@@ -1256,10 +1278,11 @@ fn paint_grid_path_onto_grid(
         let mut cy = gy0;
 
         loop {
-            // Paint square around (cx, cy).
+            // Paint square around (cx, cy) as TRACE blocking
+            // (not overrideable by escape zones — prevents crossings)
             for ey in -expand..=expand {
                 for ex in -expand..=expand {
-                    grid.block_cell(cx + ex, cy + ey, layer);
+                    grid.block_trace_cell(cx + ex, cy + ey, layer);
                 }
             }
 
