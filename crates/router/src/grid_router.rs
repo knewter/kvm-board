@@ -9,7 +9,7 @@
 use std::collections::BinaryHeap;
 use std::cmp::Ordering;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 
 use crate::geometry::{Point, Rect, Segment};
 use crate::obstacles::{BoardBounds, Obstacle};
@@ -18,14 +18,6 @@ use crate::router::{RouteResult, RoutingConfig, RoutingResult, ViaResult};
 // ---------------------------------------------------------------------------
 // Grid coordinate helpers
 // ---------------------------------------------------------------------------
-
-/// Pack (gx, gy) into a single u64 for HashMap keys.
-#[inline]
-fn pack_xy(gx: i32, gy: i32) -> u64 {
-    let x = (gx as u64) & 0xFFFFFFFF;
-    let y = (gy as u64) & 0xFFFFFFFF;
-    (x << 32) | y
-}
 
 /// Convert world coordinate (mm) to grid coordinate.
 #[inline]
@@ -57,8 +49,9 @@ impl GridState {
         Self { gx, gy, layer }
     }
 
-    /// Pack into u64 for fast HashMap lookups.
+    /// Pack into u64 key (used in tests).
     #[inline]
+    #[allow(dead_code)]
     fn as_key(&self) -> u64 {
         let x = (self.gx as u64) & 0xFFFFF;
         let y = (self.gy as u64) & 0xFFFFF;
@@ -66,8 +59,9 @@ impl GridState {
         (x << 28) | (y << 8) | l
     }
 
-    /// Unpack from u64 key.
+    /// Unpack from u64 key (used in tests).
     #[inline]
+    #[allow(dead_code)]
     fn from_key(key: u64) -> Self {
         let l = (key & 0xFF) as u8;
         let y = ((key >> 8) & 0xFFFFF) as i32;
@@ -85,6 +79,7 @@ struct OpenEntry {
     f_score: i32,
     g_score: i32,
     state: GridState,
+    flat_idx: u32,
     counter: u32,
 }
 
@@ -112,6 +107,7 @@ impl PartialOrd for OpenEntry {
 // 8-connected directions
 // ---------------------------------------------------------------------------
 
+#[allow(dead_code)]
 const DIRECTIONS: [(i32, i32); 8] = [
     (1, 0),   // E
     (1, -1),  // NE
@@ -131,18 +127,24 @@ const DIAG_COST: i32 = 1414; // sqrt(2) * 1000
 // GridMap — per-layer blocked-cell map with reference counting
 // ---------------------------------------------------------------------------
 
-/// Grid-based obstacle map. Each layer has a HashMap of blocked cells with
-/// reference counts, allowing incremental add/remove of obstacles.
+/// Grid-based obstacle map. Each cell uses flat arrays for O(1) blocked checks.
+/// Reference counting supports incremental add/remove of obstacles.
 pub struct GridMap {
-    /// Blocked cells per layer: FxHashMap<packed(gx,gy), ref_count>.
-    blocked: Vec<FxHashMap<u64, u16>>,
-    /// Blocked via positions (all layers).
-    blocked_vias: FxHashMap<u64, u16>,
+    /// Blocked cells: flat array of reference counts indexed by flat_index.
+    /// blocked[flat_idx] > 0 means cell is blocked.
+    blocked: Vec<u16>,
+    /// Blocked via positions: flat array indexed by (x * height + y).
+    blocked_vias: Vec<u16>,
     /// Allowed cells that override blocking (source/target pins inside obstacles).
-    /// Per-layer set of allowed cell keys.
-    allowed: Vec<FxHashSet<u64>>,
+    /// Flat array indexed by flat_index.
+    allowed: Vec<bool>,
+    /// Dirty list for allowed cells (for fast clear).
+    allowed_dirty: Vec<u32>,
     /// Number of layers.
     num_layers: usize,
+    /// Grid dimensions.
+    grid_width: usize,
+    grid_height: usize,
     /// Grid step in mm.
     pub grid_step: f64,
     /// Board bounds in grid coordinates.
@@ -160,11 +162,19 @@ impl GridMap {
         let max_gx = to_grid(bounds.origin.x + bounds.width, grid_step);
         let max_gy = to_grid(bounds.origin.y + bounds.height, grid_step);
 
+        let w = (max_gx - min_gx + 1) as usize;
+        let h = (max_gy - min_gy + 1) as usize;
+        let flat_size = w * h * num_layers;
+        let xy_size = w * h;
+
         Self {
-            blocked: (0..num_layers).map(|_| FxHashMap::default()).collect(),
-            blocked_vias: FxHashMap::default(),
-            allowed: (0..num_layers).map(|_| FxHashSet::default()).collect(),
+            blocked: vec![0; flat_size],
+            blocked_vias: vec![0; xy_size],
+            allowed: vec![false; flat_size],
+            allowed_dirty: Vec::new(),
             num_layers,
+            grid_width: w,
+            grid_height: h,
             grid_step,
             min_gx,
             min_gy,
@@ -173,76 +183,115 @@ impl GridMap {
         }
     }
 
+    /// Convert (gx, gy, layer) to flat index for blocked/allowed arrays.
+    /// Returns None if out of bounds.
+    #[inline]
+    fn cell_index(&self, gx: i32, gy: i32, layer: usize) -> Option<usize> {
+        if gx < self.min_gx || gx > self.max_gx || gy < self.min_gy || gy > self.max_gy || layer >= self.num_layers {
+            return None;
+        }
+        let x = (gx - self.min_gx) as usize;
+        let y = (gy - self.min_gy) as usize;
+        Some((x * self.grid_height + y) * self.num_layers + layer)
+    }
+
+    /// Convert (gx, gy) to xy index for via arrays.
+    #[inline]
+    fn xy_index(&self, gx: i32, gy: i32) -> Option<usize> {
+        if gx < self.min_gx || gx > self.max_gx || gy < self.min_gy || gy > self.max_gy {
+            return None;
+        }
+        let x = (gx - self.min_gx) as usize;
+        let y = (gy - self.min_gy) as usize;
+        Some(x * self.grid_height + y)
+    }
+
     /// Block a single cell (increment reference count).
     #[inline]
     pub fn block_cell(&mut self, gx: i32, gy: i32, layer: usize) {
-        if layer < self.num_layers {
-            *self.blocked[layer].entry(pack_xy(gx, gy)).or_insert(0) += 1;
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            self.blocked[idx] = self.blocked[idx].saturating_add(1);
         }
     }
 
     /// Unblock a single cell (decrement reference count, remove at 0).
     #[inline]
     pub fn unblock_cell(&mut self, gx: i32, gy: i32, layer: usize) {
-        if layer < self.num_layers {
-            let key = pack_xy(gx, gy);
-            if let Some(count) = self.blocked[layer].get_mut(&key) {
-                if *count > 1 {
-                    *count -= 1;
-                } else {
-                    self.blocked[layer].remove(&key);
-                }
-            }
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            self.blocked[idx] = self.blocked[idx].saturating_sub(1);
         }
     }
 
     /// Block a via position.
     #[inline]
     pub fn block_via(&mut self, gx: i32, gy: i32) {
-        *self.blocked_vias.entry(pack_xy(gx, gy)).or_insert(0) += 1;
+        if let Some(idx) = self.xy_index(gx, gy) {
+            self.blocked_vias[idx] = self.blocked_vias[idx].saturating_add(1);
+        }
     }
 
     /// Allow a cell (override blocking for source/target pins).
     #[inline]
     pub fn allow_cell(&mut self, gx: i32, gy: i32, layer: usize) {
-        if layer < self.num_layers {
-            self.allowed[layer].insert(pack_xy(gx, gy));
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            if !self.allowed[idx] {
+                self.allowed[idx] = true;
+                self.allowed_dirty.push(idx as u32);
+            }
         }
     }
 
     /// Clear all allowed cells.
     pub fn clear_allowed(&mut self) {
-        for set in &mut self.allowed {
-            set.clear();
+        for &idx in &self.allowed_dirty {
+            self.allowed[idx as usize] = false;
         }
+        self.allowed_dirty.clear();
     }
 
-    /// Check if a cell is blocked — O(1).
+    /// Check if a cell is blocked — O(1) flat array lookup.
     #[inline]
     pub fn is_blocked(&self, gx: i32, gy: i32, layer: usize) -> bool {
-        if layer >= self.num_layers {
-            return true;
+        match self.cell_index(gx, gy, layer) {
+            None => true, // out of bounds = blocked
+            Some(idx) => {
+                // Allowed cells override blocking.
+                if self.allowed[idx] {
+                    return false;
+                }
+                self.blocked[idx] > 0
+            }
         }
-        // Out of board bounds = blocked.
-        if gx < self.min_gx || gx > self.max_gx || gy < self.min_gy || gy > self.max_gy {
-            return true;
-        }
-        let key = pack_xy(gx, gy);
-        // Allowed cells override blocking.
-        if self.allowed[layer].contains(&key) {
-            return false;
-        }
-        self.blocked[layer].contains_key(&key)
     }
 
-    /// Check if a via can be placed here (between two specific layers).
+    /// Check if a via can be placed here.
     #[inline]
     pub fn is_via_blocked(&self, gx: i32, gy: i32) -> bool {
-        // Only check the via-blocking map (dedicated via obstacles).
-        // Don't check per-layer blocked cells — a via only needs clearance
-        // from other vias, not from traces on the connected layers
-        // (the A* already checks layer blocking at the destination).
-        self.blocked_vias.contains_key(&pack_xy(gx, gy))
+        match self.xy_index(gx, gy) {
+            None => true,
+            Some(idx) => self.blocked_vias[idx] > 0,
+        }
+    }
+
+    /// Combined check: if cell is not blocked, return its flat index.
+    /// Returns None if blocked or out of bounds.
+    #[inline]
+    pub fn try_cell(&self, gx: i32, gy: i32, layer: usize) -> Option<usize> {
+        let idx = self.cell_index(gx, gy, layer)?;
+        if self.allowed[idx] {
+            return Some(idx);
+        }
+        if self.blocked[idx] > 0 {
+            return None;
+        }
+        Some(idx)
+    }
+
+    /// Check if cell at a known-valid flat index is passable.
+    #[inline]
+    fn is_passable_at(&self, idx: usize) -> bool {
+        // Safety: caller ensures idx is in bounds.
+        self.allowed[idx] || self.blocked[idx] == 0
     }
 
     /// Paint a rectangular obstacle onto the grid (expanded by clearance).
@@ -361,7 +410,43 @@ impl GridMap {
 
     /// Number of blocked cells across all layers (for stats).
     pub fn blocked_count(&self) -> usize {
-        self.blocked.iter().map(|m| m.len()).sum()
+        self.blocked.iter().filter(|&&c| c > 0).count()
+    }
+
+    /// Width of the grid in cells.
+    #[inline]
+    pub fn width(&self) -> usize {
+        self.grid_width
+    }
+
+    /// Height of the grid in cells.
+    #[inline]
+    pub fn height(&self) -> usize {
+        self.grid_height
+    }
+
+    /// Total number of flat array elements needed for A* arrays.
+    #[inline]
+    pub fn flat_size(&self) -> usize {
+        self.grid_width * self.grid_height * self.num_layers
+    }
+
+    /// Convert (gx, gy, layer) to flat array index (same layout as cell_index).
+    /// Returns None if out of bounds.
+    #[inline]
+    pub fn flat_index(&self, gx: i32, gy: i32, layer: usize) -> Option<usize> {
+        self.cell_index(gx, gy, layer)
+    }
+
+    /// Convert flat array index back to (gx, gy, layer).
+    #[inline]
+    pub fn from_flat_index(&self, idx: usize) -> (i32, i32, u8) {
+        let layers = self.num_layers;
+        let layer = idx % layers;
+        let rem = idx / layers;
+        let y = rem % self.grid_height;
+        let x = rem / self.grid_height;
+        (self.min_gx + x as i32, self.min_gy + y as i32, layer as u8)
     }
 }
 
@@ -399,7 +484,44 @@ pub struct GridAStarResult {
     pub expanded: u32,
 }
 
+/// Pre-allocated workspace for grid A* searches.
+/// Allocated once per routing session, reused across all net searches.
+pub struct AStarWorkspace {
+    /// g-cost for each grid cell (flat indexed). Sentinel: i32::MAX = unvisited.
+    g_costs: Vec<i32>,
+    /// Parent flat index for each grid cell. Sentinel: u32::MAX = no parent.
+    parents: Vec<u32>,
+    /// List of cell indices touched during the last search (for fast reset).
+    dirty: Vec<u32>,
+}
+
+impl AStarWorkspace {
+    /// Create a new workspace for a grid of the given flat size.
+    pub fn new(flat_size: usize) -> Self {
+        Self {
+            g_costs: vec![i32::MAX; flat_size],
+            parents: vec![u32::MAX; flat_size],
+            dirty: Vec::with_capacity(65536),
+        }
+    }
+
+    /// Reset only the cells touched in the previous search.
+    #[inline]
+    pub fn reset(&mut self) {
+        for &idx in &self.dirty {
+            let i = idx as usize;
+            self.g_costs[i] = i32::MAX;
+            self.parents[i] = u32::MAX;
+        }
+        self.dirty.clear();
+    }
+
+}
+
 /// Run A* on the grid from multiple sources to multiple targets.
+///
+/// Uses a pre-allocated `AStarWorkspace` for g_costs and parents.
+/// Call `workspace.reset()` before each invocation.
 ///
 /// Returns None if no path is found within max_iterations.
 pub fn grid_astar(
@@ -408,75 +530,63 @@ pub fn grid_astar(
     targets: &[(i32, i32, u8)],
     via_cost: i32,
     max_iterations: u32,
+    workspace: &mut AStarWorkspace,
 ) -> Option<GridAStarResult> {
     if sources.is_empty() || targets.is_empty() {
         return None;
     }
 
-    // Target lookup set.
-    let target_keys: FxHashMap<u64, usize> = targets
-        .iter()
-        .enumerate()
-        .map(|(i, &(gx, gy, layer))| (GridState::new(gx, gy, layer).as_key(), i))
-        .collect();
+    let g_costs = &mut workspace.g_costs;
+    let parents = &mut workspace.parents;
+
+    // Target lookup: store flat indices of targets for O(1) checks.
+    let mut target_flat: FxHashSet<usize> = FxHashSet::default();
+    for &(gx, gy, layer) in targets {
+        if let Some(idx) = grid.flat_index(gx, gy, layer as usize) {
+            target_flat.insert(idx);
+        }
+    }
 
     let mut open = BinaryHeap::new();
-    let mut g_costs: FxHashMap<u64, i32> = FxHashMap::default();
-    let mut parents: FxHashMap<u64, u64> = FxHashMap::default();
-    let mut closed: FxHashSet<u64> = FxHashSet::default();
     let mut counter: u32 = 0;
     let mut expanded: u32 = 0;
 
     // Seed with all source states.
     for &(gx, gy, layer) in sources {
-        let state = GridState::new(gx, gy, layer);
-        let key = state.as_key();
-        let h = heuristic_multi(gx, gy, targets);
-        g_costs.insert(key, 0);
-        open.push(OpenEntry {
-            f_score: h,
-            g_score: 0,
-            state,
-            counter,
-        });
-        counter += 1;
+        if let Some(idx) = grid.flat_index(gx, gy, layer as usize) {
+            let state = GridState::new(gx, gy, layer);
+            let h = heuristic_multi(gx, gy, targets);
+            g_costs[idx] = 0;
+            workspace.dirty.push(idx as u32);
+            open.push(OpenEntry {
+                f_score: h,
+                g_score: 0,
+                state,
+                flat_idx: idx as u32,
+                counter,
+            });
+            counter += 1;
+        }
     }
 
     while let Some(entry) = open.pop() {
         let state = entry.state;
-        let key = state.as_key();
+        let cur_idx = entry.flat_idx as usize;
 
         // Check if we reached a target.
-        if target_keys.contains_key(&key) {
-            // Reconstruct path.
-            let mut path = Vec::new();
-            let mut cur = key;
-            loop {
-                // Decode the key back to state — store states alongside.
-                path.push(cur);
-                if let Some(&parent) = parents.get(&cur) {
-                    cur = parent;
-                } else {
-                    break;
-                }
-            }
-            path.reverse();
-
-            // We stored keys; decode them back. Since we need (gx,gy,layer),
-            // maintain a key->state map instead.
-            // Actually, let's use a separate state map.
-            // Re-do with a state map for correctness.
-            return Some(reconstruct_path(
-                &parents,
-                &g_costs,
-                key,
+        if target_flat.contains(&cur_idx) {
+            return Some(reconstruct_path_flat(
+                grid,
+                parents,
+                g_costs,
+                cur_idx,
                 sources,
                 expanded,
             ));
         }
 
-        // Skip if we already found a better path to this node.
-        if !closed.insert(key) {
+        // Skip if we already processed a better path to this node.
+        if entry.g_score > g_costs[cur_idx] {
             continue;
         }
         expanded += 1;
@@ -488,40 +598,58 @@ pub fn grid_astar(
         let g = entry.g_score;
 
         // Expand 8-connected neighbors on the same layer.
-        for &(dx, dy) in &DIRECTIONS {
+        let cur_idx_isize = cur_idx as isize;
+
+        // Pre-computed direction table: (dx, dy, flat_offset, move_cost)
+        // flat_index = (x * grid_height + y) * num_layers + layer
+        // dx=1 -> offset = grid_height * num_layers
+        // dy=1 -> offset = num_layers
+        let h_stride = grid.num_layers as isize;
+        let w_stride = grid.grid_height as isize * h_stride;
+        let dir_table: [(i32, i32, isize, i32); 8] = [
+            (1,  0,  w_stride,              ORTHO_COST),  // E
+            (1, -1,  w_stride - h_stride,   DIAG_COST),   // NE
+            (0, -1, -h_stride,              ORTHO_COST),  // N
+            (-1,-1, -w_stride - h_stride,   DIAG_COST),   // NW
+            (-1, 0, -w_stride,              ORTHO_COST),  // W
+            (-1, 1, -w_stride + h_stride,   DIAG_COST),   // SW
+            (0,  1,  h_stride,              ORTHO_COST),  // S
+            (1,  1,  w_stride + h_stride,   DIAG_COST),   // SE
+        ];
+
+        for &(dx, dy, offset, move_cost) in &dir_table {
             let nx = state.gx + dx;
             let ny = state.gy + dy;
-            let layer = state.layer as usize;
 
-            if grid.is_blocked(nx, ny, layer) {
+            // Bounds check (cheaper than full cell_index computation).
+            if nx < grid.min_gx || nx > grid.max_gx || ny < grid.min_gy || ny > grid.max_gy {
                 continue;
             }
 
-            let move_cost = if dx == 0 || dy == 0 {
-                ORTHO_COST
-            } else {
-                DIAG_COST
-            };
+            let new_idx = (cur_idx_isize + offset) as usize;
 
-            // No turn cost — it makes A* too slow at 0.1mm resolution.
-            // Direction preference (below) provides most of the routing quality benefit.
-            let turn_cost = 0;
+            // Check passability directly using flat index.
+            if !grid.is_passable_at(new_idx) {
+                continue;
+            }
 
-            let new_g = g + move_cost + turn_cost;
-            let new_state = GridState::new(nx, ny, state.layer);
-            let new_key = new_state.as_key();
+            let new_g = g + move_cost;
 
-            let existing = g_costs.get(&new_key).copied().unwrap_or(i32::MAX);
-            if new_g < existing {
-                g_costs.insert(new_key, new_g);
-                parents.insert(new_key, key);
+            if new_g < g_costs[new_idx] {
+                if g_costs[new_idx] == i32::MAX {
+                    workspace.dirty.push(new_idx as u32);
+                }
+                g_costs[new_idx] = new_g;
+                parents[new_idx] = cur_idx as u32;
                 let h = heuristic_multi(nx, ny, targets);
                 // Weighted A*: h_weight > 1 finds shorter paths faster
                 let h_weighted = h * 2; // h_weight = 2.0 (greedy A*)
+                let new_state = GridState::new(nx, ny, state.layer);
                 open.push(OpenEntry {
                     f_score: new_g + h_weighted,
                     g_score: new_g,
                     state: new_state,
+                    flat_idx: new_idx as u32,
                     counter,
                 });
                 counter += 1;
@@ -531,22 +659,26 @@ pub fn grid_astar(
         // Layer transition (via) — if multilayer.
         if grid.num_layers > 1 && via_cost > 0 {
             let other_layer: u8 = if state.layer == 0 { 1 } else { 0 };
-            if !grid.is_blocked(state.gx, state.gy, other_layer as usize)
-                && !grid.is_via_blocked(state.gx, state.gy)
-            {
-                let new_g = g + via_cost;
-                let new_state = GridState::new(state.gx, state.gy, other_layer);
-                let new_key = new_state.as_key();
+            // Layer offset: other_layer - current_layer is either +1 or -1.
+            let layer_offset: isize = other_layer as isize - state.layer as isize;
+            let new_idx = (cur_idx_isize + layer_offset) as usize;
 
-                let existing = g_costs.get(&new_key).copied().unwrap_or(i32::MAX);
-                if new_g < existing {
-                    g_costs.insert(new_key, new_g);
-                    parents.insert(new_key, key);
+            if grid.is_passable_at(new_idx) && !grid.is_via_blocked(state.gx, state.gy) {
+                let new_g = g + via_cost;
+
+                if new_g < g_costs[new_idx] {
+                    if g_costs[new_idx] == i32::MAX {
+                        workspace.dirty.push(new_idx as u32);
+                    }
+                    g_costs[new_idx] = new_g;
+                    parents[new_idx] = cur_idx as u32;
                     let h = heuristic_multi(state.gx, state.gy, targets);
+                    let new_state = GridState::new(state.gx, state.gy, other_layer);
                     open.push(OpenEntry {
                         f_score: new_g + h,
                         g_score: new_g,
                         state: new_state,
+                        flat_idx: new_idx as u32,
                         counter,
                     });
                     counter += 1;
@@ -558,36 +690,37 @@ pub fn grid_astar(
     None
 }
 
-/// Reconstruct the path from parents map.
-fn reconstruct_path(
-    parents: &FxHashMap<u64, u64>,
-    g_costs: &FxHashMap<u64, i32>,
-    goal_key: u64,
+/// Reconstruct the path from flat parents array.
+fn reconstruct_path_flat(
+    grid: &GridMap,
+    parents: &[u32],
+    g_costs: &[i32],
+    goal_idx: usize,
     sources: &[(i32, i32, u8)],
     expanded: u32,
 ) -> GridAStarResult {
-    let source_keys: FxHashMap<u64, bool> = sources
+    let source_indices: FxHashSet<usize> = sources
         .iter()
-        .map(|&(gx, gy, layer)| (GridState::new(gx, gy, layer).as_key(), true))
+        .filter_map(|&(gx, gy, layer)| grid.flat_index(gx, gy, layer as usize))
         .collect();
 
-    let mut keys = Vec::new();
-    let mut cur = goal_key;
+    let mut indices = Vec::new();
+    let mut cur = goal_idx;
     loop {
-        keys.push(cur);
-        if source_keys.contains_key(&cur) {
+        indices.push(cur);
+        if source_indices.contains(&cur) {
             break;
         }
-        if let Some(&parent) = parents.get(&cur) {
-            cur = parent;
-        } else {
+        let parent = parents[cur];
+        if parent == u32::MAX {
             break;
         }
+        cur = parent as usize;
     }
-    keys.reverse();
+    indices.reverse();
 
-    let path: Vec<(i32, i32, u8)> = keys.iter().map(|&k| unpack_state(k)).collect();
-    let cost = g_costs.get(&goal_key).copied().unwrap_or(0);
+    let path: Vec<(i32, i32, u8)> = indices.iter().map(|&idx| grid.from_flat_index(idx)).collect();
+    let cost = g_costs[goal_idx];
 
     GridAStarResult {
         path,
@@ -596,8 +729,9 @@ fn reconstruct_path(
     }
 }
 
-/// Unpack a GridState key back to (gx, gy, layer).
+/// Unpack a GridState key back to (gx, gy, layer) (used in tests).
 #[inline]
+#[allow(dead_code)]
 fn unpack_state(key: u64) -> (i32, i32, u8) {
     let layer = (key & 0xFF) as u8;
     let y_raw = ((key >> 8) & 0xFFFFF) as i32;
@@ -842,9 +976,12 @@ pub fn route_design_grid(
     // Cap A* iterations per net. With turn cost + direction preference,
     // A* explores more nodes. 500K is enough for most routes on this board
     // (~100mm max route at 0.1mm grid ≈ 1000 steps, exploring ~500x that).
-    let max_astar_iters = grid_cells.min(2_000_000);
+    let max_astar_iters = grid_cells.min(500_000);
 
     let mut best_result: Option<RoutingResult> = None;
+
+    // Pre-allocate A* workspace — reused across all nets and iterations.
+    let mut workspace = AStarWorkspace::new(grid.flat_size());
 
     for iteration in 0..config.max_iterations {
         // Reset grid to just component obstacles for each iteration.
@@ -916,12 +1053,16 @@ pub fn route_design_grid(
                     }
                 }
 
+                // Reset only the cells touched in the previous A* search.
+                workspace.reset();
+
                 let result = grid_astar(
                     &iter_grid,
                     &sources,
                     &targets,
                     if config.multilayer { via_cost_grid } else { 0 },
                     max_astar_iters,
+                    &mut workspace,
                 );
 
                 iter_grid.clear_allowed();
@@ -1135,11 +1276,12 @@ mod tests {
     fn simple_astar_straight_line() {
         let bounds = BoardBounds::new(Point::new(0.0, 0.0), 10.0, 10.0);
         let grid = GridMap::new(&bounds, 0.1, 1);
+        let mut ws = AStarWorkspace::new(grid.flat_size());
 
         let sources = vec![(10, 50, 0u8)];
         let targets = vec![(90, 50, 0u8)];
 
-        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000);
+        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000, &mut ws);
         assert!(result.is_some(), "should find a straight-line path");
         let r = result.unwrap();
         assert_eq!(r.path.first().unwrap(), &(10, 50, 0));
@@ -1158,10 +1300,12 @@ mod tests {
             grid.block_cell(50, gy, 0);
         }
 
+        let mut ws = AStarWorkspace::new(grid.flat_size());
+
         let sources = vec![(30, 50, 0u8)];
         let targets = vec![(70, 50, 0u8)];
 
-        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000);
+        let result = grid_astar(&grid, &sources, &targets, 0, 1_000_000, &mut ws);
         assert!(result.is_some(), "should find a path around the wall");
         let r = result.unwrap();
         // Path should not pass through any blocked cell.
@@ -1181,11 +1325,13 @@ mod tests {
         }
         // Layer 1 is clear.
 
+        let mut ws = AStarWorkspace::new(grid.flat_size());
+
         let sources = vec![(30, 50, 0u8)];
         let targets = vec![(70, 50, 0u8)];
 
         let via_cost = 5 * ORTHO_COST; // 5 grid steps equivalent.
-        let result = grid_astar(&grid, &sources, &targets, via_cost, 1_000_000);
+        let result = grid_astar(&grid, &sources, &targets, via_cost, 1_000_000, &mut ws);
         assert!(result.is_some(), "should find path via layer transition");
         let r = result.unwrap();
 
