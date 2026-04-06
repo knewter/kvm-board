@@ -178,14 +178,9 @@ fn collect_net_pins(design: &DesignGraph) -> Vec<(String, Vec<Point>)> {
 pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResult {
     let (obstacles, bounds) = extract_obstacles(design);
 
-    // BGA fanout disabled — escape points land in blocked areas and make
-    // routing worse (45 failed vs 34 without). Needs escape position validation.
-    // TODO: re-enable once fanout places vias in verified-routable locations.
-    let fanout = BgaFanoutResult {
-        traces: vec![], vias: vec![],
-        escape_points: std::collections::HashMap::new(),
-    };
-    let _detect_fanout = detect_and_fanout_bgas; // keep import used
+    // Run BGA fanout: escape pads to vias outside BGA courtyard.
+    // With the grid router + pad positions, escape vias should be routable.
+    let fanout = detect_and_fanout_bgas(design);
     let has_fanout = !fanout.traces.is_empty() || !fanout.vias.is_empty();
     if has_fanout {
         eprintln!(
