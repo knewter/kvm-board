@@ -1053,16 +1053,29 @@ pub fn route_design_grid(
                 let sources = vec![pair[0]];
                 let targets = vec![pair[1]];
 
-                // Allow cells around source and target pins (overrides blocking from
-                // obstacle expansion). Pins are at component centers, which are inside
-                // the component's obstacle bounding box. We need to allow enough cells
-                // to create a path from the pin out of the obstacle.
+                // Allow cells around source and target pins so they can escape
+                // their component's obstacle bounding box.
                 iter_grid.clear_allowed();
-                // Allow pins to escape their own component obstacle.
-                // Radius should be just enough to get outside the footprint,
-                // not a huge 5mm hole. Use component clearance + 1 grid cell.
-                let escape_radius = ((config.clearance + config.trace_width) / grid_step).ceil() as i32;
                 for &(px, py, _pl) in &[pair[0], pair[1]] {
+                    // Find the containing obstacle and compute escape radius
+                    let wx = to_world(px, grid_step);
+                    let wy = to_world(py, grid_step);
+                    let mut max_radius = ((config.clearance * 2.0) / grid_step).ceil() as i32;
+                    for obs in &obstacles {
+                        let exp = obs.rect.expanded(config.clearance);
+                        if exp.contains(&Point::new(wx, wy)) {
+                            // Pin is inside this obstacle — escape radius = distance to edge + margin
+                            let dx_left = (wx - exp.x).abs();
+                            let dx_right = (exp.x + exp.w - wx).abs();
+                            let dy_top = (wy - exp.y).abs();
+                            let dy_bot = (exp.y + exp.h - wy).abs();
+                            let min_dist = dx_left.min(dx_right).min(dy_top).min(dy_bot);
+                            let radius = ((min_dist + config.clearance * 2.0) / grid_step).ceil() as i32;
+                            max_radius = max_radius.max(radius);
+                        }
+                    }
+                    // Cap to prevent huge holes
+                    let escape_radius = max_radius.min(100);
                     for l in 0..num_layers {
                         for dy in -escape_radius..=escape_radius {
                             for dx in -escape_radius..=escape_radius {
@@ -1368,6 +1381,61 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn pin_inside_large_obstacle_can_escape() {
+        // A pin at the center of a 10x10mm component obstacle must be able
+        // to route to a pin outside. The escape radius must be large enough
+        // to punch through the component's blocked cells.
+        use crate::router::{route_design, RoutingConfig};
+        use designgraph::model::*;
+        use designgraph::model::placement::{Placement, Position};
+        use std::collections::HashMap;
+        use indexmap::IndexMap;
+
+        let mut positions = HashMap::new();
+        // Big IC at center — 10x10mm footprint
+        positions.insert("U1".to_string(), Position { x: 50.0, y: 40.0, rotation: 0.0 });
+        // Small resistor far away
+        positions.insert("R1".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+
+        let mut u1_pins = IndexMap::new();
+        u1_pins.insert("1".to_string(), "sig".to_string());
+        let mut r1_pins = IndexMap::new();
+        r1_pins.insert("1".to_string(), "sig".to_string());
+
+        let design = DesignGraph {
+            board: Board { name: "escape".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components: vec![
+                // Big footprint — the pin at center is 5mm from edge
+                Component { ref_: "U1".to_string(), value: "IC".to_string(),
+                    footprint: "Package_QFP:LQFP-100_14x14mm_P0.5mm".to_string(),
+                    mpn: None, subcircuit: None, pins: u1_pins },
+                Component { ref_: "R1".to_string(), value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402_1005Metric".to_string(),
+                    mpn: None, subcircuit: None, pins: r1_pins },
+            ],
+            nets: vec![
+                Net { name: "sig".to_string(), pins: vec!["U1.1".to_string(), "R1.1".to_string()], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            clearance: 0.1,
+            trace_width: 0.1,
+            grid_step: 0.1,
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        assert_eq!(result.failed.len(), 0,
+            "pin inside large IC must escape and route, failed: {:?}", result.failed);
+    }
+
     #[test]
     fn blocked_net_routes_after_rip_up() {
         // Net1 routes horizontally across the board.
