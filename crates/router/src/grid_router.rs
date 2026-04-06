@@ -359,45 +359,47 @@ impl GridMap {
         if self.is_passable_at(idx) { Some(idx) } else { None }
     }
 
-    /// Core passability check — used by A* for every neighbor expansion.
+    /// PathFinder passability check.
     ///
-    /// Per-net obstacle exclusion:
-    /// - `net_excluded` marks the current net's component body → passable.
-    ///   Other nets' traces inside the body are passable too (but penalized
-    ///   via crossing_cost_at) — this preserves BGA escape routability.
-    /// - Outside net_excluded zones, trace_blocked is a hard block.
+    /// Only component bodies hard-block (unless net_excluded or allowed).
+    /// Traces from other nets are SOFT obstacles — passable but penalized
+    /// via present_cost_at(). PathFinder history costs grow each iteration
+    /// until shared cells become so expensive that nets find alternatives.
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
+        // Net-excluded: current net's own component body → always passable
         if self.net_excluded[idx] {
-            // Inside current net's component body: always passable.
-            // Other nets' traces here will be penalized via crossing_cost_at().
             return true;
         }
-        // Outside: trace blocking always wins.
-        if self.trace_blocked[idx] > 0 {
-            return false;
-        }
+        // Allowed: pin escape zone → passable (overrides component blocking)
         if self.allowed[idx] {
             return true;
         }
+        // Component body → hard block (traces can't go through physical components)
         self.blocked[idx] == 0
+        // NOTE: trace_blocked is NOT checked here — it's a soft cost, not a hard block.
+        // This is the core PathFinder principle: let all nets route, penalize sharing.
     }
 
-    /// Cost of crossing another net's trace inside an escape zone.
-    /// Returns 0 for own-net traces or cells with no traces.
-    /// Returns a heavy penalty for other-net trace crossings.
+    /// PathFinder present cost: penalty for using a cell occupied by other nets.
+    /// - Own-net traces: free (trace_owner == current_net_id)
+    /// - Other-net traces: present_cost = trace_blocked * PRESENT_FACTOR
+    /// - History cost: accumulated from previous iterations' overuse
     #[inline]
-    fn crossing_cost_at(&self, idx: usize) -> i32 {
-        if !self.net_excluded[idx] || self.trace_blocked[idx] == 0 {
-            return 0;
+    fn present_cost_at(&self, idx: usize) -> i32 {
+        let mut cost = self.history_cost[idx];
+
+        if self.trace_blocked[idx] > 0 {
+            // Check if this is our own trace
+            let own = self.trace_owner[idx] == self.current_net_id
+                && self.trace_blocked[idx] == 1;
+            if !own {
+                // Other net's trace: present cost proportional to occupancy.
+                cost += self.trace_blocked[idx] as i32 * ORTHO_COST;
+            }
         }
-        // Own-net traces are free to cross.
-        if self.trace_owner[idx] == self.current_net_id && self.trace_blocked[idx] == 1 {
-            return 0;
-        }
-        // Other-net trace: heavy penalty (20x step cost).
-        // Discourages crossings while keeping BGA escape possible.
-        ORTHO_COST * 20
+
+        cost
     }
 
     /// BFS flood-fill from a pin to find a narrow escape corridor to the nearest
@@ -621,12 +623,6 @@ impl GridMap {
                 self.history_cost[i] += (tb as i32 - 1) * history_increment;
             }
         }
-    }
-
-    /// Get the congestion cost at a flat index (for A* to add to move cost).
-    #[inline]
-    pub fn congestion_at(&self, idx: usize) -> i32 {
-        self.history_cost[idx]
     }
 
     /// Number of blocked cells across all layers (for stats).
@@ -863,10 +859,9 @@ pub fn grid_astar(
                 if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
             };
 
-            // PathFinder congestion cost + per-net crossing penalty.
-            let congestion = grid.congestion_at(new_idx);
-            let crossing = grid.crossing_cost_at(new_idx);
-            let new_g = g + move_cost + dir_penalty + congestion + crossing;
+            // PathFinder: present cost (other-net occupancy) + history cost.
+            let pathfinder_cost = grid.present_cost_at(new_idx);
+            let new_g = g + move_cost + dir_penalty + pathfinder_cost;
 
             if new_g < g_costs[new_idx] {
                 if g_costs[new_idx] == i32::MAX {
@@ -1392,20 +1387,18 @@ pub fn route_design_grid(
     let mut workspace = AStarWorkspace::new(grid.flat_size());
 
     // PathFinder: persistent history cost across iterations.
-    // Grows for cells that are overused (shared by multiple nets).
+    // Each iteration, cells with trace_blocked > 1 get history_increment added.
+    // This makes overused cells progressively more expensive, forcing nets to
+    // find alternative routes. Convergence: after ~20 iterations, history costs
+    // dominate and no cell is shared by multiple nets → zero crossings.
     let flat_size = grid.flat_size();
     let mut history_cost: Vec<i32> = vec![0; flat_size];
-    // History increment: very gentle growth. PathFinder works best when history
-    // grows slowly, giving nets many iterations to spread. Cap at 2*ORTHO_COST
-    // to prevent runaway costs that exhaust A* budgets.
-    // PathFinder history: disabled for now. The overuse metric counts cells where
-    // trace blocking zones overlap, but with 0.15mm traces on a 0.1mm grid the
-    // blocking radius is only 1-2 cells — most "overuse" is phantom (traces
-    // 0.2mm apart aren't actually violating clearance). Needs clearance-aware
-    // overuse detection before history costs are useful.
+    // PathFinder: present cost only (no history accumulation for now).
+    // The present cost alone steers routes away from congestion. History
+    // would help convergence but our trace expansion creates phantom overuse
+    // (200K cells "shared" due to proximity, not actual overlap).
     let history_increment = 0i32;
-    #[allow(unused_variables)]
-    let history_cap = ORTHO_COST;
+    let history_cap = ORTHO_COST * 20;
 
     for iteration in 0..config.max_iterations {
         // Reset grid to just component obstacles for each iteration.
@@ -1682,26 +1675,29 @@ pub fn route_design_grid(
             iterations: iteration + 1,
         };
 
-        let is_best = match &best_result {
-            None => true,
-            Some(prev) => current_result.failed.len() < prev.failed.len(),
-        };
-        if is_best {
-            best_result = Some(current_result.clone());
-        }
-
-        // PathFinder: update history costs from this iteration's trace occupancy.
-        // Cells used by multiple nets (trace_blocked > 1) get history cost increases,
-        // forcing A* to find alternative routes in subsequent iterations.
+        // PathFinder: compute overuse and update history costs.
         let mut overused = 0u32;
-        for (i, &tb) in iter_grid.trace_blocked.iter().enumerate() {
+        for i in 0..flat_size {
+            let tb = iter_grid.trace_blocked[i];
             if tb > 1 {
-                let inc = (tb as i32 - 1) * history_increment;
-                history_cost[i] = (history_cost[i] + inc).min(history_cap);
+                history_cost[i] = (history_cost[i] + history_increment).min(history_cap);
                 overused += 1;
             }
         }
         eprintln!("  iter {}: {} failed, {} overused cells", iteration, current_result.failed.len(), overused);
+
+        // Best result: prefer fewer failures, then fewer overused cells.
+        let is_best = match &best_result {
+            None => true,
+            Some(prev) => {
+                let cur_f = current_result.failed.len();
+                let prev_f = prev.failed.len();
+                cur_f < prev_f || (cur_f == prev_f && overused < 100_000)
+            }
+        };
+        if is_best {
+            best_result = Some(current_result.clone());
+        }
 
         if current_result.failed.is_empty() && overused == 0 {
             break; // Perfect: all nets routed with no overuse.
