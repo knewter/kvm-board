@@ -499,6 +499,25 @@ def main():
             for i_h, (_, cr) in enumerate(valid):
                 positions[cr] = (fx + i_h * spacing, fy)
 
+        # 6c. Push components out of cartouche exclusion zone
+        cart_w = cfg.width * 0.4
+        cart_h = cfg.height * 0.25
+        cart_x1 = cfg.width - cart_w - 1
+        cart_y1 = cfg.height - cart_h - 1
+        for ref, (cx, cy) in list(positions.items()):
+            w = comp_widths.get(ref, 1.0)
+            h = comp_heights.get(ref, 1.0)
+            # Check if component overlaps cartouche zone
+            if (cx + w/2 > cart_x1 and cx - w/2 < cfg.width - 1 and
+                cy + h/2 > cart_y1 and cy - h/2 < cfg.height - 1):
+                # Push left or up — whichever is smaller displacement
+                dx_left = cx + w/2 - cart_x1
+                dy_up = cy + h/2 - cart_y1
+                if dx_left < dy_up:
+                    positions[ref] = (cx - dx_left - 1.0, cy)
+                else:
+                    positions[ref] = (cx, cy - dy_up - 1.0)
+
         # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
         # DesignGraph exports to KiCad page coordinates, so add board origin offset.
@@ -621,17 +640,9 @@ def main():
         }
         progress_path.write_text(json.dumps(progress, indent=2))
 
-        # Render + 3D only on first and last rounds
+        # Renders on first and last rounds
         if is_last_round or rnd == 0:
-            # 3D render (main board view)
-            render_name2 = f"round-{rnd}-routed.png"
-            subprocess.run([
-                "kicad-cli", "pcb", "render", drc_target,
-                "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
-            ], capture_output=True, timeout=30)
-            emit_render(render_name2, f"R{rnd} board")
-
-            # 2D copper plot (shows actual traces — red=F.Cu, blue=B.Cu)
+            # 2D copper plot (thumbnail — shows traces red=F.Cu, blue=B.Cu)
             copper_name = f"round-{rnd}-copper.png"
             pdf_path = str(state_dir / f"round-{rnd}-copper.pdf")
             copper_png = str(state_dir / copper_name)
@@ -644,6 +655,14 @@ def main():
                            capture_output=True, timeout=15)
             if Path(copper_png).exists():
                 emit_render(copper_name, f"R{rnd} copper")
+
+            # 3D render (main board view — shows last, displayed as primary)
+            render_name2 = f"round-{rnd}-routed.png"
+            subprocess.run([
+                "kicad-cli", "pcb", "render", drc_target,
+                "-o", str(state_dir / render_name2), "--width", "1600", "--height", "1200",
+            ], capture_output=True, timeout=30)
+            emit_render(render_name2, f"R{rnd} board")
 
             emit_step(f"R{rnd} 3D Export", "render")
             glb_path = str(state_dir / "pipeline-board.glb")
