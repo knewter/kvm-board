@@ -412,14 +412,11 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // In hard_trace_mode (rip-up reroute): trace_blocked is HARD everywhere,
-        // even inside net_excluded. Forces via transitions, prevents crossings.
-        if self.hard_trace_mode && self.trace_blocked[idx] > 0 {
-            return false;
-        }
+        // net_excluded: own component body. Overrides trace + component blocking.
         if self.net_excluded[idx] {
             return true;
         }
+        // Outside escape: traces hard-block.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
@@ -427,6 +424,121 @@ impl GridMap {
             return true;
         }
         self.blocked[idx] == 0
+        // pad_blocked is soft cost via present_cost_at, not hard block.
+    }
+
+    /// BFS from a pin inside a component body, clearing trace_blocked along
+    /// the narrowest corridor to reach a cell with trace_blocked == 0.
+    /// Returns saved (idx, old_value) pairs for restoration after routing.
+    /// The corridor is marked as `allowed` so A* can use it.
+    pub fn clear_escape_corridor(&mut self, gx: i32, gy: i32, num_layers: usize, max_radius: i32) -> Vec<(u32, u16)> {
+        use std::collections::VecDeque;
+        let mut saved: Vec<(u32, u16)> = Vec::new();
+
+        for layer in 0..num_layers {
+            let start_idx = match self.cell_index(gx, gy, layer) {
+                Some(idx) => idx,
+                None => continue,
+            };
+
+            // If pin cell is already free of traces, just allow it
+            if self.trace_blocked[start_idx] == 0 && self.blocked[start_idx] == 0 {
+                self.allow_cell(gx, gy, layer);
+                continue;
+            }
+
+            // BFS outward through blocked cells (component body + traces)
+            // until we reach a cell where trace_blocked == 0 AND blocked == 0
+            let mut queue = VecDeque::new();
+            let mut parents: rustc_hash::FxHashMap<(i32, i32), (i32, i32)> = rustc_hash::FxHashMap::default();
+            queue.push_back((gx, gy));
+            parents.insert((gx, gy), (gx, gy)); // self-parent for start
+
+            let mut found: Option<(i32, i32)> = None;
+
+            while let Some((cx, cy)) = queue.pop_front() {
+                let dist = (cx - gx).abs() + (cy - gy).abs();
+                if dist > max_radius { continue; }
+
+                if let Some(idx) = self.cell_index(cx, cy, layer) {
+                    // Found free cell (no traces, no component body or allowed/excluded)
+                    if self.trace_blocked[idx] == 0 && (self.blocked[idx] == 0 || self.net_excluded[idx] || self.allowed[idx]) {
+                        if (cx, cy) != (gx, gy) { // not the start cell
+                            found = Some((cx, cy));
+                            break;
+                        }
+                    }
+                }
+
+                for &(dx, dy) in &[(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = cx + dx;
+                    let ny = cy + dy;
+                    if !parents.contains_key(&(nx, ny)) {
+                        // Can traverse: component body cells (blocked or net_excluded)
+                        // AND trace_blocked cells (we'll clear those)
+                        if let Some(idx) = self.cell_index(nx, ny, layer) {
+                            let passable = self.net_excluded[idx] || self.allowed[idx] || self.blocked[idx] == 0;
+                            if passable || self.trace_blocked[idx] > 0 {
+                                parents.insert((nx, ny), (cx, cy));
+                                queue.push_back((nx, ny));
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let Some(end) = found {
+                // Trace back corridor, clearing trace_blocked in a ±4 cell band
+                // (wider than trace expansion ±3 to give A* room to maneuver).
+                let corridor_width = 4i32;
+                let mut cx = end.0;
+                let mut cy = end.1;
+                loop {
+                    for dy in -corridor_width..=corridor_width {
+                        for dx in -corridor_width..=corridor_width {
+                            if let Some(idx) = self.cell_index(cx + dx, cy + dy, layer) {
+                                if self.trace_blocked[idx] > 0 {
+                                    saved.push((idx as u32, self.trace_blocked[idx]));
+                                    self.trace_blocked[idx] = 0;
+                                }
+                                self.allow_cell(cx + dx, cy + dy, layer);
+                            }
+                        }
+                    }
+                    let &(px, py) = parents.get(&(cx, cy)).unwrap();
+                    if (px, py) == (cx, cy) { break; }
+                    cx = px;
+                    cy = py;
+                }
+                // Also allow the start cell
+                self.allow_cell(gx, gy, layer);
+                if self.trace_blocked[start_idx] > 0 {
+                    saved.push((start_idx as u32, self.trace_blocked[start_idx]));
+                    self.trace_blocked[start_idx] = 0;
+                }
+            } else {
+                // No corridor found — allow a small radius as fallback
+                for dy in -3..=3i32 {
+                    for dx in -3..=3i32 {
+                        if let Some(idx) = self.cell_index(gx + dx, gy + dy, layer) {
+                            if self.trace_blocked[idx] > 0 {
+                                saved.push((idx as u32, self.trace_blocked[idx]));
+                                self.trace_blocked[idx] = 0;
+                            }
+                            self.allow_cell(gx + dx, gy + dy, layer);
+                        }
+                    }
+                }
+            }
+        }
+        saved
+    }
+
+    /// Restore trace_blocked values cleared by clear_escape_corridor.
+    pub fn restore_escape_corridor(&mut self, saved: &[(u32, u16)]) {
+        for &(idx, val) in saved {
+            self.trace_blocked[idx as usize] = val;
+        }
     }
 
     /// VPR-style present cost with exponential pfac growth.
@@ -437,7 +549,7 @@ impl GridMap {
     fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
         if self.pad_blocked[idx] > 0 {
-            cost += ORTHO_COST * 10;
+            cost += ORTHO_COST * 50; // very high — avoid pads at almost any cost
         }
         // Inside escape zones: crossing penalty scales with pfac.
         // Iteration 0: pfac=5 → mild. Iteration 15: pfac=300 → prohibitive.
@@ -1413,7 +1525,6 @@ pub fn route_design_grid(
         };
     }
 
-    // Trace blocking radius: trace width (center ± 2 cells at 0.1mm grid).
     let trace_half_width = config.trace_width;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
@@ -1613,7 +1724,16 @@ pub fn route_design_grid(
                     }
                 }
 
-                // Reset only the cells touched in the previous A* search.
+                // Clear narrow escape corridors for source and target pins.
+                // This temporarily removes trace_blocked along the BFS shortest
+                // path from each pin to a trace-free cell, giving the pin a
+                // clean escape route without overriding trace_blocked globally.
+                let mut corridor_saved: Vec<(u32, u16)> = Vec::new();
+                for &(px, py, _) in &[sources[0], targets[0]] {
+                    let s = iter_grid.clear_escape_corridor(px, py, num_layers, 80);
+                    corridor_saved.extend_from_slice(&s);
+                }
+
                 workspace.reset();
 
                 // Budget proportional to Manhattan distance from target to nearest source.
@@ -1646,6 +1766,9 @@ pub fn route_design_grid(
                         ).map(|mut r| { r.path.reverse(); r })
                     }
                 };
+
+                // Restore cleared escape corridors (traces from displaced nets).
+                iter_grid.restore_escape_corridor(&corridor_saved);
 
                 match result {
                     Some(astar_result) => {

@@ -77,14 +77,20 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                     net_pads[net].append([round(gx, 4), round(gy, 4)])
 
     # Only return nets with 2+ pads (routable).
-    # Exclude power/ground nets — they connect via zones, not traces.
+    # Include ALL nets' pad positions — power/GND pads are obstacles for routing
+    # even though they're not routed as traces. This prevents track-through-pad shorts.
     power_nets = {"GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
                   "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
     result = {}
     for n, pts in net_pads.items():
-        if len(pts) < 2 or n in power_nets:
+        if len(pts) < 2:
             continue
-        # For multi-pad nets, deduplicate to unique positions (within 0.5mm)
+        if n in power_nets:
+            # Power nets: include pads as obstacles but mark with special prefix
+            # so the router knows not to ROUTE them but to AVOID them.
+            result[f"__pad_obstacle__{n}"] = pts
+            continue
+        # Signal nets: deduplicate to unique positions (within 0.5mm)
         unique = []
         for p in pts:
             if not any(abs(p[0]-u[0]) < 0.5 and abs(p[1]-u[1]) < 0.5 for u in unique):

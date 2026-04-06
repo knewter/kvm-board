@@ -214,6 +214,8 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
     let net_pins = if let Some(ref pad_pos) = config.pad_positions {
         let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
             .filter_map(|(net, pts)| {
+                // Skip __pad_obstacle__ entries — they're for pad_blocked only, not routing.
+                if net.starts_with("__pad_obstacle__") { return None; }
                 let points: Vec<Point> = pts.iter().map(|&(x, y)| Point::new(x, y)).collect();
                 if points.len() >= 2 { Some((net.clone(), points)) } else { None }
             })
