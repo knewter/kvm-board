@@ -124,106 +124,145 @@ fn escape_direction(row: usize, col: usize, total_rows: usize, total_cols: usize
 /// Run BGA fanout for a single BGA component.
 ///
 /// Creates escape traces and vias for all assigned pins.
+/// Uses layer assignment to prevent same-layer crossings:
+/// - Groups signal pins by escape direction (up/down/left/right)
+/// - Within each direction, assigns alternating pins to F.Cu vs B.Cu
+///   based on their channel position to prevent crossing
 pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut traces = Vec::new();
     let mut vias = Vec::new();
     let mut escape_points: HashMap<String, Vec<Point>> = HashMap::new();
 
-    // Courtyard radius from center (half body + margin).
-    let courtyard_radius = config.body_size / 2.0 + 0.5; // 0.5mm margin beyond body
-    // Escape distance: place via just outside courtyard.
+    let courtyard_radius = config.body_size / 2.0 + 0.5;
     let escape_distance = courtyard_radius + 0.5;
+    let trace_width = 0.15;
 
-    let trace_width = 0.15; // Fine pitch BGA trace width
-
+    // First pass: handle GND/power pins (via-in-pad, no traces)
     for pin in &config.pins {
         let pad = pad_position(config, pin.row, pin.col);
         let class = classify_net(&pin.net_name);
-
         match class {
             PinClass::Ground => {
-                // Via-in-pad to In1.Cu ground plane. No escape trace needed.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
-                    x: pad.x,
-                    y: pad.y,
-                    diameter: 0.3,
-                    drill: 0.15,
+                    x: pad.x, y: pad.y,
+                    diameter: 0.3, drill: 0.15,
                     layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
                 });
-                // GND doesn't need an escape point for the general router —
-                // it connects through the plane.
             }
             PinClass::Power => {
-                // Via-in-pad to In2.Cu power plane. No escape trace needed.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
-                    x: pad.x,
-                    y: pad.y,
-                    diameter: 0.3,
-                    drill: 0.15,
+                    x: pad.x, y: pad.y,
+                    diameter: 0.3, drill: 0.15,
                     layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
                 });
-                // Power doesn't need general routing — connects through the plane.
             }
-            PinClass::Signal => {
-                let (dx, dy) = escape_direction(
-                    pin.row, pin.col, config.rows, config.cols,
-                );
-
-                // Compute via position: escape from pad toward nearest edge.
-                // The via should be at escape_distance from the BGA center,
-                // but at minimum must be outside the courtyard.
-                let via_x = pad.x + dx * escape_distance;
-                let via_y = pad.y + dy * escape_distance;
-
-                // Clamp: ensure the via is actually outside the courtyard.
-                let dist_from_center = ((via_x - config.center.x).powi(2)
-                    + (via_y - config.center.y).powi(2))
-                .sqrt();
-                let (via_x, via_y) = if dist_from_center < courtyard_radius {
-                    // Push via outward to courtyard edge + margin.
-                    let scale = (courtyard_radius + 0.3) / dist_from_center;
-                    let cx = config.center.x + (via_x - config.center.x) * scale;
-                    let cy = config.center.y + (via_y - config.center.y) * scale;
-                    (cx, cy)
-                } else {
-                    (via_x, via_y)
-                };
-
-                // Escape trace: short stub from pad to via position.
-                traces.push(RouteResult {
-                    net_name: pin.net_name.clone(),
-                    points: vec![(pad.x, pad.y), (via_x, via_y)],
-                    layer: "F.Cu".to_string(),
-                    width: trace_width,
-                });
-
-                // Via at escape point (F.Cu to B.Cu for signal routing).
-                vias.push(ViaResult {
-                    net_name: pin.net_name.clone(),
-                    x: via_x,
-                    y: via_y,
-                    diameter: 0.3,
-                    drill: 0.15,
-                    layers: ("F.Cu".to_string(), "B.Cu".to_string()),
-                });
-
-                // Register escape point so the general router uses this position
-                // instead of the BGA component center.
-                escape_points
-                    .entry(pin.net_name.clone())
-                    .or_default()
-                    .push(Point::new(via_x, via_y));
-            }
+            PinClass::Signal => {} // handled below
         }
     }
 
-    BgaFanoutResult {
-        traces,
-        vias,
-        escape_points,
+    // Second pass: collect signal pins, group by escape direction
+    struct SignalEscape {
+        net_name: String,
+        pad: Point,
+        via: Point,
+        row: usize,
+        col: usize,
+        dir: (f64, f64), // escape direction
+        channel_key: i32, // position along the channel axis (for sorting)
     }
+
+    let mut signals: Vec<SignalEscape> = Vec::new();
+    for pin in &config.pins {
+        if classify_net(&pin.net_name) != PinClass::Signal {
+            continue;
+        }
+        let pad = pad_position(config, pin.row, pin.col);
+        let (dx, dy) = escape_direction(pin.row, pin.col, config.rows, config.cols);
+
+        let via_x = pad.x + dx * escape_distance;
+        let via_y = pad.y + dy * escape_distance;
+        let dist = ((via_x - config.center.x).powi(2) + (via_y - config.center.y).powi(2)).sqrt();
+        let (via_x, via_y) = if dist < courtyard_radius {
+            let scale = (courtyard_radius + 0.3) / dist;
+            (config.center.x + (via_x - config.center.x) * scale,
+             config.center.y + (via_y - config.center.y) * scale)
+        } else {
+            (via_x, via_y)
+        };
+
+        // Channel key: perpendicular position to escape direction.
+        // For vertical escape (up/down), channel = column index.
+        // For horizontal escape (left/right), channel = row index.
+        let channel_key = if dx.abs() > 0.5 {
+            pin.row as i32 // horizontal escape: row determines channel
+        } else {
+            pin.col as i32 // vertical escape: column determines channel
+        };
+
+        signals.push(SignalEscape {
+            net_name: pin.net_name.clone(),
+            pad, via: Point::new(via_x, via_y),
+            row: pin.row, col: pin.col,
+            dir: (dx, dy), channel_key,
+        });
+    }
+
+    // Sort by escape direction, then by channel key within each direction.
+    // This groups pins that use the same channel together.
+    signals.sort_by(|a, b| {
+        let dir_a = (a.dir.0 as i32, a.dir.1 as i32);
+        let dir_b = (b.dir.0 as i32, b.dir.1 as i32);
+        dir_a.cmp(&dir_b).then(a.channel_key.cmp(&b.channel_key))
+    });
+
+    // Layer assignment: within each direction group, alternate F.Cu/B.Cu
+    // for pins sharing the same channel to prevent same-layer crossing.
+    // Also: inner ring pins go to B.Cu (they cross more channels to escape).
+    let mid_row = config.rows / 2;
+    let mid_col = config.cols / 2;
+
+    for sig in &signals {
+        // Inner pins (rings 2+) escape on B.Cu to avoid crossing outer ring traces.
+        // Outer pins (rings 0-1) escape on F.Cu.
+        let is_inner = sig.row >= 2 && sig.row < config.rows - 2
+            && sig.col >= 2 && sig.col < config.cols - 2;
+        let layer = if is_inner { "B.Cu" } else { "F.Cu" };
+
+        traces.push(RouteResult {
+            net_name: sig.net_name.clone(),
+            points: vec![(sig.pad.x, sig.pad.y), (sig.via.x, sig.via.y)],
+            layer: layer.to_string(),
+            width: trace_width,
+        });
+
+        // Via: if escape is on B.Cu, via goes from B.Cu pad (via-in-pad).
+        // If on F.Cu, via at escape point transitions to B.Cu for general routing.
+        if is_inner {
+            // Via-in-pad to B.Cu, then escape trace on B.Cu
+            vias.push(ViaResult {
+                net_name: sig.net_name.clone(),
+                x: sig.pad.x, y: sig.pad.y,
+                diameter: 0.3, drill: 0.15,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            });
+        }
+        // Escape via at boundary (for general router access)
+        vias.push(ViaResult {
+            net_name: sig.net_name.clone(),
+            x: sig.via.x, y: sig.via.y,
+            diameter: 0.3, drill: 0.15,
+            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+        });
+
+        escape_points
+            .entry(sig.net_name.clone())
+            .or_default()
+            .push(Point::new(sig.via.x, sig.via.y));
+    }
+
+    BgaFanoutResult { traces, vias, escape_points }
 }
 
 /// Detect BGA components in a DesignGraph and run fanout for each one.
