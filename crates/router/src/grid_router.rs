@@ -592,7 +592,8 @@ pub fn grid_astar(
         expanded += 1;
 
         if expanded >= max_iterations {
-            return None;
+            // Budget exhausted — the path exists but we ran out of search budget
+            return None; // caller will log this
         }
 
         let g = entry.g_score;
@@ -643,7 +644,7 @@ pub fn grid_astar(
                 parents[new_idx] = cur_idx as u32;
                 let h = heuristic_multi(nx, ny, targets);
                 // Weighted A*: h_weight > 1 finds shorter paths faster
-                let h_weighted = h * 2; // h_weight = 2.0 (greedy A*)
+                let h_weighted = h * 3; // h_weight = 3.0 (very greedy)
                 let new_state = GridState::new(nx, ny, state.layer);
                 open.push(OpenEntry {
                     f_score: new_g + h_weighted,
@@ -992,9 +993,27 @@ pub fn route_design_grid(
         let mut all_vias = Vec::new();
         let mut failed = Vec::new();
 
-        // Net ordering: failed-first rip-up on subsequent iterations.
+        // Net ordering: longest nets first on iteration 0 (they need the most space).
+        // Failed-first rip-up on subsequent iterations.
         let net_order: Vec<usize> = if iteration == 0 {
-            (0..net_pins.len()).collect()
+            let mut order: Vec<usize> = (0..net_pins.len()).collect();
+            // Sort by Manhattan distance between first and last pin (longest first)
+            order.sort_by(|&a, &b| {
+                let (_, pins_a) = &net_pins[a];
+                let (_, pins_b) = &net_pins[b];
+                let dist_a = if pins_a.len() >= 2 {
+                    let dx = (pins_a[0].x - pins_a.last().unwrap().x).abs();
+                    let dy = (pins_a[0].y - pins_a.last().unwrap().y).abs();
+                    dx + dy
+                } else { 0.0 };
+                let dist_b = if pins_b.len() >= 2 {
+                    let dx = (pins_b[0].x - pins_b.last().unwrap().x).abs();
+                    let dy = (pins_b[0].y - pins_b.last().unwrap().y).abs();
+                    dx + dy
+                } else { 0.0 };
+                dist_b.partial_cmp(&dist_a).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            order
         } else {
             let prev = best_result.as_ref().unwrap();
             let mut failed_first: Vec<usize> = Vec::new();
@@ -1076,6 +1095,8 @@ pub fn route_design_grid(
                         }
                     }
                     None => {
+                        eprintln!("    FAIL {}: A* exhausted ({} src pins, {} tgt pins, iter {})",
+                            net_name, sources.len(), targets.len(), iteration);
                         net_routed = false;
                         break;
                     }
@@ -1341,6 +1362,75 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn blocked_net_routes_after_rip_up() {
+        // Net1 routes horizontally across the board.
+        // Net2 routes vertically and is blocked by net1.
+        // With rip-up: remove net1, route net2, re-route net1 (with via to avoid net2).
+        // Both should route successfully with 0 crossings.
+        //
+        // This test currently FAILS because our router doesn't do targeted rip-up.
+        // It only does whole-iteration retry with different ordering.
+        use crate::router::{route_design, RoutingConfig};
+        use designgraph::model::*;
+        use designgraph::model::placement::{Placement, Position};
+        use std::collections::HashMap;
+        use indexmap::IndexMap;
+
+        let mut positions = HashMap::new();
+        // Net1: horizontal at y=40
+        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
+        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        // Net2: vertical at x=50 (crosses net1)
+        positions.insert("R3".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
+        positions.insert("R4".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+        // Net3: another horizontal at y=35 (crowds the area)
+        positions.insert("R5".to_string(), Position { x: 10.0, y: 35.0, rotation: 0.0 });
+        positions.insert("R6".to_string(), Position { x: 90.0, y: 35.0, rotation: 0.0 });
+        // Net4: another horizontal at y=45
+        positions.insert("R7".to_string(), Position { x: 10.0, y: 45.0, rotation: 0.0 });
+        positions.insert("R8".to_string(), Position { x: 90.0, y: 45.0, rotation: 0.0 });
+
+        let mk = |net: &str| { let mut p = IndexMap::new(); p.insert("1".to_string(), net.to_string()); p };
+        let design = DesignGraph {
+            board: Board { name: "ripup".to_string(), description: None, revision: None,
+                width: 100.0, height: 80.0, layers: 4, stackup: None },
+            components: vec![
+                Component { ref_: "R1".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("h1") },
+                Component { ref_: "R2".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("h1") },
+                Component { ref_: "R3".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("v1") },
+                Component { ref_: "R4".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("v1") },
+                Component { ref_: "R5".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("h2") },
+                Component { ref_: "R6".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("h2") },
+                Component { ref_: "R7".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("h3") },
+                Component { ref_: "R8".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("h3") },
+            ],
+            nets: vec![
+                Net { name: "h1".to_string(), pins: vec!["R1.1".to_string(), "R2.1".to_string()], port: None, class: None },
+                Net { name: "v1".to_string(), pins: vec!["R3.1".to_string(), "R4.1".to_string()], port: None, class: None },
+                Net { name: "h2".to_string(), pins: vec!["R5.1".to_string(), "R6.1".to_string()], port: None, class: None },
+                Net { name: "h3".to_string(), pins: vec!["R7.1".to_string(), "R8.1".to_string()], port: None, class: None },
+            ],
+            constraints: None,
+            placement: Some(Placement { positions }),
+            routing: None, violations: vec![],
+        };
+
+        let config = RoutingConfig {
+            multilayer: true,
+            via_cost: 5.0,
+            clearance: 0.1,
+            trace_width: 0.1,
+            grid_step: 0.1, // fine grid — stress test A* budget
+            ..RoutingConfig::default()
+        };
+        let result = route_design(&design, &config);
+
+        // All 4 nets must route (3 horizontal + 1 vertical with via)
+        assert_eq!(result.failed.len(), 0,
+            "all 4 nets should route with rip-up, failed: {:?}", result.failed);
+    }
+
     #[test]
     fn simplified_path_stays_on_grid() {
         // A staircase path should simplify to keep all direction changes.
