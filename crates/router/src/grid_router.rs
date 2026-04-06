@@ -634,7 +634,15 @@ pub fn grid_astar(
                 continue;
             }
 
-            let new_g = g + move_cost;
+            // Direction preference: F.Cu=horizontal, B.Cu=vertical
+            // Small penalty (10% of step cost) for non-preferred direction
+            let dir_penalty = if state.layer == 0 {
+                if dx == 0 && dy != 0 { ORTHO_COST / 10 } else { 0 }
+            } else {
+                if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
+            };
+
+            let new_g = g + move_cost + dir_penalty;
 
             if new_g < g_costs[new_idx] {
                 if g_costs[new_idx] == i32::MAX {
@@ -1055,31 +1063,49 @@ pub fn route_design_grid(
 
                 // Allow cells around source and target pins so they can escape
                 // their component's obstacle bounding box.
+                // Only allow cells that are inside the pin's OWN component obstacle,
+                // not cells inside OTHER components (which would create crossing holes).
                 iter_grid.clear_allowed();
                 for &(px, py, _pl) in &[pair[0], pair[1]] {
-                    // Find the containing obstacle and compute escape radius
                     let wx = to_world(px, grid_step);
                     let wy = to_world(py, grid_step);
-                    let mut max_radius = ((config.clearance * 2.0) / grid_step).ceil() as i32;
+
+                    // Find which obstacle contains this pin
+                    let mut containing_obs: Option<&Obstacle> = None;
                     for obs in &obstacles {
                         let exp = obs.rect.expanded(config.clearance);
                         if exp.contains(&Point::new(wx, wy)) {
-                            // Pin is inside this obstacle — escape radius = distance to edge + margin
-                            let dx_left = (wx - exp.x).abs();
-                            let dx_right = (exp.x + exp.w - wx).abs();
-                            let dy_top = (wy - exp.y).abs();
-                            let dy_bot = (exp.y + exp.h - wy).abs();
-                            let min_dist = dx_left.min(dx_right).min(dy_top).min(dy_bot);
-                            let radius = ((min_dist + config.clearance * 2.0) / grid_step).ceil() as i32;
-                            max_radius = max_radius.max(radius);
+                            // Pick the smallest containing obstacle (most specific)
+                            if containing_obs.is_none()
+                                || obs.rect.w * obs.rect.h < containing_obs.unwrap().rect.w * containing_obs.unwrap().rect.h
+                            {
+                                containing_obs = Some(obs);
+                            }
                         }
                     }
-                    // Cap to prevent huge holes
-                    let escape_radius = max_radius.min(100);
-                    for l in 0..num_layers {
-                        for dy in -escape_radius..=escape_radius {
-                            for dx in -escape_radius..=escape_radius {
-                                iter_grid.allow_cell(px + dx, py + dy, l);
+
+                    if let Some(obs) = containing_obs {
+                        // Allow only cells within this specific obstacle's expanded rect
+                        let exp = obs.rect.expanded(config.clearance + config.trace_width);
+                        let gx_min = to_grid(exp.x, grid_step);
+                        let gy_min = to_grid(exp.y, grid_step);
+                        let gx_max = to_grid(exp.x + exp.w, grid_step);
+                        let gy_max = to_grid(exp.y + exp.h, grid_step);
+                        for l in 0..num_layers {
+                            for gy in gy_min..=gy_max {
+                                for gx in gx_min..=gx_max {
+                                    iter_grid.allow_cell(gx, gy, l);
+                                }
+                            }
+                        }
+                    } else {
+                        // Pin not inside any obstacle — small escape radius
+                        let r = ((config.clearance * 3.0) / grid_step).ceil() as i32;
+                        for l in 0..num_layers {
+                            for dy in -r..=r {
+                                for dx in -r..=r {
+                                    iter_grid.allow_cell(px + dx, py + dy, l);
+                                }
                             }
                         }
                     }
