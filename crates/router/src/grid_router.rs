@@ -409,11 +409,15 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        if self.net_excluded[idx] {
-            return true;
-        }
+        // trace_blocked: HARD everywhere. No override.
+        // Own-net traces removed via remove_net_traces() before A*.
+        // Blocking nets removed via targeted rip-up when A* fails.
         if self.trace_blocked[idx] > 0 {
             return false;
+        }
+        // net_excluded: own component body → overrides component blocking only.
+        if self.net_excluded[idx] {
+            return true;
         }
         if self.allowed[idx] {
             return true;
@@ -741,18 +745,19 @@ pub struct GridAStarResult {
 /// Pre-allocated workspace for grid A* searches.
 /// Allocated once per routing session, reused across all net searches.
 pub struct AStarWorkspace {
-    /// g-cost for each grid cell (flat indexed). Sentinel: i32::MAX = unvisited.
     g_costs: Vec<i32>,
-    /// Parent flat index for each grid cell. Sentinel: u32::MAX = no parent.
     parents: Vec<u32>,
-    /// List of cell indices touched during the last search (for fast reset).
     dirty: Vec<u32>,
+    /// Blocking net IDs encountered during A* (for targeted rip-up).
+    /// Populated when A* hits trace_blocked cells. Maps net_id → count.
+    pub blocker_counts: rustc_hash::FxHashMap<u32, u32>,
 }
 
 impl AStarWorkspace {
     /// Create a new workspace for a grid of the given flat size.
     pub fn new(flat_size: usize) -> Self {
         Self {
+            blocker_counts: rustc_hash::FxHashMap::default(),
             g_costs: vec![i32::MAX; flat_size],
             parents: vec![u32::MAX; flat_size],
             dirty: Vec::with_capacity(65536),
@@ -768,6 +773,7 @@ impl AStarWorkspace {
             self.parents[i] = u32::MAX;
         }
         self.dirty.clear();
+        self.blocker_counts.clear();
     }
 
 }
@@ -886,6 +892,13 @@ pub fn grid_astar(
 
             // Check passability directly using flat index.
             if !grid.is_passable_at(new_idx) {
+                // Record blocking net for targeted rip-up analysis.
+                if grid.trace_blocked[new_idx] > 0 {
+                    let owner = grid.trace_owner[new_idx];
+                    if owner > 0 {
+                        *workspace.blocker_counts.entry(owner).or_insert(0) += 1;
+                    }
+                }
                 continue;
             }
 
@@ -1717,7 +1730,95 @@ pub fn route_design_grid(
                     }
                 }
             } else {
-                failed.push(net_name.clone());
+                // A* failed. Try targeted rip-up: find the top blocker,
+                // remove it, retry routing this net, queue blocker for later.
+                let mut rip_succeeded = false;
+                if !workspace.blocker_counts.is_empty() {
+                    // Find top blocker (most blocking cells)
+                    let (&top_blocker_id, &_count) = workspace.blocker_counts.iter()
+                        .max_by_key(|(_, &c)| c).unwrap();
+                    let blocker_ni = (top_blocker_id - 1) as usize;
+
+                    if blocker_ni < net_pins.len() && !net_trace_cells[blocker_ni].is_empty() {
+                        // Rip up the blocker
+                        let blocker_name = net_pins[blocker_ni].0.clone();
+                        iter_grid.remove_net_traces(&net_trace_cells[blocker_ni]);
+                        routes.retain(|r| r.net_name != blocker_name);
+                        all_vias.retain(|v| v.net_name != blocker_name);
+                        let saved_blocker_cells = net_trace_cells[blocker_ni].clone();
+                        net_trace_cells[blocker_ni].clear();
+
+                        // Retry routing this net
+                        let retry_edges = rmst_edges(&grid_pins);
+                        let mut retry_ok = true;
+                        let mut retry_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
+
+                        for &(rsrc, rtgt) in &retry_edges {
+                            let rs = vec![grid_pins[rsrc]];
+                            let rt = vec![grid_pins[rtgt]];
+                            iter_grid.clear_allowed();
+                            for &(px, py, _) in &[rs[0], rt[0]] {
+                                let wx = to_world(px, grid_step);
+                                let wy = to_world(py, grid_step);
+                                for obs in &obstacles {
+                                    let exp = obs.rect.expanded(config.clearance);
+                                    if exp.contains(&Point::new(wx, wy)) {
+                                        let (gxm, gym) = (to_grid(exp.x, grid_step), to_grid(exp.y, grid_step));
+                                        let (gxx, gyx) = (to_grid(exp.x+exp.w, grid_step), to_grid(exp.y+exp.h, grid_step));
+                                        for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
+                                            iter_grid.allow_cell(gx2, gy2, l);
+                                        }}}
+                                    }
+                                }
+                            }
+                            workspace.reset();
+                            let rr = grid_astar(&iter_grid, &rs, &rt, via_cost_grid, 500_000, &mut workspace, pfac_grid);
+                            let rr = match rr {
+                                Some(r) => Some(r),
+                                None => { workspace.reset(); grid_astar(&iter_grid, &rt, &rs, via_cost_grid, 500_000, &mut workspace, pfac_grid).map(|mut r| { r.path.reverse(); r }) }
+                            };
+                            match rr {
+                                Some(ar) => {
+                                    let p = ar.path.clone();
+                                    let c = paint_grid_path_onto_grid(&mut iter_grid, &p, trace_half_width, grid_step, ni as u32 + 1);
+                                    net_trace_cells[ni].extend_from_slice(&c);
+                                    let expand = (trace_half_width / grid_step).ceil() as i32;
+                                    for &(gx, gy, layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
+                                        iter_grid.exclude_for_net(gx+ex, gy+ey, layer as usize);
+                                    }}}
+                                    retry_paths.push(p);
+                                }
+                                None => { retry_ok = false; break; }
+                            }
+                        }
+
+                        if retry_ok {
+                            rip_succeeded = true;
+                            // Add retry routes to output
+                            for rp in &retry_paths {
+                                let simp = simplify_path(rp);
+                                let tight = manhattan_straighten(&simp);
+                                for (ls, pts) in split_grid_path_by_layer(&tight, grid_step) {
+                                    if pts.len() >= 2 { routes.push(RouteResult { net_name: net_name.clone(), points: pts, layer: ls, width: config.trace_width }); }
+                                }
+                                for (vx, vy, _, _) in extract_grid_vias(&tight, grid_step, config.via_diameter, config.via_drill) {
+                                    iter_grid.paint_via(vx, vy, config.via_diameter, config.clearance);
+                                    all_vias.push(ViaResult { net_name: net_name.clone(), x: vx, y: vy, diameter: config.via_diameter, drill: config.via_drill, layers: ("F.Cu".to_string(), "B.Cu".to_string()) });
+                                }
+                            }
+                            // Queue blocker for later reroute
+                            failed.push(blocker_name);
+                            eprintln!("    Rip-up: removed {} to route {}", net_pins[blocker_ni].0, net_name);
+                        } else {
+                            // Retry failed — restore blocker's traces
+                            iter_grid.restore_net_traces(&saved_blocker_cells, top_blocker_id);
+                            net_trace_cells[blocker_ni] = saved_blocker_cells;
+                        }
+                    }
+                }
+                if !rip_succeeded {
+                    failed.push(net_name.clone());
+                }
             }
 
             // Clear net exclusion for the next net.
