@@ -921,10 +921,10 @@ echo "=== Starting Duo S QEMU ==="
 QMP_HID="$SIM_DIR/qmp-hid.sock"
 QMP_ATX="$SIM_DIR/qmp-atx.sock"
 rm -f "$QMP_HID" "$QMP_ATX" "$VM_DIR/qemu.pid"
-qemu-system-riscv64 -M virt -m 256M -smp 1 \
+qemu-system-x86_64 -M pc -m 512M -smp 1 -cpu qemu64 \
   -display vnc=:0 \
   -drive if=none,id=cdrom0,media=cdrom \
-  -device virtio-scsi-pci -device scsi-cd,drive=cdrom0 \
+  -device ide-cd,drive=cdrom0 \
   -qmp unix:"$QMP_HID",server,nowait \
   -qmp unix:"$QMP_ATX",server,nowait \
   -daemonize -pidfile "$VM_DIR/qemu.pid"

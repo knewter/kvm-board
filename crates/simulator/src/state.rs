@@ -33,50 +33,48 @@ pub struct NetState {
     pub endpoints: Vec<String>,
     pub bytes_total: usize,
     pub bytes_per_sec: f64,
+    pub history: Vec<f64>,
 }
 
 pub struct TrafficStats {
     pub bytes_total: HashMap<String, usize>,
-    last_reset: Instant,
-    bytes_since_reset: HashMap<String, usize>,
+    last_sample: Instant,
+    prev_totals: HashMap<String, usize>,
+    smoothed_rates: HashMap<String, f64>,
 }
 
 impl TrafficStats {
     pub fn new() -> Self {
         Self {
             bytes_total: HashMap::new(),
-            last_reset: Instant::now(),
-            bytes_since_reset: HashMap::new(),
+            last_sample: Instant::now(),
+            prev_totals: HashMap::new(),
+            smoothed_rates: HashMap::new(),
         }
     }
 
     pub fn record(&mut self, net_name: &str, bytes: usize) {
         *self.bytes_total.entry(net_name.to_string()).or_insert(0) += bytes;
-        *self
-            .bytes_since_reset
-            .entry(net_name.to_string())
-            .or_insert(0) += bytes;
     }
 
-    pub fn bytes_per_sec(&mut self) -> HashMap<String, f64> {
-        let elapsed = self.last_reset.elapsed().as_secs_f64();
-        let rates: HashMap<String, f64> = self
-            .bytes_since_reset
-            .iter()
-            .map(|(name, &bytes)| {
-                let rate = if elapsed > 0.0 {
-                    bytes as f64 / elapsed
-                } else {
-                    0.0
-                };
-                (name.clone(), rate)
-            })
-            .collect();
+    /// Compute smoothed bytes/sec using exponential moving average.
+    /// Call this every 500ms from the state writer.
+    pub fn sample_rates(&mut self) -> HashMap<String, f64> {
+        let elapsed = self.last_sample.elapsed().as_secs_f64().max(0.01);
+        let alpha = 0.3; // EMA smoothing factor (higher = more responsive)
 
-        self.bytes_since_reset.clear();
-        self.last_reset = Instant::now();
+        for (name, &total) in &self.bytes_total {
+            let prev = self.prev_totals.get(name).copied().unwrap_or(0);
+            let delta = total.saturating_sub(prev);
+            let instant_rate = delta as f64 / elapsed;
+            let smoothed = self.smoothed_rates.get(name).copied().unwrap_or(0.0);
+            let new_rate = alpha * instant_rate + (1.0 - alpha) * smoothed;
+            self.smoothed_rates.insert(name.clone(), new_rate);
+        }
 
-        rates
+        self.prev_totals = self.bytes_total.clone();
+        self.last_sample = Instant::now();
+        self.smoothed_rates.clone()
     }
 }
 
@@ -91,6 +89,9 @@ pub fn spawn_state_writer(
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_millis(500));
+        // Per-net rate history for sparklines (last 120 samples = 60 seconds)
+        let mut history: HashMap<String, Vec<f64>> = HashMap::new();
+        const MAX_HISTORY: usize = 120;
 
         loop {
             interval.tick().await;
@@ -99,7 +100,7 @@ pub fn spawn_state_writer(
 
             let (rates, totals) = {
                 let mut s = stats.lock().await;
-                let rates = s.bytes_per_sec();
+                let rates = s.sample_rates();
                 let totals = s.bytes_total.clone();
                 (rates, totals)
             };
@@ -112,11 +113,18 @@ pub fn spawn_state_writer(
                         .iter()
                         .map(|ep| format!("{}.{}", ep.refdes, ep.chardev_name))
                         .collect();
+                    let rate = rates.get(&conn.net_name).copied().unwrap_or(0.0);
+                    let hist = history.entry(conn.net_name.clone()).or_default();
+                    hist.push(rate);
+                    if hist.len() > MAX_HISTORY {
+                        hist.drain(..hist.len() - MAX_HISTORY);
+                    }
                     NetState {
                         name: conn.net_name.clone(),
                         endpoints,
                         bytes_total: totals.get(&conn.net_name).copied().unwrap_or(0),
-                        bytes_per_sec: rates.get(&conn.net_name).copied().unwrap_or(0.0),
+                        bytes_per_sec: rate,
+                        history: hist.clone(),
                     }
                 })
                 .collect();
@@ -169,18 +177,20 @@ mod tests {
     }
 
     #[test]
-    fn test_traffic_stats_bytes_per_sec_resets() {
+    fn test_traffic_stats_sample_rates() {
         let mut stats = TrafficStats::new();
         stats.record("UART_TX", 100);
 
-        let rates = stats.bytes_per_sec();
+        let rates = stats.sample_rates();
         assert!(rates.contains_key("UART_TX"));
         assert!(rates["UART_TX"] > 0.0);
 
-        // After reset, bytes_since_reset should be empty
-        assert!(stats.bytes_since_reset.is_empty());
-        // But totals should remain
+        // Totals should remain
         assert_eq!(stats.bytes_total["UART_TX"], 100);
+
+        // Second sample with no new data — rate decays toward 0
+        let rates2 = stats.sample_rates();
+        assert!(rates2["UART_TX"] < rates["UART_TX"]);
     }
 
     #[test]

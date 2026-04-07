@@ -127,7 +127,7 @@ import Layout from '../layouts/Layout.astro';
         return;
       }
       const maxRate = Math.max(...nets.map(n => n.bytes_per_sec || 0), 1);
-      $('nets-panel').innerHTML = nets.map(n => {
+      $('nets-panel').innerHTML = nets.map((n, idx) => {
         const pct = ((n.bytes_per_sec || 0) / maxRate) * 100;
         const eps = (n.endpoints || []).join(' \u2194 ');
         return `<div class="space-y-1">
@@ -135,15 +135,42 @@ import Layout from '../layouts/Layout.astro';
             <span class="text-xs font-mono font-bold">${n.name}</span>
             <span class="text-xs font-mono tabular-nums text-base-content/50">${formatBytes(n.bytes_per_sec)}/s</span>
           </div>
-          <div class="w-full bg-base-300 h-1 rounded-full overflow-hidden">
-            <div class="bg-primary h-1 rounded-full" style="width:${pct}%"></div>
-          </div>
+          <canvas id="sparkline-${idx}" class="w-full" height="24"></canvas>
           <div class="flex items-center justify-between">
             <span class="text-[0.55rem] text-base-content/30">${eps}</span>
             <span class="text-[0.55rem] text-base-content/30 font-mono tabular-nums">${formatBytes(n.bytes_total)} total</span>
           </div>
         </div>`;
       }).join('');
+      // Draw sparklines from history data
+      nets.forEach((n, idx) => {
+        const canvas = $('sparkline-' + idx);
+        if (!canvas || !n.history || n.history.length < 2) return;
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+        const W = rect.width, H = rect.height;
+        const hist = n.history;
+        const maxV = Math.max(...hist, 1);
+        const stepX = W / (hist.length - 1);
+        ctx.beginPath();
+        ctx.strokeStyle = 'oklch(0.7 0.15 250)';
+        ctx.lineWidth = 1;
+        hist.forEach((v, i) => {
+          const x = i * stepX;
+          const y = H - (v / maxV) * (H - 2) - 1;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.lineTo((hist.length - 1) * stepX, H);
+        ctx.lineTo(0, H);
+        ctx.closePath();
+        ctx.fillStyle = 'oklch(0.7 0.15 250 / 0.15)';
+        ctx.fill();
+      });
     }
 
     function drawTrafficChart(nets) {
