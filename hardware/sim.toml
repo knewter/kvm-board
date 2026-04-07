@@ -2,8 +2,8 @@ pcb_file = "hardware/kvm-carrier.kicad_pcb"
 state_file = "site/public/pcb/sim-state.json"
 socket_dir = "/tmp/kvm-sim"
 
-# ESP32-S3 module — pipe device (external KVMD connects via socat)
-# The simulator creates a server socket; KVMD's UART writes flow through it.
+# ESP32-S3 module — pipe device (KVMD connects via socat)
+# The simulator creates a server socket; KVMD's HID UART packets flow through it.
 [[device]]
 refdes = "esp32.J3"
 name = "ESP32-S3 (KVMD)"
@@ -16,20 +16,17 @@ UART = "uart"
 UART_TX = "37"
 UART_RX = "38"
 
-# Milk-V Duo S module — QEMU device with VNC display and extra QMP sockets
-# kvm-bridge connects to qmp-hid to inject HID events, KVMD uses qmp-atx for power
+# Milk-V Duo S module — pipe device (kvm-bridge connects via socat)
+# The simulator creates a server socket; kvm-bridge reads HID packets from it
+# and injects them into the Duo S QEMU via QMP.
+# The actual Duo S QEMU is started separately by the sim:kvm task.
 [[device]]
 refdes = "duos.J1"
-name = "Duo S"
-device_type = "qemu"
-qemu_bin = "qemu-system-riscv64"
-machine = "virt"
-firmware = ""
-gdb_port = 1235
-extra_qmp = ["qmp-hid", "qmp-atx"]
+name = "Duo S (bridge)"
+device_type = "pipe"
 
 [device.chardevs]
-UART = "serial0"
+UART = "uart"
 
 [device.pin_map]
 UART_TX = "8"

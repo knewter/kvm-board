@@ -108,8 +108,8 @@ import Layout from '../layouts/Layout.astro';
         return;
       }
       $('devices-panel').innerHTML = devices.map(d => {
-        const running = d.status === 'running';
-        const dotClass = running ? 'bg-success' : 'bg-error';
+        const active = d.status === 'running' || d.status === 'pipe';
+        const dotClass = active ? 'bg-success' : 'bg-error';
         return `<div class="border border-base-300 p-2 space-y-1">
           <div class="flex items-center gap-2">
             <span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>
