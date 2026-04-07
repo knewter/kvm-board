@@ -44,24 +44,47 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
     with open(pcb_path) as f:
         content = f.read()
 
-    # Find footprints with positions and references
+    # Find footprints with positions and references.
+    # KiCad 9/10 format: footprint has no inline (at ...) — position comes from
+    # the Reference property's (at x y rot) which gives the global component origin.
+    # Older format: (footprint "..." (at x y rot)) on the same or next line.
+    # Collect all footprint start offsets first so we can bound each block.
+    fp_starts = [m.start() for m in _re.finditer(r'\(footprint\s+"[^"]*"', content)]
     footprints = []
-    for m in _re.finditer(
-        r'\(footprint\s+"[^"]*"[^\n]*\n\s+\(at\s+([\d.]+)\s+([\d.]+)(?:\s+([\d.]+))?\)', content
-    ):
-        fp_x, fp_y = float(m.group(1)), float(m.group(2))
-        fp_rot = float(m.group(3) or 0)
-        ref_m = _re.search(r'"Reference"\s+"([^"]+)"', content[m.start():m.start()+2000])
-        if ref_m:
-            footprints.append((ref_m.group(1), fp_x, fp_y, fp_rot, m.start()))
+    for idx, start in enumerate(fp_starts):
+        # Bound the block to the next footprint (prevents pad leakage across footprints)
+        end = fp_starts[idx + 1] if idx + 1 < len(fp_starts) else start + 20000
+        block = content[start:end]
+
+        # Try old format: footprint-level (at x y [rot]) within first 200 chars
+        old_at = _re.search(r'^\(footprint[^\n]*\n\s+\(at\s+([\d.]+)\s+([\d.]+)(?:\s+([\d.]+))?\)', block)
+        if old_at:
+            fp_x, fp_y = float(old_at.group(1)), float(old_at.group(2))
+            fp_rot = float(old_at.group(3) or 0)
+            ref_m = _re.search(r'"Reference"\s+"([^"]+)"', block[:2000])
+            if ref_m:
+                footprints.append((ref_m.group(1), fp_x, fp_y, fp_rot, start, end))
+            continue
+
+        # New format: position is in (property "Reference" "REF"\n(at x y rot))
+        ref_prop = _re.search(
+            r'\(property\s+"Reference"\s+"([^"]+)"[^\n]*\n\s+\(at\s+([\d.-]+)\s+([\d.-]+)(?:\s+([\d.-]+))?\)',
+            block[:3000]
+        )
+        if ref_prop:
+            ref = ref_prop.group(1)
+            fp_x, fp_y = float(ref_prop.group(2)), float(ref_prop.group(3))
+            fp_rot = float(ref_prop.group(4) or 0)
+            footprints.append((ref, fp_x, fp_y, fp_rot, start, end))
 
     # Extract pads per net
     from collections import defaultdict
     net_pads: dict[str, list[list[float]]] = defaultdict(list)
 
-    for ref, fp_x, fp_y, fp_rot, start in footprints:
-        block = content[start:start+10000]
-        for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+\w+\s+\w+', block):
+    for ref, fp_x, fp_y, fp_rot, start, end in footprints:
+        block = content[start:end]
+        for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+(\w+)\s+\w+', block):
+            pad_type = pm.group(2)
             after = block[pm.start():pm.start()+300]
             at_m = _re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
             net_m = _re.search(r'\(net\s+"([^"]+)"\)', after)
@@ -75,6 +98,22 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
                     net_pads[net].append([round(gx, 4), round(gy, 4)])
+                # PTH pads block ALL layers — add as obstacle regardless of net
+                if pad_type == "thru_hole":
+                    pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
+                    if pth_key not in net_pads:
+                        net_pads[pth_key] = []
+                    net_pads[pth_key].append([round(gx, 4), round(gy, 4)])
+            # PTH pads without net assignment still block physically
+            if pad_type == "thru_hole" and at_m and not net_m:
+                lx, ly = float(at_m.group(1)), float(at_m.group(2))
+                rot_r = _math.radians(fp_rot)
+                gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
+                gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
+                if pth_key not in net_pads:
+                    net_pads[pth_key] = []
+                net_pads[pth_key].append([round(gx, 4), round(gy, 4)])
 
     # Only return nets with 2+ pads (routable).
     # Include ALL nets' pad positions — power/GND pads are obstacles for routing
@@ -83,6 +122,10 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                   "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
     result = {}
     for n, pts in net_pads.items():
+        # PTH obstacle entries are per-pad (1 point each) — pass through directly
+        if n.startswith("__pth_obstacle__"):
+            result[n] = pts
+            continue
         if len(pts) < 2:
             continue
         if n in power_nets:
