@@ -86,8 +86,8 @@ import Layout from '../layouts/Layout.astro';
     const $ = s => document.getElementById(s);
 
     function formatBytes(b) {
-      if (b == null) return '0 B';
-      if (b < 1024) return b + ' B';
+      if (b == null || b === 0) return '0 B';
+      if (b < 1024) return Math.round(b) + ' B';
       if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
       return (b / (1024 * 1024)).toFixed(1) + ' MB';
     }
