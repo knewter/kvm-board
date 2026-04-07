@@ -1,0 +1,258 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Board Simulator">
+  <div class="min-h-screen bg-base-200">
+    <!-- Header bar -->
+    <div class="bg-base-100 border-b border-base-300 px-6 py-3 flex items-center justify-between sticky top-12 z-40">
+      <div class="flex items-center gap-4">
+        <span id="pulse" class="w-2 h-2 rounded-full bg-base-content/20"></span>
+        <span class="text-xs font-bold uppercase tracking-widest">Board Simulator</span>
+        <span id="status-badge" class="text-xs px-2 py-0.5 font-mono bg-base-200">offline</span>
+        <span id="uptime" class="text-xs font-mono tabular-nums text-base-content/40"></span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="/pipeline" class="text-xs text-base-content/40 hover:text-primary transition-colors">Pipeline</a>
+        <a href="/converge" class="text-xs text-base-content/40 hover:text-primary transition-colors">Convergence</a>
+      </div>
+    </div>
+
+    <div class="max-w-[1400px] mx-auto p-4 grid grid-cols-12 gap-4">
+
+      <!-- Left: Devices -->
+      <div class="col-span-3 space-y-3">
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Devices</div>
+          <div id="devices-panel" class="space-y-2">
+            <div class="text-xs text-base-content/20">No devices</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Net Activity + Traffic Chart -->
+      <div class="col-span-6 space-y-3">
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Net Activity</div>
+          <div id="nets-panel" class="space-y-2 max-h-80 overflow-y-auto">
+            <div class="text-xs text-base-content/20">No active nets</div>
+          </div>
+        </div>
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Traffic Summary</div>
+          <canvas id="traffic-chart" class="w-full" height="160"></canvas>
+        </div>
+      </div>
+
+      <!-- Right: Stats + Log -->
+      <div class="col-span-3 space-y-3">
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Stats</div>
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div>
+              <div id="stat-devices" class="text-2xl font-bold font-mono tabular-nums text-base-content/15">--</div>
+              <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Devices</div>
+            </div>
+            <div>
+              <div id="stat-nets" class="text-2xl font-bold font-mono tabular-nums text-base-content/15">--</div>
+              <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Active Nets</div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-base-100 p-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Log</div>
+          <div id="log-panel" class="text-xs font-mono text-base-content/40 space-y-0.5 max-h-64 overflow-y-auto">
+            <div class="text-base-content/20">No log entries</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.3; }
+      50% { opacity: 1; }
+    }
+    .pulse-active {
+      animation: pulse-glow 1.5s ease-in-out infinite;
+      background-color: oklch(var(--p));
+    }
+  </style>
+
+  <script is:inline>
+    const POLL = 1200;
+    let prev = null;
+    let trafficHistory = [];
+    const $ = s => document.getElementById(s);
+
+    function formatBytes(b) {
+      if (b == null) return '0 B';
+      if (b < 1024) return b + ' B';
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+      return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function formatUptime(secs) {
+      if (secs == null) return '';
+      const s = Math.floor(secs);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      const pad = n => String(n).padStart(2, '0');
+      return h > 0 ? h + ':' + pad(m) + ':' + pad(sec) : pad(m) + ':' + pad(sec);
+    }
+
+    function updateDevices(devices) {
+      if (!devices || !devices.length) {
+        $('devices-panel').innerHTML = '<div class="text-xs text-base-content/20">No devices</div>';
+        return;
+      }
+      $('devices-panel').innerHTML = devices.map(d => {
+        const running = d.status === 'running';
+        const dotClass = running ? 'bg-success' : 'bg-error';
+        return `<div class="border border-base-300 p-2 space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>
+            <span class="text-xs font-bold font-mono">${d.refdes}</span>
+            <span class="text-xs text-base-content/40">${d.name}</span>
+          </div>
+          <div class="text-[0.55rem] text-base-content/30 font-mono">PID ${d.pid} &middot; ${d.status}</div>
+        </div>`;
+      }).join('');
+    }
+
+    function updateNets(nets) {
+      if (!nets || !nets.length) {
+        $('nets-panel').innerHTML = '<div class="text-xs text-base-content/20">No active nets</div>';
+        return;
+      }
+      const maxRate = Math.max(...nets.map(n => n.bytes_per_sec || 0), 1);
+      $('nets-panel').innerHTML = nets.map(n => {
+        const pct = ((n.bytes_per_sec || 0) / maxRate) * 100;
+        const eps = (n.endpoints || []).join(' \u2194 ');
+        return `<div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono font-bold">${n.name}</span>
+            <span class="text-xs font-mono tabular-nums text-base-content/50">${formatBytes(n.bytes_per_sec)}/s</span>
+          </div>
+          <div class="w-full bg-base-300 h-1 rounded-full overflow-hidden">
+            <div class="bg-primary h-1 rounded-full" style="width:${pct}%"></div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-[0.55rem] text-base-content/30">${eps}</span>
+            <span class="text-[0.55rem] text-base-content/30 font-mono tabular-nums">${formatBytes(n.bytes_total)} total</span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function drawTrafficChart(nets) {
+      const totalBps = (nets || []).reduce((s, n) => s + (n.bytes_per_sec || 0), 0);
+      trafficHistory.push(totalBps);
+      if (trafficHistory.length > 60) trafficHistory.shift();
+
+      const canvas = $('traffic-chart');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+      const W = rect.width;
+      const H = rect.height;
+
+      ctx.clearRect(0, 0, W, H);
+      if (trafficHistory.length < 2) return;
+
+      const maxV = Math.max(...trafficHistory, 1);
+      const stepX = W / (60 - 1);
+      const points = trafficHistory.map((v, i) => ({
+        x: i * stepX,
+        y: H - 16 - ((v / maxV) * (H - 24))
+      }));
+
+      // Area fill
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, H - 16);
+      points.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(points[points.length - 1].x, H - 16);
+      ctx.closePath();
+      ctx.fillStyle = 'oklch(0.7 0.15 250 / 0.1)';
+      ctx.fill();
+
+      // Line
+      ctx.beginPath();
+      points.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.strokeStyle = 'oklch(0.7 0.15 250)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Label
+      ctx.fillStyle = 'oklch(0.5 0 0)';
+      ctx.font = '9px JetBrains Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(formatBytes(totalBps) + '/s', W - 4, 12);
+    }
+
+    function updateStatus(data) {
+      const badge = $('status-badge');
+      const st = data.status || 'offline';
+      badge.textContent = st;
+      badge.className = `text-xs px-2 py-0.5 font-mono ${
+        st === 'running' ? 'bg-primary/20 text-primary' :
+        st === 'stopped' ? 'bg-error/20 text-error' : 'bg-base-200'
+      }`;
+      const pulse = $('pulse');
+      pulse.className = st === 'running'
+        ? 'w-2 h-2 rounded-full pulse-active'
+        : 'w-2 h-2 rounded-full bg-base-content/20';
+
+      $('uptime').textContent = data.uptime_secs != null ? formatUptime(data.uptime_secs) : '';
+    }
+
+    function updateStats(data) {
+      const devices = (data.devices || []);
+      const nets = (data.nets || []);
+      $('stat-devices').textContent = devices.length;
+      $('stat-devices').className = 'text-2xl font-bold font-mono tabular-nums ' + (devices.length > 0 ? 'text-base-content' : 'text-base-content/15');
+      $('stat-nets').textContent = nets.length;
+      $('stat-nets').className = 'text-2xl font-bold font-mono tabular-nums ' + (nets.length > 0 ? 'text-base-content' : 'text-base-content/15');
+    }
+
+    function updateLog(data) {
+      const lines = data.log || [];
+      if (!lines.length) {
+        $('log-panel').innerHTML = '<div class="text-base-content/20">No log entries</div>';
+        return;
+      }
+      $('log-panel').innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+      $('log-panel').scrollTop = $('log-panel').scrollHeight;
+    }
+
+    async function poll() {
+      try {
+        const r = await fetch('/pcb/sim-state.json?t=' + Date.now());
+        if (!r.ok) {
+          updateStatus({ status: 'offline' });
+          return;
+        }
+        const d = await r.json();
+        const j = JSON.stringify(d);
+        if (j === prev) return;
+        prev = j;
+
+        updateDevices(d.devices);
+        updateNets(d.nets);
+        drawTrafficChart(d.nets);
+        updateStatus(d);
+        updateStats(d);
+        updateLog(d);
+      } catch (e) {
+        updateStatus({ status: 'offline' });
+      }
+    }
+
+    setInterval(poll, POLL);
+    poll();
+  </script>
+</Layout>
