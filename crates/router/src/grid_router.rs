@@ -417,14 +417,13 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body → passable. Required for BGA escape.
-        // Crossings inside penalized via pfac in present_cost_at.
-        if self.net_excluded[idx] {
-            return true;
-        }
-        // trace_blocked: HARD outside escape zones.
+        // trace_blocked: HARD everywhere. No override. Zero crossings.
         if self.trace_blocked[idx] > 0 {
             return false;
+        }
+        // net_excluded: own component body → overrides component blocking.
+        if self.net_excluded[idx] {
+            return true;
         }
         // pad_blocked: HARD (Minkowski-inflated clearance).
         if self.pad_blocked[idx] > 0 {
@@ -1924,13 +1923,87 @@ pub fn route_design_grid(
                                     all_vias.push(ViaResult { net_name: net_name.clone(), x: vx, y: vy, diameter: config.via_diameter, drill: config.via_drill, layers: ("F.Cu".to_string(), "B.Cu".to_string()) });
                                 }
                             }
-                            // Queue ripped nets for later reroute
-                            for &(bni, _, _) in &saved {
-                                let bname = net_pins[bni].0.clone();
-                                if !failed.contains(&bname) { failed.push(bname); }
-                            }
                             eprintln!("    Rip-up N={}: removed {} blockers to route {}",
                                 n_rip, rip_set.len(), net_name);
+
+                            // IMMEDIATELY reroute displaced nets (don't defer).
+                            // Each displaced net gets its own escape setup + A*.
+                            for &(bni, _, _) in &saved {
+                                let (ref bname, ref bpins) = net_pins[bni];
+                                if bpins.len() < 2 { failed.push(bname.clone()); continue; }
+                                let bgpins: Vec<(i32,i32,u8)> = bpins.iter()
+                                    .map(|p| (to_grid(p.x,grid_step),to_grid(p.y,grid_step),0u8)).collect();
+                                let bedges = rmst_edges(&bgpins);
+                                iter_grid.clear_net_excluded();
+                                iter_grid.set_current_net(bni as u32 + 1);
+                                // Escape setup for displaced net
+                                let has_escape = escape_points.get(bname).map_or(false, |e| !e.is_empty());
+                                for bpin in bpins {
+                                    if has_escape {
+                                        let is_esc = escape_points.get(bname).map_or(false, |eps| eps.iter().any(|ep| ep.distance_to(bpin) < 10.0));
+                                        if !is_esc { continue; }
+                                    }
+                                    for obs in &obstacles {
+                                        let exp = obs.rect.expanded(config.clearance);
+                                        if exp.contains(bpin) {
+                                            let (gxm,gym) = (to_grid(exp.x,grid_step),to_grid(exp.y,grid_step));
+                                            let (gxx,gyx) = (to_grid(exp.x+exp.w,grid_step),to_grid(exp.y+exp.h,grid_step));
+                                            for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
+                                                iter_grid.exclude_for_net(gx2,gy2,l);
+                                            }}}
+                                        }
+                                    }
+                                    let bgx = to_grid(bpin.x,grid_step);
+                                    let bgy = to_grid(bpin.y,grid_step);
+                                    for l in 0..num_layers { for dy2 in -20..=20i32 { for dx2 in -20..=20i32 {
+                                        iter_grid.exclude_for_net(bgx+dx2,bgy+dy2,l);
+                                    }}}
+                                }
+                                let mut bok = true;
+                                for &(bs,bt) in &bedges {
+                                    let bsrc = vec![bgpins[bs]]; let btgt = vec![bgpins[bt]];
+                                    iter_grid.clear_allowed();
+                                    for &(px,py,_) in &[bsrc[0],btgt[0]] {
+                                        let (wx,wy) = (to_world(px,grid_step),to_world(py,grid_step));
+                                        for obs in &obstacles {
+                                            let exp = obs.rect.expanded(config.clearance);
+                                            if exp.contains(&Point::new(wx,wy)) {
+                                                let (gxm,gym) = (to_grid(exp.x,grid_step),to_grid(exp.y,grid_step));
+                                                let (gxx,gyx) = (to_grid(exp.x+exp.w,grid_step),to_grid(exp.y+exp.h,grid_step));
+                                                for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
+                                                    iter_grid.allow_cell(gx2,gy2,l);
+                                                }}}
+                                            }
+                                        }
+                                    }
+                                    workspace.reset();
+                                    let br = grid_astar(&iter_grid,&bsrc,&btgt,via_cost_grid,500_000,&mut workspace,pfac_grid);
+                                    let br = match br { Some(r)=>Some(r), None=>{ workspace.reset(); grid_astar(&iter_grid,&btgt,&bsrc,via_cost_grid,500_000,&mut workspace,pfac_grid).map(|mut r|{r.path.reverse();r})}};
+                                    match br {
+                                        Some(ar) => {
+                                            let p = ar.path.clone();
+                                            let c = paint_grid_path_onto_grid(&mut iter_grid,&p,trace_half_width,grid_step,bni as u32+1);
+                                            net_trace_cells[bni].extend_from_slice(&c);
+                                            let expand = (trace_half_width/grid_step).ceil() as i32;
+                                            for &(gx,gy,layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
+                                                iter_grid.exclude_for_net(gx+ex,gy+ey,layer as usize);
+                                            }}}
+                                            let simp = simplify_path(&p);
+                                            let tight = manhattan_straighten(&simp);
+                                            for (ls,pts) in split_grid_path_by_layer(&tight,grid_step) {
+                                                if pts.len()>=2 { routes.push(RouteResult{net_name:bname.clone(),points:pts,layer:ls,width:config.trace_width}); }
+                                            }
+                                            for (vx,vy,_,_) in extract_grid_vias(&tight,grid_step,config.via_diameter,config.via_drill) {
+                                                iter_grid.paint_via(vx,vy,config.via_diameter,config.clearance);
+                                                all_vias.push(ViaResult{net_name:bname.clone(),x:vx,y:vy,diameter:config.via_diameter,drill:config.via_drill,layers:("F.Cu".to_string(),"B.Cu".to_string())});
+                                            }
+                                        }
+                                        None => { bok = false; break; }
+                                    }
+                                }
+                                iter_grid.clear_net_excluded();
+                                if !bok { failed.push(bname.clone()); }
+                            }
                             break 'rip_loop;
                         } else {
                             // Restore all ripped nets (reverse order)
