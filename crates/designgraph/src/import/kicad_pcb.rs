@@ -31,6 +31,20 @@ pub fn parse_at(input: &str) -> Option<Position> {
     Some(Position { x, y, rotation })
 }
 
+/// Extract a net name from a `(net "name")` expression inside a pad block.
+/// Returns None if no net found or if net name is empty.
+pub fn extract_net_name(line: &str) -> Option<String> {
+    // Match (net "name") — the pad-level format (not the global (net 0 "name") format)
+    let marker = "(net \"";
+    let start = line.find(marker)? + marker.len();
+    let end = line[start..].find('"')? + start;
+    let name = &line[start..end];
+    if name.is_empty() {
+        return None;
+    }
+    Some(name.to_string())
+}
+
 /// Extract a reference designator from an `fp_text reference "REF"` expression.
 pub fn extract_reference(input: &str) -> Option<String> {
     let marker = "fp_text reference \"";
@@ -149,6 +163,144 @@ impl DesignGraph {
                             .positions
                             .insert(dg_ref.clone(), pos.clone());
                         count += 1;
+                    }
+                }
+
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+
+        Ok(count)
+    }
+
+    /// Read a `.kicad_pcb` file and populate component `pins` from pad-to-net assignments.
+    /// Returns the number of pad-to-net assignments successfully read.
+    pub fn load_kicad_pcb_pad_nets(&mut self, path: &Path) -> Result<usize, std::io::Error> {
+        let content = std::fs::read_to_string(path)?;
+        let lines: Vec<&str> = content.lines().collect();
+
+        // Build mapping: KiCad ref (e.g. "R1") → DesignGraph component index
+        let mut kicad_to_idx: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+        for (idx, comp) in self.components.iter().enumerate() {
+            kicad_to_idx.insert(comp.ref_.clone(), idx);
+            if let Some(dot_pos) = comp.ref_.rfind('.') {
+                let suffix = &comp.ref_[dot_pos + 1..];
+                kicad_to_idx.entry(suffix.to_string()).or_insert(idx);
+            }
+        }
+
+        let mut count = 0usize;
+        let mut i = 0;
+
+        while i < lines.len() {
+            let line = lines[i].trim();
+
+            // Detect start of a footprint block
+            if line.starts_with("(footprint ") {
+                let mut ref_name: Option<String> = None;
+                let mut pad_nets: Vec<(String, String)> = Vec::new();
+                let mut depth: i32 = 0;
+
+                // Count parens on the footprint line
+                for ch in line.chars() {
+                    match ch {
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        _ => {}
+                    }
+                }
+
+                // Scan subsequent lines within this footprint block
+                let mut j = i + 1;
+                while j < lines.len() && depth > 0 {
+                    let inner = lines[j].trim();
+
+                    for ch in inner.chars() {
+                        match ch {
+                            '(' => depth += 1,
+                            ')' => depth -= 1,
+                            _ => {}
+                        }
+                    }
+
+                    // Extract reference (KiCad 9: fp_text reference, KiCad 10: property "Reference")
+                    if ref_name.is_none() {
+                        if inner.contains("fp_text reference") {
+                            ref_name = extract_reference(inner);
+                        } else if inner.contains("\"Reference\"") {
+                            if let Some(start) = inner.find("\"Reference\"") {
+                                let after = &inner[start + 12..];
+                                if let Some(q1) = after.find('"') {
+                                    let rest = &after[q1 + 1..];
+                                    if let Some(q2) = rest.find('"') {
+                                        ref_name = Some(rest[..q2].to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Extract pad number and net from pad lines
+                    // Format: (pad "1" smd roundrect ... (net "USB_CC1"))
+                    if inner.starts_with("(pad ") {
+                        // Extract pad number: (pad "N" ...)
+                        if let Some(q1) = inner.find('"') {
+                            let rest = &inner[q1 + 1..];
+                            if let Some(q2) = rest.find('"') {
+                                let pad_num = rest[..q2].to_string();
+
+                                // The net might be on this line or subsequent lines within the pad block
+                                // First check this line
+                                if let Some(net) = extract_net_name(inner) {
+                                    pad_nets.push((pad_num, net));
+                                } else {
+                                    // Scan forward within the pad block for the net line
+                                    let mut pad_depth: i32 = 0;
+                                    for ch in inner.chars() {
+                                        match ch {
+                                            '(' => pad_depth += 1,
+                                            ')' => pad_depth -= 1,
+                                            _ => {}
+                                        }
+                                    }
+                                    if pad_depth > 0 {
+                                        let mut k = j + 1;
+                                        while k < lines.len() && pad_depth > 0 {
+                                            let pad_line = lines[k].trim();
+                                            for ch in pad_line.chars() {
+                                                match ch {
+                                                    '(' => pad_depth += 1,
+                                                    ')' => pad_depth -= 1,
+                                                    _ => {}
+                                                }
+                                            }
+                                            if let Some(net) = extract_net_name(pad_line) {
+                                                pad_nets.push((pad_num.clone(), net));
+                                                break;
+                                            }
+                                            k += 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    j += 1;
+                }
+
+                // Map pad nets to component pins
+                if let Some(ref r) = ref_name {
+                    if let Some(&idx) = kicad_to_idx.get(r.as_str()) {
+                        for (pad_num, net_name) in pad_nets {
+                            self.components[idx]
+                                .pins
+                                .insert(pad_num, net_name);
+                            count += 1;
+                        }
                     }
                 }
 
@@ -285,6 +437,119 @@ mod tests {
         assert!((r1.x - 110.0).abs() < 1e-9);
         assert!((r1.y - 90.0).abs() < 1e-9);
         assert!((r1.rotation - 0.0).abs() < 1e-9);
+
+        // Cleanup
+        let _ = std::fs::remove_file(&pcb_path);
+    }
+
+    #[test]
+    fn test_load_kicad_pcb_pad_nets() {
+        let dir = std::env::temp_dir().join("designgraph_test_pad_nets");
+        std::fs::create_dir_all(&dir).unwrap();
+        let pcb_path = dir.join("test_pad_nets.kicad_pcb");
+
+        // Minimal PCB with pads containing net assignments
+        // Includes: single-line pads, multi-line pads, empty nets, KiCad 10 property format
+        let pcb_content = r#"(kicad_pcb (version 20240108) (generator "test")
+  (net 0 "")
+  (net 1 "USB_CC1")
+  (net 2 "GND")
+  (net 3 "+3V3")
+
+  (footprint "Resistor_SMD:R_0402"
+    (at 110.0 90.0)
+    (layer "F.Cu")
+    (fp_text reference "R1" (at 0 -2) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+    (fp_text value "10k" (at 0 2) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+    (pad "1" smd roundrect (at -0.51 0) (size 0.54 0.64) (layers "F.Cu" "F.Mask" "F.Paste") (net "USB_CC1"))
+    (pad "2" smd roundrect (at 0.51 0) (size 0.54 0.64) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND"))
+  )
+
+  (footprint "Package_QFP:LQFP-48"
+    (at 105.5 82.3 180)
+    (layer "F.Cu")
+    (property "Reference" "U1" (at 0 -2) (layer "F.SilkS"))
+    (pad "1" smd roundrect
+      (at -0.51 0)
+      (size 0.54 0.64)
+      (layers "F.Cu" "F.Mask" "F.Paste")
+      (net "+3V3")
+    )
+    (pad "2" smd roundrect
+      (at 0.51 0)
+      (size 0.54 0.64)
+      (layers "F.Cu" "F.Mask" "F.Paste")
+      (net "")
+    )
+    (pad "3" smd roundrect
+      (at 1.0 0)
+      (size 0.54 0.64)
+      (layers "F.Cu" "F.Mask" "F.Paste")
+      (net "USB_CC1")
+    )
+  )
+
+  (footprint "Capacitor_SMD:C_0402"
+    (at 120.0 95.0)
+    (layer "F.Cu")
+    (fp_text reference "C99" (at 0 -2) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+    (pad "1" smd roundrect (at -0.51 0) (size 0.54 0.64) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND"))
+  )
+)"#;
+
+        {
+            let mut f = std::fs::File::create(&pcb_path).unwrap();
+            f.write_all(pcb_content.as_bytes()).unwrap();
+        }
+
+        let mut dg = DesignGraph {
+            board: Board {
+                name: "test".into(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+            },
+            components: vec![
+                Component {
+                    ref_: "R1".into(),
+                    value: "10k".into(),
+                    footprint: "Resistor_SMD:R_0402".into(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: IndexMap::new(),
+                },
+                Component {
+                    ref_: "U1".into(),
+                    value: "IC".into(),
+                    footprint: "Package_QFP:LQFP-48".into(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: IndexMap::new(),
+                },
+            ],
+            nets: vec![],
+            constraints: None,
+            placement: None,
+            routing: None,
+            violations: vec![],
+        };
+
+        let count = dg.load_kicad_pcb_pad_nets(&pcb_path).unwrap();
+
+        // R1: 2 pads, U1: 2 pads (pad "2" has empty net, skipped), C99: not in components
+        assert_eq!(count, 4);
+
+        // Check R1 pins
+        assert_eq!(dg.components[0].pins.get("1").unwrap(), "USB_CC1");
+        assert_eq!(dg.components[0].pins.get("2").unwrap(), "GND");
+
+        // Check U1 pins — pad "2" with empty net should be skipped
+        assert_eq!(dg.components[1].pins.get("1").unwrap(), "+3V3");
+        assert!(dg.components[1].pins.get("2").is_none());
+        assert_eq!(dg.components[1].pins.get("3").unwrap(), "USB_CC1");
 
         // Cleanup
         let _ = std::fs::remove_file(&pcb_path);
