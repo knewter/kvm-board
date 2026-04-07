@@ -440,8 +440,6 @@ impl GridMap {
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
         // Other nets' pads: HARD BLOCK, unless in an allowed escape corridor.
-        // `allowed` is set by BFS escape + per-edge obstacle body allowance.
-        // This lets traces navigate through same-component pad zones during escape.
         if self.pad_blocked[idx] > 0 && !self.own_pad[idx] && !self.allowed[idx] {
             return false;
         }
@@ -1060,7 +1058,6 @@ pub fn grid_astar(
         }
     }
 
-    eprintln!("      A* open set empty after {} expansions", expanded);
     None
 }
 
@@ -1628,17 +1625,6 @@ pub fn route_design_grid(
                 }
             }
         }
-        // Debug: count pad_blocked cells.
-        if iteration == 0 {
-            let pad_blocked_count = iter_grid.pad_blocked.iter().filter(|&&v| v > 0).count();
-            let total_cells = iter_grid.pad_blocked.len();
-            let max_r = all_pad_blocks.iter().map(|pb| pb.radius).max().unwrap_or(0);
-            let min_r = all_pad_blocks.iter().map(|pb| pb.radius).min().unwrap_or(0);
-            eprintln!("  pad_blocked: {}/{} cells ({:.1}%), {} pads, radius {}-{} cells",
-                pad_blocked_count, total_cells,
-                pad_blocked_count as f64 / total_cells as f64 * 100.0,
-                all_pad_blocks.len(), min_r, max_r);
-        }
         // Paint cartouche exclusion zone.
         if let Some(ref page_cart) = cartouche_page_rect {
             for layer in 0..num_layers {
@@ -2144,18 +2130,16 @@ pub fn route_design_grid(
             for &(fs,ft) in &fedges {
                 let fsrc = vec![fgpins[fs]]; let ftgt = vec![fgpins[ft]];
                 iter_grid.clear_allowed();
-                for &(px,py,_) in &[fsrc[0],ftgt[0]] {
-                    let (wx,wy) = (to_world(px,grid_step),to_world(py,grid_step));
-                    for obs in &obstacles {
-                        let exp = obs.rect.expanded(config.clearance);
-                        if exp.contains(&Point::new(wx,wy)) {
-                            let (gxm,gym) = (to_grid(exp.x,grid_step),to_grid(exp.y,grid_step));
-                            let (gxx,gyx) = (to_grid(exp.x+exp.w,grid_step),to_grid(exp.y+exp.h,grid_step));
-                            for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
-                                iter_grid.allow_cell(gx2,gy2,l);
-                            }}}
-                        }
-                    }
+                // For failed nets: allow ALL obstacle bodies so the route can
+                // cross connector pin fields through gaps between pads.
+                // pad_blocked still protects actual pad copper.
+                for obs in &obstacles {
+                    let exp = obs.rect.expanded(config.clearance);
+                    let (gxm,gym) = (to_grid(exp.x,grid_step),to_grid(exp.y,grid_step));
+                    let (gxx,gyx) = (to_grid(exp.x+exp.w,grid_step),to_grid(exp.y+exp.h,grid_step));
+                    for l in 0..num_layers { for gy2 in gym..=gyx { for gx2 in gxm..=gxx {
+                        iter_grid.allow_cell(gx2,gy2,l);
+                    }}}
                 }
                 workspace.reset();
                 let fr = grid_astar(&iter_grid,&fsrc,&ftgt,via_cost_grid,500_000,&mut workspace,pfac_grid);
