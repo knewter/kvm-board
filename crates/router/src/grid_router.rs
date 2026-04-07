@@ -462,11 +462,10 @@ impl GridMap {
     #[inline]
     fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
-        // Pad proximity: 100x ORTHO per cell. Very expensive — routes strongly
-        // prefer detours over crossing pads. But not hard-blocked (that causes
-        // 57 failures from pad clearance zones blocking escape routes).
+        // Pad proximity: 10x ORTHO for other nets' pads.
+        // Higher values cause failures from pad zones blocking escape routes.
         if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
-            cost += ORTHO_COST * 100;
+            cost += ORTHO_COST * 10;
         }
         // VPR PathFinder: present overuse penalty — grows with each extra net sharing this cell.
         // present_overuse = max(0, trace_blocked - 1): 0 if only one net, 1+ if multiple.
