@@ -2,8 +2,10 @@ pcb_file = "hardware/kvm-carrier.kicad_pcb"
 state_file = "site/public/pcb/sim-state.json"
 socket_dir = "/tmp/kvm-sim"
 
+# ESP32-S3 module connects via header esp32.J3
+# Pad 37 = ESP32_TO_DUOS (TX), Pad 38 = DUOS_TO_ESP32 (RX)
 [[device]]
-refdes = "U1"
+refdes = "esp32.J3"
 name = "ESP32-S3"
 qemu_bin = "qemu-system-xtensa"
 machine = "esp32s3"
@@ -11,14 +13,16 @@ firmware = "firmware/esp32-hid-rs/target/xtensa-esp32s3-none-elf/release/kvm-fir
 gdb_port = 1234
 
 [device.chardevs]
-UART1 = "uart1"
+UART = "uart1"
 
 [device.pin_map]
-UART1_TX = "GPIO17"
-UART1_RX = "GPIO18"
+UART_TX = "37"
+UART_RX = "38"
 
+# Milk-V Duo S module connects via header duos.J1
+# Pad 8 = DUOS_TO_ESP32 (TX), Pad 10 = ESP32_TO_DUOS (RX)
 [[device]]
-refdes = "U2"
+refdes = "duos.J1"
 name = "Duo S"
 qemu_bin = "qemu-system-riscv64"
 machine = "virt"
@@ -26,8 +30,8 @@ firmware = "iso/tinycore.iso"
 gdb_port = 1235
 
 [device.chardevs]
-UART0 = "serial0"
+UART = "serial0"
 
 [device.pin_map]
-UART0_TX = "TX"
-UART0_RX = "RX"
+UART_TX = "8"
+UART_RX = "10"

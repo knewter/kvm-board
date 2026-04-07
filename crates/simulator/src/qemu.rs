@@ -91,7 +91,13 @@ pub async fn spawn(
         .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()?;
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "Failed to spawn {} for {}: {} (is {} installed?)",
+                device.qemu_bin, device.refdes, e, device.qemu_bin
+            )
+        })?;
 
     let pid = child.id().unwrap_or(0);
     tracing::info!(
