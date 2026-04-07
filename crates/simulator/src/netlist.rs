@@ -138,6 +138,7 @@ mod tests {
         DeviceConfig {
             refdes: refdes.into(),
             name: name.into(),
+            device_type: crate::config::DeviceType::Qemu,
             qemu_bin: "qemu".into(),
             machine: "virt".into(),
             firmware: "fw".into(),
@@ -147,6 +148,7 @@ mod tests {
                 .into_iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
+            extra_qmp: vec![],
         }
     }
 

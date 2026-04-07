@@ -10,16 +10,39 @@ pub struct SimConfig {
     pub device: Vec<DeviceConfig>,
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceType {
+    Qemu,
+    Pipe,
+}
+
+impl Default for DeviceType {
+    fn default() -> Self {
+        DeviceType::Qemu
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct DeviceConfig {
     pub refdes: String,
     pub name: String,
+    #[serde(default)]
+    pub device_type: DeviceType,
+    #[serde(default)]
     pub qemu_bin: String,
+    #[serde(default)]
     pub machine: String,
+    #[serde(default)]
     pub firmware: PathBuf,
+    #[serde(default)]
     pub gdb_port: u16,
+    #[serde(default)]
     pub chardevs: HashMap<String, String>,
     pub pin_map: HashMap<String, String>,
+    /// Extra QMP sockets for QEMU (e.g. separate HID + ATX control)
+    #[serde(default)]
+    pub extra_qmp: Vec<String>,
 }
 
 impl SimConfig {

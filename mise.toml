@@ -882,12 +882,90 @@ echo "Installed:"
 """
 
 [tasks."sim:board"]
-description = "Run netlist-driven board simulation (ESP32-S3 + Duo S via QEMU)"
-depends = ["sim:qemu-esp"]
+description = "Run netlist-driven board simulation (pipe + QEMU via netlist)"
 run = """
 mkdir -p /tmp/kvm-sim
 cargo build -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
 ./target/release/simulator --config hardware/sim.toml 2>&1 | tee /tmp/kvm-sim/simulator.log
+"""
+
+[tasks."sim:kvm"]
+description = "Full KVM simulation: KVMD + netlist routing + QEMU display"
+run = """
+set -e
+ROOT="{{config_root}}"
+SIM_DIR="/tmp/kvm-sim"
+KVMD_DIR="$ROOT/software/kvmd"
+mkdir -p "$SIM_DIR"
+
+# 1. Build simulator + kvm-bridge
+echo "=== Building simulator + kvm-bridge ==="
+cargo build -p simulator --release 2>&1 | tee "$SIM_DIR/build.log"
+(cd "$ROOT/firmware/esp32-hid-rs" && cargo build -p kvm-sim --release) 2>&1 | tee "$SIM_DIR/build-bridge.log"
+KVM_BRIDGE="$ROOT/firmware/esp32-hid-rs/target/release/kvm-bridge"
+
+# 2. Start simulator (creates pipe socket for ESP32, starts Duo S QEMU)
+#    The simulator waits for a client to connect to the ESP32 pipe socket.
+echo "=== Starting simulator ==="
+./target/release/simulator --config hardware/sim.toml 2>&1 | tee "$SIM_DIR/simulator.log" &
+SIM_PID=$!
+
+# Give QEMU time to start and create sockets
+sleep 3
+
+# 3. Create socat bridge: KVMD pty <-> simulator ESP32 pipe socket
+echo "=== Starting socat UART bridge ==="
+socat -d -d \
+  pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" \
+  UNIX-CONNECT:"$SIM_DIR/esp32.J3-uart.sock" &
+SOCAT_PID=$!
+sleep 1
+
+# 4. Start kvm-bridge: reads from Duo S chardev socket, injects via QMP-HID
+#    We connect to the Duo S serial socket to read forwarded UART traffic,
+#    and to the qmp-hid socket to inject HID events into QEMU.
+echo "=== Starting kvm-bridge ==="
+socat -d -d \
+  pty,raw,echo=0,link="$SIM_DIR/uart-bridge" \
+  UNIX-CONNECT:"$SIM_DIR/duos.J1-serial0.sock" &
+SOCAT2_PID=$!
+sleep 1
+
+"$KVM_BRIDGE" --uart "$SIM_DIR/uart-bridge" --qmp "$SIM_DIR/duos.J1-qmp-hid.sock" 2>&1 | tee "$SIM_DIR/bridge.log" &
+BRIDGE_PID=$!
+
+# 5. Start KVMD (web UI on port 8080)
+echo "=== Starting KVMD ==="
+cd "$KVMD_DIR"
+uv run run_vm.py \
+  --uart "$SIM_DIR/uart-kvmd" \
+  --qmp "$SIM_DIR/duos.J1-qmp-atx.sock" \
+  --port 8080 2>&1 | tee "$SIM_DIR/kvmd.log" &
+KVMD_PID=$!
+cd "$ROOT"
+
+echo ""
+echo "=== KVM Simulation Running ==="
+echo "  KVM UI:        http://localhost:8080"
+echo "  Simulator UI:  http://localhost:4321/simulator (run sim:dev for Astro)"
+echo "  State JSON:    site/public/pcb/sim-state.json"
+echo ""
+echo "Press Ctrl-C to stop all services."
+echo ""
+
+# Cleanup handler
+cleanup() {
+  echo "Shutting down..."
+  kill $KVMD_PID $BRIDGE_PID $SOCAT_PID $SOCAT2_PID 2>/dev/null
+  kill $SIM_PID 2>/dev/null  # simulator handles QEMU cleanup
+  wait 2>/dev/null
+  rm -f "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-bridge"
+  echo "Done."
+}
+trap cleanup EXIT INT TERM
+
+# Wait for any child to exit
+wait
 """
 
 [tasks."sim:dev"]

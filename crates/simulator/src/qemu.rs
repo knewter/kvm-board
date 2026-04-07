@@ -76,6 +76,21 @@ pub async fn spawn(
     args.push("-mon".into());
     args.push("chardev=qmp,mode=control".into());
 
+    // Extra QMP sockets (e.g. for kvm-bridge HID injection, ATX control)
+    for (i, name) in device.extra_qmp.iter().enumerate() {
+        let extra_path = socket_dir.join(format!("{}-{}.sock", device.refdes, name));
+        let _ = std::fs::remove_file(&extra_path);
+        let id = format!("qmp{}", i + 1);
+        args.push("-chardev".into());
+        args.push(format!(
+            "socket,id={},path={},server=on,wait=off",
+            id,
+            extra_path.display()
+        ));
+        args.push("-mon".into());
+        args.push(format!("chardev={},mode=control", id));
+    }
+
     // Chardev serial sockets
     for (_label, chardev_id) in &device.chardevs {
         let sock_path = socket_dir.join(format!("{}-{}.sock", device.refdes, chardev_id));
@@ -196,5 +211,63 @@ pub async fn connect_chardev(
                 .into());
             }
         }
+    }
+}
+
+/// A pipe device: the simulator creates a server socket and waits for an external
+/// process to connect. Used for devices that are simulated by external tools
+/// (e.g., KVMD + kvm-bridge) rather than QEMU instances.
+pub struct PipeDevice {
+    pub refdes: String,
+    pub name: String,
+    pub chardev_socket_paths: HashMap<String, PathBuf>,
+}
+
+/// Create server sockets for a pipe device and wait for clients to connect.
+pub async fn create_pipe_device(
+    device: &crate::config::DeviceConfig,
+    socket_dir: &Path,
+) -> Result<PipeDevice, Box<dyn std::error::Error>> {
+    let mut chardev_socket_paths: HashMap<String, PathBuf> = HashMap::new();
+
+    for (label, chardev_id) in &device.chardevs {
+        let path = socket_dir.join(format!("{}-{}.sock", device.refdes, chardev_id));
+        let _ = std::fs::remove_file(&path);
+        chardev_socket_paths.insert(label.clone(), path);
+    }
+
+    tracing::info!(
+        refdes = %device.refdes,
+        name = %device.name,
+        sockets = ?chardev_socket_paths.values().collect::<Vec<_>>(),
+        "Created pipe device"
+    );
+
+    Ok(PipeDevice {
+        refdes: device.refdes.clone(),
+        name: device.name.clone(),
+        chardev_socket_paths,
+    })
+}
+
+/// Listen on a pipe device socket and accept one client connection.
+pub async fn accept_pipe_client(
+    socket_path: &Path,
+    timeout: Duration,
+) -> Result<UnixStream, Box<dyn std::error::Error>> {
+    let listener = tokio::net::UnixListener::bind(socket_path)?;
+    tracing::info!(path = %socket_path.display(), "Pipe socket listening, waiting for client...");
+
+    match tokio::time::timeout(timeout, listener.accept()).await {
+        Ok(Ok((stream, _addr))) => {
+            tracing::info!(path = %socket_path.display(), "Pipe client connected");
+            Ok(stream)
+        }
+        Ok(Err(e)) => Err(format!("Accept failed on {}: {}", socket_path.display(), e).into()),
+        Err(_) => Err(format!(
+            "Timeout waiting for client on {}",
+            socket_path.display()
+        )
+        .into()),
     }
 }
