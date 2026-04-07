@@ -861,3 +861,16 @@ run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py --cpu"
 [tasks."kicad:unified"]
 description = "Unified pipeline: TOML → in-process layout (GPU) → route → DRC"
 run = "cd {{config_root}}/scripts/kicad && uv run python unified_pipeline.py"
+
+[tasks."sim:board"]
+description = "Run netlist-driven board simulation (ESP32-S3 + Duo S via QEMU)"
+run = """
+mkdir -p /tmp/kvm-sim
+cargo build --workspace -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
+./target/release/simulator --config hardware/sim.toml 2>&1 | tee /tmp/kvm-sim/simulator.log
+"""
+
+[tasks."sim:dev"]
+description = "Run board simulation + Astro dev server"
+depends = ["sim:board"]
+run = "cd site && npm run dev"
