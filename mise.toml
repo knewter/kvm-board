@@ -899,14 +899,16 @@ mkdir -p "$SIM_DIR"
 
 # 0. Clean stale processes and sockets
 echo "=== Cleaning up ==="
-if [ -f "$SIM_DIR/vm/qemu.pid" ]; then
-  kill "$(cat "$SIM_DIR/vm/qemu.pid")" 2>/dev/null || echo "  (no stale QEMU)"
-fi
+for pidfile in "$SIM_DIR/vm/qemu.pid" "$SIM_DIR/simulator.pid"; do
+  if [ -f "$pidfile" ]; then
+    kill "$(cat "$pidfile")" 2>/dev/null || echo "  (pid from $pidfile already gone)"
+  fi
+done
 fuser -k 8080/tcp 2>/dev/null || echo "  (port 8080 free)"
 fuser -k 1984/tcp 2>/dev/null || echo "  (port 1984 free)"
 fuser -k 5900/tcp 2>/dev/null || echo "  (port 5900 free)"
 sleep 1
-rm -f "$SIM_DIR"/*.sock "$SIM_DIR"/vm/qemu.pid
+rm -f "$SIM_DIR"/*.sock "$SIM_DIR"/vm/qemu.pid "$SIM_DIR"/simulator.pid
 
 # 1. Build simulator + kvm-bridge
 echo "=== Building ==="
@@ -936,6 +938,7 @@ echo "  QEMU PID: $QEMU_PID (VNC :0 = port 5900)"
 echo "=== Starting simulator ==="
 ./target/release/simulator --config hardware/sim.toml 2>&1 | tee "$SIM_DIR/simulator.log" &
 SIM_PID=$!
+echo "$SIM_PID" > "$SIM_DIR/simulator.pid"
 sleep 2
 
 # 4. Connect KVMD to the ESP32 pipe socket via socat pty
