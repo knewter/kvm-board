@@ -681,6 +681,7 @@ def main():
     best_v = float("inf")
     best_round = -1
     feedback = None
+    prev_placed: dict[str, tuple[float, float, float]] = {}
 
     for rnd in range(args.rounds):
         round_t0 = time.time()
@@ -695,6 +696,30 @@ def main():
         # Cartouche exclusion zone: the placer should avoid placing components here.
         # This is in board-relative coordinates (0,0 = top-left of board).
         cart_excl = [(cfg.width - cart_w - 1, cfg.height - cart_h - 1, cart_w + 1, cart_h + 1)]
+
+        # BGA escape corridor exclusion: prevent placing other components in the
+        # 4 escape corridors (up/down/left/right) emanating from each BGA body.
+        # Round 0: default BGA centers to board center (no prior placement info).
+        # Round > 0: use BGA positions from previous round.
+        bga_corridors = []
+        for i in pi.bga_indices:
+            ref = pi.comp_refs[i]
+            w, h = pi.comp_widths[i], pi.comp_heights[i]
+            if ref in prev_placed:
+                cx, cy = prev_placed[ref][0], prev_placed[ref][1]
+            else:
+                cx, cy = cfg.width / 2, cfg.height / 2
+            corr_w, corr_len = 5.0, 10.0  # 5mm wide, 10mm long corridors
+            bga_corridors.extend([
+                (cx - corr_w / 2, cy - h / 2 - corr_len, corr_w, corr_len),  # up
+                (cx - corr_w / 2, cy + h / 2,             corr_w, corr_len),  # down
+                (cx - w / 2 - corr_len, cy - corr_w / 2, corr_len, corr_w),  # left
+                (cx + w / 2,            cy - corr_w / 2, corr_len, corr_w),  # right
+            ])
+        if bga_corridors:
+            log(f"  BGA corridors: {len(bga_corridors)} zones for {len(pi.bga_indices)} BGAs")
+        cart_excl = cart_excl + bga_corridors
+
         placed = place(pi, cfg, net_weights=net_weights, exclusion_zones_mm=cart_excl)
         log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
         complete_step(f"R{rnd} Placement", {"components": len(placed)})
@@ -899,6 +924,9 @@ def main():
                     else:
                         positions[ref] = (cx, cy + best_dx)
                     log(f"    Z-height: pushed {ref} out of {mc.get('name', '?')} module zone")
+
+        # Save final legalized positions for next round's BGA corridor computation.
+        prev_placed = {ref: (x, y, rotations.get(ref, 0.0)) for ref, (x, y) in positions.items()}
 
         # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
