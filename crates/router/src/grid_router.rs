@@ -409,17 +409,17 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // pad_blocked: HARD. Never route through clearance zone of any pad.
-        // This is the Minkowski-sum approach: pads inflated by clearance.
-        if self.pad_blocked[idx] > 0 && !self.net_excluded[idx] {
-            return false;
-        }
-        // net_excluded: own component body → passable.
+        // net_excluded: own component body → passable. Required for BGA escape.
+        // Crossings inside penalized via pfac in present_cost_at.
         if self.net_excluded[idx] {
             return true;
         }
         // trace_blocked: HARD outside escape zones.
         if self.trace_blocked[idx] > 0 {
+            return false;
+        }
+        // pad_blocked: HARD (Minkowski-inflated clearance).
+        if self.pad_blocked[idx] > 0 {
             return false;
         }
         if self.allowed[idx] {
