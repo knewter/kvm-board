@@ -862,11 +862,31 @@ run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py --cpu"
 description = "Unified pipeline: TOML → in-process layout (GPU) → route → DRC"
 run = "cd {{config_root}}/scripts/kicad && uv run python unified_pipeline.py"
 
+[tasks."sim:qemu-esp"]
+description = "Install Espressif QEMU fork (required for ESP32-S3 simulation)"
+run = """
+QEMU_DIR="{{config_root}}/.tools/qemu-esp"
+QEMU_BIN="$QEMU_DIR/bin/qemu-system-xtensa"
+if [ -x "$QEMU_BIN" ]; then
+  echo "Espressif QEMU already installed at $QEMU_BIN"
+  "$QEMU_BIN" --version
+  exit 0
+fi
+echo "Downloading Espressif QEMU..."
+mkdir -p "$QEMU_DIR"
+URL="https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20250817/qemu-xtensa-softmmu-esp_develop_9.2.2_20250817-x86_64-linux-gnu.tar.xz"
+curl -fSL "$URL" | tar xJ -C "$QEMU_DIR" --strip-components=1
+echo "Installed:"
+"$QEMU_BIN" --version
+"$QEMU_BIN" -M help 2>&1 | grep esp32
+"""
+
 [tasks."sim:board"]
 description = "Run netlist-driven board simulation (ESP32-S3 + Duo S via QEMU)"
+depends = ["sim:qemu-esp"]
 run = """
 mkdir -p /tmp/kvm-sim
-cargo build --workspace -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
+cargo build -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
 ./target/release/simulator --config hardware/sim.toml 2>&1 | tee /tmp/kvm-sim/simulator.log
 """
 

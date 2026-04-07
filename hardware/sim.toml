@@ -4,17 +4,15 @@ socket_dir = "/tmp/kvm-sim"
 
 # ESP32-S3 module connects via header esp32.J3
 # Pad 37 = ESP32_TO_DUOS (TX), Pad 38 = DUOS_TO_ESP32 (RX)
-#
-# NOTE: Requires Espressif's QEMU fork (not upstream qemu-system-xtensa).
-# Install from: https://github.com/espressif/qemu
-# The upstream Arch qemu-system-xtensa does NOT support -M esp32s3.
-# If not installed, the simulator skips this device and continues.
+# Uses Espressif's QEMU fork (installed via: mise run sim:qemu-esp)
+# Firmware: set to kvm-firmware ELF when xtensa Rust toolchain is available,
+# or leave empty for bare boot (still creates chardev sockets for routing test)
 [[device]]
 refdes = "esp32.J3"
 name = "ESP32-S3"
-qemu_bin = "qemu-system-xtensa"
+qemu_bin = ".tools/qemu-esp/bin/qemu-system-xtensa"
 machine = "esp32s3"
-firmware = "firmware/esp32-hid-rs/target/xtensa-esp32s3-none-elf/release/kvm-firmware"
+firmware = ""
 gdb_port = 1234
 
 [device.chardevs]
