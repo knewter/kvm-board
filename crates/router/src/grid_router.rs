@@ -1473,55 +1473,50 @@ pub fn route_design_grid(
     // Pad blocking radius: 1 cell (just the pad center). Using a larger radius
     // blocks too much routing space in dense areas (BGA pads at 0.5mm pitch).
     // Per-pad blocking radius based on actual pad size from KiCad.
-    // Formula: ceil((pad_radius + trace_half_width + clearance) / grid_step)
-    // This is the Minkowski-sum approach used by FreeRouting and KiCad PNS.
-    let trace_half = config.trace_width / 2.0;
-    let default_smd_radius = 0.15; // fallback for pads without extracted size
-    struct PadBlock { gx: i32, gy: i32, radius: i32 }
+    // Grid pad blocking: use max(half_w, half_h) per NET as circular radius.
+    // Per-net-max is conservative — the largest pad in a net determines blocking
+    // for all pads in that net. This over-blocks small pads but prevents shorts.
+    // trace_nudge.rs uses exact per-pad rectangular shapes for fine adjustment.
+    struct PadBlock { gx: i32, gy: i32, rx: i32, ry: i32 }
     let mut all_pad_blocks: Vec<PadBlock> = Vec::new();
     let mut net_pad_ranges: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
     if let Some(ref pad_pos) = config.pad_positions {
-        let pad_radii = config.pad_radii.as_ref();
         for (net, pads) in pad_pos.iter() {
             let start = all_pad_blocks.len();
-            // Get pad half-size from extracted pad dimensions.
-            let pad_half = pad_radii
-                .and_then(|pr| pr.get(net))
-                .copied()
-                .unwrap_or(default_smd_radius);
-            // Blocking radius: pad copper half-size only.
-            // Minkowski inflation (+ trace_half + clearance) was tested but blocks
-            // too many routing corridors, increasing failures and total violations.
-            // The pad_half radius prevents copper overlap; clearance violations
-            // are handled by the 0.1mm grid resolution.
-            let blocking_mm = pad_half;
-            let r = (blocking_mm / grid_step).ceil() as i32;
-            for &(px, py) in pads {
-                all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step), radius: r });
+            // Per-net max: find largest pad dimension across all pads in this net.
+            let net_max = pads.iter()
+                .map(|&(_, _, hw, hh)| hw.max(hh))
+                .fold(0.15f64, f64::max);
+            let r = (net_max / grid_step).ceil() as i32;
+            for &(px, py, _hw, _hh) in pads {
+                let rx = r;
+                let ry = r;
+                all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step), rx, ry });
             }
             net_pad_ranges.insert(net.clone(), (start, all_pad_blocks.len()));
         }
     }
 
     // Cross-reference: signal pads co-located with PTH obstacles need matching
-    // own_pad radius. Since pad_radii now carries actual sizes from KiCad,
-    // signal pads at PTH positions already get proper radius from the pad_radii map.
-    // But ensure signal pads at PTH positions have radius >= the PTH radius at that spot.
+    // dimensions. Ensure signal pads at PTH positions have dims >= PTH dims.
+    // Cross-reference: signal pads at PTH positions inherit the larger PTH dims.
     {
-        let mut pth_positions: rustc_hash::FxHashMap<(i32, i32), i32> = rustc_hash::FxHashMap::default();
+        let mut pth_positions: rustc_hash::FxHashMap<(i32, i32), (i32, i32)> = rustc_hash::FxHashMap::default();
         for (net, &(start, end)) in net_pad_ranges.iter() {
             if net.starts_with("__pth_obstacle__") {
                 for pb in &all_pad_blocks[start..end] {
-                    let r = pth_positions.entry((pb.gx, pb.gy)).or_insert(0);
-                    *r = (*r).max(pb.radius);
+                    let e = pth_positions.entry((pb.gx, pb.gy)).or_insert((0, 0));
+                    e.0 = e.0.max(pb.rx);
+                    e.1 = e.1.max(pb.ry);
                 }
             }
         }
         for (net, &(start, end)) in net_pad_ranges.iter() {
             if net.starts_with("__") { continue; }
             for pb in &mut all_pad_blocks[start..end] {
-                if let Some(&pth_r) = pth_positions.get(&(pb.gx, pb.gy)) {
-                    pb.radius = pb.radius.max(pth_r);
+                if let Some(&(pth_rx, pth_ry)) = pth_positions.get(&(pb.gx, pb.gy)) {
+                    pb.rx = pb.rx.max(pth_rx);
+                    pb.ry = pb.ry.max(pth_ry);
                 }
             }
         }
@@ -1649,12 +1644,11 @@ pub fn route_design_grid(
                 iter_grid.block_via(gx, gy);
             }
         }
-        // Paint all pad positions as pad_blocked with per-pad radius.
+        // Paint all pad positions as pad_blocked with rectangular dimensions.
         for pb in &all_pad_blocks {
-            let r = pb.radius;
             for layer in 0..num_layers {
-                for dy in -r..=r {
-                    for dx in -r..=r {
+                for dy in -pb.ry..=pb.ry {
+                    for dx in -pb.rx..=pb.rx {
                         iter_grid.block_pad_cell(pb.gx + dx, pb.gy + dy, layer);
                     }
                 }
@@ -1743,10 +1737,9 @@ pub fn route_design_grid(
             // Own net's pads.
             if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
                 for pb in &all_pad_blocks[start..end] {
-                    let r = pb.radius;
                     for l in 0..num_layers {
-                        for dy in -r..=r {
-                            for dx in -r..=r {
+                        for dy in -pb.ry..=pb.ry {
+                            for dx in -pb.rx..=pb.rx {
                                 iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
                             }
                         }

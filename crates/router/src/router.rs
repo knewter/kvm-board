@@ -38,13 +38,10 @@ pub struct RoutingConfig {
     /// When > 0, adds a sparse grid of routing waypoints across the board to help
     /// A* find paths through dense obstacle fields. Set to 0.0 to disable.
     pub grid_step: f64,
-    /// Override pin positions with actual pad coordinates from footprints.
-    /// Map of net_name -> [(x, y), ...] in page coordinates.
-    /// When set, routes from these positions instead of component centers.
-    pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64)>>>,
-    /// Per-net pad radius in mm (max pad half-size). Used to calculate proper
-    /// blocking zones: ceil((pad_radius + trace_half_width + clearance) / grid_step).
-    pub pad_radii: Option<std::collections::HashMap<String, f64>>,
+    /// Override pin positions with actual pad coordinates + dimensions from footprints.
+    /// Map of net_name -> [(x, y, half_w, half_h), ...] in page coordinates.
+    /// Each pad carries its actual rectangular dimensions from KiCad.
+    pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64, f64, f64)>>>,
     /// Sibling nets: nets sharing a component with the given net.
     /// When routing net A through component C's body, all of C's pads are traversable.
     pub sibling_nets: Option<std::collections::HashMap<String, Vec<String>>>,
@@ -64,7 +61,6 @@ impl Default for RoutingConfig {
             multilayer: false,
             grid_step: 0.0,
             pad_positions: None,
-            pad_radii: None,
             sibling_nets: None,
         }
     }
@@ -224,7 +220,7 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
             .filter_map(|(net, pts)| {
                 // Skip obstacle-only entries — for pad_blocked only, not routing.
                 if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") { return None; }
-                let points: Vec<Point> = pts.iter().map(|&(x, y)| Point::new(x, y)).collect();
+                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _)| Point::new(x, y)).collect();
                 if points.len() >= 2 { Some((net.clone(), points)) } else { None }
             })
             .collect();

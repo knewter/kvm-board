@@ -1,131 +1,121 @@
 //! Post-routing trace nudging: shape-based refinement of grid-routed traces.
 //!
-//! After grid routing, trace centerlines sit on grid points. At 0.1mm grid step,
-//! a trace at the edge of a pad blocking zone might still violate DRC clearance
-//! due to discretization error (up to 0.05mm per axis).
-//!
-//! This module shifts trace segments perpendicular to nearby pads/vias to achieve
-//! exact clearance. It operates in continuous coordinates (not grid-quantized).
+//! After grid routing, shifts trace segments to achieve exact clearance from
+//! pad rectangles and vias. Uses actual pad shapes from KiCad — no circular
+//! approximation. Operates in continuous coordinates (not grid-quantized).
 
-use crate::router::{RouteResult, RoutingConfig, RoutingResult, ViaResult};
+use crate::router::{RoutingConfig, RoutingResult};
 
-/// Obstacle for clearance checking: a circle at (x, y) with given radius.
-struct CircleObstacle {
-    x: f64,
-    y: f64,
-    radius: f64,
+/// Rectangular pad obstacle: axis-aligned rectangle centered at (cx, cy).
+struct RectObstacle {
+    cx: f64,
+    cy: f64,
+    half_w: f64,
+    half_h: f64,
     net_name: String,
 }
 
-/// Minimum distance from point (px, py) to line segment (ax, ay)-(bx, by).
-fn point_to_segment_dist(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
-    let dx = bx - ax;
-    let dy = by - ay;
-    let len2 = dx * dx + dy * dy;
-    if len2 < 1e-12 {
-        return ((px - ax).powi(2) + (py - ay).powi(2)).sqrt();
+/// Minimum distance from a point to an axis-aligned rectangle.
+fn point_to_rect_dist(px: f64, py: f64, cx: f64, cy: f64, hw: f64, hh: f64) -> f64 {
+    let dx = (px - cx).abs() - hw;
+    let dy = (py - cy).abs() - hh;
+    if dx <= 0.0 && dy <= 0.0 {
+        // Point inside rectangle — distance is negative (overlap).
+        return dx.max(dy); // Returns negative value
     }
-    let t = ((px - ax) * dx + (py - ay) * dy) / len2;
-    let t = t.clamp(0.0, 1.0);
-    let cx = ax + t * dx;
-    let cy = ay + t * dy;
-    ((px - cx).powi(2) + (py - cy).powi(2)).sqrt()
+    let dx = dx.max(0.0);
+    let dy = dy.max(0.0);
+    (dx * dx + dy * dy).sqrt()
 }
 
-/// Nudge a single trace segment away from a violating obstacle.
-/// Returns the adjusted segment endpoints.
-fn nudge_segment(
+/// Minimum distance from a line segment to an axis-aligned rectangle.
+/// Samples the segment at endpoints and several interior points.
+fn segment_to_rect_dist(
+    ax: f64, ay: f64, bx: f64, by: f64,
+    cx: f64, cy: f64, hw: f64, hh: f64,
+) -> f64 {
+    // Check endpoints.
+    let mut min_d = point_to_rect_dist(ax, ay, cx, cy, hw, hh)
+        .min(point_to_rect_dist(bx, by, cx, cy, hw, hh));
+    // Sample interior points for better accuracy.
+    for i in 1..8 {
+        let t = i as f64 / 8.0;
+        let px = ax + t * (bx - ax);
+        let py = ay + t * (by - ay);
+        min_d = min_d.min(point_to_rect_dist(px, py, cx, cy, hw, hh));
+    }
+    min_d
+}
+
+/// Nudge a trace segment away from a rectangular obstacle.
+fn nudge_segment_rect(
     ax: f64, ay: f64, bx: f64, by: f64,
     trace_half: f64,
-    obs: &CircleObstacle,
-    min_clearance: f64,
+    obs: &RectObstacle,
+    clearance: f64,
 ) -> Option<(f64, f64, f64, f64)> {
-    let dist = point_to_segment_dist(obs.x, obs.y, ax, ay, bx, by);
-    let required = obs.radius + trace_half + min_clearance;
+    let dist = segment_to_rect_dist(ax, ay, bx, by, obs.cx, obs.cy, obs.half_w, obs.half_h);
+    let required = trace_half + clearance;
 
     if dist >= required {
         return None; // No violation
     }
 
-    // Compute perpendicular direction from obstacle to segment.
-    let dx = bx - ax;
-    let dy = by - ay;
+    // Compute push direction: from rectangle center toward segment midpoint.
+    let mx = (ax + bx) / 2.0;
+    let my = (ay + by) / 2.0;
+    let dx = mx - obs.cx;
+    let dy = my - obs.cy;
     let len = (dx * dx + dy * dy).sqrt();
     if len < 1e-9 {
         return None;
     }
 
-    // Segment normal (perpendicular): (-dy, dx) normalized.
-    let nx = -dy / len;
-    let ny = dx / len;
-
-    // Which side of the segment is the obstacle?
-    let side_x = obs.x - ax;
-    let side_y = obs.y - ay;
-    let dot = side_x * nx + side_y * ny;
-
-    // Push the segment away from the obstacle.
-    let push = required - dist + 0.01; // +10µm margin
-    let (push_x, push_y) = if dot > 0.0 {
-        // Obstacle is on the normal side — push segment in -normal direction.
-        (-nx * push, -ny * push)
-    } else {
-        // Obstacle is on the anti-normal side — push segment in +normal direction.
-        (nx * push, ny * push)
-    };
+    // Push amount: enough to achieve required clearance.
+    let push = required - dist + 0.02; // +20µm margin
+    let push_x = dx / len * push;
+    let push_y = dy / len * push;
 
     Some((ax + push_x, ay + push_y, bx + push_x, by + push_y))
 }
 
-/// Post-process routing results: nudge trace segments to achieve exact clearance.
+/// Post-process routing results: nudge trace segments for exact clearance.
 ///
-/// For each trace segment, checks distance to all pad obstacles. If a segment
-/// violates `min_clearance`, it's shifted perpendicular to the nearest obstacle.
-/// This converts grid-quantized traces to shape-based precision.
+/// Uses actual rectangular pad shapes from KiCad and enforces the DRC
+/// clearance (config.clearance, typically 0.15mm).
 pub fn nudge_traces(
     result: &mut RoutingResult,
     config: &RoutingConfig,
 ) {
-    // Build obstacle list from pad positions.
-    let mut obstacles: Vec<CircleObstacle> = Vec::new();
+    let mut obstacles: Vec<RectObstacle> = Vec::new();
 
+    // Build obstacles from per-pad rectangular dimensions.
     if let Some(ref pad_pos) = config.pad_positions {
-        let pad_radii = config.pad_radii.as_ref();
         for (net, pads) in pad_pos.iter() {
-            let pad_half = pad_radii
-                .and_then(|pr| pr.get(net))
-                .copied()
-                .unwrap_or(0.15);
-            // The pad_radii use max(pw,ph)/2 which over-estimates for rectangular
-            // pads. For nudging, use the actual value — DRC uses exact shapes anyway.
-            for &(px, py) in pads {
-                obstacles.push(CircleObstacle {
-                    x: px, y: py, radius: pad_half,
+            for &(px, py, hw, hh) in pads {
+                obstacles.push(RectObstacle {
+                    cx: px, cy: py, half_w: hw, half_h: hh,
                     net_name: net.clone(),
                 });
             }
         }
     }
 
-    // Also add BGA via-in-pad positions as obstacles (from pad_via_positions
-    // in the fanout result, which are already in the vias list above).
-
-    // Also treat routed vias as obstacles.
+    // Also treat routed vias as circular obstacles (square approximation).
     for via in &result.vias {
-        obstacles.push(CircleObstacle {
-            x: via.x, y: via.y,
-            radius: via.diameter / 2.0,
+        let r = via.diameter / 2.0;
+        obstacles.push(RectObstacle {
+            cx: via.x, cy: via.y, half_w: r, half_h: r,
             net_name: via.net_name.clone(),
         });
     }
 
-    // Use zero clearance — only nudge to prevent actual copper overlap.
-    // Grid discretization already provides ~0.05mm gap. Adding config.clearance
-    // (0.1mm) would over-nudge, pushing traces into other obstacles.
-    let min_clearance = 0.0;
+    // Use the actual DRC clearance for nudging — this is the whole point of
+    // shape-based refinement. The grid router handles coarse blocking;
+    // the nudge enforces exact clearance in continuous coordinates.
+    let clearance = config.clearance;
     let mut total_nudges = 0u32;
 
-    // Multiple passes: nudging one segment might reveal violations on neighbors.
     for _pass in 0..3 {
         let mut pass_nudges = 0u32;
         for route in &mut result.routes {
@@ -136,32 +126,34 @@ pub fn nudge_traces(
                 let (mut ax, mut ay) = route.points[i];
                 let (mut bx, mut by) = route.points[i + 1];
 
-                // Find the closest violating obstacle from a DIFFERENT net.
-                let mut worst_violation: Option<(f64, usize)> = None;
+                // Find closest violating obstacle from a DIFFERENT net.
+                let mut worst: Option<(f64, usize)> = None;
                 for (oi, obs) in obstacles.iter().enumerate() {
                     if obs.net_name == *route_net { continue; }
-                    let dist = point_to_segment_dist(obs.x, obs.y, ax, ay, bx, by);
-                    let required = obs.radius + trace_half + min_clearance;
+                    let dist = segment_to_rect_dist(ax, ay, bx, by,
+                        obs.cx, obs.cy, obs.half_w, obs.half_h);
+                    let required = trace_half + clearance;
                     if dist < required {
                         let gap = required - dist;
-                        if worst_violation.map_or(true, |(wg, _)| gap > wg) {
-                            worst_violation = Some((gap, oi));
+                        if worst.map_or(true, |(wg, _)| gap > wg) {
+                            worst = Some((gap, oi));
                         }
                     }
                 }
 
-                if let Some((_, oi)) = worst_violation {
-                    if let Some((nax, nay, nbx, nby)) = nudge_segment(
-                        ax, ay, bx, by, trace_half, &obstacles[oi], min_clearance,
+                if let Some((_, oi)) = worst {
+                    if let Some((nax, nay, nbx, nby)) = nudge_segment_rect(
+                        ax, ay, bx, by, trace_half, &obstacles[oi], clearance,
                     ) {
-                        // Verify the nudge doesn't create a worse violation.
+                        // Verify nudge doesn't make things worse for another obstacle.
                         let mut ok = true;
                         for (j, other) in obstacles.iter().enumerate() {
                             if j == oi || other.net_name == *route_net { continue; }
-                            let d = point_to_segment_dist(other.x, other.y, nax, nay, nbx, nby);
-                            let old_d = point_to_segment_dist(other.x, other.y, ax, ay, bx, by);
-                            // Only reject if nudge makes things WORSE for another obstacle.
-                            if d < other.radius + trace_half && d < old_d {
+                            let d = segment_to_rect_dist(nax, nay, nbx, nby,
+                                other.cx, other.cy, other.half_w, other.half_h);
+                            let old_d = segment_to_rect_dist(ax, ay, bx, by,
+                                other.cx, other.cy, other.half_w, other.half_h);
+                            if d < other.half_w.max(other.half_h) + trace_half && d < old_d {
                                 ok = false;
                                 break;
                             }
