@@ -409,12 +409,16 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body → passable. Overrides trace_blocked
-        // for BGA/IC escape. Crossings penalized via pfac in present_cost_at.
+        // pad_blocked: HARD. Never route through clearance zone of any pad.
+        // This is the Minkowski-sum approach: pads inflated by clearance.
+        if self.pad_blocked[idx] > 0 && !self.net_excluded[idx] {
+            return false;
+        }
+        // net_excluded: own component body → passable.
         if self.net_excluded[idx] {
             return true;
         }
-        // Outside escape: trace_blocked is HARD.
+        // trace_blocked: HARD outside escape zones.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
@@ -1391,7 +1395,11 @@ pub fn route_design_grid(
     // This prevents traces from routing through pads of other nets (108 DRC shorts).
     // Pad blocking radius: 1 cell (just the pad center). Using a larger radius
     // blocks too much routing space in dense areas (BGA pads at 0.5mm pitch).
-    let pad_gr = 1i32;
+    // Pad blocking radius: ceil of (trace_half_width + clearance) / grid_step.
+    // This is the minimum distance a trace centerline must keep from a pad center.
+    // Using ceil (safe rounding) as KiCadRoutingTools does.
+    let pad_expansion = config.trace_width / 2.0 + config.clearance;
+    let pad_gr = (pad_expansion / grid_step).ceil() as i32; // 2 cells at 0.1mm grid
     struct PadBlock { gx: i32, gy: i32 }
     let mut all_pad_blocks: Vec<PadBlock> = Vec::new();
     let mut net_pad_ranges: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
@@ -1505,9 +1513,15 @@ pub fn route_design_grid(
         // Paint ALL pad positions as pad_blocked (soft cost, not hard block).
         // present_cost_at() adds 100x ORTHO for pad_blocked cells, strongly
         // discouraging routes from crossing other nets' pads.
+        // Paint pads with clearance-expanded radius (Minkowski sum).
+        // This prevents traces from being placed within DRC clearance of any pad.
         for pb in &all_pad_blocks {
             for layer in 0..num_layers {
-                iter_grid.block_pad_cell(pb.gx, pb.gy, layer);
+                for dy in -pad_gr..=pad_gr {
+                    for dx in -pad_gr..=pad_gr {
+                        iter_grid.block_pad_cell(pb.gx + dx, pb.gy + dy, layer);
+                    }
+                }
             }
         }
         // Paint cartouche exclusion zone.
