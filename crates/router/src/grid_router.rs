@@ -1019,8 +1019,24 @@ pub fn grid_astar(
             let layer_offset: isize = other_layer as isize - state.layer as isize;
             let new_idx = (cur_idx_isize + layer_offset) as usize;
 
-            if grid.is_passable_at(new_idx) && !grid.is_via_blocked(state.gx, state.gy) {
-                let new_g = g + via_cost;
+            // Via placement: check passability + no via blockage + pad proximity.
+            // Via copper exists on BOTH layers, so check pad_blocked on both.
+            // allowed (escape corridor) overrides pad blocking for vias too.
+            let via_on_pad = {
+                let cur_pb = grid.pad_blocked[cur_idx] > 0
+                    && !grid.own_pad[cur_idx] && !grid.allowed[cur_idx];
+                let new_pb = grid.pad_blocked[new_idx] > 0
+                    && !grid.own_pad[new_idx] && !grid.allowed[new_idx];
+                cur_pb || new_pb
+            };
+            if grid.is_passable_at(new_idx) && !grid.is_via_blocked(state.gx, state.gy)
+                && !via_on_pad {
+                // Extra cost for vias near pads (even if allowed by corridor).
+                let via_pad_cost = if (grid.pad_blocked[cur_idx] > 0 && !grid.own_pad[cur_idx])
+                    || (grid.pad_blocked[new_idx] > 0 && !grid.own_pad[new_idx]) {
+                    ORTHO_COST * 50 // Strongly discourage vias on pads
+                } else { 0 };
+                let new_g = g + via_cost + via_pad_cost;
 
                 if new_g < g_costs[new_idx] {
                     if g_costs[new_idx] == i32::MAX {
