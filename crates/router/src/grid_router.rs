@@ -417,13 +417,13 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // trace_blocked: HARD everywhere. No override. Zero crossings.
-        if self.trace_blocked[idx] > 0 {
-            return false;
-        }
-        // net_excluded: own component body → overrides component blocking.
+        // net_excluded: own component body → passable.
         if self.net_excluded[idx] {
             return true;
+        }
+        // trace_blocked: HARD outside escape zones.
+        if self.trace_blocked[idx] > 0 {
+            return false;
         }
         // pad_blocked: HARD (Minkowski-inflated clearance).
         if self.pad_blocked[idx] > 0 {
