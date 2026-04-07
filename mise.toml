@@ -892,24 +892,21 @@ cargo build -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
 [tasks."sim:kvm"]
 description = "Full KVM simulation: KVMD + netlist routing + QEMU display"
 run = """
-set -e
 ROOT="{{config_root}}"
 SIM_DIR="/tmp/kvm-sim"
 KVMD_DIR="$ROOT/software/kvmd"
 mkdir -p "$SIM_DIR"
 
 # 0. Kill stale processes from previous runs
-set +e
 echo "=== Cleaning up stale processes ==="
-pkill -f "qemu-system-riscv64.*virt" 2>/dev/null
-pkill -f "simulator.*sim.toml" 2>/dev/null
-pkill -f "socat.*kvm-sim" 2>/dev/null
-pkill -f "kvm-bridge.*qmp" 2>/dev/null
-pkill -f "go2rtc" 2>/dev/null
-pkill -f "run_vm.py" 2>/dev/null
+pkill -f "qemu-system-riscv64.*virt" 2>/dev/null; true
+pkill -f "simulator.*sim.toml" 2>/dev/null; true
+pkill -f "socat.*kvm-sim" 2>/dev/null; true
+pkill -f "kvm-bridge.*qmp" 2>/dev/null; true
+pkill -f "go2rtc" 2>/dev/null; true
+pkill -f "run_vm.py" 2>/dev/null; true
 sleep 1
 rm -f "$SIM_DIR"/*.sock "$SIM_DIR"/vm/qemu.pid
-set -e
 
 # 1. Build simulator + kvm-bridge
 echo "=== Building ==="
