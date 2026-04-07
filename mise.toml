@@ -913,8 +913,13 @@ rm -f "$SIM_DIR"/*.sock "$SIM_DIR"/vm/qemu.pid "$SIM_DIR"/simulator.pid
 # 1. Build simulator + kvm-bridge
 echo "=== Building ==="
 cargo build -p simulator --release 2>&1 | tee "$SIM_DIR/build.log"
-(cd "$ROOT/firmware/esp32-hid-rs" && cargo build -p kvm-sim --release) 2>&1 | tee "$SIM_DIR/build-bridge.log"
-KVM_BRIDGE="$ROOT/firmware/esp32-hid-rs/target/release/kvm-bridge"
+# Build ESP32 firmware (requires xtensa toolchain: source ~/export-esp.sh)
+if [ -f "$HOME/export-esp.sh" ]; then
+  source "$HOME/export-esp.sh"
+  (cd "$ROOT/firmware/esp32-hid-rs/crates/kvm-firmware" && cargo +esp build --release --features sim) 2>&1 | tee "$SIM_DIR/build-firmware.log"
+else
+  echo "WARNING: ~/export-esp.sh not found — skipping firmware build (using cached binary)"
+fi
 VM_DIR="$SIM_DIR/vm"
 mkdir -p "$VM_DIR"
 
@@ -933,41 +938,31 @@ qemu-system-x86_64 -M pc -m 512M -smp 1 -cpu qemu64 \
 QEMU_PID=$(cat "$VM_DIR/qemu.pid")
 echo "  QEMU PID: $QEMU_PID (VNC :0 = port 5900)"
 
-# 3. Start simulator (creates pipe sockets for both ESP32 and Duo S sides)
-#    Simulator routes bytes between the two pipe sockets through the PCB netlist.
+# 3. Start simulator (ESP32 QEMU with firmware + Duo S pipe)
+#    Simulator routes UART traffic through the PCB netlist:
+#    Duo S pipe ↔ ESP32 QEMU UART (real firmware processes HID packets)
 echo "=== Starting simulator ==="
 ./target/release/simulator --config hardware/sim.toml 2>&1 | tee "$SIM_DIR/simulator.log" &
 SIM_PID=$!
 echo "$SIM_PID" > "$SIM_DIR/simulator.pid"
-sleep 2
+sleep 3
 
-# 4. Connect KVMD to the ESP32 pipe socket via socat pty
-echo "=== Connecting KVMD to ESP32 pipe ==="
+# 4. Connect KVMD to the Duo S pipe socket via socat pty
+#    KVMD writes HID packets here → simulator routes to ESP32 QEMU → firmware processes
+echo "=== Connecting KVMD to Duo S pipe ==="
 socat -d -d \
   pty,raw,echo=0,link="$SIM_DIR/uart-kvmd" \
-  UNIX-CONNECT:"$SIM_DIR/esp32.J3-uart.sock" &
+  UNIX-CONNECT:"$SIM_DIR/duos.J1-uart.sock" &
 SOCAT1_PID=$!
 sleep 1
 
-# 5. Connect kvm-bridge to the Duo S pipe socket via socat pty
-#    kvm-bridge reads UART HID packets routed through the netlist from ESP32→Duo S
-#    and injects them into the Duo S QEMU via QMP
-echo "=== Connecting kvm-bridge to Duo S pipe ==="
-socat -d -d \
-  pty,raw,echo=0,link="$SIM_DIR/uart-bridge" \
-  UNIX-CONNECT:"$SIM_DIR/duos.J1-uart.sock" &
-SOCAT2_PID=$!
-sleep 1
-
-"$KVM_BRIDGE" --uart "$SIM_DIR/uart-bridge" --qmp "$QMP_HID" 2>&1 | tee "$SIM_DIR/bridge.log" &
-BRIDGE_PID=$!
-
-# 6. Start KVMD (web UI on port 8080)
+# 5. Start KVMD in tee mode: UART (firmware/dashboard) + QMP (target QEMU input)
 echo "=== Starting KVMD ==="
 export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
 cd "$KVMD_DIR"
 uv run run_vm.py \
   --uart "$SIM_DIR/uart-kvmd" \
+  --qmp-socket "$QMP_HID" \
   --qmp "$QMP_ATX" \
   --port 8080 2>&1 | tee "$SIM_DIR/kvmd.log" &
 KVMD_PID=$!
@@ -987,18 +982,19 @@ echo "  KVM UI:        http://localhost:8080"
 echo "  Simulator:     http://localhost:4321/simulator"
 echo "  VNC:           localhost:5900"
 echo "  Video:         http://localhost:1984"
-echo "  Data flow:     KVMD → ESP32 pipe → netlist → Duo S pipe → kvm-bridge → QMP → QEMU"
+echo "  Data flow:     KVMD → Duo S pipe → netlist → ESP32 QEMU (real firmware)"
+echo "                 KVMD → QMP → target QEMU (HID injection)"
 echo ""
 echo "Press Ctrl-C to stop all services."
 
 # Cleanup
 cleanup() {
   echo "Shutting down..."
-  kill $KVMD_PID $BRIDGE_PID $SOCAT1_PID $SOCAT2_PID $GO2RTC_PID 2>/dev/null
+  kill $KVMD_PID $SOCAT1_PID $GO2RTC_PID 2>/dev/null
   kill $SIM_PID 2>/dev/null
   kill "$QEMU_PID" 2>/dev/null
   wait 2>/dev/null
-  rm -f "$SIM_DIR/uart-kvmd" "$SIM_DIR/uart-bridge" "$QMP_HID" "$QMP_ATX" "$VM_DIR/qemu.pid"
+  rm -f "$SIM_DIR/uart-kvmd" "$QMP_HID" "$QMP_ATX" "$VM_DIR/qemu.pid"
   echo "Done."
 }
 trap cleanup EXIT INT TERM

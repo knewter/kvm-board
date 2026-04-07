@@ -27,18 +27,68 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message
 log = logging.getLogger("kvmd")
 
 
+class TeeHIDBackend:
+    """Sends HID commands through both UART (firmware) and QMP (target QEMU)."""
+
+    def __init__(self, uart_backend, qmp_backend):
+        self.uart = uart_backend
+        self.qmp = qmp_backend
+
+    async def connect(self):
+        await self.uart.connect()
+        await self.qmp.connect()
+
+    async def disconnect(self):
+        await self.uart.disconnect()
+        await self.qmp.disconnect()
+
+    async def key_press(self, keycode, modifier=0):
+        await self.uart.key_press(keycode, modifier)
+        await self.qmp.key_press(keycode, modifier)
+
+    async def key_release(self, keycode, modifier=0):
+        await self.uart.key_release(keycode, modifier)
+        await self.qmp.key_release(keycode, modifier)
+
+    async def mouse_move(self, dx, dy):
+        await self.uart.mouse_move(dx, dy)
+        await self.qmp.mouse_move(dx, dy)
+
+    async def mouse_button(self, buttons):
+        await self.uart.mouse_button(buttons)
+        await self.qmp.mouse_button(buttons)
+
+    async def mouse_scroll(self, delta):
+        await self.uart.mouse_scroll(delta)
+        await self.qmp.mouse_scroll(delta)
+
+    async def reset(self):
+        await self.uart.reset()
+        await self.qmp.reset()
+
+
 def main():
     parser = argparse.ArgumentParser(description="KVM Daemon (VM simulation mode)")
-    hid_group = parser.add_mutually_exclusive_group(required=True)
-    hid_group.add_argument("--uart", help="UART device path (real protocol path)")
-    hid_group.add_argument("--qmp-socket", help="QMP socket path (direct injection, bypasses UART)")
+    parser.add_argument("--uart", help="UART device path (real protocol path)")
+    parser.add_argument("--qmp-socket", help="QMP socket path for direct HID injection")
     parser.add_argument("--qmp", help="QMP socket path for ATX control (system_reset, etc.)")
     parser.add_argument("--port", type=int, default=8080, help="HTTP port")
     parser.add_argument("--host", default="0.0.0.0", help="Listen address")
     args = parser.parse_args()
 
-    # Select HID backend
-    if args.uart:
+    if not args.uart and not args.qmp_socket:
+        parser.error("at least one of --uart or --qmp-socket is required")
+
+    # Select HID backend: UART, QMP, or tee (both)
+    if args.uart and args.qmp_socket:
+        # Tee mode: send HID through UART (for firmware + dashboard) AND QMP (for target QEMU)
+        from kvmd.hid import HIDBackend
+        from kvmd.qemu_hid import QemuHIDBackend
+        uart_hid = HIDBackend(uart_path=args.uart)
+        qmp_hid = QemuHIDBackend(qmp_socket=args.qmp_socket)
+        hid = TeeHIDBackend(uart_hid, qmp_hid)
+        hid_desc = f"Tee: UART({args.uart}) + QMP({args.qmp_socket})"
+    elif args.uart:
         from kvmd.hid import HIDBackend
         hid = HIDBackend(uart_path=args.uart)
         hid_desc = f"UART: {args.uart}"
