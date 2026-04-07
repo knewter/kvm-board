@@ -1,0 +1,33 @@
+pcb_file = "hardware/kvm-carrier.kicad_pcb"
+state_file = "site/public/pcb/sim-state.json"
+socket_dir = "/tmp/kvm-sim"
+
+[[device]]
+refdes = "U1"
+name = "ESP32-S3"
+qemu_bin = "qemu-system-xtensa"
+machine = "esp32s3"
+firmware = "firmware/esp32-hid-rs/target/xtensa-esp32s3-none-elf/release/kvm-firmware"
+gdb_port = 1234
+
+[device.chardevs]
+UART1 = "uart1"
+
+[device.pin_map]
+UART1_TX = "GPIO17"
+UART1_RX = "GPIO18"
+
+[[device]]
+refdes = "U2"
+name = "Duo S"
+qemu_bin = "qemu-system-riscv64"
+machine = "virt"
+firmware = "iso/tinycore.iso"
+gdb_port = 1235
+
+[device.chardevs]
+UART0 = "serial0"
+
+[device.pin_map]
+UART0_TX = "TX"
+UART0_RX = "RX"
