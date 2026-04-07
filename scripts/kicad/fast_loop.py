@@ -77,9 +77,12 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
             fp_rot = float(ref_prop.group(4) or 0)
             footprints.append((ref, fp_x, fp_y, fp_rot, start, end))
 
-    # Extract pads per net
+    # Extract pads per net + track which nets share a component (siblings).
     from collections import defaultdict
     net_pads: dict[str, list[list[float]]] = defaultdict(list)
+    # Track component→net and net→component for sibling detection.
+    net_to_refs: dict[str, set[str]] = defaultdict(set)
+    ref_to_nets: dict[str, set[str]] = defaultdict(set)
 
     for ref, fp_x, fp_y, fp_rot, start, end in footprints:
         block = content[start:end]
@@ -100,6 +103,9 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                 rot_r = _math.radians(fp_rot)
                 gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
                 gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                # Track component↔net relationship for sibling detection.
+                net_to_refs[net].add(ref)
+                ref_to_nets[ref].add(net)
                 # Deduplicate (same position for same net)
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
@@ -147,6 +153,26 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                 unique.append(p)
         if len(unique) >= 2:
             result[n] = unique
+
+    # Build sibling net map: for each signal net, which other nets share a component.
+    # This lets the router mark all same-component pads as traversable during escape.
+    sibling_map: dict[str, list[str]] = {}
+    for net in result:
+        if net.startswith("__"): continue
+        siblings = set()
+        for ref in net_to_refs.get(net, set()):
+            for sib_net in ref_to_nets.get(ref, set()):
+                # Include power net obstacle names too.
+                if sib_net in result:
+                    siblings.add(sib_net)
+                elif f"__pad_obstacle__{sib_net}" in result:
+                    siblings.add(f"__pad_obstacle__{sib_net}")
+        siblings.discard(net)
+        if siblings:
+            sibling_map[net] = sorted(siblings)
+    if sibling_map:
+        result["__sibling_nets__"] = sibling_map  # type: ignore[assignment]
+
     return result
 
 

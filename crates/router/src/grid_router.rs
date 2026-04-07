@@ -439,12 +439,13 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // Other nets' pads: HARD BLOCK everywhere.
-        // BFS escape corridors (allowed cells) navigate between pads.
-        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
+        // Other nets' pads: HARD BLOCK, unless in an allowed escape corridor.
+        // `allowed` is set by BFS escape + per-edge obstacle body allowance.
+        // This lets traces navigate through same-component pad zones during escape.
+        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] && !self.allowed[idx] {
             return false;
         }
-        // trace_blocked: HARD outside escape zones.
+        // trace_blocked: HARD.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
@@ -460,7 +461,12 @@ impl GridMap {
     #[inline]
     fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
-        // No pad soft cost needed — pad_blocked is HARD in is_passable_at.
+        // Pad crossing in escape corridors: very expensive soft cost.
+        // allowed + pad_blocked means we're in an escape corridor that goes
+        // through a pad zone. Passable but strongly discouraged.
+        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] && self.allowed[idx] {
+            cost += ORTHO_COST * 200;
+        }
         // VPR PathFinder: present overuse penalty — grows with each extra net sharing this cell.
         let tb = self.trace_blocked[idx] as i32;
         if tb > 1 {
@@ -534,12 +540,9 @@ impl GridMap {
                     break;
                 }
 
-                // Only traverse component-blocked cells. Never cross trace-blocked
-                // or other nets' pad zones — corridor must go BETWEEN pads.
+                // Traverse component-blocked and pad-blocked cells (same-component
+                // pads are navigable for escape). Never cross trace-blocked cells.
                 if self.trace_blocked[idx] > 0 {
-                    continue;
-                }
-                if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
                     continue;
                 }
 
@@ -1696,8 +1699,11 @@ pub fn route_design_grid(
             // between pads. This prevents shorts while maintaining routability.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
-            // Mark current net's pad cells as own_pad — these bypass pad_blocked.
+            // Mark own_pad: current net's pads + sibling nets' pads (same component).
+            // Sibling pads allow BFS escape through component bodies where multiple
+            // nets' pads coexist (e.g., decoupling cap GND pad next to signal pad).
             iter_grid.clear_own_pad();
+            // Own net's pads.
             if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
                 for pb in &all_pad_blocks[start..end] {
                     let r = pb.radius;
@@ -1710,6 +1716,9 @@ pub fn route_design_grid(
                     }
                 }
             }
+            // Sibling pads NOT marked as own_pad (too permissive — causes shorts).
+            // Instead, BFS escape corridors traverse through sibling pad zones,
+            // and `allowed` overrides pad_blocked in is_passable_at.
             // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
             let preferred_layer = if net_name.starts_with("ETH_TX") {
                 Some(0u8) // F.Cu
