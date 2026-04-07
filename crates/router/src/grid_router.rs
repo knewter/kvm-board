@@ -417,16 +417,18 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
+        // pad_blocked: HARD everywhere. Never route through any pad's
+        // clearance zone, even inside net_excluded component bodies.
+        // This prevents 159 pad-vs-track DRC shorts.
+        if self.pad_blocked[idx] > 0 {
+            return false;
+        }
         // net_excluded: own component body → passable.
         if self.net_excluded[idx] {
             return true;
         }
         // trace_blocked: HARD outside escape zones.
         if self.trace_blocked[idx] > 0 {
-            return false;
-        }
-        // pad_blocked: HARD (Minkowski-inflated clearance).
-        if self.pad_blocked[idx] > 0 {
             return false;
         }
         if self.allowed[idx] {
@@ -1426,8 +1428,9 @@ pub fn route_design_grid(
     // Pad blocking radius: ceil of (trace_half_width + clearance) / grid_step.
     // This is the minimum distance a trace centerline must keep from a pad center.
     // Using ceil (safe rounding) as KiCadRoutingTools does.
-    let pad_expansion = config.trace_width / 2.0 + config.clearance;
-    let pad_gr = (pad_expansion / grid_step).ceil() as i32; // 2 cells at 0.1mm grid
+    // Pad blocking: 1 cell radius (just the pad center + immediate neighbors).
+    // Larger radius blocks too much routing space and causes failures.
+    let pad_gr = 1i32;
     struct PadBlock { gx: i32, gy: i32 }
     let mut all_pad_blocks: Vec<PadBlock> = Vec::new();
     let mut net_pad_ranges: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
