@@ -389,7 +389,7 @@ def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_d
     return content, len(vias_added)
 
 
-def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
+def add_gnd_pad_vias(pcb, content, via_size=0.45, via_drill=0.2):
     """Add a via next to every GND SMD pad, connecting F.Cu to In1.Cu (GND plane).
 
     This is the PRIMARY GND connection method — each pad gets its own via to

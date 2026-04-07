@@ -53,13 +53,13 @@ pub struct RoutingConfig {
 impl Default for RoutingConfig {
     fn default() -> Self {
         RoutingConfig {
-            clearance: 0.1,
+            clearance: 0.15, // Match KiCad DRC default netclass clearance
             trace_width: 0.15, // JLCPCB minimum for outer layers
             via_cost: 5.0,
             max_iterations: 10,
             congestion_exponent: 2.0,
-            via_diameter: 0.2,
-            via_drill: 0.1,
+            via_diameter: 0.45, // JLCPCB 4-layer minimum
+            via_drill: 0.2,   // JLCPCB 4-layer minimum
             via_clearance: 0.15,
             multilayer: false,
             grid_step: 0.0,

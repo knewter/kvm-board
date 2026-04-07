@@ -194,12 +194,12 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
 
     let courtyard_radius = config.body_size / 2.0 + 0.5;
     let trace_width = 0.15;
-    // Via-in-pad: 0.2mm pad / 0.1mm drill per TI SPRABB3 for 0.5mm pitch.
-    let vip_diameter = 0.2;
-    let vip_drill = 0.1;
-    // Escape via (at courtyard boundary): can be larger since it's in free space.
-    let escape_via_diameter = 0.3;
-    let escape_via_drill = 0.15;
+    // JLCPCB 4-layer minimum: 0.45mm pad / 0.2mm drill.
+    // No blind microvias — all vias are through-hole (copper on ALL layers).
+    // Via-in-pad is only for GND/power (connects to planes, doesn't block routing).
+    // Signal pins use dog-bone escape to via OUTSIDE courtyard.
+    let jlcpcb_via_diameter = 0.45;
+    let jlcpcb_via_drill = 0.2;
     // Margin beyond courtyard for escape via placement.
     let escape_margin = 0.5;
 
@@ -209,19 +209,22 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         let class = classify_net(&pin.net_name);
         match class {
             PinClass::Ground => {
+                // GND via-in-pad: through-hole (all layers) at JLCPCB.
+                // Connects F.Cu BGA pad to In1.Cu GND plane.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
-                    diameter: vip_diameter, drill: vip_drill,
+                    diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
                     layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
             }
             PinClass::Power => {
+                // Power via-in-pad: through-hole at JLCPCB.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
-                    diameter: vip_diameter, drill: vip_drill,
+                    diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
                     layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
@@ -382,28 +385,14 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // Emit traces, vias, and escape points.
     for (i, esc) in escapes.iter().enumerate() {
         // Use 2-coloring layer assignment for all pins.
-        // Layer-aware escape strategy:
-        // - Edge pins: escape on F.Cu (between BGA pads, no VIP needed).
-        //   The escape via at the boundary transitions F.Cu→B.Cu.
-        // - Inner pins: VIP at pad (F.Cu→B.Cu), escape on B.Cu.
-        //   On B.Cu, only signal VIPs have copper (GND/power VIPs use
-        //   F.Cu→In1/In2, no B.Cu pad). This eliminates ~50% of via shorts.
-        let escape_layer = if esc.is_edge { "F.Cu" } else { "B.Cu" };
+        // Dog-bone escape: NO via-in-pad for signal pins.
+        // All signal pins escape on their assigned layer (from 2-coloring)
+        // to a JLCPCB-compatible via at the courtyard boundary.
+        // JLCPCB through-hole vias have copper on ALL layers, so via-in-pad
+        // at 0.5mm pitch would block channels for adjacent escape traces.
+        let escape_layer = if layer_assignments[i] == 0 { "F.Cu" } else { "B.Cu" };
 
-        if !esc.is_edge {
-            // Inner pin: via-in-pad transitions signal from F.Cu pad to B.Cu.
-            vias.push(ViaResult {
-                net_name: esc.net_name.clone(),
-                x: esc.pad.x, y: esc.pad.y,
-                diameter: vip_diameter, drill: vip_drill,
-                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
-            });
-            pad_via_positions.push(esc.pad);
-        }
-        // Edge pins: NO via-in-pad. Trace escapes directly on F.Cu.
-        // No B.Cu copper at this pad position → inner B.Cu traces can pass by.
-
-        // Escape trace along the computed path.
+        // Escape trace: pad → [45° channel] → via at courtyard boundary.
         traces.push(RouteResult {
             net_name: esc.net_name.clone(),
             points: esc.path.clone(),
@@ -411,13 +400,13 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             width: trace_width,
         });
 
-        // Escape via at boundary: always F.Cu↔B.Cu (general router needs both).
+        // Dog-bone via at boundary (JLCPCB-compatible size).
         let last = esc.path.last().unwrap();
         let via_pt = Point::new(last.0, last.1);
         vias.push(ViaResult {
             net_name: esc.net_name.clone(),
             x: via_pt.x, y: via_pt.y,
-            diameter: escape_via_diameter, drill: escape_via_drill,
+            diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
             layers: ("F.Cu".to_string(), "B.Cu".to_string()),
         });
 
