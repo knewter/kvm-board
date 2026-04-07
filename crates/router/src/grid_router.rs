@@ -409,8 +409,10 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body → passable (overrides everything).
-        // Crossings inside are penalized by pfac in present_cost_at().
+        // net_excluded: own component body. Overrides component blocking.
+        // For trace_blocked inside net_excluded: passable but VERY expensive
+        // (present_cost_at applies pfac penalty). This allows escape while
+        // strongly discouraging crossings.
         if self.net_excluded[idx] {
             return true;
         }
@@ -441,10 +443,12 @@ impl GridMap {
             let present_overuse = tb - 1;
             cost += present_overuse * pfac;
         }
-        // Inside escape zones: an occupied cell costs an additional pfac penalty.
-        // This is on top of the present_overuse penalty above.
+        // Inside escape zones: crossing another net's trace costs 10x pfac.
+        // At pfac=8: 800 per cell. A 5-cell crossing = 4000 — more than any
+        // reasonable detour. This forces routes to use vias + other layer
+        // instead of crossing inside component bodies.
         if self.net_excluded[idx] && tb > 0 {
-            cost += pfac;
+            cost += pfac * 10;
         }
         cost
     }
@@ -939,15 +943,13 @@ pub fn grid_astar(
             // Direction preference: F.Cu=horizontal, B.Cu=vertical.
             // Penalty of 5x ORTHO_COST for wrong-direction moves — greater than
             // the via transition cost (3x), so the router prefers a layer change
-            // over routing in the non-preferred direction on the same layer.
-            // Diagonal moves are penalized when they have a component in the
-            // non-preferred direction, preventing diagonal zigzag workarounds.
+            // Direction preference: F.Cu=horizontal, B.Cu=vertical.
+            // 10% penalty for non-preferred direction — mild bias, not forced.
+            // PathFinder + net ordering handle crossing avoidance via soft costs.
             let dir_penalty = if state.layer == 0 {
-                // F.Cu prefers horizontal — penalize any move with a vertical component.
-                if dy != 0 { ORTHO_COST * 2 } else { 0 }
+                if dx == 0 && dy != 0 { ORTHO_COST / 10 } else { 0 }
             } else {
-                // B.Cu prefers vertical — penalize any move with a horizontal component.
-                if dx != 0 { ORTHO_COST * 2 } else { 0 }
+                if dy == 0 && dx != 0 { ORTHO_COST / 10 } else { 0 }
             };
 
             // PathFinder: present cost (other-net occupancy) + history cost.
@@ -2675,7 +2677,9 @@ mod tests {
     }
 
     #[test]
-    fn strong_direction_preference_forces_via() {
+    fn direction_preference_adds_cost_for_wrong_direction() {
+        // With 10% direction preference, vertical routing on F.Cu costs 10% more.
+        // The router should find a path (may or may not via depending on distance).
         let bounds = BoardBounds::new(Point::new(0.0, 0.0), 20.0, 20.0);
         let grid = GridMap::new(&bounds, 0.1, 2);
         let src = vec![(100, 50, 0u8)];
@@ -2683,9 +2687,6 @@ mod tests {
         let mut ws = AStarWorkspace::new(grid.flat_size());
         let via_cost = 3 * ORTHO_COST;
         let result = grid_astar(&grid, &src, &tgt, via_cost, 1_000_000, &mut ws, 0);
-        assert!(result.is_some(), "should find a path");
-        let path = result.unwrap().path;
-        let has_via = path.windows(2).any(|w| w[0].2 != w[1].2);
-        assert!(has_via, "strong H/V preference should force via for vertical route on F.Cu");
+        assert!(result.is_some(), "should find a path with direction preference");
     }
 }

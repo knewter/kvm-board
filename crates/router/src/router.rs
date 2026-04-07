@@ -50,7 +50,7 @@ impl Default for RoutingConfig {
             clearance: 0.1,
             trace_width: 0.15, // JLCPCB minimum for outer layers
             via_cost: 5.0,
-            max_iterations: 15, // PathFinder needs iterations for history convergence
+            max_iterations: 10,
             congestion_exponent: 2.0,
             via_diameter: 0.2,
             via_drill: 0.1,

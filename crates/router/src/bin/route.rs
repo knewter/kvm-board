@@ -58,7 +58,7 @@ fn main() {
     let mut config = RoutingConfig::default();
     config.multilayer = multilayer;
     if multilayer {
-        config.via_cost = 3.0; // very low — aggressively use B.Cu to avoid F.Cu congestion
+        config.via_cost = 10.0; // moderate — use vias when needed but don't overuse
     }
 
     // Optional: --grid-step <mm>

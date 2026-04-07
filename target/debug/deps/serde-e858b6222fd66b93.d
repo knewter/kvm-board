@@ -1,0 +1,14 @@
+/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/deps/serde-e858b6222fd66b93.d: /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/build/serde-fd39febaf47a1fb8/out/private.rs
+
+/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/deps/libserde-e858b6222fd66b93.rlib: /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/build/serde-fd39febaf47a1fb8/out/private.rs
+
+/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/deps/libserde-e858b6222fd66b93.rmeta: /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/build/serde-fd39febaf47a1fb8/out/private.rs
+
+/home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs:
+/home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs:
+/home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs:
+/home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs:
+/home/jadams/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs:
+/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/build/serde-fd39febaf47a1fb8/out/private.rs:
+
+# env-dep:OUT_DIR=/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/target/debug/build/serde-fd39febaf47a1fb8/out
