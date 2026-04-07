@@ -52,6 +52,9 @@ pub struct BgaFanoutResult {
     /// Map from net name to escape via position (where the general router should
     /// start routing instead of the BGA center).
     pub escape_points: HashMap<String, Vec<Point>>,
+    /// Via-in-pad positions (BGA pad centers that have vias). These must be
+    /// painted as obstacles on the grid so the general router avoids them.
+    pub pad_via_positions: Vec<Point>,
 }
 
 /// Classify a net name as GND, power, or signal.
@@ -184,6 +187,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut traces = Vec::new();
     let mut vias = Vec::new();
     let mut escape_points: HashMap<String, Vec<Point>> = HashMap::new();
+    let mut pad_via_positions: Vec<Point> = Vec::new();
 
     let courtyard_radius = config.body_size / 2.0 + 0.5;
     let escape_distance = courtyard_radius + 0.5;
@@ -201,6 +205,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
                     diameter: 0.3, drill: 0.15,
                     layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
                 });
+                pad_via_positions.push(pad);
             }
             PinClass::Power => {
                 vias.push(ViaResult {
@@ -209,6 +214,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
                     diameter: 0.3, drill: 0.15,
                     layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
                 });
+                pad_via_positions.push(pad);
             }
             PinClass::Signal => {} // handled below
         }
@@ -275,11 +281,36 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             diameter: 0.3, drill: 0.15,
             layers: ("F.Cu".to_string(), "B.Cu".to_string()),
         });
+        pad_via_positions.push(sig.pad);
 
-        // Escape trace: short radial stub from pad to via outside courtyard
+        // Escape trace: pad → channel center → via outside courtyard.
+        // The trace starts at the pad center, jogs to the channel center
+        // between this pad and the next (perpendicular to escape direction),
+        // then goes straight to the via. This maintains clearance from
+        // adjacent via-in-pad vias which are at ±0.5mm pitch.
+        let via_radius = 0.15; // 0.3mm dia / 2
+        let min_cl = 0.15; // minimum clearance from via-in-pad
+        let channel_offset = config.pitch / 2.0; // center of channel between pads
+        // Only offset if we'd violate clearance at direct path (pitch < via_dia + trace_width + 2*clearance)
+        let direct_gap = config.pitch - via_radius - trace_width / 2.0;
+        let trace_points = if direct_gap < min_cl && channel_offset > trace_width / 2.0 + via_radius + min_cl {
+            // Jog perpendicular to escape direction toward channel center.
+            // Perpendicular: (dy, -dx) for escape direction (dx, dy).
+            let (edx, edy) = sig.dir;
+            // Choose jog direction based on channel_key parity (alternating sides).
+            let jog_sign = if sig.channel_key % 2 == 0 { 1.0 } else { -1.0 };
+            let jog_x = -edy * jog_sign * channel_offset;
+            let jog_y = edx * jog_sign * channel_offset;
+            // Midpoint: pad + small step in escape direction + perpendicular jog
+            let mid_x = sig.pad.x + edx * config.pitch * 0.5 + jog_x;
+            let mid_y = sig.pad.y + edy * config.pitch * 0.5 + jog_y;
+            vec![(sig.pad.x, sig.pad.y), (mid_x, mid_y), (sig.via.x, sig.via.y)]
+        } else {
+            vec![(sig.pad.x, sig.pad.y), (sig.via.x, sig.via.y)]
+        };
         traces.push(RouteResult {
             net_name: sig.net_name.clone(),
-            points: vec![(sig.pad.x, sig.pad.y), (sig.via.x, sig.via.y)],
+            points: trace_points,
             layer: escape_layer.to_string(),
             width: trace_width,
         });
@@ -298,7 +329,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             .push(Point::new(sig.via.x, sig.via.y));
     }
 
-    BgaFanoutResult { traces, vias, escape_points }
+    BgaFanoutResult { traces, vias, escape_points, pad_via_positions }
 }
 
 /// Detect BGA components in a DesignGraph and run fanout for each one.
@@ -313,12 +344,11 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph) -> BgaFanoutResult {
                 traces: Vec::new(),
                 vias: Vec::new(),
                 escape_points: HashMap::new(),
+                pad_via_positions: Vec::new(),
             };
         }
     };
 
-    // Build a pin_ref -> net_name lookup.
-    // Net pins are formatted as "subcircuit.COMP.pinN" or "COMP.pinN".
     let mut pin_to_net: HashMap<String, String> = HashMap::new();
     for net in &design.nets {
         for pin_ref in &net.pins {
@@ -330,6 +360,7 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph) -> BgaFanoutResult {
         traces: Vec::new(),
         vias: Vec::new(),
         escape_points: HashMap::new(),
+        pad_via_positions: Vec::new(),
     };
 
     for component in &design.components {
@@ -413,6 +444,7 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph) -> BgaFanoutResult {
         // Merge into combined result.
         combined.traces.extend(result.traces);
         combined.vias.extend(result.vias);
+        combined.pad_via_positions.extend(result.pad_via_positions);
         for (net, points) in result.escape_points {
             combined.escape_points.entry(net).or_default().extend(points);
         }

@@ -1421,6 +1421,7 @@ pub fn route_design_grid(
     net_pins: &[(String, Vec<Point>)],
     fanout_traces: &[crate::router::RouteResult],
     escape_points: &std::collections::HashMap<String, Vec<Point>>,
+    pad_via_positions: &[Point],
 ) -> RoutingResult {
     let grid_step = config.grid_step;
     let num_layers = if config.multilayer { 2 } else { 1 };
@@ -1461,6 +1462,10 @@ pub fn route_design_grid(
             grid.block_via(gx, gy);
         }
     }
+
+    // NOTE: BGA via-in-pad positions are NOT painted as obstacles here.
+    // They're inside the BGA body (already component-blocked) and painting
+    // them would over-block the escape corridors for adjacent pins.
 
     // Precompute pad blocking data: grid cells to block for each net's pads.
     // During routing of net X, all pads EXCEPT net X's are blocked.
@@ -1643,10 +1648,7 @@ pub fn route_design_grid(
                 iter_grid.block_via(gx, gy);
             }
         }
-        // Paint ALL pad positions as pad_blocked (soft cost, not hard block).
         // Paint all pad positions as pad_blocked with per-pad radius.
-        // PTH pads get large radius (0.8mm) to cover actual plated copper.
-        // SMD pads get small radius (0.1mm).
         for pb in &all_pad_blocks {
             let r = pb.radius;
             for layer in 0..num_layers {
