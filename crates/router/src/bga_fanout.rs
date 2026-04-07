@@ -382,17 +382,26 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // Emit traces, vias, and escape points.
     for (i, esc) in escapes.iter().enumerate() {
         // Use 2-coloring layer assignment for all pins.
-        // The crossing graph ensures non-crossing pairs share layers.
-        let escape_layer = if layer_assignments[i] == 0 { "F.Cu" } else { "B.Cu" };
+        // Layer-aware escape strategy:
+        // - Edge pins: escape on F.Cu (between BGA pads, no VIP needed).
+        //   The escape via at the boundary transitions F.Cu→B.Cu.
+        // - Inner pins: VIP at pad (F.Cu→B.Cu), escape on B.Cu.
+        //   On B.Cu, only signal VIPs have copper (GND/power VIPs use
+        //   F.Cu→In1/In2, no B.Cu pad). This eliminates ~50% of via shorts.
+        let escape_layer = if esc.is_edge { "F.Cu" } else { "B.Cu" };
 
-        // Via-in-pad at pad center.
-        vias.push(ViaResult {
-            net_name: esc.net_name.clone(),
-            x: esc.pad.x, y: esc.pad.y,
-            diameter: vip_diameter, drill: vip_drill,
-            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
-        });
-        pad_via_positions.push(esc.pad);
+        if !esc.is_edge {
+            // Inner pin: via-in-pad transitions signal from F.Cu pad to B.Cu.
+            vias.push(ViaResult {
+                net_name: esc.net_name.clone(),
+                x: esc.pad.x, y: esc.pad.y,
+                diameter: vip_diameter, drill: vip_drill,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            });
+            pad_via_positions.push(esc.pad);
+        }
+        // Edge pins: NO via-in-pad. Trace escapes directly on F.Cu.
+        // No B.Cu copper at this pad position → inner B.Cu traces can pass by.
 
         // Escape trace along the computed path.
         traces.push(RouteResult {
@@ -402,7 +411,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             width: trace_width,
         });
 
-        // Escape via at boundary.
+        // Escape via at boundary: always F.Cu↔B.Cu (general router needs both).
         let last = esc.path.last().unwrap();
         let via_pt = Point::new(last.0, last.1);
         vias.push(ViaResult {
