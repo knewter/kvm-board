@@ -168,6 +168,8 @@ pub struct GridMap {
     grid_height: usize,
     /// Grid step in mm.
     pub grid_step: f64,
+    /// Preferred layer for current net. When set, wrong-layer moves get penalty.
+    preferred_layer: Option<u8>,
     /// Board bounds in grid coordinates.
     pub min_gx: i32,
     pub min_gy: i32,
@@ -204,6 +206,7 @@ impl GridMap {
             grid_width: w,
             grid_height: h,
             grid_step,
+            preferred_layer: None,
             min_gx,
             min_gy,
             max_gx,
@@ -272,6 +275,11 @@ impl GridMap {
     #[inline]
     pub fn set_current_net(&mut self, net_id: u32) {
         self.current_net_id = net_id;
+    }
+
+    /// Set preferred layer for the current net. Wrong-layer moves will be penalized.
+    pub fn set_preferred_layer(&mut self, layer: Option<u8>) {
+        self.preferred_layer = layer;
     }
 
     /// Remove a net's trace contributions from the grid.
@@ -955,8 +963,15 @@ pub fn grid_astar(
             };
 
             // PathFinder: present cost (other-net occupancy) + history cost.
+            // Preferred layer: if this net should be on a specific layer,
+            // penalize moves on the wrong layer.
+            let layer_penalty = match grid.preferred_layer {
+                Some(pref) if state.layer as u8 != pref => ORTHO_COST * 3,
+                _ => 0,
+            };
+
             let pathfinder_cost = grid.present_cost_at(new_idx, pfac);
-            let new_g = g + move_cost + dir_penalty + pathfinder_cost;
+            let new_g = g + move_cost + dir_penalty + pathfinder_cost + layer_penalty;
 
             if new_g < g_costs[new_idx] {
                 if g_costs[new_idx] == i32::MAX {
@@ -1618,6 +1633,15 @@ pub fn route_design_grid(
             // via present_cost_at(), not hard-blocked. Full-body exclusion is safe.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
+            // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
+            let preferred_layer = if net_name.starts_with("ETH_TX") {
+                Some(0u8) // F.Cu
+            } else if net_name.starts_with("ETH_RX") {
+                Some(1u8) // B.Cu
+            } else {
+                None
+            };
+            iter_grid.set_preferred_layer(preferred_layer);
             for pin in pins {
                 // Check if this pin has a BGA escape point nearby.
                 // If so, the routing starts from the escape via — don't create an
@@ -1927,7 +1951,8 @@ pub fn route_design_grid(
                 }
             }
 
-            // Clear net exclusion for the next net.
+            // Clear net exclusion and preferred layer for the next net.
+            iter_grid.set_preferred_layer(None);
             iter_grid.clear_net_excluded();
         }
 
