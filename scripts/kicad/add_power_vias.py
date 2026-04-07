@@ -416,6 +416,11 @@ def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
                 continue
             if math.sqrt((vx - ox)**2 + (vy - oy)**2) < orad + min_clearance:
                 return False
+        # Also check against routed traces — vias landing on traces cause shorts.
+        for seg in pcb.segments:
+            dist = _point_to_seg_dist(vx, vy, seg.start_x, seg.start_y, seg.end_x, seg.end_y)
+            if dist < seg.width / 2 + min_clearance:
+                return False
         return True
 
     vias_added = []
