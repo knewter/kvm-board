@@ -958,11 +958,20 @@ uv run run_vm.py \
 KVMD_PID=$!
 cd "$ROOT"
 
+# 7. Start go2rtc for VNC → WebRTC video streaming
+echo "=== Starting go2rtc ==="
+GO2RTC="$ROOT/.tools/go2rtc/go2rtc"
+cd "$KVMD_DIR"
+"$GO2RTC" -config go2rtc.yaml 2>&1 | tee "$SIM_DIR/go2rtc.log" &
+GO2RTC_PID=$!
+cd "$ROOT"
+
 echo ""
 echo "=== KVM Simulation Running ==="
 echo "  KVM UI:        http://localhost:8080"
 echo "  Simulator:     http://localhost:4321/simulator"
 echo "  VNC:           localhost:5900"
+echo "  Video:         http://localhost:1984"
 echo "  Data flow:     KVMD → ESP32 pipe → netlist → Duo S pipe → kvm-bridge → QMP → QEMU"
 echo ""
 echo "Press Ctrl-C to stop all services."
@@ -970,7 +979,7 @@ echo "Press Ctrl-C to stop all services."
 # Cleanup
 cleanup() {
   echo "Shutting down..."
-  kill $KVMD_PID $BRIDGE_PID $SOCAT1_PID $SOCAT2_PID 2>/dev/null
+  kill $KVMD_PID $BRIDGE_PID $SOCAT1_PID $SOCAT2_PID $GO2RTC_PID 2>/dev/null
   kill $SIM_PID 2>/dev/null
   kill "$QEMU_PID" 2>/dev/null
   wait 2>/dev/null
