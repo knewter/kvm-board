@@ -151,12 +151,13 @@ pub struct GridMap {
     /// Dirty list for allowed cells (for fast clear).
     allowed_dirty: Vec<u32>,
     /// Net-excluded cells: marks cells whose blocking belongs to the CURRENT net.
-    /// These cells are passable even if blocked/trace_blocked, because the
-    /// current net should be able to route through its own component body.
-    /// Unlike `allowed`, this does NOT override OTHER nets' trace_blocked.
     net_excluded: Vec<bool>,
     /// Dirty list for net_excluded cells (for fast clear).
     net_excluded_dirty: Vec<u32>,
+    /// Own-pad cells: marks the CURRENT net's pad positions.
+    /// pad_blocked is skipped for these cells (own pads are reachable).
+    own_pad: Vec<bool>,
+    own_pad_dirty: Vec<u32>,
     /// PathFinder history cost: accumulated penalty for overused cells.
     /// Grows each iteration a cell has trace_blocked > 1 (shared by multiple nets).
     /// Added to A* move cost to force nets to spread apart over iterations.
@@ -201,6 +202,8 @@ impl GridMap {
             allowed_dirty: Vec::new(),
             net_excluded: vec![false; flat_size],
             net_excluded_dirty: Vec::new(),
+            own_pad: vec![false; flat_size],
+            own_pad_dirty: Vec::new(),
             history_cost: vec![0; flat_size],
             num_layers,
             grid_width: w,
@@ -376,6 +379,25 @@ impl GridMap {
         self.net_excluded_dirty.clear();
     }
 
+    /// Mark a cell as belonging to the current net's own pad.
+    #[inline]
+    pub fn mark_own_pad(&mut self, gx: i32, gy: i32, layer: usize) {
+        if let Some(idx) = self.cell_index(gx, gy, layer) {
+            if !self.own_pad[idx] {
+                self.own_pad[idx] = true;
+                self.own_pad_dirty.push(idx as u32);
+            }
+        }
+    }
+
+    /// Clear all own_pad markers.
+    pub fn clear_own_pad(&mut self) {
+        for &idx in &self.own_pad_dirty {
+            self.own_pad[idx as usize] = false;
+        }
+        self.own_pad_dirty.clear();
+    }
+
     /// Check if a cell is blocked — O(1) flat array lookup.
     /// Check if a cell is blocked.
     /// Per-net obstacle exclusion: `net_excluded` marks cells belonging to the
@@ -417,12 +439,10 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // pad_blocked: HARD outside escape zones. Inside net_excluded,
-        // pads are soft-penalized (routes can reach own pins but avoid others).
-        if self.pad_blocked[idx] > 0 && !self.net_excluded[idx] {
-            return false;
-        }
-        // net_excluded: own component body → passable.
+        // pad_blocked: soft cost via present_cost_at (very high penalty).
+        // Hard blocking causes 57 failures. Soft with 100x penalty discourages
+        // but allows as last resort.
+        // net_excluded: own component body → passable (overrides trace/component blocking).
         if self.net_excluded[idx] {
             return true;
         }
@@ -442,8 +462,11 @@ impl GridMap {
     #[inline]
     fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
-        if self.pad_blocked[idx] > 0 {
-            cost += ORTHO_COST * 10;
+        // Pad proximity: 100x ORTHO per cell. Very expensive — routes strongly
+        // prefer detours over crossing pads. But not hard-blocked (that causes
+        // 57 failures from pad clearance zones blocking escape routes).
+        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
+            cost += ORTHO_COST * 100;
         }
         // VPR PathFinder: present overuse penalty — grows with each extra net sharing this cell.
         // present_overuse = max(0, trace_blocked - 1): 0 if only one net, 1+ if multiple.
@@ -1636,8 +1659,17 @@ pub fn route_design_grid(
             // via present_cost_at(), not hard-blocked. Full-body exclusion is safe.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
-            // Per-net pad unblocking disabled — causes pad_blocked bypass.
-            // Own pads are reachable via net_excluded (component body override).
+            // Mark current net's own pad CENTER cells only — these bypass pad_blocked.
+            // No radius expansion — only the exact pad position, so overlapping
+            // pads from other nets at adjacent positions stay blocked.
+            iter_grid.clear_own_pad();
+            if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
+                for pb in &all_pad_blocks[start..end] {
+                    for l in 0..num_layers {
+                        iter_grid.mark_own_pad(pb.gx, pb.gy, l);
+                    }
+                }
+            }
             // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
             let preferred_layer = if net_name.starts_with("ETH_TX") {
                 Some(0u8) // F.Cu
@@ -2031,6 +2063,7 @@ pub fn route_design_grid(
             }
 
             iter_grid.set_preferred_layer(None);
+            iter_grid.clear_own_pad();
             iter_grid.clear_net_excluded();
         }
 
