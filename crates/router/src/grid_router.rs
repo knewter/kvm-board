@@ -409,14 +409,12 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // net_excluded: own component body. Overrides component blocking.
-        // For trace_blocked inside net_excluded: passable but VERY expensive
-        // (present_cost_at applies pfac penalty). This allows escape while
-        // strongly discouraging crossings.
+        // net_excluded: own component body → passable. Overrides trace_blocked
+        // for BGA/IC escape. Crossings penalized via pfac in present_cost_at.
         if self.net_excluded[idx] {
             return true;
         }
-        // Outside escape zones: trace_blocked is HARD.
+        // Outside escape: trace_blocked is HARD.
         if self.trace_blocked[idx] > 0 {
             return false;
         }
@@ -1460,8 +1458,6 @@ pub fn route_design_grid(
         };
     }
 
-    // Trace blocking radius: trace width only (no clearance expansion).
-    // DRC clearance is handled by present_cost_at() soft penalties.
     let trace_half_width = config.trace_width;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
