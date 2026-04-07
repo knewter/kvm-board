@@ -1,8 +1,21 @@
 mod config;
 mod netlist;
 mod qemu;
+mod router;
+mod state;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tokio::sync::Mutex;
+
+fn chrono_now() -> String {
+    let dur = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    format!("{}Z", dur.as_secs())
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -13,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
+    // 1. Load config
     let config_path = std::env::args()
         .skip(1)
         .collect::<Vec<_>>()
@@ -31,7 +45,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Ensure socket directory exists
     std::fs::create_dir_all(&config.socket_dir)?;
 
-    // Load PCB and extract pad-to-net assignments
+    // 2. Load PCB netlist + resolve connections
     let mut dg = designgraph::model::DesignGraph {
         board: designgraph::model::Board {
             name: "kvm-carrier".into(),
@@ -63,29 +77,95 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     tracing::info!(connections = connections.len(), "Net resolution complete");
 
-    // Spawn QEMU instances
+    // 3. Spawn QEMU instances
     let mut instances = Vec::new();
     for device in &config.device {
         let instance = qemu::spawn(device, &config.socket_dir).await?;
         instances.push(instance);
     }
 
-    // Wait briefly for sockets to appear
-    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    // 4. Build DeviceState list from instances
+    let device_states: Vec<state::DeviceState> = instances
+        .iter()
+        .map(|inst| state::DeviceState {
+            refdes: inst.refdes.clone(),
+            name: inst.name.clone(),
+            pid: inst.child.id().unwrap_or(0),
+            status: "running".into(),
+        })
+        .collect();
 
-    // Release all QEMU instances simultaneously
+    // 5. Connect chardev sockets (10s timeout)
+    let timeout = Duration::from_secs(10);
+    let stats = Arc::new(Mutex::new(state::TrafficStats::new()));
+    let mut route_handles = Vec::new();
+
+    for conn in &connections {
+        // 6. For each 2-endpoint connection, resolve sockets and spawn route
+        let socket_paths = router::resolve_socket_paths(conn, &instances);
+
+        if socket_paths.len() == 2 {
+            let (label_a, path_a) = &socket_paths[0];
+            let (label_b, path_b) = &socket_paths[1];
+
+            let stream_a = qemu::connect_chardev(path_a, timeout).await?;
+            let stream_b = qemu::connect_chardev(path_b, timeout).await?;
+
+            tracing::info!(
+                net = %conn.net_name,
+                a = %label_a,
+                b = %label_b,
+                "Connected chardev sockets"
+            );
+
+            let handle = router::spawn_two_way_route(
+                conn.net_name.clone(),
+                label_a.clone(),
+                stream_a,
+                label_b.clone(),
+                stream_b,
+                Arc::clone(&stats),
+            );
+            route_handles.push(handle);
+        } else {
+            tracing::warn!(
+                net = %conn.net_name,
+                found = socket_paths.len(),
+                "Skipping net: expected 2 socket endpoints"
+            );
+        }
+    }
+
+    // 7. Release all QEMUs via GDB continue
     for instance in &instances {
         qemu::gdb_continue(instance.gdb_port).await?;
         tracing::info!(refdes = %instance.refdes, "Released QEMU (running)");
     }
 
+    // 8. Start state writer background task
+    let start_time = Instant::now();
+    let started_at = chrono_now();
+    let state_writer = state::spawn_state_writer(
+        config.state_file.clone(),
+        Arc::clone(&stats),
+        device_states,
+        connections.clone(),
+        start_time,
+        started_at.clone(),
+    );
+
     tracing::info!("All QEMU instances running. Press Ctrl-C to stop.");
 
-    // Wait for Ctrl-C
+    // 9. Wait for Ctrl-C
     tokio::signal::ctrl_c().await?;
     tracing::info!("Shutting down...");
 
-    // Graceful shutdown
+    // 10. Abort route tasks, QMP quit, write stopped state
+    for handle in &route_handles {
+        handle.abort();
+    }
+    state_writer.abort();
+
     for instance in &mut instances {
         if let Err(e) = qemu::qmp_quit(&instance.qmp_socket_path).await {
             tracing::warn!(refdes = %instance.refdes, error = %e, "QMP quit failed, killing");
@@ -94,6 +174,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = instance.child.wait().await;
         tracing::info!(refdes = %instance.refdes, "QEMU stopped");
     }
+
+    let uptime_secs = start_time.elapsed().as_secs();
+    state::write_stopped_state(&config.state_file, &started_at, uptime_secs);
+    tracing::info!(uptime_secs, "Wrote stopped state");
 
     Ok(())
 }
