@@ -192,6 +192,14 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let courtyard_radius = config.body_size / 2.0 + 0.5;
     let escape_distance = courtyard_radius + 0.5;
     let trace_width = 0.15;
+    // Via-in-pad size: must fit between adjacent pads at the given pitch.
+    // Channel width = pitch - 2 * via_radius. For 0.15mm trace:
+    //   0.5mm pitch, 0.2mm via → channel 0.3mm → 0.075mm clearance/side ✓
+    //   0.5mm pitch, 0.3mm via → channel 0.2mm → 0.025mm clearance/side ✗
+    // TI SPRABB3 recommends 0.254mm pad / 0.127mm drill for 0.5mm pitch.
+    // We use 0.2mm pad / 0.1mm drill (JLCPCB minimum).
+    let vip_diameter = 0.2;
+    let vip_drill = 0.1;
 
     // First pass: handle GND/power pins (via-in-pad, no traces)
     for pin in &config.pins {
@@ -202,7 +210,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
-                    diameter: 0.3, drill: 0.15,
+                    diameter: vip_diameter, drill: vip_drill,
                     layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
@@ -211,7 +219,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
-                    diameter: 0.3, drill: 0.15,
+                    diameter: vip_diameter, drill: vip_drill,
                     layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
@@ -278,7 +286,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         vias.push(ViaResult {
             net_name: sig.net_name.clone(),
             x: sig.pad.x, y: sig.pad.y,
-            diameter: 0.3, drill: 0.15,
+            diameter: vip_diameter, drill: vip_drill,
             layers: ("F.Cu".to_string(), "B.Cu".to_string()),
         });
         pad_via_positions.push(sig.pad);
@@ -288,7 +296,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         // between this pad and the next (perpendicular to escape direction),
         // then goes straight to the via. This maintains clearance from
         // adjacent via-in-pad vias which are at ±0.5mm pitch.
-        let via_radius = 0.15; // 0.3mm dia / 2
+        let via_radius = vip_diameter / 2.0;
         let min_cl = 0.15; // minimum clearance from via-in-pad
         let channel_offset = config.pitch / 2.0; // center of channel between pads
         // Only offset if we'd violate clearance at direct path (pitch < via_dia + trace_width + 2*clearance)
