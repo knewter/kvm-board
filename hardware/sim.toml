@@ -4,6 +4,7 @@ socket_dir = "/tmp/kvm-sim"
 
 # ESP32-S3 module — pipe device (KVMD connects via socat)
 # The simulator creates a server socket; KVMD's HID UART packets flow through it.
+# When Espressif QEMU + firmware is ready, switch to device_type = "qemu".
 [[device]]
 refdes = "esp32.J3"
 name = "ESP32-S3 (KVMD)"
@@ -18,8 +19,8 @@ UART_RX = "38"
 
 # Milk-V Duo S module — pipe device (kvm-bridge connects via socat)
 # The simulator creates a server socket; kvm-bridge reads HID packets from it
-# and injects them into the Duo S QEMU via QMP.
-# The actual Duo S QEMU is started separately by the sim:kvm task.
+# and injects them into the target QEMU via QMP.
+# The actual target QEMU (x86_64) is started separately by the sim:kvm task.
 [[device]]
 refdes = "duos.J1"
 name = "Duo S (bridge)"
