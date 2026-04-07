@@ -1373,6 +1373,7 @@ pub fn route_design_grid(
     design: &DesignGraph,
     config: &RoutingConfig,
     net_pins: &[(String, Vec<Point>)],
+    fanout_traces: &[crate::router::RouteResult],
 ) -> RoutingResult {
     let grid_step = config.grid_step;
     let num_layers = if config.multilayer { 2 } else { 1 };
@@ -1389,6 +1390,18 @@ pub fn route_design_grid(
 
     // Paint component obstacles.
     grid.paint_obstacles(&obstacles, config.clearance);
+
+    // Paint BGA fanout escape traces as HARD component obstacles.
+    // The general router cannot cross these — they're fixed infrastructure.
+    // paint_trace_path → paint_trace_segment → block_cell (hard blocked[]),
+    // not block_trace_cell, so net_excluded cannot override them.
+    for ft in fanout_traces {
+        let layer = match ft.layer.as_str() {
+            "B.Cu" => 1usize,
+            _ => 0usize,
+        };
+        grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
+    }
 
     // Precompute pad blocking data: grid cells to block for each net's pads.
     // During routing of net X, all pads EXCEPT net X's are blocked.
@@ -1510,6 +1523,11 @@ pub fn route_design_grid(
         // Reset grid to just component obstacles for each iteration.
         let mut iter_grid = GridMap::new(&bounds, grid_step, num_layers);
         iter_grid.paint_obstacles(&obstacles, config.clearance);
+        // Paint BGA fanout escape traces as hard obstacles (each iteration).
+        for ft in fanout_traces {
+            let layer = match ft.layer.as_str() { "B.Cu" => 1, _ => 0 };
+            iter_grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
+        }
         // Paint ALL pad positions as pad_blocked (soft cost, not hard block).
         // present_cost_at() adds 100x ORTHO for pad_blocked cells, strongly
         // discouraging routes from crossing other nets' pads.
