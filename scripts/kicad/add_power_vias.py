@@ -174,6 +174,12 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
             # Skip PTH pads — they already connect all layers
             if pad.drill > 0:
                 continue
+            # Skip BGA pads — the BGA fanout already provides via-in-pad.
+            # Placing additional vias near BGA pads causes shorts with escape traces.
+            comp_ref = getattr(pad, 'component_ref', '') or ''
+            fp = pcb.footprints.get(comp_ref)
+            if fp and 'BGA' in (getattr(fp, 'footprint_name', '') or '').upper():
+                continue
 
             # Find a clear position near the pad for the via
             # Radial sweep: 24 angles at 3 distances (0, 1mm, 2mm, 3mm)
