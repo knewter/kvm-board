@@ -1889,8 +1889,9 @@ pub fn route_design_grid(
                         continue;
                     }
                     let simplified = simplify_path(edge_path);
-                    // Straighten to Manhattan-only (no diagonals in output).
-                    let tightened = manhattan_straighten(&simplified);
+                    // Keep diagonal segments — they're shorter and maintain
+                    // better clearance from obstacles than L-bend equivalents.
+                    let tightened = simplified;
 
                     let segments = split_grid_path_by_layer(&tightened, grid_step);
                     for (layer_str, points) in &segments {
@@ -2011,7 +2012,7 @@ pub fn route_design_grid(
                             rip_succeeded = true;
                             for rp in &retry_paths {
                                 let simp = simplify_path(rp);
-                                let tight = manhattan_straighten(&simp);
+                                let tight = simp;
                                 for (ls, pts) in split_grid_path_by_layer(&tight, grid_step) {
                                     if pts.len() >= 2 { routes.push(RouteResult { net_name: net_name.clone(), points: pts, layer: ls, width: config.trace_width }); }
                                 }
@@ -2086,7 +2087,7 @@ pub fn route_design_grid(
                                                 iter_grid.exclude_for_net(gx+ex,gy+ey,layer as usize);
                                             }}}
                                             let simp = simplify_path(&p);
-                                            let tight = manhattan_straighten(&simp);
+                                            let tight = simp;
                                             for (ls,pts) in split_grid_path_by_layer(&tight,grid_step) {
                                                 if pts.len()>=2 { routes.push(RouteResult{net_name:bname.clone(),points:pts,layer:ls,width:config.trace_width}); }
                                             }
@@ -2191,8 +2192,7 @@ pub fn route_design_grid(
                         for &(gx,gy,layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
                             iter_grid.exclude_for_net(gx+ex,gy+ey,layer as usize);
                         }}}
-                        let simp = simplify_path(&p);
-                        let tight = manhattan_straighten(&simp);
+                        let tight = simplify_path(&p);
                         for (ls,pts) in split_grid_path_by_layer(&tight,grid_step) {
                             if pts.len()>=2 { routes.push(RouteResult{net_name:fname.clone(),points:pts,layer:ls,width:config.trace_width}); }
                         }
