@@ -1374,6 +1374,7 @@ pub fn route_design_grid(
     config: &RoutingConfig,
     net_pins: &[(String, Vec<Point>)],
     fanout_traces: &[crate::router::RouteResult],
+    escape_points: &std::collections::HashMap<String, Vec<Point>>,
 ) -> RoutingResult {
     let grid_step = config.grid_step;
     let num_layers = if config.multilayer { 2 } else { 1 };
@@ -1618,6 +1619,19 @@ pub fn route_design_grid(
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
             for pin in pins {
+                // Check if this pin has a BGA escape point nearby.
+                // If so, the routing starts from the escape via — don't create an
+                // escape zone around the BGA-internal pad. The escape via is already
+                // in free space outside the BGA body and is handled as a normal pin.
+                let has_nearby_escape = escape_points.get(net_name)
+                    .map_or(false, |eps| eps.iter().any(|ep| ep.distance_to(pin) < 10.0));
+
+                if has_nearby_escape {
+                    // This net uses BGA escape — skip internal pad escape zone.
+                    // The escape via is the routing endpoint, already in free space.
+                    continue;
+                }
+
                 for obs in &obstacles {
                     let exp = obs.rect.expanded(config.clearance);
                     if exp.contains(pin) {

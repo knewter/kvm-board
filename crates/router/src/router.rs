@@ -237,7 +237,7 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
 
     // If grid_step > 0, use the grid-based router (both single and multilayer).
     if config.grid_step > 0.0 {
-        let mut result = crate::grid_router::route_design_grid(design, config, &net_pins, &fanout.traces);
+        let mut result = crate::grid_router::route_design_grid(design, config, &net_pins, &fanout.traces, &fanout.escape_points);
         merge_fanout_into_result(&mut result, &fanout);
         return result;
     }
