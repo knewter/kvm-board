@@ -9,3 +9,4 @@ pub mod bga_fanout;
 pub mod grid_router;
 pub mod net_ordering;
 pub mod cbs_repair;
+pub mod trace_nudge;

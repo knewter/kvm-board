@@ -247,6 +247,8 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
     if config.grid_step > 0.0 {
         let mut result = crate::grid_router::route_design_grid(design, config, &net_pins, &fanout.traces, &fanout.escape_points, &fanout.pad_via_positions);
         merge_fanout_into_result(&mut result, &fanout);
+        // Shape-based refinement: nudge traces off-grid to achieve exact clearance.
+        crate::trace_nudge::nudge_traces(&mut result, config);
         return result;
     }
 
