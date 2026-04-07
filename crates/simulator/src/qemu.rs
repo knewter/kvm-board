@@ -49,9 +49,11 @@ pub async fn spawn(
     args.push("-nographic".into());
     args.push("-S".into());
 
-    // Firmware: .iso → -cdrom + memory, otherwise -kernel
+    // Firmware: empty → no firmware (bare machine), .iso → -cdrom, else → -kernel
     let firmware_str = device.firmware.to_string_lossy().to_string();
-    if firmware_str.ends_with(".iso") {
+    if firmware_str.is_empty() {
+        // No firmware — boot to machine default (e.g. OpenSBI for riscv64 virt)
+    } else if firmware_str.ends_with(".iso") {
         args.push("-cdrom".into());
         args.push(firmware_str.clone());
         args.push("-m".into());

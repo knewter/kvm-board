@@ -94,11 +94,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     tracing::info!(connections = connections.len(), "Net resolution complete");
 
-    // 3. Spawn QEMU instances
+    // 3. Spawn QEMU instances (continue on failure so partial sims work)
     let mut instances = Vec::new();
     for device in &config.device {
-        let instance = qemu::spawn(device, &config.socket_dir).await?;
-        instances.push(instance);
+        match qemu::spawn(device, &config.socket_dir).await {
+            Ok(mut instance) => {
+                // Brief delay then check if process is still alive
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                match instance.child.try_wait() {
+                    Ok(Some(status)) => {
+                        tracing::error!(
+                            refdes = %instance.refdes,
+                            exit_code = ?status.code(),
+                            "QEMU exited immediately after spawn, skipping device"
+                        );
+                    }
+                    _ => instances.push(instance),
+                }
+            }
+            Err(e) => {
+                tracing::error!(refdes = %device.refdes, error = %e, "Failed to spawn QEMU, skipping device");
+            }
+        }
+    }
+
+    if instances.is_empty() {
+        return Err("No QEMU instances could be spawned".into());
     }
 
     // 4. Build DeviceState list from instances
@@ -146,8 +167,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
 
-            let stream_a = qemu::connect_chardev(path_a, timeout).await?;
-            let stream_b = qemu::connect_chardev(path_b, timeout).await?;
+            let stream_a = match qemu::connect_chardev(path_a, timeout).await {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::warn!(net = %conn.net_name, path = %path_a.display(), error = %e, "Chardev connect failed, skipping net");
+                    continue;
+                }
+            };
+            let stream_b = match qemu::connect_chardev(path_b, timeout).await {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::warn!(net = %conn.net_name, path = %path_b.display(), error = %e, "Chardev connect failed, skipping net");
+                    continue;
+                }
+            };
 
             tracing::info!(
                 net = %conn.net_name,
