@@ -872,5 +872,11 @@ cargo build --workspace -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
 
 [tasks."sim:dev"]
 description = "Run board simulation + Astro dev server"
-depends = ["sim:board"]
-run = "cd site && npm run dev"
+run = """
+mkdir -p /tmp/kvm-sim
+cargo build --workspace -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
+./target/release/simulator --config hardware/sim.toml 2>&1 | tee /tmp/kvm-sim/simulator.log &
+SIM_PID=$!
+trap "kill $SIM_PID 2>/dev/null" EXIT
+cd site && npm run dev
+"""

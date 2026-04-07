@@ -47,6 +47,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&config.socket_dir)?;
 
     // 2. Load PCB netlist + resolve connections
+    //
+    // Pre-populate components from sim config devices so that
+    // load_kicad_pcb_pad_nets can match footprints to components.
+    let components: Vec<designgraph::model::Component> = config
+        .device
+        .iter()
+        .map(|d| designgraph::model::Component {
+            ref_: d.refdes.clone(),
+            value: d.name.clone(),
+            footprint: String::new(),
+            mpn: None,
+            subcircuit: None,
+            pins: indexmap::IndexMap::new(),
+        })
+        .collect();
+
     let mut dg = designgraph::model::DesignGraph {
         board: designgraph::model::Board {
             name: "kvm-carrier".into(),
@@ -57,7 +73,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             layers: 4,
             stackup: None,
         },
-        components: vec![],
+        components,
         nets: vec![],
         constraints: None,
         placement: None,
@@ -101,6 +117,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stats = Arc::new(Mutex::new(state::TrafficStats::new()));
     let mut route_handles = Vec::new();
 
+    // Deduplicate connections that resolve to the same socket pair.
+    // UART TX and RX are separate nets but share the same bidirectional chardev socket,
+    // so we only connect each unique socket pair once.
+    let mut connected_pairs: std::collections::HashSet<(PathBuf, PathBuf)> =
+        std::collections::HashSet::new();
+
     for conn in &connections {
         // 6. For each 2-endpoint connection, resolve sockets and spawn route
         let socket_paths = router::resolve_socket_paths(conn, &instances);
@@ -108,6 +130,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if socket_paths.len() == 2 {
             let (label_a, path_a) = &socket_paths[0];
             let (label_b, path_b) = &socket_paths[1];
+
+            // Normalize pair order for dedup
+            let pair = if path_a < path_b {
+                (path_a.clone(), path_b.clone())
+            } else {
+                (path_b.clone(), path_a.clone())
+            };
+
+            if !connected_pairs.insert(pair) {
+                tracing::debug!(
+                    net = %conn.net_name,
+                    "Skipping duplicate socket pair (already connected)"
+                );
+                continue;
+            }
 
             let stream_a = qemu::connect_chardev(path_a, timeout).await?;
             let stream_b = qemu::connect_chardev(path_b, timeout).await?;
