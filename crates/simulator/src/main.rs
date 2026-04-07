@@ -1,5 +1,6 @@
 mod config;
 mod netlist;
+mod qemu;
 
 use std::path::PathBuf;
 
@@ -61,6 +62,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::info!(net = %conn.net_name, endpoints = ?eps, "Resolved net connection");
     }
     tracing::info!(connections = connections.len(), "Net resolution complete");
+
+    // Spawn QEMU instances
+    let mut instances = Vec::new();
+    for device in &config.device {
+        let instance = qemu::spawn(device, &config.socket_dir).await?;
+        instances.push(instance);
+    }
+
+    // Wait briefly for sockets to appear
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+
+    // Release all QEMU instances simultaneously
+    for instance in &instances {
+        qemu::gdb_continue(instance.gdb_port).await?;
+        tracing::info!(refdes = %instance.refdes, "Released QEMU (running)");
+    }
+
+    tracing::info!("All QEMU instances running. Press Ctrl-C to stop.");
+
+    // Wait for Ctrl-C
+    tokio::signal::ctrl_c().await?;
+    tracing::info!("Shutting down...");
+
+    // Graceful shutdown
+    for instance in &mut instances {
+        if let Err(e) = qemu::qmp_quit(&instance.qmp_socket_path).await {
+            tracing::warn!(refdes = %instance.refdes, error = %e, "QMP quit failed, killing");
+            let _ = instance.child.kill().await;
+        }
+        let _ = instance.child.wait().await;
+        tracing::info!(refdes = %instance.refdes, "QEMU stopped");
+    }
 
     Ok(())
 }
