@@ -1,166 +1,225 @@
 ---
 import Layout from '../layouts/Layout.astro';
 ---
-
 <Layout title="Router Comparison — kehVM">
-  <main class="prose prose-invert max-w-4xl mx-auto p-8">
-    <h1>PCB Router Architecture Comparison</h1>
-    <p class="text-gray-400">Our Rust grid router vs FreeRouting vs KiCadRoutingTools</p>
 
-    <h2>Current Results (kehVM Board)</h2>
-    <table>
-      <thead><tr><th>Metric</th><th>Our Router</th><th>Target</th></tr></thead>
-      <tbody>
-        <tr><td>Failed nets</td><td class="text-green-400">0 / 60</td><td>0</td></tr>
-        <tr><td>Shorts (DRC)</td><td class="text-red-400">199</td><td>0</td></tr>
-        <tr><td>Crossings</td><td class="text-yellow-400">98-174</td><td>0</td></tr>
-        <tr><td>Unconnected</td><td class="text-yellow-400">82-90</td><td>0</td></tr>
-        <tr><td>Vias</td><td>460-600</td><td>&lt;500</td></tr>
-        <tr><td>Routing time</td><td>24-60s</td><td>&lt;15s</td></tr>
-        <tr><td>Tests</td><td class="text-green-400">96</td><td>96+</td></tr>
-      </tbody>
-    </table>
+<div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
 
-    <h2>Architecture Comparison</h2>
-    <table>
+  <!-- ═══ PAGE HEADER ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">RT-01 — Autorouter Architecture</div>
+  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Router Comparison</h1>
+  <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-10">
+    Our Rust grid router vs FreeRouting vs KiCadRoutingTools — what works,
+    what's broken, and the exact architectural gap that causes 199 DRC shorts.
+  </p>
+
+  <!-- ═══ CURRENT RESULTS ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Current Results</div>
+  <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-12">
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-base-300">
+      <div class="text-2xl font-light text-success">0</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Failed Nets</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-error/30">
+      <div class="text-2xl font-light text-error">199</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Shorts</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-warning/30">
+      <div class="text-2xl font-light text-warning">98</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Crossings</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-warning/30">
+      <div class="text-2xl font-light text-warning">82</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Unconnected</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-base-300">
+      <div class="text-2xl font-light">500</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Vias</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-success/30">
+      <div class="text-2xl font-light text-success">96</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Tests</div>
+    </div>
+  </div>
+
+  <!-- ═══ ROOT CAUSE ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Root Cause of 199 Shorts</div>
+
+  <div class="space-y-3 mb-12">
+    <div class="border-l-2 border-error pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">THE BUG</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        <code class="text-xs bg-base-300 px-1 py-0.5 rounded">is_passable_at()</code> line 411: when
+        <code class="text-xs bg-base-300 px-1 py-0.5 rounded">net_excluded[idx]</code> is true,
+        returns <strong class="font-semibold opacity-80">true unconditionally</strong> — even when
+        <code class="text-xs bg-base-300 px-1 py-0.5 rounded">trace_blocked[idx] > 0</code>.
+        Routes freely cross other nets' traces inside component bodies.
+      </p>
+    </div>
+    <div class="border-l-2 border-success pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">THE FIX (KiCadRoutingTools)</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        <strong class="font-semibold opacity-80">Never override trace_blocked.</strong>
+        Before routing net A: remove A's own stubs/pads from the grid.
+        Other nets' traces stay as hard blocks. If net B blocks A's escape →
+        rip up B, retry A, queue B for later reroute.
+      </p>
+    </div>
+    <div class="border-l-2 border-warning pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">WHY WE HAVEN'T FIXED IT</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        Making trace_blocked hard causes <strong class="font-semibold opacity-80">38 nets to fail</strong> —
+        pins can't escape dense BGA/IC bodies where all channels are filled by other nets' traces.
+        Our targeted rip-up recovers some but cascading failures prevent convergence.
+        Need progressive N=1,2,3 rip-up with history set to prevent repeated attempts.
+      </p>
+    </div>
+  </div>
+
+  <!-- ═══ ARCHITECTURE TABLE ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Architecture Comparison</div>
+
+  <div class="overflow-x-auto mb-12">
+    <table class="table table-sm text-sm">
       <thead>
-        <tr><th>Feature</th><th>Our Router</th><th>FreeRouting</th><th>KiCadRoutingTools</th></tr>
+        <tr class="text-[0.6rem] uppercase tracking-wider">
+          <th class="font-bold opacity-40">Feature</th>
+          <th class="font-bold">Our Router</th>
+          <th class="font-bold">FreeRouting</th>
+          <th class="font-bold">KiCadRoutingTools</th>
+        </tr>
       </thead>
-      <tbody>
+      <tbody class="font-light opacity-70">
         <tr>
-          <td><strong>Obstacle Model</strong></td>
+          <td class="font-semibold opacity-100">Obstacle Model</td>
           <td>Grid (0.1mm cells, flat arrays)</td>
-          <td>Shape-based (convex polygon free-space decomposition)</td>
-          <td>Grid (Rust GridObstacleMap, ref-counted cells)</td>
+          <td>Shape-based (convex polygon rooms)</td>
+          <td>Grid (Rust, ref-counted cells)</td>
         </tr>
         <tr>
-          <td><strong>Search Algorithm</strong></td>
-          <td>8-connected A* with weighted heuristic</td>
-          <td>A* through expansion rooms (lazy generation)</td>
-          <td>A* on grid with configurable heuristic weight</td>
+          <td class="font-semibold opacity-100">Crossing Prevention</td>
+          <td><span class="badge badge-error badge-sm">Override</span> net_excluded overrides trace_blocked</td>
+          <td><span class="badge badge-success badge-sm">By Construction</span> free-space rooms</td>
+          <td><span class="badge badge-success badge-sm">Hard Block</span> per-net obstacle removal</td>
         </tr>
         <tr>
-          <td><strong>Crossing Prevention</strong></td>
-          <td class="text-red-400">net_excluded overrides trace_blocked inside component bodies → 199 shorts</td>
-          <td class="text-green-400">Free-space decomposition prevents by construction — traces shrink available rooms</td>
-          <td class="text-green-400">Per-net obstacle removal: only current net's stubs removed. Other nets' traces ALWAYS block.</td>
+          <td class="font-semibold opacity-100">Per-Net Obstacles</td>
+          <td><span class="badge badge-warning badge-sm">Partial</span> removes own traces, blanket override for body</td>
+          <td>N/A (shape-based)</td>
+          <td><span class="badge badge-success badge-sm">Full</span> remove stubs+pads+vias, restore after</td>
         </tr>
         <tr>
-          <td><strong>Per-Net Obstacle Management</strong></td>
-          <td class="text-yellow-400">remove_net_traces() removes own traces. But net_excluded blanket-overrides trace_blocked inside component bodies.</td>
-          <td>N/A — shape-based, no grid conflicts</td>
-          <td class="text-green-400">remove_net_obstacles_from_cache(): removes current net's stubs + pads + vias. All other nets remain as HARD blocks. restore_obstacles_inplace() after routing.</td>
+          <td class="font-semibold opacity-100">BGA Escape</td>
+          <td><span class="badge badge-success badge-sm">Good</span> via-in-pad, graph 2-coloring layers</td>
+          <td><span class="badge badge-error badge-sm">None</span> general rip-up only</td>
+          <td><span class="badge badge-success badge-sm">Full</span> exclusion zones, chip unrolling</td>
         </tr>
         <tr>
-          <td><strong>BGA Escape</strong></td>
-          <td class="text-yellow-400">Via-in-pad + radial escape. Graph 2-coloring for layer assignment. But general router still crosses inside body.</td>
-          <td class="text-red-400">No dedicated BGA escape. General rip-up-and-reroute handles it (poorly).</td>
-          <td class="text-green-400">Dedicated BGA fanout with exclusion zones, escape directions, layer assignment. Net ordering via chip boundary unrolling.</td>
+          <td class="font-semibold opacity-100">Rip-Up</td>
+          <td><span class="badge badge-warning badge-sm">Basic</span> top-1 blocker, no history</td>
+          <td>Escalating cost + push-and-shove</td>
+          <td><span class="badge badge-success badge-sm">Progressive</span> N=1,2,3 + history set</td>
         </tr>
         <tr>
-          <td><strong>Rip-Up Strategy</strong></td>
-          <td class="text-yellow-400">Targeted: A* frontier analysis identifies top blocker, rips 1 net, retries. Displaced nets queued but often fail.</td>
-          <td>Multi-pass escalating cost + push-and-shove (recursive trace nudging). Depth limit ~20.</td>
-          <td class="text-green-400">Progressive N=1,2,3 rip-up with history set (no repeated attempts). Full restore on failure. Ripped nets go to explicit reroute queue.</td>
+          <td class="font-semibold opacity-100">Congestion</td>
+          <td><span class="badge badge-success badge-sm">VPR</span> pfac 0.5→8.0, history linear</td>
+          <td>Simple escalating cost</td>
+          <td>Proximity costs (stub + track + ripped)</td>
         </tr>
         <tr>
-          <td><strong>Congestion Negotiation</strong></td>
-          <td class="text-green-400">VPR PathFinder: pfac starts 0.5, grows 1.3x/iter, capped at 8.0. History accumulates linearly (no cap).</td>
-          <td>Simple escalating ripup_cost per pass</td>
-          <td>Stub proximity costs + track proximity costs + ripped route avoidance costs (soft penalties)</td>
+          <td class="font-semibold opacity-100">Net Ordering</td>
+          <td><span class="badge badge-success badge-sm">MPS</span> crossing-minimizing sort</td>
+          <td>User-defined (DSN file)</td>
+          <td><span class="badge badge-success badge-sm">Full</span> MPS + unrolling + Hungarian</td>
         </tr>
         <tr>
-          <td><strong>Net Ordering</strong></td>
-          <td class="text-green-400">Crossing-minimizing MPS ordering: non-crossing nets first, then by fewest crossings, then shortest.</td>
-          <td>User-defined via DSN file order</td>
-          <td class="text-green-400">MPS algorithm + chip boundary unrolling + Hungarian target swap optimization</td>
+          <td class="font-semibold opacity-100">Multi-Pin Nets</td>
+          <td><span class="badge badge-success badge-sm">RMST</span> Prim's MST</td>
+          <td>Steiner tree approx</td>
+          <td>Sequential chain</td>
         </tr>
         <tr>
-          <td><strong>Direction Preference</strong></td>
-          <td>10% penalty for non-preferred direction (F.Cu=H, B.Cu=V)</td>
-          <td>45-degree and 90-degree routing modes</td>
-          <td>Configurable per-layer direction costs</td>
-        </tr>
-        <tr>
-          <td><strong>Post-Routing</strong></td>
-          <td class="text-green-400">Manhattan straightening + CBS conflict detection</td>
-          <td>Via minimization + trace shortening (6 A* passes per net)</td>
-          <td>Layer swap optimization + polarity swap</td>
-        </tr>
-        <tr>
-          <td><strong>Multi-Pin Nets</strong></td>
-          <td class="text-green-400">RMST (Rectilinear Minimum Spanning Tree via Prim's algorithm)</td>
-          <td>Steiner tree approximation</td>
-          <td>Sequential pin-pair routing with chain topology</td>
+          <td class="font-semibold opacity-100">Post-Processing</td>
+          <td><span class="badge badge-success badge-sm">CBS</span> conflict detection + Manhattan</td>
+          <td>Via minimization (6 passes)</td>
+          <td>Layer swap + polarity swap</td>
         </tr>
       </tbody>
     </table>
+  </div>
 
-    <h2>Root Cause of 199 Shorts</h2>
-    <div class="bg-red-900/30 border border-red-700 rounded p-4 my-4">
-      <p><strong>The Problem:</strong> <code>is_passable_at()</code> line 411-425 in <code>grid_router.rs</code>:</p>
-      <pre class="text-sm"><code>if self.net_excluded[idx] {'{'} return true; {'}'} // ← overrides trace_blocked
-if self.trace_blocked[idx] > 0 {'{'} return false; {'}'}</code></pre>
-      <p>When routing net A inside IC U5's body, <code>net_excluded</code> marks the entire body as passable — including cells where nets B, C, D have traces. Net A's route crosses those traces → DRC shorts.</p>
+  <!-- ═══ PIPELINE DIAGRAM ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Our Pipeline</div>
+
+  <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-12 font-mono text-xs leading-relaxed opacity-60">
+    <div>TOML Design</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">GPU Analytical Placer (Nesterov, CUDA, 400+ it/s)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Legalize → Module Pairing → Cartouche Push → Placement DRC</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Embed Footprints → Sync Netlist → Extract Pad Positions</div>
+    <div class="ml-2 border-l border-primary/40 pl-3 my-1 text-primary/80">
+      <div class="font-bold mb-1">Rust Grid Router (PathFinder)</div>
+      <div class="ml-2 opacity-70">1. BGA Fanout (via-in-pad, crossing-free graph 2-coloring)</div>
+      <div class="ml-2 opacity-70">2. Net Ordering (MPS, crossing-minimizing)</div>
+      <div class="ml-2 opacity-70">3. Per-Net A* (trace removal, escape zones, VPR pfac)</div>
+      <div class="ml-2 opacity-70">4. Targeted Rip-Up (blocker analysis, retry)</div>
+      <div class="ml-2 opacity-70">5. CBS Conflict Detection</div>
+      <div class="ml-2 opacity-70">6. Manhattan Straightening</div>
     </div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Add Zones + Cartouche → KiCad DRC → 3D + 2D Renders</div>
+  </div>
 
-    <div class="bg-green-900/30 border border-green-700 rounded p-4 my-4">
-      <p><strong>How KiCadRoutingTools Fixes This:</strong></p>
-      <ol>
-        <li>Before routing net A: <code>remove_net_obstacles_from_cache(working_obstacles, net_A_cache)</code> — removes A's own pads/stubs from the grid. Other nets' traces remain as HARD blocks.</li>
-        <li>A* searches for a path. If blocked by net B's trace, it goes around (via B.Cu) or fails.</li>
-        <li>If fails: <code>blocking_analysis</code> identifies net B as the blocker. Rips up B. Retries A. Queues B for later reroute.</li>
-        <li>After routing: <code>restore_obstacles_inplace()</code> re-adds A's obstacles (now including the new route).</li>
-      </ol>
-      <p><strong>Key insight:</strong> KiCadRoutingTools NEVER overrides other nets' <code>trace_blocked</code>. Pins escape through FREE channels in the body, or blockers are ripped up to CREATE free channels.</p>
-    </div>
+  <!-- ═══ SESSION PROGRESS ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Session Progress</div>
 
-    <h2>What We Need to Fix</h2>
-    <ol>
-      <li><strong>Remove net_excluded override of trace_blocked</strong> — make trace_blocked HARD everywhere (currently causes 38 failures because pins can't escape dense bodies)</li>
-      <li><strong>Improve targeted rip-up to handle cascading</strong> — when net A can't escape, rip up top 1-3 blockers (progressive N), retry, queue ripped nets. Prevent cascading via history set.</li>
-      <li><strong>Zone fill connectivity</strong> — the 82 unconnected items are from GND/power zone fills not connecting to all pads. Need zone refill + stitching vias.</li>
-    </ol>
-
-    <h2>Architecture Diagram</h2>
-    <pre class="text-sm bg-gray-900 p-4 rounded">
-TOML Design
-  ↓
-GPU Analytical Placer (Nesterov, 400+ it/s, CUDA)
-  ↓
-Legalize → Module Pairing → Cartouche Push → Placement DRC
-  ↓
-Embed Footprints → Sync Netlist → Extract Pad Positions
-  ↓
-┌─────────────────────────────────────────────┐
-│ Rust Grid Router (PathFinder)               │
-│                                             │
-│  1. BGA Fanout (via-in-pad, crossing-free)  │
-│  2. Net Ordering (MPS, crossing-minimizing) │
-│  3. Per-Net A* with:                        │
-│     - Per-net trace removal                 │
-│     - Escape zone (net_excluded)            │
-│     - VPR pfac (0.5→8.0, 1.3x/iter)        │
-│     - Targeted rip-up (blocker analysis)    │
-│  4. Deferred reroute of displaced nets      │
-│  5. CBS conflict detection                  │
-│  6. Manhattan straightening                 │
-└─────────────────────────────────────────────┘
-  ↓
-Add Zones + Cartouche → KiCad DRC → 3D + 2D Renders
-    </pre>
-
-    <h2>Session Progress</h2>
-    <table>
-      <thead><tr><th>Metric</th><th>Session Start</th><th>Current</th><th>Change</th></tr></thead>
-      <tbody>
-        <tr><td>Failed nets</td><td>22</td><td class="text-green-400">0</td><td>-100%</td></tr>
-        <tr><td>Shorts</td><td>199</td><td class="text-red-400">199</td><td>0%</td></tr>
-        <tr><td>Crossings</td><td>150</td><td class="text-green-400">98</td><td>-35%</td></tr>
-        <tr><td>Unconnected</td><td>126</td><td class="text-green-400">82</td><td>-35%</td></tr>
-        <tr><td>Violations</td><td>325</td><td class="text-green-400">288</td><td>-11%</td></tr>
-        <tr><td>Tests</td><td>83</td><td class="text-green-400">96</td><td>+16%</td></tr>
+  <div class="overflow-x-auto mb-12">
+    <table class="table table-sm text-sm">
+      <thead>
+        <tr class="text-[0.6rem] uppercase tracking-wider">
+          <th class="font-bold opacity-40">Metric</th>
+          <th class="font-bold opacity-40">Start</th>
+          <th class="font-bold">Current</th>
+          <th class="font-bold opacity-40">Change</th>
+        </tr>
+      </thead>
+      <tbody class="font-light">
+        <tr><td>Failed nets</td><td class="opacity-40">22</td><td class="text-success font-semibold">0</td><td class="text-success">-100%</td></tr>
+        <tr><td>Shorts</td><td class="opacity-40">199</td><td class="text-error font-semibold">199</td><td class="opacity-30">0%</td></tr>
+        <tr><td>Crossings</td><td class="opacity-40">150</td><td class="text-success font-semibold">98</td><td class="text-success">-35%</td></tr>
+        <tr><td>Unconnected</td><td class="opacity-40">126</td><td class="text-success font-semibold">82</td><td class="text-success">-35%</td></tr>
+        <tr><td>Violations</td><td class="opacity-40">325</td><td class="text-success font-semibold">288</td><td class="text-success">-11%</td></tr>
+        <tr><td>Tests</td><td class="opacity-40">83</td><td class="text-success font-semibold">96</td><td class="text-success">+16%</td></tr>
       </tbody>
     </table>
-  </main>
+  </div>
+
+  <!-- ═══ WHAT'S NEXT ═══ -->
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Remaining Work</div>
+
+  <div class="space-y-3">
+    <div class="border-l-2 border-error pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">PRIORITY 1 — Eliminate 199 Shorts</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        Make <code class="text-xs bg-base-300 px-1 py-0.5 rounded">trace_blocked</code> hard everywhere.
+        Implement progressive rip-up (N=1,2,3 blockers) with history set to prevent cascading.
+        This is the KiCadRoutingTools architecture — the only proven approach for zero crossings.
+      </p>
+    </div>
+    <div class="border-l-2 border-warning pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">PRIORITY 2 — Zone Fill Connectivity</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        82 unconnected items from GND/power zone fills not reaching all pads.
+        Need GND stitching vias + zone refill pass after routing.
+      </p>
+    </div>
+    <div class="border-l-2 border-info pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-info mb-1">PRIORITY 3 — CBS Conflict Resolution</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        The CBS module currently detects crossings but doesn't resolve them.
+        Add rerouting of conflicting nets with crossing cells blocked.
+        With proper rip-up (P1), this becomes a cleanup pass for edge cases.
+      </p>
+    </div>
+  </div>
+
+</div>
 </Layout>
