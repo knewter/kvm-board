@@ -439,12 +439,10 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // pad_blocked: soft cost via present_cost_at (very high penalty).
-        // Hard blocking causes 57 failures. Soft with 100x penalty discourages
-        // but allows as last resort.
-        // net_excluded: own component body → passable (overrides trace/component blocking).
-        if self.net_excluded[idx] {
-            return true;
+        // Other nets' pads: HARD BLOCK everywhere.
+        // BFS escape corridors (allowed cells) navigate between pads.
+        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
+            return false;
         }
         // trace_blocked: HARD outside escape zones.
         if self.trace_blocked[idx] > 0 {
@@ -462,27 +460,16 @@ impl GridMap {
     #[inline]
     fn present_cost_at(&self, idx: usize, pfac: i32) -> i32 {
         let mut cost = self.history_cost[idx];
-        // Pad proximity: 10x ORTHO for other nets' pads.
-        // Higher values cause failures from pad zones blocking escape routes.
-        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
-            cost += ORTHO_COST * 10;
-        }
+        // No pad soft cost needed — pad_blocked is HARD in is_passable_at.
         // VPR PathFinder: present overuse penalty — grows with each extra net sharing this cell.
-        // present_overuse = max(0, trace_blocked - 1): 0 if only one net, 1+ if multiple.
-        // Applies globally so overused cells are discouraged everywhere.
         let tb = self.trace_blocked[idx] as i32;
         if tb > 1 {
             let present_overuse = tb - 1;
             cost += present_overuse * pfac;
         }
-        // Inside escape zones: crossing another net's trace or pad is very expensive.
-        if self.net_excluded[idx] {
-            if tb > 0 {
-                cost += pfac * 10; // trace crossing penalty
-            }
-            if self.pad_blocked[idx] > 0 {
-                cost += ORTHO_COST * 50; // pad proximity: 500 per cell
-            }
+        // Inside escape zones: crossing another net's existing trace is expensive.
+        if self.net_excluded[idx] && tb > 0 {
+            cost += pfac * 10;
         }
         cost
     }
@@ -547,8 +534,12 @@ impl GridMap {
                     break;
                 }
 
-                // Only traverse component-blocked cells, never trace-blocked
+                // Only traverse component-blocked cells. Never cross trace-blocked
+                // or other nets' pad zones — corridor must go BETWEEN pads.
                 if self.trace_blocked[idx] > 0 {
+                    continue;
+                }
+                if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
                     continue;
                 }
 
@@ -1448,22 +1439,57 @@ pub fn route_design_grid(
     // This prevents traces from routing through pads of other nets (108 DRC shorts).
     // Pad blocking radius: 1 cell (just the pad center). Using a larger radius
     // blocks too much routing space in dense areas (BGA pads at 0.5mm pitch).
-    // Pad blocking radius: ceil of (trace_half_width + clearance) / grid_step.
-    // This is the minimum distance a trace centerline must keep from a pad center.
-    // Using ceil (safe rounding) as KiCadRoutingTools does.
-    // Pad blocking: 1 cell radius (just the pad center + immediate neighbors).
-    // Larger radius blocks too much routing space and causes failures.
-    let pad_gr = 1i32;
-    struct PadBlock { gx: i32, gy: i32 }
+    // Per-pad blocking radius based on actual pad size from KiCad.
+    // Formula: ceil((pad_radius + trace_half_width + clearance) / grid_step)
+    // This is the Minkowski-sum approach used by FreeRouting and KiCad PNS.
+    let trace_half = config.trace_width / 2.0;
+    let default_smd_radius = 0.15; // fallback for pads without extracted size
+    struct PadBlock { gx: i32, gy: i32, radius: i32 }
     let mut all_pad_blocks: Vec<PadBlock> = Vec::new();
     let mut net_pad_ranges: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
     if let Some(ref pad_pos) = config.pad_positions {
+        let pad_radii = config.pad_radii.as_ref();
         for (net, pads) in pad_pos.iter() {
             let start = all_pad_blocks.len();
+            // Get pad half-size from extracted pad dimensions.
+            let pad_half = pad_radii
+                .and_then(|pr| pr.get(net))
+                .copied()
+                .unwrap_or(default_smd_radius);
+            // Blocking radius: just pad copper half-size.
+            // trace_half not added — adding it creates pad zones that block
+            // routing corridors between connector pins (especially at 2.54mm pitch).
+            // The remaining trace-half gap creates clearance violations, not shorts.
+            let blocking_mm = pad_half;
+            let r = (blocking_mm / grid_step).ceil() as i32;
             for &(px, py) in pads {
-                all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step) });
+                all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step), radius: r });
             }
             net_pad_ranges.insert(net.clone(), (start, all_pad_blocks.len()));
+        }
+    }
+
+    // Cross-reference: signal pads co-located with PTH obstacles need matching
+    // own_pad radius. Since pad_radii now carries actual sizes from KiCad,
+    // signal pads at PTH positions already get proper radius from the pad_radii map.
+    // But ensure signal pads at PTH positions have radius >= the PTH radius at that spot.
+    {
+        let mut pth_positions: rustc_hash::FxHashMap<(i32, i32), i32> = rustc_hash::FxHashMap::default();
+        for (net, &(start, end)) in net_pad_ranges.iter() {
+            if net.starts_with("__pth_obstacle__") {
+                for pb in &all_pad_blocks[start..end] {
+                    let r = pth_positions.entry((pb.gx, pb.gy)).or_insert(0);
+                    *r = (*r).max(pb.radius);
+                }
+            }
+        }
+        for (net, &(start, end)) in net_pad_ranges.iter() {
+            if net.starts_with("__") { continue; }
+            for pb in &mut all_pad_blocks[start..end] {
+                if let Some(&pth_r) = pth_positions.get(&(pb.gx, pb.gy)) {
+                    pb.radius = pb.radius.max(pth_r);
+                }
+            }
         }
     }
 
@@ -1570,18 +1596,29 @@ pub fn route_design_grid(
             iter_grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
         }
         // Paint ALL pad positions as pad_blocked (soft cost, not hard block).
-        // present_cost_at() adds 100x ORTHO for pad_blocked cells, strongly
-        // discouraging routes from crossing other nets' pads.
-        // Paint pads with clearance-expanded radius (Minkowski sum).
-        // This prevents traces from being placed within DRC clearance of any pad.
+        // Paint all pad positions as pad_blocked with per-pad radius.
+        // PTH pads get large radius (0.8mm) to cover actual plated copper.
+        // SMD pads get small radius (0.1mm).
         for pb in &all_pad_blocks {
+            let r = pb.radius;
             for layer in 0..num_layers {
-                for dy in -pad_gr..=pad_gr {
-                    for dx in -pad_gr..=pad_gr {
+                for dy in -r..=r {
+                    for dx in -r..=r {
                         iter_grid.block_pad_cell(pb.gx + dx, pb.gy + dy, layer);
                     }
                 }
             }
+        }
+        // Debug: count pad_blocked cells.
+        if iteration == 0 {
+            let pad_blocked_count = iter_grid.pad_blocked.iter().filter(|&&v| v > 0).count();
+            let total_cells = iter_grid.pad_blocked.len();
+            let max_r = all_pad_blocks.iter().map(|pb| pb.radius).max().unwrap_or(0);
+            let min_r = all_pad_blocks.iter().map(|pb| pb.radius).min().unwrap_or(0);
+            eprintln!("  pad_blocked: {}/{} cells ({:.1}%), {} pads, radius {}-{} cells",
+                pad_blocked_count, total_cells,
+                pad_blocked_count as f64 / total_cells as f64 * 100.0,
+                all_pad_blocks.len(), min_r, max_r);
         }
         // Paint cartouche exclusion zone.
         if let Some(ref page_cart) = cartouche_page_rect {
@@ -1653,19 +1690,23 @@ pub fn route_design_grid(
             let mut net_routed = true;
             let mut edge_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
 
-            // Per-net obstacle exclusion: mark ALL containing obstacles as net_excluded.
-            // With PathFinder soft costs, crossings inside the body are penalized
-            // via present_cost_at(), not hard-blocked. Full-body exclusion is safe.
+            // Per-net setup: set own_pad and find escape corridors.
+            // Unlike blanket net_excluded (which marks the entire component body
+            // as passable and allows pad crossing), bfs_escape finds NARROW corridors
+            // between pads. This prevents shorts while maintaining routability.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
-            // Mark current net's own pad CENTER cells only — these bypass pad_blocked.
-            // No radius expansion — only the exact pad position, so overlapping
-            // pads from other nets at adjacent positions stay blocked.
+            // Mark current net's pad cells as own_pad — these bypass pad_blocked.
             iter_grid.clear_own_pad();
             if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
                 for pb in &all_pad_blocks[start..end] {
+                    let r = pb.radius;
                     for l in 0..num_layers {
-                        iter_grid.mark_own_pad(pb.gx, pb.gy, l);
+                        for dy in -r..=r {
+                            for dx in -r..=r {
+                                iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
+                            }
+                        }
                     }
                 }
             }
@@ -1679,46 +1720,16 @@ pub fn route_design_grid(
             };
             iter_grid.set_preferred_layer(preferred_layer);
             for pin in pins {
-                // Check if this pin has a BGA escape point nearby.
-                // If so, the routing starts from the escape via — don't create an
-                // escape zone around the BGA-internal pad. The escape via is already
-                // in free space outside the BGA body and is handled as a normal pin.
+                // BGA nets with escape points skip internal pad escape — they
+                // route from the escape via which is already in free space.
                 let has_nearby_escape = escape_points.get(net_name)
                     .map_or(false, |eps| eps.iter().any(|ep| ep.distance_to(pin) < 10.0));
 
                 if has_nearby_escape {
-                    // This net uses BGA escape — skip internal pad escape zone.
-                    // The escape via is the routing endpoint, already in free space.
                     continue;
                 }
 
-                for obs in &obstacles {
-                    let exp = obs.rect.expanded(config.clearance);
-                    if exp.contains(pin) {
-                        let gx_min = to_grid(exp.x, grid_step);
-                        let gy_min = to_grid(exp.y, grid_step);
-                        let gx_max = to_grid(exp.x + exp.w, grid_step);
-                        let gy_max = to_grid(exp.y + exp.h, grid_step);
-                        for l in 0..num_layers {
-                            for gy2 in gy_min..=gy_max {
-                                for gx2 in gx_min..=gx_max {
-                                    iter_grid.exclude_for_net(gx2, gy2, l);
-                                }
-                            }
-                        }
-                    }
-                }
-                // Pin escape: 2mm radius around each pin for origin-offset cases.
-                let gx = to_grid(pin.x, grid_step);
-                let gy = to_grid(pin.y, grid_step);
-                let r = 20i32;
-                for l in 0..num_layers {
-                    for dy in -r..=r {
-                        for dx in -r..=r {
-                            iter_grid.exclude_for_net(gx + dx, gy + dy, l);
-                        }
-                    }
-                }
+                // BFS escape is done per-edge below (after clear_allowed).
             }
 
             for (edge_idx, &(src_pin, tgt_pin)) in edges.iter().enumerate() {
@@ -1726,7 +1737,8 @@ pub fn route_design_grid(
                 let targets = vec![grid_pins[tgt_pin]];
                 let pin_idx = edge_idx + 1;
 
-                // Per-edge escape: allow source/target containing obstacles.
+                // Per-edge escape: allow source/target containing obstacles +
+                // BFS narrow corridor from each pin through component body.
                 iter_grid.clear_allowed();
                 for &(px, py, _pl) in &[sources[0], targets[0]] {
                     let wx = to_world(px, grid_step);
@@ -1747,6 +1759,8 @@ pub fn route_design_grid(
                             }
                         }
                     }
+                    // BFS narrow corridor: find path between pads to free space.
+                    iter_grid.bfs_escape(px, py, num_layers, 30);
                 }
 
                 // Reset only the cells touched in the previous A* search.

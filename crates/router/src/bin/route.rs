@@ -74,19 +74,32 @@ fn main() {
     if let Some(pad_path) = pad_positions_path {
         match std::fs::read_to_string(pad_path) {
             Ok(json_str) => {
-                // Parse JSON: {"net_name": [[x1,y1], [x2,y2], ...], ...}
+                // Parse JSON: {"net_name": [[x1,y1,radius], [x2,y2,radius], ...], ...}
+                // radius (3rd element) is optional — defaults to 0.0 if absent.
                 let parsed: std::collections::HashMap<String, Vec<Vec<f64>>> =
                     serde_json::from_str(&json_str).unwrap_or_default();
                 let mut pad_map = std::collections::HashMap::new();
+                let mut pad_radii = std::collections::HashMap::new();
                 for (net, positions) in parsed {
                     let pts: Vec<(f64, f64)> = positions.iter()
                         .filter(|p| p.len() >= 2)
                         .map(|p| (p[0], p[1]))
                         .collect();
-                    if pts.len() >= 2 {
+                    // Extract max pad radius for this net (used for blocking zone calc).
+                    let max_radius: f64 = positions.iter()
+                        .filter_map(|p| if p.len() >= 3 { Some(p[2]) } else { None })
+                        .fold(0.0f64, f64::max);
+                    if max_radius > 0.0 {
+                        pad_radii.insert(net.clone(), max_radius);
+                    }
+                    // Signal nets need 2+ pads for routing endpoints.
+                    // Obstacle entries (__pth_obstacle__, __pad_obstacle__) may have 1 pad.
+                    if pts.len() >= 2 || net.starts_with("__") {
                         pad_map.insert(net, pts);
                     }
                 }
+                // Store pad radii in config for the grid router to use.
+                config.pad_radii = Some(pad_radii);
                 eprintln!("  Loaded {} nets with pad positions from {:?}", pad_map.len(), pad_path);
                 config.pad_positions = Some(pad_map);
             }

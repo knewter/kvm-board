@@ -85,9 +85,15 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
         block = content[start:end]
         for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+(\w+)\s+\w+', block):
             pad_type = pm.group(2)
-            after = block[pm.start():pm.start()+300]
+            after = block[pm.start():pm.start()+500]
             at_m = _re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
             net_m = _re.search(r'\(net\s+"([^"]+)"\)', after)
+            # Extract pad size for proper blocking radius
+            size_m = _re.search(r'\(size\s+([\d.]+)\s+([\d.]+)\)', after)
+            pad_radius = 0.0
+            if size_m:
+                pw, ph = float(size_m.group(1)), float(size_m.group(2))
+                pad_radius = max(pw, ph) / 2.0  # Use max dimension for circular blocking zone
             if at_m and net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
                 net = net_m.group(1)
@@ -97,13 +103,14 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                 # Deduplicate (same position for same net)
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
-                    net_pads[net].append([round(gx, 4), round(gy, 4)])
+                    # Include pad radius as 3rd element: [x, y, radius_mm]
+                    net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_radius, 3)])
                 # PTH pads block ALL layers — add as obstacle regardless of net
                 if pad_type == "thru_hole":
                     pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                     if pth_key not in net_pads:
                         net_pads[pth_key] = []
-                    net_pads[pth_key].append([round(gx, 4), round(gy, 4)])
+                    net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_radius, 3)])
             # PTH pads without net assignment still block physically
             if pad_type == "thru_hole" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
@@ -113,7 +120,7 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                 pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                 if pth_key not in net_pads:
                     net_pads[pth_key] = []
-                net_pads[pth_key].append([round(gx, 4), round(gy, 4)])
+                net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_radius, 3)])
 
     # Only return nets with 2+ pads (routable).
     # Include ALL nets' pad positions — power/GND pads are obstacles for routing

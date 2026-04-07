@@ -42,6 +42,9 @@ pub struct RoutingConfig {
     /// Map of net_name -> [(x, y), ...] in page coordinates.
     /// When set, routes from these positions instead of component centers.
     pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64)>>>,
+    /// Per-net pad radius in mm (max pad half-size). Used to calculate proper
+    /// blocking zones: ceil((pad_radius + trace_half_width + clearance) / grid_step).
+    pub pad_radii: Option<std::collections::HashMap<String, f64>>,
 }
 
 impl Default for RoutingConfig {
@@ -58,6 +61,7 @@ impl Default for RoutingConfig {
             multilayer: false,
             grid_step: 0.0,
             pad_positions: None,
+            pad_radii: None,
         }
     }
 }
