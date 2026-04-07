@@ -1,5 +1,6 @@
 mod config;
 mod netlist;
+mod peripheral;
 mod qemu;
 mod router;
 mod state;
