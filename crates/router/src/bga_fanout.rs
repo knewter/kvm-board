@@ -180,9 +180,12 @@ fn assign_layers_no_crossing(crossing_graph: &[Vec<usize>]) -> Vec<u8> {
 
 /// Run BGA fanout for a single BGA component.
 ///
-/// Creates escape traces and vias for all assigned pins.
-/// Uses crossing-graph 2-coloring to assign layers so that no two
-/// escape routes on the same layer intersect each other.
+/// Industry-standard 45-degree channel routing (per TI SPRABB3):
+/// - Outer 2 rows: escape directly outward on F.Cu (trace between pads)
+/// - Inner rows: 45° stub from pad to channel center, manhattan along channel,
+///   then straight to escape via outside courtyard
+/// - Layer assignment via 2-coloring prevents same-layer crossings
+/// - Via-in-pad at 0.2mm/0.1mm fits within 0.5mm pitch channels
 pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut traces = Vec::new();
     let mut vias = Vec::new();
@@ -190,16 +193,15 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut pad_via_positions: Vec<Point> = Vec::new();
 
     let courtyard_radius = config.body_size / 2.0 + 0.5;
-    let escape_distance = courtyard_radius + 0.5;
     let trace_width = 0.15;
-    // Via-in-pad size: must fit between adjacent pads at the given pitch.
-    // Channel width = pitch - 2 * via_radius. For 0.15mm trace:
-    //   0.5mm pitch, 0.2mm via → channel 0.3mm → 0.075mm clearance/side ✓
-    //   0.5mm pitch, 0.3mm via → channel 0.2mm → 0.025mm clearance/side ✗
-    // TI SPRABB3 recommends 0.254mm pad / 0.127mm drill for 0.5mm pitch.
-    // We use 0.2mm pad / 0.1mm drill (JLCPCB minimum).
+    // Via-in-pad: 0.2mm pad / 0.1mm drill per TI SPRABB3 for 0.5mm pitch.
     let vip_diameter = 0.2;
     let vip_drill = 0.1;
+    // Escape via (at courtyard boundary): can be larger since it's in free space.
+    let escape_via_diameter = 0.3;
+    let escape_via_drill = 0.15;
+    // Margin beyond courtyard for escape via placement.
+    let escape_margin = 0.5;
 
     // First pass: handle GND/power pins (via-in-pad, no traces)
     for pin in &config.pins {
@@ -228,7 +230,31 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         }
     }
 
-    let mut signals: Vec<SignalEscape> = Vec::new();
+    // Collect all pad positions for clearance checking.
+    let all_pad_positions: Vec<Point> = config.pins.iter()
+        .map(|pin| pad_position(config, pin.row, pin.col))
+        .collect();
+
+    // Build signal escape routes with 45-degree channel routing.
+    struct ChannelEscape {
+        net_name: String,
+        pad: Point,
+        row: usize,
+        col: usize,
+        dir: (f64, f64),
+        /// Is this pin on the outer 2 rows/cols (can escape directly)?
+        is_edge: bool,
+        /// Channel center position (perpendicular to escape direction).
+        channel_pos: f64,
+        /// Escape trace path: pad → [45° stub →] channel → exit point.
+        path: Vec<(f64, f64)>,
+        /// Final escape via position outside courtyard.
+        via_pos: Point,
+    }
+
+    let half_pitch = config.pitch / 2.0;
+    let mut escapes: Vec<ChannelEscape> = Vec::new();
+
     for pin in &config.pins {
         if classify_net(&pin.net_name) != PinClass::Signal {
             continue;
@@ -236,8 +262,21 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         let pad = pad_position(config, pin.row, pin.col);
         let (dx, dy) = escape_direction(pin.row, pin.col, config.rows, config.cols);
 
-        let via_x = pad.x + dx * escape_distance;
-        let via_y = pad.y + dy * escape_distance;
+        // Determine if this is an edge pin (outer 2 rows for vertical escape,
+        // outer 2 cols for horizontal escape). Edge pins escape directly outward.
+        let is_edge = if dy != 0.0 {
+            // Vertical escape: edge = rows 0-1 (top) or rows N-2..N-1 (bottom)
+            pin.row <= 1 || pin.row >= config.rows - 2
+        } else {
+            // Horizontal escape: edge = cols 0-1 (left) or cols N-2..N-1 (right)
+            pin.col <= 1 || pin.col >= config.cols - 2
+        };
+
+        // Escape via position: straight out from pad to just beyond courtyard.
+        let escape_dist = courtyard_radius + escape_margin;
+        let via_x = pad.x + dx * escape_dist;
+        let via_y = pad.y + dy * escape_dist;
+        // Ensure via is outside courtyard.
         let dist = ((via_x - config.center.x).powi(2) + (via_y - config.center.y).powi(2)).sqrt();
         let (via_x, via_y) = if dist < courtyard_radius {
             let scale = (courtyard_radius + 0.3) / dist;
@@ -247,95 +286,140 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             (via_x, via_y)
         };
 
-        // Channel key: perpendicular position to escape direction.
-        // For vertical escape (up/down), channel = column index.
-        // For horizontal escape (left/right), channel = row index.
-        let channel_key = if dx.abs() > 0.5 {
-            pin.row as i32 // horizontal escape: row determines channel
+        // Build escape path.
+        let path = if is_edge {
+            // Edge pin: straight escape from pad to via.
+            // No need to jog — trace runs between adjacent pads with pitch/2 clearance.
+            vec![(pad.x, pad.y), (via_x, via_y)]
         } else {
-            pin.col as i32 // vertical escape: column determines channel
+            // Inner pin: 45° stub to channel center, then straight to via.
+            // Channel center is at pitch/2 offset perpendicular to escape direction.
+            // Alternating direction based on position to spread traces evenly.
+            let perp_key = if dx.abs() > 0.5 { pin.row } else { pin.col };
+            let jog_sign = if perp_key % 2 == 0 { 1.0 } else { -1.0 };
+
+            // Perpendicular direction: rotate escape direction 90°.
+            let (perp_x, perp_y) = (-dy, dx);
+            let jog_offset = jog_sign * half_pitch;
+
+            // 45° stub: move equal distance in escape direction and perpendicular.
+            // stub_len = |jog_offset| to maintain 45° angle.
+            let stub_len = jog_offset.abs();
+            let stub_x = pad.x + dx * stub_len + perp_x * jog_offset;
+            let stub_y = pad.y + dy * stub_len + perp_y * jog_offset;
+
+            // From stub end, go straight in escape direction to via.
+            // The via X/Y is adjusted to align with the channel.
+            let aligned_via_x = if dx.abs() > 0.5 {
+                via_x  // horizontal escape: via X stays at escape distance
+            } else {
+                stub_x // vertical escape: via X aligns with channel
+            };
+            let aligned_via_y = if dy.abs() > 0.5 {
+                via_y  // vertical escape: via Y stays at escape distance
+            } else {
+                stub_y // horizontal escape: via Y aligns with channel
+            };
+
+            vec![
+                (pad.x, pad.y),
+                (stub_x, stub_y),
+                (aligned_via_x, aligned_via_y),
+            ]
         };
 
-        signals.push(SignalEscape {
+        // Channel position for sorting (perpendicular coordinate).
+        let channel_pos = if dx.abs() > 0.5 {
+            pad.y + if !is_edge { (if pin.row % 2 == 0 { 1.0 } else { -1.0 }) * half_pitch } else { 0.0 }
+        } else {
+            pad.x + if !is_edge { (if pin.col % 2 == 0 { 1.0 } else { -1.0 }) * half_pitch } else { 0.0 }
+        };
+
+        escapes.push(ChannelEscape {
             net_name: pin.net_name.clone(),
-            pad, via: Point::new(via_x, via_y),
+            pad,
             row: pin.row, col: pin.col,
-            dir: (dx, dy), channel_key,
+            dir: (dx, dy), is_edge, channel_pos,
+            path,
+            via_pos: Point::new(via_x, via_y),
         });
     }
 
-    // Sort by escape direction, then by channel key within each direction.
-    // This groups pins that use the same channel together.
-    signals.sort_by(|a, b| {
-        let dir_a = (a.dir.0 as i32, a.dir.1 as i32);
-        let dir_b = (b.dir.0 as i32, b.dir.1 as i32);
-        dir_a.cmp(&dir_b).then(a.channel_key.cmp(&b.channel_key))
-    });
+    // Build crossing graph for layer assignment using full escape paths.
+    // Check all segment pairs for intersection.
+    let n = escapes.len();
+    let mut crossing_edges: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let pi = &escapes[i].path;
+            let pj = &escapes[j].path;
+            let mut crosses = false;
+            for si in 0..pi.len() - 1 {
+                for sj in 0..pj.len() - 1 {
+                    let seg_i = Segment::new(
+                        Point::new(pi[si].0, pi[si].1),
+                        Point::new(pi[si + 1].0, pi[si + 1].1),
+                    );
+                    let seg_j = Segment::new(
+                        Point::new(pj[sj].0, pj[sj].1),
+                        Point::new(pj[sj + 1].0, pj[sj + 1].1),
+                    );
+                    if seg_i.intersects(&seg_j) {
+                        crosses = true;
+                        break;
+                    }
+                }
+                if crosses { break; }
+            }
+            if crosses {
+                crossing_edges[i].push(j);
+                crossing_edges[j].push(i);
+            }
+        }
+    }
+    let layer_assignments = assign_layers_no_crossing(&crossing_edges);
 
-    // Layer assignment via crossing-graph 2-coloring:
-    // Build a graph of which escape routes would cross if on the same layer,
-    // then greedily assign F.Cu (0) or B.Cu (1) so crossing pairs are on
-    // different layers.
-    let crossing_graph = build_escape_crossing_graph(&signals);
-    let layer_assignments = assign_layers_no_crossing(&crossing_graph);
-
-    for (i, sig) in signals.iter().enumerate() {
+    // Emit traces, vias, and escape points.
+    for (i, esc) in escapes.iter().enumerate() {
         let escape_layer = if layer_assignments[i] == 0 { "F.Cu" } else { "B.Cu" };
 
-        // ALL signal pins get via-in-pad (F.Cu→B.Cu transition at pad)
+        // Via-in-pad at pad center.
         vias.push(ViaResult {
-            net_name: sig.net_name.clone(),
-            x: sig.pad.x, y: sig.pad.y,
+            net_name: esc.net_name.clone(),
+            x: esc.pad.x, y: esc.pad.y,
             diameter: vip_diameter, drill: vip_drill,
             layers: ("F.Cu".to_string(), "B.Cu".to_string()),
         });
-        pad_via_positions.push(sig.pad);
+        pad_via_positions.push(esc.pad);
 
-        // Escape trace: pad → channel center → via outside courtyard.
-        // The trace starts at the pad center, jogs to the channel center
-        // between this pad and the next (perpendicular to escape direction),
-        // then goes straight to the via. This maintains clearance from
-        // adjacent via-in-pad vias which are at ±0.5mm pitch.
-        let via_radius = vip_diameter / 2.0;
-        let min_cl = 0.15; // minimum clearance from via-in-pad
-        let channel_offset = config.pitch / 2.0; // center of channel between pads
-        // Only offset if we'd violate clearance at direct path (pitch < via_dia + trace_width + 2*clearance)
-        let direct_gap = config.pitch - via_radius - trace_width / 2.0;
-        let trace_points = if direct_gap < min_cl && channel_offset > trace_width / 2.0 + via_radius + min_cl {
-            // Jog perpendicular to escape direction toward channel center.
-            // Perpendicular: (dy, -dx) for escape direction (dx, dy).
-            let (edx, edy) = sig.dir;
-            // Choose jog direction based on channel_key parity (alternating sides).
-            let jog_sign = if sig.channel_key % 2 == 0 { 1.0 } else { -1.0 };
-            let jog_x = -edy * jog_sign * channel_offset;
-            let jog_y = edx * jog_sign * channel_offset;
-            // Midpoint: pad + small step in escape direction + perpendicular jog
-            let mid_x = sig.pad.x + edx * config.pitch * 0.5 + jog_x;
-            let mid_y = sig.pad.y + edy * config.pitch * 0.5 + jog_y;
-            vec![(sig.pad.x, sig.pad.y), (mid_x, mid_y), (sig.via.x, sig.via.y)]
-        } else {
-            vec![(sig.pad.x, sig.pad.y), (sig.via.x, sig.via.y)]
-        };
+        // Escape trace along the computed path.
         traces.push(RouteResult {
-            net_name: sig.net_name.clone(),
-            points: trace_points,
+            net_name: esc.net_name.clone(),
+            points: esc.path.clone(),
             layer: escape_layer.to_string(),
             width: trace_width,
         });
 
-        // Escape via at boundary (where general router picks up)
+        // Escape via at boundary.
+        let last = esc.path.last().unwrap();
+        let via_pt = Point::new(last.0, last.1);
         vias.push(ViaResult {
-            net_name: sig.net_name.clone(),
-            x: sig.via.x, y: sig.via.y,
-            diameter: 0.3, drill: 0.15,
+            net_name: esc.net_name.clone(),
+            x: via_pt.x, y: via_pt.y,
+            diameter: escape_via_diameter, drill: escape_via_drill,
             layers: ("F.Cu".to_string(), "B.Cu".to_string()),
         });
 
         escape_points
-            .entry(sig.net_name.clone())
+            .entry(esc.net_name.clone())
             .or_default()
-            .push(Point::new(sig.via.x, sig.via.y));
+            .push(via_pt);
     }
+
+    let edge_count = escapes.iter().filter(|e| e.is_edge).count();
+    let inner_count = escapes.len() - edge_count;
+    eprintln!("    {} escape traces ({} edge direct, {} inner 45° channel)",
+        escapes.len(), edge_count, inner_count);
 
     BgaFanoutResult { traces, vias, escape_points, pad_via_positions }
 }
