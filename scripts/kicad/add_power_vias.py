@@ -469,9 +469,8 @@ def main():
         content = f.read()
 
     content, gnd_pad_count = add_gnd_pad_vias(pcb, content)
-    # Skip blanket stitching grid — per-pad vias are sufficient
-    # content, gnd_count = add_gnd_stitching_vias(pcb, content)
-    gnd_count = 0
+    # GND stitching grid: 10mm spacing to connect zone fills to GND plane
+    content, gnd_count = add_gnd_stitching_vias(pcb, content, grid_mm=15.0)
     content, power_count = add_power_plane_vias(pcb, content)
 
     # Adaptive GND stitching from DRC results

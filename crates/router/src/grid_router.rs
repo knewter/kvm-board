@@ -1474,6 +1474,9 @@ pub fn route_design_grid(
     // (~100mm max route at 0.1mm grid ≈ 1000 steps, exploring ~500x that).
     let max_astar_iters = grid_cells.min(2_000_000);
 
+    // Rip-up history: prevents retrying the same (net, blockers) combination.
+    let mut rip_history: std::collections::HashSet<String> = std::collections::HashSet::new();
+
     let mut best_result: Option<RoutingResult> = None;
 
     // Pre-allocate A* workspace — reused across all nets and iterations.
@@ -1755,23 +1758,48 @@ pub fn route_design_grid(
                     }
                 }
             } else {
-                // A* failed. Try targeted rip-up: find the top blocker,
-                // remove it, retry routing this net, queue blocker for later.
+                // Progressive rip-up: try N=1, then N=2, then N=3 blockers.
+                // History set prevents retrying the same combination.
                 let mut rip_succeeded = false;
-                if !workspace.blocker_counts.is_empty() {
-                    // Find top blocker (most blocking cells)
-                    let (&top_blocker_id, &_count) = workspace.blocker_counts.iter()
-                        .max_by_key(|(_, &c)| c).unwrap();
-                    let blocker_ni = (top_blocker_id - 1) as usize;
 
-                    if blocker_ni < net_pins.len() && !net_trace_cells[blocker_ni].is_empty() {
-                        // Rip up the blocker
-                        let blocker_name = net_pins[blocker_ni].0.clone();
-                        iter_grid.remove_net_traces(&net_trace_cells[blocker_ni]);
-                        routes.retain(|r| r.net_name != blocker_name);
-                        all_vias.retain(|v| v.net_name != blocker_name);
-                        let saved_blocker_cells = net_trace_cells[blocker_ni].clone();
-                        net_trace_cells[blocker_ni].clear();
+                if !workspace.blocker_counts.is_empty() {
+                    // Sort blockers by count (most blocking first)
+                    let mut blockers: Vec<(u32, u32)> = workspace.blocker_counts.iter()
+                        .map(|(&id, &count)| (id, count))
+                        .filter(|&(id, _)| {
+                            let bni = (id - 1) as usize;
+                            bni < net_pins.len() && !net_trace_cells[bni].is_empty()
+                        })
+                        .collect();
+                    blockers.sort_by(|a, b| b.1.cmp(&a.1));
+
+                    let max_rip = blockers.len().min(3);
+
+                    'rip_loop: for n_rip in 1..=max_rip {
+                        // Rip up top N blockers
+                        let rip_set: Vec<usize> = blockers[..n_rip].iter()
+                            .map(|&(id, _)| (id - 1) as usize)
+                            .collect();
+
+                        // Check history — skip if already tried
+                        let mut history_key: Vec<usize> = rip_set.clone();
+                        history_key.push(ni);
+                        history_key.sort();
+                        let key_str = format!("{:?}", history_key);
+                        if rip_history.contains(&key_str) { continue; }
+                        rip_history.insert(key_str);
+
+                        // Save and remove blockers
+                        let mut saved: Vec<(usize, Vec<u32>, u32)> = Vec::new();
+                        for &bni in &rip_set {
+                            let bid = bni as u32 + 1;
+                            let cells = net_trace_cells[bni].clone();
+                            iter_grid.remove_net_traces(&cells);
+                            routes.retain(|r| r.net_name != net_pins[bni].0);
+                            all_vias.retain(|v| v.net_name != net_pins[bni].0);
+                            saved.push((bni, cells, bid));
+                            net_trace_cells[bni].clear();
+                        }
 
                         // Retry routing this net
                         let retry_edges = rmst_edges(&grid_pins);
@@ -1819,7 +1847,6 @@ pub fn route_design_grid(
 
                         if retry_ok {
                             rip_succeeded = true;
-                            // Add retry routes to output
                             for rp in &retry_paths {
                                 let simp = simplify_path(rp);
                                 let tight = manhattan_straighten(&simp);
@@ -1831,13 +1858,25 @@ pub fn route_design_grid(
                                     all_vias.push(ViaResult { net_name: net_name.clone(), x: vx, y: vy, diameter: config.via_diameter, drill: config.via_drill, layers: ("F.Cu".to_string(), "B.Cu".to_string()) });
                                 }
                             }
-                            // Queue blocker for later reroute
-                            failed.push(blocker_name);
-                            eprintln!("    Rip-up: removed {} to route {}", net_pins[blocker_ni].0, net_name);
+                            // Queue ripped nets for later reroute
+                            for &(bni, _, _) in &saved {
+                                let bname = net_pins[bni].0.clone();
+                                if !failed.contains(&bname) { failed.push(bname); }
+                            }
+                            eprintln!("    Rip-up N={}: removed {} blockers to route {}",
+                                n_rip, rip_set.len(), net_name);
+                            break 'rip_loop;
                         } else {
-                            // Retry failed — restore blocker's traces
-                            iter_grid.restore_net_traces(&saved_blocker_cells, top_blocker_id);
-                            net_trace_cells[blocker_ni] = saved_blocker_cells;
+                            // Restore all ripped nets (reverse order)
+                            for (bni, cells, bid) in saved.into_iter().rev() {
+                                iter_grid.restore_net_traces(&cells, bid);
+                                net_trace_cells[bni] = cells;
+                            }
+                            // Clear this net's partial traces from failed retry
+                            if !net_trace_cells[ni].is_empty() {
+                                iter_grid.remove_net_traces(&net_trace_cells[ni]);
+                                net_trace_cells[ni].clear();
+                            }
                         }
                     }
                 }
