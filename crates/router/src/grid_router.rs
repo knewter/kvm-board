@@ -1439,15 +1439,27 @@ pub fn route_design_grid(
     grid.paint_obstacles(&obstacles, config.clearance);
 
     // Paint BGA fanout escape traces as HARD component obstacles.
-    // The general router cannot cross these — they're fixed infrastructure.
-    // paint_trace_path → paint_trace_segment → block_cell (hard blocked[]),
-    // not block_trace_cell, so net_excluded cannot override them.
+    // paint_trace_path → block_cell (hard blocked[]).
     for ft in fanout_traces {
-        let layer = match ft.layer.as_str() {
-            "B.Cu" => 1usize,
-            _ => 0usize,
-        };
+        let layer = match ft.layer.as_str() { "B.Cu" => 1usize, _ => 0usize };
         grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
+    }
+    // Paint BGA escape vias as hard obstacles on both layers.
+    let via_half_cl = config.via_diameter / 2.0 + config.clearance;
+    let via_block_r = (via_half_cl / grid_step).ceil() as i32;
+    for (_net, pts) in escape_points.iter() {
+        for pt in pts {
+            let gx = to_grid(pt.x, grid_step);
+            let gy = to_grid(pt.y, grid_step);
+            for layer in 0..num_layers {
+                for dy in -via_block_r..=via_block_r {
+                    for dx in -via_block_r..=via_block_r {
+                        grid.block_cell(gx + dx, gy + dy, layer);
+                    }
+                }
+            }
+            grid.block_via(gx, gy);
+        }
     }
 
     // Precompute pad blocking data: grid cells to block for each net's pads.
@@ -1610,6 +1622,26 @@ pub fn route_design_grid(
         for ft in fanout_traces {
             let layer = match ft.layer.as_str() { "B.Cu" => 1, _ => 0 };
             iter_grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
+        }
+        // Paint BGA escape VIAS as hard obstacles on BOTH layers + block via placement.
+        // Without this, the general router places traces through escape via copper.
+        let via_half = config.via_diameter / 2.0 + config.clearance;
+        let via_gr = (via_half / grid_step).ceil() as i32;
+        for (_net, pts) in escape_points.iter() {
+            for pt in pts {
+                let gx = to_grid(pt.x, grid_step);
+                let gy = to_grid(pt.y, grid_step);
+                // Block both layers (via copper exists on both).
+                for layer in 0..num_layers {
+                    for dy in -via_gr..=via_gr {
+                        for dx in -via_gr..=via_gr {
+                            iter_grid.block_cell(gx + dx, gy + dy, layer);
+                        }
+                    }
+                }
+                // Block via placement at this position.
+                iter_grid.block_via(gx, gy);
+            }
         }
         // Paint ALL pad positions as pad_blocked (soft cost, not hard block).
         // Paint all pad positions as pad_blocked with per-pad radius.
