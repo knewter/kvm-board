@@ -92,7 +92,8 @@ def add_gnd_stitching_vias(pcb, content, grid_mm=5.0, via_size=0.45, via_drill=0
     for v in pcb.vias:
         obstacles.append((v.x, v.y, v.size / 2))
 
-    min_clearance = via_size / 2 + 0.15  # via radius + clearance
+    # Conservative clearance: via pad radius + DRC clearance + manufacturing tolerance.
+    min_clearance = via_size / 2 + 0.2  # via radius + 0.2mm (clearance + tolerance)
 
     # Generate grid positions
     vias_added = []
@@ -157,7 +158,7 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
     for v in pcb.vias:
         obstacles.append((v.x, v.y, v.size / 2))
 
-    min_clearance = via_size / 2 + 0.15
+    min_clearance = via_size / 2 + 0.2
 
     vias_added = []
     for net_name, plane_layer in power_planes.items():
@@ -343,7 +344,7 @@ def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_d
     for v in pcb.vias:
         obstacles.append((v.x, v.y, v.size / 2))
 
-    min_clearance = via_size / 2 + 0.15
+    min_clearance = via_size / 2 + 0.2
 
     def _can_place(x, y):
         for ox, oy, orad in obstacles:
@@ -414,7 +415,7 @@ def add_gnd_pad_vias(pcb, content, via_size=0.3, via_drill=0.15):
     for v in pcb.vias:
         obstacles.append((v.x, v.y, v.size / 2))
 
-    min_clearance = via_size / 2 + 0.15  # match board minimum clearance
+    min_clearance = via_size / 2 + 0.2  # via radius + 0.2mm (clearance + tolerance)
 
     def _is_clear(vx, vy):
         for ox, oy, orad in obstacles:

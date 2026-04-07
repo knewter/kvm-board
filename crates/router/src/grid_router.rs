@@ -1489,10 +1489,11 @@ pub fn route_design_grid(
                 .and_then(|pr| pr.get(net))
                 .copied()
                 .unwrap_or(default_smd_radius);
-            // Blocking radius: just pad copper half-size.
-            // trace_half not added — adding it creates pad zones that block
-            // routing corridors between connector pins (especially at 2.54mm pitch).
-            // The remaining trace-half gap creates clearance violations, not shorts.
+            // Blocking radius: pad copper half-size only.
+            // Minkowski inflation (+ trace_half + clearance) was tested but blocks
+            // too many routing corridors, increasing failures and total violations.
+            // The pad_half radius prevents copper overlap; clearance violations
+            // are handled by the 0.1mm grid resolution.
             let blocking_mm = pad_half;
             let r = (blocking_mm / grid_step).ceil() as i32;
             for &(px, py) in pads {

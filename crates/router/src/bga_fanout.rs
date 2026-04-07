@@ -381,6 +381,8 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
 
     // Emit traces, vias, and escape points.
     for (i, esc) in escapes.iter().enumerate() {
+        // Use 2-coloring layer assignment for all pins.
+        // The crossing graph ensures non-crossing pairs share layers.
         let escape_layer = if layer_assignments[i] == 0 { "F.Cu" } else { "B.Cu" };
 
         // Via-in-pad at pad center.
