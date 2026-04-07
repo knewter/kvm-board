@@ -417,9 +417,9 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // pad_blocked: HARD everywhere. Routes can't go through pad clearance.
-        // Current net's own pads are unblocked via unblock_pad_cell before A*.
-        if self.pad_blocked[idx] > 0 {
+        // pad_blocked: HARD outside escape zones. Inside net_excluded,
+        // pads are soft-penalized (routes can reach own pins but avoid others).
+        if self.pad_blocked[idx] > 0 && !self.net_excluded[idx] {
             return false;
         }
         // net_excluded: own component body → passable.
@@ -453,12 +453,14 @@ impl GridMap {
             let present_overuse = tb - 1;
             cost += present_overuse * pfac;
         }
-        // Inside escape zones: crossing another net's trace costs 10x pfac.
-        // At pfac=8: 800 per cell. A 5-cell crossing = 4000 — more than any
-        // reasonable detour. This forces routes to use vias + other layer
-        // instead of crossing inside component bodies.
-        if self.net_excluded[idx] && tb > 0 {
-            cost += pfac * 10;
+        // Inside escape zones: crossing another net's trace or pad is very expensive.
+        if self.net_excluded[idx] {
+            if tb > 0 {
+                cost += pfac * 10; // trace crossing penalty
+            }
+            if self.pad_blocked[idx] > 0 {
+                cost += ORTHO_COST * 50; // pad proximity: 500 per cell
+            }
         }
         cost
     }
@@ -1634,19 +1636,8 @@ pub fn route_design_grid(
             // via present_cost_at(), not hard-blocked. Full-body exclusion is safe.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
-            // Unblock current net's own pads (so routes can reach them).
-            // Other nets' pads stay blocked (prevents pad-vs-track shorts).
-            if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
-                for pb in &all_pad_blocks[start..end] {
-                    for l in 0..num_layers {
-                        for dy in -pad_gr..=pad_gr {
-                            for dx in -pad_gr..=pad_gr {
-                                iter_grid.unblock_pad_cell(pb.gx + dx, pb.gy + dy, l);
-                            }
-                        }
-                    }
-                }
-            }
+            // Per-net pad unblocking disabled — causes pad_blocked bypass.
+            // Own pads are reachable via net_excluded (component body override).
             // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
             let preferred_layer = if net_name.starts_with("ETH_TX") {
                 Some(0u8) // F.Cu
@@ -2039,18 +2030,6 @@ pub fn route_design_grid(
                 }
             }
 
-            // Re-block current net's pads + clear escape zones for next net.
-            if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
-                for pb in &all_pad_blocks[start..end] {
-                    for l in 0..num_layers {
-                        for dy in -pad_gr..=pad_gr {
-                            for dx in -pad_gr..=pad_gr {
-                                iter_grid.block_pad_cell(pb.gx + dx, pb.gy + dy, l);
-                            }
-                        }
-                    }
-                }
-            }
             iter_grid.set_preferred_layer(None);
             iter_grid.clear_net_excluded();
         }
