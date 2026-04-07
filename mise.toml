@@ -936,6 +936,7 @@ BRIDGE_PID=$!
 
 # 5. Start KVMD (web UI on port 8080)
 echo "=== Starting KVMD ==="
+export PYTHONPATH="$ROOT/software/sim:$KVMD_DIR:${PYTHONPATH:-}"
 cd "$KVMD_DIR"
 uv run run_vm.py \
   --uart "$SIM_DIR/uart-kvmd" \
