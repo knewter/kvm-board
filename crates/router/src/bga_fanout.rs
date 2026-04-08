@@ -209,23 +209,23 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         let class = classify_net(&pin.net_name);
         match class {
             PinClass::Ground => {
-                // GND via-in-pad: through-hole (all layers) at JLCPCB.
-                // Connects F.Cu BGA pad to In1.Cu GND plane.
-                vias.push(ViaResult {
-                    net_name: pin.net_name.clone(),
-                    x: pad.x, y: pad.y,
-                    diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
-                    layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
-                });
-                pad_via_positions.push(pad);
-            }
-            PinClass::Power => {
-                // Power via-in-pad: through-hole at JLCPCB.
+                // GND via-in-pad: through-hole at JLCPCB (free POFV on 6+ layers).
+                // 6-layer stackup: GND plane is In2.Cu.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
                     diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
                     layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
+                });
+                pad_via_positions.push(pad);
+            }
+            PinClass::Power => {
+                // Power via-in-pad: 6-layer stackup power plane is In3.Cu.
+                vias.push(ViaResult {
+                    net_name: pin.net_name.clone(),
+                    x: pad.x, y: pad.y,
+                    diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
+                    layers: ("F.Cu".to_string(), "In3.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
             }
@@ -749,13 +749,13 @@ mod tests {
         // Vias: 1 GND (In1.Cu), 1 power (In2.Cu), 2 signal via-in-pad + 2 escape = 6.
         assert!(result.vias.len() >= 4, "expected at least 4 vias, got {}", result.vias.len());
 
-        // GND via should go to In1.Cu.
+        // GND via should go to GND plane (In2.Cu for 6-layer).
         let gnd_via = result.vias.iter().find(|v| v.net_name == "GND").unwrap();
-        assert_eq!(gnd_via.layers.1, "In1.Cu");
+        assert_eq!(gnd_via.layers.1, "In2.Cu");
 
-        // Power via should go to In2.Cu.
+        // Power via should go to power plane (In3.Cu for 6-layer).
         let pwr_via = result.vias.iter().find(|v| v.net_name == "AVDD33").unwrap();
-        assert_eq!(pwr_via.layers.1, "In2.Cu");
+        assert_eq!(pwr_via.layers.1, "In3.Cu");
 
         // Signal vias should go to B.Cu.
         let sig_via = result.vias.iter().find(|v| v.net_name == "HDMI_HPD").unwrap();

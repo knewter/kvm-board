@@ -1012,14 +1012,13 @@ pub fn grid_astar(
 
         // Layer transition (via) — if multilayer.
         if grid.num_layers > 1 && via_cost > 0 {
-            let other_layer: u8 = if state.layer == 0 { 1 } else { 0 };
-            // Layer offset: other_layer - current_layer is either +1 or -1.
+            // Layer transitions: try all other layers (through-hole vias span all layers).
+            for target_layer in 0..grid.num_layers as u8 {
+                if target_layer == state.layer { continue; }
+            let other_layer = target_layer;
             let layer_offset: isize = other_layer as isize - state.layer as isize;
             let new_idx = (cur_idx_isize + layer_offset) as usize;
 
-            // Via placement: check passability + no via blockage + pad proximity.
-            // Via copper exists on BOTH layers, so check pad_blocked on both.
-            // allowed (escape corridor) overrides pad blocking for vias too.
             let via_on_pad = {
                 let cur_pb = grid.pad_blocked[cur_idx] > 0
                     && !grid.own_pad[cur_idx] && !grid.allowed[cur_idx];
@@ -1029,10 +1028,9 @@ pub fn grid_astar(
             };
             if grid.is_passable_at(new_idx) && !grid.is_via_blocked(state.gx, state.gy)
                 && !via_on_pad {
-                // Extra cost for vias near pads (even if allowed by corridor).
                 let via_pad_cost = if (grid.pad_blocked[cur_idx] > 0 && !grid.own_pad[cur_idx])
                     || (grid.pad_blocked[new_idx] > 0 && !grid.own_pad[new_idx]) {
-                    ORTHO_COST * 50 // Strongly discourage vias on pads
+                    ORTHO_COST * 50
                 } else { 0 };
                 let new_g = g + via_cost + via_pad_cost;
 
@@ -1055,6 +1053,7 @@ pub fn grid_astar(
                     counter += 1;
                 }
             }
+            } // end for target_layer
         }
     }
 
@@ -1351,12 +1350,22 @@ pub fn extract_grid_vias(
     vias
 }
 
+/// Map grid layer index to KiCad layer name.
+/// Signal layers only — plane layers are not in the grid.
+/// For 6-layer [F.Cu, In1.Cu, GND, +3V3, In4.Cu, B.Cu]:
+///   index 0 → F.Cu, 1 → In1.Cu, 2 → In4.Cu, 3 → B.Cu
+/// For 4-layer (2 signal): 0 → F.Cu, 1 → B.Cu
 fn layer_name(layer: u8) -> String {
-    match layer {
-        0 => "F.Cu".to_string(),
-        1 => "B.Cu".to_string(),
-        _ => format!("In{}.Cu", layer - 1),
-    }
+    // Signal layer names for common stackups.
+    // The general pattern: first is F.Cu, last is B.Cu, middle are InN.Cu.
+    static SIGNAL_LAYERS_4: &[&str] = &["F.Cu", "B.Cu"];
+    static SIGNAL_LAYERS_6: &[&str] = &["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"];
+
+    // Try 6-layer first, fall back to 4-layer.
+    let layers = if layer >= 2 { SIGNAL_LAYERS_6 } else { SIGNAL_LAYERS_4 };
+    layers.get(layer as usize)
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("In{}.Cu", layer))
 }
 
 
@@ -1424,7 +1433,7 @@ pub fn route_design_grid(
     pad_via_positions: &[Point],
 ) -> RoutingResult {
     let grid_step = config.grid_step;
-    let num_layers = if config.multilayer { 2 } else { 1 };
+    let num_layers = if config.multilayer { config.num_signal_layers.max(2) } else { 1 };
 
     // Extract obstacles and nominal bounds.
     let (obstacles, nominal_bounds) = crate::obstacles::extract_obstacles(design);

@@ -4,8 +4,8 @@ description = "KVM-Over-IP Carrier Board"
 revision = "0.2.0"
 width = 120.0
 height = 92.0
-layers = 4
-stackup = ["F.Cu", "In1.Cu:GND", "In2.Cu:+3V3", "B.Cu"]
+layers = 6
+stackup = ["F.Cu", "In1.Cu", "In2.Cu:GND", "In3.Cu:+3V3", "In4.Cu", "B.Cu"]
 
 [imports]
 pwr = "circuits/power-supply.toml"

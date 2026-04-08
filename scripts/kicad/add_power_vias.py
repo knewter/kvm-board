@@ -143,11 +143,11 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
     """
     # Power net → plane layer mapping
     power_planes = {
-        "+3V3": "In2.Cu",
-        "+1V2": "In1.Cu",
-        "+2V5": "In2.Cu",  # No dedicated plane, use +3V3 plane and route on it
-        "+1V8": "In2.Cu",
-        "+5V": "In2.Cu",
+        "+3V3": "In3.Cu",   # 6-layer: power plane on In3.Cu
+        "+1V2": "In3.Cu",
+        "+2V5": "In3.Cu",
+        "+1V8": "In3.Cu",
+        "+5V": "In3.Cu",
     }
 
     # Build obstacle map
@@ -447,7 +447,7 @@ def add_gnd_pad_vias(pcb, content, via_size=0.45, via_drill=0.2):
                 vx = px + radius * math.cos(angle)
                 vy = py + radius * math.sin(angle)
                 if _is_clear(vx, vy):
-                    vias_added.append(_via_sexpr(vx, vy, via_size, via_drill, ["F.Cu", "In1.Cu"], gnd_id))
+                    vias_added.append(_via_sexpr(vx, vy, via_size, via_drill, ["F.Cu", "In2.Cu"], gnd_id))
                     obstacles.append((vx, vy, via_size / 2))
                     placed = True
                     break

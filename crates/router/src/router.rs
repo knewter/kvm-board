@@ -34,6 +34,8 @@ pub struct RoutingConfig {
     pub via_clearance: f64,
     /// Enable multi-layer routing (F.Cu + B.Cu). When false, routes on F.Cu only.
     pub multilayer: bool,
+    /// Number of signal routing layers (default 2 for multilayer).
+    pub num_signal_layers: usize,
     /// Grid step in mm for intermediate routing points in the visibility graph.
     /// When > 0, adds a sparse grid of routing waypoints across the board to help
     /// A* find paths through dense obstacle fields. Set to 0.0 to disable.
@@ -59,6 +61,7 @@ impl Default for RoutingConfig {
             via_drill: 0.2,   // JLCPCB 4-layer minimum
             via_clearance: 0.15,
             multilayer: false,
+            num_signal_layers: 2,
             grid_step: 0.0,
             pad_positions: None,
             sibling_nets: None,

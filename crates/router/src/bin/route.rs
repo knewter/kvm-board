@@ -58,7 +58,16 @@ fn main() {
     let mut config = RoutingConfig::default();
     config.multilayer = multilayer;
     if multilayer {
-        config.via_cost = 10.0; // moderate — use vias when needed but don't overuse
+        config.via_cost = 10.0;
+        // Determine signal layer count from design stackup.
+        // Signal layers = total layers - plane layers.
+        let total_layers = design.board.layers;
+        let plane_count = design.board.stackup.as_ref()
+            .map(|st| st.iter().filter(|s| s.contains(':')).count())
+            .unwrap_or(if total_layers > 2 { 2 } else { 0 });
+        config.num_signal_layers = (total_layers as usize).saturating_sub(plane_count).max(2);
+        eprintln!("  {} layers, {} signal, {} planes",
+            total_layers, config.num_signal_layers, plane_count);
     }
 
     // Optional: --grid-step <mm>
