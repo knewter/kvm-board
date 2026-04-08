@@ -1,30 +1,17 @@
 [subcircuit]
 name = "Milk-V Duo S"
-description = "Module socket headers - 2x 26-pin"
+description = "Module socket — 2x 2x13 pin headers (J3/J4 on Duo S board)"
 
 [ports]
+# Only signals available on Duo S pin headers (J3 = 3.3V header).
+# CSI, USB, Ethernet are NOT on headers — they use onboard connectors.
 I2C_SDA = "I2C_SDA"
 I2C_SCL = "I2C_SCL"
-CSI_D0P = "CSI_D0P"
-CSI_D0N = "CSI_D0N"
-CSI_D1P = "CSI_D1P"
-CSI_D1N = "CSI_D1N"
-CSI_CKP = "CSI_CKP"
-CSI_CKN = "CSI_CKN"
-DUOS_TO_ESP32 = "DUOS_TO_ESP32"
-ESP32_TO_DUOS = "ESP32_TO_DUOS"
-ETH_TXP = "ETH_TXP"
-ETH_TXN = "ETH_TXN"
-ETH_RXP = "ETH_RXP"
-ETH_RXN = "ETH_RXN"
-USB_DN2_DP = "USB_DN2_DP"
-USB_DN2_DM = "USB_DN2_DM"
-HDMI_HPD = "HDMI_HPD"
 V3_3 = "+3V3"
 V5 = "+5V"
 GND = "GND"
 
-# -- Header 1: 2x13 pin header --
+# -- Header 1: J1 on carrier = J3 on Duo S (3.3V I/O, 2x13) --
 
 [[component]]
 ref = "J1"
@@ -32,7 +19,9 @@ value = "MilkV-DuoS-Header1"
 footprint = "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical"
 mpn = "PinHeader_2x13_2.54mm"
 
-# -- Header 2: 2x13 pin header --
+# -- Header 2: J2 on carrier = J4 on Duo S (1.8V I/O, 2x13) --
+# J4 carries MIPI DSI (display), audio, GPIOs — not used for KVM.
+# We still provide the header for mechanical support + future use.
 
 [[component]]
 ref = "J2"
@@ -40,9 +29,12 @@ value = "MilkV-DuoS-Header2"
 footprint = "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical"
 mpn = "PinHeader_2x13_2.54mm"
 
-# -- Nets --
+# -- J1 (carrier) = J3 (Duo S) nets --
+# Pin mapping per Duo S J3 pinout:
+#   Pin 1: 3V3, Pin 2: VSYS(5V), Pin 3: I2C4_SCL, Pin 4: VSYS(5V)
+#   Pin 5: I2C4_SDA, Pin 6: GND, Pin 8: UART0_TX, Pin 10: UART0_RX
+#   Pin 9: GND (V1.2+), Pin 14/20/25: GND, Pin 17: 3V3
 
-# J1 signal pins
 [[net]]
 name = "J1_3V3"
 pins = ["J1.1", "J1.17"]
@@ -58,93 +50,33 @@ name = "J1_GND"
 pins = ["J1.6", "J1.9", "J1.14", "J1.20", "J1.25"]
 port = "GND"
 
-[[net]]
-name = "I2C_SDA"
-pins = ["J1.3"]
-port = "I2C_SDA"
-
+# I2C — NOTE: Duo S J3 pin 3 = SCL, pin 5 = SDA (not the other way around)
 [[net]]
 name = "I2C_SCL"
-pins = ["J1.5"]
+pins = ["J1.3"]
 port = "I2C_SCL"
 
 [[net]]
-name = "DUOS_TO_ESP32"
-pins = ["J1.8"]
-port = "DUOS_TO_ESP32"
+name = "I2C_SDA"
+pins = ["J1.5"]
+port = "I2C_SDA"
 
-[[net]]
-name = "ESP32_TO_DUOS"
-pins = ["J1.10"]
-port = "ESP32_TO_DUOS"
+# UART0 — available but not currently used (ESP32 removed, no inter-board UART needed)
+# Pin 8 = UART0_TX (from Duo S), Pin 10 = UART0_RX (to Duo S)
+# Uncomment if UART is needed for debugging or future expansion:
+# [[net]]
+# name = "DUOS_UART_TX"
+# pins = ["J1.8"]
+#
+# [[net]]
+# name = "DUOS_UART_RX"
+# pins = ["J1.10"]
 
-# J2 signal pins
-[[net]]
-name = "CSI_D0P"
-pins = ["J2.1"]
-port = "CSI_D0P"
-
-[[net]]
-name = "CSI_D0N"
-pins = ["J2.2"]
-port = "CSI_D0N"
-
-[[net]]
-name = "CSI_D1P"
-pins = ["J2.3"]
-port = "CSI_D1P"
-
-[[net]]
-name = "CSI_D1N"
-pins = ["J2.4"]
-port = "CSI_D1N"
-
-[[net]]
-name = "CSI_CKP"
-pins = ["J2.5"]
-port = "CSI_CKP"
-
-[[net]]
-name = "CSI_CKN"
-pins = ["J2.6"]
-port = "CSI_CKN"
-
-[[net]]
-name = "USB_DN2_DP"
-pins = ["J2.7"]
-port = "USB_DN2_DP"
-
-[[net]]
-name = "USB_DN2_DM"
-pins = ["J2.8"]
-port = "USB_DN2_DM"
-
-[[net]]
-name = "ETH_TXP"
-pins = ["J2.9"]
-port = "ETH_TXP"
-
-[[net]]
-name = "ETH_TXN"
-pins = ["J2.10"]
-port = "ETH_TXN"
-
-[[net]]
-name = "ETH_RXP"
-pins = ["J2.11"]
-port = "ETH_RXP"
-
-[[net]]
-name = "ETH_RXN"
-pins = ["J2.12"]
-port = "ETH_RXN"
-
-[[net]]
-name = "HDMI_HPD"
-pins = ["J2.13"]
-port = "HDMI_HPD"
+# -- J2 (carrier) = J4 (Duo S) nets --
+# J4 carries MIPI DSI output, audio, PWR_GPIO — not used for KVM core.
+# Only GND pins connected for mechanical stability.
 
 [[net]]
 name = "J2_GND"
-pins = ["J2.14", "J2.17", "J2.20", "J2.25"]
+pins = ["J2.14", "J2.17", "J2.20", "J2.25", "J2.26"]
 port = "GND"

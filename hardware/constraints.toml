@@ -10,22 +10,21 @@ url = "KVM.DBA.WTF"
 back_text = ["kehVM", "KVM.DBA.WTF", "OPEN HARDWARE"]
 
 # ── Module Sockets ──────────────────────────────────────────────
-# Dual-row headers flush to board edge, spaced by module width
-
-[[modules]]
-name = "ESP32"
-headers = ["J3", "J4"]
-spacing = 25
-edge = "left"
+# Duo S plugs in via dual-row headers. ESP32 removed (Duo S handles USB HID).
+# Duo S header spacing: ~38mm (43mm board, headers on opposite edges)
 
 [[modules]]
 name = "DuoS"
 headers = ["J1", "J2"]
-spacing = 25
+spacing = 38
 edge = "right"
 
+# ESP32 module REMOVED — Duo S SG2000 handles USB HID gadget natively
+# (same approach as NanoKVM with SG2002)
+
 # ── Edge Connectors ─────────────────────────────────────────────
-# External connectors placed on board edges
+# J7 (USB-A target) REMOVED — Duo S onboard USB-C handles target USB gadget
+# J9 (RJ45) REMOVED — Duo S has onboard Ethernet with RJ45
 
 [[edges]]
 ref = "J6"
@@ -33,40 +32,26 @@ side = "top"
 align = "pcb_edge_marker"
 label = "KV-01 HDMI IN"
 pcb_edge_offset = 3.5
-rotation = 180  # HDMI opening faces board edge (up)
+rotation = 180
 
 [[edges]]
 ref = "J8"
 side = "top"
 align = "inset"
 label = "KV-02 PWR"
-rotation = 180  # USB-C opening faces board edge (up)
-
-[[edges]]
-ref = "J7"
-side = "top"
-align = "inset"
-label = "KV-03 TARGET"
-rotation = 180  # USB-A opening faces board edge (up)
-
-[[edges]]
-ref = "J9"
-side = "top"
-align = "flush"
-label = "KV-04 ETH"
-rotation = 0
+rotation = 180
 
 [[edges]]
 ref = "J10"
 side = "bottom"
 align = "inset"
-label = "KV-05 CSI"
+label = "KV-03 CSI"
 
 [[edges]]
 ref = "J5"
 side = "bottom"
 align = "inset"
-label = "KV-06 ATX"
+label = "KV-04 ATX"
 
 # ── Component Groups ────────────────────────────────────────────
 # Grouped components placed together in a zone
@@ -99,26 +84,14 @@ zone = "center"
 stack = "horizontal"
 spacing = 2
 
-[[groups]]
-name = "usb_hub"
-refs = ["U6", "X2", "C38", "C39"]
-zone = "under_module:DuoS"
-stack = "vertical"
-spacing = 4
+# USB hub groups REMOVED (ESP32 + USB2514B removed from design)
 
 [[groups]]
 name = "tc358743_filter"
-refs = ["C24", "C28", "C29", "C30"]
+refs = ["C24"]
 zone = "center"
 stack = "vertical"
 spacing = 2
-
-[[groups]]
-name = "usb_hub_caps"
-refs = ["C31", "C32", "C23", "C25", "R8", "R9", "C40"]
-zone = "center"
-stack = "vertical"
-spacing = 1
 
 [[groups]]
 name = "power_3v3_1v8"

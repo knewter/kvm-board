@@ -1,6 +1,6 @@
 [subcircuit]
 name = "Connectors"
-description = "External I/O receptacles"
+description = "External I/O receptacles — HDMI, USB-C power, CSI FPC, ATX"
 
 [ports]
 # HDMI signals
@@ -16,16 +16,9 @@ CEC = "CEC"
 DDC_SCL = "DDC_SCL"
 DDC_SDA = "DDC_SDA"
 HPD = "HDMI_HPD"
-# USB
-USB_UP_DP = "USB_UP_DP"
-USB_UP_DM = "USB_UP_DM"
+# USB-C (power only — no data, Duo S USB-C handles target USB gadget)
 USB_CC1 = "USB_CC1"
 USB_CC2 = "USB_CC2"
-# Ethernet
-ETH_TXP = "ETH_TXP"
-ETH_TXN = "ETH_TXN"
-ETH_RXP = "ETH_RXP"
-ETH_RXN = "ETH_RXN"
 # CSI
 CSI_D0P = "CSI_D0P"
 CSI_D0N = "CSI_D0N"
@@ -52,29 +45,16 @@ value = "HDMI_A"
 footprint = "Connector_Video:HDMI_A_Amphenol_10029449-x01xLF_Horizontal"
 mpn = "10029449-111RLF"
 
-# -- J7: USB-A receptacle (target connection) --
+# J7 (USB-A target) REMOVED — Duo S onboard USB-C handles target USB gadget
+# J9 (RJ45) REMOVED — Duo S has onboard Ethernet with RJ45
 
-[[component]]
-ref = "J7"
-value = "USB_A"
-footprint = "Connector_USB:USB_A_Molex_67643_Horizontal"
-mpn = "67643-0910"
-
-# -- J8: USB-C receptacle (power input) --
+# -- J8: USB-C receptacle (power input only) --
 
 [[component]]
 ref = "J8"
 value = "USB_C"
 footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
 mpn = "TYPE-C-31-M-12"
-
-# -- J9: RJ45 Ethernet --
-
-[[component]]
-ref = "J9"
-value = "RJ45"
-footprint = "Connector_RJ:RJ45_Amphenol_RJHSE538X"
-mpn = "RJHSE5081"
 
 # -- J10: CSI FPC 15-pin --
 
@@ -158,23 +138,7 @@ name = "HDMI_GND"
 pins = ["J6.2", "J6.5", "J6.8", "J6.11", "J6.17", "J6.SH"]
 port = "GND"
 
-# USB-A connector
-[[net]]
-name = "USB_UP_DP"
-pins = ["J7.3"]
-port = "USB_UP_DP"
-
-[[net]]
-name = "USB_UP_DM"
-pins = ["J7.2"]
-port = "USB_UP_DM"
-
-[[net]]
-name = "USB_A_GND"
-pins = ["J7.4", "J7.SH"]
-port = "GND"
-
-# USB-C power connector
+# USB-C power connector (power only — data lines unused)
 [[net]]
 name = "USB_C_VBUS"
 pins = ["J8.A4", "J8.B4", "J8.A9", "J8.B9"]
@@ -191,47 +155,11 @@ pins = ["J8.B5"]
 port = "USB_CC2"
 
 [[net]]
-name = "USB_C_DP"
-pins = ["J8.A6", "J8.B6"]
-port = "USB_UP_DP"
-
-[[net]]
-name = "USB_C_DM"
-pins = ["J8.A7", "J8.B7"]
-port = "USB_UP_DM"
-
-[[net]]
 name = "USB_C_GND"
 pins = ["J8.A1", "J8.A12", "J8.B1", "J8.B12", "J8.S1"]
 port = "GND"
 
-# RJ45 Ethernet
-[[net]]
-name = "ETH_TXP"
-pins = ["J9.1"]
-port = "ETH_TXP"
-
-[[net]]
-name = "ETH_TXN"
-pins = ["J9.2"]
-port = "ETH_TXN"
-
-[[net]]
-name = "ETH_RXP"
-pins = ["J9.3"]
-port = "ETH_RXP"
-
-[[net]]
-name = "ETH_RXN"
-pins = ["J9.6"]
-port = "ETH_RXN"
-
-[[net]]
-name = "ETH_GND"
-pins = ["J9.SH"]
-port = "GND"
-
-# CSI FPC connector
+# CSI FPC connector (TC358743 CSI output → Duo S camera input)
 [[net]]
 name = "CSI_FPC_GND"
 pins = ["J10.1", "J10.4", "J10.7", "J10.10", "J10.11", "J10.12", "J10.13", "J10.14", "J10.15"]
@@ -266,3 +194,5 @@ port = "CSI_CKP"
 name = "CSI_CKN"
 pins = ["J10.9"]
 port = "CSI_CKN"
+
+# ATX front panel connector (directly owned by atx-control.toml via J5)

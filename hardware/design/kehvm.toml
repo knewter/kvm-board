@@ -10,11 +10,11 @@ stackup = ["F.Cu", "In1.Cu", "In2.Cu:GND", "In3.Cu:+3V3", "In4.Cu", "B.Cu"]
 [imports]
 pwr = "circuits/power-supply.toml"
 hdmi = "circuits/hdmi-capture.toml"
-usb = "circuits/usb-hub.toml"
 duos = "circuits/milkv-duos.toml"
-esp32 = "circuits/esp32-s3.toml"
 atx = "circuits/atx-control.toml"
 conn = "circuits/connectors.toml"
+# Removed: usb (USB2514B hub) — Duo S USB gadget handles HID directly
+# Removed: esp32 (ESP32-S3) — Duo S handles USB HID, no separate MCU needed
 
 # ── Power rails ──────────────────────────────────────────────────────
 # These nets merge port-connected nets from multiple subcircuits.
@@ -112,32 +112,6 @@ pins = []
 name = "CSI_CKN"
 pins = []
 
-# ── USB hub: upstream to connectors, downstream to modules ───────────
-
-[[net]]
-name = "USB_UP_DP"
-pins = []
-
-[[net]]
-name = "USB_UP_DM"
-pins = []
-
-[[net]]
-name = "USB_DN1_DP"
-pins = []
-
-[[net]]
-name = "USB_DN1_DM"
-pins = []
-
-[[net]]
-name = "USB_DN2_DP"
-pins = []
-
-[[net]]
-name = "USB_DN2_DM"
-pins = []
-
 # ── USB-C CC lines: connector <-> power supply pull-downs ────────────
 
 [[net]]
@@ -148,7 +122,10 @@ pins = []
 name = "USB_CC2"
 pins = []
 
-# ── I2C bus: TC358743 <-> Duo S <-> ESP32 ────────────────────────────
+# USB hub and ESP32 USB signals removed — Duo S USB gadget connects
+# directly via its onboard Type-C port. J7 (USB-A) removed from carrier.
+
+# ── I2C bus: TC358743 <-> Duo S ──────────────────────────────────────
 
 [[net]]
 name = "I2C_SCL"
@@ -176,33 +153,8 @@ pins = []
 name = "HDMI_HPD"
 pins = []
 
-# ── UART: Duo S <-> ESP32 ────────────────────────────────────────────
-
-[[net]]
-name = "DUOS_TO_ESP32"
-pins = []
-
-[[net]]
-name = "ESP32_TO_DUOS"
-pins = []
-
-# ── Ethernet: Duo S <-> RJ45 connector ───────────────────────────────
-
-[[net]]
-name = "ETH_TXP"
-pins = []
-
-[[net]]
-name = "ETH_TXN"
-pins = []
-
-[[net]]
-name = "ETH_RXP"
-pins = []
-
-[[net]]
-name = "ETH_RXN"
-pins = []
+# UART (ESP32) removed — no ESP32 on board
+# Ethernet removed — Duo S has onboard RJ45
 
 # ── ATX control: optocouplers <-> ATX header (via connectors) ────────
 
