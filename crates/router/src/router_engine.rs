@@ -41,6 +41,63 @@ impl Obstacle {
     }
 }
 
+use rstar::{RTree, RTreeObject, AABB};
+
+impl RTreeObject for Obstacle {
+    type Envelope = AABB<[f64; 2]>;
+    fn envelope(&self) -> Self::Envelope {
+        AABB::from_corners([self.x_min, self.y_min], [self.x_max, self.y_max])
+    }
+}
+
+impl Obstacle {
+    /// Cohen-Sutherland segment-vs-rectangle intersection test.
+    pub fn blocks_segment(&self, ax: f64, ay: f64, bx: f64, by: f64) -> bool {
+        let mut x0 = ax; let mut y0 = ay;
+        let mut x1 = bx; let mut y1 = by;
+        for _ in 0..4 {
+            let c0 = self.outcode(x0, y0);
+            let c1 = self.outcode(x1, y1);
+            if c0 & c1 != 0 { return false; }
+            if c0 == 0 && c1 == 0 { return true; }
+            let c = if c0 != 0 { c0 } else { c1 };
+            let dx = x1 - x0; let dy = y1 - y0;
+            let (nx, ny);
+            if c & 1 != 0 { let t = (self.x_min - x0) / dx; nx = self.x_min; ny = y0 + t * dy; }
+            else if c & 2 != 0 { let t = (self.x_max - x0) / dx; nx = self.x_max; ny = y0 + t * dy; }
+            else if c & 4 != 0 { let t = (self.y_min - y0) / dy; nx = x0 + t * dx; ny = self.y_min; }
+            else { let t = (self.y_max - y0) / dy; nx = x0 + t * dx; ny = self.y_max; }
+            if c == self.outcode(x0, y0) { x0 = nx; y0 = ny; }
+            else { x1 = nx; y1 = ny; }
+        }
+        true
+    }
+
+    fn outcode(&self, x: f64, y: f64) -> u8 {
+        let mut c = 0u8;
+        if x < self.x_min { c |= 1; }
+        if x > self.x_max { c |= 2; }
+        if y < self.y_min { c |= 4; }
+        if y > self.y_max { c |= 8; }
+        c
+    }
+}
+
+/// Build an R-tree from obstacles.
+pub fn build_rtree(obstacles: &[Obstacle]) -> RTree<Obstacle> {
+    RTree::bulk_load(obstacles.to_vec())
+}
+
+/// Query obstacles whose bounding boxes overlap a square region around (x, y).
+pub fn query_nearby<'a>(tree: &'a RTree<Obstacle>, x: f64, y: f64, radius: f64) -> Vec<&'a Obstacle> {
+    let envelope = AABB::from_corners([x - radius, y - radius], [x + radius, y + radius]);
+    tree.locate_in_envelope(&envelope).collect()
+}
+
+fn dist(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    ((x2 - x1).powi(2) + (y2 - y1).powi(2)).sqrt()
+}
+
 /// Route all nets using VG + push-and-shove.
 pub fn route_all(
     _net_pins: &[(String, Vec<Point>)],
@@ -51,5 +108,37 @@ pub fn route_all(
         vias: Vec::new(),
         failed: Vec::new(),
         iterations: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rtree_finds_nearby_obstacles() {
+        let obs = vec![
+            Obstacle::from_pad(10.0, 10.0, 0.5, 0.5, 0.1, "net_a", 0),
+            Obstacle::from_pad(20.0, 20.0, 0.5, 0.5, 0.1, "net_b", 0),
+            Obstacle::from_pad(10.5, 10.5, 0.3, 0.3, 0.1, "net_c", 0),
+        ];
+        let tree = build_rtree(&obs);
+        let nearby = query_nearby(&tree, 10.0, 10.0, 2.0);
+        assert_eq!(nearby.len(), 2);
+    }
+
+    #[test]
+    fn segment_blocks_visibility() {
+        let obs = Obstacle::from_segment(5.0, 0.0, 5.0, 10.0, 0.15, "blocker", 0);
+        assert!(obs.blocks_segment(0.0, 5.0, 10.0, 5.0));
+        assert!(!obs.blocks_segment(0.0, 0.0, 4.0, 0.0));
+    }
+
+    #[test]
+    fn contains_point_inside() {
+        let obs = Obstacle::from_pad(5.0, 5.0, 1.0, 1.0, 0.0, "test", 0);
+        assert!(obs.contains(5.0, 5.0));
+        assert!(obs.contains(4.5, 4.5));
+        assert!(!obs.contains(3.0, 3.0));
     }
 }
