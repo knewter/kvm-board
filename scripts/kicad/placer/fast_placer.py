@@ -177,10 +177,13 @@ def place_fast(
                 exclusion_zones=excl_zones_um)
 
             # ePlace-style density weight feedback
-            if overflow > target_density:
-                w_dn_current *= 1.0 + 0.01 * (overflow - target_density)
+            # Target overflow for feedback: 0.2 (tighter than target_density).
+            # When overflow > 0.2, increase w_dn to spread components more.
+            overflow_target = 0.2
+            if overflow > overflow_target:
+                w_dn_current *= 1.0 + 0.02 * (overflow - overflow_target)
             else:
-                w_dn_current *= 0.995
+                w_dn_current *= 0.998
             w_dn_current = max(0.1, min(w_dn_current, 50.0))
 
             # 3. Near constraint gradient (analytical)
