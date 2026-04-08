@@ -66,8 +66,18 @@ fn main() {
             .map(|st| st.iter().filter(|s| s.contains(':')).count())
             .unwrap_or(if total_layers > 2 { 2 } else { 0 });
         config.num_signal_layers = (total_layers as usize).saturating_sub(plane_count).max(2);
-        eprintln!("  {} layers, {} signal, {} planes",
-            total_layers, config.num_signal_layers, plane_count);
+        // Extract signal layer names from stackup (layers without ":" are signal layers).
+        if let Some(ref stackup) = design.board.stackup {
+            config.signal_layers = stackup.iter()
+                .filter(|s| !s.contains(':'))
+                .cloned()
+                .collect();
+            if config.signal_layers.is_empty() {
+                config.signal_layers = vec!["F.Cu".to_string(), "B.Cu".to_string()];
+            }
+        }
+        eprintln!("  {} layers, {} signal, {} planes, signal: {:?}",
+            total_layers, config.num_signal_layers, plane_count, config.signal_layers);
     }
 
     // Optional: --grid-step <mm>

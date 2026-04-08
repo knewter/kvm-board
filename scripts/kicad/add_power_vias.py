@@ -93,7 +93,7 @@ def add_gnd_stitching_vias(pcb, content, grid_mm=5.0, via_size=0.4, via_drill=0.
         obstacles.append((v.x, v.y, v.size / 2))
 
     # Conservative clearance: via pad radius + DRC clearance + manufacturing tolerance.
-    min_clearance = via_size / 2 + 0.2  # via radius + 0.2mm (clearance + tolerance)
+    min_clearance = via_size / 2 + 0.3  # via radius + clearance + grid_step tolerance
 
     # Generate grid positions
     vias_added = []
@@ -415,7 +415,7 @@ def add_gnd_pad_vias(pcb, content, via_size=0.4, via_drill=0.2):
     for v in pcb.vias:
         obstacles.append((v.x, v.y, v.size / 2))
 
-    min_clearance = via_size / 2 + 0.2  # via radius + 0.2mm (clearance + tolerance)
+    min_clearance = via_size / 2 + 0.3  # via radius + clearance + grid_step tolerance
 
     def _is_clear(vx, vy):
         for ox, oy, orad in obstacles:

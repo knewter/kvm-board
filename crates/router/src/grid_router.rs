@@ -448,7 +448,11 @@ impl GridMap {
             return false;
         }
         if self.allowed[idx] {
-            return true;
+            // allowed overrides component body blocking (for pin escape),
+            // but NOT via obstacles from other nets. Vias block ALL layers
+            // and must never be traversed by foreign traces.
+            let xy_idx = idx / self.num_layers;
+            return self.blocked_vias[xy_idx] == 0;
         }
         self.blocked[idx] == 0
     }
@@ -664,12 +668,9 @@ impl GridMap {
     }
 
     /// Paint all component obstacles onto the grid.
-    pub fn paint_obstacles(&mut self, obstacles: &[Obstacle], clearance: f64) {
+    pub fn paint_obstacles(&mut self, obstacles: &[Obstacle], clearance: f64, signal_layers: &[String]) {
         for obs in obstacles {
-            let layer = match obs.layer.as_str() {
-                "B.Cu" => 1,
-                _ => 0,
-            };
+            let layer = layer_name_to_index_cfg(&obs.layer, signal_layers);
             self.paint_rect(&obs.rect, clearance, layer);
         }
     }
@@ -1324,6 +1325,7 @@ pub fn grid_path_to_world(
 pub fn split_grid_path_by_layer(
     path: &[(i32, i32, u8)],
     grid_step: f64,
+    signal_layers: &[String],
 ) -> Vec<(String, Vec<(f64, f64)>)> {
     if path.is_empty() {
         return Vec::new();
@@ -1337,7 +1339,7 @@ pub fn split_grid_path_by_layer(
         if layer != current_layer {
             // Layer transition — close current segment.
             if !current_points.is_empty() {
-                segments.push((layer_name(current_layer), current_points.clone()));
+                segments.push((layer_name_cfg(current_layer, signal_layers), current_points.clone()));
             }
             current_points.clear();
             // The via point starts the new segment at the same (x,y).
@@ -1351,7 +1353,7 @@ pub fn split_grid_path_by_layer(
     }
 
     if !current_points.is_empty() {
-        segments.push((layer_name(current_layer), current_points));
+        segments.push((layer_name_cfg(current_layer, signal_layers), current_points));
     }
 
     segments
@@ -1380,17 +1382,16 @@ pub fn extract_grid_vias(
 /// For 6-layer [F.Cu, In1.Cu, GND, +3V3, In4.Cu, B.Cu]:
 ///   index 0 → F.Cu, 1 → In1.Cu, 2 → In4.Cu, 3 → B.Cu
 /// For 4-layer (2 signal): 0 → F.Cu, 1 → B.Cu
-fn layer_name(layer: u8) -> String {
-    // Signal layer names for common stackups.
-    // The general pattern: first is F.Cu, last is B.Cu, middle are InN.Cu.
-    static SIGNAL_LAYERS_4: &[&str] = &["F.Cu", "B.Cu"];
-    static SIGNAL_LAYERS_6: &[&str] = &["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"];
-
-    // Try 6-layer first, fall back to 4-layer.
-    let layers = if layer >= 2 { SIGNAL_LAYERS_6 } else { SIGNAL_LAYERS_4 };
-    layers.get(layer as usize)
-        .map(|s| s.to_string())
+fn layer_name_cfg(layer: u8, signal_layers: &[String]) -> String {
+    signal_layers.get(layer as usize)
+        .cloned()
         .unwrap_or_else(|| format!("In{}.Cu", layer))
+}
+
+/// Convert KiCad layer name to grid signal layer index using config.
+/// Falls back to positional guess if not found.
+fn layer_name_to_index_cfg(name: &str, signal_layers: &[String]) -> usize {
+    signal_layers.iter().position(|s| s == name).unwrap_or(0)
 }
 
 
@@ -1471,12 +1472,12 @@ pub fn route_design_grid(
     let mut grid = GridMap::new(&bounds, grid_step, num_layers);
 
     // Paint component obstacles.
-    grid.paint_obstacles(&obstacles, config.clearance);
+    grid.paint_obstacles(&obstacles, config.clearance, &config.signal_layers);
 
     // Paint BGA fanout escape traces as HARD component obstacles.
     // paint_trace_path → block_cell (hard blocked[]).
     for ft in fanout_traces {
-        let layer = match ft.layer.as_str() { "B.Cu" => 1usize, _ => 0usize };
+        let layer = layer_name_to_index_cfg(&ft.layer, &config.signal_layers);
         grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
     }
     // Paint BGA escape vias as hard obstacles on both layers.
@@ -1655,10 +1656,10 @@ pub fn route_design_grid(
     for iteration in 0..config.max_iterations {
         // Reset grid to just component obstacles for each iteration.
         let mut iter_grid = GridMap::new(&bounds, grid_step, num_layers);
-        iter_grid.paint_obstacles(&obstacles, config.clearance);
+        iter_grid.paint_obstacles(&obstacles, config.clearance, &config.signal_layers);
         // Paint BGA fanout escape traces as hard obstacles (each iteration).
         for ft in fanout_traces {
-            let layer = match ft.layer.as_str() { "B.Cu" => 1, _ => 0 };
+            let layer = layer_name_to_index_cfg(&ft.layer, &config.signal_layers);
             iter_grid.paint_trace_path(&ft.points, ft.width / 2.0 + config.clearance, layer);
         }
         // Paint BGA escape VIAS as hard obstacles on BOTH layers + block via placement.
@@ -1928,7 +1929,7 @@ pub fn route_design_grid(
                     // better clearance from obstacles than L-bend equivalents.
                     let tightened = simplified;
 
-                    let segments = split_grid_path_by_layer(&tightened, grid_step);
+                    let segments = split_grid_path_by_layer(&tightened, grid_step, &config.signal_layers);
                     for (layer_str, points) in &segments {
                         if points.len() >= 2 {
                             routes.push(RouteResult {
@@ -2048,7 +2049,7 @@ pub fn route_design_grid(
                             for rp in &retry_paths {
                                 let simp = simplify_path(rp);
                                 let tight = simp;
-                                for (ls, pts) in split_grid_path_by_layer(&tight, grid_step) {
+                                for (ls, pts) in split_grid_path_by_layer(&tight, grid_step, &config.signal_layers) {
                                     if pts.len() >= 2 { routes.push(RouteResult { net_name: net_name.clone(), points: pts, layer: ls, width: config.trace_width }); }
                                 }
                                 for (vx, vy, _, _) in extract_grid_vias(&tight, grid_step, config.via_diameter, config.via_drill) {
@@ -2123,7 +2124,7 @@ pub fn route_design_grid(
                                             }}}
                                             let simp = simplify_path(&p);
                                             let tight = simp;
-                                            for (ls,pts) in split_grid_path_by_layer(&tight,grid_step) {
+                                            for (ls,pts) in split_grid_path_by_layer(&tight,grid_step,&config.signal_layers) {
                                                 if pts.len()>=2 { routes.push(RouteResult{net_name:bname.clone(),points:pts,layer:ls,width:config.trace_width}); }
                                             }
                                             for (vx,vy,_,_) in extract_grid_vias(&tight,grid_step,config.via_diameter,config.via_drill) {
@@ -2228,7 +2229,7 @@ pub fn route_design_grid(
                             iter_grid.exclude_for_net(gx+ex,gy+ey,layer as usize);
                         }}}
                         let tight = simplify_path(&p);
-                        for (ls,pts) in split_grid_path_by_layer(&tight,grid_step) {
+                        for (ls,pts) in split_grid_path_by_layer(&tight,grid_step,&config.signal_layers) {
                             if pts.len()>=2 { routes.push(RouteResult{net_name:fname.clone(),points:pts,layer:ls,width:config.trace_width}); }
                         }
                         for (vx,vy,_,_) in extract_grid_vias(&tight,grid_step,config.via_diameter,config.via_drill) {
@@ -2799,7 +2800,8 @@ mod tests {
             (10, 0, 1),  // via
             (20, 0, 1),
         ];
-        let segments = split_grid_path_by_layer(&path, 0.1);
+        let sl = vec!["F.Cu".to_string(), "B.Cu".to_string()];
+        let segments = split_grid_path_by_layer(&path, 0.1, &sl);
         assert_eq!(segments.len(), 2);
         assert_eq!(segments[0].0, "F.Cu");
         assert_eq!(segments[1].0, "B.Cu");

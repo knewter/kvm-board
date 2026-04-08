@@ -50,6 +50,10 @@ pub struct RoutingConfig {
     /// Config-driven preferred layer per net (from constraints.toml diff_pairs).
     /// Replaces hardcoded net-name-to-layer if/else chain.
     pub layer_prefs: Option<std::collections::HashMap<String, u8>>,
+    /// Signal layer names in grid order (index 0 = first signal layer, etc.).
+    /// Derived from stackup by filtering out plane layers.
+    /// Example: ["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"] for a 6-layer board.
+    pub signal_layers: Vec<String>,
 }
 
 impl Default for RoutingConfig {
@@ -69,6 +73,7 @@ impl Default for RoutingConfig {
             pad_positions: None,
             sibling_nets: None,
             layer_prefs: None,
+            signal_layers: vec!["F.Cu".to_string(), "B.Cu".to_string()],
         }
     }
 }
