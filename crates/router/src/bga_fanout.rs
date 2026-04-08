@@ -44,6 +44,10 @@ pub struct BgaConfig {
     pub via_diameter: f64,
     /// Via drill for escape routing (from RoutingConfig).
     pub via_drill: f64,
+    /// BGA via-in-pad diameter (POFV, from RoutingConfig).
+    pub bga_vip_diameter: f64,
+    /// BGA via-in-pad drill (POFV, from RoutingConfig).
+    pub bga_vip_drill: f64,
 }
 
 /// The result of BGA fanout for a single component.
@@ -249,11 +253,10 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // JLCPCB 6-layer capabilities: 0.09mm min trace/clearance.
     // Use 0.1mm for safety margin.
     let trace_width = 0.1;
-    // Via-in-pad: 0.3mm pad / 0.2mm drill (POFV at JLCPCB).
-    // Fits inside 0.35mm BGA pad at 0.5mm pitch.
-    // Requires "plated over filled via" option at fabrication.
-    let vip_diameter = 0.3;
-    let vip_drill = 0.2;
+    // Via-in-pad: from config (POFV at JLCPCB).
+    // Must fit inside BGA pad (pitch * 0.7 max).
+    let vip_diameter = config.bga_vip_diameter;
+    let vip_drill = config.bga_vip_drill;
     // Escape via: uses general routing config size (JLCPCB standard).
     let escape_via_diameter = config.via_diameter;
     let escape_via_drill = config.via_drill;
@@ -628,6 +631,8 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph, routing_config: &crate::rout
             pins: bga_pins,
             via_diameter: routing_config.via_diameter,
             via_drill: routing_config.via_drill,
+            bga_vip_diameter: routing_config.bga_vip_diameter,
+            bga_vip_drill: routing_config.bga_vip_drill,
         };
 
         let result = fanout_bga(&config);
@@ -789,6 +794,8 @@ mod tests {
             pins: vec![],
             via_diameter: 0.4,
             via_drill: 0.2,
+            bga_vip_diameter: 0.3,
+            bga_vip_drill: 0.2,
         };
 
         // A1 should be at top-left of grid.
@@ -836,6 +843,8 @@ mod tests {
             body_size: 5.0,
             via_diameter: 0.4,
             via_drill: 0.2,
+            bga_vip_diameter: 0.3,
+            bga_vip_drill: 0.2,
             pins: vec![
                 BgaPin { row: 0, col: 0, net_name: "HDMI_HPD".to_string() },  // Signal, row A -> up
                 BgaPin { row: 0, col: 1, net_name: "GND".to_string() },        // Ground
@@ -901,6 +910,8 @@ mod tests {
             body_size: 5.0,
             via_diameter: 0.4,
             via_drill: 0.2,
+            bga_vip_diameter: 0.3,
+            bga_vip_drill: 0.2,
             pins: vec![
                 BgaPin { row: 3, col: 1, net_name: "SIG_TEST".to_string() },
             ],
@@ -936,6 +947,8 @@ mod tests {
             body_size: 5.0,
             via_diameter: 0.4,
             via_drill: 0.2,
+            bga_vip_diameter: 0.3,
+            bga_vip_drill: 0.2,
             pins: vec![
                 BgaPin { row: 0, col: 0, net_name: "SIG_A".to_string() },
                 BgaPin { row: 0, col: 3, net_name: "SIG_B".to_string() },

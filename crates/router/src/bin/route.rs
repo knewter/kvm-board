@@ -91,6 +91,8 @@ fn main() {
     if let Some(v) = parse_arg("--via-drill") { config.via_drill = v; }
     if let Some(v) = parse_arg("--clearance") { config.clearance = v; }
     if let Some(v) = parse_arg("--trace-width") { config.trace_width = v; }
+    if let Some(v) = parse_arg("--bga-vip-size") { config.bga_vip_diameter = v; }
+    if let Some(v) = parse_arg("--bga-vip-drill") { config.bga_vip_drill = v; }
 
     // Load pad positions if provided
     if let Some(pad_path) = pad_positions_path {

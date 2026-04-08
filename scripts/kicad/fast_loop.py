@@ -722,10 +722,12 @@ def main():
         # Extract routing defaults for the Rust router
         rd = _ct.get("routing", {}).get("defaults", {})
         net_meta["grid_step"] = str(rd.get("grid_step", 0.1))
-        net_meta["via_size"] = str(rd.get("via_size", 0.4))
+        net_meta["via_size"] = str(rd.get("via_size", 0.45))
         net_meta["via_drill"] = str(rd.get("via_drill", 0.2))
         net_meta["clearance"] = str(rd.get("clearance", 0.1))
         net_meta["trace_width"] = str(rd.get("trace_width", 0.1))
+        net_meta["bga_vip_size"] = str(rd.get("bga_vip_size", 0.3))
+        net_meta["bga_vip_drill"] = str(rd.get("bga_vip_drill", 0.2))
         if net_meta["power_nets"]:
             log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs, {len(net_meta['layer_prefs'])} layer prefs")
 
@@ -1114,6 +1116,8 @@ def main():
                  "--via-drill", net_meta.get("via_drill", "0.2"),
                  "--clearance", net_meta.get("clearance", "0.1"),
                  "--trace-width", net_meta.get("trace_width", "0.1"),
+                 "--bga-vip-size", net_meta.get("bga_vip_size", "0.3"),
+                 "--bga-vip-drill", net_meta.get("bga_vip_drill", "0.2"),
                  "--pad-positions", pad_pos_path],
                 capture_output=True, text=True, timeout=600,
             )
