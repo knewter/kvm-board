@@ -1019,11 +1019,11 @@ pub fn grid_astar(
             let layer_offset: isize = other_layer as isize - state.layer as isize;
             let new_idx = (cur_idx_isize + layer_offset) as usize;
 
+            // Via placement: check pad_blocked on BOTH layers.
+            // No allowed override — vias must never land on other nets' pads.
             let via_on_pad = {
-                let cur_pb = grid.pad_blocked[cur_idx] > 0
-                    && !grid.own_pad[cur_idx] && !grid.allowed[cur_idx];
-                let new_pb = grid.pad_blocked[new_idx] > 0
-                    && !grid.own_pad[new_idx] && !grid.allowed[new_idx];
+                let cur_pb = grid.pad_blocked[cur_idx] > 0 && !grid.own_pad[cur_idx];
+                let new_pb = grid.pad_blocked[new_idx] > 0 && !grid.own_pad[new_idx];
                 cur_pb || new_pb
             };
             if grid.is_passable_at(new_idx) && !grid.is_via_blocked(state.gx, state.gy)
@@ -1760,12 +1760,18 @@ pub fn route_design_grid(
             // and `allowed` overrides pad_blocked in is_passable_at.
             // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
             // Layer preferences to separate congested signal groups.
+            // Diff pairs get opposite layers to prevent shorting when
+            // our router can't maintain controlled spacing.
             let preferred_layer = if net_name.starts_with("ETH_TX") {
                 Some(0u8) // F.Cu
             } else if net_name.starts_with("ETH_RX") {
                 Some(1u8) // In1.Cu
+            } else if net_name == "USB_UP_DP" || net_name == "USB_DN1_DP" || net_name == "USB_DN2_DP" {
+                Some(0u8) // F.Cu — USB D+ on one layer
+            } else if net_name == "USB_UP_DM" || net_name == "USB_DN1_DM" || net_name == "USB_DN2_DM" {
+                Some(3u8) // B.Cu — USB D- on opposite layer
             } else if net_name.contains("HDD_LED") || net_name.contains("PWR_LED_SENSE") {
-                Some(1u8) // In1.Cu — separate from PWR_LED/BTN on B.Cu
+                Some(1u8) // In1.Cu
             } else if net_name.contains("PWR_LED") || net_name.contains("PWR_BTN") {
                 Some(2u8) // In4.Cu
             } else if net_name.contains("RST_BTN") {

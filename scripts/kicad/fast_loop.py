@@ -757,7 +757,7 @@ def main():
                 cx, cy = prev_placed[ref][0], prev_placed[ref][1]
             else:
                 cx, cy = cfg.width / 2, cfg.height / 2
-            corr_w, corr_len = 5.0, 10.0  # 5mm wide, 10mm long corridors
+            corr_w, corr_len = 8.0, 12.0  # 8mm wide, 12mm long corridors (was 5x10)
             bga_corridors.extend([
                 (cx - corr_w / 2, cy - h / 2 - corr_len, corr_w, corr_len),  # up
                 (cx - corr_w / 2, cy + h / 2,             corr_w, corr_len),  # down
