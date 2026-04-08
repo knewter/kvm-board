@@ -141,15 +141,43 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
         elif side == "right":
             initial_positions[idx] = (bw - w / 2 - cfg.edge_margin, bh / 2)
 
-    # Distribute top-edge connectors evenly
+    # Distribute top-edge connectors evenly, BETWEEN module header zones.
+    # Module headers on left/right edges occupy X ranges that top-edge
+    # connectors must avoid (modules plug in and create a physical roof).
     if top_connectors:
+        # Compute reserved X zones from module constraints.
+        reserved_x = []  # [(x_min, x_max), ...]
+        for mc in pi.module_constraints:
+            headers = mc.get("headers", [])
+            spacing = mc.get("spacing", 25.0)
+            edge = mc.get("edge", "")
+            if not headers or not edge:
+                continue
+            # Estimate module header zone from edge constraint
+            hw = max((pi.comp_widths[pi.comp_refs.index(h)] for h in headers if h in pi.comp_refs), default=6.0)
+            if edge == "left":
+                reserved_x.append((0, hw + spacing + cfg.edge_margin + 2.0))
+            elif edge == "right":
+                reserved_x.append((bw - hw - spacing - cfg.edge_margin - 2.0, bw))
+
+        # Available X range: exclude reserved zones + edge margins
+        avail_min = cfg.edge_margin
+        avail_max = bw - cfg.edge_margin
+        for (rx_min, rx_max) in reserved_x:
+            if rx_min <= avail_min + 1:
+                avail_min = max(avail_min, rx_max)
+            if rx_max >= avail_max - 1:
+                avail_max = min(avail_max, rx_min)
+
         total_w = sum(w for _, _, w, _ in top_connectors)
-        available = bw - 2 * cfg.edge_margin
-        gap = max(1.0, (available - total_w) / max(len(top_connectors), 1))
-        x_cursor = cfg.edge_margin
+        available = avail_max - avail_min
+        gap = max(1.0, (available - total_w) / max(len(top_connectors) + 1, 1))
+        x_cursor = avail_min + gap
         for idx, kref, w, h in top_connectors:
             initial_positions[idx] = (x_cursor + w / 2, h / 2 + cfg.edge_margin)
             x_cursor += w + gap
+        print(f"  Top-edge connectors: X range [{avail_min:.0f}, {avail_max:.0f}]mm "
+              f"({len(top_connectors)} connectors, {len(reserved_x)} module zones excluded)")
 
     # Distribute bottom-edge connectors evenly, avoiding the cartouche zone.
     # The cartouche occupies the right 40% + 1mm of the bottom edge.
