@@ -144,8 +144,9 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
     # Distribute top-edge connectors evenly
     if top_connectors:
         total_w = sum(w for _, _, w, _ in top_connectors)
-        gap = (bw - total_w) / (len(top_connectors) + 1)
-        x_cursor = gap
+        available = bw - 2 * cfg.edge_margin
+        gap = max(1.0, (available - total_w) / max(len(top_connectors), 1))
+        x_cursor = cfg.edge_margin
         for idx, kref, w, h in top_connectors:
             initial_positions[idx] = (x_cursor + w / 2, h / 2 + cfg.edge_margin)
             x_cursor += w + gap

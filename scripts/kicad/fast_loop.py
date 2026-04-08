@@ -768,6 +768,22 @@ def main():
             log(f"  BGA corridors: {len(bga_corridors)} zones for {len(pi.bga_indices)} BGAs")
         cart_excl = cart_excl + bga_corridors
 
+        # Connector body exclusion zones: prevent other components from
+        # being placed inside the physical body of edge connectors.
+        conn_excl = []
+        for i, ref in enumerate(pi.comp_refs):
+            if ref.startswith("J") and ref in fixed_refs:
+                w, h = pi.comp_widths[i], pi.comp_heights[i]
+                if ref in prev_placed:
+                    cx, cy = prev_placed[ref][0], prev_placed[ref][1]
+                else:
+                    continue
+                margin = 2.0
+                conn_excl.append((cx - w/2 - margin, cy - h/2 - margin, w + 2*margin, h + 2*margin))
+        if conn_excl:
+            print(f"  Connector keepouts: {len(conn_excl)} zones")
+        cart_excl = cart_excl + conn_excl
+
         placed = place(pi, cfg, net_weights=net_weights, exclusion_zones_mm=cart_excl,
                        prev_positions={r: (x, y) for r, (x, y, _) in prev_placed.items()} if prev_placed else None)
         log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
