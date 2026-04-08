@@ -440,8 +440,12 @@ impl GridMap {
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
         // Other nets' pads: HARD BLOCK, unless in an allowed escape corridor.
-        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] && !self.allowed[idx] {
-            return false;
+        // High pad_blocked count (>5) means many nets block this cell — likely
+        // an unnetted PTH pad that should NEVER be traversed even in corridors.
+        if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
+            if !self.allowed[idx] || self.pad_blocked[idx] > 5 {
+                return false;
+            }
         }
         // trace_blocked: HARD.
         if self.trace_blocked[idx] > 0 {
@@ -1759,10 +1763,17 @@ pub fn route_design_grid(
             // Instead, BFS escape corridors traverse through sibling pad zones,
             // and `allowed` overrides pad_blocked in is_passable_at.
             // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
+            // Layer preferences to separate congested signal groups.
             let preferred_layer = if net_name.starts_with("ETH_TX") {
                 Some(0u8) // F.Cu
             } else if net_name.starts_with("ETH_RX") {
-                Some(1u8) // B.Cu
+                Some(1u8) // In1.Cu
+            } else if net_name.contains("HDD_LED") || net_name.contains("PWR_LED_SENSE") {
+                Some(1u8) // In1.Cu — separate from PWR_LED/BTN on B.Cu
+            } else if net_name.contains("PWR_LED") || net_name.contains("PWR_BTN") {
+                Some(2u8) // In4.Cu
+            } else if net_name.contains("RST_BTN") {
+                Some(3u8) // B.Cu
             } else {
                 None
             };

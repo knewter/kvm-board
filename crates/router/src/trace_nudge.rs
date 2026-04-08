@@ -168,16 +168,14 @@ fn dist(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
 /// obstacle corners. This produces exact clearance-maintaining paths
 /// in continuous coordinates — no grid quantization.
 pub fn nudge_traces(result: &mut RoutingResult, config: &RoutingConfig) {
-    // Build obstacle list from per-pad dimensions.
-    // EXCLUDE BGA/fine-pitch pads (hw < 0.2mm AND hh < 0.2mm) — their clearance
-    // is managed by the BGA fanout, not general shape refinement. At 0.5mm pitch,
-    // inflated clearance zones from BGA pads overlap, making it impossible to
-    // detour around them.
+    // Build obstacle list. Skip BGA SIGNAL pads (fine-pitch, managed by fanout)
+    // but KEEP obstacle pads (__pad_obstacle__, __pth_obstacle__) even if small.
     let mut obstacles: Vec<Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
+            let is_obstacle = net.starts_with("__");
             for &(px, py, hw, hh) in pads {
-                if hw < 0.2 && hh < 0.2 { continue; } // BGA/fine-pitch pad
+                if hw < 0.2 && hh < 0.2 && !is_obstacle { continue; }
                 obstacles.push(Obstacle { cx: px, cy: py, hw, hh, net: net.clone() });
             }
         }
@@ -198,7 +196,7 @@ pub fn nudge_traces(result: &mut RoutingResult, config: &RoutingConfig) {
     // Fanout traces pass between BGA pads at tight clearance by design —
     // the fanout code handles their clearance internally. Skip them here.
     let bga_pad_set: std::collections::HashSet<(i64, i64)> = obstacles.iter()
-        .filter(|o| o.hw < 0.2 && o.hh < 0.2) // BGA/fine-pitch pads
+        .filter(|o| o.hw < 0.2 && o.hh < 0.2 && !o.net.starts_with("__"))
         .map(|o| ((o.cx * 1000.0) as i64, (o.cy * 1000.0) as i64))
         .collect();
 
