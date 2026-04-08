@@ -167,6 +167,10 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
         if n.startswith("__pth_obstacle__"):
             result[n] = pts
             continue
+        # No-net SMD pad obstacles (1 pad each) — pass through as obstacles
+        if n.startswith("__pad_obstacle__nonet_"):
+            result[n] = pts
+            continue
         if len(pts) < 2:
             continue
         if n in power_nets:

@@ -169,6 +169,8 @@ pub struct GridMap {
     grid_height: usize,
     /// Grid step in mm.
     pub grid_step: f64,
+    /// Via diameter in mm (for via footprint checks in A*).
+    pub via_diameter: f64,
     /// Preferred layer for current net. When set, wrong-layer moves get penalty.
     preferred_layer: Option<u8>,
     /// Board bounds in grid coordinates.
@@ -209,6 +211,7 @@ impl GridMap {
             grid_width: w,
             grid_height: h,
             grid_step,
+            via_diameter: 0.4,
             preferred_layer: None,
             min_gx,
             min_gy,
@@ -1034,23 +1037,37 @@ pub fn grid_astar(
             let mut via_cost_extra = 0i32;
             let src_layer = state.layer as usize;
             let tgt_layer = target_layer as usize;
-            for check_layer in 0..grid.num_layers {
-                if let Some(idx) = grid.cell_index(state.gx, state.gy, check_layer) {
-                    // Pad check: full pad on all layers
-                    if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
-                        via_blocked = true;
-                        break;
-                    }
-                    // Trace check: hard block on source/target layers,
-                    // soft cost on intermediate layers (drill hole only).
-                    if grid.trace_blocked[idx] > 0 && grid.trace_owner[idx] != grid.current_net_id {
-                        if check_layer == src_layer || check_layer == tgt_layer {
-                            via_blocked = true; // Full pad on connected layers
-                            break;
-                        } else {
-                            // Intermediate layer: only drill hole, smaller impact.
-                            // High cost but not hard block — NFPR reduces the pad.
-                            via_cost_extra += ORTHO_COST * 200;
+            // Via placement check: sample trace_blocked at center + 4 cardinal
+            // points at via_radius. This catches via-trace overlaps without
+            // the O(N²) cost of a full circle check. Net-aware via trace_owner.
+            // Sample points: center, then N/S/E/W at via copper radius in grid cells.
+            let via_r_cells = (grid.via_diameter / (2.0 * grid.grid_step)).ceil() as i32;
+            // Sample center + 8 compass directions at via copper edge.
+            // Diagonal offsets use r*0.707 (cos 45°) to stay ON the circle.
+            let diag_r = ((via_r_cells as f64) * 0.707).round() as i32;
+            let sample_offsets: [(i32, i32); 9] = [
+                (0, 0),
+                (via_r_cells, 0), (-via_r_cells, 0),
+                (0, via_r_cells), (0, -via_r_cells),
+                (diag_r, diag_r), (-diag_r, -diag_r),
+                (diag_r, -diag_r), (-diag_r, diag_r),
+            ];
+            'via_sample: for &(sdx, sdy) in &sample_offsets {
+                let sgx = state.gx + sdx;
+                let sgy = state.gy + sdy;
+                for check_layer in 0..grid.num_layers {
+                    if let Some(idx) = grid.cell_index(sgx, sgy, check_layer) {
+                        if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
+                            via_blocked = true;
+                            break 'via_sample;
+                        }
+                        if grid.trace_blocked[idx] > 0 && grid.trace_owner[idx] != grid.current_net_id {
+                            if check_layer == src_layer || check_layer == tgt_layer {
+                                via_blocked = true;
+                                break 'via_sample;
+                            } else {
+                                via_cost_extra += ORTHO_COST * 40;
+                            }
                         }
                     }
                 }
@@ -1470,6 +1487,7 @@ pub fn route_design_grid(
 
     // Create grid map.
     let mut grid = GridMap::new(&bounds, grid_step, num_layers);
+    grid.via_diameter = config.via_diameter;
 
     // Paint component obstacles.
     grid.paint_obstacles(&obstacles, config.clearance, &config.signal_layers);
@@ -1614,6 +1632,12 @@ pub fn route_design_grid(
     }
 
     let trace_half_width = config.trace_width;
+    // Via exclusion radius: a via placed within this distance of a trace would short.
+    // = trace_half_width + via_radius + clearance
+    // Via exclusion radius: minimum distance from trace center to via center.
+    // Via copper extends via_radius from center. trace_blocked already keeps
+    // other traces away, so we only need via_radius + clearance here.
+    let via_exclusion_radius = config.via_diameter / 2.0 + config.clearance;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
     // Max iterations for A* per net: generous budget based on grid size.
@@ -1656,6 +1680,7 @@ pub fn route_design_grid(
     for iteration in 0..config.max_iterations {
         // Reset grid to just component obstacles for each iteration.
         let mut iter_grid = GridMap::new(&bounds, grid_step, num_layers);
+        iter_grid.via_diameter = config.via_diameter;
         iter_grid.paint_obstacles(&obstacles, config.clearance, &config.signal_layers);
         // Paint BGA fanout escape traces as hard obstacles (each iteration).
         for ft in fanout_traces {
@@ -1890,6 +1915,7 @@ pub fn route_design_grid(
                             trace_half_width,
                             grid_step,
                             ni as u32 + 1,
+                            via_exclusion_radius,
                         );
                         net_trace_cells[ni].extend_from_slice(&cells);
                         // Also mark these cells as net_excluded so subsequent
@@ -2032,7 +2058,7 @@ pub fn route_design_grid(
                             match rr {
                                 Some(ar) => {
                                     let p = ar.path.clone();
-                                    let c = paint_grid_path_onto_grid(&mut iter_grid, &p, trace_half_width, grid_step, ni as u32 + 1);
+                                    let c = paint_grid_path_onto_grid(&mut iter_grid, &p, trace_half_width, grid_step, ni as u32 + 1, via_exclusion_radius);
                                     net_trace_cells[ni].extend_from_slice(&c);
                                     let expand = (trace_half_width / grid_step).ceil() as i32;
                                     for &(gx, gy, layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
@@ -2111,12 +2137,12 @@ pub fn route_design_grid(
                                         }
                                     }
                                     workspace.reset();
-                                    let br = grid_astar(&iter_grid,&bsrc,&btgt,via_cost_grid,500_000,&mut workspace,pfac_grid);
-                                    let br = match br { Some(r)=>Some(r), None=>{ workspace.reset(); grid_astar(&iter_grid,&btgt,&bsrc,via_cost_grid,500_000,&mut workspace,pfac_grid).map(|mut r|{r.path.reverse();r})}};
+                                    let br = grid_astar(&iter_grid,&bsrc,&btgt,via_cost_grid,500_000, &mut workspace, pfac_grid);
+                                    let br = match br { Some(r)=>Some(r), None=>{ workspace.reset(); grid_astar(&iter_grid,&btgt,&bsrc,via_cost_grid,500_000, &mut workspace, pfac_grid).map(|mut r|{r.path.reverse();r})}};
                                     match br {
                                         Some(ar) => {
                                             let p = ar.path.clone();
-                                            let c = paint_grid_path_onto_grid(&mut iter_grid,&p,trace_half_width,grid_step,bni as u32+1);
+                                            let c = paint_grid_path_onto_grid(&mut iter_grid,&p,trace_half_width,grid_step,bni as u32+1,via_exclusion_radius);
                                             net_trace_cells[bni].extend_from_slice(&c);
                                             let expand = (trace_half_width/grid_step).ceil() as i32;
                                             for &(gx,gy,layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
@@ -2214,15 +2240,15 @@ pub fn route_design_grid(
                     }}}
                 }
                 workspace.reset();
-                let fr = grid_astar(&iter_grid,&fsrc,&ftgt,via_cost_grid,500_000,&mut workspace,pfac_grid);
+                let fr = grid_astar(&iter_grid,&fsrc,&ftgt,via_cost_grid,500_000, &mut workspace, pfac_grid);
                 let fr = match fr {
                     Some(r) => Some(r),
-                    None => { workspace.reset(); grid_astar(&iter_grid,&ftgt,&fsrc,via_cost_grid,500_000,&mut workspace,pfac_grid).map(|mut r|{r.path.reverse();r}) }
+                    None => { workspace.reset(); grid_astar(&iter_grid,&ftgt,&fsrc,via_cost_grid,500_000, &mut workspace, pfac_grid).map(|mut r|{r.path.reverse();r}) }
                 };
                 match fr {
                     Some(ar) => {
                         let p = ar.path.clone();
-                        let c = paint_grid_path_onto_grid(&mut iter_grid,&p,trace_half_width,grid_step,fni as u32+1);
+                        let c = paint_grid_path_onto_grid(&mut iter_grid,&p,trace_half_width,grid_step,fni as u32+1,via_exclusion_radius);
                         net_trace_cells[fni].extend_from_slice(&c);
                         let expand = (trace_half_width/grid_step).ceil() as i32;
                         for &(gx,gy,layer) in &p { for ey in -expand..=expand { for ex in -expand..=expand {
@@ -2314,10 +2340,13 @@ fn paint_grid_path_onto_grid(
     half_width: f64,
     grid_step: f64,
     net_id: u32,
+    via_exclusion_radius: f64,  // trace_half + via_radius + clearance
 ) -> Vec<u32> {
     let mut painted_cells: Vec<u32> = Vec::new();
     // Expand radius in grid cells.
     let expand = (half_width / grid_step).ceil() as i32;
+    // Via exclusion: block via placement near traces from other nets.
+    let via_expand = (via_exclusion_radius / grid_step).ceil() as i32;
 
     for pair in path.windows(2) {
         let (gx0, gy0, l0) = pair[0];
@@ -2350,6 +2379,8 @@ fn paint_grid_path_onto_grid(
                     }
                 }
             }
+            // Via exclusion: handled by sampled trace_blocked check in A*
+            // (not pre-painted — blocked_vias isn't net-aware).
 
             if cx == gx1 && cy == gy1 {
                 break;

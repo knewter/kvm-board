@@ -481,12 +481,34 @@ def main():
         content = f.read()
 
     content, gnd_pad_count = add_gnd_pad_vias(pcb, content)
-    # GND stitching grid: 10mm spacing to connect zone fills to GND plane
+
+    # Re-parse after GND pad vias so subsequent steps see them as obstacles
+    with open(pcb_path, "w") as f:
+        f.write(content)
+    pcb = parse_kicad_pcb(pcb_path)
+    with open(pcb_path) as f:
+        content = f.read()
+
+    # GND stitching grid: 15mm spacing to connect zone fills to GND plane
     content, gnd_count = add_gnd_stitching_vias(pcb, content, grid_mm=15.0)
+
+    # Re-parse again so power vias see stitching vias
+    with open(pcb_path, "w") as f:
+        f.write(content)
+    pcb = parse_kicad_pcb(pcb_path)
+    with open(pcb_path) as f:
+        content = f.read()
+
     content, power_count = add_power_plane_vias(pcb, content)
 
     # Adaptive GND stitching from DRC results
     if drc_path:
+        # Re-parse so adaptive step sees all prior vias
+        with open(pcb_path, "w") as f:
+            f.write(content)
+        pcb = parse_kicad_pcb(pcb_path)
+        with open(pcb_path) as f:
+            content = f.read()
         content, adaptive_count = add_adaptive_gnd_stitching(pcb, content, drc_path)
     else:
         adaptive_count = 0
