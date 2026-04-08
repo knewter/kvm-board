@@ -129,6 +129,7 @@ const DIAG_COST: i32 = 1414; // sqrt(2) * 1000
 
 /// Grid-based obstacle map. Each cell uses flat arrays for O(1) blocked checks.
 /// Reference counting supports incremental add/remove of obstacles.
+#[derive(Clone)]
 pub struct GridMap {
     /// Blocked cells: flat array of reference counts indexed by flat_index.
     /// blocked[flat_idx] > 0 means cell is blocked by component obstacles.
@@ -472,8 +473,11 @@ impl GridMap {
         }
         if self.allowed[idx] {
             // allowed overrides component body blocking (for pin escape),
-            // but NOT via obstacles from other nets. Vias block ALL layers
-            // and must never be traversed by foreign traces.
+            // but NOT actual via copper from other nets. Check blocked_vias
+            // which contains BOTH actual via positions and trace exclusion
+            // zones — traces must avoid actual vias but can pass through
+            // exclusion zones. Since we can't distinguish them here, we
+            // accept the conservative behavior (some escape paths blocked).
             let xy_idx = idx / self.num_layers;
             return self.blocked_vias[xy_idx] == 0;
         }
@@ -1414,6 +1418,54 @@ pub fn extract_grid_vias(
     vias
 }
 
+/// Partition nets into independent batches for parallel routing.
+/// Two nets are independent if their bounding boxes (inflated by margin) don't overlap.
+/// Returns batches where all nets within a batch are mutually independent.
+fn partition_independent_batches(
+    net_order: &[usize],
+    net_pins: &[(String, Vec<Point>)],
+    margin: f64,
+) -> Vec<Vec<usize>> {
+    // Compute bounding boxes for each net.
+    let bboxes: Vec<Option<(f64, f64, f64, f64)>> = net_pins.iter().map(|(_, pins)| {
+        if pins.len() < 2 { return None; }
+        let min_x = pins.iter().map(|p| p.x).fold(f64::MAX, f64::min) - margin;
+        let max_x = pins.iter().map(|p| p.x).fold(f64::MIN, f64::max) + margin;
+        let min_y = pins.iter().map(|p| p.y).fold(f64::MAX, f64::min) - margin;
+        let max_y = pins.iter().map(|p| p.y).fold(f64::MIN, f64::max) + margin;
+        Some((min_x, min_y, max_x, max_y))
+    }).collect();
+
+    let overlaps = |a: usize, b: usize| -> bool {
+        match (&bboxes[a], &bboxes[b]) {
+            (Some((ax1, ay1, ax2, ay2)), Some((bx1, by1, bx2, by2))) => {
+                ax1 <= bx2 && ax2 >= bx1 && ay1 <= by2 && ay2 >= by1
+            }
+            _ => false,
+        }
+    };
+
+    // Greedy batch assignment: scan net_order, assign each net to the first
+    // batch where it doesn't overlap with any existing net in that batch.
+    let mut batches: Vec<Vec<usize>> = Vec::new();
+    for &ni in net_order {
+        if net_pins[ni].1.len() < 2 { continue; }
+        let mut placed = false;
+        for batch in &mut batches {
+            let conflicts = batch.iter().any(|&bi| overlaps(ni, bi));
+            if !conflicts {
+                batch.push(ni);
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            batches.push(vec![ni]);
+        }
+    }
+    batches
+}
+
 /// Map grid layer index to KiCad layer name.
 /// Signal layers only — plane layers are not in the grid.
 /// For 6-layer [F.Cu, In1.Cu, GND, +3V3, In4.Cu, B.Cu]:
@@ -1652,11 +1704,10 @@ pub fn route_design_grid(
     }
 
     let trace_half_width = config.trace_width;
-    // Via exclusion radius: a via placed within this distance of a trace would short.
-    // = trace_half_width + via_radius + clearance
-    // Via exclusion radius: minimum distance from trace center to via center.
-    // Via copper extends via_radius from center. trace_blocked already keeps
-    // other traces away, so we only need via_radius + clearance here.
+    // Via exclusion radius: min distance from trace CENTER to via CENTER.
+    // = via_radius + clearance (trace_half_width NOT included because the
+    // via check also verifies trace_blocked at center — trace_blocked
+    // already extends trace_half_width from the trace center).
     let via_exclusion_radius = config.via_diameter / 2.0 + config.clearance;
     // Via cost in grid units: via_cost * ORTHO_COST (so via_cost=20 means 20 grid steps).
     let via_cost_grid = (config.via_cost * ORTHO_COST as f64) as i32;
