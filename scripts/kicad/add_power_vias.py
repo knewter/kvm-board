@@ -48,7 +48,7 @@ def _point_to_seg_dist(px, py, sx, sy, ex, ey):
     return math.sqrt((px-sx-t*dx)**2 + (py-sy-t*dy)**2)
 
 
-def add_gnd_stitching_vias(pcb, content, grid_mm=5.0, via_size=0.45, via_drill=0.2):
+def add_gnd_stitching_vias(pcb, content, grid_mm=5.0, via_size=0.4, via_drill=0.2):
     """Add GND stitching vias on a grid across the board."""
     # Find GND net ID
     gnd_id = None
@@ -134,7 +134,7 @@ def add_gnd_stitching_vias(pcb, content, grid_mm=5.0, via_size=0.45, via_drill=0
     return content, len(vias_added)
 
 
-def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
+def add_power_plane_vias(pcb, content, via_size=0.4, via_drill=0.2):
     """Add vias at power pads to connect them to their power plane.
 
     +3V3 pads → via to In2.Cu (+3V3 plane)
@@ -285,7 +285,7 @@ def add_power_plane_vias(pcb, content, via_size=0.45, via_drill=0.2):
     return content, len(vias_added)
 
 
-def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_drill=0.2):
+def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.4, via_drill=0.2):
     """Add GND stitching vias at DRC-reported disconnection points.
 
     Parses unconnected GND items from DRC JSON, places vias at the midpoint
@@ -389,7 +389,7 @@ def add_adaptive_gnd_stitching(pcb, content, drc_path=None, via_size=0.45, via_d
     return content, len(vias_added)
 
 
-def add_gnd_pad_vias(pcb, content, via_size=0.45, via_drill=0.2):
+def add_gnd_pad_vias(pcb, content, via_size=0.4, via_drill=0.2):
     """Add a via next to every GND SMD pad, connecting F.Cu to In1.Cu (GND plane).
 
     This is the PRIMARY GND connection method — each pad gets its own via to

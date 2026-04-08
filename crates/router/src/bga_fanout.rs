@@ -137,6 +137,55 @@ struct SignalEscape {
     channel_key: i32,  // position along the channel axis (for sorting)
 }
 
+/// Check if two line segments are within clearance distance of each other.
+/// Uses point-to-segment distance (KiCadRoutingTools collision.py approach).
+fn segments_too_close(
+    ax1: f64, ay1: f64, ax2: f64, ay2: f64,
+    bx1: f64, by1: f64, bx2: f64, by2: f64,
+    clearance: f64,
+) -> bool {
+    // Check endpoint-to-endpoint distances.
+    for &(px, py) in &[(ax1, ay1), (ax2, ay2)] {
+        for &(qx, qy) in &[(bx1, by1), (bx2, by2)] {
+            if ((px - qx).powi(2) + (py - qy).powi(2)).sqrt() < clearance {
+                return true;
+            }
+        }
+    }
+    // Check point-to-segment distances.
+    let pts_segs = [
+        ((ax1, ay1), (bx1, by1, bx2, by2)),
+        ((ax2, ay2), (bx1, by1, bx2, by2)),
+        ((bx1, by1), (ax1, ay1, ax2, ay2)),
+        ((bx2, by2), (ax1, ay1, ax2, ay2)),
+    ];
+    for &((px, py), (sx, sy, ex, ey)) in &pts_segs {
+        let dx = ex - sx;
+        let dy = ey - sy;
+        let len2 = dx * dx + dy * dy;
+        let t = if len2 < 1e-12 { 0.0 } else { ((px - sx) * dx + (py - sy) * dy) / len2 };
+        let t = t.clamp(0.0, 1.0);
+        let cx = sx + t * dx;
+        let cy = sy + t * dy;
+        if ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() < clearance {
+            return true;
+        }
+    }
+    // Check for actual intersection (crossing).
+    let cross = |ox: f64, oy: f64, ax: f64, ay: f64, bx: f64, by: f64| -> f64 {
+        (ax - ox) * (by - oy) - (ay - oy) * (bx - ox)
+    };
+    let d1 = cross(bx1, by1, bx2, by2, ax1, ay1);
+    let d2 = cross(bx1, by1, bx2, by2, ax2, ay2);
+    let d3 = cross(ax1, ay1, ax2, ay2, bx1, by1);
+    let d4 = cross(ax1, ay1, ax2, ay2, bx2, by2);
+    if (d1 > 0.0 && d2 < 0.0 || d1 < 0.0 && d2 > 0.0)
+        && (d3 > 0.0 && d4 < 0.0 || d3 < 0.0 && d4 > 0.0) {
+        return true;
+    }
+    false
+}
+
 /// Build crossing graph: which escape routes would cross if on the same layer.
 fn build_escape_crossing_graph(signals: &[SignalEscape]) -> Vec<Vec<usize>> {
     let n = signals.len();
@@ -193,13 +242,17 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut pad_via_positions: Vec<Point> = Vec::new();
 
     let courtyard_radius = config.body_size / 2.0 + 0.5;
-    let trace_width = 0.15;
-    // JLCPCB 4-layer minimum: 0.45mm pad / 0.2mm drill.
-    // No blind microvias — all vias are through-hole (copper on ALL layers).
-    // Via-in-pad is only for GND/power (connects to planes, doesn't block routing).
-    // Signal pins use dog-bone escape to via OUTSIDE courtyard.
-    let jlcpcb_via_diameter = 0.45;
-    let jlcpcb_via_drill = 0.2;
+    // JLCPCB 6-layer capabilities: 0.09mm min trace/clearance.
+    // Use 0.1mm for safety margin.
+    let trace_width = 0.1;
+    // Via-in-pad: 0.2mm drill / 0.3mm pad (0.05mm annular ring per side).
+    // Fits inside the 0.35mm BGA pad — the via becomes the landing pad.
+    // Select POFV (plated over filled via) at JLCPCB ordering.
+    let vip_diameter = 0.3;
+    let vip_drill = 0.2;
+    // General routing via (outside BGA, more conservative).
+    let escape_via_diameter = 0.4;
+    let escape_via_drill = 0.2;
     // Margin beyond courtyard for escape via placement.
     let escape_margin = 0.5;
 
@@ -209,22 +262,20 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         let class = classify_net(&pin.net_name);
         match class {
             PinClass::Ground => {
-                // GND via-in-pad: through-hole at JLCPCB (free POFV on 6+ layers).
-                // 6-layer stackup: GND plane is In2.Cu.
+                // GND via-in-pad: 0.3mm pad fits inside 0.35mm BGA pad.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
-                    diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
+                    diameter: vip_diameter, drill: vip_drill,
                     layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
             }
             PinClass::Power => {
-                // Power via-in-pad: 6-layer stackup power plane is In3.Cu.
                 vias.push(ViaResult {
                     net_name: pin.net_name.clone(),
                     x: pad.x, y: pad.y,
-                    diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
+                    diameter: vip_diameter, drill: vip_drill,
                     layers: ("F.Cu".to_string(), "In3.Cu".to_string()),
                 });
                 pad_via_positions.push(pad);
@@ -275,24 +326,19 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             pin.col <= 1 || pin.col >= config.cols - 2
         };
 
-        // Staggered escape via rows: odd/even pins at different radii.
-        // This prevents adjacent vias from overlapping clearance zones.
-        // 8 vias at 0.45mm + 0.15mm clearance = 4.65mm — doesn't fit in 3.5mm
-        // in a single row. Staggering into 2 rows of 4 → 2.25mm each, fits.
+        // Escape via position: project from pad outward through courtyard.
+        // Use staggered radii (odd/even) to avoid via-to-via clearance issues.
         let perp_key = if dx.abs() > 0.5 { pin.row } else { pin.col };
-        let stagger = if perp_key % 2 == 0 { 0.0 } else { jlcpcb_via_diameter + 0.15 };
+        let stagger = if perp_key % 2 == 0 { 0.0 } else { vip_diameter + 0.1 };
         let escape_dist = courtyard_radius + escape_margin + stagger;
-        let via_x = pad.x + dx * escape_dist;
-        let via_y = pad.y + dy * escape_dist;
-        // Ensure via is outside courtyard.
-        let dist = ((via_x - config.center.x).powi(2) + (via_y - config.center.y).powi(2)).sqrt();
-        let (via_x, via_y) = if dist < courtyard_radius {
-            let scale = (courtyard_radius + 0.3) / dist;
-            (config.center.x + (via_x - config.center.x) * scale,
-             config.center.y + (via_y - config.center.y) * scale)
-        } else {
-            (via_x, via_y)
-        };
+
+        // Project via position along escape direction from PAD (not center).
+        // Add a small perpendicular offset based on position to spread vias
+        // and prevent adjacent vias from overlapping.
+        let spread = (perp_key as f64 - (config.rows as f64 / 2.0)) * 0.1; // ±0.3mm spread
+        let (perp_x, perp_y) = (-dy, dx);
+        let via_x = pad.x + dx * escape_dist + perp_x * spread;
+        let via_y = pad.y + dy * escape_dist + perp_y * spread;
 
         // Build escape path.
         let path = if is_edge {
@@ -353,51 +399,73 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         });
     }
 
-    // Build crossing graph for layer assignment using full escape paths.
-    // Check all segment pairs for intersection.
-    let n = escapes.len();
-    let mut crossing_edges: Vec<Vec<usize>> = vec![Vec::new(); n];
-    for i in 0..n {
-        for j in (i + 1)..n {
-            let pi = &escapes[i].path;
-            let pj = &escapes[j].path;
-            let mut crosses = false;
-            for si in 0..pi.len() - 1 {
-                for sj in 0..pj.len() - 1 {
-                    let seg_i = Segment::new(
-                        Point::new(pi[si].0, pi[si].1),
-                        Point::new(pi[si + 1].0, pi[si + 1].1),
-                    );
-                    let seg_j = Segment::new(
-                        Point::new(pj[sj].0, pj[sj].1),
-                        Point::new(pj[sj + 1].0, pj[sj + 1].1),
-                    );
-                    if seg_i.intersects(&seg_j) {
-                        crosses = true;
-                        break;
+    // KiCadRoutingTools-style greedy collision-aware layer assignment:
+    // 1. Edge pads → F.Cu (direct escape, no collision possible)
+    // 2. Inner pads → greedy: for each route, pick the first layer where
+    //    no existing route's segments are within clearance distance.
+    // 3. Check actual segment-to-segment distance, not just crossing.
+    let signal_layers = ["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"];
+    let min_spacing = trace_width + 0.15; // trace_width + clearance
+
+    // Assign layers greedily: for each escape, find a layer where none of the
+    // already-assigned escapes on that layer have segments within min_spacing.
+    let mut assigned_layers: Vec<usize> = vec![0; escapes.len()];
+
+    for i in 0..escapes.len() {
+        if escapes[i].is_edge {
+            assigned_layers[i] = 0; // F.Cu for edge pins
+            continue;
+        }
+        // Try each layer, starting from In1.Cu (avoid F.Cu for inner pins
+        // to prevent conflicts with edge pin traces on F.Cu).
+        let mut best_layer = 1usize; // default to In1.Cu
+        'layer_search: for candidate in 1..signal_layers.len() {
+            // Check if any already-assigned route on this layer conflicts.
+            let mut conflict = false;
+            for j in 0..i {
+                if assigned_layers[j] != candidate { continue; }
+                // Check segment-to-segment distance between routes i and j.
+                let pi = &escapes[i].path;
+                let pj = &escapes[j].path;
+                for si in 0..pi.len().saturating_sub(1) {
+                    for sj in 0..pj.len().saturating_sub(1) {
+                        if segments_too_close(
+                            pi[si].0, pi[si].1, pi[si+1].0, pi[si+1].1,
+                            pj[sj].0, pj[sj].1, pj[sj+1].0, pj[sj+1].1,
+                            min_spacing,
+                        ) {
+                            conflict = true;
+                            break;
+                        }
                     }
+                    if conflict { break; }
                 }
-                if crosses { break; }
+                if conflict { break; }
             }
-            if crosses {
-                crossing_edges[i].push(j);
-                crossing_edges[j].push(i);
+            if !conflict {
+                best_layer = candidate;
+                break 'layer_search;
             }
         }
+        assigned_layers[i] = best_layer;
     }
-    let layer_assignments = assign_layers_no_crossing(&crossing_edges);
 
-    // Emit traces, vias, and escape points.
     for (i, esc) in escapes.iter().enumerate() {
-        // Use 2-coloring layer assignment for all pins.
-        // Dog-bone escape: NO via-in-pad for signal pins.
-        // All signal pins escape on their assigned layer (from 2-coloring)
-        // to a JLCPCB-compatible via at the courtyard boundary.
-        // JLCPCB through-hole vias have copper on ALL layers, so via-in-pad
-        // at 0.5mm pitch would block channels for adjacent escape traces.
-        let escape_layer = if layer_assignments[i] == 0 { "F.Cu" } else { "B.Cu" };
+        let escape_layer = signal_layers[assigned_layers[i] % signal_layers.len()];
 
-        // Escape trace: pad → [45° channel] → via at courtyard boundary.
+        // Via-in-pad at pad center for ALL signal pins.
+        // The 0.3mm via pad fits inside the 0.35mm BGA pad.
+        // Edge pins on F.Cu don't strictly need it, but it provides the
+        // connection point for inner-layer routing by the general router.
+        vias.push(ViaResult {
+            net_name: esc.net_name.clone(),
+            x: esc.pad.x, y: esc.pad.y,
+            diameter: vip_diameter, drill: vip_drill,
+            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+        });
+        pad_via_positions.push(esc.pad);
+
+        // Escape trace on the assigned layer from pad to courtyard boundary.
         traces.push(RouteResult {
             net_name: esc.net_name.clone(),
             points: esc.path.clone(),
@@ -405,16 +473,11 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             width: trace_width,
         });
 
-        // Dog-bone via at boundary (JLCPCB-compatible size).
+        // The escape point IS the end of the trace path (courtyard boundary).
+        // The general router picks up from here. No additional escape via needed
+        // because via-in-pad already connects all layers.
         let last = esc.path.last().unwrap();
         let via_pt = Point::new(last.0, last.1);
-        vias.push(ViaResult {
-            net_name: esc.net_name.clone(),
-            x: via_pt.x, y: via_pt.y,
-            diameter: jlcpcb_via_diameter, drill: jlcpcb_via_drill,
-            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
-        });
-
         escape_points
             .entry(esc.net_name.clone())
             .or_default()
@@ -807,20 +870,18 @@ mod tests {
         };
 
         let result = fanout_bga(&config);
-        // Find the escape via (farthest from center) for SIG_TEST
+        // Via-in-pad at pad center + escape point at courtyard boundary.
         let sig_vias: Vec<_> = result.vias.iter().filter(|v| v.net_name == "SIG_TEST").collect();
-        assert!(!sig_vias.is_empty(), "should have at least one via for SIG_TEST");
-        let via = sig_vias.iter().max_by(|a, b| {
-            let da = ((a.x - 50.0).powi(2) + (a.y - 40.0).powi(2)).sqrt();
-            let db = ((b.x - 50.0).powi(2) + (b.y - 40.0).powi(2)).sqrt();
-            da.partial_cmp(&db).unwrap()
-        }).unwrap();
+        assert!(!sig_vias.is_empty(), "should have via-in-pad for SIG_TEST");
 
-        // Escape via should be outside the courtyard.
-        let dist = ((via.x - 50.0).powi(2) + (via.y - 40.0).powi(2)).sqrt();
+        // Escape point should be outside the courtyard.
+        let escape_pts = result.escape_points.get("SIG_TEST").unwrap();
+        assert!(!escape_pts.is_empty(), "should have escape point for SIG_TEST");
+        let ep = &escape_pts[0];
+        let dist = ((ep.x - 50.0).powi(2) + (ep.y - 40.0).powi(2)).sqrt();
         assert!(
             dist >= 3.0 - 0.01,
-            "escape via should be outside courtyard, distance from center = {:.2}mm",
+            "escape point should be outside courtyard, distance from center = {:.2}mm",
             dist
         );
     }
