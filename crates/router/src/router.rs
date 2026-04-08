@@ -64,7 +64,7 @@ impl Default for RoutingConfig {
             via_cost: 5.0,
             max_iterations: 10,
             congestion_exponent: 2.0,
-            via_diameter: 0.4, // JLCPCB 6-layer: 0.2mm drill + 0.1mm annular ring
+            via_diameter: 0.45, // JLCPCB 6-layer minimum: 0.2mm drill + 0.125mm annular ring
             via_drill: 0.2,
             via_clearance: 0.15,
             multilayer: false,
@@ -196,7 +196,7 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
 
     // Run BGA fanout: escape pads to vias outside BGA courtyard.
     // With the grid router + pad positions, escape vias should be routable.
-    let fanout = detect_and_fanout_bgas(design);
+    let fanout = detect_and_fanout_bgas(design, config);
     let has_fanout = !fanout.traces.is_empty() || !fanout.vias.is_empty();
     if has_fanout {
         eprintln!(

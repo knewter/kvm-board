@@ -80,14 +80,17 @@ fn main() {
             total_layers, config.num_signal_layers, plane_count, config.signal_layers);
     }
 
-    // Optional: --grid-step <mm>
-    if let Some(gs) = args.iter()
-        .position(|a| a == "--grid-step")
-        .and_then(|i| args.get(i + 1))
-        .and_then(|s| s.parse::<f64>().ok())
-    {
-        config.grid_step = gs;
-    }
+    // Optional CLI overrides for routing parameters
+    let parse_arg = |name: &str| -> Option<f64> {
+        args.iter().position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .and_then(|s| s.parse::<f64>().ok())
+    };
+    if let Some(v) = parse_arg("--grid-step") { config.grid_step = v; }
+    if let Some(v) = parse_arg("--via-size") { config.via_diameter = v; config.via_drill = (v / 2.0).max(0.1); }
+    if let Some(v) = parse_arg("--via-drill") { config.via_drill = v; }
+    if let Some(v) = parse_arg("--clearance") { config.clearance = v; }
+    if let Some(v) = parse_arg("--trace-width") { config.trace_width = v; }
 
     // Load pad positions if provided
     if let Some(pad_path) = pad_positions_path {

@@ -40,6 +40,10 @@ pub struct BgaConfig {
     pub body_size: f64,
     /// Pin-to-net assignments.
     pub pins: Vec<BgaPin>,
+    /// Via diameter for escape routing (from RoutingConfig).
+    pub via_diameter: f64,
+    /// Via drill for escape routing (from RoutingConfig).
+    pub via_drill: f64,
 }
 
 /// The result of BGA fanout for a single component.
@@ -245,14 +249,14 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // JLCPCB 6-layer capabilities: 0.09mm min trace/clearance.
     // Use 0.1mm for safety margin.
     let trace_width = 0.1;
-    // Via-in-pad: 0.2mm drill / 0.3mm pad (0.05mm annular ring per side).
-    // Fits inside the 0.35mm BGA pad — the via becomes the landing pad.
-    // Select POFV (plated over filled via) at JLCPCB ordering.
+    // Via-in-pad: 0.3mm pad / 0.2mm drill (POFV at JLCPCB).
+    // Fits inside 0.35mm BGA pad at 0.5mm pitch.
+    // Requires "plated over filled via" option at fabrication.
     let vip_diameter = 0.3;
     let vip_drill = 0.2;
-    // General routing via (outside BGA, more conservative).
-    let escape_via_diameter = 0.4;
-    let escape_via_drill = 0.2;
+    // Escape via: uses general routing config size (JLCPCB standard).
+    let escape_via_diameter = config.via_diameter;
+    let escape_via_drill = config.via_drill;
     // Margin beyond courtyard for escape via placement.
     let escape_margin = 0.5;
 
@@ -521,7 +525,7 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
 ///
 /// Returns the combined fanout result across all BGA components.
 /// A component is considered a BGA if its footprint contains "BGA".
-pub fn detect_and_fanout_bgas(design: &DesignGraph) -> BgaFanoutResult {
+pub fn detect_and_fanout_bgas(design: &DesignGraph, routing_config: &crate::router::RoutingConfig) -> BgaFanoutResult {
     let placement = match &design.placement {
         Some(p) => p,
         None => {
@@ -622,6 +626,8 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph) -> BgaFanoutResult {
             pitch,
             body_size: body,
             pins: bga_pins,
+            via_diameter: routing_config.via_diameter,
+            via_drill: routing_config.via_drill,
         };
 
         let result = fanout_bga(&config);
@@ -781,6 +787,8 @@ mod tests {
             pitch: 0.5,
             body_size: 5.0,
             pins: vec![],
+            via_diameter: 0.4,
+            via_drill: 0.2,
         };
 
         // A1 should be at top-left of grid.
@@ -826,6 +834,8 @@ mod tests {
             cols: 8,
             pitch: 0.5,
             body_size: 5.0,
+            via_diameter: 0.4,
+            via_drill: 0.2,
             pins: vec![
                 BgaPin { row: 0, col: 0, net_name: "HDMI_HPD".to_string() },  // Signal, row A -> up
                 BgaPin { row: 0, col: 1, net_name: "GND".to_string() },        // Ground
@@ -889,6 +899,8 @@ mod tests {
             cols: 8,
             pitch: 0.5,
             body_size: 5.0,
+            via_diameter: 0.4,
+            via_drill: 0.2,
             pins: vec![
                 BgaPin { row: 3, col: 1, net_name: "SIG_TEST".to_string() },
             ],
@@ -922,6 +934,8 @@ mod tests {
             cols: 4,
             pitch: 0.5,
             body_size: 5.0,
+            via_diameter: 0.4,
+            via_drill: 0.2,
             pins: vec![
                 BgaPin { row: 0, col: 0, net_name: "SIG_A".to_string() },
                 BgaPin { row: 0, col: 3, net_name: "SIG_B".to_string() },

@@ -761,10 +761,11 @@ kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-top.png" --width 2400 --height 1800
 kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-bottom.png" --width 2400 --height 1800 --side bottom
 kicad-cli pcb render "$PCB" -o "$SITE/pcb-hero.png" --width 3200 --height 2400
 
-echo "Exporting GLB (full: tracks, pads, zones, silkscreen, soldermask)..."
+echo "Exporting GLB (full: tracks, pads, zones, silkscreen, soldermask, inner copper)..."
 kicad-cli pcb export glb "$PCB" -o "$SITE/kvm-board.glb" \
   --include-tracks --include-pads --include-zones \
-  --include-silkscreen --include-soldermask
+  --include-silkscreen --include-soldermask --include-inner-copper \
+  --subst-models
 
 echo "Done. Files:"
 ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"

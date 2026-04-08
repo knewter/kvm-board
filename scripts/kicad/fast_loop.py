@@ -719,6 +719,13 @@ def main():
                 net_meta["layer_prefs"][p_net] = dp.get("layer_p", 0)
             for n_net in dp.get("negative", []):
                 net_meta["layer_prefs"][n_net] = dp.get("layer_n", 1)
+        # Extract routing defaults for the Rust router
+        rd = _ct.get("routing", {}).get("defaults", {})
+        net_meta["grid_step"] = str(rd.get("grid_step", 0.1))
+        net_meta["via_size"] = str(rd.get("via_size", 0.4))
+        net_meta["via_drill"] = str(rd.get("via_drill", 0.2))
+        net_meta["clearance"] = str(rd.get("clearance", 0.1))
+        net_meta["trace_width"] = str(rd.get("trace_width", 0.1))
         if net_meta["power_nets"]:
             log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs, {len(net_meta['layer_prefs'])} layer prefs")
 
@@ -1061,6 +1068,10 @@ def main():
         from embed_footprints import embed_footprints_in_pcb
         embed_footprints_in_pcb(pcb_path)
 
+        # Add 3D models to footprints (for GLB export + renders)
+        from add_3d_models import add_models_to_pcb
+        add_models_to_pcb(pcb_path)
+
         # Sync netlist into PCB
         update_pcb_nets(Path(pcb_path), pin_to_net)
 
@@ -1097,9 +1108,14 @@ def main():
             rust_out = f"/tmp/{board_name}-rust-routed.kicad_pcb"
             result = subprocess.run(
                 [rust_router, str(design_toml), rust_out,
-                 "--positions", pcb_path, "--multilayer", "--grid-step", "0.1",
+                 "--positions", pcb_path, "--multilayer",
+                 "--grid-step", net_meta.get("grid_step", "0.1"),
+                 "--via-size", net_meta.get("via_size", "0.4"),
+                 "--via-drill", net_meta.get("via_drill", "0.2"),
+                 "--clearance", net_meta.get("clearance", "0.1"),
+                 "--trace-width", net_meta.get("trace_width", "0.1"),
                  "--pad-positions", pad_pos_path],
-                capture_output=True, text=True, timeout=300,
+                capture_output=True, text=True, timeout=600,
             )
             if result.returncode == 0 and Path(rust_out).exists():
                 # Extract traces from Rust router output and inject into our PCB
@@ -1212,7 +1228,14 @@ def main():
             glb_result = subprocess.run([
                 "kicad-cli", "pcb", "export", "glb", drc_target,
                 "-o", glb_path,
-            ], capture_output=True, timeout=60)
+                "--include-tracks",
+                "--include-zones",
+                "--include-pads",
+                "--include-silkscreen",
+                "--include-soldermask",
+                "--include-inner-copper",
+                "--subst-models",
+            ], capture_output=True, timeout=120)
             if glb_result.returncode == 0:
                 complete_step(f"R{rnd} 3D Export", {"glb": "pipeline-board.glb"})
             else:
