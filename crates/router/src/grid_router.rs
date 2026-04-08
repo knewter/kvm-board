@@ -1020,18 +1020,29 @@ pub fn grid_astar(
             let new_idx = (cur_idx_isize + layer_offset) as usize;
 
             // Via placement: check pad_blocked on BOTH layers.
-            // No allowed override — vias must never land on other nets' pads.
-            let via_on_pad = {
-                let cur_pb = grid.pad_blocked[cur_idx] > 0 && !grid.own_pad[cur_idx];
-                let new_pb = grid.pad_blocked[new_idx] > 0 && !grid.own_pad[new_idx];
-                cur_pb || new_pb
-            };
+            // Through-hole via check: copper on ALL layers.
+            // Must check pad_blocked AND trace_blocked on every signal layer,
+            // not just source/target. A via at (gx,gy) shorts with any
+            // trace on any layer at that position.
+            let mut via_blocked = false;
+            let mut via_cost_extra = 0i32;
+            for check_layer in 0..grid.num_layers {
+                if let Some(idx) = grid.cell_index(state.gx, state.gy, check_layer) {
+                    if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
+                        via_blocked = true;
+                        break;
+                    }
+                    if grid.trace_blocked[idx] > 0 && grid.trace_owner[idx] != grid.current_net_id {
+                        // Very high cost — via would short with trace on this layer.
+                        // Not hard blocked (causes failures), but expensive enough
+                        // that the router finds alternative via positions.
+                        via_cost_extra += ORTHO_COST * 500;
+                    }
+                }
+            }
             if grid.is_passable_at(new_idx) && !grid.is_via_blocked(state.gx, state.gy)
-                && !via_on_pad {
-                let via_pad_cost = if (grid.pad_blocked[cur_idx] > 0 && !grid.own_pad[cur_idx])
-                    || (grid.pad_blocked[new_idx] > 0 && !grid.own_pad[new_idx]) {
-                    ORTHO_COST * 50
-                } else { 0 };
+                && !via_blocked {
+                let via_pad_cost = via_cost_extra;
                 let new_g = g + via_cost + via_pad_cost;
 
                 if new_g < g_costs[new_idx] {
