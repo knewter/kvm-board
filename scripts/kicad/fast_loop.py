@@ -32,7 +32,7 @@ def log(msg: str):
     print(msg, flush=True)
 
 
-def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
+def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> dict[str, list[list[float]]]:
     """Extract actual pad positions from embedded footprints in the PCB.
 
     Returns {net_name: [[x1,y1], [x2,y2], ...]} with global pad coordinates.
@@ -143,8 +143,10 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
     # Only return nets with 2+ pads (routable).
     # Include ALL nets' pad positions — power/GND pads are obstacles for routing
     # even though they're not routed as traces. This prevents track-through-pad shorts.
-    power_nets = {"GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
-                  "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
+    if power_nets is None:
+        # Fallback — should be loaded from constraints.toml [net_classes]
+        power_nets = {"GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
+                      "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
     result = {}
     for n, pts in net_pads.items():
         # PTH obstacle entries are per-pad (1 point each) — pass through directly
@@ -683,6 +685,25 @@ def main():
     cfg = BoardConfig.from_toml(design_toml, constraints_toml)
     log(f"  Board: {cfg.width}x{cfg.height}mm, {cfg.layers} layers")
 
+    # Load net metadata from constraints.toml
+    net_meta = {"power_nets": set(), "ground_nets": set(), "diff_pairs": [], "layer_prefs": {}}
+    if constraints_toml.exists():
+        import tomllib as _tl
+        with open(constraints_toml, "rb") as f:
+            _ct = _tl.load(f)
+        nc = _ct.get("net_classes", {})
+        net_meta["power_nets"] = set(nc.get("power", []))
+        net_meta["ground_nets"] = set(nc.get("ground", []))
+        for dp in _ct.get("diff_pairs", []):
+            net_meta["diff_pairs"].append(dp)
+            # Build per-net layer preferences from diff pair config
+            for p_net in dp.get("positive", []):
+                net_meta["layer_prefs"][p_net] = dp.get("layer_p", 0)
+            for n_net in dp.get("negative", []):
+                net_meta["layer_prefs"][n_net] = dp.get("layer_n", 1)
+        if net_meta["power_nets"]:
+            log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs, {len(net_meta['layer_prefs'])} layer prefs")
+
     from designgraph import DesignGraph
     log(f"[{time.time()-t0:.3f}s] Config loaded")
 
@@ -1030,7 +1051,11 @@ def main():
         add_cartouche_to_pcb(pcb_path, cfg)
 
         # Extract actual pad positions from embedded footprints for the router
-        pad_positions = extract_pad_positions(pcb_path)
+        pad_positions = extract_pad_positions(pcb_path,
+                                              power_nets=net_meta["power_nets"] if net_meta["power_nets"] else None)
+        # Add config-driven layer preferences to the pad positions JSON.
+        if net_meta["layer_prefs"]:
+            pad_positions["__layer_prefs__"] = net_meta["layer_prefs"]
         pad_pos_path = f"/tmp/{board_name}-pad-positions.json"
         with open(pad_pos_path, "w") as f:
             json.dump(pad_positions, f)

@@ -47,6 +47,9 @@ pub struct RoutingConfig {
     /// Sibling nets: nets sharing a component with the given net.
     /// When routing net A through component C's body, all of C's pads are traversable.
     pub sibling_nets: Option<std::collections::HashMap<String, Vec<String>>>,
+    /// Config-driven preferred layer per net (from constraints.toml diff_pairs).
+    /// Replaces hardcoded net-name-to-layer if/else chain.
+    pub layer_prefs: Option<std::collections::HashMap<String, u8>>,
 }
 
 impl Default for RoutingConfig {
@@ -65,6 +68,7 @@ impl Default for RoutingConfig {
             grid_step: 0.0,
             pad_positions: None,
             sibling_nets: None,
+            layer_prefs: None,
         }
     }
 }

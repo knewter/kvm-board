@@ -157,11 +157,39 @@ ref = "C7"
 target = "U4"
 max_distance = 15
 
+# ── Net Metadata ───────────────────────────────────────────────
+# Config-driven net classification — no hardcoded net names in the router.
+# Power nets are not routed as traces (connected via planes/vias).
+# Diff pairs get opposite preferred layers so P and N don't compete.
+
+[net_classes]
+power = ["GND", "AGND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
+         "V3_3", "V1_2", "V1_8", "V2_5", "V5", "HDMI_5V"]
+ground = ["GND", "AGND"]
+
+# Diff pairs: positive and negative signals get different preferred layers.
+# The router separates them to prevent channel competition.
+# Layers are signal layer INDICES: 0=F.Cu, 1=In1.Cu, 2=In4.Cu, 3=B.Cu
+
+[[diff_pairs]]
+positive = ["HDMID0P", "HDMID1P", "HDMID2P", "HDMICP"]
+negative = ["HDMID0N", "HDMID1N", "HDMID2N", "HDMICN"]
+layer_p = 0  # F.Cu
+layer_n = 1  # In1.Cu
+
+[[diff_pairs]]
+positive = ["CSI_D0P", "CSI_D1P", "CSI_CKP"]
+negative = ["CSI_D0N", "CSI_D1N", "CSI_CKN"]
+layer_p = 2  # In4.Cu
+layer_n = 3  # B.Cu
+
+[[diff_pairs]]
+positive = ["DDC_SCL", "I2C_SCL"]
+negative = ["DDC_SDA", "I2C_SDA"]
+layer_p = 0  # F.Cu
+layer_n = 1  # In1.Cu
+
 # ── Routing Pipeline ────────────────────────────────────────────
-# Each step runs in sequence. The pipeline auto-handles:
-#   - Routing manifest (skip already-routed nets)
-#   - Zone clearance fix (kipy bug workaround)
-#   - 3D model injection (for rendering)
 
 [routing.defaults]
 track_width = 0.15

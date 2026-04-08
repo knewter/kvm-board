@@ -90,7 +90,19 @@ fn main() {
                     serde_json::from_str(&json_str).unwrap_or_default();
                 let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64)>> = std::collections::HashMap::new();
                 let mut sibling_nets = std::collections::HashMap::new();
+                let mut layer_prefs: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
                 for (net, value) in &parsed {
+                    // Parse config-driven layer preferences.
+                    if net == "__layer_prefs__" {
+                        if let Some(obj) = value.as_object() {
+                            for (pnet, layer_val) in obj {
+                                if let Some(l) = layer_val.as_u64() {
+                                    layer_prefs.insert(pnet.clone(), l as u8);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     if net == "__sibling_nets__" {
                         if let Some(obj) = value.as_object() {
                             for (snet, siblings) in obj {
@@ -127,6 +139,10 @@ fn main() {
                 if !sibling_nets.is_empty() {
                     eprintln!("  Sibling net groups: {}", sibling_nets.len());
                     config.sibling_nets = Some(sibling_nets);
+                }
+                if !layer_prefs.is_empty() {
+                    eprintln!("  Layer preferences: {} nets from config", layer_prefs.len());
+                    config.layer_prefs = Some(layer_prefs);
                 }
                 eprintln!("  Loaded {} nets with pad positions from {:?}", pad_map.len(), pad_path);
                 config.pad_positions = Some(pad_map);
