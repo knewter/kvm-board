@@ -10,3 +10,4 @@ pub mod grid_router;
 pub mod net_ordering;
 pub mod cbs_repair;
 pub mod trace_nudge;
+pub mod continuous_router;

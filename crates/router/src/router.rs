@@ -246,7 +246,11 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
     if config.grid_step > 0.0 {
         let mut result = crate::grid_router::route_design_grid(design, config, &net_pins, &fanout.traces, &fanout.escape_points, &fanout.pad_via_positions);
         merge_fanout_into_result(&mut result, &fanout);
-        // Shape-based refinement: nudge traces off-grid to achieve exact clearance.
+        // Shape-based refinement in continuous coordinates.
+        // VG rerouting disabled for now — it creates trace-trace crossings
+        // because it doesn't model existing traces as obstacles. The nudge
+        // approach preserves path topology while fixing pad clearance.
+        // TODO: add trace-as-obstacle to VG for full continuous routing.
         crate::trace_nudge::nudge_traces(&mut result, config);
         return result;
     }
