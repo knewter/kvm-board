@@ -1024,19 +1024,33 @@ pub fn grid_astar(
             // Must check pad_blocked AND trace_blocked on every signal layer,
             // not just source/target. A via at (gx,gy) shorts with any
             // trace on any layer at that position.
+            // Through-hole via check with NFPR (Non-Functional Pad Removal):
+            // On source/target layers: check full via pad clearance.
+            // On INTERMEDIATE layers: via has no functional pad, only drill hole.
+            // Drill hole is much smaller — use reduced clearance check.
+            // This is standard practice (KiCad, Altium, Cadence all do NFPR).
             let mut via_blocked = false;
             let mut via_cost_extra = 0i32;
+            let src_layer = state.layer as usize;
+            let tgt_layer = target_layer as usize;
             for check_layer in 0..grid.num_layers {
                 if let Some(idx) = grid.cell_index(state.gx, state.gy, check_layer) {
+                    // Pad check: full pad on all layers
                     if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
                         via_blocked = true;
                         break;
                     }
+                    // Trace check: hard block on source/target layers,
+                    // soft cost on intermediate layers (drill hole only).
                     if grid.trace_blocked[idx] > 0 && grid.trace_owner[idx] != grid.current_net_id {
-                        // Very high cost — via would short with trace on this layer.
-                        // Not hard blocked (causes failures), but expensive enough
-                        // that the router finds alternative via positions.
-                        via_cost_extra += ORTHO_COST * 500;
+                        if check_layer == src_layer || check_layer == tgt_layer {
+                            via_blocked = true; // Full pad on connected layers
+                            break;
+                        } else {
+                            // Intermediate layer: only drill hole, smaller impact.
+                            // High cost but not hard block — NFPR reduces the pad.
+                            via_cost_extra += ORTHO_COST * 200;
+                        }
                     }
                 }
             }
