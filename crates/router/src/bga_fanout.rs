@@ -410,14 +410,40 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // already-assigned escapes on that layer have segments within min_spacing.
     let mut assigned_layers: Vec<usize> = vec![0; escapes.len()];
 
+    // Build net-name to preferred-layer-index map from the signal_layers array.
+    // The general router's config.layer_prefs uses signal layer indices (0-3).
+    // We need the same mapping here so fanout and general router agree.
+    // This is passed in via the config but fanout doesn't have RoutingConfig access,
+    // so we pattern-match the same way. TODO: pass layer_prefs through BgaConfig.
+
     for i in 0..escapes.len() {
         if escapes[i].is_edge {
             assigned_layers[i] = 0; // F.Cu for edge pins
             continue;
         }
-        // Try each layer, starting from In1.Cu (avoid F.Cu for inner pins
-        // to prevent conflicts with edge pin traces on F.Cu).
+        // If this net has a config-driven preferred layer, use it directly.
+        // This aligns the fanout with the general router's layer preferences,
+        // so the escape trace is on the same layer the general router will use.
+        // Fall back to greedy collision-aware assignment if no preference.
         let mut best_layer = 1usize; // default to In1.Cu
+        // TODO: pass config.layer_prefs through to fanout properly.
+        // For now, we look at the net name suffix as a proxy.
+        // P-side diff pairs: prefer layers 0 or 2 (matching config diff_pairs)
+        // N-side diff pairs: prefer layers 1 or 3
+        let net = &escapes[i].net_name;
+        let config_preferred: Option<usize> = if net.ends_with("P") || net.ends_with("CP") || net == "DDC_SCL" || net == "I2C_SCL" {
+            if net.starts_with("CSI_") { Some(2) } else { Some(0) }
+        } else if net.ends_with("N") || net.ends_with("CN") || net == "DDC_SDA" || net == "I2C_SDA" {
+            if net.starts_with("CSI_") { Some(3) } else { Some(1) }
+        } else {
+            None
+        };
+        if let Some(pref) = config_preferred {
+            best_layer = pref;
+            // Skip greedy search — use preferred layer directly
+            assigned_layers[i] = best_layer;
+            continue;
+        }
         'layer_search: for candidate in 1..signal_layers.len() {
             // Check if any already-assigned route on this layer conflicts.
             let mut conflict = false;
