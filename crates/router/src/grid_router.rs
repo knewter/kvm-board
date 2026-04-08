@@ -1486,20 +1486,24 @@ pub fn route_design_grid(
     // Per-net-max is conservative — the largest pad in a net determines blocking
     // for all pads in that net. This over-blocks small pads but prevents shorts.
     // trace_nudge.rs uses exact per-pad rectangular shapes for fine adjustment.
-    struct PadBlock { gx: i32, gy: i32, rx: i32, ry: i32 }
+    // Layer-aware rectangular pad blocking:
+    // - SMD pads block ONLY their copper layer (F.Cu=0 or B.Cu=3)
+    // - PTH pads block ALL signal layers (255)
+    // - Actual rectangular dimensions (separate rx, ry) — no max() square
+    struct PadBlock { gx: i32, gy: i32, rx: i32, ry: i32, layer: u8 }
     let mut all_pad_blocks: Vec<PadBlock> = Vec::new();
     let mut net_pad_ranges: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
             let start = all_pad_blocks.len();
-            // Per-net max: find largest pad dimension across all pads in this net.
-            for &(px, py, hw, hh) in pads {
-                // Per-pad blocking: use each pad's actual dimensions.
-                // NOT per-net-max — that uses the HDMI connector's 0.95mm pad
-                // as the radius for 0.17mm BGA pads, making them unreachable.
-                let rx = (hw.max(hh) / grid_step).ceil() as i32;
-                let ry = rx;
-                all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step), rx, ry });
+            for &(px, py, hw, hh, pad_layer) in pads {
+                // Actual rectangular blocking — NOT max(hw,hh) square.
+                let rx = (hw / grid_step).ceil() as i32;
+                let ry = (hh / grid_step).ceil() as i32;
+                all_pad_blocks.push(PadBlock {
+                    gx: to_grid(px, grid_step), gy: to_grid(py, grid_step),
+                    rx, ry, layer: pad_layer,
+                });
             }
             net_pad_ranges.insert(net.clone(), (start, all_pad_blocks.len()));
         }
@@ -1652,9 +1656,17 @@ pub fn route_design_grid(
                 iter_grid.block_via(gx, gy);
             }
         }
-        // Paint all pad positions as pad_blocked with rectangular dimensions.
+        // Paint pad_blocked on ONLY the pad's actual copper layer(s).
+        // SMD pads (layer 0 or 3) block only one layer.
+        // PTH pads (layer 255) block all signal layers.
         for pb in &all_pad_blocks {
-            for layer in 0..num_layers {
+            let layers: Vec<usize> = if pb.layer == 255 {
+                (0..num_layers).collect()
+            } else {
+                vec![pb.layer as usize]
+            };
+            for layer in layers {
+                if layer >= num_layers { continue; }
                 for dy in -pb.ry..=pb.ry {
                     for dx in -pb.rx..=pb.rx {
                         iter_grid.block_pad_cell(pb.gx + dx, pb.gy + dy, layer);
@@ -1732,17 +1744,11 @@ pub fn route_design_grid(
             let mut net_routed = true;
             let mut edge_paths: Vec<Vec<(i32, i32, u8)>> = Vec::new();
 
-            // Per-net setup: set own_pad and find escape corridors.
-            // Unlike blanket net_excluded (which marks the entire component body
-            // as passable and allows pad crossing), bfs_escape finds NARROW corridors
-            // between pads. This prevents shorts while maintaining routability.
+            // Per-net setup: mark own pads and find escape corridors.
             iter_grid.clear_net_excluded();
             iter_grid.set_current_net(ni as u32 + 1);
-            // Mark own_pad: current net's pads + sibling nets' pads (same component).
-            // Sibling pads allow BFS escape through component bodies where multiple
-            // nets' pads coexist (e.g., decoupling cap GND pad next to signal pad).
             iter_grid.clear_own_pad();
-            // Own net's pads.
+            // Own net's pads — mark on ALL layers (own pads are always reachable).
             if let Some(&(start, end)) = net_pad_ranges.get(net_name) {
                 for pb in &all_pad_blocks[start..end] {
                     for l in 0..num_layers {
@@ -1754,46 +1760,9 @@ pub fn route_design_grid(
                     }
                 }
             }
-            // Mark sibling pads (same component) as own_pad so traces can
-            // navigate through connector pin fields to reach their destination.
-            // If the net has a preferred layer, mark siblings only on that layer
-            // (prevents shorts on other layers). If no preference, mark on all
-            // layers (the net needs to reach its connector pad somehow).
-            let pref_layer = config.layer_prefs.as_ref()
-                .and_then(|prefs| prefs.get(net_name).copied());
-            if let Some(ref sibling_map) = config.sibling_nets {
-                if let Some(siblings) = sibling_map.get(net_name) {
-                    for sib in siblings {
-                        if let Some(&(start, end)) = net_pad_ranges.get(sib.as_str()) {
-                            for pb in &all_pad_blocks[start..end] {
-                                match pref_layer {
-                                    Some(pref) => {
-                                        // Preferred layer only
-                                        let l = pref as usize;
-                                        if l < num_layers {
-                                            for dy in -pb.ry..=pb.ry {
-                                                for dx in -pb.rx..=pb.rx {
-                                                    iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
-                                                }
-                                            }
-                                        }
-                                    }
-                                    None => {
-                                        // No preference — mark all layers
-                                        for l in 0..num_layers {
-                                            for dy in -pb.ry..=pb.ry {
-                                                for dx in -pb.rx..=pb.rx {
-                                                    iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            // No sibling own_pad needed. With layer-aware pad blocking, SMD pads
+            // only block their own copper layer. Traces on other layers pass freely
+            // through connector pin fields — no "sibling" workaround required.
             // Diff pair layer assignment: ETH_TX → F.Cu, ETH_RX → B.Cu
             // Layer preferences to separate congested signal groups.
             // Diff pairs get opposite layers to prevent shorting when

@@ -174,7 +174,7 @@ pub fn nudge_traces(result: &mut RoutingResult, config: &RoutingConfig) {
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
             let is_obstacle = net.starts_with("__");
-            for &(px, py, hw, hh) in pads {
+            for &(px, py, hw, hh, _layer) in pads {
                 if hw < 0.2 && hh < 0.2 && !is_obstacle { continue; }
                 obstacles.push(Obstacle { cx: px, cy: py, hw, hh, net: net.clone() });
             }

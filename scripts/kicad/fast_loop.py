@@ -96,10 +96,23 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
             pad_hw, pad_hh = 0.15, 0.15  # fallback
             if size_m:
                 pw, ph = float(size_m.group(1)), float(size_m.group(2))
-                # Account for footprint rotation: swap w/h if rotated 90°/270°.
                 if fp_rot in (90, 270, -90, -270):
                     pw, ph = ph, pw
                 pad_hw, pad_hh = pw / 2.0, ph / 2.0
+            # Extract pad layer: SMD pads are F.Cu or B.Cu only.
+            # PTH pads (thru_hole) have copper on all layers.
+            # Layer encoding: 0=F.Cu, 3=B.Cu, 255=all layers (PTH)
+            layers_m = _re.search(r'\(layers\s+"([^"]+)"', after)
+            pad_layer = 255  # default: all layers (PTH)
+            if pad_type == "smd":
+                if layers_m:
+                    first_layer = layers_m.group(1)
+                    if first_layer == "F.Cu":
+                        pad_layer = 0
+                    elif first_layer == "B.Cu":
+                        pad_layer = 3
+                    else:
+                        pad_layer = 0  # fallback for SMD
             if at_m and net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
                 net = net_m.group(1)
@@ -112,15 +125,16 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 # Deduplicate (same position for same net)
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
-                    # [x, y, half_w, half_h] — actual pad rectangle dimensions.
-                    net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3)])
+                    # [x, y, half_w, half_h, layer] — actual pad rectangle + layer.
+                    # layer: 0=F.Cu, 3=B.Cu, 255=all (PTH)
+                    net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer])
                 # PTH pads block ALL layers — add as obstacle regardless of net
                 if pad_type == "thru_hole":
                     pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                     if pth_key not in net_pads:
                         net_pads[pth_key] = []
                     # PTH pads are circular — half_w == half_h
-                    net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3)])
+                    net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), 255])
             # SMD pads without net assignment still block physically (e.g., unconnected BGA balls).
             if pad_type == "smd" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
@@ -128,7 +142,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
                 gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
                 nc_key = f"__pad_obstacle__nonet_{ref}_{pm.group(1)}"
-                net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3)]]
+                net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer]]
             # PTH pads without net assignment still block physically
             if pad_type == "thru_hole" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))

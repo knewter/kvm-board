@@ -88,7 +88,7 @@ fn main() {
                 // - __sibling_nets__: {"net": ["sibling1", "sibling2", ...]}
                 let parsed: std::collections::HashMap<String, serde_json::Value> =
                     serde_json::from_str(&json_str).unwrap_or_default();
-                let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64)>> = std::collections::HashMap::new();
+                let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8)>> = std::collections::HashMap::new();
                 let mut sibling_nets = std::collections::HashMap::new();
                 let mut layer_prefs: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
                 for (net, value) in &parsed {
@@ -118,18 +118,20 @@ fn main() {
                         }
                         continue;
                     }
-                    // Parse pad positions: [[x, y, half_w, half_h], ...]
-                    // Each pad carries its actual rectangular dimensions.
+                    // Parse pad positions: [[x, y, half_w, half_h, layer], ...]
+                    // Each pad carries rectangular dimensions + copper layer.
+                    // layer: 0=F.Cu, 3=B.Cu, 255=all (PTH). Missing = 255.
                     let positions: Vec<Vec<f64>> = match serde_json::from_value(value.clone()) {
                         Ok(v) => v,
                         Err(_) => continue,
                     };
-                    let pts: Vec<(f64, f64, f64, f64)> = positions.iter()
+                    let pts: Vec<(f64, f64, f64, f64, u8)> = positions.iter()
                         .filter(|p| p.len() >= 2)
                         .map(|p| {
                             let hw = if p.len() >= 4 { p[2] } else if p.len() >= 3 { p[2] } else { 0.15 };
                             let hh = if p.len() >= 4 { p[3] } else if p.len() >= 3 { p[2] } else { 0.15 };
-                            (p[0], p[1], hw, hh)
+                            let layer = if p.len() >= 5 { p[4] as u8 } else { 255u8 };
+                            (p[0], p[1], hw, hh, layer)
                         })
                         .collect();
                     if pts.len() >= 2 || net.starts_with("__") {

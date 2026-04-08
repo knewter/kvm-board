@@ -203,7 +203,7 @@ pub fn reroute_traces(result: &mut RoutingResult, config: &RoutingConfig) {
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
             let is_obstacle = net.starts_with("__");
-            for &(px, py, hw, hh) in pads {
+            for &(px, py, hw, hh, _layer) in pads {
                 if hw < 0.2 && hh < 0.2 && !is_obstacle { continue; }
                 obstacles.push(Rect {
                     x_min: px - hw - inflate, y_min: py - hh - inflate,
