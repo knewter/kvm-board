@@ -156,7 +156,7 @@ pins = ["U6.22", "X2.2", "C39.1"]
 
 [[net]]
 name = "XTAL_GND"
-pins = ["C38.2", "C39.2"]
+pins = ["C38.2", "C39.2", "X2.3", "X2.4"]
 port = "GND"
 
 # RBIAS
@@ -194,8 +194,21 @@ name = "VCC_3V3"
 pins = ["U6.5", "U6.10", "U6.15", "U6.23", "U6.29", "U6.36", "C23.1", "C25.1", "C31.1", "C32.1", "C40.1"]
 port = "V3_3"
 
-# Ground
+# Ground (includes TEST=pin31, CFG_SEL0=pin35, CFG_SEL1=pin32)
 [[net]]
 name = "HUB_GND"
-pins = ["U6.37", "C23.2", "C25.2", "C31.2", "C32.2", "C40.2"]
+pins = ["U6.37", "U6.31", "U6.32", "U6.35", "C23.2", "C25.2", "C31.2", "C32.2", "C40.2"]
 port = "GND"
+
+# VBUS_DET (pin 30) — hub won't enumerate without this
+[[net]]
+name = "VBUS_DET"
+pins = ["U6.30"]
+port = "V3_3"
+
+# Port power enable (PRTPWR) + overcurrent sense (OCS_N) — tie high
+# Pins 12,16 = PRTPWR1/2, Pins 13,17 = OCS_N1/2
+[[net]]
+name = "PORT_CTRL"
+pins = ["U6.12", "U6.13", "U6.16", "U6.17"]
+port = "V3_3"

@@ -148,6 +148,12 @@ pins = ["J6.19"]
 port = "HPD"
 
 [[net]]
+# HDMI +5V — needed for DDC/EDID with some sources
+name = "HDMI_5V"
+pins = ["J6.18"]
+port = "VBUS"
+
+[[net]]
 name = "HDMI_GND"
 pins = ["J6.2", "J6.5", "J6.8", "J6.11", "J6.17", "J6.SH"]
 port = "GND"
@@ -219,6 +225,11 @@ port = "ETH_RXP"
 name = "ETH_RXN"
 pins = ["J9.6"]
 port = "ETH_RXN"
+
+[[net]]
+name = "ETH_GND"
+pins = ["J9.SH"]
+port = "GND"
 
 # CSI FPC connector
 [[net]]
