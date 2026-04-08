@@ -47,6 +47,7 @@ def place_fast(
     initial_positions: dict[int, tuple[float, float]] | None = None,
     net_weights: dict[str, float] | None = None,
     exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None,
+    seed: int = 42,
 ) -> Tensor:
     """Run Nesterov gradient descent with analytical gradients.
 
@@ -55,6 +56,9 @@ def place_fast(
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     dev = torch.device(device)
+    torch.manual_seed(seed)
+    if dev.type == "cuda":
+        torch.cuda.manual_seed(seed)
     print(f"  fast_placer: device={dev}, components={len(comp_refs)}")
 
     N = len(comp_refs)
@@ -146,12 +150,17 @@ def place_fast(
 
     t0 = time.monotonic()
     diag_interval = max(200, max_iterations // 10)
+    w_dn_current = w_dn
+    prev_overflow = 1.0
+    overflow = 1.0
 
     with torch.no_grad():
         for it in range(max_iterations):
             # Gamma schedule
             if it > 0 and it % gamma_step == 0:
-                gamma *= 2.0
+                if overflow < prev_overflow * 0.95:
+                    gamma *= 1.5
+                prev_overflow = overflow
 
             # Nesterov lookahead
             y = pos + beta * velocity
@@ -165,6 +174,13 @@ def place_fast(
             grad_dn, loss_dn, overflow = density_bell_grad(
                 y, widths, heights, board_w, board_h, bin_size_um, target_density,
                 exclusion_zones=excl_zones_um)
+
+            # ePlace-style density weight feedback
+            if overflow > target_density:
+                w_dn_current *= 1.0 + 0.01 * (overflow - target_density)
+            else:
+                w_dn_current *= 0.995
+            w_dn_current = max(0.1, min(w_dn_current, 50.0))
 
             # 3. Near constraint gradient (analytical)
             grad_nr, loss_nr = near_constraint_grad(y, pairs_t, max_dists_t)
@@ -180,7 +196,7 @@ def place_fast(
             nr_norm = grad_nr.norm().clamp(min=1e-6)
 
             grad = (grad_wl
-                    + w_dn * (wl_norm / dn_norm) * grad_dn
+                    + w_dn_current * (wl_norm / dn_norm) * grad_dn
                     + w_nr * (wl_norm / nr_norm) * grad_nr)
 
             # Preconditioning
@@ -224,10 +240,10 @@ def place_fast(
             if it % diag_interval == 0 or it == max_iterations - 1:
                 elapsed = time.monotonic() - t0
                 it_per_s = (it + 1) / elapsed if elapsed > 0 else 0
-                total_loss = loss_wl + w_dn * loss_dn + w_nr * loss_nr
+                total_loss = loss_wl + w_dn_current * loss_dn + w_nr * loss_nr
                 print(f"  iter {it:4d} | loss {total_loss:10.1f} | wl {loss_wl:10.1f} "
-                      f"| dn {loss_dn:8.1f} | ovfl {overflow:.3f} | γ {gamma:.2e} "
-                      f"| {it_per_s:.0f} it/s")
+                      f"| dn {loss_dn:8.1f} | ovfl {overflow:.3f} | w_dn {w_dn_current:.3f} "
+                      f"| γ {gamma:.2e} | {it_per_s:.0f} it/s")
 
     elapsed = time.monotonic() - t0
     print(f"  fast_placer: {max_iterations} iters in {elapsed:.1f}s ({max_iterations/elapsed:.0f} it/s)")
