@@ -121,6 +121,14 @@ def extract_pad_positions(pcb_path: str) -> dict[str, list[list[float]]]:
                         net_pads[pth_key] = []
                     # PTH pads are circular — half_w == half_h
                     net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3)])
+            # SMD pads without net assignment still block physically (e.g., unconnected BGA balls).
+            if pad_type == "smd" and at_m and not net_m:
+                lx, ly = float(at_m.group(1)), float(at_m.group(2))
+                rot_r = _math.radians(fp_rot)
+                gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
+                gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                nc_key = f"__pad_obstacle__nonet_{ref}_{pm.group(1)}"
+                net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3)]]
             # PTH pads without net assignment still block physically
             if pad_type == "thru_hole" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
@@ -348,10 +356,13 @@ def extract_netlist_from_toml(design_path: Path) -> dict[tuple[str, str], str]:
         with open(sub_path, "rb") as f:
             sub = tomllib.load(f)
 
+        # Resolve port names through the subcircuit's [ports] mapping
+        # to get global net names (e.g., V1_2 → +1V2).
+        ports = sub.get("ports", {})
         for net_def in sub.get("net", []):
             net_name = net_def["name"]
             port = net_def.get("port")
-            resolved = port if port else f"/{alias}/{net_name}"
+            resolved = ports.get(port, port) if port else f"/{alias}/{net_name}"
 
             for pin_ref in net_def.get("pins", []):
                 parts = pin_ref.rsplit(".", 1)

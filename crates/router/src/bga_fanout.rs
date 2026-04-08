@@ -316,14 +316,13 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
         let pad = pad_position(config, pin.row, pin.col);
         let (dx, dy) = escape_direction(pin.row, pin.col, config.rows, config.cols);
 
-        // Determine if this is an edge pin (outer 2 rows for vertical escape,
-        // outer 2 cols for horizontal escape). Edge pins escape directly outward.
+        // Edge pin = outermost row/col ONLY (ring 0). These escape on F.Cu.
+        // Second ring (ring 1) and deeper escape on inner layers to avoid
+        // crowding F.Cu with adjacent parallel traces at 0.5mm pitch.
         let is_edge = if dy != 0.0 {
-            // Vertical escape: edge = rows 0-1 (top) or rows N-2..N-1 (bottom)
-            pin.row <= 1 || pin.row >= config.rows - 2
+            pin.row == 0 || pin.row == config.rows - 1
         } else {
-            // Horizontal escape: edge = cols 0-1 (left) or cols N-2..N-1 (right)
-            pin.col <= 1 || pin.col >= config.cols - 2
+            pin.col == 0 || pin.col == config.cols - 1
         };
 
         // Escape via position: project from pad outward through courtyard.
