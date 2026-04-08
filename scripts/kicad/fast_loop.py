@@ -830,9 +830,13 @@ def main():
                 fx = sum(positions[cr][0] for _, cr in valid) / len(valid)
                 fx -= spacing * (len(valid) - 1) / 2.0
 
-            # Use average Y from legalized positions, clamped to board
+            # Use average Y from legalized positions, clamped to board.
+            # DIN headers on left/right edges must start BELOW the top-edge
+            # connector zone (~25mm from top) to avoid physical overlap.
+            top_connector_clearance = 25.0  # mm — USB-A/USB-C/RJ45 body height
             fy = sum(positions[cr][1] for _, cr in valid) / len(valid)
-            fy = max(max_h / 2 + 2.0, min(fy, cfg.height - max_h / 2 - 2.0))
+            min_y = max(max_h / 2 + 2.0, top_connector_clearance + max_h / 2) if mod_edge in ("left", "right") else max_h / 2 + 2.0
+            fy = max(min_y, min(fy, cfg.height - max_h / 2 - 2.0))
 
             # Check for overlaps with OTHER placed components along this edge.
             # The module body spans from header 1 to header 2 in X, and max_h in Y.
