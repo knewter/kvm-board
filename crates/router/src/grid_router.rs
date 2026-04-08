@@ -439,13 +439,9 @@ impl GridMap {
     /// allowed overrides component body blocking (for per-edge escape).
     #[inline]
     fn is_passable_at(&self, idx: usize) -> bool {
-        // Other nets' pads: HARD BLOCK, unless in an allowed escape corridor.
-        // High pad_blocked count (>5) means many nets block this cell — likely
-        // an unnetted PTH pad that should NEVER be traversed even in corridors.
+        // Other nets' pads: HARD BLOCK. allowed does NOT override.
         if self.pad_blocked[idx] > 0 && !self.own_pad[idx] {
-            if !self.allowed[idx] || self.pad_blocked[idx] > 5 {
-                return false;
-            }
+            return false;
         }
         // trace_blocked: HARD.
         if self.trace_blocked[idx] > 0 {
@@ -986,7 +982,7 @@ pub fn grid_astar(
             // Preferred layer: if this net should be on a specific layer,
             // penalize moves on the wrong layer.
             let layer_penalty = match grid.preferred_layer {
-                Some(pref) if state.layer as u8 != pref => ORTHO_COST * 20, // near-prohibitive for ETH diff pairs
+                Some(pref) if state.layer as u8 != pref => ORTHO_COST * 100, // prohibitive — force preferred layer
                 _ => 0,
             };
 
