@@ -847,12 +847,15 @@ def main():
                     continue
                 ow = comp_widths.get(other_ref, 1.0)
                 oh = comp_heights.get(other_ref, 1.0)
-                # Check if other component overlaps the module zone
-                if (ox + ow/2 > mod_x1 and ox - ow/2 < mod_x2 and
-                    oy + oh/2 > mod_y1 and oy - oh/2 < mod_y2):
-                    # Overlap — push module below the conflicting component
-                    push_below = oy + oh/2 + 2.0 + max_h / 2
-                    push_above = oy - oh/2 - 2.0 - max_h / 2
+                # Edge connectors need extra clearance — their bodies extend
+                # well beyond their courtyard (USB-A ~15mm, RJ45 ~17mm).
+                extra = 5.0 if other_ref.startswith("J") and other_ref in fixed_refs else 0.0
+                # Check if other component (with clearance) overlaps the module zone
+                if (ox + ow/2 + extra > mod_x1 and ox - ow/2 - extra < mod_x2 and
+                    oy + oh/2 + extra > mod_y1 and oy - oh/2 - extra < mod_y2):
+                    # Overlap — push module away from conflicting component
+                    push_below = oy + oh/2 + extra + 2.0 + max_h / 2
+                    push_above = oy - oh/2 - extra - 2.0 - max_h / 2
                     # Pick direction with less displacement
                     if abs(push_below - fy) < abs(push_above - fy):
                         fy = push_below
@@ -870,6 +873,7 @@ def main():
             for i_h, (_, cr) in enumerate(valid):
                 positions[cr] = (fx + i_h * spacing, fy)
                 fixed_refs.add(cr)  # Lock headers — DRC must not move them
+            log(f"  Module {mc.get('name','?')}: headers at Y={fy:.1f}, X={fx:.1f}-{fx+spacing*(len(valid)-1):.1f}")
 
         # 6c. Ensure module pairs don't overlap each other vertically.
         # Each module pair occupies a vertical band. If two pairs overlap,
