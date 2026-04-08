@@ -1493,13 +1493,12 @@ pub fn route_design_grid(
         for (net, pads) in pad_pos.iter() {
             let start = all_pad_blocks.len();
             // Per-net max: find largest pad dimension across all pads in this net.
-            let net_max = pads.iter()
-                .map(|&(_, _, hw, hh)| hw.max(hh))
-                .fold(0.15f64, f64::max);
-            let r = (net_max / grid_step).ceil() as i32;
-            for &(px, py, _hw, _hh) in pads {
-                let rx = r;
-                let ry = r;
+            for &(px, py, hw, hh) in pads {
+                // Per-pad blocking: use each pad's actual dimensions.
+                // NOT per-net-max — that uses the HDMI connector's 0.95mm pad
+                // as the radius for 0.17mm BGA pads, making them unreachable.
+                let rx = (hw.max(hh) / grid_step).ceil() as i32;
+                let ry = rx;
                 all_pad_blocks.push(PadBlock { gx: to_grid(px, grid_step), gy: to_grid(py, grid_step), rx, ry });
             }
             net_pad_ranges.insert(net.clone(), (start, all_pad_blocks.len()));
@@ -1592,9 +1591,9 @@ pub fn route_design_grid(
         * ((grid.max_gy - grid.min_gy) as u32 + 1)
         * num_layers as u32;
     // Cap A* iterations per net. With turn cost + direction preference,
-    // A* explores more nodes. 500K is enough for most routes on this board
-    // (~100mm max route at 0.1mm grid ≈ 1000 steps, exploring ~500x that).
-    let max_astar_iters = grid_cells.min(2_000_000);
+    // A* budget: 4-layer boards at 0.1mm grid have 11M+ cells.
+    // Long routes (30mm+) through congested areas need millions of expansions.
+    let max_astar_iters = grid_cells.min(5_000_000);
 
     // Rip-up history: prevents retrying the same (net, blockers) combination.
     let mut rip_history: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -1838,7 +1837,10 @@ pub fn route_design_grid(
                 // For long routes through congested areas, ensure enough exploration.
                 // PathFinder explores more nodes (soft costs inflate g-scores),
                 // so budget needs to be higher than hard-blocking mode.
-                let base_budget = (min_manhattan * min_manhattan).max(500_000);
+                // 4-layer boards need higher budgets — more cells to explore.
+                // Scale budget with layer count.
+                let layer_scale = num_layers as u32;
+                let base_budget = (min_manhattan * min_manhattan * layer_scale).max(2_000_000);
                 let net_budget = base_budget.min(max_astar_iters);
 
                 let via_cost_arg = if config.multilayer { via_cost_grid } else { 0 };
