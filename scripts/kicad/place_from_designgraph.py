@@ -95,7 +95,7 @@ def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
     return netlist
 
 
-def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None) -> dict[str, tuple[float, float]]:
+def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None, prev_positions: dict[str, tuple[float, float]] | None = None) -> dict[str, tuple[float, float]]:
     """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
 
     # Build netlist from TOML
@@ -168,6 +168,32 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
     if initial_positions:
         print(f"  Fixed positions: {len(initial_positions)} edge/module components")
 
+    # Warm-start from previous round's positions (if available).
+    # Edge/fixed positions already set above take priority.
+    if prev_positions:
+        for ref, (px, py) in prev_positions.items():
+            idx = None
+            for i, cr in enumerate(pi.comp_refs):
+                if cr == ref:
+                    idx = i
+                    break
+            if idx is not None and idx not in initial_positions:
+                initial_positions[idx] = (px, py)
+        print(f"  Warm-start: {len(prev_positions)} positions from previous round")
+
+    # Extract module pairs for the placer objective.
+    module_pairs = []
+    for mc in pi.module_constraints:
+        headers = mc.get("headers", [])
+        spacing = mc.get("spacing", 25.0)
+        refs_in_placer = [(h, pi.comp_refs.index(h)) for h in headers if h in pi.comp_refs]
+        if len(refs_in_placer) >= 2:
+            idx_a = refs_in_placer[0][1]
+            idx_b = refs_in_placer[1][1]
+            module_pairs.append((idx_a, idx_b, spacing))
+    if module_pairs:
+        print(f"  Module pairs: {len(module_pairs)} pairs for analytical placement")
+
     # Use fast placer (analytical gradients, no autograd)
     from placer.fast_placer import place_fast
     positions_mm = place_fast(
@@ -193,6 +219,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
         initial_positions=initial_positions,
         net_weights=net_weights,
         exclusion_zones_mm=exclusion_zones_mm,
+        module_pairs=module_pairs if module_pairs else None,
     )
 
     # Collect results: {ref: (x, y, rotation)}

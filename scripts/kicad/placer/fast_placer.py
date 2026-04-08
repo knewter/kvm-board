@@ -47,6 +47,7 @@ def place_fast(
     initial_positions: dict[int, tuple[float, float]] | None = None,
     net_weights: dict[str, float] | None = None,
     exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None,
+    module_pairs: list[tuple[int, int, float]] | None = None,
     seed: int = 42,
 ) -> Tensor:
     """Run Nesterov gradient descent with analytical gradients.
@@ -185,19 +186,34 @@ def place_fast(
             # 3. Near constraint gradient (analytical)
             grad_nr, loss_nr = near_constraint_grad(y, pairs_t, max_dists_t)
 
+            # 4. Module pair gradient (keep pairs aligned)
+            grad_pair = torch.zeros_like(pos)
+            if module_pairs:
+                for (ia, ib, sp_mm) in module_pairs:
+                    sp = sp_mm * MM_TO_UM
+                    dy = y[ia, 1] - y[ib, 1]
+                    grad_pair[ia, 1] += dy * 10.0
+                    grad_pair[ib, 1] -= dy * 10.0
+                    dx = y[ib, 0] - y[ia, 0] - sp
+                    grad_pair[ia, 0] -= dx * 10.0
+                    grad_pair[ib, 0] += dx * 10.0
+
             # NaN protection
             grad_wl = torch.nan_to_num(grad_wl, nan=0.0)
             grad_dn = torch.nan_to_num(grad_dn, nan=0.0)
             grad_nr = torch.nan_to_num(grad_nr, nan=0.0)
+            grad_pair = torch.nan_to_num(grad_pair, nan=0.0)
 
             # Normalize per-term gradients
             wl_norm = grad_wl.norm().clamp(min=1e-6)
             dn_norm = grad_dn.norm().clamp(min=1e-6)
             nr_norm = grad_nr.norm().clamp(min=1e-6)
+            pair_norm = grad_pair.norm().clamp(min=1e-6)
 
             grad = (grad_wl
                     + w_dn_current * (wl_norm / dn_norm) * grad_dn
-                    + w_nr * (wl_norm / nr_norm) * grad_nr)
+                    + w_nr * (wl_norm / nr_norm) * grad_nr
+                    + 10.0 * (wl_norm / pair_norm) * grad_pair)
 
             # Preconditioning
             grad = grad * precond_2d

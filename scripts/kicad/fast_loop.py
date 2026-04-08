@@ -768,7 +768,8 @@ def main():
             log(f"  BGA corridors: {len(bga_corridors)} zones for {len(pi.bga_indices)} BGAs")
         cart_excl = cart_excl + bga_corridors
 
-        placed = place(pi, cfg, net_weights=net_weights, exclusion_zones_mm=cart_excl)
+        placed = place(pi, cfg, net_weights=net_weights, exclusion_zones_mm=cart_excl,
+                       prev_positions={r: (x, y) for r, (x, y, _) in prev_placed.items()} if prev_placed else None)
         log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
         complete_step(f"R{rnd} Placement", {"components": len(placed)})
 
