@@ -1761,20 +1761,35 @@ pub fn route_design_grid(
             // Layer preferences to separate congested signal groups.
             // Diff pairs get opposite layers to prevent shorting when
             // our router can't maintain controlled spacing.
-            let preferred_layer = if net_name.starts_with("ETH_TX") {
+            // Diff pair layer separation: P and N on different layers so they
+            // don't compete for the same routing channel.
+            // HDMI: P on F.Cu (0), N on In1.Cu (1)
+            // CSI:  P on In4.Cu (2), N on B.Cu (3)
+            // DDC:  SCL on F.Cu (0), SDA on In1.Cu (1)
+            let preferred_layer = if net_name.ends_with("D0P") || net_name.ends_with("D1P")
+                || net_name.ends_with("D2P") || net_name == "HDMICP" {
+                Some(0u8) // F.Cu — HDMI positive
+            } else if net_name.ends_with("D0N") || net_name.ends_with("D1N")
+                || net_name.ends_with("D2N") || net_name == "HDMICN" {
+                Some(1u8) // In1.Cu — HDMI negative
+            } else if net_name.starts_with("CSI_") && net_name.ends_with("P") {
+                Some(2u8) // In4.Cu — CSI positive
+            } else if net_name.starts_with("CSI_") && net_name.ends_with("N") {
+                Some(3u8) // B.Cu — CSI negative
+            } else if net_name == "DDC_SCL" || net_name == "I2C_SCL" {
                 Some(0u8) // F.Cu
+            } else if net_name == "DDC_SDA" || net_name == "I2C_SDA" {
+                Some(1u8) // In1.Cu
+            } else if net_name.starts_with("ETH_TX") {
+                Some(0u8)
             } else if net_name.starts_with("ETH_RX") {
-                Some(1u8) // In1.Cu
-            } else if net_name == "USB_UP_DP" || net_name == "USB_DN1_DP" || net_name == "USB_DN2_DP" {
-                Some(0u8) // F.Cu — USB D+ on one layer
-            } else if net_name == "USB_UP_DM" || net_name == "USB_DN1_DM" || net_name == "USB_DN2_DM" {
-                Some(3u8) // B.Cu — USB D- on opposite layer
+                Some(1u8)
             } else if net_name.contains("HDD_LED") || net_name.contains("PWR_LED_SENSE") {
-                Some(1u8) // In1.Cu
+                Some(1u8)
             } else if net_name.contains("PWR_LED") || net_name.contains("PWR_BTN") {
-                Some(2u8) // In4.Cu
+                Some(2u8)
             } else if net_name.contains("RST_BTN") {
-                Some(3u8) // B.Cu
+                Some(3u8)
             } else {
                 None
             };
