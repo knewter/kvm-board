@@ -275,8 +275,13 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             pin.col <= 1 || pin.col >= config.cols - 2
         };
 
-        // Escape via position: straight out from pad to just beyond courtyard.
-        let escape_dist = courtyard_radius + escape_margin;
+        // Staggered escape via rows: odd/even pins at different radii.
+        // This prevents adjacent vias from overlapping clearance zones.
+        // 8 vias at 0.45mm + 0.15mm clearance = 4.65mm — doesn't fit in 3.5mm
+        // in a single row. Staggering into 2 rows of 4 → 2.25mm each, fits.
+        let perp_key = if dx.abs() > 0.5 { pin.row } else { pin.col };
+        let stagger = if perp_key % 2 == 0 { 0.0 } else { jlcpcb_via_diameter + 0.15 };
+        let escape_dist = courtyard_radius + escape_margin + stagger;
         let via_x = pad.x + dx * escape_dist;
         let via_y = pad.y + dy * escape_dist;
         // Ensure via is outside courtyard.

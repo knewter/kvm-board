@@ -245,13 +245,39 @@ pub fn nudge_traces(result: &mut RoutingResult, config: &RoutingConfig) {
             if let Some((_, oi)) = worst {
                 let inf = &inflated[oi];
 
-                // Compute the nearest edge of the inflated rect to the segment
-                // and shift the segment just past that edge.
+                // Strategy 1: Corner detour — route around the inflated rectangle.
+                let detour = inf.detour_points(ax, ay, bx, by);
+                if !detour.is_empty() {
+                    // Verify detour doesn't enter other obstacles.
+                    let mut check_pts: Vec<(f64, f64)> = vec![(ax, ay)];
+                    check_pts.extend_from_slice(&detour);
+                    check_pts.push((bx, by));
+                    let mut valid = true;
+                    for seg_i in 0..check_pts.len() - 1 {
+                        let (sx, sy) = check_pts[seg_i];
+                        let (ex, ey) = check_pts[seg_i + 1];
+                        for (oj, other) in inflated.iter().enumerate() {
+                            if oj == oi { continue; }
+                            if other.intersects_segment(sx, sy, ex, ey) {
+                                valid = false;
+                                break;
+                            }
+                        }
+                        if !valid { break; }
+                    }
+                    if valid {
+                        for pt in &detour {
+                            new_points.push(*pt);
+                        }
+                        total_detours += 1;
+                        new_points.push((bx, by));
+                        continue;
+                    }
+                }
+
+                // Strategy 2: Axis-aligned edge push (fallback).
                 let seg_mx = (ax + bx) / 2.0;
                 let seg_my = (ay + by) / 2.0;
-
-                // Determine which axis to push along — use the axis where
-                // the segment is closer to the rect edge.
                 let dx_to_edge = if seg_mx < (inf.x_min + inf.x_max) / 2.0 {
                     inf.x_min - seg_mx // push left
                 } else {

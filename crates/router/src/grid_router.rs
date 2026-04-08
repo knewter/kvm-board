@@ -982,7 +982,7 @@ pub fn grid_astar(
             // Preferred layer: if this net should be on a specific layer,
             // penalize moves on the wrong layer.
             let layer_penalty = match grid.preferred_layer {
-                Some(pref) if state.layer as u8 != pref => ORTHO_COST * 3,
+                Some(pref) if state.layer as u8 != pref => ORTHO_COST * 20, // near-prohibitive for ETH diff pairs
                 _ => 0,
             };
 
