@@ -1057,22 +1057,35 @@ pub fn grid_astar(
             let mut via_cost_extra = 0i32;
             let src_layer = state.layer as usize;
             let tgt_layer = target_layer as usize;
-            // Via placement check: center cell on all layers.
-            // Full via footprint clearance is handled by pre-painted blocked_vias
-            // (circular exclusion zones around every trace, KiCadRoutingTools-style).
-            // Own-net exclusion zones are removed before routing each net.
-            for check_layer in 0..grid.num_layers {
-                if let Some(idx) = grid.cell_index(state.gx, state.gy, check_layer) {
-                    if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
-                        via_blocked = true;
-                        break;
+            // Via placement check:
+            // 1. Trace clearance: center cell only (blocked_vias handles footprint)
+            // 2. Pad clearance: full via footprint circle (pads aren't in blocked_vias)
+            let via_pad_gr = (grid.via_diameter / (2.0 * grid.grid_step)).ceil() as i32;
+            let via_pad_gr_sq = via_pad_gr * via_pad_gr;
+            'via_pad_check: for dy in -via_pad_gr..=via_pad_gr {
+                for dx in -via_pad_gr..=via_pad_gr {
+                    if dx * dx + dy * dy > via_pad_gr_sq { continue; }
+                    for check_layer in 0..grid.num_layers {
+                        if let Some(idx) = grid.cell_index(state.gx + dx, state.gy + dy, check_layer) {
+                            if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
+                                via_blocked = true;
+                                break 'via_pad_check;
+                            }
+                        }
                     }
-                    if grid.trace_blocked[idx] > 0 && grid.trace_owner[idx] != grid.current_net_id {
-                        if check_layer == src_layer || check_layer == tgt_layer {
-                            via_blocked = true;
-                            break;
-                        } else {
-                            via_cost_extra += ORTHO_COST * 200;
+                }
+            }
+            // Trace check: center cell only (blocked_vias handles via-to-trace footprint)
+            if !via_blocked {
+                for check_layer in 0..grid.num_layers {
+                    if let Some(idx) = grid.cell_index(state.gx, state.gy, check_layer) {
+                        if grid.trace_blocked[idx] > 0 && grid.trace_owner[idx] != grid.current_net_id {
+                            if check_layer == src_layer || check_layer == tgt_layer {
+                                via_blocked = true;
+                                break;
+                            } else {
+                                via_cost_extra += ORTHO_COST * 200;
+                            }
                         }
                     }
                 }
