@@ -292,3 +292,114 @@ pub fn reroute_traces(result: &mut RoutingResult, config: &RoutingConfig) {
             total_rerouted, trace_obstacles);
     }
 }
+
+/// Attempt to route failed nets through the visibility graph.
+/// This is a fallback for nets that the grid router couldn't complete —
+/// the VG operates in continuous coordinates and can find channels
+/// narrower than the grid step.
+pub fn route_failed_nets_vg(
+    result: &mut RoutingResult,
+    config: &RoutingConfig,
+    net_pins: &[(String, Vec<crate::geometry::Point>)],
+) {
+    if result.failed.is_empty() { return; }
+
+    let inflate = config.trace_width / 2.0 + config.clearance;
+
+    // Build obstacles from pads + existing traces + vias.
+    let mut obstacles: Vec<Rect> = Vec::new();
+    if let Some(ref pad_pos) = config.pad_positions {
+        for (net, pads) in pad_pos.iter() {
+            let is_obstacle = net.starts_with("__");
+            for &(px, py, hw, hh, _layer) in pads {
+                if hw < 0.2 && hh < 0.2 && !is_obstacle { continue; }
+                obstacles.push(Rect {
+                    x_min: px - hw - inflate, y_min: py - hh - inflate,
+                    x_max: px + hw + inflate, y_max: py + hh + inflate,
+                    net: net.clone(), layer: 255,
+                });
+            }
+        }
+    }
+    for via in &result.vias {
+        let r = via.diameter / 2.0 + inflate;
+        obstacles.push(Rect {
+            x_min: via.x - r, y_min: via.y - r,
+            x_max: via.x + r, y_max: via.y + r,
+            net: via.net_name.clone(), layer: 255,
+        });
+    }
+    // Add existing traces as obstacles.
+    let trace_half = config.trace_width / 2.0;
+    for route in &result.routes {
+        let layer_idx = match route.layer.as_str() {
+            "F.Cu" => 0u8, "In1.Cu" => 1, "In4.Cu" => 2, "B.Cu" => 3, _ => 255,
+        };
+        for i in 0..route.points.len().saturating_sub(1) {
+            let (ax, ay) = route.points[i];
+            let (bx, by) = route.points[i + 1];
+            obstacles.push(Rect::from_segment(ax, ay, bx, by, trace_half + config.clearance, &route.net_name, layer_idx));
+        }
+    }
+
+    let failed_snapshot = result.failed.clone();
+    let mut recovered = 0u32;
+
+    for failed_net in &failed_snapshot {
+        // Find this net's pins.
+        let pins: Vec<(f64, f64)> = net_pins.iter()
+            .find(|(name, _)| name == failed_net)
+            .map(|(_, pts)| pts.iter().map(|p| (p.x, p.y)).collect())
+            .unwrap_or_default();
+        if pins.len() < 2 { continue; }
+
+        // Try to route each pin pair (simple: first to second, second to third, etc.)
+        let mut all_ok = true;
+        let mut new_routes: Vec<crate::router::RouteResult> = Vec::new();
+
+        for i in 0..pins.len() - 1 {
+            let src = pins[i];
+            let tgt = pins[i + 1];
+
+            // Try on each signal layer.
+            let mut found = false;
+            for layer in 0..4u8 {
+                if let Some(path) = route_vg(src, tgt, &obstacles, failed_net, layer) {
+                    let layer_name = match layer {
+                        0 => "F.Cu", 1 => "In1.Cu", 2 => "In4.Cu", 3 => "B.Cu", _ => "F.Cu",
+                    };
+                    new_routes.push(crate::router::RouteResult {
+                        net_name: failed_net.clone(),
+                        points: path,
+                        layer: layer_name.to_string(),
+                        width: config.trace_width,
+                    });
+                    found = true;
+                    break;
+                }
+            }
+            if !found { all_ok = false; break; }
+        }
+
+        if all_ok && !new_routes.is_empty() {
+            // Add new traces as obstacles for subsequent failed nets.
+            for route in &new_routes {
+                let layer_idx = match route.layer.as_str() {
+                    "F.Cu" => 0u8, "In1.Cu" => 1, "In4.Cu" => 2, "B.Cu" => 3, _ => 255,
+                };
+                for i in 0..route.points.len().saturating_sub(1) {
+                    let (ax, ay) = route.points[i];
+                    let (bx, by) = route.points[i + 1];
+                    obstacles.push(Rect::from_segment(ax, ay, bx, by, trace_half + config.clearance, failed_net, layer_idx));
+                }
+            }
+            result.routes.extend(new_routes);
+            result.failed.retain(|f| f != failed_net);
+            recovered += 1;
+        }
+    }
+
+    if recovered > 0 {
+        eprintln!("  VG fallback: recovered {}/{} failed nets", recovered, failed_snapshot.len());
+    }
+}

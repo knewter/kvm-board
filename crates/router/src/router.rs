@@ -261,6 +261,11 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
     if config.grid_step > 0.0 {
         let mut result = crate::grid_router::route_design_grid(design, config, &net_pins, &fanout.traces, &fanout.escape_points, &fanout.pad_via_positions);
         merge_fanout_into_result(&mut result, &fanout);
+        // VG fallback: attempt to route failed nets through visibility graph
+        // (continuous coordinates, no grid discretization).
+        if !result.failed.is_empty() {
+            crate::continuous_router::route_failed_nets_vg(&mut result, config, &net_pins);
+        }
         // Continuous-coordinate refinement: VG reroute with incremental
         // trace obstacles, then nudge for remaining edge cases.
         crate::continuous_router::reroute_traces(&mut result, config);
