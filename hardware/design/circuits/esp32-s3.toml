@@ -1,6 +1,6 @@
 [subcircuit]
 name = "ESP32-S3"
-description = "ESP32-S3 module socket headers - 2x 40-pin"
+description = "ESP32-S3-DevKitC-1 module socket — 1x22 single-row male headers"
 
 [ports]
 USB_DN1_DP = "USB_DN1_DP"
@@ -12,21 +12,21 @@ I2C_SCL = "I2C_SCL"
 V3_3 = "+3V3"
 GND = "GND"
 
-# -- Header 1: 2x20 pin header --
+# -- Header 1: 1x22 single-row pin header (left side of ESP32-S3-DevKitC) --
 
 [[component]]
 ref = "J3"
 value = "ESP32-S3-Header1"
-footprint = "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical"
-mpn = "PinHeader_2x20_2.54mm"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical"
+mpn = "PinHeader_1x22_2.54mm"
 
-# -- Header 2: 2x20 pin header --
+# -- Header 2: 1x22 single-row pin header (right side of ESP32-S3-DevKitC) --
 
 [[component]]
 ref = "J4"
 value = "ESP32-S3-Header2"
-footprint = "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical"
-mpn = "PinHeader_2x20_2.54mm"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical"
+mpn = "PinHeader_1x22_2.54mm"
 
 # -- Nets --
 
