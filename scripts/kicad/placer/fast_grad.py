@@ -159,9 +159,10 @@ def density_bell_grad(
     cx = positions[:, 0]  # (N,)
     cy = positions[:, 1]
 
-    # Spread radius: each component affects bins within this distance
-    # Use bin_size as the spread radius (not component size) for uniform density
-    spread = bin_size_um  # fixed spread for all components
+    # Spread radius: per-component, based on actual dimensions.
+    # Each component affects bins proportional to its physical size.
+    spread_x = torch.maximum(comp_widths, torch.tensor(bin_size_um, device=device))  # (N,)
+    spread_y = torch.maximum(comp_heights, torch.tensor(bin_size_um, device=device))
 
     # Bin centers
     bin_x = torch.arange(Mx, device=device, dtype=torch.float32) * bin_size_um + bin_size_um * 0.5
@@ -170,11 +171,11 @@ def density_bell_grad(
     # Tent function: max(0, 1 - |d|/spread), normalized so integral = bin_size
     # (N, Mx) overlap in x
     dx = (cx.unsqueeze(1) - bin_x.unsqueeze(0))  # (N, Mx)
-    ox = (1.0 - dx.abs() / spread).clamp(min=0.0)  # (N, Mx)
+    ox = torch.clamp(1.0 - dx.abs() / spread_x.unsqueeze(1), min=0.0)  # (N, Mx)
 
     # (N, My) overlap in y
     dy = (cy.unsqueeze(1) - bin_y.unsqueeze(0))  # (N, My)
-    oy = (1.0 - dy.abs() / spread).clamp(min=0.0)
+    oy = torch.clamp(1.0 - dy.abs() / spread_y.unsqueeze(1), min=0.0)  # (N, My)
 
     # Normalize tent so each component distributes its area correctly
     # Tent x integral = spread (for continuous), but discrete sum may differ
@@ -210,12 +211,12 @@ def density_bell_grad(
     # Gradient: dL/dρ = 2 * excess / bin_area (chain rule through density)
     dL_drho = 2.0 * excess / bin_area  # (My, Mx)
 
-    # d_tent/dcx = -sign(dx) / spread when |dx| < spread, else 0
+    # d_tent/dcx = -sign(dx) / spread_x when |dx| < spread_x, else 0
     sign_x = dx.sign()
-    d_ox = torch.where(ox > 0, -sign_x / spread, torch.zeros_like(ox))  # (N, Mx)
+    d_ox = torch.where(ox > 0, -sign_x / spread_x.unsqueeze(1), torch.zeros_like(ox))  # (N, Mx)
 
     sign_y = dy.sign()
-    d_oy = torch.where(oy > 0, -sign_y / spread, torch.zeros_like(oy))  # (N, My)
+    d_oy = torch.where(oy > 0, -sign_y / spread_y.unsqueeze(1), torch.zeros_like(oy))  # (N, My)
 
     # dL/dcx_i = w_i * Σ_{j,k} dL_drho(j,k) * oy(i,j) * d_ox(i,k)
     weighted_x = torch.einsum('jk,ij->ik', dL_drho, oy)  # (N, Mx)
