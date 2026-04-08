@@ -11,3 +11,6 @@ pub mod net_ordering;
 pub mod cbs_repair;
 pub mod trace_nudge;
 pub mod continuous_router;
+pub mod placer;
+pub mod router_engine;
+pub mod power_vias;
