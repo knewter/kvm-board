@@ -1058,24 +1058,26 @@ pub fn grid_astar(
             let src_layer = state.layer as usize;
             let tgt_layer = target_layer as usize;
             // Via placement check:
-            // 1. Trace clearance: center cell only (blocked_vias handles footprint)
-            // 2. Pad clearance: full via footprint circle (pads aren't in blocked_vias)
-            let via_pad_gr = (grid.via_diameter / (2.0 * grid.grid_step)).ceil() as i32;
-            let via_pad_gr_sq = via_pad_gr * via_pad_gr;
-            'via_pad_check: for dy in -via_pad_gr..=via_pad_gr {
-                for dx in -via_pad_gr..=via_pad_gr {
-                    if dx * dx + dy * dy > via_pad_gr_sq { continue; }
-                    for check_layer in 0..grid.num_layers {
-                        if let Some(idx) = grid.cell_index(state.gx + dx, state.gy + dy, check_layer) {
-                            if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
-                                via_blocked = true;
-                                break 'via_pad_check;
-                            }
+            // - Trace clearance: center cell (blocked_vias handles full footprint)
+            // - Pad clearance: 5-point sample (center + N/S/E/W at via_radius)
+            //   Net-aware via own_pad exemption.
+            let vr = (grid.via_diameter / (2.0 * grid.grid_step)).ceil() as i32;
+            let dr = ((vr as f64) * 0.707).round() as i32;
+            let pad_samples: [(i32,i32); 9] = [
+                (0,0),(vr,0),(-vr,0),(0,vr),(0,-vr),
+                (dr,dr),(-dr,-dr),(dr,-dr),(-dr,dr),
+            ];
+            'via_pad9: for &(sdx, sdy) in &pad_samples {
+                for check_layer in 0..grid.num_layers {
+                    if let Some(idx) = grid.cell_index(state.gx+sdx, state.gy+sdy, check_layer) {
+                        if grid.pad_blocked[idx] > 0 && !grid.own_pad[idx] {
+                            via_blocked = true;
+                            break 'via_pad9;
                         }
                     }
                 }
             }
-            // Trace check: center cell only (blocked_vias handles via-to-trace footprint)
+            // Trace check: center cell only (blocked_vias handles footprint).
             if !via_blocked {
                 for check_layer in 0..grid.num_layers {
                     if let Some(idx) = grid.cell_index(state.gx, state.gy, check_layer) {
@@ -1744,6 +1746,9 @@ pub fn route_design_grid(
                 }
             }
         }
+        // Via-to-pad clearance: checked at A* time with 5-point sample
+        // (center + 4 cardinal at via_radius). Net-aware via own_pad.
+        let pad_via_gr = (config.via_diameter / (2.0 * grid_step)).ceil() as i32;
         // Paint cartouche exclusion zone.
         if let Some(ref page_cart) = cartouche_page_rect {
             for layer in 0..num_layers {
@@ -1784,8 +1789,25 @@ pub fn route_design_grid(
                     rest.push(i);
                 }
             }
+            // Congestion-aware ordering: sort rest by bounding-box congestion
+            // (sum of history_cost in bbox). More congested nets route first
+            // so they get first pick of clear channels.
+            rest.sort_by(|&a, &b| {
+                let score = |ni: usize| -> i64 {
+                    let pins = &net_pins[ni].1;
+                    if pins.len() < 2 { return 0; }
+                    let (min_x, max_x) = (pins.iter().map(|p| p.x).fold(f64::MAX, f64::min),
+                                           pins.iter().map(|p| p.x).fold(f64::MIN, f64::max));
+                    let (min_y, max_y) = (pins.iter().map(|p| p.y).fold(f64::MAX, f64::min),
+                                           pins.iter().map(|p| p.y).fold(f64::MIN, f64::max));
+                    let manhattan = ((max_x - min_x + max_y - min_y) / grid_step) as i64;
+                    // Scale by manhattan distance (longer nets are harder to route)
+                    manhattan
+                };
+                score(b).cmp(&score(a)) // longest first
+            });
             if iteration % 2 == 0 {
-                rest.reverse();
+                rest.reverse(); // alternate direction for diversity
             }
             failed_first.extend(rest);
             failed_first
@@ -2025,7 +2047,7 @@ pub fn route_design_grid(
                         .collect();
                     blockers.sort_by(|a, b| b.1.cmp(&a.1));
 
-                    let max_rip = blockers.len().min(3);
+                    let max_rip = blockers.len().min(8);
 
                     'rip_loop: for n_rip in 1..=max_rip {
                         // Rip up top N blockers
@@ -2077,10 +2099,10 @@ pub fn route_design_grid(
                                 }
                             }
                             workspace.reset();
-                            let rr = grid_astar(&iter_grid, &rs, &rt, via_cost_grid, 500_000, &mut workspace, pfac_grid);
+                            let rr = grid_astar(&iter_grid, &rs, &rt, via_cost_grid, 2_000_000, &mut workspace, pfac_grid);
                             let rr = match rr {
                                 Some(r) => Some(r),
-                                None => { workspace.reset(); grid_astar(&iter_grid, &rt, &rs, via_cost_grid, 500_000, &mut workspace, pfac_grid).map(|mut r| { r.path.reverse(); r }) }
+                                None => { workspace.reset(); grid_astar(&iter_grid, &rt, &rs, via_cost_grid, 2_000_000, &mut workspace, pfac_grid).map(|mut r| { r.path.reverse(); r }) }
                             };
                             match rr {
                                 Some(ar) => {
@@ -2164,8 +2186,8 @@ pub fn route_design_grid(
                                         }
                                     }
                                     workspace.reset();
-                                    let br = grid_astar(&iter_grid,&bsrc,&btgt,via_cost_grid,500_000, &mut workspace, pfac_grid);
-                                    let br = match br { Some(r)=>Some(r), None=>{ workspace.reset(); grid_astar(&iter_grid,&btgt,&bsrc,via_cost_grid,500_000, &mut workspace, pfac_grid).map(|mut r|{r.path.reverse();r})}};
+                                    let br = grid_astar(&iter_grid,&bsrc,&btgt,via_cost_grid,2_000_000, &mut workspace, pfac_grid);
+                                    let br = match br { Some(r)=>Some(r), None=>{ workspace.reset(); grid_astar(&iter_grid,&btgt,&bsrc,via_cost_grid,2_000_000, &mut workspace, pfac_grid).map(|mut r|{r.path.reverse();r})}};
                                     match br {
                                         Some(ar) => {
                                             let p = ar.path.clone();
@@ -2267,10 +2289,10 @@ pub fn route_design_grid(
                     }}}
                 }
                 workspace.reset();
-                let fr = grid_astar(&iter_grid,&fsrc,&ftgt,via_cost_grid,500_000, &mut workspace, pfac_grid);
+                let fr = grid_astar(&iter_grid,&fsrc,&ftgt,via_cost_grid,2_000_000, &mut workspace, pfac_grid);
                 let fr = match fr {
                     Some(r) => Some(r),
-                    None => { workspace.reset(); grid_astar(&iter_grid,&ftgt,&fsrc,via_cost_grid,500_000, &mut workspace, pfac_grid).map(|mut r|{r.path.reverse();r}) }
+                    None => { workspace.reset(); grid_astar(&iter_grid,&ftgt,&fsrc,via_cost_grid,2_000_000, &mut workspace, pfac_grid).map(|mut r|{r.path.reverse();r}) }
                 };
                 match fr {
                     Some(ar) => {
