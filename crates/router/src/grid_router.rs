@@ -1754,23 +1754,38 @@ pub fn route_design_grid(
                     }
                 }
             }
-            // Mark sibling pads as own_pad ONLY on the preferred layer.
-            // This lets traces navigate through connector pin fields to reach
-            // their destination pad, but only on the layer they're assigned to.
-            // Sibling pads on OTHER layers stay blocked — prevents shorts.
+            // Mark sibling pads (same component) as own_pad so traces can
+            // navigate through connector pin fields to reach their destination.
+            // If the net has a preferred layer, mark siblings only on that layer
+            // (prevents shorts on other layers). If no preference, mark on all
+            // layers (the net needs to reach its connector pad somehow).
             let pref_layer = config.layer_prefs.as_ref()
                 .and_then(|prefs| prefs.get(net_name).copied());
-            if let (Some(ref sibling_map), Some(pref)) = (&config.sibling_nets, pref_layer) {
+            if let Some(ref sibling_map) = config.sibling_nets {
                 if let Some(siblings) = sibling_map.get(net_name) {
                     for sib in siblings {
                         if let Some(&(start, end)) = net_pad_ranges.get(sib.as_str()) {
                             for pb in &all_pad_blocks[start..end] {
-                                // Only mark on the preferred layer
-                                let l = pref as usize;
-                                if l < num_layers {
-                                    for dy in -pb.ry..=pb.ry {
-                                        for dx in -pb.rx..=pb.rx {
-                                            iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
+                                match pref_layer {
+                                    Some(pref) => {
+                                        // Preferred layer only
+                                        let l = pref as usize;
+                                        if l < num_layers {
+                                            for dy in -pb.ry..=pb.ry {
+                                                for dx in -pb.rx..=pb.rx {
+                                                    iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    None => {
+                                        // No preference — mark all layers
+                                        for l in 0..num_layers {
+                                            for dy in -pb.ry..=pb.ry {
+                                                for dx in -pb.rx..=pb.rx {
+                                                    iter_grid.mark_own_pad(pb.gx + dx, pb.gy + dy, l);
+                                                }
+                                            }
                                         }
                                     }
                                 }
