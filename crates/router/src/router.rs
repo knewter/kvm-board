@@ -250,6 +250,32 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
                 pins.push((net, pts));
             }
         }
+        // Substitute BGA escape points for BGA pad centers.
+        // Fanout creates escape traces from BGA pads to escape points outside
+        // the BGA body. The general router should route FROM the escape points,
+        // not from the original pad centers (which are inside the hard-blocked body).
+        if has_fanout {
+            let mut substituted = 0u32;
+            for (net_name, pin_points) in &mut pins {
+                if let Some(escape_pts) = fanout.escape_points.get(net_name) {
+                    if !escape_pts.is_empty() {
+                        // Remove BGA pad positions (inside BGA body), keep non-BGA pads.
+                        // A BGA pad is near any escape point (within 10mm of one).
+                        pin_points.retain(|p| {
+                            !escape_pts.iter().any(|ep| ep.distance_to(p) < 10.0)
+                        });
+                        // Add escape points as new routing endpoints.
+                        for ep in escape_pts {
+                            pin_points.push(*ep);
+                        }
+                        substituted += 1;
+                    }
+                }
+            }
+            if substituted > 0 {
+                eprintln!("  BGA escape substitution: {} nets use escape points instead of pad centers", substituted);
+            }
+        }
         eprintln!("  {} nets from pad positions, {} power nets excluded",
             pad_pos.len(), power_nets.len());
         pins
