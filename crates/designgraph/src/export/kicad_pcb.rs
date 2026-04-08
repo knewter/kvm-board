@@ -326,9 +326,9 @@ mod tests {
         assert!(pcb.contains("(footprint \"Package_QFP:LQFP-48\""));
         assert!(pcb.contains("(at 100.0000 80.0000)"));
         assert!(pcb.contains("(at 110.0000 85.0000 90.0)"));
-        assert!(pcb.contains("(fp_text reference \"U1\""));
-        assert!(pcb.contains("(fp_text reference \"R1\""));
-        assert!(pcb.contains("(fp_text value \"10k\""));
+        assert!(pcb.contains("(property \"Reference\" \"U1\""));
+        assert!(pcb.contains("(property \"Reference\" \"R1\""));
+        assert!(pcb.contains("(property \"Value\" \"10k\""));
 
         // Traces
         assert!(pcb.contains("(segment (start 100.0000 80.0000) (end 110.0000 80.0000)"));

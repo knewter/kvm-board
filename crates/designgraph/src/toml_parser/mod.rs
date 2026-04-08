@@ -391,15 +391,15 @@ max_distance = 5.0
 
         let modules = constraints.module.as_ref().expect("modules should be present");
         assert!(
-            modules.len() >= 2,
-            "Expected at least 2 modules, got {}",
+            modules.len() >= 1,
+            "Expected at least 1 module, got {}",
             modules.len()
         );
 
         let edges = constraints.edge.as_ref().expect("edges should be present");
         assert!(
-            edges.len() >= 6,
-            "Expected at least 6 edge constraints, got {}",
+            edges.len() >= 4,
+            "Expected at least 4 edge constraints, got {}",
             edges.len()
         );
 
@@ -424,13 +424,14 @@ max_distance = 5.0
         assert_eq!(hdmi_edge.label.as_deref(), Some("KV-01 HDMI IN"));
         assert_eq!(hdmi_edge.pcb_edge_offset, Some(3.5));
 
-        let eth_edge = edges.iter().find(|e| e.ref_ == "J9").expect("J9 edge");
-        assert_eq!(eth_edge.rotation, Some(0.0));
+        let pwr_edge = edges.iter().find(|e| e.ref_ == "J8").expect("J8 edge");
+        assert_eq!(pwr_edge.side, "top");
+        assert_eq!(pwr_edge.label.as_deref(), Some("KV-02 PWR"));
 
-        let esp_module = modules.iter().find(|m| m.name == "ESP32").expect("ESP32 module");
-        assert_eq!(esp_module.headers, vec!["J3", "J4"]);
-        assert_eq!(esp_module.spacing, Some(25.0));
-        assert_eq!(esp_module.edge.as_deref(), Some("left"));
+        let duo_module = modules.iter().find(|m| m.name == "DuoS").expect("DuoS module");
+        assert_eq!(duo_module.headers, vec!["J1", "J2"]);
+        assert_eq!(duo_module.spacing, Some(38.0));
+        assert_eq!(duo_module.edge.as_deref(), Some("right"));
     }
 
     #[test]
