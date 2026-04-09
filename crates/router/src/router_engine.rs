@@ -41,6 +41,11 @@ impl Obstacle {
     pub fn contains(&self, x: f64, y: f64) -> bool {
         x >= self.x_min && x <= self.x_max && y >= self.y_min && y <= self.y_max
     }
+
+    /// Strict containment (point must be INSIDE, not on boundary).
+    pub fn contains_strict(&self, x: f64, y: f64) -> bool {
+        x > self.x_min && x < self.x_max && y > self.y_min && y < self.y_max
+    }
 }
 
 use rstar::{RTree, RTreeObject, AABB};
@@ -189,7 +194,9 @@ pub fn route_vg(
 
     // Add obstacle corners as VG nodes, offset slightly outward so
     // routes to/from corners don't touch the obstacle boundary.
-    let corner_offset = 0.05; // 50µm outward offset
+    // Offset corners outward from obstacle boundary. Must be > trace_half_width
+    // to ensure the trace copper doesn't overlap the obstacle edge.
+    let corner_offset = 0.05; // 50µm outward — enough to clear boundary touching
     for (oi, obs) in relevant.iter().enumerate() {
         let cx_center = (obs.x_min + obs.x_max) / 2.0;
         let cy_center = (obs.y_min + obs.y_max) / 2.0;
@@ -200,7 +207,7 @@ pub fn route_vg(
             let ox = cx + dx;
             let oy = cy + dy;
             let inside = relevant.iter().enumerate().any(|(j, other)| {
-                j != oi && !skip_indices.contains(&j) && other.contains(ox, oy)
+                j != oi && !skip_indices.contains(&j) && other.contains_strict(ox, oy)
             });
             if !inside {
                 nodes.push((ox, oy));
