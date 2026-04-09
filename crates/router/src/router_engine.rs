@@ -209,6 +209,28 @@ pub fn route_vg(
     net: &str,
     layer: u8,
 ) -> Option<Vec<(f64, f64)>> {
+    route_vg_inner(src, tgt, obstacles, net, layer, false).map(|(path, _)| path)
+}
+
+/// Route with VG node collection for debug visualization.
+pub fn route_vg_with_nodes(
+    src: (f64, f64),
+    tgt: (f64, f64),
+    obstacles: &[Obstacle],
+    net: &str,
+    layer: u8,
+) -> Option<(Vec<(f64, f64)>, Vec<(f64, f64)>)> {
+    route_vg_inner(src, tgt, obstacles, net, layer, true)
+}
+
+fn route_vg_inner(
+    src: (f64, f64),
+    tgt: (f64, f64),
+    obstacles: &[Obstacle],
+    net: &str,
+    layer: u8,
+    collect_vg_nodes: bool,
+) -> Option<(Vec<(f64, f64)>, Vec<(f64, f64)>)> {
     // Escape from foreign obstacles: if src/tgt is inside another net's
     // inflated pad, compute the nearest point outside it. This replaces
     // the skip_indices mechanism which allowed paths through foreign obstacles.
@@ -292,7 +314,8 @@ pub fn route_vg(
         path.push(use_src);
         path.push(use_tgt);
         if tgt_escaped { path.push(tgt); }
-        return Some(path);
+        let vg = if collect_vg_nodes { nodes.clone() } else { Vec::new() };
+        return Some((path, vg));
     }
 
     let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
@@ -339,7 +362,8 @@ pub fn route_vg(
             // Prepend/append escape segments for pins inside foreign obstacles
             if src_escaped { path.insert(0, src); }
             if tgt_escaped { path.push(tgt); }
-            return Some(path);
+            let vg = if collect_vg_nodes { nodes.clone() } else { Vec::new() };
+            return Some((path, vg));
         }
         if cur.g > g_cost[cur.node] + 1e-9 { continue; }
         for &(nb, cost) in &adj[cur.node] {
@@ -455,10 +479,23 @@ pub fn route_all_nets(
     initial_obstacles: &[Obstacle],
     config: &RoutingConfig,
 ) -> RoutingResult {
+    route_all_nets_with_debug(net_pins, initial_obstacles, config, None)
+}
+
+/// Route all nets, optionally dumping debug SVGs to `debug_dir`.
+pub fn route_all_nets_with_debug(
+    net_pins: &[(String, Vec<Point>)],
+    initial_obstacles: &[Obstacle],
+    config: &RoutingConfig,
+    debug_dir: Option<&std::path::Path>,
+) -> RoutingResult {
     let _inflate = config.trace_width / 2.0 + config.clearance;
     let trace_half = config.trace_width / 2.0;
+    let collecting_debug = debug_dir.is_some();
 
     let mut best_result: Option<RoutingResult> = None;
+    let mut best_vg_nodes: std::collections::HashMap<String, Vec<(f64, f64)>> =
+        std::collections::HashMap::new();
 
     // Net ordering: shortest first initially
     let mut net_order: Vec<usize> = (0..net_pins.len())
@@ -477,6 +514,8 @@ pub fn route_all_nets(
         let mut routes = Vec::new();
         let mut vias = Vec::new();
         let mut failed = Vec::new();
+        let mut vg_nodes_map: std::collections::HashMap<String, Vec<(f64, f64)>> =
+            std::collections::HashMap::new();
 
         // Failed-first ordering on subsequent iterations
         if iteration > 0 {
@@ -521,7 +560,18 @@ pub fn route_all_nets(
 
                 let mut found = false;
                 for &layer in &layer_order {
-                    if let Some(path) = route_vg(src, tgt, &obstacles, net_name, layer) {
+                    let vg_result = if collecting_debug {
+                        route_vg_with_nodes(src, tgt, &obstacles, net_name, layer)
+                    } else {
+                        route_vg(src, tgt, &obstacles, net_name, layer)
+                            .map(|p| (p, Vec::new()))
+                    };
+                    if let Some((path, vg_nodes)) = vg_result {
+                        if collecting_debug && !vg_nodes.is_empty() {
+                            vg_nodes_map.entry(net_name.clone())
+                                .or_default()
+                                .extend(vg_nodes);
+                        }
                         let layer_name = config.signal_layers.get(layer as usize)
                             .cloned().unwrap_or_else(|| "F.Cu".to_string());
                         // Add trace segments as obstacles for subsequent nets

@@ -230,6 +230,15 @@ fn merge_fanout_into_result(result: &mut RoutingResult, fanout: &BgaFanoutResult
 /// Uses the new `router_engine::route_all_nets` instead of the legacy grid
 /// router, plus `power_vias::place_power_vias` for GND/power via drops.
 pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingResult {
+    route_design_v2_with_debug(design, config, None)
+}
+
+/// V2 routing with optional debug SVG output directory.
+pub fn route_design_v2_with_debug(
+    design: &DesignGraph,
+    config: &RoutingConfig,
+    debug_dir: Option<&std::path::Path>,
+) -> RoutingResult {
     // 1. BGA fanout
     let fanout = detect_and_fanout_bgas(design, config);
     let has_fanout = !fanout.traces.is_empty() || !fanout.vias.is_empty();
@@ -324,7 +333,9 @@ pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingR
     // The fanout only provides escape points and via-in-pad positions.
     // The VG engine routes from escape points to destinations, and from
     // BGA pads to escape points — ALL through the same obstacle-aware VG.
-    let mut result = crate::router_engine::route_all_nets(&net_pins, &initial_obs, config);
+    let mut result = crate::router_engine::route_all_nets(
+        &net_pins, &initial_obs, config,
+    );
 
     // Only merge fanout VIAS (not traces — the VG routed those).
     let fanout_vias: Vec<ViaResult> = fanout.vias.iter().map(|v| ViaResult {

@@ -28,6 +28,12 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .map(|s| s.as_str());
 
+    // Optional: --debug-dir <path> for debug SVG output
+    let debug_dir = args.iter()
+        .position(|a| a == "--debug-dir")
+        .and_then(|i| args.get(i + 1))
+        .map(|s| std::path::PathBuf::from(s));
+
     // Load design
     eprintln!("Loading design from {:?}...", design_path);
     let mut design = match load_design(design_path) {
