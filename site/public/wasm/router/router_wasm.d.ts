@@ -2,55 +2,64 @@
 /* eslint-disable */
 
 /**
- * The WASM-exposed router instance.
- * Holds obstacles and provides routing.
+ * WASM-exposed SA placer using the real engine.
+ */
+export class WasmPlacer {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor();
+    /**
+     * Run SA placement.
+     *
+     * `components_json`: JSON array of components (see JsComponent).
+     * `board_w`, `board_h`: board dimensions.
+     * `max_iters`: SA iteration count.
+     *
+     * Returns JSON: {"placements": [...], "wirelength": f64}
+     */
+    place(components_json: string, board_w: number, board_h: number, max_iters: number): string;
+}
+
+/**
+ * WASM-exposed router using the real VG engine.
  */
 export class WasmRouter {
     free(): void;
     [Symbol.dispose](): void;
     /**
      * Add an axis-aligned rectangle obstacle.
-     * `net` is the net name that owns this obstacle (will not block routes for the same net).
      */
-    add_obstacle(x_min: number, y_min: number, x_max: number, y_max: number, net: string): void;
-    /**
-     * Clear all obstacles.
-     */
+    add_obstacle(x_min: number, y_min: number, x_max: number, y_max: number, net: string, layer: number): void;
     clear(): void;
-    /**
-     * Create a new empty router.
-     */
     constructor();
-    /**
-     * Number of obstacles currently stored.
-     */
     obstacle_count(): number;
     /**
-     * Get all obstacles as a JSON array for visualization.
+     * Get obstacles as JSON for visualization.
      */
     obstacles_json(): string;
     /**
-     * Route between two points, returning the path as a JSON string.
-     *
-     * Input: `{"src": [x1, y1], "tgt": [x2, y2], "net": "NET_NAME"}`
-     * Output: `{"path": [[x1,y1], [x2,y2], ...], "nodes_explored": N}`
-     *
-     * If no path exists, `path` will be `null`.
+     * Route between two points using the real VG A* engine.
+     * Returns JSON: {"path": [[x1,y1], [x2,y2], ...], "segments": N}
      */
-    route(request_json: string): string;
+    route(src_x: number, src_y: number, tgt_x: number, tgt_y: number, net: string, layer: number): string;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmplacer_free: (a: number, b: number) => void;
     readonly __wbg_wasmrouter_free: (a: number, b: number) => void;
-    readonly wasmrouter_add_obstacle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly wasmplacer_place: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly wasmrouter_add_obstacle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly wasmrouter_clear: (a: number) => void;
     readonly wasmrouter_new: () => number;
     readonly wasmrouter_obstacle_count: (a: number) => number;
     readonly wasmrouter_obstacles_json: (a: number) => [number, number];
-    readonly wasmrouter_route: (a: number, b: number, c: number) => [number, number];
+    readonly wasmrouter_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly wasmplacer_new: () => number;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

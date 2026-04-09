@@ -449,6 +449,35 @@ graph LR
   <div id="board-status" class="text-[0.6rem] font-mono font-light opacity-40 mb-12">Loading board data...</div>
 
 
+  <!-- Interactive WASM Placer Demo -->
+  <div class="border-b border-secondary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-secondary">INTERACTIVE PLACER DEMO</div>
+  </div>
+
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-4">
+    The same simulated annealing placer used in the PCB pipeline, compiled to WebAssembly.
+    12 components are randomly placed on a board with interconnecting nets.
+    Click <strong class="opacity-80">Optimize</strong> to run 10,000 SA iterations — the placer minimizes
+    total wirelength (HPWL) while eliminating component overlaps.
+  </p>
+
+  <div class="text-[0.6rem] font-light opacity-40 mb-3 flex gap-4">
+    <span><span class="inline-block w-3 h-2 bg-[#4ecdc4] border border-[#4ecdc4]/60 mr-1"></span> Component</span>
+    <span class="border-t border-dashed border-white/20 inline-block w-4 mr-1 translate-y-[-3px]"></span> Net connection
+  </div>
+
+  <div class="border border-base-300 rounded-lg overflow-hidden bg-[#1a1a2e] mb-2">
+    <canvas id="placer-demo" width="700" height="500" class="w-full" style="image-rendering: auto;"></canvas>
+  </div>
+
+  <div class="flex items-center gap-4 mb-2">
+    <button id="placer-randomize" class="btn btn-sm btn-outline btn-secondary">Randomize</button>
+    <button id="placer-optimize" class="btn btn-sm btn-secondary">Optimize</button>
+    <div id="placer-status" class="text-[0.6rem] font-mono font-light opacity-40">Loading WASM placer...</div>
+  </div>
+  <div class="h-8"></div>
+
+
   <script type="module">
     // -------------------------------------------------------------------
     // WASM Router Interactive Demo
@@ -467,6 +496,7 @@ graph LR
     let REAL_BOARD_OBSTACLES = [];
 
     let wasmRouter = null;
+    let wasmPlacer = null;
     let wasmReady = false;
 
     async function initWasm() {
@@ -474,6 +504,7 @@ graph LR
         const mod = await import('/wasm/router/router_wasm.js');
         await mod.default();
         wasmRouter = mod.WasmRouter;
+        wasmPlacer = mod.WasmPlacer;
         wasmReady = true;
         return true;
       } catch (e) {
@@ -590,13 +621,13 @@ graph LR
         if (!src || !tgt || !wasmReady) return;
         const router = new wasmRouter();
 
-        for (const [x, y, w, h] of obstacles) {
-          router.add_obstacle(x, y, x + w, y + h, 'obs');
+        for (let i = 0; i < obstacles.length; i++) {
+          const [x, y, w, h] = obstacles[i];
+          router.add_obstacle(x, y, x + w, y + h, `obstacle_${i}`, 0);
         }
 
-        const req = JSON.stringify({ src: [src[0], src[1]], tgt: [tgt[0], tgt[1]], net: 'demo' });
         const t0 = performance.now();
-        const resp = JSON.parse(router.route(req));
+        const resp = JSON.parse(router.route(src[0], src[1], tgt[0], tgt[1], 'route', 0));
         const dt = (performance.now() - t0).toFixed(1);
 
         if (resp.path) {
@@ -651,6 +682,272 @@ graph LR
     } else {
       if (demoStatus) demoStatus.textContent = 'WASM router could not be loaded. Build with: cd crates/router-wasm && wasm-pack build --target web --release';
       if (boardStatus) boardStatus.textContent = 'WASM router could not be loaded.';
+    }
+
+    // -------------------------------------------------------------------
+    // Interactive SA Placer Demo
+    // -------------------------------------------------------------------
+    const PLACER_W = 700, PLACER_H = 500;
+    const BOARD_W = 120, BOARD_H = 92; // mm, matches real board
+    const COMP_COLORS = [
+      '#4ecdc4', '#ff6b6b', '#ffe66d', '#a8e6cf', '#dda0dd',
+      '#87ceeb', '#f0e68c', '#98d8c8', '#f7dc6f', '#bb8fce',
+      '#85c1e9', '#f1948a',
+    ];
+
+    // Define demo components with nets connecting them
+    const PLACER_COMPONENTS = [
+      { ref_: 'U1', width: 12, height: 10, pins: [
+        { name: '1', net: 'clk', offset_x: 0, offset_y: 2 },
+        { name: '2', net: 'data_a', offset_x: 0, offset_y: 5 },
+        { name: '3', net: 'data_b', offset_x: 12, offset_y: 5 },
+      ]},
+      { ref_: 'U2', width: 10, height: 8, pins: [
+        { name: '1', net: 'clk', offset_x: 0, offset_y: 4 },
+        { name: '2', net: 'data_a', offset_x: 10, offset_y: 2 },
+        { name: '3', net: 'addr', offset_x: 10, offset_y: 6 },
+      ]},
+      { ref_: 'U3', width: 14, height: 12, pins: [
+        { name: '1', net: 'data_b', offset_x: 0, offset_y: 6 },
+        { name: '2', net: 'addr', offset_x: 7, offset_y: 0 },
+        { name: '3', net: 'pwr_out', offset_x: 14, offset_y: 6 },
+      ]},
+      { ref_: 'C1', width: 4, height: 3, pins: [
+        { name: '1', net: 'clk', offset_x: 0, offset_y: 1.5 },
+        { name: '2', net: 'gnd_sig', offset_x: 4, offset_y: 1.5 },
+      ]},
+      { ref_: 'C2', width: 4, height: 3, pins: [
+        { name: '1', net: 'data_a', offset_x: 0, offset_y: 1.5 },
+        { name: '2', net: 'gnd_sig', offset_x: 4, offset_y: 1.5 },
+      ]},
+      { ref_: 'C3', width: 4, height: 3, pins: [
+        { name: '1', net: 'pwr_out', offset_x: 0, offset_y: 1.5 },
+        { name: '2', net: 'gnd_sig', offset_x: 4, offset_y: 1.5 },
+      ]},
+      { ref_: 'R1', width: 5, height: 2.5, pins: [
+        { name: '1', net: 'data_b', offset_x: 0, offset_y: 1.25 },
+        { name: '2', net: 'bus_1', offset_x: 5, offset_y: 1.25 },
+      ]},
+      { ref_: 'R2', width: 5, height: 2.5, pins: [
+        { name: '1', net: 'addr', offset_x: 0, offset_y: 1.25 },
+        { name: '2', net: 'bus_2', offset_x: 5, offset_y: 1.25 },
+      ]},
+      { ref_: 'R3', width: 5, height: 2.5, pins: [
+        { name: '1', net: 'bus_1', offset_x: 0, offset_y: 1.25 },
+        { name: '2', net: 'bus_2', offset_x: 5, offset_y: 1.25 },
+      ]},
+      { ref_: 'J1', width: 8, height: 18, fixed: true, fixed_x: 0, fixed_y: 37, pins: [
+        { name: '1', net: 'clk', offset_x: 8, offset_y: 4 },
+        { name: '2', net: 'data_a', offset_x: 8, offset_y: 9 },
+        { name: '3', net: 'data_b', offset_x: 8, offset_y: 14 },
+      ]},
+      { ref_: 'J2', width: 8, height: 18, fixed: true, fixed_x: 112, fixed_y: 37, pins: [
+        { name: '1', net: 'pwr_out', offset_x: 0, offset_y: 4 },
+        { name: '2', net: 'bus_1', offset_x: 0, offset_y: 9 },
+        { name: '3', net: 'bus_2', offset_x: 0, offset_y: 14 },
+      ]},
+      { ref_: 'L1', width: 6, height: 4, pins: [
+        { name: '1', net: 'pwr_out', offset_x: 0, offset_y: 2 },
+        { name: '2', net: 'gnd_sig', offset_x: 6, offset_y: 2 },
+      ]},
+    ];
+
+    // Build net-to-pin map for drawing connections
+    function buildNetMap(components, positions) {
+      const nets = {};
+      for (let i = 0; i < components.length; i++) {
+        const c = components[i];
+        const pos = positions[i];
+        for (const pin of c.pins) {
+          if (!nets[pin.net]) nets[pin.net] = [];
+          nets[pin.net].push([pos.x + pin.offset_x, pos.y + pin.offset_y]);
+        }
+      }
+      return nets;
+    }
+
+    function computeHPWL(nets) {
+      let total = 0;
+      for (const [name, pins] of Object.entries(nets)) {
+        if (pins.length < 2) continue;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [px, py] of pins) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        total += (maxX - minX) + (maxY - minY);
+      }
+      return total;
+    }
+
+    // Convert board mm to canvas px
+    function mmToCanvas(x, y) {
+      const margin = 30;
+      const scaleX = (PLACER_W - 2 * margin) / BOARD_W;
+      const scaleY = (PLACER_H - 2 * margin) / BOARD_H;
+      const scale = Math.min(scaleX, scaleY);
+      const offX = (PLACER_W - BOARD_W * scale) / 2;
+      const offY = (PLACER_H - BOARD_H * scale) / 2;
+      return [offX + x * scale, offY + y * scale, scale];
+    }
+
+    function setupPlacerDemo() {
+      const canvas = document.getElementById('placer-demo');
+      const statusEl = document.getElementById('placer-status');
+      const btnOptimize = document.getElementById('placer-optimize');
+      const btnRandomize = document.getElementById('placer-randomize');
+      if (!canvas || !statusEl) return;
+
+      const ctx = canvas.getContext('2d');
+      let positions = []; // { x, y } in board mm
+      let initialWL = 0;
+
+      function randomizePositions() {
+        positions = PLACER_COMPONENTS.map((c) => {
+          if (c.fixed) return { x: c.fixed_x, y: c.fixed_y };
+          return {
+            x: Math.random() * (BOARD_W - c.width),
+            y: Math.random() * (BOARD_H - c.height),
+          };
+        });
+        const nets = buildNetMap(PLACER_COMPONENTS, positions);
+        initialWL = computeHPWL(nets);
+      }
+
+      function drawPlacer() {
+        ctx.clearRect(0, 0, PLACER_W, PLACER_H);
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, PLACER_W, PLACER_H);
+
+        // Board outline
+        const [bx, by, scale] = mmToCanvas(0, 0);
+        ctx.strokeStyle = '#555';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 2]);
+        ctx.strokeRect(bx, by, BOARD_W * scale, BOARD_H * scale);
+        ctx.setLineDash([]);
+
+        // Draw net connections (star topology per net)
+        const nets = buildNetMap(PLACER_COMPONENTS, positions);
+        ctx.lineWidth = 0.5;
+        ctx.setLineDash([2, 2]);
+        for (const [name, pins] of Object.entries(nets)) {
+          if (pins.length < 2) continue;
+          // Draw star from centroid
+          let cx = 0, cy = 0;
+          for (const [px, py] of pins) { cx += px; cy += py; }
+          cx /= pins.length; cy /= pins.length;
+          const [ccx, ccy] = mmToCanvas(cx, cy);
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          for (const [px, py] of pins) {
+            const [ppx, ppy] = mmToCanvas(px, py);
+            ctx.beginPath();
+            ctx.moveTo(ccx, ccy);
+            ctx.lineTo(ppx, ppy);
+            ctx.stroke();
+          }
+        }
+        ctx.setLineDash([]);
+
+        // Draw components
+        for (let i = 0; i < PLACER_COMPONENTS.length; i++) {
+          const c = PLACER_COMPONENTS[i];
+          const pos = positions[i];
+          const [cx, cy, s] = mmToCanvas(pos.x, pos.y);
+          const w = c.width * s, h = c.height * s;
+          const color = COMP_COLORS[i % COMP_COLORS.length];
+
+          ctx.fillStyle = color + '40';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = c.fixed ? 2 : 1;
+          ctx.fillRect(cx, cy, w, h);
+          ctx.strokeRect(cx, cy, w, h);
+
+          // Label
+          ctx.fillStyle = 'rgba(255,255,255,0.7)';
+          ctx.font = `${Math.max(9, s * 3)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(c.ref_, cx + w / 2, cy + h / 2);
+
+          // Fixed indicator
+          if (c.fixed) {
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            ctx.font = `${Math.max(7, s * 2)}px monospace`;
+            ctx.fillText('fixed', cx + w / 2, cy + h / 2 + s * 3);
+          }
+        }
+
+        // Wirelength display
+        const wl = computeHPWL(nets);
+        statusEl.textContent = `HPWL: ${wl.toFixed(1)}mm | ${PLACER_COMPONENTS.length} components, ${Object.keys(nets).length} nets`;
+      }
+
+      function runOptimize() {
+        if (!wasmReady || !wasmPlacer) {
+          statusEl.textContent = 'WASM placer not loaded.';
+          return;
+        }
+        const placer = new wasmPlacer();
+        const compsJson = JSON.stringify(PLACER_COMPONENTS);
+
+        const t0 = performance.now();
+        const resultStr = placer.place(compsJson, BOARD_W, BOARD_H, 10000);
+        const dt = (performance.now() - t0).toFixed(1);
+        const result = JSON.parse(resultStr);
+
+        if (result.error) {
+          statusEl.textContent = `Error: ${result.error}`;
+          return;
+        }
+
+        // Animate from current positions to optimized positions
+        const oldPositions = positions.map(p => ({ ...p }));
+        const newPositions = result.placements.map((p) => ({ x: p.x, y: p.y }));
+        const ANIM_FRAMES = 40;
+        let frame = 0;
+
+        function animate() {
+          frame++;
+          const t = frame / ANIM_FRAMES;
+          const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; // ease in-out
+          for (let i = 0; i < positions.length; i++) {
+            positions[i].x = oldPositions[i].x + (newPositions[i].x - oldPositions[i].x) * ease;
+            positions[i].y = oldPositions[i].y + (newPositions[i].y - oldPositions[i].y) * ease;
+          }
+          drawPlacer();
+          if (frame < ANIM_FRAMES) {
+            requestAnimationFrame(animate);
+          } else {
+            const nets = buildNetMap(PLACER_COMPONENTS, positions);
+            const finalWL = computeHPWL(nets);
+            const reduction = initialWL > 0 ? ((1 - finalWL / initialWL) * 100).toFixed(0) : 0;
+            statusEl.textContent = `HPWL: ${initialWL.toFixed(1)} -> ${finalWL.toFixed(1)}mm (${reduction}% reduction) | ${dt}ms, 10k iterations`;
+          }
+        }
+        animate();
+      }
+
+      btnOptimize?.addEventListener('click', runOptimize);
+      btnRandomize?.addEventListener('click', () => {
+        randomizePositions();
+        drawPlacer();
+      });
+
+      randomizePositions();
+      drawPlacer();
+    }
+
+    // Boot placer demo
+    if (loaded) {
+      setupPlacerDemo();
+      const placerStatus = document.getElementById('placer-status');
+      if (placerStatus) placerStatus.textContent = `Ready. Click Optimize to run SA placement.`;
+    } else {
+      const placerStatus = document.getElementById('placer-status');
+      if (placerStatus) placerStatus.textContent = 'WASM placer could not be loaded.';
     }
   </script>
 

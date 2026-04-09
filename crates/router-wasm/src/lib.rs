@@ -1,6 +1,6 @@
-//! WASM bindings for the PCB visibility-graph router.
+//! WASM bindings for the PCB visibility-graph router and SA placer.
 //!
-//! Uses the ACTUAL `pcb_router::router_engine` code — not a reimplementation.
+//! Uses the ACTUAL `pcb_router` code — not a reimplementation.
 //! This ensures the browser visualization matches the pipeline exactly.
 
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,11 @@ use wasm_bindgen::prelude::*;
 
 // Re-use the actual router engine types
 use pcb_router::router_engine::{Obstacle, route_vg};
+use pcb_router::placer::{Component, Pin, place_sa_impl};
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
 
 #[derive(Serialize, Deserialize)]
 struct RouteResponse {
@@ -79,5 +84,133 @@ impl WasmRouter {
             })
         }).collect();
         serde_json::to_string(&obs).unwrap_or_else(|_| "[]".to_string())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Placer
+// ---------------------------------------------------------------------------
+
+/// JSON input for a component to place.
+#[derive(Serialize, Deserialize)]
+struct JsComponent {
+    ref_: String,
+    width: f64,
+    height: f64,
+    #[serde(default)]
+    fixed: bool,
+    #[serde(default)]
+    fixed_x: Option<f64>,
+    #[serde(default)]
+    fixed_y: Option<f64>,
+    #[serde(default)]
+    pins: Vec<JsPin>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct JsPin {
+    name: String,
+    net: String,
+    offset_x: f64,
+    offset_y: f64,
+}
+
+/// JSON output for a placed component.
+#[derive(Serialize, Deserialize)]
+struct JsPlacedComponent {
+    ref_: String,
+    x: f64,
+    y: f64,
+    rotation: f64,
+}
+
+/// SA placement result including cost metrics.
+#[derive(Serialize, Deserialize)]
+struct PlacerResponse {
+    placements: Vec<JsPlacedComponent>,
+    wirelength: f64,
+}
+
+/// WASM-exposed SA placer using the real engine.
+#[wasm_bindgen]
+pub struct WasmPlacer;
+
+#[wasm_bindgen]
+impl WasmPlacer {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Run SA placement.
+    ///
+    /// `components_json`: JSON array of components (see JsComponent).
+    /// `board_w`, `board_h`: board dimensions.
+    /// `max_iters`: SA iteration count.
+    ///
+    /// Returns JSON: {"placements": [...], "wirelength": f64}
+    #[wasm_bindgen]
+    pub fn place(&self, components_json: &str, board_w: f64, board_h: f64, max_iters: usize) -> String {
+        let js_comps: Vec<JsComponent> = match serde_json::from_str(components_json) {
+            Ok(c) => c,
+            Err(e) => return format!("{{\"error\":\"{}\"}}", e),
+        };
+
+        let components: Vec<Component> = js_comps.iter().map(|jc| {
+            Component {
+                ref_: jc.ref_.clone(),
+                width: jc.width,
+                height: jc.height,
+                fixed: jc.fixed,
+                fixed_x: jc.fixed_x,
+                fixed_y: jc.fixed_y,
+                pins: jc.pins.iter().map(|jp| Pin {
+                    name: jp.name.clone(),
+                    net: jp.net.clone(),
+                    offset_x: jp.offset_x,
+                    offset_y: jp.offset_y,
+                }).collect(),
+            }
+        }).collect();
+
+        let net_weights = std::collections::HashMap::new();
+        let result = place_sa_impl(&components, board_w, board_h, &net_weights, max_iters);
+
+        // Compute HPWL from result for display
+        let mut net_map: std::collections::HashMap<String, Vec<(f64, f64)>> =
+            std::collections::HashMap::new();
+        for (i, placed) in result.iter().enumerate() {
+            for pin in &components[i].pins {
+                net_map
+                    .entry(pin.net.clone())
+                    .or_default()
+                    .push((placed.x + pin.offset_x, placed.y + pin.offset_y));
+            }
+        }
+        let mut wirelength = 0.0;
+        for (_net, pins) in &net_map {
+            if pins.len() < 2 { continue; }
+            let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
+            let (mut min_y, mut max_y) = (f64::MAX, f64::MIN);
+            for &(px, py) in pins {
+                if px < min_x { min_x = px; }
+                if px > max_x { max_x = px; }
+                if py < min_y { min_y = py; }
+                if py > max_y { max_y = py; }
+            }
+            wirelength += (max_x - min_x) + (max_y - min_y);
+        }
+
+        let placements: Vec<JsPlacedComponent> = result.into_iter().map(|p| {
+            JsPlacedComponent {
+                ref_: p.ref_,
+                x: p.x,
+                y: p.y,
+                rotation: p.rotation,
+            }
+        }).collect();
+
+        let response = PlacerResponse { placements, wirelength };
+        serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string())
     }
 }

@@ -1,8 +1,58 @@
 /* @ts-self-types="./router_wasm.d.ts" */
 
 /**
- * The WASM-exposed router instance.
- * Holds obstacles and provides routing.
+ * WASM-exposed SA placer using the real engine.
+ */
+export class WasmPlacer {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmPlacerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmplacer_free(ptr, 0);
+    }
+    constructor() {
+        const ret = wasm.wasmplacer_new();
+        this.__wbg_ptr = ret >>> 0;
+        WasmPlacerFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * Run SA placement.
+     *
+     * `components_json`: JSON array of components (see JsComponent).
+     * `board_w`, `board_h`: board dimensions.
+     * `max_iters`: SA iteration count.
+     *
+     * Returns JSON: {"placements": [...], "wirelength": f64}
+     * @param {string} components_json
+     * @param {number} board_w
+     * @param {number} board_h
+     * @param {number} max_iters
+     * @returns {string}
+     */
+    place(components_json, board_w, board_h, max_iters) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ptr0 = passStringToWasm0(components_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.wasmplacer_place(this.__wbg_ptr, ptr0, len0, board_w, board_h, max_iters);
+            deferred2_0 = ret[0];
+            deferred2_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+}
+if (Symbol.dispose) WasmPlacer.prototype[Symbol.dispose] = WasmPlacer.prototype.free;
+
+/**
+ * WASM-exposed router using the real VG engine.
  */
 export class WasmRouter {
     __destroy_into_raw() {
@@ -17,27 +67,21 @@ export class WasmRouter {
     }
     /**
      * Add an axis-aligned rectangle obstacle.
-     * `net` is the net name that owns this obstacle (will not block routes for the same net).
      * @param {number} x_min
      * @param {number} y_min
      * @param {number} x_max
      * @param {number} y_max
      * @param {string} net
+     * @param {number} layer
      */
-    add_obstacle(x_min, y_min, x_max, y_max, net) {
+    add_obstacle(x_min, y_min, x_max, y_max, net, layer) {
         const ptr0 = passStringToWasm0(net, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.wasmrouter_add_obstacle(this.__wbg_ptr, x_min, y_min, x_max, y_max, ptr0, len0);
+        wasm.wasmrouter_add_obstacle(this.__wbg_ptr, x_min, y_min, x_max, y_max, ptr0, len0, layer);
     }
-    /**
-     * Clear all obstacles.
-     */
     clear() {
         wasm.wasmrouter_clear(this.__wbg_ptr);
     }
-    /**
-     * Create a new empty router.
-     */
     constructor() {
         const ret = wasm.wasmrouter_new();
         this.__wbg_ptr = ret >>> 0;
@@ -45,7 +89,6 @@ export class WasmRouter {
         return this;
     }
     /**
-     * Number of obstacles currently stored.
      * @returns {number}
      */
     obstacle_count() {
@@ -53,7 +96,7 @@ export class WasmRouter {
         return ret >>> 0;
     }
     /**
-     * Get all obstacles as a JSON array for visualization.
+     * Get obstacles as JSON for visualization.
      * @returns {string}
      */
     obstacles_json() {
@@ -69,22 +112,23 @@ export class WasmRouter {
         }
     }
     /**
-     * Route between two points, returning the path as a JSON string.
-     *
-     * Input: `{"src": [x1, y1], "tgt": [x2, y2], "net": "NET_NAME"}`
-     * Output: `{"path": [[x1,y1], [x2,y2], ...], "nodes_explored": N}`
-     *
-     * If no path exists, `path` will be `null`.
-     * @param {string} request_json
+     * Route between two points using the real VG A* engine.
+     * Returns JSON: {"path": [[x1,y1], [x2,y2], ...], "segments": N}
+     * @param {number} src_x
+     * @param {number} src_y
+     * @param {number} tgt_x
+     * @param {number} tgt_y
+     * @param {string} net
+     * @param {number} layer
      * @returns {string}
      */
-    route(request_json) {
+    route(src_x, src_y, tgt_x, tgt_y, net, layer) {
         let deferred2_0;
         let deferred2_1;
         try {
-            const ptr0 = passStringToWasm0(request_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const ptr0 = passStringToWasm0(net, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.wasmrouter_route(this.__wbg_ptr, ptr0, len0);
+            const ret = wasm.wasmrouter_route(this.__wbg_ptr, src_x, src_y, tgt_x, tgt_y, ptr0, len0, layer);
             deferred2_0 = ret[0];
             deferred2_1 = ret[1];
             return getStringFromWasm0(ret[0], ret[1]);
@@ -98,8 +142,100 @@ if (Symbol.dispose) WasmRouter.prototype[Symbol.dispose] = WasmRouter.prototype.
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_is_function_49868bde5eb1e745: function(arg0) {
+            const ret = typeof(arg0) === 'function';
+            return ret;
+        },
+        __wbg___wbindgen_is_object_40c5a80572e8f9d3: function(arg0) {
+            const val = arg0;
+            const ret = typeof(val) === 'object' && val !== null;
+            return ret;
+        },
+        __wbg___wbindgen_is_string_b29b5c5a8065ba1a: function(arg0) {
+            const ret = typeof(arg0) === 'string';
+            return ret;
+        },
+        __wbg___wbindgen_is_undefined_c0cca72b82b86f4d: function(arg0) {
+            const ret = arg0 === undefined;
+            return ret;
+        },
         __wbg___wbindgen_throw_81fc77679af83bc6: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbg_call_d578befcc3145dee: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.call(arg1, arg2);
+            return ret;
+        }, arguments); },
+        __wbg_crypto_38df2bab126b63dc: function(arg0) {
+            const ret = arg0.crypto;
+            return ret;
+        },
+        __wbg_getRandomValues_c44a50d8cfdaebeb: function() { return handleError(function (arg0, arg1) {
+            arg0.getRandomValues(arg1);
+        }, arguments); },
+        __wbg_length_0c32cb8543c8e4c8: function(arg0) {
+            const ret = arg0.length;
+            return ret;
+        },
+        __wbg_msCrypto_bd5a034af96bcba6: function(arg0) {
+            const ret = arg0.msCrypto;
+            return ret;
+        },
+        __wbg_new_with_length_9cedd08484b73942: function(arg0) {
+            const ret = new Uint8Array(arg0 >>> 0);
+            return ret;
+        },
+        __wbg_node_84ea875411254db1: function(arg0) {
+            const ret = arg0.node;
+            return ret;
+        },
+        __wbg_process_44c7a14e11e9f69e: function(arg0) {
+            const ret = arg0.process;
+            return ret;
+        },
+        __wbg_prototypesetcall_3e05eb9545565046: function(arg0, arg1, arg2) {
+            Uint8Array.prototype.set.call(getArrayU8FromWasm0(arg0, arg1), arg2);
+        },
+        __wbg_randomFillSync_6c25eac9869eb53c: function() { return handleError(function (arg0, arg1) {
+            arg0.randomFillSync(arg1);
+        }, arguments); },
+        __wbg_require_b4edbdcf3e2a1ef0: function() { return handleError(function () {
+            const ret = module.require;
+            return ret;
+        }, arguments); },
+        __wbg_static_accessor_GLOBAL_THIS_a1248013d790bf5f: function() {
+            const ret = typeof globalThis === 'undefined' ? null : globalThis;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
+        __wbg_static_accessor_GLOBAL_f2e0f995a21329ff: function() {
+            const ret = typeof global === 'undefined' ? null : global;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
+        __wbg_static_accessor_SELF_24f78b6d23f286ea: function() {
+            const ret = typeof self === 'undefined' ? null : self;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
+        __wbg_static_accessor_WINDOW_59fd959c540fe405: function() {
+            const ret = typeof window === 'undefined' ? null : window;
+            return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);
+        },
+        __wbg_subarray_0f98d3fb634508ad: function(arg0, arg1, arg2) {
+            const ret = arg0.subarray(arg1 >>> 0, arg2 >>> 0);
+            return ret;
+        },
+        __wbg_versions_276b2795b1c6a219: function(arg0) {
+            const ret = arg0.versions;
+            return ret;
+        },
+        __wbindgen_cast_0000000000000001: function(arg0, arg1) {
+            // Cast intrinsic for `Ref(Slice(U8)) -> NamedExternref("Uint8Array")`.
+            const ret = getArrayU8FromWasm0(arg0, arg1);
+            return ret;
+        },
+        __wbindgen_cast_0000000000000002: function(arg0, arg1) {
+            // Cast intrinsic for `Ref(String) -> Externref`.
+            const ret = getStringFromWasm0(arg0, arg1);
+            return ret;
         },
         __wbindgen_init_externref_table: function() {
             const table = wasm.__wbindgen_externrefs;
@@ -117,9 +253,23 @@ function __wbg_get_imports() {
     };
 }
 
+const WasmPlacerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmplacer_free(ptr >>> 0, 1));
 const WasmRouterFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmrouter_free(ptr >>> 0, 1));
+
+function addToExternrefTable0(obj) {
+    const idx = wasm.__externref_table_alloc();
+    wasm.__wbindgen_externrefs.set(idx, obj);
+    return idx;
+}
+
+function getArrayU8FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+}
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
@@ -132,6 +282,19 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function handleError(f, args) {
+    try {
+        return f.apply(this, args);
+    } catch (e) {
+        const idx = addToExternrefTable0(e);
+        wasm.__wbindgen_exn_store(idx);
+    }
+}
+
+function isLikeNone(x) {
+    return x === undefined || x === null;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {
