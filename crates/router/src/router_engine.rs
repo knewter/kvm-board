@@ -771,15 +771,53 @@ pub fn route_all_nets_with_debug(
         let is_best = best_result.as_ref().map_or(true, |prev| {
             result.failed.len() < prev.failed.len()
         });
-        if is_best { best_result = Some(result.clone()); }
+        if is_best {
+            best_result = Some(result.clone());
+            if collecting_debug {
+                best_vg_nodes = vg_nodes_map.clone();
+            }
+        }
         if result.failed.is_empty() { break; }
     }
 
-    best_result.unwrap_or(RoutingResult {
+    let final_result = best_result.unwrap_or(RoutingResult {
         routes: Vec::new(), vias: Vec::new(),
         failed: net_pins.iter().map(|(n, _)| n.clone()).collect(),
         iterations: config.max_iterations,
-    })
+    });
+
+    // Write debug SVGs if requested
+    if let Some(dir) = debug_dir {
+        let (bx, by, bw, bh) = if initial_obstacles.is_empty() {
+            (0.0, 0.0, 120.0, 92.0)
+        } else {
+            let min_x = initial_obstacles.iter().map(|o| o.x_min).fold(f64::MAX, f64::min);
+            let min_y = initial_obstacles.iter().map(|o| o.y_min).fold(f64::MAX, f64::min);
+            let max_x = initial_obstacles.iter().map(|o| o.x_max).fold(f64::MIN, f64::max);
+            let max_y = initial_obstacles.iter().map(|o| o.y_max).fold(f64::MIN, f64::max);
+            (min_x, min_y, max_x - min_x, max_y - min_y)
+        };
+        let via_results: Vec<crate::router::ViaResult> = final_result.vias.iter().map(|v| {
+            crate::router::ViaResult {
+                net_name: v.net_name.clone(),
+                x: v.x, y: v.y,
+                diameter: v.diameter, drill: v.drill,
+                layers: (v.layers.0.clone(), v.layers.1.clone()),
+            }
+        }).collect();
+        crate::debug_viz::write_debug_svgs(
+            dir,
+            &final_result.routes,
+            &via_results,
+            &final_result.failed,
+            initial_obstacles,
+            &config.signal_layers,
+            bw, bh, bx, by,
+            &best_vg_nodes,
+        );
+    }
+
+    final_result
 }
 
 /// Route all nets using VG + push-and-shove.

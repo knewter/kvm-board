@@ -3,7 +3,7 @@ use std::process;
 
 use designgraph::toml_parser::load_design;
 use designgraph::model::routing::{Routing, Trace, Via};
-use pcb_router::router::{route_design_v2, RoutingConfig};
+use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -179,7 +179,9 @@ fn main() {
     eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",
         config.clearance, config.trace_width, config.max_iterations, config.multilayer, config.grid_step);
 
-    let result = route_design_v2(&design, &config);
+    let result = route_design_v2_with_debug(
+        &design, &config, debug_dir.as_deref(),
+    );
 
     // Summary
     eprintln!("\n--- Routing Summary ---");

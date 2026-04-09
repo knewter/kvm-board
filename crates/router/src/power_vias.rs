@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn places_gnd_via_near_smd_pad() {
         let mut pad_positions = std::collections::HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8)]);
+        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
         let result = place_power_vias(&[], &[], &pad_positions, "In2.Cu", "In3.Cu");
         assert!(!result.is_empty(), "should place at least one GND via");
         let via = &result[0];
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn skips_pth_pads() {
         let mut pad_positions = std::collections::HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 255u8)]);
+        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 255u8, 0u8, 0.0)]);
         let result = place_power_vias(&[], &[], &pad_positions, "In2.Cu", "In3.Cu");
         assert!(result.is_empty(), "PTH pads already connect all layers");
     }
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn respects_clearance_from_traces() {
         let mut pad_positions = std::collections::HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8)]);
+        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
         // Place a trace right next to the pad — via should still find a spot
         let routes = vec![crate::router::RouteResult {
             net_name: "SIG".to_string(),
