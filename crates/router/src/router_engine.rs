@@ -223,6 +223,67 @@ pub fn route_vg_with_nodes(
     route_vg_inner(src, tgt, obstacles, net, layer, true)
 }
 
+/// Convert arbitrary-angle path to octilinear (0/45/90 degree segments).
+/// For each segment not at a legal angle, insert an L-bend:
+/// go along the dominant axis, then 45-degree diagonal for the remainder.
+fn to_octilinear(path: &[(f64, f64)], obstacles: &[Obstacle], net: &str, layer: u8) -> Vec<(f64, f64)> {
+    if path.len() <= 1 { return path.to_vec(); }
+
+    let relevant: Vec<&Obstacle> = obstacles.iter()
+        .filter(|o| o.net != net && (o.layer == 255 || o.layer == layer))
+        .collect();
+
+    let is_clear = |ax: f64, ay: f64, bx: f64, by: f64| -> bool {
+        relevant.iter().all(|o| !o.blocks_segment(ax, ay, bx, by))
+    };
+
+    let mut result = vec![path[0]];
+
+    for i in 0..path.len() - 1 {
+        let (ax, ay) = path[i];
+        let (bx, by) = path[i + 1];
+        let dx = bx - ax;
+        let dy = by - ay;
+
+        // Check if already at a legal angle (0, 45, 90, etc.)
+        let adx = dx.abs();
+        let ady = dy.abs();
+        let is_legal = adx < 0.01 || ady < 0.01 || (adx - ady).abs() < 0.01;
+
+        if is_legal {
+            result.push((bx, by));
+            continue;
+        }
+
+        // Not at legal angle — insert L-bend
+        // Strategy: go diagonal first (45°) then axis-aligned for the rest
+        let diag = adx.min(ady);
+        let diag_dx = diag * dx.signum();
+        let diag_dy = diag * dy.signum();
+
+        // Try diagonal-first: A → mid (diagonal) → B (axis-aligned)
+        let mid1 = (ax + diag_dx, ay + diag_dy);
+        if is_clear(ax, ay, mid1.0, mid1.1) && is_clear(mid1.0, mid1.1, bx, by) {
+            result.push(mid1);
+            result.push((bx, by));
+            continue;
+        }
+
+        // Try axis-first: A → mid (axis-aligned) → B (diagonal)
+        let mid2 = (bx - diag_dx, by - diag_dy);
+        if is_clear(ax, ay, mid2.0, mid2.1) && is_clear(mid2.0, mid2.1, bx, by) {
+            result.push(mid2);
+            result.push((bx, by));
+            continue;
+        }
+
+        // Neither L-bend works — keep the original segment (arbitrary angle)
+        result.push((bx, by));
+    }
+
+    result
+}
+
 fn route_vg_inner(
     src: (f64, f64),
     tgt: (f64, f64),
@@ -357,6 +418,8 @@ fn route_vg_inner(
             // Prepend/append escape segments for pins inside foreign obstacles
             if src_escaped { path.insert(0, src); }
             if tgt_escaped { path.push(tgt); }
+            // Convert to octilinear: snap each segment to 0/45/90 degree angles
+            let path = to_octilinear(&path, obstacles, net, layer);
             let vg = if collect_vg_nodes { nodes.clone() } else { Vec::new() };
             return Some((path, vg));
         }
