@@ -66,6 +66,9 @@ pub struct RoutingConfig {
     /// a parallel offset trace at `gap_mm`. If the offset twin collides with
     /// obstacles, falls back to normal A* routing for the N net.
     pub diff_pairs: Vec<(String, String, f64)>,
+    /// Per-clearance override for BGA escape nets. When Some, the BGA microvia
+    /// padstack uses this tighter clearance. Default 0.09 mm.
+    pub bga_escape_clearance: Option<f64>,
 }
 
 impl Default for RoutingConfig {
@@ -92,6 +95,7 @@ impl Default for RoutingConfig {
             cost_model: crate::geometry::CostModel::default_4layer(),
             bga_pad_nets: std::collections::HashSet::new(),
             diff_pairs: Vec::new(),
+            bga_escape_clearance: Some(0.09),
         }
     }
 }

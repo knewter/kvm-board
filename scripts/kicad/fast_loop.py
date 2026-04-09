@@ -745,6 +745,13 @@ def main():
                     default_dp_gap = step["diff_pair_gap"]
                     break
         net_meta["diff_pair_gap"] = default_dp_gap if default_dp_gap is not None else 0.15
+        # Phase 1 Task 1.2: BGA escape clearance from [[routing.net_classes]]
+        bga_escape_clearance = 0.09
+        for _nc in _ct.get("routing", {}).get("net_classes", []):
+            if _nc.get("name") == "BGA_ESCAPE":
+                bga_escape_clearance = float(_nc.get("clearance", 0.09))
+                break
+        net_meta["bga_escape_clearance"] = bga_escape_clearance
         if net_meta["power_nets"]:
             log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs, {len(net_meta['layer_prefs'])} layer prefs")
 
@@ -1119,6 +1126,8 @@ def main():
                     flat_pairs.append([p, n, gap])
             if flat_pairs:
                 pad_positions["__diff_pairs__"] = flat_pairs
+        # Phase 1 Task 1.2: BGA escape clearance override
+        pad_positions["__bga_escape_clearance__"] = [[net_meta.get("bga_escape_clearance", 0.09)]]
         pad_pos_path = f"/tmp/{board_name}-pad-positions.json"
         with open(pad_pos_path, "w") as f:
             json.dump(pad_positions, f)

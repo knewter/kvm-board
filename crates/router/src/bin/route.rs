@@ -138,6 +138,17 @@ fn main() {
                         }
                         continue;
                     }
+                    // Phase 1 Task 1.2: BGA escape clearance override
+                    if net == "__bga_escape_clearance__" {
+                        if let Some(arr) = value.as_array() {
+                            if let Some(first) = arr.first().and_then(|v| v.as_array()) {
+                                if let Some(clearance) = first.first().and_then(|v| v.as_f64()) {
+                                    config.bga_escape_clearance = Some(clearance);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     // Parse config-driven layer preferences.
                     if net == "__layer_prefs__" {
                         if let Some(obj) = value.as_object() {
