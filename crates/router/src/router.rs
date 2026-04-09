@@ -279,11 +279,13 @@ pub fn route_design_v2_with_debug(
             for (net_name, pin_points) in &mut pins {
                 if let Some(escape_pts) = fanout.escape_points.get(net_name) {
                     if !escape_pts.is_empty() {
-                        pin_points.retain(|p| {
-                            !escape_pts.iter().any(|ep| ep.distance_to(p) < 10.0)
-                        });
+                        // Keep BGA pad positions AND add escape points.
+                        // The VG will route pad→escape→destination as a multi-pin net.
+                        // Don't remove BGA pads — they need trace connections too.
                         for ep in escape_pts {
-                            pin_points.push(*ep);
+                            if !pin_points.iter().any(|p| p.distance_to(ep) < 0.01) {
+                                pin_points.push(*ep);
+                            }
                         }
                         substituted += 1;
                     }
@@ -328,6 +330,15 @@ pub fn route_design_v2_with_debug(
     }
 
     eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
+    // Debug: dump pin positions for tracing
+    for (name, pts) in &net_pins {
+        if name.contains("HDMID0P") || name.contains("DDC_SCL") {
+            eprintln!("    NET {}: {} pins", name, pts.len());
+            for p in pts {
+                eprintln!("      ({:.4}, {:.4})", p.x, p.y);
+            }
+        }
+    }
 
     // 4. Route ALL nets through VG engine (including BGA escape traces).
     // The fanout only provides escape points and via-in-pad positions.
