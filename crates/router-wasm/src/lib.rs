@@ -3,25 +3,49 @@
 //! Uses the ACTUAL `pcb_router` code — not a reimplementation.
 //! This ensures the browser visualization matches the pipeline exactly.
 //!
-//! NOTE: The 2D visibility-graph router was replaced by a 3D product-graph
-//! router (Phase 6.2). The `WasmRouter` struct here is a STUB until Task 6.4
-//! re-wires it to consume the 3D path. Placer bindings are unaffected.
+//! The router exposure is a thin wrapper over `route_one_net_3d` — the same
+//! entry point the production pipeline uses. Task 6.4 re-wired this from the
+//! old 2D VG stub to the 3D product-graph path.
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 // Re-use the actual router engine types
-use pcb_router::obstacles::Obstacle;
+use pcb_router::geometry::{CostModel, Stackup};
+use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::placer::{Component, Pin, place_sa_impl};
+use pcb_router::router::route_one_net_3d;
 
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize, Deserialize)]
+struct RouteSegmentJson {
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    layer: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RouteViaJson {
+    x: f64,
+    y: f64,
+    from_layer: u8,
+    to_layer: u8,
+}
+
+#[derive(Serialize, Deserialize)]
 struct RouteResponse {
+    /// Legacy 2D polyline (F.Cu-only, kept for older demos).
     path: Option<Vec<[f64; 2]>>,
     segments: usize,
+    /// Full 3D segment list (x,y,layer per segment).
+    segments_3d: Vec<RouteSegmentJson>,
+    /// Via drops emitted by the 3D router.
+    vias: Vec<RouteViaJson>,
 }
 
 /// WASM-exposed router using the real VG engine.
@@ -57,17 +81,76 @@ impl WasmRouter {
         self.obstacles.len()
     }
 
-    /// Route between two points.
+    /// Route between two points using the 3D product-graph router.
     ///
-    /// STUB: The underlying 2D VG engine was removed in Task 7.1. Task 6.4
-    /// will re-wire this to the 3D product-graph router. For now, always
-    /// returns an empty path so the WASM module still builds and loads.
+    /// The `layer` argument sets BOTH the source and target pad layer; the
+    /// interactive demo does not currently expose independent per-endpoint
+    /// layers. A value of 255 means PTH (A* picks the cheapest entry layer).
+    ///
+    /// Returns JSON: {path, segments, segments_3d, vias}. `path` is a
+    /// backward-compatible 2D polyline (layer 0 only) for older demos; new
+    /// code should consume `segments_3d` + `vias`.
     #[wasm_bindgen]
-    pub fn route(&self, _src_x: f64, _src_y: f64, _tgt_x: f64, _tgt_y: f64, _net: &str, _layer: u8) -> String {
-        let response = RouteResponse {
-            segments: 0,
-            path: None,
+    pub fn route(&self, src_x: f64, src_y: f64, tgt_x: f64, tgt_y: f64, net: &str, layer: u8) -> String {
+        // Build a per-call LayeredObstacles (cheap for demo-scale inputs).
+        let layered = LayeredObstacles::new(self.obstacles.clone());
+        let stackup = Stackup::default_4layer();
+        let cost_model = CostModel::default_4layer();
+
+        // Demo-scale widths and inflate; match production router defaults.
+        let width = 0.2_f64;
+        let corner_inflate = 0.1_f64;
+
+        let result = route_one_net_3d(
+            net,
+            (src_x, src_y, layer),
+            (tgt_x, tgt_y, layer),
+            &layered,
+            &stackup,
+            &cost_model,
+            width,
+            corner_inflate,
+        );
+
+        let response = match result {
+            Some((route, vias)) => {
+                let segments_3d: Vec<RouteSegmentJson> = route.segments.iter().map(|s| {
+                    RouteSegmentJson {
+                        ax: s.a.0, ay: s.a.1,
+                        bx: s.b.0, by: s.b.1,
+                        layer: s.layer,
+                    }
+                }).collect();
+
+                // Build a 2D polyline from F.Cu (layer 0) segments only, for
+                // backward-compatible clients that don't know about layers.
+                let mut polyline: Vec<[f64; 2]> = Vec::new();
+                for s in route.segments.iter().filter(|s| s.layer == 0) {
+                    if polyline.is_empty() {
+                        polyline.push([s.a.0, s.a.1]);
+                    }
+                    polyline.push([s.b.0, s.b.1]);
+                }
+
+                let vias_json: Vec<RouteViaJson> = vias.iter().map(|v| {
+                    RouteViaJson { x: v.x, y: v.y, from_layer: v.from_layer, to_layer: v.to_layer }
+                }).collect();
+
+                RouteResponse {
+                    segments: segments_3d.len(),
+                    path: if polyline.len() >= 2 { Some(polyline) } else { None },
+                    segments_3d,
+                    vias: vias_json,
+                }
+            }
+            None => RouteResponse {
+                segments: 0,
+                path: None,
+                segments_3d: Vec::new(),
+                vias: Vec::new(),
+            },
         };
+
         serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string())
     }
 
