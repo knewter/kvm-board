@@ -52,11 +52,10 @@ pub fn build_vg_nodes(
     obstacles: &LayeredObstacles,
     corner_inflate: f64,
 ) -> Vec<Point> {
-    let mut nodes: Vec<Point> = Vec::with_capacity(2 + obstacles.all_obstacles().len() * 4 + 96);
+    let mut nodes: Vec<Point> = Vec::with_capacity(256);
     nodes.push(src);
     nodes.push(tgt);
 
-    // Dedup map keyed by quantized (x, y) at 1 µm resolution
     let mut seen: std::collections::HashSet<(i64, i64)> = std::collections::HashSet::new();
     let q = |p: Point| -> (i64, i64) {
         ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64)
@@ -64,9 +63,7 @@ pub fn build_vg_nodes(
     seen.insert(q(src));
     seen.insert(q(tgt));
 
-    // Endpoint escape: radial sample nodes around src and tgt at multiple
-    // radii. Helps A* escape from inside dense pad clutter where no obstacle
-    // corner nodes naturally exist nearby.
+    // Endpoint escape nodes: radial samples around src and tgt at multiple radii.
     let escape_radii = [0.5_f64, 1.0, 2.0];
     let escape_angles_deg = [0.0_f64, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0];
     for &origin in &[src, tgt] {
@@ -82,6 +79,32 @@ pub fn build_vg_nodes(
         }
     }
 
+    // Halton-sequence sample points inside a local bbox around src/tgt.
+    // These are stepping stones through dense obstacle clutter where no
+    // corner nodes naturally exist between closely-packed pads.
+    let sample_padding = 3.0_f64;
+    let sx_min = src.x.min(tgt.x) - sample_padding;
+    let sy_min = src.y.min(tgt.y) - sample_padding;
+    let sx_max = src.x.max(tgt.x) + sample_padding;
+    let sy_max = src.y.max(tgt.y) + sample_padding;
+    let sw = sx_max - sx_min;
+    let sh = sy_max - sy_min;
+    const HALTON_SAMPLE_COUNT: usize = 80;
+    for i in 1..=HALTON_SAMPLE_COUNT {
+        let hx = halton(i, 2);
+        let hy = halton(i, 3);
+        let p = Point::new(sx_min + hx * sw, sy_min + hy * sh);
+        // Drop samples that land inside any obstacle (useless and expensive).
+        if point_inside_any_obstacle(p, obstacles) {
+            continue;
+        }
+        let key = q(p);
+        if seen.insert(key) {
+            nodes.push(p);
+        }
+    }
+
+    // Obstacle corners (existing logic).
     for o in obstacles.all_obstacles().iter() {
         let corners = [
             Point::new(o.x_min - corner_inflate, o.y_min - corner_inflate),
@@ -97,6 +120,30 @@ pub fn build_vg_nodes(
         }
     }
     nodes
+}
+
+/// Halton sequence element at index i with given base.
+/// i must be >= 1. Returns value in [0, 1).
+fn halton(i: usize, base: usize) -> f64 {
+    let mut f = 1.0_f64;
+    let mut result = 0.0_f64;
+    let mut idx = i;
+    while idx > 0 {
+        f /= base as f64;
+        result += f * ((idx % base) as f64);
+        idx /= base;
+    }
+    result
+}
+
+/// True iff point (strictly or on boundary) lies inside any obstacle's AABB.
+fn point_inside_any_obstacle(p: Point, obstacles: &LayeredObstacles) -> bool {
+    for o in obstacles.all_obstacles().iter() {
+        if p.x >= o.x_min && p.x <= o.x_max && p.y >= o.y_min && p.y <= o.y_max {
+            return true;
+        }
+    }
+    false
 }
 
 /// Octilinear distance (true minimum on a 45° / 90° grid).
