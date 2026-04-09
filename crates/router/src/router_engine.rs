@@ -321,19 +321,14 @@ fn route_vg_inner(
     let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
     for i in 0..n {
         for j in (i + 1)..n {
-            // Skip only the SPECIFIC container obstacle for src/tgt edges,
-            // plus the owner obstacle for corner nodes.
+            // Skip ONLY src/tgt container obstacles (for escape from component body).
+            // NEVER skip corner owners — the corner offset ensures adjacent-corner
+            // edges clear the obstacle boundary, and cross-corner edges correctly block.
             let mut extra: Vec<usize> = Vec::new();
             if i == 0 { if let Some(sc) = src_container { extra.push(sc); } }
             if i == 1 { if let Some(tc) = tgt_container { extra.push(tc); } }
             if j == 0 { if let Some(sc) = src_container { extra.push(sc); } }
             if j == 1 { if let Some(tc) = tgt_container { extra.push(tc); } }
-            if node_owner[i] != usize::MAX {
-                extra.push(node_owner[i]);
-            }
-            if node_owner[j] != usize::MAX {
-                extra.push(node_owner[j]);
-            }
             if visible(nodes[i].0, nodes[i].1, nodes[j].0, nodes[j].1, &extra) {
                 let d = dist(nodes[i].0, nodes[i].1, nodes[j].0, nodes[j].1);
                 adj[i].push((j, d));
@@ -983,5 +978,32 @@ mod tests {
         }
         // At least net_a should always succeed
         assert!(result.routes.iter().any(|r| r.net_name == "net_a"), "net_a should route");
+    }
+
+    #[test]
+    fn vg_diagonal_avoids_multiple_obstacles() {
+        // Simulate the browser demo: diagonal route through scattered obstacles
+        let obstacles = vec![
+            Obstacle { x_min: 30.0, y_min: 25.0, x_max: 50.0, y_max: 45.0, net: "obs_0".into(), layer: 0 },
+            Obstacle { x_min: 55.0, y_min: 50.0, x_max: 75.0, y_max: 70.0, net: "obs_1".into(), layer: 0 },
+            Obstacle { x_min: 35.0, y_min: 65.0, x_max: 55.0, y_max: 85.0, net: "obs_2".into(), layer: 0 },
+        ];
+        let path = route_vg((10.0, 10.0), (90.0, 90.0), &obstacles, "route", 0);
+        assert!(path.is_some(), "should find path through obstacle field");
+        let pts = path.unwrap();
+        // Verify NO segment crosses any obstacle
+        for i in 0..pts.len() - 1 {
+            let (ax, ay) = pts[i];
+            let (bx, by) = pts[i + 1];
+            for obs in &obstacles {
+                assert!(!obs.blocks_segment(ax, ay, bx, by),
+                    "segment ({:.1},{:.1})->({:.1},{:.1}) crosses {} [{:.0},{:.0}]-[{:.0},{:.0}]",
+                    ax, ay, bx, by, obs.net, obs.x_min, obs.y_min, obs.x_max, obs.y_max);
+            }
+        }
+        eprintln!("Path: {} waypoints", pts.len());
+        for (i, (x, y)) in pts.iter().enumerate() {
+            eprintln!("  [{i}] ({x:.1}, {y:.1})");
+        }
     }
 }
