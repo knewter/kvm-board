@@ -1,0 +1,175 @@
+//! 3D product-graph construction for the new router.
+//!
+//! State = (node_idx, layer). Vertices = N × L. Edges:
+//! - On-layer: (i, ℓ) ↔ (j, ℓ) iff segment unblocked on layer ℓ
+//! - Via:      (i, ℓ₁) ↔ (i, ℓ₂) iff a padstack fits at pos(i)
+//!
+//! VG nodes = union of obstacle corners across all layers + src + tgt.
+//! This guarantees a via can land on any node (FreeRouting trick).
+
+use crate::geometry::{Point, CostModel, Stackup};
+use crate::obstacles::{LayeredObstacles, NUM_LAYERS};
+use std::collections::HashMap;
+
+/// One on-layer edge: neighbor node + cost.
+#[derive(Debug, Clone, Copy)]
+pub struct LayerEdge {
+    pub to: u32,
+    pub cost: f64,
+}
+
+/// One via edge: target layer + padstack index in stackup + cost.
+#[derive(Debug, Clone, Copy)]
+pub struct ViaEdge {
+    pub to_layer: u8,
+    pub padstack_idx: u32,
+    pub cost: f64,
+}
+
+/// The product graph for routing one net: shared VG nodes plus per-layer
+/// adjacency and via edges.
+pub struct ProductGraph {
+    /// Node positions (N entries). Indexed by node_idx (u32).
+    pub nodes: Vec<Point>,
+    /// Per-layer adjacency: layer_adj[layer][node] = list of LayerEdge.
+    pub layer_adj: [Vec<Vec<LayerEdge>>; NUM_LAYERS],
+    /// Via edges keyed by (node_idx, from_layer): list of (to_layer, padstack_idx, cost).
+    pub via_edges: HashMap<(u32, u8), Vec<ViaEdge>>,
+}
+
+impl ProductGraph {
+    pub fn num_nodes(&self) -> usize { self.nodes.len() }
+    pub fn num_layers(&self) -> usize { NUM_LAYERS }
+}
+
+/// Build the shared VG node set from the union of all-layer obstacle corners.
+/// Includes src and tgt as the first two nodes (indices 0 and 1).
+///
+/// Corners are perturbed outward by `corner_inflate` (~50 µm) so they don't sit
+/// exactly on the obstacle edge.
+pub fn build_vg_nodes(
+    src: Point, tgt: Point,
+    obstacles: &LayeredObstacles,
+    corner_inflate: f64,
+) -> Vec<Point> {
+    let mut nodes: Vec<Point> = Vec::with_capacity(2 + obstacles.all_obstacles().len() * 4);
+    nodes.push(src);
+    nodes.push(tgt);
+
+    // Dedup map keyed by quantized (x, y) at 1 µm resolution
+    let mut seen: std::collections::HashSet<(i64, i64)> = std::collections::HashSet::new();
+    let q = |p: Point| -> (i64, i64) {
+        ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64)
+    };
+    seen.insert(q(src));
+    seen.insert(q(tgt));
+
+    for o in obstacles.all_obstacles().iter() {
+        let corners = [
+            Point::new(o.x_min - corner_inflate, o.y_min - corner_inflate),
+            Point::new(o.x_max + corner_inflate, o.y_min - corner_inflate),
+            Point::new(o.x_max + corner_inflate, o.y_max + corner_inflate),
+            Point::new(o.x_min - corner_inflate, o.y_max + corner_inflate),
+        ];
+        for c in corners {
+            let key = q(c);
+            if seen.insert(key) {
+                nodes.push(c);
+            }
+        }
+    }
+    nodes
+}
+
+/// Octilinear distance (true minimum on a 45° / 90° grid).
+fn octilinear_distance(a: Point, b: Point) -> f64 {
+    let dx = (a.x - b.x).abs();
+    let dy = (a.y - b.y).abs();
+    let (lo, hi) = if dx < dy { (dx, dy) } else { (dy, dx) };
+    lo * std::f64::consts::SQRT_2 + (hi - lo)
+}
+
+/// Build per-layer adjacency: for each pair (i, j), add edge iff segment
+/// pos(i)→pos(j) is unblocked by any obstacle on `layer` (excluding own-net).
+///
+/// Cost = octilinear length × layer_trace_cost[layer]. Bend penalty is added
+/// later by A* during expansion.
+pub fn build_layer_edges(
+    nodes: &[Point],
+    obstacles: &LayeredObstacles,
+    layer: u8,
+    own_net: Option<&str>,
+    cost_model: &CostModel,
+) -> Vec<Vec<LayerEdge>> {
+    let n = nodes.len();
+    let mut adj: Vec<Vec<LayerEdge>> = vec![Vec::new(); n];
+    let layer_mult = cost_model.layer_trace_cost[layer as usize];
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if obstacles.blocks_segment_on_layer(
+                nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, layer, own_net,
+            ) {
+                continue;
+            }
+            let cost = octilinear_distance(nodes[i], nodes[j]) * layer_mult;
+            adj[i].push(LayerEdge { to: j as u32, cost });
+            adj[j].push(LayerEdge { to: i as u32, cost });
+        }
+    }
+    adj
+}
+
+/// Build via edges: for each node × each padstack × each spanned layer pair,
+/// add an edge iff `via_fits_at(node)` succeeds. Cost = `cost_model.via_cost[from][to]`.
+pub fn build_via_edges(
+    nodes: &[Point],
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    own_net: Option<&str>,
+    cost_model: &CostModel,
+) -> HashMap<(u32, u8), Vec<ViaEdge>> {
+    let mut out: HashMap<(u32, u8), Vec<ViaEdge>> = HashMap::new();
+
+    for (node_idx, p) in nodes.iter().enumerate() {
+        let node_idx = node_idx as u32;
+        for (ps_idx, padstack) in stackup.padstacks.iter().enumerate() {
+            if !obstacles.via_fits_at(p.x, p.y, padstack, own_net) {
+                continue;
+            }
+            let lo = padstack.from_layer.min(padstack.to_layer);
+            let hi = padstack.from_layer.max(padstack.to_layer);
+            for from in lo..=hi {
+                for to in lo..=hi {
+                    if from == to { continue; }
+                    let cost = cost_model.via_cost[from as usize][to as usize];
+                    if !cost.is_finite() { continue; }
+                    out.entry((node_idx, from)).or_default().push(ViaEdge {
+                        to_layer: to,
+                        padstack_idx: ps_idx as u32,
+                        cost,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+impl ProductGraph {
+    /// Build the full product graph for routing one net from src to tgt.
+    pub fn build(
+        src: Point, tgt: Point,
+        obstacles: &LayeredObstacles,
+        stackup: &Stackup,
+        own_net: Option<&str>,
+        cost_model: &CostModel,
+        corner_inflate: f64,
+    ) -> Self {
+        let nodes = build_vg_nodes(src, tgt, obstacles, corner_inflate);
+        let layer_adj: [Vec<Vec<LayerEdge>>; NUM_LAYERS] = std::array::from_fn(|layer| {
+            build_layer_edges(&nodes, obstacles, layer as u8, own_net, cost_model)
+        });
+        let via_edges = build_via_edges(&nodes, obstacles, stackup, own_net, cost_model);
+        ProductGraph { nodes, layer_adj, via_edges }
+    }
+}
