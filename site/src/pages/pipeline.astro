@@ -501,7 +501,7 @@ graph LR
 
     async function initWasm() {
       try {
-        const mod = await import('/wasm/router/router_wasm.js');
+        const mod = await import('/wasm/router/router_wasm.js?v=' + Date.now());
         await mod.default();
         wasmRouter = mod.WasmRouter;
         wasmPlacer = mod.WasmPlacer;
