@@ -129,8 +129,10 @@ fn total_cost(
                 states[j].x - clearance / 2.0, states[j].y - clearance / 2.0, wj + clearance, hj + clearance,
             );
             if ov > 0.0 {
-                // Area-proportional penalty + flat penalty for any overlap
-                cost += 10000.0 * ov + 5000.0;
+                // Overlap penalty must DOMINATE wirelength so the optimizer
+                // always resolves overlaps before optimizing wirelength.
+                // Use a massive multiplier that grows with overlap area.
+                cost += 100000.0 * ov + 50000.0;
             }
         }
     }
@@ -286,6 +288,42 @@ pub fn place_sa_impl(
         } else {
             states[mi] = old_state;
         }
+    }
+
+    // 5. Post-SA legalization: push overlapping components apart
+    let clearance = 1.0;
+    for _pass in 0..100 {
+        let mut any_overlap = false;
+        for i in 0..n {
+            if components[i].fixed { continue; }
+            let (wi, hi) = effective_dims(components[i].width, components[i].height, best_states[i].rotation);
+            for j in 0..n {
+                if i == j { continue; }
+                let (wj, hj) = effective_dims(components[j].width, components[j].height, best_states[j].rotation);
+                let ov_x = (best_states[i].x + wi + clearance) - best_states[j].x;
+                let ov_y = (best_states[i].y + hi + clearance) - best_states[j].y;
+                let ov_x2 = (best_states[j].x + wj + clearance) - best_states[i].x;
+                let ov_y2 = (best_states[j].y + hj + clearance) - best_states[i].y;
+                // Check if overlapping (all four overlaps positive)
+                if ov_x > 0.0 && ov_x2 > 0.0 && ov_y > 0.0 && ov_y2 > 0.0 {
+                    any_overlap = true;
+                    // Push apart along the axis of least overlap
+                    let push_x = ov_x.min(ov_x2);
+                    let push_y = ov_y.min(ov_y2);
+                    if push_x < push_y {
+                        // Push horizontally
+                        let dx = if best_states[i].x < best_states[j].x { -push_x / 2.0 } else { push_x / 2.0 };
+                        if !components[i].fixed { best_states[i].x = (best_states[i].x + dx).clamp(0.0, board_w); }
+                        if !components[j].fixed { best_states[j].x = (best_states[j].x - dx).clamp(0.0, board_w); }
+                    } else {
+                        let dy = if best_states[i].y < best_states[j].y { -push_y / 2.0 } else { push_y / 2.0 };
+                        if !components[i].fixed { best_states[i].y = (best_states[i].y + dy).clamp(0.0, board_h); }
+                        if !components[j].fixed { best_states[j].y = (best_states[j].y - dy).clamp(0.0, board_h); }
+                    }
+                }
+            }
+        }
+        if !any_overlap { break; }
     }
 
     // Return best found placement
