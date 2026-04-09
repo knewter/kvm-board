@@ -862,11 +862,17 @@ pub fn route_design_v2_with_debug(
     // to placement centers. BGA escape is now handled natively by the 3D
     // router via config.bga_pad_nets + bga_via_discount (Phase 7.2).
     let net_pins = if let Some(ref pad_pos) = config.pad_positions {
-        let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
+        // Determinism: HashMap::iter() order is non-deterministic across runs,
+        // which leaks into routing order through the stable sort below and
+        // produces different trace counts for identical inputs. Sort by net
+        // name so net_pins is reproducible.
+        let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+        pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+        let mut pins: Vec<(String, Vec<Point>)> = pad_pos_sorted.iter()
             .filter_map(|(net, pts)| {
                 if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") { return None; }
                 let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, layer, _, _)| Point::with_layer(x, y, layer)).collect();
-                if points.len() >= 2 { Some((net.clone(), points)) } else { None }
+                if points.len() >= 2 { Some(((*net).clone(), points)) } else { None }
             })
             .collect();
         let pad_nets: std::collections::HashSet<String> = pins.iter().map(|(n, _)| n.clone()).collect();
@@ -887,7 +893,12 @@ pub fn route_design_v2_with_debug(
     let inflate = config.trace_width / 2.0 + config.clearance;
     let mut initial_obs: Vec<crate::obstacles::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
-        for (net, pads) in pad_pos.iter() {
+        // Determinism: sort pad iteration by net name so initial obstacle
+        // ordering is reproducible across runs (A* tiebreaking is sensitive
+        // to obstacle order when costs are equal).
+        let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+        pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+        for (net, pads) in pad_pos_sorted {
             for &(px, py, hw, hh, layer, _shape, _rratio) in pads {
                 if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
                 initial_obs.push(crate::obstacles::Obstacle::from_pad(

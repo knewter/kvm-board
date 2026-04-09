@@ -27,9 +27,15 @@ pub fn place_power_vias(
     let via_drill = 0.2;
     let min_clearance = via_size / 2.0 + 0.3;
 
+    // Determinism: HashMap::iter() is non-deterministic. Sort by net name
+    // so obstacle/via placement order is reproducible. Matters here because
+    // later via placements consult earlier via positions via is_clear().
+    let mut pad_positions_sorted: Vec<_> = pad_positions.iter().collect();
+    pad_positions_sorted.sort_by(|a, b| a.0.cmp(b.0));
+
     let mut obstacles: Vec<(f64, f64, f64)> = Vec::new();
-    for (_, pads) in pad_positions {
-        for &(x, y, hw, hh, _, _, _) in pads {
+    for (_, pads) in &pad_positions_sorted {
+        for &(x, y, hw, hh, _, _, _) in *pads {
             obstacles.push((x, y, hw.max(hh)));
         }
     }
@@ -56,12 +62,12 @@ pub fn place_power_vias(
 
     let mut result = Vec::new();
 
-    for (net_name, pads) in pad_positions {
-        let plane_layer = match plane_map.get(net_name) {
+    for (net_name, pads) in &pad_positions_sorted {
+        let plane_layer = match plane_map.get(*net_name) {
             Some(p) => p,
             None => continue, // not a plane-connected net
         };
-        for &(px, py, _, _, layer, _, _) in pads {
+        for &(px, py, _, _, layer, _, _) in *pads {
             // PTH pads already connect F.Cu ↔ B.Cu through the plane layers.
             if layer == 255 { continue; }
             // Determine which outer copper layer the pad sits on.
@@ -74,7 +80,7 @@ pub fn place_power_vias(
                     let vy = py + radius * angle.sin();
                     if is_clear(vx, vy, &obstacles) {
                         result.push(ViaResult {
-                            net_name: net_name.clone(),
+                            net_name: (*net_name).clone(),
                             x: vx, y: vy,
                             diameter: via_size, drill: via_drill,
                             layers: (copper_layer.to_string(), plane_layer.clone()),
