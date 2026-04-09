@@ -360,6 +360,28 @@ pub fn route_one_net_3d(
     width: f64,
     corner_inflate: f64,
 ) -> Option<(Route3D, Vec<Via>)> {
+    route_one_net_3d_with_locks(
+        net_name, src_pad, tgt_pad, obstacles, stackup, cost_model,
+        width, corner_inflate, false, false,
+    )
+}
+
+/// Variant of `route_one_net_3d` that can lock src/tgt start layers so A*
+/// cannot take a via at the endpoint on its first move. Used by the BGA
+/// fanout override path so the caller's already-committed microvia is not
+/// bypassed by a phantom jump back to F.Cu at the escape node.
+pub fn route_one_net_3d_with_locks(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    cost_model: &CostModel,
+    width: f64,
+    corner_inflate: f64,
+    src_layer_locked: bool,
+    tgt_layer_locked: bool,
+) -> Option<(Route3D, Vec<Via>)> {
     let src = Point::new(src_pad.0, src_pad.1);
     let tgt = Point::new(tgt_pad.0, tgt_pad.1);
 
@@ -387,6 +409,24 @@ pub fn route_one_net_3d(
     // connectivity that the generic VG visibility/via-fit checks can't see.
     // Grant the src and tgt nodes special escape edges.
     inject_endpoint_pad_escape(&mut graph, cost_model, &local, net_name);
+
+    // Lock start layers for endpoints that the caller has already committed
+    // to a specific layer (BGA fanout escape node on In1.Cu). Removing all
+    // via edges originating at that node+layer forces A* to make at least
+    // one in-layer move before it can traverse a via. Without this, A* can
+    // "undo" the fanout by immediately taking a via at node 0 back to F.Cu,
+    // leaving the real microvia's inner-layer side with zero traces
+    // attached — a DRC "via_dangling" violation.
+    //
+    // Note: only the (endpoint, src_layer) bucket is cleared. Via edges at
+    // that node on OTHER layers are untouched, so a path that routes away
+    // and later comes back to the node can still use vias.
+    if src_layer_locked {
+        graph.via_edges.remove(&(0, src_pad.2));
+    }
+    if tgt_layer_locked {
+        graph.via_edges.remove(&(1, tgt_pad.2));
+    }
 
     // Determine candidate entry layers for src and tgt:
     // - If pad has a specific copper layer in [0, NUM_LAYERS), use only that.
@@ -641,6 +681,23 @@ pub fn route_all_nets_3d_with_overrides(
     _debug_dir: Option<&std::path::Path>,
     escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
 ) -> RoutingResult {
+    route_all_nets_3d_with_overrides_and_suppression(
+        net_pins, initial_obstacles, config, _debug_dir, escape_overrides, None,
+    )
+}
+
+/// Full entry point that also reports which escape-override nets failed to
+/// route on the locked inner layer and fell back to allowing the phantom via
+/// at the escape node. Those nets' fanout microvias end up with a dangling
+/// inner-layer side and must be stripped from the caller's fanout artefacts.
+pub fn route_all_nets_3d_with_overrides_and_suppression(
+    net_pins: &[(String, Vec<Point>)],
+    initial_obstacles: &[crate::obstacles::Obstacle],
+    config: &RoutingConfig,
+    _debug_dir: Option<&std::path::Path>,
+    escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
+    mut suppressed_fanout: Option<&mut std::collections::HashSet<String>>,
+) -> RoutingResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS};
 
     let mut obstacles = LayeredObstacles::new(initial_obstacles.to_vec());
@@ -872,7 +929,21 @@ pub fn route_all_nets_3d_with_overrides(
             } else {
                 &config.cost_model
             };
-            let result = route_one_net_3d(
+            // If this is the first pair of a net with an active escape
+            // override, try routing with the src layer locked so A* can't
+            // immediately hop back to F.Cu via a phantom via at the escape
+            // node. The fanout pre-pass already emitted a real microvia
+            // there; we need the route to actually leave the escape point
+            // on the inner layer.
+            //
+            // If the locked route fails (no In1.Cu neighbours reachable from
+            // the escape node), fall back to an unlocked route AND mark the
+            // net for fanout-via suppression so the caller can strip the
+            // now-dangling fanout microvia + stub from the output.
+            let is_first_pair = std::ptr::eq(pair.as_ptr(), pins.as_ptr());
+            let has_escape_override = is_first_pair
+                && escape_overrides.contains_key(net_name);
+            let mut result = route_one_net_3d_with_locks(
                 net_name,
                 (src.x, src.y, src_layer),
                 (tgt.x, tgt.y, tgt_layer),
@@ -881,7 +952,34 @@ pub fn route_all_nets_3d_with_overrides(
                 effective_cost_model,
                 config.trace_width,
                 corner_inflate,
+                has_escape_override, // src_layer_locked
+                false,
             );
+            if result.is_none() && has_escape_override {
+                // Fall back: unlock and route from the BGA pad's native
+                // layer (F.Cu) instead of the fanout escape layer. The
+                // fanout microvia will be orphaned and must be suppressed
+                // from the final artefacts.
+                if let Some(ref mut set) = suppressed_fanout {
+                    set.insert(net_name.clone());
+                }
+                // Retry with the original (pre-override) source on F.Cu.
+                // pins_orig[0] is the untouched BGA pad.
+                let bga_src = &pins_orig[0];
+                let bga_src_layer = pad_layer(bga_src);
+                result = route_one_net_3d_with_locks(
+                    net_name,
+                    (bga_src.x, bga_src.y, bga_src_layer),
+                    (tgt.x, tgt.y, tgt_layer),
+                    &obstacles,
+                    &config.stackup,
+                    effective_cost_model,
+                    config.trace_width,
+                    corner_inflate,
+                    false,
+                    false,
+                );
+            }
 
             let (route3d, new_vias) = match result {
                 Some(pair) => pair,
@@ -1254,9 +1352,28 @@ pub fn route_design_v2_with_debug(
     }
 
     // 3. Route ALL nets through the 3D product-graph router.
-    let mut result = route_all_nets_3d_with_overrides(
+    let mut suppressed_fanout_nets: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    let mut result = route_all_nets_3d_with_overrides_and_suppression(
         &net_pins, &initial_obs, config, debug_dir, &escape_overrides,
+        Some(&mut suppressed_fanout_nets),
     );
+    // Strip fanout artefacts for nets where the locked route failed and
+    // the router fell back to routing the original BGA pad on F.Cu —
+    // the fanout microvia + stub are orphaned in that case.
+    if !suppressed_fanout_nets.is_empty() {
+        eprintln!(
+            "  BGA fanout: suppressed {} orphaned fanout escape(s) ({})",
+            suppressed_fanout_nets.len(),
+            {
+                let mut names: Vec<&str> = suppressed_fanout_nets.iter().map(|s| s.as_str()).collect();
+                names.sort();
+                names.join(", ")
+            }
+        );
+        fanout_route_results.retain(|r| !suppressed_fanout_nets.contains(&r.net_name));
+        fanout_via_results.retain(|v| !suppressed_fanout_nets.contains(&v.net_name));
+    }
     // Prepend fanout artefacts so they appear in the output alongside the
     // main routes and vias.
     result.routes.splice(0..0, fanout_route_results);
