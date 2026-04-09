@@ -338,6 +338,323 @@ graph LR
     </table>
   </div>
 
+
+  <!-- Debug Visualizations -->
+  <div class="border-b border-secondary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-secondary">DEBUG VISUALIZATIONS</div>
+  </div>
+
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-6">
+    The router emits debug SVGs for every routing run. These show the obstacle field, any clearance violations,
+    and per-net route paths overlaid on the visibility-graph node cloud. Obstacles are color-coded by net ownership:
+    orange for one net family, blue for another. Routed paths show the A* solution through VG corner nodes.
+  </p>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+    <div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-2">OBSTACLE MAP</div>
+      <div class="border border-base-300 rounded-lg overflow-hidden bg-base-100">
+        <img src="/pcb/debug/obstacles.svg" alt="Router obstacle map showing all pad and via obstacles as axis-aligned rectangles" class="w-full" />
+      </div>
+      <p class="text-[0.65rem] font-light opacity-40 mt-2 leading-relaxed">
+        392 axis-aligned rectangle obstacles extracted from the placed PCB. Each pad, via, and keepout zone becomes
+        a rectangle in the visibility graph. Orange = net family A, blue = net family B. The dashed border is the
+        board outline (120 x 92mm).
+      </p>
+    </div>
+    <div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-2">CLEARANCE VIOLATIONS</div>
+      <div class="border border-base-300 rounded-lg overflow-hidden bg-base-100">
+        <img src="/pcb/debug/violations.svg" alt="Clearance violations showing where routed traces clip obstacle boundaries" class="w-full" />
+      </div>
+      <p class="text-[0.65rem] font-light opacity-40 mt-2 leading-relaxed">
+        Red crosshatch overlay marks where routed traces violate minimum clearance to obstacle boundaries.
+        These violations drive the push-and-shove rip-up iterations. Reducing these to zero is the convergence target.
+      </p>
+    </div>
+  </div>
+
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-3">PER-NET ROUTE TRACES</div>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
+    <div>
+      <div class="border border-base-300 rounded-lg overflow-hidden bg-base-100">
+        <img src="/pcb/debug/route_001_HDMICP.svg" alt="HDMICP net route through visibility graph" class="w-full" />
+      </div>
+      <p class="text-[0.65rem] font-light opacity-40 mt-1">
+        <strong class="opacity-60">HDMICP</strong> — HDMI clock positive. 6-point path through 2,294 VG nodes.
+        The colored path shows the A* solution; small circles are the VG node cloud at obstacle corners.
+      </p>
+    </div>
+    <div>
+      <div class="border border-base-300 rounded-lg overflow-hidden bg-base-100">
+        <img src="/pcb/debug/route_006__hdmi_XTAL_IN.svg" alt="XTAL_IN net route through visibility graph" class="w-full" />
+      </div>
+      <p class="text-[0.65rem] font-light opacity-40 mt-1">
+        <strong class="opacity-60">XTAL_IN</strong> — HDMI transmitter crystal input. Multi-segment path navigating
+        dense BGA escape region with tight obstacle spacing.
+      </p>
+    </div>
+    <div>
+      <div class="border border-base-300 rounded-lg overflow-hidden bg-base-100">
+        <img src="/pcb/debug/route_009_CEC.svg" alt="CEC net route through visibility graph" class="w-full" />
+      </div>
+      <p class="text-[0.65rem] font-light opacity-40 mt-1">
+        <strong class="opacity-60">CEC</strong> — HDMI Consumer Electronics Control bus. Single-ended signal
+        routed through the connector region on F.Cu.
+      </p>
+    </div>
+  </div>
+
+
+  <!-- Interactive WASM Router Demo -->
+  <div class="border-b border-accent/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-accent">INTERACTIVE ROUTER DEMO</div>
+  </div>
+
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-4">
+    The same visibility-graph A* router that runs in the PCB pipeline, compiled to WebAssembly and running
+    in your browser. Click to set a source point, shift-click to set a target point. The router computes
+    the shortest obstacle-avoiding path in real time. The demo obstacles below are a simplified subset
+    of the actual board.
+  </p>
+
+  <div class="text-[0.6rem] font-light opacity-40 mb-3 flex gap-4">
+    <span><span class="inline-block w-2 h-2 rounded-full bg-success mr-1"></span> Source (click)</span>
+    <span><span class="inline-block w-2 h-2 rounded-full bg-error mr-1"></span> Target (shift-click)</span>
+    <span><span class="inline-block w-2 h-2 bg-warning/30 border border-warning mr-1"></span> Obstacle</span>
+    <span><span class="inline-block w-2 h-2 rounded-full bg-primary mr-1"></span> VG node</span>
+    <span class="border-t-2 border-accent inline-block w-4 mr-1 translate-y-[-3px]"></span> Route
+  </div>
+
+  <div class="border border-base-300 rounded-lg overflow-hidden bg-[#1a1a2e] mb-2">
+    <canvas id="router-demo" width="800" height="500" class="w-full cursor-crosshair" style="image-rendering: auto;"></canvas>
+  </div>
+  <div id="router-status" class="text-[0.6rem] font-mono font-light opacity-40 mb-8">Loading WASM router...</div>
+
+
+  <!-- Real Board Data -->
+  <div class="border-b border-info/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-info">REAL BOARD ROUTING</div>
+  </div>
+
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-4">
+    All 392 obstacles from the actual KVM board loaded into the WASM router. Click and shift-click to route
+    between any two points on the real board layout. The obstacle density in the BGA regions (center-left and
+    center-right clusters) shows why escape routing is the hardest part of this design.
+  </p>
+
+  <div class="border border-base-300 rounded-lg overflow-hidden bg-[#1a1a2e] mb-2">
+    <canvas id="board-demo" width="800" height="700" class="w-full cursor-crosshair" style="image-rendering: auto;"></canvas>
+  </div>
+  <div id="board-status" class="text-[0.6rem] font-mono font-light opacity-40 mb-12">Loading board data...</div>
+
+
+  <script type="module">
+    // -------------------------------------------------------------------
+    // WASM Router Interactive Demo
+    // -------------------------------------------------------------------
+    const DEMO_OBSTACLES = [
+      [120, 100, 60, 40], [300, 80, 50, 50], [200, 200, 80, 30],
+      [450, 150, 40, 60], [100, 300, 70, 35], [350, 280, 55, 45],
+      [550, 200, 45, 55], [250, 380, 65, 30], [500, 350, 50, 40],
+      [150, 180, 35, 50], [400, 400, 60, 35], [600, 100, 40, 40],
+      [680, 300, 50, 50], [50, 420, 55, 35], [320, 160, 40, 40],
+      [520, 60, 45, 35], [180, 440, 50, 30], [620, 400, 40, 45],
+    ];
+
+    // Real board obstacles are loaded from JSON (extracted from obstacles.svg,
+    // normalized to 800x700 canvas coordinates).
+    let REAL_BOARD_OBSTACLES = [];
+
+    let wasmRouter = null;
+    let wasmReady = false;
+
+    async function initWasm() {
+      try {
+        const mod = await import('/wasm/router/router_wasm.js');
+        await mod.default();
+        wasmRouter = mod.WasmRouter;
+        wasmReady = true;
+        return true;
+      } catch (e) {
+        console.warn('WASM router failed to load:', e);
+        return false;
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // Canvas drawing helpers
+    // -------------------------------------------------------------------
+    function drawObstacles(ctx, obstacles, color = 'rgba(255,165,0,0.25)', stroke = '#ffa500') {
+      ctx.fillStyle = color;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 0.5;
+      for (const [x, y, w, h] of obstacles) {
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+
+    function drawPoint(ctx, x, y, radius, color) {
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    function drawPath(ctx, path, color = '#36d399', width = 2) {
+      if (!path || path.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(path[0][0], path[0][1]);
+      for (let i = 1; i < path.length; i++) {
+        ctx.lineTo(path[i][0], path[i][1]);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    function drawVGNodes(ctx, obstacles, net) {
+      ctx.fillStyle = 'rgba(100,149,237,0.4)';
+      for (const [x, y, w, h] of obstacles) {
+        const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        for (const [cx, cy] of corners) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------
+    // Interactive canvas setup
+    // -------------------------------------------------------------------
+    function setupCanvas(canvasId, statusId, obstacles, canvasW, canvasH) {
+      const canvas = document.getElementById(canvasId);
+      const status = document.getElementById(statusId);
+      if (!canvas || !status) return;
+
+      const ctx = canvas.getContext('2d');
+      let src = null;
+      let tgt = null;
+      let currentPath = null;
+
+      function getCanvasCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return [
+          (e.clientX - rect.left) * scaleX,
+          (e.clientY - rect.top) * scaleY,
+        ];
+      }
+
+      function redraw() {
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, canvasW, canvasH);
+
+        // Board outline
+        ctx.strokeStyle = '#555';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 2]);
+        ctx.strokeRect(10, 10, canvasW - 20, canvasH - 20);
+        ctx.setLineDash([]);
+
+        // Obstacles
+        drawObstacles(ctx, obstacles);
+
+        // VG corner nodes
+        drawVGNodes(ctx, obstacles, '');
+
+        // Route path
+        if (currentPath) {
+          drawPath(ctx, currentPath, '#36d399', 2.5);
+          // Draw path waypoints
+          for (let i = 1; i < currentPath.length - 1; i++) {
+            drawPoint(ctx, currentPath[i][0], currentPath[i][1], 3, 'rgba(100,149,237,0.8)');
+          }
+        }
+
+        // Source and target
+        if (src) drawPoint(ctx, src[0], src[1], 6, '#36d399');
+        if (tgt) drawPoint(ctx, tgt[0], tgt[1], 6, '#f87272');
+      }
+
+      function doRoute() {
+        if (!src || !tgt || !wasmReady) return;
+        const router = new wasmRouter();
+
+        for (const [x, y, w, h] of obstacles) {
+          router.add_obstacle(x, y, x + w, y + h, 'obs');
+        }
+
+        const req = JSON.stringify({ src: [src[0], src[1]], tgt: [tgt[0], tgt[1]], net: 'demo' });
+        const t0 = performance.now();
+        const resp = JSON.parse(router.route(req));
+        const dt = (performance.now() - t0).toFixed(1);
+
+        if (resp.path) {
+          currentPath = resp.path;
+          const segs = resp.path.length - 1;
+          status.textContent = `Routed: ${segs} segments, ${resp.path.length} waypoints, ${dt}ms | ${router.obstacle_count()} obstacles`;
+        } else {
+          currentPath = null;
+          status.textContent = `No path found (${dt}ms) | ${router.obstacle_count()} obstacles`;
+        }
+        redraw();
+      }
+
+      canvas.addEventListener('click', (e) => {
+        const [x, y] = getCanvasCoords(e);
+        if (e.shiftKey) {
+          tgt = [x, y];
+        } else {
+          src = [x, y];
+        }
+        doRoute();
+        if (!currentPath) redraw(); // still redraw to show the points
+      });
+
+      // Initial draw
+      if (wasmReady) {
+        status.textContent = `Ready. Click to set source, shift-click to set target. ${obstacles.length} obstacles loaded.`;
+      }
+      redraw();
+
+      return { redraw, status };
+    }
+
+    // -------------------------------------------------------------------
+    // Boot
+    // -------------------------------------------------------------------
+    // Load real board obstacles from JSON
+    try {
+      const resp = await fetch('/pcb/debug/obstacles.json');
+      if (resp.ok) REAL_BOARD_OBSTACLES = await resp.json();
+    } catch (e) {
+      console.warn('Could not load board obstacles:', e);
+    }
+
+    const loaded = await initWasm();
+    const demoStatus = document.getElementById('router-status');
+    const boardStatus = document.getElementById('board-status');
+
+    if (loaded) {
+      setupCanvas('router-demo', 'router-status', DEMO_OBSTACLES, 800, 500);
+      setupCanvas('board-demo', 'board-status', REAL_BOARD_OBSTACLES, 800, 700);
+    } else {
+      if (demoStatus) demoStatus.textContent = 'WASM router could not be loaded. Build with: cd crates/router-wasm && wasm-pack build --target web --release';
+      if (boardStatus) boardStatus.textContent = 'WASM router could not be loaded.';
+    }
+  </script>
+
+
   <!-- Footer -->
   <footer class="text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30 pb-8">
     KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/router-comparison" class="text-primary">Router Comparison</a> —
