@@ -215,6 +215,31 @@ impl LayeredObstacles {
         false
     }
 
+    /// Visibility check on a single copper layer that IGNORES all-layer
+    /// obstacles (PTH pads, through vias). Used by the endpoint escape
+    /// mechanism to allow stub edges that pass close to neighboring PTH
+    /// pads — the router drops a via past them through the plated hole,
+    /// which is not visible in the 2D signal-layer check.
+    pub fn blocks_segment_on_layer_ignoring_pth(
+        &self,
+        ax: f64, ay: f64, bx: f64, by: f64,
+        layer: u8,
+        ignore_net: Option<&str>,
+    ) -> bool {
+        let env = AABB::from_corners(
+            [ax.min(bx), ay.min(by)],
+            [ax.max(bx), ay.max(by)],
+        );
+        if (layer as usize) < NUM_LAYERS {
+            for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
+                let o = &self.obstacles[entry.idx];
+                if let Some(n) = ignore_net { if o.net == n { continue; } }
+                if o.blocks_segment(ax, ay, bx, by) { return true; }
+            }
+        }
+        false
+    }
+
     /// Iterate obstacles on the given layer (or all-layer obstacles).
     /// Used by VG construction to enumerate corners.
     pub fn obstacles_on_layer(&self, layer: u8) -> impl Iterator<Item = &Obstacle> {
