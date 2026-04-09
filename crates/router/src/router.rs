@@ -557,6 +557,124 @@ fn merge_fanout_into_result(result: &mut RoutingResult, fanout: &BgaFanoutResult
     result.vias = all_vias;
 }
 
+/// V2 routing: continuous VG with push-and-shove. No grid.
+///
+/// Uses the new `router_engine::route_all_nets` instead of the legacy grid
+/// router, plus `power_vias::place_power_vias` for GND/power via drops.
+pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingResult {
+    // 1. BGA fanout
+    let fanout = detect_and_fanout_bgas(design, config);
+    let has_fanout = !fanout.traces.is_empty() || !fanout.vias.is_empty();
+    if has_fanout {
+        eprintln!(
+            "  BGA fanout: {} escape traces, {} vias, {} nets with escape points",
+            fanout.traces.len(),
+            fanout.vias.len(),
+            fanout.escape_points.len(),
+        );
+    }
+
+    // Power/ground nets are routed by copper planes, not traces.
+    let power_nets: std::collections::HashSet<&str> = [
+        "GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
+        "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND",
+    ].into_iter().collect();
+
+    // 2. Build net_pins from pad positions (same logic as route_design)
+    let net_pins = if let Some(ref pad_pos) = config.pad_positions {
+        let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
+            .filter_map(|(net, pts)| {
+                if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") { return None; }
+                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, _)| Point::new(x, y)).collect();
+                if points.len() >= 2 { Some((net.clone(), points)) } else { None }
+            })
+            .collect();
+        let pad_nets: std::collections::HashSet<String> = pins.iter().map(|(n, _)| n.clone()).collect();
+        let center_pins = collect_net_pins_with_fanout(design, &fanout);
+        for (net, pts) in center_pins {
+            if !pad_nets.contains(&net) && !power_nets.contains(net.as_str()) {
+                pins.push((net, pts));
+            }
+        }
+        // Substitute BGA escape points for BGA pad centers.
+        if has_fanout {
+            let mut substituted = 0u32;
+            for (net_name, pin_points) in &mut pins {
+                if let Some(escape_pts) = fanout.escape_points.get(net_name) {
+                    if !escape_pts.is_empty() {
+                        pin_points.retain(|p| {
+                            !escape_pts.iter().any(|ep| ep.distance_to(p) < 10.0)
+                        });
+                        for ep in escape_pts {
+                            pin_points.push(*ep);
+                        }
+                        substituted += 1;
+                    }
+                }
+            }
+            if substituted > 0 {
+                eprintln!("  BGA escape substitution: {} nets use escape points instead of pad centers", substituted);
+            }
+        }
+        eprintln!("  {} nets from pad positions, {} power nets excluded",
+            pad_pos.len(), power_nets.len());
+        pins
+    } else {
+        collect_net_pins_with_fanout(design, &fanout)
+    };
+
+    // 3. Build initial obstacles from pads + fanout traces
+    let inflate = config.trace_width / 2.0 + config.clearance;
+    let mut initial_obs: Vec<crate::router_engine::Obstacle> = Vec::new();
+    if let Some(ref pad_pos) = config.pad_positions {
+        for (net, pads) in pad_pos.iter() {
+            for &(px, py, hw, hh, layer) in pads {
+                // Skip tiny pads that aren't special obstacle entries
+                if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
+                initial_obs.push(crate::router_engine::Obstacle::from_pad(
+                    px, py, hw, hh, inflate, net, layer));
+            }
+        }
+    }
+    // Add fanout traces as obstacles
+    for ft in &fanout.traces {
+        let layer_idx = config.signal_layers.iter()
+            .position(|l| l == &ft.layer).unwrap_or(0) as u8;
+        for i in 0..ft.points.len().saturating_sub(1) {
+            initial_obs.push(crate::router_engine::Obstacle::from_segment(
+                ft.points[i].0, ft.points[i].1,
+                ft.points[i + 1].0, ft.points[i + 1].1,
+                config.trace_width / 2.0 + config.clearance,
+                &ft.net_name, layer_idx));
+        }
+    }
+    // Add fanout vias as obstacles
+    for v in &fanout.vias {
+        let r = v.diameter / 2.0 + config.clearance;
+        initial_obs.push(crate::router_engine::Obstacle {
+            x_min: v.x - r, y_min: v.y - r,
+            x_max: v.x + r, y_max: v.y + r,
+            net: v.net_name.clone(), layer: 255,
+        });
+    }
+
+    eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
+
+    // 4. Route with VG + PathFinder engine
+    let mut result = crate::router_engine::route_all_nets(&net_pins, &initial_obs, config);
+    merge_fanout_into_result(&mut result, &fanout);
+
+    // 5. Power vias
+    if let Some(ref pad_pos) = config.pad_positions {
+        let power_vias = crate::power_vias::place_power_vias(
+            &result.routes, &result.vias, pad_pos, "In1.Cu", "In2.Cu");
+        result.vias.extend(power_vias);
+        eprintln!("  Power vias: {} added", result.vias.len());
+    }
+
+    result
+}
+
 /// Build per-layer obstacle maps from the flat obstacle list.
 ///
 /// Front-layer obstacles block routing on F.Cu, back-layer obstacles block B.Cu.
