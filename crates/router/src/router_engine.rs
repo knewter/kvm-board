@@ -2,6 +2,8 @@
 
 use crate::router::{RoutingConfig, RoutingResult, RouteResult, ViaResult};
 use crate::geometry::Point;
+use std::collections::BinaryHeap;
+use std::cmp::Ordering;
 
 /// Axis-aligned rectangle obstacle with net and layer.
 #[derive(Clone, Debug)]
@@ -98,6 +100,118 @@ fn dist(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
     ((x2 - x1).powi(2) + (y2 - y1).powi(2)).sqrt()
 }
 
+#[derive(Debug)]
+struct VgEntry { f: f64, g: f64, node: usize }
+impl PartialEq for VgEntry { fn eq(&self, o: &Self) -> bool { self.f == o.f } }
+impl Eq for VgEntry {}
+impl PartialOrd for VgEntry { fn partial_cmp(&self, o: &Self) -> Option<Ordering> { Some(self.cmp(o)) } }
+impl Ord for VgEntry { fn cmp(&self, o: &Self) -> Ordering { o.f.partial_cmp(&self.f).unwrap_or(Ordering::Equal) } }
+
+/// Route one 2-pin connection through the visibility graph.
+/// Returns None if no path exists.
+pub fn route_vg(
+    src: (f64, f64),
+    tgt: (f64, f64),
+    obstacles: &[Obstacle],
+    net: &str,
+    layer: u8,
+) -> Option<Vec<(f64, f64)>> {
+    let relevant: Vec<&Obstacle> = obstacles.iter()
+        .filter(|o| o.net != net && (o.layer == 255 || o.layer == layer))
+        .collect();
+
+    let mut nodes: Vec<(f64, f64)> = vec![src, tgt];
+    // For each node, track which obstacle index it belongs to (usize::MAX = none)
+    let mut node_owner: Vec<usize> = vec![usize::MAX, usize::MAX];
+
+    let skip_indices: Vec<usize> = relevant.iter().enumerate()
+        .filter(|(_, o)| o.contains(src.0, src.1) || o.contains(tgt.0, tgt.1))
+        .map(|(i, _)| i)
+        .collect();
+
+    for (oi, obs) in relevant.iter().enumerate() {
+        for (cx, cy) in obs.corners() {
+            let inside = relevant.iter().enumerate().any(|(j, other)| {
+                j != oi && !skip_indices.contains(&j) && other.contains(cx, cy)
+            });
+            if !inside {
+                nodes.push((cx, cy));
+                node_owner.push(oi);
+            }
+        }
+    }
+
+    let n = nodes.len();
+
+    let visible = |ax: f64, ay: f64, bx: f64, by: f64, extra_skip: &[usize]| -> bool {
+        for (i, obs) in relevant.iter().enumerate() {
+            if skip_indices.contains(&i) || extra_skip.contains(&i) { continue; }
+            if obs.blocks_segment(ax, ay, bx, by) { return false; }
+        }
+        true
+    };
+
+    if visible(src.0, src.1, tgt.0, tgt.1, &[]) {
+        return Some(vec![src, tgt]);
+    }
+
+    let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
+    for i in 0..n {
+        for j in (i + 1)..n {
+            // Collect obstacle indices to skip for this edge:
+            // - skip_indices (obstacles containing src/tgt) when src/tgt involved
+            // - owner obstacles of corner nodes (corners sit on their parent's boundary)
+            let mut extra: Vec<usize> = Vec::new();
+            if i <= 1 || j <= 1 {
+                extra.extend_from_slice(&skip_indices);
+            }
+            if node_owner[i] != usize::MAX {
+                extra.push(node_owner[i]);
+            }
+            if node_owner[j] != usize::MAX {
+                extra.push(node_owner[j]);
+            }
+            if visible(nodes[i].0, nodes[i].1, nodes[j].0, nodes[j].1, &extra) {
+                let d = dist(nodes[i].0, nodes[i].1, nodes[j].0, nodes[j].1);
+                adj[i].push((j, d));
+                adj[j].push((i, d));
+            }
+        }
+    }
+
+    let mut g_cost = vec![f64::MAX; n];
+    let mut parent = vec![usize::MAX; n];
+    let mut open = BinaryHeap::new();
+    g_cost[0] = 0.0;
+    open.push(VgEntry { f: dist(src.0, src.1, tgt.0, tgt.1), g: 0.0, node: 0 });
+
+    while let Some(cur) = open.pop() {
+        if cur.node == 1 {
+            let mut path = Vec::new();
+            let mut idx = 1;
+            while idx != usize::MAX {
+                path.push(nodes[idx]);
+                idx = parent[idx];
+            }
+            path.reverse();
+            return Some(path);
+        }
+        if cur.g > g_cost[cur.node] + 1e-9 { continue; }
+        for &(nb, cost) in &adj[cur.node] {
+            let new_g = cur.g + cost;
+            if new_g < g_cost[nb] - 1e-9 {
+                g_cost[nb] = new_g;
+                parent[nb] = cur.node;
+                open.push(VgEntry {
+                    f: new_g + dist(nodes[nb].0, nodes[nb].1, tgt.0, tgt.1),
+                    g: new_g, node: nb,
+                });
+            }
+        }
+    }
+    None
+}
+
 /// Route all nets using VG + push-and-shove.
 pub fn route_all(
     _net_pins: &[(String, Vec<Point>)],
@@ -140,5 +254,64 @@ mod tests {
         assert!(obs.contains(5.0, 5.0));
         assert!(obs.contains(4.5, 4.5));
         assert!(!obs.contains(3.0, 3.0));
+    }
+
+    #[test]
+    fn vg_routes_around_single_obstacle() {
+        let obstacles = vec![
+            Obstacle::from_pad(5.0, 5.0, 1.0, 1.0, 0.1, "blocker", 0),
+        ];
+        let path = route_vg((0.0, 5.0), (10.0, 5.0), &obstacles, "test_net", 0);
+        assert!(path.is_some(), "should find path around obstacle");
+        let pts = path.unwrap();
+        assert!(pts.len() >= 3, "path needs at least one detour point");
+        assert!((pts[0].0 - 0.0).abs() < 0.01);
+        assert!((pts.last().unwrap().0 - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn vg_direct_path_when_clear() {
+        let obstacles = vec![
+            Obstacle::from_pad(5.0, 20.0, 1.0, 1.0, 0.1, "far_away", 0),
+        ];
+        let path = route_vg((0.0, 5.0), (10.0, 5.0), &obstacles, "test_net", 0);
+        assert!(path.is_some());
+        let pts = path.unwrap();
+        assert_eq!(pts.len(), 2, "direct path should be just src + tgt");
+    }
+
+    #[test]
+    fn vg_respects_same_net_passthrough() {
+        let obstacles = vec![
+            Obstacle::from_pad(5.0, 5.0, 1.0, 1.0, 0.1, "my_net", 0),
+        ];
+        let path = route_vg((0.0, 5.0), (10.0, 5.0), &obstacles, "my_net", 0);
+        assert!(path.is_some());
+        assert_eq!(path.unwrap().len(), 2, "same-net obstacle should not block");
+    }
+
+    #[test]
+    fn vg_returns_none_when_blocked() {
+        // Enclose the source inside a box of obstacles with no gaps
+        // Four walls forming a sealed box around (-10, 5)
+        let obstacles = vec![
+            Obstacle::from_segment(-15.0, 0.0, -5.0, 0.0, 0.5, "wall", 0),  // bottom
+            Obstacle::from_segment(-15.0, 10.0, -5.0, 10.0, 0.5, "wall", 0), // top
+            Obstacle::from_segment(-15.0, 0.0, -15.0, 10.0, 0.5, "wall", 0), // left
+            Obstacle::from_segment(-5.0, 0.0, -5.0, 10.0, 0.5, "wall", 0),  // right
+        ];
+        let path = route_vg((-10.0, 5.0), (10.0, 5.0), &obstacles, "test", 0);
+        assert!(path.is_none(), "should not find path out of sealed box");
+    }
+
+    #[test]
+    fn vg_layer_filtering() {
+        // Obstacle on layer 1 should not block routing on layer 0
+        let obstacles = vec![
+            Obstacle::from_pad(5.0, 5.0, 1.0, 1.0, 0.1, "blocker", 1),
+        ];
+        let path = route_vg((0.0, 5.0), (10.0, 5.0), &obstacles, "test_net", 0);
+        assert!(path.is_some());
+        assert_eq!(path.unwrap().len(), 2, "different-layer obstacle should not block");
     }
 }
