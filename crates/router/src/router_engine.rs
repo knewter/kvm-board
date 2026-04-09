@@ -725,20 +725,28 @@ pub fn route_all_nets_with_debug(
                                     drill: config.via_drill,
                                     layers: via_layers,
                                 });
-                                // Add stub on pad layer from pad to via (if not coincident)
+                                // Route stub on pad layer from pad to via through VG
                                 let stub_dx = via_pos.0 - src.0;
                                 let stub_dy = via_pos.1 - src.1;
                                 if stub_dx * stub_dx + stub_dy * stub_dy > 0.001 {
+                                    let stub_path = route_vg_perturbed(
+                                        src, via_pos, &obstacles, net_name, sl,
+                                        iteration as f64 * 0.02,
+                                    ).unwrap_or_else(|| vec![src, via_pos]); // fallback to direct
+                                    let stub_path = to_octilinear(&stub_path, &obstacles, net_name, sl);
+                                    for j in 0..stub_path.len().saturating_sub(1) {
+                                        obstacles.push(Obstacle::from_segment(
+                                            stub_path[j].0, stub_path[j].1,
+                                            stub_path[j+1].0, stub_path[j+1].1,
+                                            trace_half + config.clearance, net_name, sl,
+                                        ));
+                                    }
                                     routes.push(RouteResult {
                                         net_name: net_name.clone(),
-                                        points: vec![src, via_pos],
+                                        points: stub_path,
                                         layer: sl_name.clone(),
                                         width: config.trace_width,
                                     });
-                                    obstacles.push(Obstacle::from_segment(
-                                        src.0, src.1, via_pos.0, via_pos.1,
-                                        trace_half + config.clearance, net_name, sl,
-                                    ));
                                 }
                                 // Add via as obstacle
                                 let vr = config.via_diameter / 2.0 + config.clearance;
@@ -764,20 +772,28 @@ pub fn route_all_nets_with_debug(
                                     drill: config.via_drill,
                                     layers: via_layers,
                                 });
-                                // Add stub on pad layer from via to pad (if not coincident)
+                                // Route stub on pad layer from via to pad through VG
                                 let stub_dx = tgt.0 - via_pos.0;
                                 let stub_dy = tgt.1 - via_pos.1;
                                 if stub_dx * stub_dx + stub_dy * stub_dy > 0.001 {
+                                    let stub_path = route_vg_perturbed(
+                                        via_pos, tgt, &obstacles, net_name, tl,
+                                        iteration as f64 * 0.02,
+                                    ).unwrap_or_else(|| vec![via_pos, tgt]);
+                                    let stub_path = to_octilinear(&stub_path, &obstacles, net_name, tl);
+                                    for j in 0..stub_path.len().saturating_sub(1) {
+                                        obstacles.push(Obstacle::from_segment(
+                                            stub_path[j].0, stub_path[j].1,
+                                            stub_path[j+1].0, stub_path[j+1].1,
+                                            trace_half + config.clearance, net_name, tl,
+                                        ));
+                                    }
                                     routes.push(RouteResult {
                                         net_name: net_name.clone(),
-                                        points: vec![via_pos, tgt],
+                                        points: stub_path,
                                         layer: tl_name.clone(),
                                         width: config.trace_width,
                                     });
-                                    obstacles.push(Obstacle::from_segment(
-                                        via_pos.0, via_pos.1, tgt.0, tgt.1,
-                                        trace_half + config.clearance, net_name, tl,
-                                    ));
                                 }
                                 let vr = config.via_diameter / 2.0 + config.clearance;
                                 obstacles.push(Obstacle::from_pad(via_pos.0, via_pos.1, vr, vr, 0.0, net_name, 255));
