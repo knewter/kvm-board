@@ -319,6 +319,204 @@ fn inject_endpoint_pad_escape(
     }
 }
 
+/// 3D replacement for `router_engine::route_all_nets_with_debug`.
+///
+/// Uses `route_one_net_3d` to route each net pair independently through the
+/// product-graph A*, then converts `Route3D` / `Via` back to legacy
+/// `RouteResult` / `ViaResult` for compatibility with the rest of the
+/// pipeline (DRC, power vias, debug viz, Python consumers).
+///
+/// Multi-pin nets are routed by chaining consecutive pairs (p0→p1, p1→p2,
+/// …). This is a daisy-chain topology; Steiner-tree optimisation is a
+/// follow-up (Phase 8).
+///
+/// Each successful route's segments and vias are injected into the obstacle
+/// set so subsequent nets see them, matching the semantics of the old
+/// sequential negotiator.
+pub fn route_all_nets_3d(
+    net_pins: &[(String, Vec<Point>)],
+    initial_obstacles: &[crate::obstacles::Obstacle],
+    config: &RoutingConfig,
+    _debug_dir: Option<&std::path::Path>,
+) -> RoutingResult {
+    use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS};
+
+    let mut obstacles = LayeredObstacles::new(initial_obstacles.to_vec());
+    let mut routes: Vec<RouteResult> = Vec::new();
+    let mut vias: Vec<ViaResult> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
+
+    let layer_name = |idx: u8| -> String {
+        // Prefer the explicit stackup names when in range; fall back to the
+        // 4-layer defaults. This keeps us consistent with whatever the rest
+        // of the pipeline expects in `RouteResult.layer`.
+        if (idx as usize) < config.stackup.layer_names.len() {
+            return config.stackup.layer_names[idx as usize].clone();
+        }
+        match idx {
+            0 => "F.Cu".to_string(),
+            1 => "In1.Cu".to_string(),
+            2 => "In2.Cu".to_string(),
+            3 => "B.Cu".to_string(),
+            _ => format!("Layer{}", idx),
+        }
+    };
+
+    let pad_layer = |p: &Point| -> u8 {
+        // Obstacles-module convention: 255 = PTH / any layer.
+        p.layer.unwrap_or(255)
+    };
+
+    let corner_inflate = 0.05_f64;
+    let trace_half_w = config.trace_width / 2.0;
+    let trace_inflate = trace_half_w + config.clearance;
+    let via_r = config.via_diameter / 2.0 + config.clearance;
+
+    for (net_name, pins) in net_pins.iter() {
+        if pins.len() < 2 {
+            continue;
+        }
+
+        // Per-net accumulators so we can throw everything away on failure.
+        let mut net_routes: Vec<RouteResult> = Vec::new();
+        let mut net_vias: Vec<ViaResult> = Vec::new();
+        let mut net_obstacles: Vec<Obstacle> = Vec::new();
+        let mut net_failed = false;
+
+        for pair in pins.windows(2) {
+            let src = &pair[0];
+            let tgt = &pair[1];
+            let src_layer = pad_layer(src);
+            let tgt_layer = pad_layer(tgt);
+
+            let result = route_one_net_3d(
+                net_name,
+                (src.x, src.y, src_layer),
+                (tgt.x, tgt.y, tgt_layer),
+                &obstacles,
+                &config.stackup,
+                &config.cost_model,
+                config.trace_width,
+                corner_inflate,
+            );
+
+            let (route3d, new_vias) = match result {
+                Some(pair) => pair,
+                None => {
+                    net_failed = true;
+                    break;
+                }
+            };
+
+            // Convert Route3D → one RouteResult per consecutive same-layer
+            // run of segments. A path that changes layers N times produces
+            // N+1 RouteResults; the via points between them are emitted
+            // separately.
+            let mut current_layer: Option<u8> = None;
+            let mut current_points: Vec<(f64, f64)> = Vec::new();
+            for seg in &route3d.segments {
+                if Some(seg.layer) != current_layer {
+                    if current_points.len() >= 2 {
+                        let finished_layer = current_layer.unwrap_or(0);
+                        net_routes.push(RouteResult {
+                            net_name: net_name.clone(),
+                            points: std::mem::take(&mut current_points),
+                            layer: layer_name(finished_layer),
+                            width: route3d.width,
+                        });
+                    }
+                    current_layer = Some(seg.layer);
+                    current_points.clear();
+                    current_points.push(seg.a);
+                    current_points.push(seg.b);
+                } else {
+                    // Same layer as previous segment — extend the polyline.
+                    // Guard against degenerate repeated points that can come
+                    // out of the product-graph path reconstruction.
+                    let last = current_points.last().copied();
+                    if last.map_or(true, |p| (p.0 - seg.a.0).abs() > 1e-9 || (p.1 - seg.a.1).abs() > 1e-9) {
+                        current_points.push(seg.a);
+                    }
+                    current_points.push(seg.b);
+                }
+            }
+            if current_points.len() >= 2 {
+                let finished_layer = current_layer.unwrap_or(0);
+                net_routes.push(RouteResult {
+                    net_name: net_name.clone(),
+                    points: current_points,
+                    layer: layer_name(finished_layer),
+                    width: route3d.width,
+                });
+            }
+
+            // Convert Via → ViaResult. Normalise (from, to) so from_layer ≤
+            // to_layer (matches the old engine's convention for through
+            // vias).
+            for via in &new_vias {
+                let from_name = layer_name(via.from_layer);
+                let to_name = layer_name(via.to_layer);
+                let (l1, l2) = if via.from_layer <= via.to_layer {
+                    (from_name, to_name)
+                } else {
+                    (to_name, from_name)
+                };
+                net_vias.push(ViaResult {
+                    net_name: net_name.clone(),
+                    x: via.x,
+                    y: via.y,
+                    diameter: config.via_diameter,
+                    drill: config.via_drill,
+                    layers: (l1, l2),
+                });
+                // Vias are all-layer obstacles for subsequent nets.
+                net_obstacles.push(Obstacle {
+                    x_min: via.x - via_r,
+                    y_min: via.y - via_r,
+                    x_max: via.x + via_r,
+                    y_max: via.y + via_r,
+                    net: net_name.clone(),
+                    layer: crate::obstacles::LAYER_ALL,
+                });
+            }
+
+            // Add all routed segments as per-layer obstacles so later nets
+            // don't cross this one.
+            for seg in &route3d.segments {
+                // `Obstacle::from_segment` takes a half-width and doesn't
+                // accept a separate inflate, so we pre-inflate.
+                net_obstacles.push(Obstacle::from_segment(
+                    seg.a.0, seg.a.1, seg.b.0, seg.b.1,
+                    trace_inflate,
+                    net_name,
+                    // Only mark per-layer if the segment is on a real copper
+                    // layer — out-of-range layers fall through as "all".
+                    if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { crate::obstacles::LAYER_ALL },
+                ));
+            }
+        }
+
+        if net_failed {
+            failed.push(net_name.clone());
+            continue;
+        }
+
+        // Commit this net's artefacts.
+        routes.append(&mut net_routes);
+        vias.append(&mut net_vias);
+        for obs in net_obstacles {
+            obstacles.push(obs);
+        }
+    }
+
+    RoutingResult {
+        routes,
+        vias,
+        failed,
+        iterations: 1,
+    }
+}
+
 /// Overall routing result.
 #[derive(Debug, Clone)]
 pub struct RoutingResult {
@@ -565,11 +763,11 @@ pub fn route_design_v2_with_debug(
         }
     }
 
-    // 4. Route ALL nets through VG engine (including BGA escape traces).
-    // The fanout only provides escape points and via-in-pad positions.
-    // The VG engine routes from escape points to destinations, and from
-    // BGA pads to escape points — ALL through the same obstacle-aware VG.
-    let mut result = crate::router_engine::route_all_nets_with_debug(
+    // 4. Route ALL nets through the 3D product-graph router (Phase 6.2 —
+    // THE CLIFF). This replaces `router_engine::route_all_nets_with_debug`.
+    // The old function is preserved in router_engine for safe revert until
+    // Phase 7 deletes it.
+    let mut result = route_all_nets_3d(
         &net_pins, &initial_obs, config, debug_dir,
     );
 
