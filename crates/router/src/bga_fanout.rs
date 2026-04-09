@@ -137,6 +137,46 @@ pub fn classify_net_with_context(net_name: &str, has_external_pins: bool) -> Pin
     PinClass::Signal
 }
 
+/// Detect differential pairs from net name patterns.
+/// Matches P/N suffixes: HDMID0P↔HDMID0N, CSI_D0P↔CSI_D0N, etc.
+pub fn detect_diff_pairs(net_names: &[&str]) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    let mut used: HashSet<String> = HashSet::new();
+    for &name in net_names {
+        if used.contains(name) { continue; }
+        let upper = name.to_uppercase();
+        if upper.ends_with('P') {
+            let base = &name[..name.len()-1];
+            let partner = format!("{}N", base);
+            if net_names.iter().any(|&n| n == partner) {
+                pairs.push((name.to_string(), partner.clone()));
+                used.insert(name.to_string());
+                used.insert(partner);
+            }
+        }
+    }
+    pairs
+}
+
+/// Tracks cumulative escape via positions per direction.
+/// Each via gets a unique offset, preventing clustering.
+pub struct EscapeStagger {
+    count: usize,
+    step: f64,
+}
+
+impl EscapeStagger {
+    pub fn new(via_diameter: f64, clearance: f64) -> Self {
+        Self { count: 0, step: via_diameter + clearance }
+    }
+
+    pub fn next(&mut self) -> f64 {
+        let offset = self.count as f64 * self.step;
+        self.count += 1;
+        offset
+    }
+}
+
 /// Compute the pad position in board coordinates for a BGA pin.
 fn pad_position(config: &BgaConfig, row: usize, col: usize) -> Point {
     // BGA grid is centered on the component center.
@@ -298,9 +338,6 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // Must fit inside BGA pad (pitch * 0.7 max).
     let vip_diameter = config.bga_vip_diameter;
     let vip_drill = config.bga_vip_drill;
-    // Escape via: uses general routing config size (JLCPCB standard).
-    let escape_via_diameter = config.via_diameter;
-    let escape_via_drill = config.via_drill;
     // Margin beyond courtyard for escape via placement.
     let escape_margin = 0.5;
 
@@ -358,6 +395,13 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let half_pitch = config.pitch / 2.0;
     let mut escapes: Vec<ChannelEscape> = Vec::new();
 
+    // Cumulative stagger trackers — one per escape direction.
+    let escape_via_diameter = config.via_diameter;
+    let mut stagger_up = EscapeStagger::new(escape_via_diameter, 0.1);
+    let mut stagger_down = EscapeStagger::new(escape_via_diameter, 0.1);
+    let mut stagger_left = EscapeStagger::new(escape_via_diameter, 0.1);
+    let mut stagger_right = EscapeStagger::new(escape_via_diameter, 0.1);
+
     for pin in &config.pins {
         let has_ext = config.override_signal_nets.contains(&pin.net_name);
         if classify_net_with_context(&pin.net_name, has_ext) != PinClass::Signal {
@@ -375,10 +419,25 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
             pin.col == 0 || pin.col == config.cols - 1
         };
 
-        // Escape via position: project from pad outward through courtyard.
-        // Use staggered radii (odd/even) to avoid via-to-via clearance issues.
+        // Perpendicular key for spread and jog calculations.
         let perp_key = if dx.abs() > 0.5 { pin.row } else { pin.col };
-        let stagger = if perp_key % 2 == 0 { 0.0 } else { vip_diameter + 0.1 };
+
+        // Escape via position: project from pad outward through courtyard.
+        // Cumulative stagger gives each via a unique offset per direction.
+        let stagger = match (dx.signum() as i32, dy.signum() as i32) {
+            (0, -1) => stagger_up.next(),
+            (0, 1) => stagger_down.next(),
+            (-1, 0) => stagger_left.next(),
+            (1, 0) => stagger_right.next(),
+            _ => {
+                // For diagonal escapes, use the dominant direction
+                if dx.abs() > dy.abs() {
+                    if dx > 0.0 { stagger_right.next() } else { stagger_left.next() }
+                } else {
+                    if dy > 0.0 { stagger_down.next() } else { stagger_up.next() }
+                }
+            }
+        };
         let escape_dist = courtyard_radius + escape_margin + stagger;
 
         // Project via position along escape direction from PAD (not center).
@@ -1070,5 +1129,29 @@ mod tests {
         assert_eq!(classify_net_with_context("GND", true), PinClass::Signal);
         assert_eq!(classify_net_with_context("HDMID0P", false), PinClass::Signal);
         assert_eq!(classify_net_with_context("HDMID0P", true), PinClass::Signal);
+    }
+
+    #[test]
+    fn detects_diff_pairs_by_name() {
+        let nets = vec![
+            "HDMID0P", "HDMID0N", "HDMID1P", "HDMID1N",
+            "CSI_D0P", "CSI_D0N", "CEC", "DDC_SDA",
+        ];
+        let pairs = detect_diff_pairs(&nets);
+        assert_eq!(pairs.len(), 3);
+        assert!(pairs.iter().any(|(p, n)| p == "HDMID0P" && n == "HDMID0N"));
+        assert!(pairs.iter().any(|(p, n)| p == "CSI_D0P" && n == "CSI_D0N"));
+    }
+
+    #[test]
+    fn cumulative_stagger_unique_positions() {
+        let mut stagger = EscapeStagger::new(0.45, 0.1);
+        let positions: Vec<f64> = (0..6).map(|_| stagger.next()).collect();
+        for i in 1..positions.len() {
+            let gap = (positions[i] - positions[i-1]).abs();
+            assert!(gap >= 0.54, "gap too small: {}", gap);
+        }
+        // First position should be 0
+        assert!((positions[0]).abs() < 0.01);
     }
 }
