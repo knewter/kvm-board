@@ -283,3 +283,20 @@ fn obstacle_overlaps_circle(o: &Obstacle, cx: f64, cy: f64, r: f64) -> bool {
     let dy = cy - nearest_y;
     dx * dx + dy * dy < r * r
 }
+
+impl LayeredObstacles {
+    /// Build from a slice of (cx, cy, hw, hh, layer, net) tuples.
+    /// Convenience for tests; production uses `new` with pre-built obstacles.
+    pub fn from_pads(
+        pads: &[(f64, f64, f64, f64, u8, String)],
+        inflate: f64,
+    ) -> Self {
+        let obstacles: Vec<Obstacle> = pads
+            .iter()
+            .map(|(cx, cy, hw, hh, layer, net)| {
+                Obstacle::from_pad(*cx, *cy, *hw, *hh, inflate, net, *layer)
+            })
+            .collect();
+        LayeredObstacles::new(obstacles)
+    }
+}
