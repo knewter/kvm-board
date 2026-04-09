@@ -1149,6 +1149,12 @@ def phase_2_analytical(board, fp_lookup, constraints, cfg, state, placed,
 
 def main():
     cfg = BoardConfig()
+    # Populate theme from constraints.toml so silkscreen cartouche has name/rev/date/url.
+    _root = os.path.dirname(os.path.dirname(_SCRIPT_DIR))
+    _constraints_path = os.path.join(_root, "hardware", "constraints.toml")
+    if os.path.exists(_constraints_path):
+        from board_config import _load_theme
+        cfg.theme = _load_theme(_constraints_path)
     constraints = kvm_constraints()
 
     print(f"Board: {cfg.width}x{cfg.height}mm, {cfg.layers} layers")
