@@ -372,7 +372,31 @@ pub fn route_all_nets_3d(
     let trace_inflate = trace_half_w + config.clearance;
     let via_r = config.via_diameter / 2.0 + config.clearance;
 
-    for (net_name, pins) in net_pins.iter() {
+    // Phase 7.2: route BGA-source nets first so they claim escape lanes before
+    // non-BGA nets arrive. Stable sort keeps relative order within each group.
+    let mut ordered_pins: Vec<(String, Vec<Point>)> = net_pins.to_vec();
+    ordered_pins.sort_by(|(a, _), (b, _)| {
+        let a_bga = config.bga_pad_nets.contains(a);
+        let b_bga = config.bga_pad_nets.contains(b);
+        b_bga.cmp(&a_bga)
+    });
+
+    // Precompute a BGA-discounted copy of the cost model so route_one_net_3d
+    // sees cheaper vias when routing a BGA-source net.
+    let bga_cost_model: CostModel = {
+        let mut m = config.cost_model.clone();
+        let d = m.bga_via_discount;
+        for row in m.via_cost.iter_mut() {
+            for cell in row.iter_mut() {
+                if cell.is_finite() {
+                    *cell *= d;
+                }
+            }
+        }
+        m
+    };
+
+    for (net_name, pins) in ordered_pins.iter() {
         if pins.len() < 2 {
             continue;
         }
@@ -389,13 +413,18 @@ pub fn route_all_nets_3d(
             let src_layer = pad_layer(src);
             let tgt_layer = pad_layer(tgt);
 
+            let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
+                &bga_cost_model
+            } else {
+                &config.cost_model
+            };
             let result = route_one_net_3d(
                 net_name,
                 (src.x, src.y, src_layer),
                 (tgt.x, tgt.y, tgt_layer),
                 &obstacles,
                 &config.stackup,
-                &config.cost_model,
+                effective_cost_model,
                 config.trace_width,
                 corner_inflate,
             );

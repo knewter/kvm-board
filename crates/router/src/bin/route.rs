@@ -182,6 +182,24 @@ fn main() {
         }
     }
 
+    // Phase 7.2: populate bga_pad_nets from component footprints. Any component
+    // whose footprint name contains "BGA" contributes all its pin nets. Routes
+    // whose source is a BGA pad will then receive the bga_via_discount and be
+    // ordered first by route_all_nets_3d.
+    let mut bga_pad_nets = std::collections::HashSet::<String>::new();
+    for component in &design.components {
+        let footprint_lower = component.footprint.to_lowercase();
+        if footprint_lower.contains("bga") {
+            for (_pin_name, net) in &component.pins {
+                if !net.is_empty() {
+                    bga_pad_nets.insert(net.clone());
+                }
+            }
+        }
+    }
+    eprintln!("  Detected {} BGA pad nets", bga_pad_nets.len());
+    config.bga_pad_nets = bga_pad_nets;
+
     eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",
         config.clearance, config.trace_width, config.max_iterations, config.multilayer, config.grid_step);
 
