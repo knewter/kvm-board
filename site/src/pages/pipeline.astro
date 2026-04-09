@@ -894,7 +894,7 @@ graph LR
         const compsJson = JSON.stringify(PLACER_COMPONENTS);
 
         const t0 = performance.now();
-        const resultStr = placer.place(compsJson, BOARD_W, BOARD_H, 10000);
+        const resultStr = placer.place(compsJson, BOARD_W, BOARD_H, 50000);
         const dt = (performance.now() - t0).toFixed(1);
         const result = JSON.parse(resultStr);
 

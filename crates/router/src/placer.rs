@@ -115,17 +115,23 @@ fn total_cost(
         cost += hpwl_for_net(pins, states, w);
     }
 
-    // Overlap penalty
+    // Overlap penalty with clearance gap (1mm between components).
+    // Use both area penalty (pushes apart) and binary penalty (any overlap is very expensive).
+    let clearance = 1.0; // mm gap between components
     let n = components.len();
     for i in 0..n {
         let (wi, hi) = effective_dims(components[i].width, components[i].height, states[i].rotation);
         for j in (i + 1)..n {
             let (wj, hj) = effective_dims(components[j].width, components[j].height, states[j].rotation);
+            // Add clearance to dimensions for overlap check
             let ov = overlap_area(
-                states[i].x, states[i].y, wi, hi,
-                states[j].x, states[j].y, wj, hj,
+                states[i].x - clearance / 2.0, states[i].y - clearance / 2.0, wi + clearance, hi + clearance,
+                states[j].x - clearance / 2.0, states[j].y - clearance / 2.0, wj + clearance, hj + clearance,
             );
-            cost += 1000.0 * ov;
+            if ov > 0.0 {
+                // Area-proportional penalty + flat penalty for any overlap
+                cost += 10000.0 * ov + 5000.0;
+            }
         }
     }
     cost
