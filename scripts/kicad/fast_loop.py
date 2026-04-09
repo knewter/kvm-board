@@ -125,6 +125,23 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 rot_r = _math.radians(fp_rot)
                 gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
                 gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                # Synthetic singleton nets (NC pads) should be treated as
+                # physical obstacles, not routable nets. sync_netlist.py
+                # assigns `unconnected-(ref-PadN)` to any pad with no TOML
+                # net assignment, and KiCad auto-names single-pad nets with
+                # `Net-(` as well.
+                if net.startswith("unconnected-(") or net.startswith("Net-("):
+                    nc_key = f"__pad_obstacle__{net}"
+                    net_pads.setdefault(nc_key, []).append(
+                        [round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)]
+                    )
+                    # PTH pads also block all layers
+                    if pad_type == "thru_hole":
+                        pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
+                        if pth_key not in net_pads:
+                            net_pads[pth_key] = []
+                        net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), 255, 3, 0.0])
+                    continue
                 # Track component↔net relationship for sibling detection.
                 net_to_refs[net].add(ref)
                 ref_to_nets[ref].add(net)
@@ -176,6 +193,12 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
             continue
         # No-net SMD pad obstacles (1 pad each) — pass through as obstacles
         if n.startswith("__pad_obstacle__nonet_"):
+            result[n] = pts
+            continue
+        # Synthetic singleton-net pad obstacles (unconnected-(ref-PadN) / Net-(...))
+        # These come from sync_netlist.py tagging NC pads so KiCad DRC doesn't
+        # flag them as <no net>. Router must see them as physical obstacles.
+        if n.startswith("__pad_obstacle__unconnected-(") or n.startswith("__pad_obstacle__Net-("):
             result[n] = pts
             continue
         if len(pts) < 2:
