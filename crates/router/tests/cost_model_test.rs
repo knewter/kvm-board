@@ -1,4 +1,4 @@
-use pcb_router::geometry::CostModel;
+use pcb_router::geometry::{CostModel, Stackup};
 
 #[test]
 fn default_costs_satisfy_ordering_invariant() {
@@ -39,4 +39,26 @@ fn diagonal_is_zero() {
     for i in 0..4 {
         assert_eq!(m.via_cost[i][i], 0.0);
     }
+}
+
+#[test]
+fn stackup_has_bga_microvia_at_index_0() {
+    let stackup = Stackup::default_4layer();
+    assert!(!stackup.padstacks.is_empty());
+    let microvia = &stackup.padstacks[0];
+    assert!((microvia.pad_diameter - 0.25).abs() < 1e-9);
+    assert!((microvia.drill - 0.15).abs() < 1e-9);
+    assert!((microvia.clearance - 0.09).abs() < 1e-9);
+    assert_eq!(microvia.from_layer, 0);
+    assert_eq!(microvia.to_layer, 1);
+}
+
+#[test]
+fn bga_microvia_fits_at_0_5mm_pitch() {
+    let stackup = Stackup::default_4layer();
+    let microvia = &stackup.padstacks[0];
+    let keepout = microvia.pad_diameter / 2.0 + microvia.clearance;
+    let neighbor_keepout = 0.15 + microvia.clearance; // 0.30mm pad
+    let gap = 0.5 - keepout - neighbor_keepout;
+    assert!(gap > 0.0, "microvia does not fit at 0.5mm BGA pitch: gap={}", gap);
 }

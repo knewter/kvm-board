@@ -231,6 +231,9 @@ impl Stackup {
                 "B.Cu".into(),
             ],
             padstacks: vec![
+                // BGA microvia (Phase 1 Task 1.1) — fits at 0.5mm BGA pitch
+                // Math: keepout 0.125+0.09=0.215, neighbor 0.15+0.09=0.24, pitch 0.5 → gap +0.045mm ✓
+                ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
                 // Through via
                 ViaPadstack { from_layer: 0, to_layer: 3, pad_diameter: 0.45, drill: 0.20, clearance: 0.15 },
                 // Blind F-In1 (preferred for fanout)
