@@ -18,8 +18,8 @@ fn build_vg_nodes_includes_src_tgt_and_corners() {
     assert_eq!(nodes[0].y, src.y);
     assert_eq!(nodes[1].x, tgt.x);
     assert_eq!(nodes[1].y, tgt.y);
-    // 4 corners added
-    assert_eq!(nodes.len(), 6);
+    // src + tgt + 48 escape nodes (8 angles × 3 radii × 2 endpoints) + 4 corners
+    assert_eq!(nodes.len(), 54);
 }
 
 #[test]
@@ -29,8 +29,8 @@ fn build_vg_nodes_dedupes_across_layers() {
         rect(10.0, 10.0, 20.0, 20.0, "B", LAYER_B_CU),
     ]);
     let nodes = build_vg_nodes(Point::new(0.0, 0.0), Point::new(50.0, 50.0), &obstacles, 0.05);
-    // src + tgt + 4 corners (NOT 8 — dedup'd)
-    assert_eq!(nodes.len(), 6);
+    // src + tgt + 48 escape nodes + 4 corners (NOT 8 — dedup'd)
+    assert_eq!(nodes.len(), 54);
 }
 
 #[test]
@@ -40,7 +40,8 @@ fn build_vg_nodes_includes_corners_from_all_layers() {
         rect(30.0, 30.0, 40.0, 40.0, "B", LAYER_B_CU),
     ]);
     let nodes = build_vg_nodes(Point::new(0.0, 0.0), Point::new(50.0, 50.0), &obstacles, 0.05);
-    assert_eq!(nodes.len(), 10); // src + tgt + 4 + 4
+    // src + tgt + 48 escape nodes + 4 + 4 obstacle corners
+    assert_eq!(nodes.len(), 58);
 }
 
 #[test]
@@ -137,7 +138,8 @@ fn product_graph_build_4_pad_rectangle() {
         Point::new(0.0, 10.0), Point::new(20.0, 10.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    assert_eq!(g.num_nodes(), 18); // src + tgt + 4 obstacles × 4 corners
+    // src + tgt + 48 escape nodes + 4 obstacles × 4 corners
+    assert_eq!(g.num_nodes(), 66);
     assert_eq!(g.layer_adj.len(), 4);
     assert!(g.layer_adj[LAYER_F_CU as usize][0].len() > 0);
     assert!(g.via_edges.get(&(0u32, LAYER_F_CU)).map(|v| !v.is_empty()).unwrap_or(false));

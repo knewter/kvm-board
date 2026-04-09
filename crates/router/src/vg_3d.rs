@@ -52,7 +52,7 @@ pub fn build_vg_nodes(
     obstacles: &LayeredObstacles,
     corner_inflate: f64,
 ) -> Vec<Point> {
-    let mut nodes: Vec<Point> = Vec::with_capacity(2 + obstacles.all_obstacles().len() * 4);
+    let mut nodes: Vec<Point> = Vec::with_capacity(2 + obstacles.all_obstacles().len() * 4 + 96);
     nodes.push(src);
     nodes.push(tgt);
 
@@ -63,6 +63,24 @@ pub fn build_vg_nodes(
     };
     seen.insert(q(src));
     seen.insert(q(tgt));
+
+    // Endpoint escape: radial sample nodes around src and tgt at multiple
+    // radii. Helps A* escape from inside dense pad clutter where no obstacle
+    // corner nodes naturally exist nearby.
+    let escape_radii = [0.5_f64, 1.0, 2.0];
+    let escape_angles_deg = [0.0_f64, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0];
+    for &origin in &[src, tgt] {
+        for &r in &escape_radii {
+            for &deg in &escape_angles_deg {
+                let rad = deg.to_radians();
+                let p = Point::new(origin.x + r * rad.cos(), origin.y + r * rad.sin());
+                let key = q(p);
+                if seen.insert(key) {
+                    nodes.push(p);
+                }
+            }
+        }
+    }
 
     for o in obstacles.all_obstacles().iter() {
         let corners = [
