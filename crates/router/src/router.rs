@@ -188,8 +188,23 @@ pub fn route_one_net_3d(
     let src_layer = to_search_layer(src_pad.2);
     let tgt_layer = to_search_layer(tgt_pad.2);
 
+    // Spatial pre-filter: only obstacles within `margin` of the src/tgt bbox
+    // are loaded into the per-route LayeredObstacles. This bounds VG size so
+    // `build_layer_edges` doesn't have to do O(N^2) work over the whole board.
+    let bbox_x_min = src.x.min(tgt.x);
+    let bbox_y_min = src.y.min(tgt.y);
+    let bbox_x_max = src.x.max(tgt.x);
+    let bbox_y_max = src.y.max(tgt.y);
+    let bbox_diag = ((bbox_x_max - bbox_x_min).powi(2)
+        + (bbox_y_max - bbox_y_min).powi(2))
+        .sqrt();
+    let margin = (bbox_diag * 0.5).max(5.0);
+    let local = obstacles.filtered_to_bbox(
+        bbox_x_min, bbox_y_min, bbox_x_max, bbox_y_max, margin,
+    );
+
     let graph = ProductGraph::build(
-        src, tgt, obstacles, stackup, Some(net_name), cost_model, corner_inflate,
+        src, tgt, &local, stackup, Some(net_name), cost_model, corner_inflate,
     );
     // VG node 0 = src, VG node 1 = tgt by construction in build_vg_nodes.
     let path = astar_search(&graph, 0, src_layer, 1, tgt_layer, cost_model)?;

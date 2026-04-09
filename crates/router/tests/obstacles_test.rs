@@ -118,3 +118,19 @@ fn via_ignores_self_net() {
     assert!(!lo.via_fits_at(0.5, 0.5, &through_via(), None));
     assert!(lo.via_fits_at(0.5, 0.5, &through_via(), Some("MY_NET")));
 }
+
+#[test]
+fn filtered_to_bbox_keeps_only_overlapping_obstacles() {
+    let lo = LayeredObstacles::new(vec![
+        rect(0.0, 0.0, 1.0, 1.0, "near", LAYER_F_CU),       // inside bbox
+        rect(50.0, 50.0, 51.0, 51.0, "far", LAYER_F_CU),     // way outside
+        rect(9.0, 9.0, 11.0, 11.0, "edge", LAYER_F_CU),      // straddles
+    ]);
+    // bbox = (0,0)..(10,10), margin = 0.5
+    let filtered = lo.filtered_to_bbox(0.0, 0.0, 10.0, 10.0, 0.5);
+    let nets: std::collections::HashSet<&str> = filtered.all_obstacles()
+        .iter().map(|o| o.net.as_str()).collect();
+    assert!(nets.contains("near"));
+    assert!(nets.contains("edge"));
+    assert!(!nets.contains("far"));
+}

@@ -226,6 +226,32 @@ impl LayeredObstacles {
         &self.obstacles
     }
 
+    /// Return a new LayeredObstacles containing only obstacles whose AABB
+    /// intersects the bounding box `(x_min, y_min, x_max, y_max)` expanded by
+    /// `margin` on every side.
+    ///
+    /// This is the spatial pre-filter used by `route_one_net_3d` to keep VG
+    /// construction from being O(N^2) over the entire board.
+    pub fn filtered_to_bbox(
+        &self,
+        x_min: f64, y_min: f64, x_max: f64, y_max: f64,
+        margin: f64,
+    ) -> LayeredObstacles {
+        let qx_min = x_min - margin;
+        let qy_min = y_min - margin;
+        let qx_max = x_max + margin;
+        let qy_max = y_max + margin;
+        let kept: Vec<Obstacle> = self.obstacles.iter()
+            .filter(|o| {
+                // AABB-vs-AABB overlap test
+                o.x_max >= qx_min && o.x_min <= qx_max &&
+                o.y_max >= qy_min && o.y_min <= qy_max
+            })
+            .cloned()
+            .collect();
+        LayeredObstacles::new(kept)
+    }
+
     /// True iff a via with this padstack fits at (cx, cy) without colliding with
     /// any obstacle on any layer the padstack spans (excluding own-net obstacles).
     pub fn via_fits_at(&self, cx: f64, cy: f64, padstack: &ViaPadstack, ignore_net: Option<&str>) -> bool {
