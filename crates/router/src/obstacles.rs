@@ -225,4 +225,61 @@ impl LayeredObstacles {
     pub fn all_obstacles(&self) -> &[Obstacle] {
         &self.obstacles
     }
+
+    /// True iff a via with this padstack fits at (cx, cy) without colliding with
+    /// any obstacle on any layer the padstack spans (excluding own-net obstacles).
+    pub fn via_fits_at(&self, cx: f64, cy: f64, padstack: &ViaPadstack, ignore_net: Option<&str>) -> bool {
+        let r = padstack.keepout_radius();
+        let env = rstar::AABB::from_corners([cx - r, cy - r], [cx + r, cy + r]);
+        let lo_layer = padstack.from_layer.min(padstack.to_layer);
+        let hi_layer = padstack.from_layer.max(padstack.to_layer);
+        for layer in lo_layer..=hi_layer {
+            if (layer as usize) >= NUM_LAYERS { continue; }
+            for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
+                let o = &self.obstacles[entry.idx];
+                if let Some(n) = ignore_net { if o.net == n { continue; } }
+                if obstacle_overlaps_circle(o, cx, cy, r) { return false; }
+            }
+            for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
+                let o = &self.obstacles[entry.idx];
+                if let Some(n) = ignore_net { if o.net == n { continue; } }
+                if obstacle_overlaps_circle(o, cx, cy, r) { return false; }
+            }
+        }
+        true
+    }
+}
+
+/// A via padstack: spans `from_layer..=to_layer`, has a pad diameter and clearance ring.
+#[derive(Debug, Clone)]
+pub struct ViaPadstack {
+    pub from_layer: u8,
+    pub to_layer: u8,
+    pub pad_diameter: f64,
+    pub drill: f64,
+    pub clearance: f64,
+}
+
+impl ViaPadstack {
+    /// Half the keep-out radius (pad radius + clearance ring).
+    pub fn keepout_radius(&self) -> f64 {
+        self.pad_diameter / 2.0 + self.clearance
+    }
+
+    /// True iff this padstack spans the given layer.
+    pub fn spans(&self, layer: u8) -> bool {
+        let lo = self.from_layer.min(self.to_layer);
+        let hi = self.from_layer.max(self.to_layer);
+        layer >= lo && layer <= hi
+    }
+}
+
+/// True iff a circle at (cx, cy) with radius r overlaps the obstacle's AABB.
+fn obstacle_overlaps_circle(o: &Obstacle, cx: f64, cy: f64, r: f64) -> bool {
+    // Closest point on the AABB to the circle center
+    let nearest_x = cx.max(o.x_min).min(o.x_max);
+    let nearest_y = cy.max(o.y_min).min(o.y_max);
+    let dx = cx - nearest_x;
+    let dy = cy - nearest_y;
+    dx * dx + dy * dy < r * r
 }
