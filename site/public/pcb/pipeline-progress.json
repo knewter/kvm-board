@@ -1,31 +1,70 @@
 {
-  "started_at": 1775679278.8626554,
-  "status": "running",
+  "started_at": 1775697132.5419536,
+  "status": "done",
   "steps": [
     {
       "name": "R0 Placement",
       "tool": "placer",
       "status": "done",
-      "started_at": 1775679278.8974383,
+      "started_at": 1775697132.578813,
       "details": {
         "components": 53
       },
-      "completed_at": 1775679285.2370677
+      "completed_at": 1775697137.6979387
     },
     {
       "name": "R0 Legalization",
       "tool": "legalize",
       "status": "done",
-      "started_at": 1775679285.2373745,
+      "started_at": 1775697137.724154,
       "details": {},
-      "completed_at": 1775679285.2445817
+      "completed_at": 1775697137.7337484
     },
     {
       "name": "R0 Routing",
       "tool": "router",
-      "status": "running",
-      "started_at": 1775679286.2786632,
-      "details": {}
+      "status": "done",
+      "started_at": 1775697138.8234105,
+      "details": {
+        "traces": 79,
+        "vias": 50,
+        "failed": 0
+      },
+      "completed_at": 1775697141.428861
+    },
+    {
+      "name": "R0 DRC",
+      "tool": "drc",
+      "status": "done",
+      "started_at": 1775697141.4290743,
+      "details": {
+        "shorts": 24,
+        "unconnected": 155,
+        "total_violations": 298,
+        "breakdown": {
+          "track_dangling": 82,
+          "item_on_disabled_layer": 72,
+          "via_dangling": 33,
+          "clearance": 28,
+          "solder_mask_bridge": 26,
+          "tracks_crossing": 24,
+          "shorting_items": 24,
+          "starved_thermal": 4,
+          "copper_sliver": 2,
+          "isolated_copper": 2
+        }
+      },
+      "completed_at": 1775697143.9630973
+    },
+    {
+      "name": "R0 3D Export",
+      "tool": "render",
+      "status": "done",
+      "started_at": 1775697145.9369109,
+      "details": {
+        "glb": "pipeline-board.glb"
+      },
+      "completed_at": 1775697149.380322
     }
   ],
   "renders": [
@@ -33,7 +72,25 @@
       "filename": "round-0-placed.png",
       "label": "R0 placed",
       "step": "R0 placed",
-      "timestamp": 1775679286.2782364
+      "timestamp": 1775697138.8099742
+    },
+    {
+      "filename": "round-0-copper.png",
+      "label": "R0 copper",
+      "step": "R0 copper",
+      "timestamp": 1775697144.994319
+    },
+    {
+      "filename": "round-0-routed.png",
+      "label": "R0 board",
+      "step": "R0 board",
+      "timestamp": 1775697145.9364636
     }
-  ]
+  ],
+  "drc": {
+    "shorts": 24,
+    "unconnected": 155,
+    "violations": 298
+  },
+  "finished_at": 1775697149.4103882
 }

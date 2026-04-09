@@ -43,7 +43,7 @@ pub struct RoutingConfig {
     /// Override pin positions with actual pad coordinates + dimensions + layer from footprints.
     /// Map of net_name -> [(x, y, half_w, half_h, layer), ...] in page coordinates.
     /// layer: 0=F.Cu, 3=B.Cu, 255=all layers (PTH). SMD pads are single-layer.
-    pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8)>>>,
+    pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>>,
     /// Sibling nets: nets sharing a component with the given net.
     /// When routing net A through component C's body, all of C's pads are traversable.
     pub sibling_nets: Option<std::collections::HashMap<String, Vec<String>>>,
@@ -303,7 +303,7 @@ pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingR
         let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
             .filter_map(|(net, pts)| {
                 if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") { return None; }
-                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, _)| Point::new(x, y)).collect();
+                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, _, _, _)| Point::new(x, y)).collect();
                 if points.len() >= 2 { Some((net.clone(), points)) } else { None }
             })
             .collect();
@@ -351,7 +351,7 @@ pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingR
     let mut initial_obs: Vec<crate::router_engine::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
-            for &(px, py, hw, hh, layer) in pads {
+            for &(px, py, hw, hh, layer, _shape, _rratio) in pads {
                 // Skip tiny pads that aren't special obstacle entries
                 if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
                 initial_obs.push(crate::router_engine::Obstacle::from_pad(

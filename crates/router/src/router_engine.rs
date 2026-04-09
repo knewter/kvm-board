@@ -116,13 +116,15 @@ fn simplify_path(
     relevant: &[&Obstacle],
     _net: &str,
     _layer: u8,
-    skip_indices: &[usize],
+    _skip_indices: &[usize],
 ) -> Vec<(f64, f64)> {
     if path.len() <= 2 { return path.to_vec(); }
 
+    // NO skip_indices during simplification — check ALL obstacles.
+    // During VG search, skipping src/tgt-containing obstacles is needed for escape.
+    // During simplification, removing waypoints must respect ALL obstacles.
     let visible = |ax: f64, ay: f64, bx: f64, by: f64| -> bool {
-        for (i, obs) in relevant.iter().enumerate() {
-            if skip_indices.contains(&i) { continue; }
+        for obs in relevant.iter() {
             if obs.blocks_segment(ax, ay, bx, by) { return false; }
         }
         true
@@ -168,13 +170,23 @@ pub fn route_vg(
         .map(|(i, _)| i)
         .collect();
 
+    // Add obstacle corners as VG nodes, offset slightly outward so
+    // routes to/from corners don't touch the obstacle boundary.
+    let corner_offset = 0.05; // 50µm outward offset
     for (oi, obs) in relevant.iter().enumerate() {
+        let cx_center = (obs.x_min + obs.x_max) / 2.0;
+        let cy_center = (obs.y_min + obs.y_max) / 2.0;
         for (cx, cy) in obs.corners() {
+            // Offset corner away from obstacle center
+            let dx = if cx < cx_center { -corner_offset } else { corner_offset };
+            let dy = if cy < cy_center { -corner_offset } else { corner_offset };
+            let ox = cx + dx;
+            let oy = cy + dy;
             let inside = relevant.iter().enumerate().any(|(j, other)| {
-                j != oi && !skip_indices.contains(&j) && other.contains(cx, cy)
+                j != oi && !skip_indices.contains(&j) && other.contains(ox, oy)
             });
             if !inside {
-                nodes.push((cx, cy));
+                nodes.push((ox, oy));
                 node_owner.push(oi);
             }
         }
@@ -235,8 +247,8 @@ pub fn route_vg(
                 idx = parent[idx];
             }
             path.reverse();
-            // Simplify: remove collinear waypoints and unnecessary detour points
-            let path = simplify_path(&path, obstacles, &relevant, net, layer, &skip_indices);
+            // Skip simplification for now — it can remove detour waypoints
+            // and produce paths through obstacles. Need a better approach.
             return Some(path);
         }
         if cur.g > g_cost[cur.node] + 1e-9 { continue; }
@@ -579,6 +591,33 @@ pub fn route_all_nets(
 
         eprintln!("  VG iter {}: {} routed, {} failed",
             iteration, result.routes.len(), result.failed.len());
+
+        // Post-routing verification: check each trace against initial pad obstacles.
+        // Log any trace segment that intersects a pad obstacle from a different net.
+        let mut violations = 0u32;
+        for route in &result.routes {
+            let layer_idx = config.signal_layers.iter()
+                .position(|l| l == &route.layer).unwrap_or(0) as u8;
+            for i in 0..route.points.len().saturating_sub(1) {
+                let (ax, ay) = route.points[i];
+                let (bx, by) = route.points[i + 1];
+                for obs in initial_obstacles.iter() {
+                    if obs.net == route.net_name { continue; }
+                    if obs.layer != 255 && obs.layer != layer_idx { continue; }
+                    if obs.blocks_segment(ax, ay, bx, by) {
+                        if violations < 5 {
+                            eprintln!("    VIOLATION: {} on {} seg ({:.1},{:.1})->({:.1},{:.1}) crosses obstacle {} [{:.1},{:.1}]-[{:.1},{:.1}]",
+                                route.net_name, route.layer, ax, ay, bx, by,
+                                obs.net, obs.x_min, obs.y_min, obs.x_max, obs.y_max);
+                        }
+                        violations += 1;
+                    }
+                }
+            }
+        }
+        if violations > 0 {
+            eprintln!("    {} total trace-obstacle violations (from {} initial obstacles)", violations, initial_obstacles.len());
+        }
 
         let is_best = best_result.as_ref().map_or(true, |prev| {
             result.failed.len() < prev.failed.len()

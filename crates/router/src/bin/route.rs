@@ -103,7 +103,7 @@ fn main() {
                 // - __sibling_nets__: {"net": ["sibling1", "sibling2", ...]}
                 let parsed: std::collections::HashMap<String, serde_json::Value> =
                     serde_json::from_str(&json_str).unwrap_or_default();
-                let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8)>> = std::collections::HashMap::new();
+                let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = std::collections::HashMap::new();
                 let mut sibling_nets = std::collections::HashMap::new();
                 let mut layer_prefs: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
                 for (net, value) in &parsed {
@@ -140,13 +140,15 @@ fn main() {
                         Ok(v) => v,
                         Err(_) => continue,
                     };
-                    let pts: Vec<(f64, f64, f64, f64, u8)> = positions.iter()
+                    let pts: Vec<(f64, f64, f64, f64, u8, u8, f64)> = positions.iter()
                         .filter(|p| p.len() >= 2)
                         .map(|p| {
                             let hw = if p.len() >= 4 { p[2] } else if p.len() >= 3 { p[2] } else { 0.15 };
                             let hh = if p.len() >= 4 { p[3] } else if p.len() >= 3 { p[2] } else { 0.15 };
                             let layer = if p.len() >= 5 { p[4] as u8 } else { 255u8 };
-                            (p[0], p[1], hw, hh, layer)
+                            let shape = if p.len() >= 6 { p[5] as u8 } else { 0u8 };
+                            let rratio = if p.len() >= 7 { p[6] } else { 0.0 };
+                            (p[0], p[1], hw, hh, layer, shape, rratio)
                         })
                         .collect();
                     if pts.len() >= 2 || net.starts_with("__") {

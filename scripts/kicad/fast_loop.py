@@ -86,8 +86,9 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
 
     for ref, fp_x, fp_y, fp_rot, start, end in footprints:
         block = content[start:end]
-        for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+(\w+)\s+\w+', block):
+        for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+(\w+)\s+(\w+)', block):
             pad_type = pm.group(2)
+            pad_shape = pm.group(3)  # rect, roundrect, oval, circle, custom
             after = block[pm.start():pm.start()+500]
             at_m = _re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
             net_m = _re.search(r'\(net\s+"([^"]+)"\)', after)
@@ -99,6 +100,11 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 if fp_rot in (90, 270, -90, -270):
                     pw, ph = ph, pw
                 pad_hw, pad_hh = pw / 2.0, ph / 2.0
+            # Extract roundrect ratio for precise shape modeling
+            rratio_m = _re.search(r'\(roundrect_rratio\s+([\d.]+)\)', after)
+            pad_rratio = float(rratio_m.group(1)) if rratio_m else 0.0
+            # Shape encoding: 0=rect, 1=roundrect, 2=oval, 3=circle
+            shape_code = {"rect": 0, "roundrect": 1, "oval": 2, "circle": 3}.get(pad_shape, 0)
             # Extract pad layer: SMD pads are F.Cu or B.Cu only.
             # PTH pads (thru_hole) have copper on all layers.
             # Layer encoding: 0=F.Cu, 3=B.Cu, 255=all layers (PTH)
@@ -125,16 +131,17 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 # Deduplicate (same position for same net)
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
-                    # [x, y, half_w, half_h, layer] — actual pad rectangle + layer.
+                    # [x, y, half_w, half_h, layer, shape, rratio]
                     # layer: 0=F.Cu, 3=B.Cu, 255=all (PTH)
-                    net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer])
+                    # shape: 0=rect, 1=roundrect, 2=oval, 3=circle
+                    net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)])
                 # PTH pads block ALL layers — add as obstacle regardless of net
                 if pad_type == "thru_hole":
                     pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                     if pth_key not in net_pads:
                         net_pads[pth_key] = []
                     # PTH pads are circular — half_w == half_h
-                    net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), 255])
+                    net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), 255, 3, 0.0])
             # SMD pads without net assignment still block physically (e.g., unconnected BGA balls).
             if pad_type == "smd" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
@@ -142,7 +149,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
                 gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
                 nc_key = f"__pad_obstacle__nonet_{ref}_{pm.group(1)}"
-                net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer]]
+                net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)]]
             # PTH pads without net assignment still block physically
             if pad_type == "thru_hole" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
@@ -152,7 +159,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
                 pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                 if pth_key not in net_pads:
                     net_pads[pth_key] = []
-                net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3)])
+                net_pads[pth_key].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), 255, 3, 0.0])
 
     # Only return nets with 2+ pads (routable).
     # Include ALL nets' pad positions — power/GND pads are obstacles for routing

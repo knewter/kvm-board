@@ -6,7 +6,7 @@ use crate::router::{ViaResult, RouteResult};
 pub fn place_power_vias(
     routes: &[RouteResult],
     existing_vias: &[ViaResult],
-    pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8)>>,
+    pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     gnd_plane: &str,
     _power_plane: &str,
 ) -> Vec<ViaResult> {
@@ -16,7 +16,7 @@ pub fn place_power_vias(
 
     let mut obstacles: Vec<(f64, f64, f64)> = Vec::new();
     for (_, pads) in pad_positions {
-        for &(x, y, hw, hh, _) in pads {
+        for &(x, y, hw, hh, _, _, _) in pads {
             obstacles.push((x, y, hw.max(hh)));
         }
     }
@@ -44,7 +44,7 @@ pub fn place_power_vias(
     let mut result = Vec::new();
 
     if let Some(gnd_pads) = pad_positions.get("GND") {
-        for &(px, py, _, _, layer) in gnd_pads {
+        for &(px, py, _, _, layer, _, _) in gnd_pads {
             if layer == 255 { continue; }
             let mut placed = false;
             'outer: for &radius in &[0.3f64, 0.5, 0.7, 1.0] {
