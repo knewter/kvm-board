@@ -1299,6 +1299,25 @@ def main():
             if net_name not in failed_net_weights:
                 failed_net_weights[net_name] = 3.0
 
+        # DRC-in-the-loop: extract net names from DRC shorts and treat them
+        # as failed nets for the next round. This feeds KiCad's exact DRC
+        # results back into the routing loop.
+        import re as _re_fb
+        try:
+            with open(state_dir / "drc-results.json") as drc_f:
+                drc_data = json.load(drc_f)
+            for v in drc_data.get("violations", []):
+                if v.get("type") != "shorting_items": continue
+                for item in v.get("items", []):
+                    desc = item.get("description", "")
+                    m = _re_fb.search(r'\[([^\]]+)\]', desc)
+                    if m:
+                        net = m.group(1)
+                        if net and net != "<no net>" and not net.startswith("GND"):
+                            failed_net_weights[net] = max(failed_net_weights.get(net, 0), 5.0)
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+
         feedback = {"failed_net_weights": failed_net_weights}
         if failed_net_weights:
             avg_w = sum(failed_net_weights.values()) / len(failed_net_weights)

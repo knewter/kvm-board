@@ -88,6 +88,22 @@ impl Obstacle {
         if y > self.y_max { c |= 8; }
         c
     }
+
+    /// Check if a trace segment (with half-width) violates clearance from this obstacle.
+    /// This is the capsule-vs-rectangle check: does any point on the segment come
+    /// within `half_width` of the obstacle boundary?
+    pub fn blocks_capsule(&self, ax: f64, ay: f64, bx: f64, by: f64, half_width: f64) -> bool {
+        // Expand obstacle by half_width and check zero-width line intersection
+        let expanded = Obstacle {
+            x_min: self.x_min - half_width,
+            y_min: self.y_min - half_width,
+            x_max: self.x_max + half_width,
+            y_max: self.y_max + half_width,
+            net: self.net.clone(),
+            layer: self.layer,
+        };
+        expanded.blocks_segment(ax, ay, bx, by)
+    }
 }
 
 /// Build an R-tree from obstacles.
@@ -246,8 +262,10 @@ fn to_octilinear(path: &[(f64, f64)], obstacles: &[Obstacle], net: &str, layer: 
         .filter(|o| o.net != net && (o.layer == 255 || o.layer == layer))
         .collect();
 
+    // Use capsule check (trace has width) for L-bend clearance
+    let trace_hw = 0.05; // half of 0.1mm trace width
     let is_clear = |ax: f64, ay: f64, bx: f64, by: f64| -> bool {
-        relevant.iter().all(|o| !o.blocks_segment(ax, ay, bx, by))
+        relevant.iter().all(|o| !o.blocks_capsule(ax, ay, bx, by, trace_hw))
     };
 
     let mut result = vec![path[0]];
