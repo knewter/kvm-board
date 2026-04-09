@@ -379,6 +379,85 @@ pub fn route_all_nets(
                         break;
                     }
                 }
+                // Multi-layer via transition: route src→via on layer A, via→tgt on layer B
+                if !found && config.num_signal_layers > 1 {
+                    'via_search: for &src_layer in &layer_order {
+                        for &tgt_layer in &layer_order {
+                            if src_layer == tgt_layer { continue; }
+                            // Try via at midpoint and several positions along the line
+                            let mx = (src.0 + tgt.0) / 2.0;
+                            let my = (src.1 + tgt.1) / 2.0;
+                            let dx = tgt.0 - src.0;
+                            let dy = tgt.1 - src.1;
+                            let len = (dx * dx + dy * dy).sqrt();
+                            let via_r = config.via_diameter / 2.0 + config.clearance;
+
+                            for &t in &[0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6] {
+                                let vx = src.0 + dx * t;
+                                let vy = src.1 + dy * t;
+
+                                // Check via position is clear on all layers
+                                let via_obs = Obstacle::from_pad(vx, vy, via_r, via_r, 0.0, "", 255);
+                                let via_blocked = obstacles.iter().any(|o| {
+                                    o.net != *net_name && o.contains(vx, vy)
+                                });
+                                if via_blocked { continue; }
+
+                                // Try routing src→via on src_layer, via→tgt on tgt_layer
+                                let path_a = route_vg(src, (vx, vy), &obstacles, net_name, src_layer);
+                                let path_b = route_vg((vx, vy), tgt, &obstacles, net_name, tgt_layer);
+
+                                if let (Some(pa), Some(pb)) = (path_a, path_b) {
+                                    let src_layer_name = config.signal_layers.get(src_layer as usize)
+                                        .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                                    let tgt_layer_name = config.signal_layers.get(tgt_layer as usize)
+                                        .cloned().unwrap_or_else(|| "B.Cu".to_string());
+
+                                    // Add src-side trace
+                                    for j in 0..pa.len().saturating_sub(1) {
+                                        obstacles.push(Obstacle::from_segment(
+                                            pa[j].0, pa[j].1, pa[j+1].0, pa[j+1].1,
+                                            trace_half + config.clearance, net_name, src_layer,
+                                        ));
+                                    }
+                                    routes.push(RouteResult {
+                                        net_name: net_name.clone(),
+                                        points: pa,
+                                        layer: src_layer_name.clone(),
+                                        width: config.trace_width,
+                                    });
+
+                                    // Add via
+                                    obstacles.push(Obstacle::from_pad(vx, vy, via_r, via_r, 0.0, net_name, 255));
+                                    vias.push(ViaResult {
+                                        net_name: net_name.clone(),
+                                        x: vx, y: vy,
+                                        diameter: config.via_diameter,
+                                        drill: config.via_drill,
+                                        layers: (src_layer_name, tgt_layer_name.clone()),
+                                    });
+
+                                    // Add tgt-side trace
+                                    for j in 0..pb.len().saturating_sub(1) {
+                                        obstacles.push(Obstacle::from_segment(
+                                            pb[j].0, pb[j].1, pb[j+1].0, pb[j+1].1,
+                                            trace_half + config.clearance, net_name, tgt_layer,
+                                        ));
+                                    }
+                                    routes.push(RouteResult {
+                                        net_name: net_name.clone(),
+                                        points: pb,
+                                        layer: tgt_layer_name,
+                                        width: config.trace_width,
+                                    });
+
+                                    found = true;
+                                    break 'via_search;
+                                }
+                            }
+                        }
+                    }
+                }
                 // Push-and-shove: try displacing blocking traces
                 if !found {
                     let layer_order_copy = layer_order.clone();

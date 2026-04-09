@@ -108,26 +108,29 @@ fn classify_net(net_name: &str) -> PinClass {
 pub fn classify_net_with_context(net_name: &str, has_external_pins: bool) -> PinClass {
     let upper = net_name.to_uppercase();
 
-    // Ground nets
+    // Ground nets — ALWAYS ground, never reclassify. GND is a plane net.
     if upper == "GND" || upper == "AGND" || upper == "DGND" {
-        if has_external_pins { return PinClass::Signal; }
         return PinClass::Ground;
     }
 
-    // Power nets — check all patterns from classify_net plus common extras
-    let is_power = upper.starts_with('+')
-        || upper.starts_with("VDD") || upper.starts_with("VCC")
-        || upper.starts_with("AVDD") || upper.starts_with("DVDD")
+    // Direct power rails — ALWAYS power, never reclassify. These are plane nets.
+    let is_direct_power = upper.starts_with('+')
         || upper == "VBUS"
-        || upper.starts_with("V3_3") || upper.starts_with("V1_")
-        || upper.starts_with("V2_") || upper.starts_with("V5")
-        || (upper.starts_with("V") && (
+        || (upper.starts_with("V") && !upper.contains("FILT") && (
             upper.contains("1_2") || upper.contains("1.2")
             || upper.contains("2_5") || upper.contains("2.5")
             || upper.contains("3_3") || upper.contains("3.3")
-            || upper.contains("5V") || upper.contains("VCC")
-            || upper.contains("VDD")
         ));
+    if is_direct_power {
+        return PinClass::Power;
+    }
+
+    // Filtered/analog power nets (AVDD*_FILT, DVDD*) — reclassify as Signal
+    // when they connect to external components (ferrite beads, filter caps).
+    let is_power = upper.starts_with("VDD") || upper.starts_with("VCC")
+        || upper.starts_with("AVDD") || upper.starts_with("DVDD")
+        || upper.starts_with("V3_3") || upper.starts_with("V1_")
+        || upper.starts_with("V2_") || upper.starts_with("V5");
 
     if is_power {
         if has_external_pins { return PinClass::Signal; }
@@ -1124,9 +1127,9 @@ mod tests {
         assert_eq!(classify_net_with_context("AVDD33_FILT", true), PinClass::Signal);
         assert_eq!(classify_net_with_context("AVDD33_FILT", false), PinClass::Power);
         assert_eq!(classify_net_with_context("+3V3", false), PinClass::Power);
-        assert_eq!(classify_net_with_context("+3V3", true), PinClass::Signal);
+        assert_eq!(classify_net_with_context("+3V3", true), PinClass::Power); // direct rail never reclassified
         assert_eq!(classify_net_with_context("GND", false), PinClass::Ground);
-        assert_eq!(classify_net_with_context("GND", true), PinClass::Signal);
+        assert_eq!(classify_net_with_context("GND", true), PinClass::Ground); // GND never reclassified
         assert_eq!(classify_net_with_context("HDMID0P", false), PinClass::Signal);
         assert_eq!(classify_net_with_context("HDMID0P", true), PinClass::Signal);
     }
