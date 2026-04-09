@@ -118,6 +118,39 @@ pub struct ViaResult {
     pub layers: (String, String),
 }
 
+// ============================================================================
+// 3D router types — added Phase 4 of the 3D VG router refactor.
+// These coexist with the legacy RouteResult/ViaResult and will replace them
+// in Phase 6.
+// ============================================================================
+
+/// A single routed segment on a specific copper layer.
+#[derive(Debug, Clone)]
+pub struct Segment3D {
+    pub a: (f64, f64),
+    pub b: (f64, f64),
+    pub layer: u8,
+}
+
+/// A routed net's segments and width (vias are emitted separately).
+#[derive(Debug, Clone)]
+pub struct Route3D {
+    pub net_name: String,
+    pub segments: Vec<Segment3D>,
+    pub width: f64,
+}
+
+/// A via emitted by the 3D router.
+#[derive(Debug, Clone)]
+pub struct Via {
+    pub net_name: String,
+    pub x: f64,
+    pub y: f64,
+    pub from_layer: u8,
+    pub to_layer: u8,
+    pub padstack_idx: u32,
+}
+
 /// Overall routing result.
 #[derive(Debug, Clone)]
 pub struct RoutingResult {
