@@ -703,36 +703,84 @@ pub fn route_all_nets_with_debug(
                             layer: layer_name.clone(),
                             width: config.trace_width,
                         });
-                        // Add endpoint vias if route layer != pad layer
+                        // Add endpoint vias + stubs if route layer != pad layer.
+                        // Via goes at the route endpoint (first/last path point),
+                        // then a stub on the pad layer connects pad to via.
                         if let Some(sl) = src_pad_layer {
                             if sl != layer {
                                 let sl_name = config.signal_layers.get(sl as usize)
                                     .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                                // Via at route start (first path point)
+                                let via_pos = path[0];
+                                // Layer pair: lower index first (top-to-bottom stack order)
+                                let via_layers = if sl < layer {
+                                    (sl_name.clone(), layer_name.clone())
+                                } else {
+                                    (layer_name.clone(), sl_name.clone())
+                                };
                                 vias.push(ViaResult {
                                     net_name: net_name.clone(),
-                                    x: src.0, y: src.1,
+                                    x: via_pos.0, y: via_pos.1,
                                     diameter: config.via_diameter,
                                     drill: config.via_drill,
-                                    layers: (sl_name, layer_name.clone()),
+                                    layers: via_layers,
                                 });
+                                // Add stub on pad layer from pad to via (if not coincident)
+                                let stub_dx = via_pos.0 - src.0;
+                                let stub_dy = via_pos.1 - src.1;
+                                if stub_dx * stub_dx + stub_dy * stub_dy > 0.001 {
+                                    routes.push(RouteResult {
+                                        net_name: net_name.clone(),
+                                        points: vec![src, via_pos],
+                                        layer: sl_name.clone(),
+                                        width: config.trace_width,
+                                    });
+                                    obstacles.push(Obstacle::from_segment(
+                                        src.0, src.1, via_pos.0, via_pos.1,
+                                        trace_half + config.clearance, net_name, sl,
+                                    ));
+                                }
                                 // Add via as obstacle
                                 let vr = config.via_diameter / 2.0 + config.clearance;
-                                obstacles.push(Obstacle::from_pad(src.0, src.1, vr, vr, 0.0, net_name, 255));
+                                obstacles.push(Obstacle::from_pad(via_pos.0, via_pos.1, vr, vr, 0.0, net_name, 255));
                             }
                         }
                         if let Some(tl) = tgt_pad_layer {
                             if tl != layer {
                                 let tl_name = config.signal_layers.get(tl as usize)
                                     .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                                // Via at route end (last path point)
+                                let via_pos = path[path.len() - 1];
+                                // Layer pair: lower index first (top-to-bottom stack order)
+                                let via_layers = if layer < tl {
+                                    (layer_name.clone(), tl_name.clone())
+                                } else {
+                                    (tl_name.clone(), layer_name.clone())
+                                };
                                 vias.push(ViaResult {
                                     net_name: net_name.clone(),
-                                    x: tgt.0, y: tgt.1,
+                                    x: via_pos.0, y: via_pos.1,
                                     diameter: config.via_diameter,
                                     drill: config.via_drill,
-                                    layers: (layer_name.clone(), tl_name),
+                                    layers: via_layers,
                                 });
+                                // Add stub on pad layer from via to pad (if not coincident)
+                                let stub_dx = tgt.0 - via_pos.0;
+                                let stub_dy = tgt.1 - via_pos.1;
+                                if stub_dx * stub_dx + stub_dy * stub_dy > 0.001 {
+                                    routes.push(RouteResult {
+                                        net_name: net_name.clone(),
+                                        points: vec![via_pos, tgt],
+                                        layer: tl_name.clone(),
+                                        width: config.trace_width,
+                                    });
+                                    obstacles.push(Obstacle::from_segment(
+                                        via_pos.0, via_pos.1, tgt.0, tgt.1,
+                                        trace_half + config.clearance, net_name, tl,
+                                    ));
+                                }
                                 let vr = config.via_diameter / 2.0 + config.clearance;
-                                obstacles.push(Obstacle::from_pad(tgt.0, tgt.1, vr, vr, 0.0, net_name, 255));
+                                obstacles.push(Obstacle::from_pad(via_pos.0, via_pos.1, vr, vr, 0.0, net_name, 255));
                             }
                         }
                         found = true;
