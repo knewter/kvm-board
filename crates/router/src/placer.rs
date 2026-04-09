@@ -290,35 +290,51 @@ pub fn place_sa_impl(
         }
     }
 
-    // 5. Post-SA legalization: push overlapping components apart
+    // 5. Post-SA legalization: push overlapping components apart.
+    // Use full overlap displacement (not half) to guarantee convergence.
     let clearance = 1.0;
-    for _pass in 0..100 {
+    for _pass in 0..500 {
         let mut any_overlap = false;
         for i in 0..n {
             if components[i].fixed { continue; }
             let (wi, hi) = effective_dims(components[i].width, components[i].height, best_states[i].rotation);
-            for j in 0..n {
-                if i == j { continue; }
+            for j in (i+1)..n {
                 let (wj, hj) = effective_dims(components[j].width, components[j].height, best_states[j].rotation);
-                let ov_x = (best_states[i].x + wi + clearance) - best_states[j].x;
-                let ov_y = (best_states[i].y + hi + clearance) - best_states[j].y;
-                let ov_x2 = (best_states[j].x + wj + clearance) - best_states[i].x;
-                let ov_y2 = (best_states[j].y + hj + clearance) - best_states[i].y;
-                // Check if overlapping (all four overlaps positive)
-                if ov_x > 0.0 && ov_x2 > 0.0 && ov_y > 0.0 && ov_y2 > 0.0 {
+                // Check overlap with clearance
+                let gap_x = if best_states[i].x < best_states[j].x {
+                    best_states[j].x - (best_states[i].x + wi)
+                } else {
+                    best_states[i].x - (best_states[j].x + wj)
+                };
+                let gap_y = if best_states[i].y < best_states[j].y {
+                    best_states[j].y - (best_states[i].y + hi)
+                } else {
+                    best_states[i].y - (best_states[j].y + hj)
+                };
+                // Overlap exists if gap < clearance in BOTH axes
+                if gap_x < clearance && gap_y < clearance {
                     any_overlap = true;
-                    // Push apart along the axis of least overlap
-                    let push_x = ov_x.min(ov_x2);
-                    let push_y = ov_y.min(ov_y2);
+                    // Push apart along axis with less overlap
+                    let push_x = clearance - gap_x;
+                    let push_y = clearance - gap_y;
                     if push_x < push_y {
-                        // Push horizontally
-                        let dx = if best_states[i].x < best_states[j].x { -push_x / 2.0 } else { push_x / 2.0 };
-                        if !components[i].fixed { best_states[i].x = (best_states[i].x + dx).clamp(0.0, board_w); }
-                        if !components[j].fixed { best_states[j].x = (best_states[j].x - dx).clamp(0.0, board_w); }
+                        let dx = push_x + 0.1; // extra margin
+                        if best_states[i].x < best_states[j].x {
+                            if !components[i].fixed { best_states[i].x = (best_states[i].x - dx/2.0).clamp(0.0, board_w - wi); }
+                            if !components[j].fixed { best_states[j].x = (best_states[j].x + dx/2.0).clamp(0.0, board_w - wj); }
+                        } else {
+                            if !components[j].fixed { best_states[j].x = (best_states[j].x - dx/2.0).clamp(0.0, board_w - wj); }
+                            if !components[i].fixed { best_states[i].x = (best_states[i].x + dx/2.0).clamp(0.0, board_w - wi); }
+                        }
                     } else {
-                        let dy = if best_states[i].y < best_states[j].y { -push_y / 2.0 } else { push_y / 2.0 };
-                        if !components[i].fixed { best_states[i].y = (best_states[i].y + dy).clamp(0.0, board_h); }
-                        if !components[j].fixed { best_states[j].y = (best_states[j].y - dy).clamp(0.0, board_h); }
+                        let dy = push_y + 0.1;
+                        if best_states[i].y < best_states[j].y {
+                            if !components[i].fixed { best_states[i].y = (best_states[i].y - dy/2.0).clamp(0.0, board_h - hi); }
+                            if !components[j].fixed { best_states[j].y = (best_states[j].y + dy/2.0).clamp(0.0, board_h - hj); }
+                        } else {
+                            if !components[j].fixed { best_states[j].y = (best_states[j].y - dy/2.0).clamp(0.0, board_h - hj); }
+                            if !components[i].fixed { best_states[i].y = (best_states[i].y + dy/2.0).clamp(0.0, board_h - hi); }
+                        }
                     }
                 }
             }
