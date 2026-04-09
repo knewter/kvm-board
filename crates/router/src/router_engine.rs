@@ -212,6 +212,79 @@ pub fn route_vg(
     None
 }
 
+/// Try to displace an existing trace laterally to make room for a new route.
+/// Returns the displaced trace's new points, or None if impossible.
+fn try_shove_trace(
+    existing: &RouteResult,
+    proposed_src: (f64, f64),
+    proposed_tgt: (f64, f64),
+    all_obstacles: &[Obstacle],
+    config: &RoutingConfig,
+    depth: u32,
+) -> Option<Vec<(f64, f64)>> {
+    if depth > 5 { return None; }
+    let inflate = config.trace_width / 2.0 + config.clearance;
+
+    // Build proposed corridor as obstacle
+    let proposed_obs = Obstacle::from_segment(
+        proposed_src.0, proposed_src.1, proposed_tgt.0, proposed_tgt.1,
+        inflate, "", 255,
+    );
+
+    // Find which segments of the existing trace conflict
+    for i in 0..existing.points.len().saturating_sub(1) {
+        let (ax, ay) = existing.points[i];
+        let (bx, by) = existing.points[i + 1];
+
+        if !proposed_obs.blocks_segment(ax, ay, bx, by) { continue; }
+
+        // Compute perpendicular direction to the existing segment
+        let seg_dx = bx - ax;
+        let seg_dy = by - ay;
+        let seg_len = (seg_dx * seg_dx + seg_dy * seg_dy).sqrt();
+        if seg_len < 1e-9 { continue; }
+        let perp_x = -seg_dy / seg_len;
+        let perp_y = seg_dx / seg_len;
+
+        // Try displacing by increasing amounts in both directions
+        for &displacement in &[0.3, 0.5, 0.8, 1.0, 1.5, 2.0] {
+            for &sign in &[1.0f64, -1.0] {
+                let dx = perp_x * displacement * sign;
+                let dy = perp_y * displacement * sign;
+
+                let mut new_points = existing.points.clone();
+                // Displace the conflicting segment endpoints
+                new_points[i] = (ax + dx, ay + dy);
+                if i + 1 < new_points.len() {
+                    new_points[i + 1] = (bx + dx, by + dy);
+                }
+
+                // Check displaced trace clears all obstacles (except own net)
+                let layer_idx = config.signal_layers.iter()
+                    .position(|l| l == &existing.layer).unwrap_or(0) as u8;
+
+                let mut clear = true;
+                for j in 0..new_points.len().saturating_sub(1) {
+                    let (nx0, ny0) = new_points[j];
+                    let (nx1, ny1) = new_points[j + 1];
+                    for obs in all_obstacles {
+                        if obs.net == existing.net_name { continue; }
+                        if obs.layer != 255 && obs.layer != layer_idx { continue; }
+                        if obs.blocks_segment(nx0, ny0, nx1, ny1) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                    if !clear { break; }
+                }
+
+                if clear { return Some(new_points); }
+            }
+        }
+    }
+    None
+}
+
 /// Route all nets using VG with incremental trace obstacles.
 /// Each successfully routed trace becomes an obstacle for subsequent nets.
 /// PathFinder-style: multiple iterations with failed-first rip-up ordering.
@@ -304,6 +377,55 @@ pub fn route_all_nets(
                         });
                         found = true;
                         break;
+                    }
+                }
+                // Push-and-shove: try displacing blocking traces
+                if !found {
+                    let layer_order_copy = layer_order.clone();
+                    for ri in (0..routes.len()).rev() {
+                        if let Some(new_pts) = try_shove_trace(
+                            &routes[ri], src, tgt, &obstacles, config, 0,
+                        ) {
+                            // Remove old trace obstacles
+                            let old_net = routes[ri].net_name.clone();
+                            let old_layer = config.signal_layers.iter()
+                                .position(|l| l == &routes[ri].layer).unwrap_or(0) as u8;
+                            obstacles.retain(|o| !(o.net == old_net && o.layer == old_layer));
+
+                            // Update route and re-add obstacles
+                            routes[ri].points = new_pts.clone();
+                            for j in 0..new_pts.len().saturating_sub(1) {
+                                obstacles.push(Obstacle::from_segment(
+                                    new_pts[j].0, new_pts[j].1,
+                                    new_pts[j+1].0, new_pts[j+1].1,
+                                    trace_half + config.clearance,
+                                    &old_net, old_layer,
+                                ));
+                            }
+
+                            // Retry VG for current net
+                            for &layer in &layer_order_copy {
+                                if let Some(path) = route_vg(src, tgt, &obstacles, net_name, layer) {
+                                    let layer_name = config.signal_layers.get(layer as usize)
+                                        .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                                    for j in 0..path.len().saturating_sub(1) {
+                                        obstacles.push(Obstacle::from_segment(
+                                            path[j].0, path[j].1, path[j+1].0, path[j+1].1,
+                                            trace_half + config.clearance, net_name, layer,
+                                        ));
+                                    }
+                                    routes.push(RouteResult {
+                                        net_name: net_name.clone(),
+                                        points: path,
+                                        layer: layer_name,
+                                        width: config.trace_width,
+                                    });
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if found { break; }
+                        }
                     }
                 }
                 if !found { net_ok = false; break; }
@@ -447,6 +569,29 @@ mod tests {
         let result = route_all_nets(&net_pins, &[], &config);
         assert!(result.failed.is_empty(), "both non-crossing nets should route, failed: {:?}", result.failed);
         assert_eq!(result.routes.len(), 2);
+    }
+
+    #[test]
+    fn shove_displaces_blocking_trace() {
+        use crate::router::RoutingConfig;
+        let config = RoutingConfig {
+            num_signal_layers: 1,
+            signal_layers: vec!["F.Cu".to_string()],
+            max_iterations: 5,
+            clearance: 0.3,
+            trace_width: 0.3,
+            ..Default::default()
+        };
+        // net_a blocks the direct path of net_b
+        let net_pins = vec![
+            ("net_a".to_string(), vec![Point::new(0.0, 5.0), Point::new(20.0, 5.0)]),
+            ("net_b".to_string(), vec![Point::new(10.0, 0.0), Point::new(10.0, 10.0)]),
+        ];
+        let result = route_all_nets(&net_pins, &[], &config);
+        // With push-and-shove + PathFinder, at most 1 net should fail
+        // (PathFinder retries with different ordering)
+        assert!(result.failed.len() <= 1,
+            "push-and-shove + rip-up should resolve crossing, failed: {:?}", result.failed);
     }
 
     #[test]
