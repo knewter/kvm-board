@@ -212,17 +212,133 @@ pub fn route_vg(
     None
 }
 
+/// Route all nets using VG with incremental trace obstacles.
+/// Each successfully routed trace becomes an obstacle for subsequent nets.
+/// PathFinder-style: multiple iterations with failed-first rip-up ordering.
+pub fn route_all_nets(
+    net_pins: &[(String, Vec<Point>)],
+    initial_obstacles: &[Obstacle],
+    config: &RoutingConfig,
+) -> RoutingResult {
+    let _inflate = config.trace_width / 2.0 + config.clearance;
+    let trace_half = config.trace_width / 2.0;
+
+    let mut best_result: Option<RoutingResult> = None;
+
+    // Net ordering: shortest first initially
+    let mut net_order: Vec<usize> = (0..net_pins.len())
+        .filter(|&i| net_pins[i].1.len() >= 2)
+        .collect();
+    net_order.sort_by(|&a, &b| {
+        let len = |i: usize| {
+            let pins = &net_pins[i].1;
+            dist(pins[0].x, pins[0].y, pins.last().unwrap().x, pins.last().unwrap().y)
+        };
+        len(a).partial_cmp(&len(b)).unwrap_or(Ordering::Equal)
+    });
+
+    for iteration in 0..config.max_iterations {
+        let mut obstacles: Vec<Obstacle> = initial_obstacles.to_vec();
+        let mut routes = Vec::new();
+        let mut vias = Vec::new();
+        let mut failed = Vec::new();
+
+        // Failed-first ordering on subsequent iterations
+        if iteration > 0 {
+            if let Some(ref prev) = best_result {
+                let mut ff: Vec<usize> = Vec::new();
+                let mut rest: Vec<usize> = Vec::new();
+                for &i in &net_order {
+                    if prev.failed.contains(&net_pins[i].0) {
+                        ff.push(i);
+                    } else {
+                        rest.push(i);
+                    }
+                }
+                if iteration % 2 == 0 { rest.reverse(); }
+                ff.extend(rest);
+                net_order = ff;
+            }
+        }
+
+        for &ni in &net_order {
+            let (ref net_name, ref pins) = net_pins[ni];
+            if pins.len() < 2 { continue; }
+
+            // Determine preferred layer
+            let layer_pref = config.layer_prefs.as_ref()
+                .and_then(|prefs| prefs.get(net_name).copied());
+            let layer_order: Vec<u8> = if let Some(pref) = layer_pref {
+                let mut order = vec![pref];
+                for l in 0..config.num_signal_layers as u8 {
+                    if l != pref { order.push(l); }
+                }
+                order
+            } else {
+                (0..config.num_signal_layers as u8).collect()
+            };
+
+            // Route each consecutive pin pair
+            let mut net_ok = true;
+            for pi in 0..pins.len() - 1 {
+                let src = (pins[pi].x, pins[pi].y);
+                let tgt = (pins[pi + 1].x, pins[pi + 1].y);
+
+                let mut found = false;
+                for &layer in &layer_order {
+                    if let Some(path) = route_vg(src, tgt, &obstacles, net_name, layer) {
+                        let layer_name = config.signal_layers.get(layer as usize)
+                            .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                        // Add trace segments as obstacles for subsequent nets
+                        for j in 0..path.len().saturating_sub(1) {
+                            obstacles.push(Obstacle::from_segment(
+                                path[j].0, path[j].1, path[j+1].0, path[j+1].1,
+                                trace_half + config.clearance, net_name, layer,
+                            ));
+                        }
+                        routes.push(RouteResult {
+                            net_name: net_name.clone(),
+                            points: path,
+                            layer: layer_name,
+                            width: config.trace_width,
+                        });
+                        found = true;
+                        break;
+                    }
+                }
+                if !found { net_ok = false; break; }
+            }
+            if !net_ok { failed.push(net_name.clone()); }
+        }
+
+        let result = RoutingResult {
+            routes, vias, failed,
+            iterations: iteration + 1,
+        };
+
+        eprintln!("  VG iter {}: {} routed, {} failed",
+            iteration, result.routes.len(), result.failed.len());
+
+        let is_best = best_result.as_ref().map_or(true, |prev| {
+            result.failed.len() < prev.failed.len()
+        });
+        if is_best { best_result = Some(result.clone()); }
+        if result.failed.is_empty() { break; }
+    }
+
+    best_result.unwrap_or(RoutingResult {
+        routes: Vec::new(), vias: Vec::new(),
+        failed: net_pins.iter().map(|(n, _)| n.clone()).collect(),
+        iterations: config.max_iterations,
+    })
+}
+
 /// Route all nets using VG + push-and-shove.
 pub fn route_all(
-    _net_pins: &[(String, Vec<Point>)],
-    _config: &RoutingConfig,
+    net_pins: &[(String, Vec<Point>)],
+    config: &RoutingConfig,
 ) -> RoutingResult {
-    RoutingResult {
-        routes: Vec::new(),
-        vias: Vec::new(),
-        failed: Vec::new(),
-        iterations: 0,
-    }
+    route_all_nets(net_pins, &[], config)
 }
 
 #[cfg(test)]
@@ -313,5 +429,49 @@ mod tests {
         let path = route_vg((0.0, 5.0), (10.0, 5.0), &obstacles, "test_net", 0);
         assert!(path.is_some());
         assert_eq!(path.unwrap().len(), 2, "different-layer obstacle should not block");
+    }
+
+    #[test]
+    fn routes_two_non_crossing_nets() {
+        use crate::router::RoutingConfig;
+        let config = RoutingConfig {
+            num_signal_layers: 1,
+            signal_layers: vec!["F.Cu".to_string()],
+            max_iterations: 3,
+            ..Default::default()
+        };
+        let net_pins = vec![
+            ("net_a".to_string(), vec![Point::new(0.0, 2.0), Point::new(20.0, 2.0)]),
+            ("net_b".to_string(), vec![Point::new(0.0, 8.0), Point::new(20.0, 8.0)]),
+        ];
+        let result = route_all_nets(&net_pins, &[], &config);
+        assert!(result.failed.is_empty(), "both non-crossing nets should route, failed: {:?}", result.failed);
+        assert_eq!(result.routes.len(), 2);
+    }
+
+    #[test]
+    fn routed_trace_blocks_subsequent_nets() {
+        use crate::router::RoutingConfig;
+        let config = RoutingConfig {
+            num_signal_layers: 1,
+            signal_layers: vec!["F.Cu".to_string()],
+            max_iterations: 3,
+            clearance: 0.5,
+            trace_width: 0.5,
+            ..Default::default()
+        };
+        // net_a routes horizontally through (5,5). net_b must detour around it.
+        let net_pins = vec![
+            ("net_a".to_string(), vec![Point::new(0.0, 5.0), Point::new(10.0, 5.0)]),
+            ("net_b".to_string(), vec![Point::new(5.0, 0.0), Point::new(5.0, 10.0)]),
+        ];
+        let result = route_all_nets(&net_pins, &[], &config);
+        // net_b should route but with a detour (more than 2 points)
+        let net_b_route = result.routes.iter().find(|r| r.net_name == "net_b");
+        if let Some(route) = net_b_route {
+            assert!(route.points.len() > 2, "net_b should detour around net_a's trace");
+        }
+        // At least net_a should always succeed
+        assert!(result.routes.iter().any(|r| r.net_name == "net_a"), "net_a should route");
     }
 }
