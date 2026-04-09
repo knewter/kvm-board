@@ -76,26 +76,47 @@ impl DesignGraph {
     fn write_layers(&self, s: &mut String) {
         writeln!(s, "  (layers").unwrap();
 
-        // Copper layers based on board layer count
-        let copper_layers: Vec<(u8, &str, &str)> = match self.board.layers {
-            4 => vec![
-                (0, "F.Cu", "signal"),
-                (1, "In1.Cu", "power"),
-                (2, "In2.Cu", "power"),
-                (31, "B.Cu", "signal"),
-            ],
-            2 => vec![
-                (0, "F.Cu", "signal"),
-                (31, "B.Cu", "signal"),
-            ],
-            _ => vec![
-                (0, "F.Cu", "signal"),
-                (31, "B.Cu", "signal"),
-            ],
+        // Generate copper layers from stackup if available, otherwise from layer count.
+        // KiCad layer IDs: 0=F.Cu, 1-30=inner, 31=B.Cu
+        let copper_layers: Vec<(u8, String, String)> = if let Some(ref stackup) = self.board.stackup {
+            stackup.iter().enumerate().map(|(i, layer_def)| {
+                // Parse "In2.Cu:GND" → name="In2.Cu", type="power"
+                let (name, layer_type) = if layer_def.contains(':') {
+                    let parts: Vec<&str> = layer_def.splitn(2, ':').collect();
+                    (parts[0].to_string(), "power".to_string())
+                } else {
+                    (layer_def.clone(), "signal".to_string())
+                };
+                let id = if name == "F.Cu" { 0u8 }
+                    else if name == "B.Cu" { 31u8 }
+                    else { i as u8 }; // inner layers use sequential IDs 1,2,3,...
+                (id, name, layer_type)
+            }).collect()
+        } else {
+            match self.board.layers {
+                4 => vec![
+                    (0, "F.Cu".into(), "signal".into()),
+                    (1, "In1.Cu".into(), "power".into()),
+                    (2, "In2.Cu".into(), "power".into()),
+                    (31, "B.Cu".into(), "signal".into()),
+                ],
+                6 => vec![
+                    (0, "F.Cu".into(), "signal".into()),
+                    (1, "In1.Cu".into(), "signal".into()),
+                    (2, "In2.Cu".into(), "power".into()),
+                    (3, "In3.Cu".into(), "power".into()),
+                    (4, "In4.Cu".into(), "signal".into()),
+                    (31, "B.Cu".into(), "signal".into()),
+                ],
+                _ => vec![
+                    (0, "F.Cu".into(), "signal".into()),
+                    (31, "B.Cu".into(), "signal".into()),
+                ],
+            }
         };
 
-        for (id, name, ty) in &copper_layers {
-            writeln!(s, "    ({id} \"{name}\" {ty})").unwrap();
+        for &(id, ref name, ref ty) in &copper_layers {
+            writeln!(s, "    ({} \"{}\" {})", id, name, ty).unwrap();
         }
 
         // Non-copper layers, numbered from 32
