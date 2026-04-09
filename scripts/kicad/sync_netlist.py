@@ -99,15 +99,24 @@ def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
     Strategy: find each footprint's reference, then within that footprint
     find pad blocks with (net "...") and replace the net name.
 
+    Pads without a TOML net assignment are given a synthetic singleton net
+    name `unconnected-(<ref>-Pad<n>)`, matching KiCad pcbnew's native behavior
+    for NC pads. Without this, KiCad DRC reports them as `<no net>` and flags
+    any nearby trace as a false short.
+
     Returns number of pads updated.
     """
     with open(pcb_path) as f:
         lines = f.readlines()
 
     updated = 0
+    n_tagged = 0
+    n_synthetic = 0
     current_ref = None
 
-    for i, line in enumerate(lines):
+    i = 0
+    while i < len(lines):
+        line = lines[i]
         # Track which component we're in (handles both "R1" and "pwr.R1")
         ref_match = re.search(r'"Reference"\s+"([^"]+)"', line)
         if not ref_match:
@@ -124,12 +133,18 @@ def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
             if not correct_net and "." in current_ref:
                 bare_ref = current_ref.rsplit(".", 1)[1]
                 correct_net = pin_to_net.get((bare_ref, current_pad))
+
+            is_synthetic = False
             if not correct_net:
-                continue
+                # No TOML net — assign a synthetic singleton net so KiCad
+                # DRC doesn't flag nearby traces as shorts to <no net>.
+                # Sanitize ref (replace '.' with '_') so net names stay parseable.
+                safe_ref = current_ref.replace(".", "_")
+                correct_net = f"unconnected-({safe_ref}-Pad{current_pad})"
+                is_synthetic = True
 
             # Look ahead for existing (net "...") or the closing ) of the pad
-            found_net = False
-            for j in range(i + 1, min(i + 10, len(lines))):
+            for j in range(i + 1, min(i + 20, len(lines))):
                 net_match = re.match(r'(\s+)\(net "([^"]*)"\)', lines[j])
                 if net_match:
                     old_net = net_match.group(2)
@@ -137,22 +152,30 @@ def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
                         indent = net_match.group(1)
                         lines[j] = f'{indent}(net "{correct_net}")\n'
                         updated += 1
-                    found_net = True
+                    if is_synthetic:
+                        n_synthetic += 1
+                    else:
+                        n_tagged += 1
                     break
                 # If we hit closing ) of the pad block, insert net before it
                 if lines[j].strip() == ')':
                     indent = re.match(r'(\s*)', lines[j]).group(1)
                     lines.insert(j, f'{indent}\t(net "{correct_net}")\n')
                     updated += 1
-                    found_net = True
+                    if is_synthetic:
+                        n_synthetic += 1
+                    else:
+                        n_tagged += 1
                     break
                 # Stop if we hit another pad
                 if re.match(r'\s+\(pad ', lines[j]):
                     break
+        i += 1
 
     with open(pcb_path, "w") as f:
         f.writelines(lines)
 
+    print(f"  Assigned {n_tagged} named nets, {n_synthetic} synthetic singleton nets for NC pads")
     return updated
 
 
