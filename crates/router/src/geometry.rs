@@ -203,6 +203,103 @@ impl Rect {
     }
 }
 
+// ============================================================================
+// Stackup and CostModel — added Task 2.1 for the 3D VG router refactor.
+// ============================================================================
+
+pub use crate::obstacles::ViaPadstack;
+use crate::obstacles::NUM_LAYERS;
+
+/// Board stackup definition: layer names + padstack catalog.
+#[derive(Debug, Clone)]
+pub struct Stackup {
+    pub num_layers: usize,
+    pub layer_names: Vec<String>, // ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
+    pub padstacks: Vec<ViaPadstack>,
+}
+
+impl Stackup {
+    /// Default 4-layer stackup with 6 padstacks (through, blind F-In1, blind F-In2,
+    /// blind In1-B, blind In2-B, buried In1-In2). Diameters/drills are JLCPCB-compatible.
+    pub fn default_4layer() -> Self {
+        Stackup {
+            num_layers: 4,
+            layer_names: vec![
+                "F.Cu".into(),
+                "In1.Cu".into(),
+                "In2.Cu".into(),
+                "B.Cu".into(),
+            ],
+            padstacks: vec![
+                // Through via
+                ViaPadstack { from_layer: 0, to_layer: 3, pad_diameter: 0.45, drill: 0.20, clearance: 0.15 },
+                // Blind F-In1 (preferred for fanout)
+                ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.30, drill: 0.15, clearance: 0.15 },
+                // Blind F-In2 (skip layer)
+                ViaPadstack { from_layer: 0, to_layer: 2, pad_diameter: 0.40, drill: 0.20, clearance: 0.15 },
+                // Blind In1-B
+                ViaPadstack { from_layer: 1, to_layer: 3, pad_diameter: 0.40, drill: 0.20, clearance: 0.15 },
+                // Blind In2-B (preferred for B-side fanout)
+                ViaPadstack { from_layer: 2, to_layer: 3, pad_diameter: 0.30, drill: 0.15, clearance: 0.15 },
+                // Buried In1-In2
+                ViaPadstack { from_layer: 1, to_layer: 2, pad_diameter: 0.40, drill: 0.20, clearance: 0.15 },
+            ],
+        }
+    }
+}
+
+/// Cost model for the 3D product-graph A*.
+#[derive(Debug, Clone)]
+pub struct CostModel {
+    /// Per-layer trace cost multiplier (per unit length).
+    /// Index by layer u8: [F.Cu, In1, In2, B.Cu].
+    pub layer_trace_cost: [f64; NUM_LAYERS],
+    /// Via cost matrix (mm-equivalent of trace length).
+    /// `via_cost[from][to]` = `via_cost[to][from]` (symmetric).
+    /// Diagonal is 0.0 (no via to same layer).
+    pub via_cost: [[f64; NUM_LAYERS]; NUM_LAYERS],
+    /// Discount multiplier for vias on BGA-source nets (e.g. 0.5 = half cost).
+    pub bga_via_discount: f64,
+    /// Discount multiplier for power vias (GND, +3V3) (e.g. 0.3).
+    pub power_via_discount: f64,
+    /// Bend cost in mm-equivalent.
+    pub bend_cost_45: f64,
+    pub bend_cost_90: f64,
+    /// Negotiation: per-iteration cost multiplier on congested nodes.
+    pub negotiation_multiplier: f64,
+}
+
+impl CostModel {
+    pub fn default_4layer() -> Self {
+        let inf = f64::INFINITY;
+        let mut via_cost = [[inf; NUM_LAYERS]; NUM_LAYERS];
+        // Symmetric matrix; 0.0 on diagonal
+        for i in 0..NUM_LAYERS { via_cost[i][i] = 0.0; }
+        // Through F<->B
+        via_cost[0][3] = 3.0; via_cost[3][0] = 3.0;
+        // Blind F<->In1
+        via_cost[0][1] = 2.0; via_cost[1][0] = 2.0;
+        // Blind F<->In2 (skip)
+        via_cost[0][2] = 4.0; via_cost[2][0] = 4.0;
+        // Blind In1<->B
+        via_cost[1][3] = 4.0; via_cost[3][1] = 4.0;
+        // Blind In2<->B
+        via_cost[2][3] = 2.0; via_cost[3][2] = 2.0;
+        // Buried In1<->In2
+        via_cost[1][2] = 5.0; via_cost[2][1] = 5.0;
+
+        CostModel {
+            layer_trace_cost: [1.0, 1.5, 1.5, 1.1],
+            via_cost,
+            bga_via_discount: 0.5,
+            power_via_discount: 0.3,
+            bend_cost_45: 0.3,
+            bend_cost_90: 1.0,
+            negotiation_multiplier: 1.5,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
