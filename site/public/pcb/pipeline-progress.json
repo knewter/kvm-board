@@ -1,70 +1,70 @@
 {
-  "started_at": 1775697960.1615717,
+  "started_at": 1775699207.3901882,
   "status": "done",
   "steps": [
     {
       "name": "R0 Placement",
       "tool": "placer",
       "status": "done",
-      "started_at": 1775697960.1969218,
+      "started_at": 1775699207.4423473,
       "details": {
         "components": 53
       },
-      "completed_at": 1775697965.9893525
+      "completed_at": 1775699213.303352
     },
     {
       "name": "R0 Legalization",
       "tool": "legalize",
       "status": "done",
-      "started_at": 1775697966.0031593,
+      "started_at": 1775699213.3036664,
       "details": {},
-      "completed_at": 1775697966.0120232
+      "completed_at": 1775699213.3107784
     },
     {
       "name": "R0 Routing",
       "tool": "router",
       "status": "done",
-      "started_at": 1775697967.1332746,
+      "started_at": 1775699214.4052918,
       "details": {
         "traces": 50,
         "vias": 50,
         "failed": 0
       },
-      "completed_at": 1775697977.0474777
+      "completed_at": 1775699224.876996
     },
     {
       "name": "R0 DRC",
       "tool": "drc",
       "status": "done",
-      "started_at": 1775697977.0523653,
+      "started_at": 1775699224.8825822,
       "details": {
-        "shorts": 9,
-        "unconnected": 107,
-        "total_violations": 160,
+        "shorts": 16,
+        "unconnected": 158,
+        "total_violations": 292,
         "breakdown": {
-          "track_dangling": 37,
-          "via_dangling": 36,
-          "item_on_disabled_layer": 24,
-          "clearance": 18,
-          "tracks_crossing": 17,
-          "solder_mask_bridge": 11,
-          "shorting_items": 9,
-          "starved_thermal": 5,
+          "track_dangling": 89,
+          "item_on_disabled_layer": 73,
+          "via_dangling": 35,
+          "clearance": 33,
+          "solder_mask_bridge": 17,
+          "tracks_crossing": 16,
+          "shorting_items": 16,
+          "starved_thermal": 9,
           "isolated_copper": 2,
-          "silk_edge_clearance": 1
+          "hole_clearance": 1
         }
       },
-      "completed_at": 1775697979.5477834
+      "completed_at": 1775699227.381877
     },
     {
       "name": "R0 3D Export",
       "tool": "render",
       "status": "done",
-      "started_at": 1775697981.5829148,
+      "started_at": 1775699229.4249206,
       "details": {
         "glb": "pipeline-board.glb"
       },
-      "completed_at": 1775697985.166135
+      "completed_at": 1775699233.0329127
     }
   ],
   "renders": [
@@ -72,25 +72,25 @@
       "filename": "round-0-placed.png",
       "label": "R0 placed",
       "step": "R0 placed",
-      "timestamp": 1775697967.132895
+      "timestamp": 1775699214.4049659
     },
     {
       "filename": "round-0-copper.png",
       "label": "R0 copper",
       "step": "R0 copper",
-      "timestamp": 1775697980.5642555
+      "timestamp": 1775699228.5016656
     },
     {
       "filename": "round-0-routed.png",
       "label": "R0 board",
       "step": "R0 board",
-      "timestamp": 1775697981.582405
+      "timestamp": 1775699229.424595
     }
   ],
   "drc": {
-    "shorts": 9,
-    "unconnected": 107,
-    "violations": 160
+    "shorts": 16,
+    "unconnected": 158,
+    "violations": 292
   },
-  "finished_at": 1775697985.1672351
+  "finished_at": 1775699233.0338311
 }

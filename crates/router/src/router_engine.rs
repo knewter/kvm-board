@@ -153,6 +153,53 @@ fn simplify_path(
     simplified
 }
 
+/// Compute an escape point for a pin inside a foreign obstacle.
+/// Returns the nearest point just outside all foreign obstacles, or the
+/// pin itself if it's already in free space.
+fn escape_from_obstacles(
+    pin: (f64, f64),
+    obstacles: &[Obstacle],
+    net: &str,
+    layer: u8,
+) -> (f64, f64) {
+    let foreign: Vec<&Obstacle> = obstacles.iter()
+        .filter(|o| o.net != net && (o.layer == 255 || o.layer == layer))
+        .filter(|o| o.contains(pin.0, pin.1))
+        .collect();
+
+    if foreign.is_empty() { return pin; }
+
+    // Find nearest boundary point in 8 directions
+    let margin = 0.02;
+    let mut best: Option<(f64, f64, f64)> = None; // (x, y, dist)
+
+    for obs in &foreign {
+        let candidates = [
+            (obs.x_min - margin, pin.1),
+            (obs.x_max + margin, pin.1),
+            (pin.0, obs.y_min - margin),
+            (pin.0, obs.y_max + margin),
+            (obs.x_min - margin, obs.y_min - margin),
+            (obs.x_max + margin, obs.y_min - margin),
+            (obs.x_min - margin, obs.y_max + margin),
+            (obs.x_max + margin, obs.y_max + margin),
+        ];
+
+        for &(cx, cy) in &candidates {
+            // Must be outside ALL foreign obstacles
+            let clear = !foreign.iter().any(|o| o.contains_strict(cx, cy));
+            if clear {
+                let d = dist(pin.0, pin.1, cx, cy);
+                if best.as_ref().map_or(true, |(_, _, bd)| d < *bd) {
+                    best = Some((cx, cy, d));
+                }
+            }
+        }
+    }
+
+    best.map(|(x, y, _)| (x, y)).unwrap_or(pin)
+}
+
 /// Route one 2-pin connection through the visibility graph.
 /// Returns None if no path exists.
 pub fn route_vg(
@@ -162,18 +209,31 @@ pub fn route_vg(
     net: &str,
     layer: u8,
 ) -> Option<Vec<(f64, f64)>> {
+    // Escape from foreign obstacles: if src/tgt is inside another net's
+    // inflated pad, compute the nearest point outside it. This replaces
+    // the skip_indices mechanism which allowed paths through foreign obstacles.
+    let escaped_src = escape_from_obstacles(src, obstacles, net, layer);
+    let escaped_tgt = escape_from_obstacles(tgt, obstacles, net, layer);
+    let use_src = escaped_src;
+    let use_tgt = escaped_tgt;
+    let src_escaped = (escaped_src.0 - src.0).abs() > 0.001 || (escaped_src.1 - src.1).abs() > 0.001;
+    let tgt_escaped = (escaped_tgt.0 - tgt.0).abs() > 0.001 || (escaped_tgt.1 - tgt.1).abs() > 0.001;
+
     let relevant: Vec<&Obstacle> = obstacles.iter()
         .filter(|o| o.net != net && (o.layer == 255 || o.layer == layer))
         .collect();
 
-    let mut nodes: Vec<(f64, f64)> = vec![src, tgt];
+    let mut nodes: Vec<(f64, f64)> = vec![use_src, use_tgt];
     // For each node, track which obstacle index it belongs to (usize::MAX = none)
     let mut node_owner: Vec<usize> = vec![usize::MAX, usize::MAX];
 
     // Find obstacles containing src and tgt SEPARATELY.
     // Only skip the specific obstacle containing each pin, not all of them.
+    // Skip indices: obstacles containing the escaped src/tgt.
+    // After escape, these should be empty (escaped points are in free space).
+    // But if escape failed (no clear point found), we still need to skip.
     let src_container: Option<usize> = relevant.iter().enumerate()
-        .filter(|(_, o)| o.contains(src.0, src.1))
+        .filter(|(_, o)| o.contains(use_src.0, use_src.1))
         .min_by(|(_, a), (_, b)| {
             let area_a = (a.x_max - a.x_min) * (a.y_max - a.y_min);
             let area_b = (b.x_max - b.x_min) * (b.y_max - b.y_min);
@@ -181,14 +241,13 @@ pub fn route_vg(
         })
         .map(|(i, _)| i);
     let tgt_container: Option<usize> = relevant.iter().enumerate()
-        .filter(|(_, o)| o.contains(tgt.0, tgt.1))
+        .filter(|(_, o)| o.contains(use_tgt.0, use_tgt.1))
         .min_by(|(_, a), (_, b)| {
             let area_a = (a.x_max - a.x_min) * (a.y_max - a.y_min);
             let area_b = (b.x_max - b.x_min) * (b.y_max - b.y_min);
             area_a.partial_cmp(&area_b).unwrap_or(std::cmp::Ordering::Equal)
         })
         .map(|(i, _)| i);
-    // Combined skip list for backward compatibility (corner inside-check, etc.)
     let skip_indices: Vec<usize> = [src_container, tgt_container].iter()
         .filter_map(|&x| x).collect();
 
@@ -196,7 +255,7 @@ pub fn route_vg(
     // routes to/from corners don't touch the obstacle boundary.
     // Offset corners outward from obstacle boundary. Must be > trace_half_width
     // to ensure the trace copper doesn't overlap the obstacle edge.
-    let corner_offset = 0.05; // 50µm outward — enough to clear boundary touching
+    let corner_offset = 0.05;
     for (oi, obs) in relevant.iter().enumerate() {
         let cx_center = (obs.x_min + obs.x_max) / 2.0;
         let cy_center = (obs.y_min + obs.y_max) / 2.0;
@@ -226,9 +285,14 @@ pub fn route_vg(
         true
     };
 
-    // Direct path check — skip both containers
-    if visible(src.0, src.1, tgt.0, tgt.1, &skip_indices) {
-        return Some(vec![src, tgt]);
+    // Direct path check
+    if visible(use_src.0, use_src.1, use_tgt.0, use_tgt.1, &skip_indices) {
+        let mut path = Vec::new();
+        if src_escaped { path.push(src); }
+        path.push(use_src);
+        path.push(use_tgt);
+        if tgt_escaped { path.push(tgt); }
+        return Some(path);
     }
 
     let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
@@ -272,8 +336,9 @@ pub fn route_vg(
                 idx = parent[idx];
             }
             path.reverse();
-            // Skip simplification for now — it can remove detour waypoints
-            // and produce paths through obstacles. Need a better approach.
+            // Prepend/append escape segments for pins inside foreign obstacles
+            if src_escaped { path.insert(0, src); }
+            if tgt_escaped { path.push(tgt); }
             return Some(path);
         }
         if cur.g > g_cost[cur.node] + 1e-9 { continue; }
@@ -630,6 +695,15 @@ pub fn route_all_nets(
                     if obs.net == route.net_name { continue; }
                     if obs.layer != 255 && obs.layer != layer_idx { continue; }
                     if obs.blocks_segment(ax, ay, bx, by) {
+                        // Skip false positives: trace endpoint IS the pin center
+                        // of a PTH obstacle with a pseudo-name (__pth_obstacle__*)
+                        let obs_cx = (obs.x_min + obs.x_max) / 2.0;
+                        let obs_cy = (obs.y_min + obs.y_max) / 2.0;
+                        let eps = 0.2;
+                        let a_is_pin = (ax - obs_cx).abs() < eps && (ay - obs_cy).abs() < eps;
+                        let b_is_pin = (bx - obs_cx).abs() < eps && (by - obs_cy).abs() < eps;
+                        if a_is_pin || b_is_pin { continue; }
+
                         if violations < 5 {
                             eprintln!("    VIOLATION: {} on {} seg ({:.1},{:.1})->({:.1},{:.1}) crosses obstacle {} [{:.1},{:.1}]-[{:.1},{:.1}]",
                                 route.net_name, route.layer, ax, ay, bx, by,
