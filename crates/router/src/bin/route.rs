@@ -81,6 +81,12 @@ fn main() {
             if config.signal_layers.is_empty() {
                 config.signal_layers = vec!["F.Cu".to_string(), "B.Cu".to_string()];
             }
+            // Also update the Stackup's layer_names so Route3D → RouteResult
+            // conversion uses the real physical layer names, not the default.
+            if !config.signal_layers.is_empty() {
+                config.stackup.layer_names = config.signal_layers.clone();
+                config.stackup.num_layers = config.signal_layers.len();
+            }
         }
         eprintln!("  {} layers, {} signal, {} planes, signal: {:?}",
             total_layers, config.num_signal_layers, plane_count, config.signal_layers);
