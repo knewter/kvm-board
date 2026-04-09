@@ -2,7 +2,7 @@
 name = "router-wasm"
 version = "0.1.0"
 edition = "2021"
-description = "WASM bindings for the PCB visibility-graph router"
+description = "WASM bindings for the PCB visibility-graph router — uses the REAL router engine"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 wasm-bindgen = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rstar = "0.12"
+pcb-router = { path = "../router", default-features = false }
 
 [dev-dependencies]
 wasm-bindgen-test = "0.3"

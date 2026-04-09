@@ -1,0 +1,16 @@
+{
+  "name": "router-wasm",
+  "type": "module",
+  "description": "WASM bindings for the PCB visibility-graph router — uses the REAL router engine",
+  "version": "0.1.0",
+  "files": [
+    "router_wasm_bg.wasm",
+    "router_wasm.js",
+    "router_wasm.d.ts"
+  ],
+  "main": "router_wasm.js",
+  "types": "router_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}
