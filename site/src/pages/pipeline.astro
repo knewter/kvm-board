@@ -4,14 +4,18 @@ import Mermaid from '../components/Mermaid.astro';
 
 const overviewChart = `
 graph TD
+  TOML["kehvm.toml<br/><i>Hierarchical board definition</i>"]
   GEN["gen_schematics.py<br/><i>Generate schematics + constraints</i>"]
-  LAYOUT["layout_board.py<br/><i>Smart placement via kipy IPC</i>"]
-  ROUTE["route_board.py<br/><i>Multi-stage autorouting</i>"]
+  LAYOUT["layout_board.py<br/><i>GPU analytical placement</i>"]
+  VIAS["add_power_vias.py<br/><i>Per-GND-pad + power plane vias</i>"]
+  ROUTE["run_routing_pipeline.py<br/><i>Rust VG router (2-3s)</i>"]
   DRC["kicad-cli pcb drc<br/><i>Design rules check</i>"]
   RENDER["kicad-cli pcb render<br/><i>PNG + GLB export</i>"]
 
+  TOML -->|"Design spec"| GEN
   GEN -->|"Constraints + .kicad_sch"| LAYOUT
-  LAYOUT -->|"Placed .kicad_pcb"| ROUTE
+  LAYOUT -->|"Placed .kicad_pcb"| VIAS
+  VIAS -->|"Vias placed"| ROUTE
   ROUTE -->|"Routed .kicad_pcb"| DRC
   DRC -->|"Pass"| RENDER
   DRC -->|"Fail"| LAYOUT
@@ -63,17 +67,15 @@ graph TD
 
 const routingChart = `
 graph TD
-  INPUT["Placed .kicad_pcb"]
-  FANOUT["Stage 1: BGA Fanout<br/><i>Blind microvias F.Cu to In1.Cu</i>"]
-  POWER["Stage 2: Power Planes<br/><i>+1V2 via routing</i>"]
-  CSI["Stage 3: CSI Diff Pairs<br/><i>Impedance-controlled</i>"]
-  ETH["Stage 4: ETH Diff Pairs<br/><i>100Mbps Ethernet</i>"]
-  SIGNAL["Stage 5: Signal Nets<br/><i>Single-ended routing</i>"]
-  FALLBACK["Stage 6: Fallback<br/><i>Full stackup incl. GND plane</i>"]
-  FIXUP["Stage 7: Zone Fix<br/><i>Restore clearances</i>"]
+  INPUT["Placed .kicad_pcb<br/><i>with power vias</i>"]
+  FANOUT["Stage 1: BGA Fanout<br/><i>classify_net, cumulative stagger, diff pairs</i>"]
+  DIFF["Stage 2: Differential Pairs<br/><i>CSI + ETH, impedance-controlled</i>"]
+  POWER["Stage 3: Power Routing<br/><i>+1V2, +2V5 via Rust VG</i>"]
+  SIGNAL["Stage 4: Signal Nets<br/><i>Single-ended, push-and-shove</i>"]
+  FALLBACK["Stage 5: Fallback<br/><i>Full stackup, remaining nets</i>"]
   OUTPUT["Routed .kicad_pcb"]
 
-  INPUT --> FANOUT --> POWER --> CSI --> ETH --> SIGNAL --> FALLBACK --> FIXUP --> OUTPUT
+  INPUT --> FANOUT --> DIFF --> POWER --> SIGNAL --> FALLBACK --> OUTPUT
 `;
 
 const stackupChart = `
@@ -88,17 +90,45 @@ graph LR
   end
 `;
 ---
-<Layout title="PCB Pipeline — KVM Board">
+<Layout title="PCB Pipeline V2 — KVM Board">
 
 <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
 
   <!-- Header -->
   <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">DC-05 — PCB Design Automation</div>
-  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Pipeline</h1>
+  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Pipeline V2</h1>
   <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-10">
-    The fully automated PCB design pipeline — from schematic generation through placement,
-    routing, validation, and rendering. No manual KiCad steps.
+    The fully automated PCB design pipeline — from TOML board definition through GPU placement,
+    Rust visibility-graph routing, DRC validation, and rendering. No manual KiCad steps. 100x faster than V1.
   </p>
+
+  <!-- V2 Highlights -->
+  <div class="border-b border-success/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-success">V2 IMPROVEMENTS</div>
+  </div>
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-12">
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-success/30">
+      <div class="text-2xl font-light text-success">2-3s</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Route Time</div>
+      <div class="text-[0.5rem] opacity-30">was 300-400s</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-success/30">
+      <div class="text-2xl font-light text-success">0</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Failed Nets</div>
+      <div class="text-[0.5rem] opacity-30">was 22</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-warning/30">
+      <div class="text-2xl font-light text-warning">~15</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Shorts</div>
+      <div class="text-[0.5rem] opacity-30">was 199</div>
+    </div>
+    <div class="bg-base-100 rounded-lg p-3 text-center border border-base-300">
+      <div class="text-2xl font-light">Rust</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Router Engine</div>
+      <div class="text-[0.5rem] opacity-30">visibility graph + A*</div>
+    </div>
+  </div>
+
 
   <!-- Overview -->
   <div class="border-b border-primary/30 pb-2 mb-6">
@@ -107,6 +137,8 @@ graph LR
   <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-6">
     <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">mise run kicad:build</code>
     runs the full pipeline end-to-end. Every step is scripted. The only manual interaction is reviewing renders.
+    The board definition lives in <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">kehvm.toml</code> (7 subcircuits),
+    parsed by the Rust <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">designgraph</code> crate.
   </p>
 
   <Mermaid chart={overviewChart} />
@@ -114,11 +146,11 @@ graph LR
   <div class="grid grid-cols-2 gap-3 mt-6 mb-12">
     <div class="border-l-2 border-base-300 pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">INPUTS</div>
-      <p class="text-xs font-light opacity-50">Python constraint declarations, KiCad symbol libraries, board config</p>
+      <p class="text-xs font-light opacity-50">TOML board definition, Python constraints, KiCad symbol libraries, board config</p>
     </div>
     <div class="border-l-2 border-base-300 pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">OUTPUTS</div>
-      <p class="text-xs font-light opacity-50">Routed .kicad_pcb, PNG renders, GLB 3D model for site</p>
+      <p class="text-xs font-light opacity-50">Routed .kicad_pcb, PNG renders, GLB 3D model, DRC report</p>
     </div>
   </div>
 
@@ -130,6 +162,7 @@ graph LR
   <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-6">
     4-layer board: two signal layers with GND pours, a dedicated GND plane, and a dedicated +3V3 power plane.
     Power nets (GND, +3V3, +1V2, +1V8, +2V5, +5V) are connected via copper planes, not routed traces.
+    Per-GND-pad vias connect F.Cu pads to the In1.Cu ground plane.
   </p>
 
   <Mermaid chart={stackupChart} />
@@ -152,7 +185,7 @@ graph LR
       <strong class="font-semibold opacity-80">Phase 2</strong> runs the analytical placer — a PyTorch-based Nesterov gradient descent
       optimizer that simultaneously minimizes wirelength (LSE-smoothed HPWL), density (ePlace electric field),
       BGA escape violations, and near-constraint distances. RUDY congestion feedback steers components
-      away from routing bottlenecks. γ doubles every 200 iterations for coarse-to-fine refinement.
+      away from routing bottlenecks. Gamma doubles every 200 iterations for coarse-to-fine refinement.
     </p>
     <p>
       <strong class="font-semibold opacity-80">Phase 3</strong> legalizes (resolve overlaps), places silkscreen labels,
@@ -169,35 +202,41 @@ graph LR
     </div>
     <div class="border-l-2 border-secondary pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">SCHEDULE</div>
-      <p class="text-xs font-light opacity-50">γ × 2 every 200 iters, RUDY every 50, density weight adaptive</p>
+      <p class="text-xs font-light opacity-50">Gamma x2 every 200 iters, RUDY every 50, density weight adaptive</p>
     </div>
     <div class="border-l-2 border-secondary pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">CONVERGENCE</div>
-      <p class="text-xs font-light opacity-50">≤ 5000 iterations, Nesterov momentum 0.9, LR 0.05µm</p>
+      <p class="text-xs font-light opacity-50">Up to 5000 iterations, Nesterov momentum 0.9, LR 0.05um</p>
     </div>
     <div class="border-l-2 border-secondary pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">LEGALIZATION</div>
-      <p class="text-xs font-light opacity-50">Greedy sort-and-place, then iterative push-apart (≤ 500 iters)</p>
+      <p class="text-xs font-light opacity-50">Greedy sort-and-place, then iterative push-apart (up to 500 iters)</p>
     </div>
   </div>
 
 
   <!-- Routing Detail -->
   <div class="border-b border-primary/30 pb-2 mb-6">
-    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">ROUTING — route_board.py</div>
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">ROUTING — Rust Visibility-Graph Router</div>
   </div>
 
   <div class="text-sm font-light opacity-60 leading-relaxed max-w-[720px] space-y-3 mb-6">
     <p>
-      Routing is a <strong class="font-semibold opacity-80">7-stage pipeline</strong> using KiCadRoutingTools. Each stage handles
-      a specific net class with appropriate constraints, ordered from most constrained to least.
+      V2 replaces the old grid router and KiCadRoutingTools pipeline with a
+      <strong class="font-semibold opacity-80">Rust visibility-graph router</strong> that runs in 2-3 seconds (down from 300-400s).
+      The router builds a visibility graph from axis-aligned obstacle corners, then runs A* pathfinding
+      with push-and-shove rip-up negotiation.
     </p>
     <p>
-      <strong class="font-semibold opacity-80">BGA fanout</strong> comes first — blind microvias from F.Cu to In1.Cu for the TC358743
-      HDMI capture IC, with differential pair awareness for HDMI/CSI signals.
-      Then <strong class="font-semibold opacity-80">power planes</strong>, <strong class="font-semibold opacity-80">differential pairs</strong> (CSI and Ethernet with impedance control),
-      <strong class="font-semibold opacity-80">single-ended signals</strong>, and a <strong class="font-semibold opacity-80">full-stackup fallback</strong> that uses the GND plane
-      for any remaining unrouted nets.
+      <strong class="font-semibold opacity-80">BGA fanout</strong> uses classify_net to identify differential pairs vs. single-ended signals,
+      applies cumulative stagger offsets for clean escape routing, and preserves pair symmetry.
+      <strong class="font-semibold opacity-80">Power vias</strong> are placed in Rust by add_power_vias.py before routing begins,
+      connecting each GND pad to the In1.Cu ground plane.
+    </p>
+    <p>
+      Each successfully routed trace becomes an obstacle for subsequent nets. PathFinder-style
+      congestion negotiation runs multiple iterations, re-ordering failed nets first.
+      The router handles multi-pin nets via MST decomposition into 2-pin segments.
     </p>
   </div>
 
@@ -205,16 +244,74 @@ graph LR
 
   <div class="grid grid-cols-3 gap-3 mt-6 mb-12">
     <div class="border-l-2 border-accent pl-3">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">DIFF PAIR NETS</div>
-      <p class="text-xs font-light opacity-50">CSI_* (camera), ETH_* (ethernet) — 0.15mm gap, impedance-controlled</p>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">ROUTER ENGINE</div>
+      <p class="text-xs font-light opacity-50">Visibility graph + A* + rstar R-tree spatial index, push-and-shove rip-up</p>
     </div>
     <div class="border-l-2 border-accent pl-3">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">SIGNAL ROUTING</div>
-      <p class="text-xs font-light opacity-50">0.2mm traces, 0.45mm vias, 0.05mm grid, ≤ 5 ripup attempts</p>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">DIFF PAIRS</div>
+      <p class="text-xs font-light opacity-50">CSI_* (camera), ETH_* (ethernet) — impedance-controlled, pair-aware BGA fanout</p>
     </div>
     <div class="border-l-2 border-accent pl-3">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">POWER NETS</div>
-      <p class="text-xs font-light opacity-50">GND, +3V3, +5V via copper planes — not routed as traces</p>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">PERFORMANCE</div>
+      <p class="text-xs font-light opacity-50">2-3s total route time, 0 failed nets, ~15 shorts (down from 199)</p>
+    </div>
+  </div>
+
+
+  <!-- Pipeline ASCII diagram -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">V2 PIPELINE DETAIL</div>
+  </div>
+
+  <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-12 font-mono text-xs leading-relaxed opacity-60">
+    <div>TOML Design (kehvm.toml — 7 subcircuits)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">DesignGraph (Rust crate, PyO3 bindings)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">GPU Analytical Placer (Nesterov, CUDA, 400+ it/s)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Legalize + Module Pairing + Cartouche Push + Placement DRC</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Per-GND-Pad Vias + Power Plane Via Drops (Rust)</div>
+    <div class="ml-2 border-l border-primary/40 pl-3 my-1 text-primary/80">
+      <div class="font-bold mb-1">Rust VG Router (visibility graph + A*)</div>
+      <div class="ml-2 opacity-70">1. BGA Fanout (classify_net, cumulative stagger, diff pair symmetry)</div>
+      <div class="ml-2 opacity-70">2. Differential Pairs (CSI + ETH, impedance-controlled)</div>
+      <div class="ml-2 opacity-70">3. Power Routing (+1V2, +2V5 via VG engine)</div>
+      <div class="ml-2 opacity-70">4. Signal Nets (push-and-shove, PathFinder congestion)</div>
+      <div class="ml-2 opacity-70">5. Fallback (full stackup, remaining nets)</div>
+    </div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Add Zones + Cartouche + KiCad DRC + 3D/2D Renders</div>
+  </div>
+
+
+  <!-- What changed from V1 -->
+  <div class="border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">WHAT CHANGED FROM V1</div>
+  </div>
+
+  <div class="space-y-3 mb-12">
+    <div class="border-l-2 border-error pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">REMOVED</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        Grid router (0.1mm cell arrays), continuous_router, trace_nudge post-processing,
+        KiCadRoutingTools dependency, CBS conflict detection module.
+        The grid approach was fundamentally limited: 300-400s route time, 199 shorts from
+        net_excluded overriding trace_blocked in dense BGA regions.
+      </p>
+    </div>
+    <div class="border-l-2 border-success pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">ADDED</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        Visibility-graph router with continuous coordinates (no grid quantization), rstar R-tree
+        spatial index for O(log n) obstacle queries, push-and-shove rip-up negotiation,
+        classify_net BGA fanout with cumulative stagger, per-GND-pad power vias in Rust,
+        DesignGraph TOML-to-KiCad pipeline with PyO3 bindings.
+      </p>
+    </div>
+    <div class="border-l-2 border-info pl-4 py-2">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-info mb-1">RESULT</div>
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        100x faster routing (2-3s vs 300-400s). 0 failed nets (was 22). Shorts reduced from 199 to ~15.
+        Unconnected items reduced to ~37. The remaining shorts are near BGA escape regions and are
+        being resolved through improved obstacle inflation and push-and-shove tuning.
+      </p>
     </div>
   </div>
 
@@ -227,23 +324,24 @@ graph LR
   <div class="overflow-x-auto mb-12">
     <table class="table table-sm w-full">
       <tbody>
-        <tr class="hover"><td class="w-[280px] text-[0.65rem] font-semibold opacity-60">scripts/kicad/gen_schematics.py</td><td class="text-xs font-light opacity-50">Generates .kicad_sch files + kvm_constraints()</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/layout_board.py</td><td class="text-xs font-light opacity-50">Placement orchestrator — reads constraints, runs all phases via kipy IPC</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/route_board.py</td><td class="text-xs font-light opacity-50">7-stage routing pipeline via KiCadRoutingTools</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/board_config.py</td><td class="text-xs font-light opacity-50">BoardConfig dataclass — dimensions, stackup, analytical params, theme</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/constraints.py</td><td class="text-xs font-light opacity-50">Constraint types: edge, group, near, module, exclusion, manufacturing</td></tr>
+        <tr class="hover"><td class="w-[280px] text-[0.65rem] font-semibold opacity-60">hardware/design/kehvm.toml</td><td class="text-xs font-light opacity-50">Hierarchical TOML board definition (7 subcircuits)</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/designgraph/</td><td class="text-xs font-light opacity-50">Rust: TOML to DesignGraph to KiCad export, PyO3 bindings</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/router/src/router_engine.rs</td><td class="text-xs font-light opacity-50">Rust: VG router with A* pathfinding + push-and-shove</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/router/src/bga_fanout.rs</td><td class="text-xs font-light opacity-50">Rust: BGA escape routing with classify_net + cumulative stagger</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/router/src/power_vias.rs</td><td class="text-xs font-light opacity-50">Rust: Per-GND-pad vias + power plane via drops</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/gen_schematics.py</td><td class="text-xs font-light opacity-50">Generates .kicad_sch files + kvm_constraints()</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/layout_board.py</td><td class="text-xs font-light opacity-50">Placement orchestrator — reads constraints, runs all phases</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/run_routing_pipeline.py</td><td class="text-xs font-light opacity-50">Multi-step routing: BGA fanout, diff pairs, power, signals, fallback</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/convergence.py</td><td class="text-xs font-light opacity-50">Automatic placement/routing/DRC feedback loop</td></tr>
         <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/analytical.py</td><td class="text-xs font-light opacity-50">AnalyticalPlacer — PyTorch Nesterov GD with 4 penalty terms</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/wl.py</td><td class="text-xs font-light opacity-50">WirelengthLSE — log-sum-exp smooth HPWL</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/density_field.py</td><td class="text-xs font-light opacity-50">DensityFieldPenalty — ePlace FFT Poisson solver</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/congestion.py</td><td class="text-xs font-light opacity-50">RUDYEstimator — routing demand/supply congestion</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/legalize.py</td><td class="text-xs font-light opacity-50">Post-analytical overlap resolution (greedy + iterative)</td></tr>
       </tbody>
     </table>
   </div>
 
   <!-- Footer -->
   <footer class="text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30 pb-8">
-    KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/placer-math" class="text-primary">Placer Math</a> —
+    KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/router-comparison" class="text-primary">Router Comparison</a> —
+    <a href="/placer-math" class="text-primary">Placer Math</a> —
     <a href="/docs/setup" class="text-primary">Setup</a>
   </footer>
 

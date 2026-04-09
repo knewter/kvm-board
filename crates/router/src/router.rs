@@ -291,37 +291,24 @@ pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingR
         collect_net_pins_with_fanout(design, &fanout)
     };
 
-    // 3. Build initial obstacles from pads + fanout traces
-    // Inflate obstacles by trace_half + clearance + margin.
-    // Extra margin (0.05mm) accounts for pad shape approximation (oval→rect)
-    // and KiCad DRC using exact shapes vs our rectangular approximation.
-    // Inflate obstacles by trace_half + clearance.
-    // This is the Minkowski sum: trace body (half_width) + DRC clearance.
+    // 3. Build initial obstacles from pads ONLY (no fanout traces).
+    // Fanout traces are NOT pre-generated — the VG engine routes everything,
+    // including BGA pad→escape point traces. This ensures ALL traces respect
+    // ALL obstacles (the old fanout bypass was causing 52+ violations).
     let inflate = config.trace_width / 2.0 + config.clearance;
     let mut initial_obs: Vec<crate::router_engine::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
             for &(px, py, hw, hh, layer, _shape, _rratio) in pads {
-                // Skip tiny pads that aren't special obstacle entries
                 if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
                 initial_obs.push(crate::router_engine::Obstacle::from_pad(
                     px, py, hw, hh, inflate, net, layer));
             }
         }
     }
-    // Add fanout traces as obstacles
-    for ft in &fanout.traces {
-        let layer_idx = config.signal_layers.iter()
-            .position(|l| l == &ft.layer).unwrap_or(0) as u8;
-        for i in 0..ft.points.len().saturating_sub(1) {
-            initial_obs.push(crate::router_engine::Obstacle::from_segment(
-                ft.points[i].0, ft.points[i].1,
-                ft.points[i + 1].0, ft.points[i + 1].1,
-                config.trace_width / 2.0 + config.clearance,
-                &ft.net_name, layer_idx));
-        }
-    }
-    // Add fanout vias as obstacles
+    // Add fanout via-in-pad positions as obstacles (physical copper on all layers).
+    // Fanout TRACES are NOT added — the VG engine will route BGA escape traces
+    // itself, ensuring they respect all pad obstacles.
     for v in &fanout.vias {
         let r = v.diameter / 2.0 + config.clearance;
         initial_obs.push(crate::router_engine::Obstacle {
@@ -333,9 +320,20 @@ pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingR
 
     eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
 
-    // 4. Route with VG + PathFinder engine
+    // 4. Route ALL nets through VG engine (including BGA escape traces).
+    // The fanout only provides escape points and via-in-pad positions.
+    // The VG engine routes from escape points to destinations, and from
+    // BGA pads to escape points — ALL through the same obstacle-aware VG.
     let mut result = crate::router_engine::route_all_nets(&net_pins, &initial_obs, config);
-    merge_fanout_into_result(&mut result, &fanout);
+
+    // Only merge fanout VIAS (not traces — the VG routed those).
+    let fanout_vias: Vec<ViaResult> = fanout.vias.iter().map(|v| ViaResult {
+        net_name: v.net_name.clone(),
+        x: v.x, y: v.y,
+        diameter: v.diameter, drill: v.drill,
+        layers: (v.layers.0.clone(), v.layers.1.clone()),
+    }).collect();
+    result.vias.extend(fanout_vias);
 
     // 5. Power vias
     if let Some(ref pad_pos) = config.pad_positions {

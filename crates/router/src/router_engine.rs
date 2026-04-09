@@ -165,10 +165,27 @@ pub fn route_vg(
     // For each node, track which obstacle index it belongs to (usize::MAX = none)
     let mut node_owner: Vec<usize> = vec![usize::MAX, usize::MAX];
 
-    let skip_indices: Vec<usize> = relevant.iter().enumerate()
-        .filter(|(_, o)| o.contains(src.0, src.1) || o.contains(tgt.0, tgt.1))
-        .map(|(i, _)| i)
-        .collect();
+    // Find obstacles containing src and tgt SEPARATELY.
+    // Only skip the specific obstacle containing each pin, not all of them.
+    let src_container: Option<usize> = relevant.iter().enumerate()
+        .filter(|(_, o)| o.contains(src.0, src.1))
+        .min_by(|(_, a), (_, b)| {
+            let area_a = (a.x_max - a.x_min) * (a.y_max - a.y_min);
+            let area_b = (b.x_max - b.x_min) * (b.y_max - b.y_min);
+            area_a.partial_cmp(&area_b).unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(i, _)| i);
+    let tgt_container: Option<usize> = relevant.iter().enumerate()
+        .filter(|(_, o)| o.contains(tgt.0, tgt.1))
+        .min_by(|(_, a), (_, b)| {
+            let area_a = (a.x_max - a.x_min) * (a.y_max - a.y_min);
+            let area_b = (b.x_max - b.x_min) * (b.y_max - b.y_min);
+            area_a.partial_cmp(&area_b).unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(i, _)| i);
+    // Combined skip list for backward compatibility (corner inside-check, etc.)
+    let skip_indices: Vec<usize> = [src_container, tgt_container].iter()
+        .filter_map(|&x| x).collect();
 
     // Add obstacle corners as VG nodes, offset slightly outward so
     // routes to/from corners don't touch the obstacle boundary.
@@ -202,20 +219,21 @@ pub fn route_vg(
         true
     };
 
-    if visible(src.0, src.1, tgt.0, tgt.1, &[]) {
+    // Direct path check — skip both containers
+    if visible(src.0, src.1, tgt.0, tgt.1, &skip_indices) {
         return Some(vec![src, tgt]);
     }
 
     let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
     for i in 0..n {
         for j in (i + 1)..n {
-            // Collect obstacle indices to skip for this edge:
-            // - skip_indices (obstacles containing src/tgt) when src/tgt involved
-            // - owner obstacles of corner nodes (corners sit on their parent's boundary)
+            // Skip only the SPECIFIC container obstacle for src/tgt edges,
+            // plus the owner obstacle for corner nodes.
             let mut extra: Vec<usize> = Vec::new();
-            if i <= 1 || j <= 1 {
-                extra.extend_from_slice(&skip_indices);
-            }
+            if i == 0 { if let Some(sc) = src_container { extra.push(sc); } }
+            if i == 1 { if let Some(tc) = tgt_container { extra.push(tc); } }
+            if j == 0 { if let Some(sc) = src_container { extra.push(sc); } }
+            if j == 1 { if let Some(tc) = tgt_container { extra.push(tc); } }
             if node_owner[i] != usize::MAX {
                 extra.push(node_owner[i]);
             }

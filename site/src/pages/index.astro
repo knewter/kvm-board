@@ -64,7 +64,7 @@ import BoardViewer from '../components/BoardViewer.astro';
             <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">ATX</td><td><span class="text-primary font-semibold">AT-01</span> <strong>PC817 ×4</strong></td><td class="opacity-60">Optocoupler front-panel control</td></tr>
             <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Protocol</td><td><span class="text-primary font-semibold">PR-01</span> <strong>UART</strong></td><td class="opacity-60">Binary HID packets, Duo S ↔ ESP32-S3</td></tr>
             <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Web UI</td><td><span class="text-primary font-semibold">KV-01</span> <strong>Astro + DaisyUI</strong></td><td class="opacity-60">WebRTC video, 17 themes, virtual media</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Board</td><td><span class="text-primary font-semibold">PB-01</span> <strong>4-layer PCB</strong></td><td class="opacity-60">100 × 80mm, 78 components</td></tr>
+            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Board</td><td><span class="text-primary font-semibold">PB-01</span> <strong>4-layer PCB</strong></td><td class="opacity-60">120 × 92mm, 78 components, Rust VG router</td></tr>
             <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Cost</td><td><span class="text-primary font-semibold">BM-01</span> <strong>~$62/unit</strong></td><td class="opacity-60">At qty 5, LCSC sourced</td></tr>
           </tbody>
         </table>
@@ -118,7 +118,7 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
     <!-- PCB -->
     <section>
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">PCB Layout</div>
-      <p class="text-xs font-light opacity-50 mb-4">4-layer board, 110 × 92mm. 78 components. Constraint-solved placement, zero overlaps.</p>
+      <p class="text-xs font-light opacity-50 mb-4">4-layer board, 120 × 92mm. 78 components. GPU analytical placement, Rust VG routing (2-3s). 0 failed nets.</p>
       <div class="grid grid-cols-2 border border-base-300">
         <div class="border-r border-base-300">
           <img src="/pcb/pcb-3d-top.png" alt="PCB front" loading="lazy" class="w-full block bg-black" />
@@ -272,8 +272,8 @@ Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
           'Virtual media (ISO upload/download/mount/eject)',
           'QEMU VM simulation with full KVM pipeline',
           'KiCad 10 schematics (7 sheets, 0 ERC errors)',
-          'PCB layout (4-layer, autorouted, 1042 traces)',
-          '19 passing tests',
+          'PCB layout (4-layer, Rust VG router, 0 failed nets, 2-3s route time)',
+          'Rust crates: designgraph (TOML→KiCad), router (VG+A*), simulator',
         ].map(item => (
           <li class="flex items-center gap-2 text-xs">
             <span class="w-1.5 h-1.5 bg-success inline-block flex-shrink-0"></span>
