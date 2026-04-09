@@ -396,6 +396,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component {
@@ -511,6 +512,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component {

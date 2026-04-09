@@ -1292,6 +1292,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component {
@@ -1353,6 +1354,7 @@ mod tests {
                 height: 80.0,
                 layers: 2,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![],
             nets: vec![],
@@ -1391,6 +1393,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component {
@@ -1449,6 +1452,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![],
             nets: vec![],
@@ -1497,6 +1501,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
@@ -1556,6 +1561,7 @@ mod tests {
             board: Board {
                 name: "corridor".to_string(), description: None, revision: None,
                 width: 100.0, height: 80.0, layers: 2, stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component { ref_: "A1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n1") },
@@ -1629,7 +1635,7 @@ mod tests {
         nets.push(Net { name: "vert".to_string(), pins: vec!["VT.1".to_string(), "VB.1".to_string()], port: None, class: None });
 
         let design = DesignGraph {
-            board: Board { name: "dense".to_string(), description: None, revision: None, width: 100.0, height: 80.0, layers: 4, stackup: None },
+            board: Board { name: "dense".to_string(), description: None, revision: None, width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
@@ -1697,6 +1703,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
@@ -1746,7 +1753,7 @@ mod tests {
         };
         let design = DesignGraph {
             board: Board { name: "diag".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
             components: vec![
                 Component { ref_: "D1".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
                 Component { ref_: "D2".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
@@ -1813,7 +1820,7 @@ mod tests {
 
         let design = DesignGraph {
             board: Board { name: "star".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
@@ -1868,7 +1875,7 @@ mod tests {
 
         let design = DesignGraph {
             board: Board { name: "grid8".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
@@ -1978,7 +1985,7 @@ mod tests {
 
         let design = DesignGraph {
             board: Board { name: "bga_hub".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),

@@ -124,6 +124,7 @@ mod tests {
                 height: 100.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components,
             nets: vec![],

@@ -54,6 +54,10 @@ impl DesignGraph {
         self.write_nets(&mut s);
         writeln!(s).unwrap();
 
+        // Net classes (per-class clearance/trace/via overrides). Must come
+        // after (net ...) entries so the add_net references resolve.
+        self.write_net_classes(&mut s);
+
         // Board outline (Edge.Cuts)
         self.write_board_outline(&mut s);
         writeln!(s).unwrap();
@@ -132,6 +136,34 @@ impl DesignGraph {
         writeln!(s, "  (net 0 \"\")").unwrap();
         for (i, net) in self.nets.iter().enumerate() {
             writeln!(s, "  (net {} \"{}\")", i + 1, net.name).unwrap();
+        }
+    }
+
+    fn write_net_classes(&self, s: &mut String) {
+        for nc in &self.board.net_classes {
+            writeln!(
+                s,
+                "  (net_class \"{}\" \"{}\"",
+                nc.name,
+                nc.description.as_deref().unwrap_or("")
+            ).unwrap();
+            writeln!(s, "    (clearance {})", nc.clearance).unwrap();
+            writeln!(s, "    (trace_width {})", nc.trace_width).unwrap();
+            writeln!(s, "    (via_dia {})", nc.via_dia).unwrap();
+            writeln!(s, "    (via_drill {})", nc.via_drill).unwrap();
+            if let Some(ud) = nc.uvia_dia {
+                writeln!(s, "    (uvia_dia {})", ud).unwrap();
+            }
+            if let Some(ud) = nc.uvia_drill {
+                writeln!(s, "    (uvia_drill {})", ud).unwrap();
+            }
+            for n in &nc.nets {
+                writeln!(s, "    (add_net \"{}\")", n).unwrap();
+            }
+            writeln!(s, "  )").unwrap();
+        }
+        if !self.board.net_classes.is_empty() {
+            writeln!(s).unwrap();
         }
     }
 
@@ -275,6 +307,7 @@ mod tests {
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![
                 Component {
@@ -371,6 +404,7 @@ mod tests {
                 height: 50.0,
                 layers: 2,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: vec![Component {
                 ref_: "C1".into(),

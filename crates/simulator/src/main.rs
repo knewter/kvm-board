@@ -70,6 +70,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             height: 92.0,
             layers: 4,
             stackup: None,
+            net_classes: Vec::new(),
         },
         components,
         nets: vec![],

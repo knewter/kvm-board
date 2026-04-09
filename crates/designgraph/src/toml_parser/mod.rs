@@ -45,6 +45,7 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         height: board_toml.board.height,
         layers: board_toml.board.layers,
         stackup: board_toml.board.stackup,
+        net_classes: Vec::new(),
     };
 
     let mut components: Vec<Component> = Vec::new();
@@ -376,6 +377,7 @@ max_distance = 5.0
                 height: 80.0,
                 layers: 4,
                 stackup: None,
+                net_classes: Vec::new(),
             },
             components: Vec::new(),
             nets: Vec::new(),

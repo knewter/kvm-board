@@ -289,6 +289,31 @@ fn main() {
         vias,
     });
 
+    // F2: Emit a BGA_ESCAPE net class so KiCad DRC respects the tight
+    // microvia clearance used by the router's BGA fanout. Without this,
+    // KiCad applies the board-default 0.15 mm and flags every microvia as
+    // a clearance violation even though the router placed them legally.
+    if !config.bga_pad_nets.is_empty() {
+        let mut bga_nets: Vec<String> = config.bga_pad_nets.iter().cloned().collect();
+        bga_nets.sort();
+        design.board.net_classes.push(designgraph::model::NetClass {
+            name: "BGA_ESCAPE".to_string(),
+            description: Some("Tight-clearance class for BGA microvia escape".to_string()),
+            clearance: config.bga_escape_clearance.unwrap_or(0.09),
+            trace_width: 0.1,
+            via_dia: 0.25,
+            via_drill: 0.15,
+            uvia_dia: Some(0.25),
+            uvia_drill: Some(0.15),
+            nets: bga_nets,
+        });
+        eprintln!(
+            "  Emitting BGA_ESCAPE net class with {} nets (clearance {} mm)",
+            config.bga_pad_nets.len(),
+            config.bga_escape_clearance.unwrap_or(0.09)
+        );
+    }
+
     // Export
     if let Some(out_path) = output_path {
         let pcb = design.to_kicad_pcb();

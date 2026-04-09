@@ -6,7 +6,7 @@ pub mod placement;
 pub mod routing;
 pub mod violation;
 
-pub use board::Board;
+pub use board::{Board, NetClass};
 pub use component::Component;
 pub use net::Net;
 pub use constraint::Constraints;

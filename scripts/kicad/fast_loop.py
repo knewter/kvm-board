@@ -507,15 +507,85 @@ def extract_traces_from_pcb(pcb_path: str) -> list[str]:
     return traces
 
 
-def inject_traces_into_pcb(pcb_path: str, traces: list[str]):
-    """Inject trace/via lines into a KiCad PCB file before the closing paren."""
+def extract_net_classes_from_pcb(pcb_path: str) -> list[str]:
+    """Extract (net_class ...) multi-line S-expression blocks from a KiCad PCB.
+
+    Returns each block as a single string including the trailing newline. Uses
+    a simple paren-balance scan since each net_class is written as a top-level
+    sibling of (net ...) and (segment ...) by the designgraph exporter.
+    """
+    with open(pcb_path) as f:
+        content = f.read()
+    blocks: list[str] = []
+    i = 0
+    n = len(content)
+    while True:
+        idx = content.find("(net_class ", i)
+        if idx < 0:
+            break
+        depth = 0
+        j = idx
+        while j < n:
+            c = content[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            j += 1
+        blocks.append(content[idx:j] + "\n")
+        i = j
+    return blocks
+
+
+def inject_traces_into_pcb(
+    pcb_path: str,
+    traces: list[str],
+    net_classes: list[str] | None = None,
+):
+    """Inject trace/via lines into a KiCad PCB file before the closing paren.
+
+    Also optionally inject (net_class ...) blocks so KiCad DRC applies
+    per-class clearance/trace/via overrides (e.g. BGA_ESCAPE).
+    """
     with open(pcb_path) as f:
         content = f.read()
 
-    # Insert traces before the final closing paren
+    # Drop any pre-existing net_class blocks so re-runs stay idempotent.
+    if net_classes:
+        nc_i = 0
+        while True:
+            nc_idx = content.find("(net_class ", nc_i)
+            if nc_idx < 0:
+                break
+            depth = 0
+            j = nc_idx
+            while j < len(content):
+                c = content[j]
+                if c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                    if depth == 0:
+                        j += 1
+                        break
+                j += 1
+            # Consume trailing whitespace/newline so we don't leave blank lines.
+            while j < len(content) and content[j] in "\r\n":
+                j += 1
+            content = content[:nc_idx] + content[j:]
+            nc_i = nc_idx
+
+    # Insert traces (and optional net_classes) before the final closing paren
     last_paren = content.rfind(")")
     if last_paren >= 0:
-        content = content[:last_paren] + "\n" + "".join(traces) + "\n)\n"
+        injected = ""
+        if net_classes:
+            injected += "\n" + "\n".join(nc.rstrip() for nc in net_classes) + "\n"
+        injected += "\n" + "".join(traces) + "\n"
+        content = content[:last_paren] + injected + ")\n"
 
     with open(pcb_path, "w") as f:
         f.write(content)
@@ -1243,10 +1313,16 @@ def main():
                 capture_output=True, text=True, timeout=600,
             )
             if result.returncode == 0 and Path(rust_out).exists():
-                # Extract traces from Rust router output and inject into our PCB
+                # Extract traces from Rust router output and inject into our PCB.
+                # Also inject (net_class ...) blocks — notably BGA_ESCAPE — so
+                # KiCad DRC respects the tight microvia clearance rather than
+                # the board default.
                 traces = extract_traces_from_pcb(rust_out)
-                if traces:
-                    inject_traces_into_pcb(pcb_path, traces)
+                net_classes = extract_net_classes_from_pcb(rust_out)
+                if traces or net_classes:
+                    inject_traces_into_pcb(pcb_path, traces, net_classes)
+                if net_classes:
+                    log(f"    Injected {len(net_classes)} net class block(s) from router output")
                 # Parse routing summary from stderr
                 for line in (result.stderr or "").splitlines():
                     if "Routed:" in line:
