@@ -651,9 +651,31 @@ pub fn route_all_nets_with_debug(
             for pi in 0..pins.len() - 1 {
                 let src = (pins[pi].x, pins[pi].y);
                 let tgt = (pins[pi + 1].x, pins[pi + 1].y);
+                let src_pad_layer = pins[pi].layer;
+                let tgt_pad_layer = pins[pi + 1].layer;
+
+                // Layer-aware ordering: prioritize layers that match pad copper.
+                // - If both pads on same layer: try that layer first
+                // - If pads on different layers: via_search will handle it
+                // - PTH pads (None): any layer ok
+                let layer_aware_order: Vec<u8> = {
+                    let mut order = Vec::new();
+                    // Add pad layers first (highest priority)
+                    if let Some(sl) = src_pad_layer {
+                        if !order.contains(&sl) { order.push(sl); }
+                    }
+                    if let Some(tl) = tgt_pad_layer {
+                        if !order.contains(&tl) { order.push(tl); }
+                    }
+                    // Then the rest from layer_order
+                    for &l in &layer_order {
+                        if !order.contains(&l) { order.push(l); }
+                    }
+                    order
+                };
 
                 let mut found = false;
-                for &layer in &layer_order {
+                for &layer in &layer_aware_order {
                     let vg_result = if collecting_debug {
                         route_vg_with_nodes(src, tgt, &obstacles, net_name, layer)
                     } else {
@@ -677,18 +699,60 @@ pub fn route_all_nets_with_debug(
                         }
                         routes.push(RouteResult {
                             net_name: net_name.clone(),
-                            points: path,
-                            layer: layer_name,
+                            points: path.clone(),
+                            layer: layer_name.clone(),
                             width: config.trace_width,
                         });
+                        // Add endpoint vias if route layer != pad layer
+                        if let Some(sl) = src_pad_layer {
+                            if sl != layer {
+                                let sl_name = config.signal_layers.get(sl as usize)
+                                    .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                                vias.push(ViaResult {
+                                    net_name: net_name.clone(),
+                                    x: src.0, y: src.1,
+                                    diameter: config.via_diameter,
+                                    drill: config.via_drill,
+                                    layers: (sl_name, layer_name.clone()),
+                                });
+                                // Add via as obstacle
+                                let vr = config.via_diameter / 2.0 + config.clearance;
+                                obstacles.push(Obstacle::from_pad(src.0, src.1, vr, vr, 0.0, net_name, 255));
+                            }
+                        }
+                        if let Some(tl) = tgt_pad_layer {
+                            if tl != layer {
+                                let tl_name = config.signal_layers.get(tl as usize)
+                                    .cloned().unwrap_or_else(|| "F.Cu".to_string());
+                                vias.push(ViaResult {
+                                    net_name: net_name.clone(),
+                                    x: tgt.0, y: tgt.1,
+                                    diameter: config.via_diameter,
+                                    drill: config.via_drill,
+                                    layers: (layer_name.clone(), tl_name),
+                                });
+                                let vr = config.via_diameter / 2.0 + config.clearance;
+                                obstacles.push(Obstacle::from_pad(tgt.0, tgt.1, vr, vr, 0.0, net_name, 255));
+                            }
+                        }
                         found = true;
                         break;
                     }
                 }
-                // Multi-layer via transition: route src→via on layer A, via→tgt on layer B
+                // Multi-layer via transition: route src→via on src pad's layer,
+                // via→tgt on tgt pad's layer. Respects pad copper layers.
                 if !found && config.num_signal_layers > 1 {
-                    'via_search: for &src_layer in &layer_order {
-                        for &tgt_layer in &layer_order {
+                    // Constrain src/tgt layers to pad copper
+                    let via_src_layers: Vec<u8> = match src_pad_layer {
+                        Some(l) => vec![l],
+                        None => layer_aware_order.clone(),
+                    };
+                    let via_tgt_layers: Vec<u8> = match tgt_pad_layer {
+                        Some(l) => vec![l],
+                        None => layer_aware_order.clone(),
+                    };
+                    'via_search: for &src_layer in &via_src_layers {
+                        for &tgt_layer in &via_tgt_layers {
                             if src_layer == tgt_layer { continue; }
                             // Try via at midpoint and several positions along the line
                             let mx = (src.0 + tgt.0) / 2.0;

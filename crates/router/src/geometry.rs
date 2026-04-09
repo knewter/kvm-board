@@ -1,16 +1,22 @@
 use ordered_float::OrderedFloat;
 use std::fmt;
 
-/// A 2D point on the PCB plane (millimetres).
+/// A 2D point on the PCB plane (millimetres), optionally with copper layer.
 #[derive(Clone, Copy)]
 pub struct Point {
     pub x: f64,
     pub y: f64,
+    /// Copper layer: None = any layer (PTH), Some(0) = F.Cu, Some(3) = B.Cu, etc.
+    pub layer: Option<u8>,
 }
 
 impl Point {
     pub fn new(x: f64, y: f64) -> Self {
-        Self { x, y }
+        Self { x, y, layer: None }
+    }
+
+    pub fn with_layer(x: f64, y: f64, layer: u8) -> Self {
+        Self { x, y, layer: if layer == 255 { None } else { Some(layer) } }
     }
 
     /// Euclidean distance to another point.

@@ -262,7 +262,7 @@ pub fn route_design_v2_with_debug(
         let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
             .filter_map(|(net, pts)| {
                 if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") { return None; }
-                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, _, _, _)| Point::new(x, y)).collect();
+                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, layer, _, _)| Point::with_layer(x, y, layer)).collect();
                 if points.len() >= 2 { Some((net.clone(), points)) } else { None }
             })
             .collect();
