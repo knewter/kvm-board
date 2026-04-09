@@ -1,7 +1,10 @@
 use designgraph::DesignGraph;
 
+use crate::astar_3d::{path_to_route, search as astar_search};
 use crate::bga_fanout::{detect_and_fanout_bgas, BgaFanoutResult};
-use crate::geometry::Point;
+use crate::geometry::{CostModel, Point, Stackup};
+use crate::obstacles::LayeredObstacles;
+use crate::vg_3d::ProductGraph;
 
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
@@ -149,6 +152,49 @@ pub struct Via {
     pub from_layer: u8,
     pub to_layer: u8,
     pub padstack_idx: u32,
+}
+
+/// Route a single net using the new 3D product-graph A*.
+///
+/// Input: pad-level positions (cx, cy, layer) for source and target.
+/// Layer values follow the obstacles module convention (0=F.Cu, 3=B.Cu, 255=PTH/all).
+/// PTH pads (layer 255) are treated as starting on F.Cu by default; future task can
+/// generalize this to allow A* to choose the entry layer.
+///
+/// Output: Some((Route3D, Vec<Via>)) on success, None on no path found.
+///
+/// Coexists with `route_all_nets_with_debug` — production callers still use that.
+/// Phase 6 will switch them over.
+pub fn route_one_net_3d(
+    net_name: &str,
+    src_pad: (f64, f64, u8), // x, y, layer
+    tgt_pad: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    cost_model: &CostModel,
+    width: f64,
+    corner_inflate: f64,
+) -> Option<(Route3D, Vec<Via>)> {
+    let src = Point::new(src_pad.0, src_pad.1);
+    let tgt = Point::new(tgt_pad.0, tgt_pad.1);
+
+    // PTH pads (layer 255) get a default entry layer of F.Cu = 0.
+    // The product graph builds via edges at every node so the search can still
+    // transition layers if needed.
+    // FIXME(phase6): generalize PTH layer entry — let A* choose start/goal layers.
+    let to_search_layer = |l: u8| -> u8 {
+        if (l as usize) < crate::obstacles::NUM_LAYERS { l } else { 0 }
+    };
+    let src_layer = to_search_layer(src_pad.2);
+    let tgt_layer = to_search_layer(tgt_pad.2);
+
+    let graph = ProductGraph::build(
+        src, tgt, obstacles, stackup, Some(net_name), cost_model, corner_inflate,
+    );
+    // VG node 0 = src, VG node 1 = tgt by construction in build_vg_nodes.
+    let path = astar_search(&graph, 0, src_layer, 1, tgt_layer, cost_model)?;
+    let (route, vias) = path_to_route(&path, &graph, net_name, width);
+    Some((route, vias))
 }
 
 /// Overall routing result.
