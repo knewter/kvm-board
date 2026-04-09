@@ -1,13 +1,17 @@
-//! WASM bindings for the PCB visibility-graph router and SA placer.
+//! WASM bindings for the PCB router and SA placer.
 //!
 //! Uses the ACTUAL `pcb_router` code — not a reimplementation.
 //! This ensures the browser visualization matches the pipeline exactly.
+//!
+//! NOTE: The 2D visibility-graph router was replaced by a 3D product-graph
+//! router (Phase 6.2). The `WasmRouter` struct here is a STUB until Task 6.4
+//! re-wires it to consume the 3D path. Placer bindings are unaffected.
 
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 // Re-use the actual router engine types
-use pcb_router::router_engine::{Obstacle, route_vg};
+use pcb_router::obstacles::Obstacle;
 use pcb_router::placer::{Component, Pin, place_sa_impl};
 
 // ---------------------------------------------------------------------------
@@ -53,23 +57,17 @@ impl WasmRouter {
         self.obstacles.len()
     }
 
-    /// Route between two points using the real VG A* engine.
-    /// Returns JSON: {"path": [[x1,y1], [x2,y2], ...], "segments": N}
+    /// Route between two points.
+    ///
+    /// STUB: The underlying 2D VG engine was removed in Task 7.1. Task 6.4
+    /// will re-wire this to the 3D product-graph router. For now, always
+    /// returns an empty path so the WASM module still builds and loads.
     #[wasm_bindgen]
-    pub fn route(&self, src_x: f64, src_y: f64, tgt_x: f64, tgt_y: f64, net: &str, layer: u8) -> String {
-        let result = route_vg(
-            (src_x, src_y),
-            (tgt_x, tgt_y),
-            &self.obstacles,
-            net,
-            layer,
-        );
-
+    pub fn route(&self, _src_x: f64, _src_y: f64, _tgt_x: f64, _tgt_y: f64, _net: &str, _layer: u8) -> String {
         let response = RouteResponse {
-            segments: result.as_ref().map_or(0, |p| p.len().saturating_sub(1)),
-            path: result.map(|pts| pts.into_iter().map(|(x, y)| [x, y]).collect()),
+            segments: 0,
+            path: None,
         };
-
         serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string())
     }
 

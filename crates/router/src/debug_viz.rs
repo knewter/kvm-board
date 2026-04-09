@@ -8,7 +8,7 @@
 //! Scale: 10px per mm.
 
 use crate::router::{RouteResult, ViaResult};
-use crate::router_engine::Obstacle;
+use crate::obstacles::Obstacle;
 use std::fmt::Write;
 
 const PX_PER_MM: f64 = 10.0;

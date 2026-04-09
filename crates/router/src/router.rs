@@ -319,7 +319,7 @@ fn inject_endpoint_pad_escape(
     }
 }
 
-/// 3D replacement for `router_engine::route_all_nets_with_debug`.
+/// 3D product-graph router over all nets with optional debug output.
 ///
 /// Uses `route_one_net_3d` to route each net pair independently through the
 /// product-graph A*, then converts `Route3D` / `Via` back to legacy
@@ -637,10 +637,10 @@ fn merge_fanout_into_result(result: &mut RoutingResult, fanout: &BgaFanoutResult
     result.vias = all_vias;
 }
 
-/// V2 routing: continuous VG with push-and-shove. No grid.
+/// V2 routing: continuous 3D product-graph router.
 ///
-/// Uses the new `router_engine::route_all_nets` instead of the legacy grid
-/// router, plus `power_vias::place_power_vias` for GND/power via drops.
+/// Uses `route_all_nets_3d` for general routing, plus
+/// `power_vias::place_power_vias` for GND/power via drops.
 pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingResult {
     route_design_v2_with_debug(design, config, None)
 }
@@ -720,12 +720,12 @@ pub fn route_design_v2_with_debug(
     // including BGA pad→escape point traces. This ensures ALL traces respect
     // ALL obstacles (the old fanout bypass was causing 52+ violations).
     let inflate = config.trace_width / 2.0 + config.clearance;
-    let mut initial_obs: Vec<crate::router_engine::Obstacle> = Vec::new();
+    let mut initial_obs: Vec<crate::obstacles::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
         for (net, pads) in pad_pos.iter() {
             for &(px, py, hw, hh, layer, _shape, _rratio) in pads {
                 if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
-                initial_obs.push(crate::router_engine::Obstacle::from_pad(
+                initial_obs.push(crate::obstacles::Obstacle::from_pad(
                     px, py, hw, hh, inflate, net, layer));
             }
         }
@@ -735,7 +735,7 @@ pub fn route_design_v2_with_debug(
         let layer_idx = config.signal_layers.iter()
             .position(|l| l == &ft.layer).unwrap_or(0) as u8;
         for i in 0..ft.points.len().saturating_sub(1) {
-            initial_obs.push(crate::router_engine::Obstacle::from_segment(
+            initial_obs.push(crate::obstacles::Obstacle::from_segment(
                 ft.points[i].0, ft.points[i].1,
                 ft.points[i + 1].0, ft.points[i + 1].1,
                 config.trace_width / 2.0 + config.clearance,
@@ -745,7 +745,7 @@ pub fn route_design_v2_with_debug(
     // Add fanout via-in-pad positions as obstacles (physical copper on all layers).
     for v in &fanout.vias {
         let r = v.diameter / 2.0 + config.clearance;
-        initial_obs.push(crate::router_engine::Obstacle {
+        initial_obs.push(crate::obstacles::Obstacle {
             x_min: v.x - r, y_min: v.y - r,
             x_max: v.x + r, y_max: v.y + r,
             net: v.net_name.clone(), layer: 255,
@@ -763,10 +763,7 @@ pub fn route_design_v2_with_debug(
         }
     }
 
-    // 4. Route ALL nets through the 3D product-graph router (Phase 6.2 —
-    // THE CLIFF). This replaces `router_engine::route_all_nets_with_debug`.
-    // The old function is preserved in router_engine for safe revert until
-    // Phase 7 deletes it.
+    // 4. Route ALL nets through the 3D product-graph router.
     let mut result = route_all_nets_3d(
         &net_pins, &initial_obs, config, debug_dir,
     );
