@@ -1115,6 +1115,63 @@ def main():
             emit_step(f"R{rnd} Routing", "router")
             t0 = time.time()
             rust_out = f"/tmp/{board_name}-rust-routed.kicad_pcb"
+
+            # Fixture dump for crates/router regression tests (Phase 6).
+            # Gated on DUMP_ROUTER_INPUT=1 so it's a no-op in normal runs.
+            # Captures EVERYTHING the Rust router consumes: pad positions with
+            # per-pad (x, y, half_w, half_h, layer, shape, corner_ratio) tuples,
+            # net metadata, routing defaults, board outline, and stackup.
+            if os.environ.get("DUMP_ROUTER_INPUT") and rnd == 0:
+                try:
+                    import pathlib as _pl
+                    fixture_dir = ROOT / "crates" / "router" / "tests" / "fixtures"
+                    fixture_dir.mkdir(parents=True, exist_ok=True)
+                    # pad_positions already maps net_name -> list[[x,y,hw,hh,layer,shape,rratio], ...]
+                    # plus special keys __layer_prefs__ / __sibling_nets__ that the Rust
+                    # bin/route.rs loader understands.
+                    _payload_nets = {
+                        k: ([list(p) for p in v] if isinstance(v, list) else v)
+                        for k, v in pad_positions.items()
+                    }
+                    dump = {
+                        "schema_version": 1,
+                        "board": {
+                            "name": board_name,
+                            "width": cfg.width,
+                            "height": cfg.height,
+                            "origin_x": cfg.origin_x,
+                            "origin_y": cfg.origin_y,
+                            "layers": cfg.layers,
+                            "stackup": cfg.stackup,
+                        },
+                        "routing_defaults": {
+                            "grid_step": float(net_meta.get("grid_step", "0.1")),
+                            "via_size": float(net_meta.get("via_size", "0.4")),
+                            "via_drill": float(net_meta.get("via_drill", "0.2")),
+                            "clearance": float(net_meta.get("clearance", "0.1")),
+                            "trace_width": float(net_meta.get("trace_width", "0.1")),
+                            "bga_vip_size": float(net_meta.get("bga_vip_size", "0.3")),
+                            "bga_vip_drill": float(net_meta.get("bga_vip_drill", "0.2")),
+                            "multilayer": True,
+                        },
+                        "net_classes": {
+                            "power": sorted(net_meta.get("power_nets", set())),
+                            "ground": sorted(net_meta.get("ground_nets", set())),
+                            "diff_pairs": net_meta.get("diff_pairs", []),
+                            "layer_prefs": net_meta.get("layer_prefs", {}),
+                        },
+                        # The exact dict the Rust bin/route.rs loader parses — includes
+                        # regular nets plus the __layer_prefs__ / __sibling_nets__ keys.
+                        "pad_positions": _payload_nets,
+                        "design_toml": str(design_toml),
+                    }
+                    out_path = fixture_dir / "real_board_route_input.json"
+                    out_path.write_text(json.dumps(dump, indent=2))
+                    _net_count = sum(1 for k in _payload_nets if not k.startswith("__"))
+                    log(f"  DUMPED router input to {out_path} ({_net_count} nets)")
+                except Exception as _e:
+                    log(f"  WARN: router input dump failed: {_e}")
+
             result = subprocess.run(
                 [rust_router, str(design_toml), rust_out,
                  "--positions", pcb_path, "--multilayer",
