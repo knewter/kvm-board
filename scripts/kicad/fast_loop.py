@@ -1153,19 +1153,7 @@ def main():
                 "failed": routing_result["failed"],
             })
 
-        # 8b. GND/power stitching vias — connect GND pour to In1.Cu plane
-        t0 = time.time()
-        via_script = str(ROOT / "scripts" / "kicad" / "add_power_vias.py")
-        via_result = subprocess.run(
-            [sys.executable, via_script, pcb_path],
-            capture_output=True, text=True, timeout=30,
-            env={**os.environ, "PYTHONPATH": str(ROOT / ".tools" / "KiCadRoutingTools")},
-        )
-        if via_result.returncode == 0:
-            for line in (via_result.stdout or "").splitlines():
-                if line.strip(): log(f"  {line.strip()}")
-        else:
-            log(f"  Power vias skipped: {(via_result.stderr or '')[:100]}")
+        # 8b. Power vias are now placed by the Rust V2 router (power_vias module).
 
         # 9. DRC — traces are injected into the placed PCB directly
         emit_step(f"R{rnd} DRC", "drc")

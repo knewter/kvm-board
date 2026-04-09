@@ -262,16 +262,9 @@ def main():
             with open(pcb_file, "w") as f:
                 f.writelines(out)
 
-    # Add GND + power pad vias BEFORE routing — router treats them as obstacles
+    # Power vias are now placed by the Rust V2 router (power_vias module).
     progress.start_step("Pre-route vias", "postprocess")
-    try:
-        via_script = os.path.join(ROOT, "scripts", "kicad", "add_power_vias.py")
-        for pcb in [fanout]:
-            if os.path.exists(pcb):
-                subprocess.run(["python3", via_script, pcb], timeout=60, cwd=ROOT)
-        progress.complete_step("Pre-route vias")
-    except Exception as e:
-        progress.fail_step("Pre-route vias", str(e))
+    progress.complete_step("Pre-route vias")
 
     print(f"=== {board_name} Routing Pipeline ({len(steps)} steps) ===\n")
 
@@ -348,15 +341,9 @@ def main():
         # Render after each step
         _render_step(fanout if not os.path.exists(routed) else routed, name)
 
-    # GND/power pad vias already added pre-routing. Add to routed PCB too.
+    # Power vias are now placed by the Rust V2 router (power_vias module).
     progress.start_step("Post-route vias", "postprocess")
-    try:
-        via_script = os.path.join(ROOT, "scripts", "kicad", "add_power_vias.py")
-        if os.path.exists(routed):
-            subprocess.run(["python3", via_script, routed], timeout=60, cwd=ROOT)
-        progress.complete_step("Post-route vias")
-    except Exception as e:
-        progress.fail_step("Post-route vias", str(e))
+    progress.complete_step("Post-route vias")
 
     # Post-routing fixes
     progress.start_step("Zone clearance fix", "postprocess")
