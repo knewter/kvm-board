@@ -54,7 +54,9 @@ fn offset_twin_parallel_to_p_in_open_area() {
         segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: LAYER_F_CU }],
         width: 0.20,
     };
-    let n = offset_twin(&p, 0.25, &obstacles, "N").expect("twin should fit");
+    // N pads are at y=+0.25, matching the +90° CCW offset direction.
+    let n = offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25))
+        .expect("twin should fit");
     assert_eq!(n.net_name, "N");
     assert_eq!(n.segments.len(), 1);
     let seg = &n.segments[0];
@@ -68,9 +70,15 @@ fn offset_twin_parallel_to_p_in_open_area() {
 
 #[test]
 fn offset_twin_blocked_by_obstacle() {
+    // Block BOTH perpendicular directions (above and below P) so neither
+    // candidate direction can be used.
     let obstacles = LayeredObstacles::new(vec![
         Obstacle {
             x_min: 4.0, y_min: 0.20, x_max: 6.0, y_max: 0.30,
+            net: "X".to_string(), layer: LAYER_F_CU,
+        },
+        Obstacle {
+            x_min: 4.0, y_min: -0.30, x_max: 6.0, y_max: -0.20,
             net: "X".to_string(), layer: LAYER_F_CU,
         },
     ]);
@@ -79,5 +87,32 @@ fn offset_twin_blocked_by_obstacle() {
         segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: LAYER_F_CU }],
         width: 0.20,
     };
-    assert!(offset_twin(&p, 0.25, &obstacles, "N").is_none());
+    assert!(offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25)).is_none());
+}
+
+#[test]
+fn offset_twin_picks_correct_direction() {
+    // Open board, no obstacles. N's pads are on the -Y side of P. The
+    // bidirectional twin should pick the -90° direction so the offset
+    // polyline lands near N's pads, not the wrong side.
+    let obstacles = LayeredObstacles::new(vec![]);
+    let p = Route3D {
+        net_name: "P".to_string(),
+        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: LAYER_F_CU }],
+        width: 0.20,
+    };
+    let n = offset_twin(&p, 0.25, &obstacles, "N", (0.0, -0.25), (10.0, -0.25))
+        .expect("twin should fit");
+    assert_eq!(n.segments.len(), 1);
+    let seg = &n.segments[0];
+    assert!(
+        (seg.a.1 - (-0.25)).abs() < 1e-9,
+        "expected N offset below P (y=-0.25), got y={}",
+        seg.a.1
+    );
+    assert!(
+        (seg.b.1 - (-0.25)).abs() < 1e-9,
+        "expected N offset below P (y=-0.25), got y={}",
+        seg.b.1
+    );
 }

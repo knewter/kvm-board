@@ -329,52 +329,86 @@ fn inject_endpoint_pad_escape(
 /// The twin is produced by rotating each P segment's direction vector 90°
 /// counter-clockwise and offsetting the endpoints by `gap`. Each candidate
 /// offset segment is validated against the obstacle set on its layer; if any
-/// segment collides, the entire twin is rejected and the caller should fall
-/// back to normal A* routing.
+/// segment collides, that direction is rejected.
 ///
-/// Limitations (v1):
-/// - Only a single consistent perpendicular direction (+90°). If the N pin
-///   is physically on the opposite side of P, the twin will usually fail
-///   collision and we fall back to A*.
+/// Both perpendicular directions (+90° CCW and -90° CW) are tried. The
+/// candidate whose ENDPOINTS land closest to the N net's actual pad
+/// positions (`n_src`, `n_tgt`) is preferred — this ensures the twin
+/// actually terminates on the right pads. Candidates whose endpoints are
+/// more than ~4× `gap` away from the actual pads are rejected as
+/// wrong-direction coincidences.
+///
+/// Limitations:
 /// - Vias are not replicated — if P has segments on multiple layers, each
 ///   offset segment is checked on its own layer but no new via records are
 ///   emitted. If that produces a disconnected twin the caller falls back.
-/// - No endpoint reconciliation with the N net's actual pad positions.
+/// - Same-layer only: if N's pads are on a different layer from P (broadside
+///   coupling), this routine cannot produce a usable twin.
 pub fn offset_twin(
     p_route: &Route3D,
     gap: f64,
     obstacles: &LayeredObstacles,
     n_net: &str,
+    n_src: (f64, f64),
+    n_tgt: (f64, f64),
 ) -> Option<Route3D> {
-    let mut n_segments: Vec<Segment3D> = Vec::with_capacity(p_route.segments.len());
-    for seg in &p_route.segments {
-        let dx = seg.b.0 - seg.a.0;
-        let dy = seg.b.1 - seg.a.1;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-9 {
+    // Try both perpendicular directions and score by endpoint distance to
+    // the N net's actual pad positions.
+    let mut candidates: Vec<(f64, Route3D)> = Vec::new();
+    for sign in [1.0f64, -1.0] {
+        let mut segments: Vec<Segment3D> = Vec::with_capacity(p_route.segments.len());
+        let mut collided = false;
+        for seg in &p_route.segments {
+            let dx = seg.b.0 - seg.a.0;
+            let dy = seg.b.1 - seg.a.1;
+            let len = (dx * dx + dy * dy).sqrt();
+            if len < 1e-9 {
+                continue;
+            }
+            // +90° CCW = (-dy, dx); -90° CW = (dy, -dx)
+            let nx = -dy / len * sign;
+            let ny = dx / len * sign;
+            let oa = (seg.a.0 + nx * gap, seg.a.1 + ny * gap);
+            let ob = (seg.b.0 + nx * gap, seg.b.1 + ny * gap);
+            if obstacles.blocks_segment_on_layer(oa.0, oa.1, ob.0, ob.1, seg.layer, Some(n_net)) {
+                collided = true;
+                break;
+            }
+            segments.push(Segment3D { a: oa, b: ob, layer: seg.layer });
+        }
+        if collided || segments.is_empty() {
             continue;
         }
-        // Perpendicular unit vector (rotate +90° CCW: (x, y) → (-y, x))
-        let nx = -dy / len;
-        let ny = dx / len;
-        let oa = (seg.a.0 + nx * gap, seg.a.1 + ny * gap);
-        let ob = (seg.b.0 + nx * gap, seg.b.1 + ny * gap);
-        // Validate the offset segment doesn't collide with obstacles on this
-        // layer. ignore_net=Some(n_net) so we don't self-block if the N net
-        // already has some obstacles registered for it.
-        if obstacles.blocks_segment_on_layer(oa.0, oa.1, ob.0, ob.1, seg.layer, Some(n_net)) {
-            return None;
-        }
-        n_segments.push(Segment3D { a: oa, b: ob, layer: seg.layer });
+
+        // Score by distance of offset endpoints to actual N pad positions.
+        // Consider both direct and reversed pad assignments.
+        let first = segments.first().unwrap();
+        let last = segments.last().unwrap();
+        let d_src = ((first.a.0 - n_src.0).powi(2) + (first.a.1 - n_src.1).powi(2)).sqrt();
+        let d_tgt = ((last.b.0 - n_tgt.0).powi(2) + (last.b.1 - n_tgt.1).powi(2)).sqrt();
+        let d_src_r = ((first.a.0 - n_tgt.0).powi(2) + (first.a.1 - n_tgt.1).powi(2)).sqrt();
+        let d_tgt_r = ((last.b.0 - n_src.0).powi(2) + (last.b.1 - n_src.1).powi(2)).sqrt();
+        let endpoint_err = (d_src + d_tgt).min(d_src_r + d_tgt_r);
+
+        candidates.push((
+            endpoint_err,
+            Route3D {
+                net_name: n_net.to_string(),
+                segments,
+                width: p_route.width,
+            },
+        ));
     }
-    if n_segments.is_empty() {
-        return None;
-    }
-    Some(Route3D {
-        net_name: n_net.to_string(),
-        segments: n_segments,
-        width: p_route.width,
-    })
+
+    // Reject wrong-direction candidates whose endpoints are way off from N's
+    // actual pads — these are coincidental non-collisions on the wrong side.
+    let tolerance = (gap * 4.0).max(1.0); // mm
+    candidates.retain(|(err, _)| *err <= tolerance);
+
+    candidates
+        .into_iter()
+        .min_by(|(a, _), (b, _)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(_, r)| r)
 }
 
 /// 3D product-graph router over all nets with optional debug output.
@@ -445,20 +479,41 @@ pub fn route_all_nets_3d(
 
     // Phase 7.2: route BGA-source nets first so they claim escape lanes before
     // non-BGA nets arrive. Stable sort keeps relative order within each group.
-    // Phase 8: also force diff pair N nets to route AFTER their P partners so
-    // the offset-twin can consult the already-routed P.
     let mut ordered_pins: Vec<(String, Vec<Point>)> = net_pins.to_vec();
-    ordered_pins.sort_by(|(a, _), (b, _)| {
-        let a_is_n = diff_pair_gap.contains_key(a);
-        let b_is_n = diff_pair_gap.contains_key(b);
-        // N nets LAST within the same BGA tier.
-        a_is_n.cmp(&b_is_n)
-            .then_with(|| {
-                let a_bga = config.bga_pad_nets.contains(a);
-                let b_bga = config.bga_pad_nets.contains(b);
-                b_bga.cmp(&a_bga)
-            })
+    ordered_pins.sort_by(|(name_a, _), (name_b, _)| {
+        let a_is_bga = config.bga_pad_nets.contains(name_a);
+        let b_is_bga = config.bga_pad_nets.contains(name_b);
+        b_is_bga.cmp(&a_is_bga)
     });
+
+    // Phase 8 fix: ensure each P in a diff pair comes before its N partner.
+    // This is a LOCALIZED swap — only N nets that are currently ahead of
+    // their P partner get moved. Non-diff-pair nets keep their BGA-first
+    // position untouched, avoiding the global-reorder regression from
+    // Phase 8's initial landing.
+    let n_to_p: std::collections::HashMap<String, String> = config
+        .diff_pairs
+        .iter()
+        .map(|(p, n, _)| (n.clone(), p.clone()))
+        .collect();
+    let mut i = 0;
+    while i < ordered_pins.len() {
+        let n_name = ordered_pins[i].0.clone();
+        if let Some(p_name) = n_to_p.get(&n_name) {
+            if let Some(p_idx) = ordered_pins.iter().position(|(name, _)| name == p_name) {
+                if p_idx > i {
+                    // N is before P — move N to just after P. After
+                    // removing index `i`, the P net sits at index
+                    // `p_idx - 1`, so inserting at `p_idx` places N
+                    // immediately after P.
+                    let n_entry = ordered_pins.remove(i);
+                    ordered_pins.insert(p_idx, n_entry);
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
 
     // Track Route3D per successfully routed P net so the N-partner iteration
     // can call offset_twin against it. Multi-pin P nets concatenate segments
@@ -539,7 +594,12 @@ pub fn route_all_nets_3d(
         // A* pipeline. Otherwise fall through to standard routing.
         if let Some((p_name, gap)) = diff_pair_gap.get(net_name).cloned() {
             if let Some(p_route) = routed_p_nets.get(&p_name).cloned() {
-                if let Some(twin) = offset_twin(&p_route, gap, &obstacles, net_name) {
+                // N pad positions — use the first two pins as src/tgt for
+                // endpoint matching. Multi-pin N nets still score against
+                // the outermost pair.
+                let n_src = (pins[0].x, pins[0].y);
+                let n_tgt = (pins[pins.len() - 1].x, pins[pins.len() - 1].y);
+                if let Some(twin) = offset_twin(&p_route, gap, &obstacles, net_name, n_src, n_tgt) {
                     // Emit RouteResults from the twin directly.
                     let twin_results = route3d_to_results(&twin, net_name, &layer_name);
                     // Commit twin segments as obstacles so later nets avoid
