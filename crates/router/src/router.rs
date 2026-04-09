@@ -163,6 +163,152 @@ pub struct Via {
     pub padstack_idx: u32,
 }
 
+/// A BGA escape emitted by the fanout pre-pass: the original BGA pad is
+/// "moved" to `escape_position` on `inner_layer` via a microvia stub.
+#[derive(Debug, Clone)]
+pub struct BgaEscape {
+    pub net_name: String,
+    pub pad_position: (f64, f64),
+    pub escape_position: (f64, f64),
+    pub fanout_layer: u8,
+    pub inner_layer: u8,
+    pub via_padstack_idx: u32,
+}
+
+/// Result of the BGA fanout pre-pass: list of escapes that successfully
+/// routed from a BGA pad to an escape point where a microvia drops to
+/// the inner layer.
+#[derive(Debug, Clone, Default)]
+pub struct BgaFanoutResult {
+    pub escapes: Vec<BgaEscape>,
+}
+
+/// BGA fanout pre-pass (Phase 1 Task 1.3).
+///
+/// For every net in `bga_pad_nets` that does NOT have a power-plane entry,
+/// attempt to route a short stub from each BGA ball pad outward by
+/// `fanout_distance` on F.Cu, then drop a microvia (padstack index 0) to
+/// the inner layer. The stub + via obstacles are pushed into `obstacles`
+/// so downstream routing treats the escape as committed geometry.
+///
+/// Direction selection uses a simple 2-coloring: (grid_y + grid_x) parity
+/// picks the primary axis order so neighboring BGA balls escape in opposite
+/// directions (a "dog-bone" pattern). Candidates are tried in priority
+/// order and the first valid (via fits, stub clear) escape wins.
+pub fn bga_fanout_pass(
+    pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    bga_pad_nets: &std::collections::HashSet<String>,
+    obstacles: &mut LayeredObstacles,
+    stackup: &Stackup,
+    plane_map: &std::collections::HashMap<String, String>,
+    trace_width: f64,
+    _bga_escape_clearance: f64,
+) -> BgaFanoutResult {
+    use crate::obstacles::{LAYER_F_CU, Obstacle};
+
+    const FANOUT_DISTANCE: f64 = 0.4;
+    const MICROVIA_IDX: usize = 0;
+    const INNER_LAYER: u8 = 1; // In1.Cu
+
+    let mut result = BgaFanoutResult::default();
+    if stackup.padstacks.is_empty() {
+        return result;
+    }
+    let microvia = &stackup.padstacks[MICROVIA_IDX];
+
+    // Determinism: iterate nets in sorted order.
+    let mut nets_sorted: Vec<&String> = bga_pad_nets.iter().collect();
+    nets_sorted.sort();
+
+    for net_name in nets_sorted {
+        // Skip power/plane nets — they connect via power plane drops, not traces.
+        if plane_map.contains_key(net_name.as_str()) {
+            continue;
+        }
+        let pads = match pad_positions.get(net_name.as_str()) {
+            Some(p) => p,
+            None => continue,
+        };
+        // Only emit one escape per net — BGA balls on the same net share the
+        // same electrical node, so one escape is enough to connect the net
+        // into the routable graph.
+        let mut emitted = false;
+        for &(cx, cy, hw, hh, layer, _shape, _rratio) in pads {
+            if emitted {
+                break;
+            }
+            // BGA ball heuristic: F.Cu, small, nearly square.
+            if layer != LAYER_F_CU {
+                continue;
+            }
+            if hw > 0.20 || hh > 0.20 {
+                continue;
+            }
+            if (hw - hh).abs() > 0.05 {
+                continue;
+            }
+
+            // 2-coloring parity from BGA grid cell (0.5mm pitch assumed).
+            let gx = (cx / 0.5).round() as i64;
+            let gy = (cy / 0.5).round() as i64;
+            let parity = (gx + gy).rem_euclid(2);
+
+            // Candidate directions in priority order. Dog-bone: parity
+            // picks +X or +Y first, then the opposite diagonal-ish fallbacks.
+            let candidates: [(f64, f64); 4] = if parity == 0 {
+                [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)]
+            } else {
+                [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)]
+            };
+
+            for (dx, dy) in candidates.iter() {
+                let ex = cx + dx * FANOUT_DISTANCE;
+                let ey = cy + dy * FANOUT_DISTANCE;
+
+                // Microvia must fit at the escape point without colliding
+                // with foreign obstacles.
+                if !obstacles.via_fits_at(ex, ey, microvia, Some(net_name.as_str())) {
+                    continue;
+                }
+
+                // Stub segment (F.Cu) must not cross foreign obstacles.
+                if obstacles.blocks_segment_on_layer(
+                    cx, cy, ex, ey, LAYER_F_CU, Some(net_name.as_str()),
+                ) {
+                    continue;
+                }
+
+                // Valid escape — emit, push stub + via obstacles, break.
+                result.escapes.push(BgaEscape {
+                    net_name: net_name.clone(),
+                    pad_position: (cx, cy),
+                    escape_position: (ex, ey),
+                    fanout_layer: LAYER_F_CU,
+                    inner_layer: INNER_LAYER,
+                    via_padstack_idx: MICROVIA_IDX as u32,
+                });
+
+                // Stub trace on F.Cu (narrow BGA escape trace).
+                let stub_half = trace_width / 2.0;
+                obstacles.push(Obstacle::from_segment(
+                    cx, cy, ex, ey, stub_half, net_name, LAYER_F_CU,
+                ));
+                // Microvia obstacle on both F.Cu and In1.Cu at escape point.
+                let via_half = microvia.pad_diameter / 2.0;
+                for l in [LAYER_F_CU, INNER_LAYER] {
+                    obstacles.push(Obstacle::from_pad(
+                        ex, ey, via_half, via_half, microvia.clearance, net_name, l,
+                    ));
+                }
+                emitted = true;
+                break;
+            }
+        }
+    }
+
+    result
+}
+
 /// Route a single net using the new 3D product-graph A*.
 ///
 /// Input: pad-level positions (cx, cy, layer) for source and target.

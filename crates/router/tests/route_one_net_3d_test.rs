@@ -116,3 +116,50 @@ fn offset_twin_picks_correct_direction() {
         seg.b.1
     );
 }
+
+#[test]
+fn bga_fanout_pass_emits_escape_for_bga_pad() {
+    use pcb_router::obstacles::{LayeredObstacles, LAYER_F_CU};
+    use pcb_router::geometry::Stackup;
+    use pcb_router::router::bga_fanout_pass;
+    use std::collections::{HashMap, HashSet};
+
+    let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
+    pad_positions.insert("SIG1".into(), vec![
+        (10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0, 0.0),
+        (50.0, 10.0, 0.50, 0.50, LAYER_F_CU, 0, 0.0),
+    ]);
+    let mut bga_pad_nets = HashSet::new();
+    bga_pad_nets.insert("SIG1".to_string());
+    let mut obstacles = LayeredObstacles::new(vec![]);
+    let stackup = Stackup::default_4layer();
+    let plane_map: HashMap<String, String> = HashMap::new();
+
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
+    assert_eq!(result.escapes.len(), 1);
+    let escape = &result.escapes[0];
+    let dx = escape.escape_position.0 - escape.pad_position.0;
+    let dy = escape.escape_position.1 - escape.pad_position.1;
+    let dist = (dx*dx + dy*dy).sqrt();
+    assert!((dist - 0.4).abs() < 0.01);
+}
+
+#[test]
+fn bga_fanout_pass_skips_plane_nets() {
+    use pcb_router::obstacles::{LayeredObstacles, LAYER_F_CU};
+    use pcb_router::geometry::Stackup;
+    use pcb_router::router::bga_fanout_pass;
+    use std::collections::{HashMap, HashSet};
+
+    let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
+    pad_positions.insert("GND".into(), vec![(10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0, 0.0)]);
+    let mut bga_pad_nets = HashSet::new();
+    bga_pad_nets.insert("GND".to_string());
+    let mut obstacles = LayeredObstacles::new(vec![]);
+    let stackup = Stackup::default_4layer();
+    let mut plane_map = HashMap::new();
+    plane_map.insert("GND".to_string(), "In2.Cu".to_string());
+
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
+    assert_eq!(result.escapes.len(), 0);
+}
