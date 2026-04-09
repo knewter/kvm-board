@@ -1,4 +1,5 @@
 pub mod geometry;
+pub mod obstacles;
 pub mod router;
 pub mod bga_fanout;
 pub mod placer;
