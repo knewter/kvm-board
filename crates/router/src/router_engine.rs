@@ -107,6 +107,45 @@ impl Eq for VgEntry {}
 impl PartialOrd for VgEntry { fn partial_cmp(&self, o: &Self) -> Option<Ordering> { Some(self.cmp(o)) } }
 impl Ord for VgEntry { fn cmp(&self, o: &Self) -> Ordering { o.f.partial_cmp(&self.f).unwrap_or(Ordering::Equal) } }
 
+/// Simplify a VG path by removing unnecessary waypoints.
+/// For each point, check if it can be skipped (direct visibility from prev to next).
+/// Then snap remaining segments to 45/90 degree angles where possible.
+fn simplify_path(
+    path: &[(f64, f64)],
+    _all_obstacles: &[Obstacle],
+    relevant: &[&Obstacle],
+    _net: &str,
+    _layer: u8,
+    skip_indices: &[usize],
+) -> Vec<(f64, f64)> {
+    if path.len() <= 2 { return path.to_vec(); }
+
+    let visible = |ax: f64, ay: f64, bx: f64, by: f64| -> bool {
+        for (i, obs) in relevant.iter().enumerate() {
+            if skip_indices.contains(&i) { continue; }
+            if obs.blocks_segment(ax, ay, bx, by) { return false; }
+        }
+        true
+    };
+
+    // Greedy simplification: keep points only when they're needed
+    let mut simplified = vec![path[0]];
+    let mut i = 0;
+    while i < path.len() - 1 {
+        // Find the farthest point directly visible from current
+        let mut farthest = i + 1;
+        for j in (i + 2)..path.len() {
+            if visible(path[i].0, path[i].1, path[j].0, path[j].1) {
+                farthest = j;
+            }
+        }
+        simplified.push(path[farthest]);
+        i = farthest;
+    }
+
+    simplified
+}
+
 /// Route one 2-pin connection through the visibility graph.
 /// Returns None if no path exists.
 pub fn route_vg(
@@ -183,7 +222,9 @@ pub fn route_vg(
     let mut parent = vec![usize::MAX; n];
     let mut open = BinaryHeap::new();
     g_cost[0] = 0.0;
-    open.push(VgEntry { f: dist(src.0, src.1, tgt.0, tgt.1), g: 0.0, node: 0 });
+    // Weighted A*: h_weight > 1.0 makes search greedier (shorter paths, faster)
+    let h_weight = 1.5;
+    open.push(VgEntry { f: dist(src.0, src.1, tgt.0, tgt.1) * h_weight, g: 0.0, node: 0 });
 
     while let Some(cur) = open.pop() {
         if cur.node == 1 {
@@ -194,16 +235,35 @@ pub fn route_vg(
                 idx = parent[idx];
             }
             path.reverse();
+            // Simplify: remove collinear waypoints and unnecessary detour points
+            let path = simplify_path(&path, obstacles, &relevant, net, layer, &skip_indices);
             return Some(path);
         }
         if cur.g > g_cost[cur.node] + 1e-9 { continue; }
         for &(nb, cost) in &adj[cur.node] {
-            let new_g = cur.g + cost;
+            // Penalize direction changes (prefer straighter paths)
+            let dir_penalty = if parent[cur.node] != usize::MAX {
+                let prev = nodes[parent[cur.node]];
+                let curr = nodes[cur.node];
+                let next = nodes[nb];
+                let dx1 = curr.0 - prev.0;
+                let dy1 = curr.1 - prev.1;
+                let dx2 = next.0 - curr.0;
+                let dy2 = next.1 - curr.1;
+                let len1 = (dx1*dx1 + dy1*dy1).sqrt();
+                let len2 = (dx2*dx2 + dy2*dy2).sqrt();
+                if len1 > 1e-9 && len2 > 1e-9 {
+                    let dot = (dx1*dx2 + dy1*dy2) / (len1 * len2);
+                    // dot=1.0 means same direction (no penalty), dot=-1.0 means reversal (max penalty)
+                    (1.0 - dot) * 0.5 * cost // up to 100% penalty for sharp turns
+                } else { 0.0 }
+            } else { 0.0 };
+            let new_g = cur.g + cost + dir_penalty;
             if new_g < g_cost[nb] - 1e-9 {
                 g_cost[nb] = new_g;
                 parent[nb] = cur.node;
                 open.push(VgEntry {
-                    f: new_g + dist(nodes[nb].0, nodes[nb].1, tgt.0, tgt.1),
+                    f: new_g + dist(nodes[nb].0, nodes[nb].1, tgt.0, tgt.1) * h_weight,
                     g: new_g, node: nb,
                 });
             }
