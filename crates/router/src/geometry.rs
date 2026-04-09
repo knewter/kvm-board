@@ -276,25 +276,25 @@ impl CostModel {
         // Symmetric matrix; 0.0 on diagonal
         for i in 0..NUM_LAYERS { via_cost[i][i] = 0.0; }
         // Through F<->B
-        via_cost[0][3] = 3.0; via_cost[3][0] = 3.0;
+        via_cost[0][3] = 2.5; via_cost[3][0] = 2.5;
         // Blind F<->In1
-        via_cost[0][1] = 2.0; via_cost[1][0] = 2.0;
+        via_cost[0][1] = 1.5; via_cost[1][0] = 1.5;
         // Blind F<->In2 (skip)
-        via_cost[0][2] = 4.0; via_cost[2][0] = 4.0;
+        via_cost[0][2] = 3.5; via_cost[2][0] = 3.5;
         // Blind In1<->B
-        via_cost[1][3] = 4.0; via_cost[3][1] = 4.0;
+        via_cost[1][3] = 3.5; via_cost[3][1] = 3.5;
         // Blind In2<->B
-        via_cost[2][3] = 2.0; via_cost[3][2] = 2.0;
+        via_cost[2][3] = 1.5; via_cost[3][2] = 1.5;
         // Buried In1<->In2
-        via_cost[1][2] = 5.0; via_cost[2][1] = 5.0;
+        via_cost[1][2] = 4.5; via_cost[2][1] = 4.5;
 
         CostModel {
-            layer_trace_cost: [1.0, 1.5, 1.5, 1.1],
+            layer_trace_cost: [1.0, 1.2, 1.2, 1.1],
             via_cost,
-            bga_via_discount: 0.5,
+            bga_via_discount: 0.7,
             power_via_discount: 0.3,
-            bend_cost_45: 0.3,
-            bend_cost_90: 1.0,
+            bend_cost_45: 0.5,
+            bend_cost_90: 1.49,
             negotiation_multiplier: 1.5,
         }
     }
