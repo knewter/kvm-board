@@ -685,12 +685,25 @@ pub fn route_design_v2_with_debug(
         &net_pins, &initial_obs, config, debug_dir,
     );
 
-    // 4. Power vias
+    // 4. Power vias — drop plane-drop vias for any net whose name appears as
+    // a suffix of a stackup entry like "In2.Cu:GND". Nets without a plane
+    // entry (e.g. +5V, +1V2, +1V8, +2V5 on this board) get no power via.
     if let Some(ref pad_pos) = config.pad_positions {
+        let plane_map: std::collections::HashMap<String, String> = design.board.stackup
+            .as_ref()
+            .map(|stackup| {
+                stackup.iter()
+                    .filter_map(|s| s.split_once(':')
+                        .map(|(layer, net)| (net.to_string(), layer.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        eprintln!("  Power plane map: {:?}", plane_map);
+        let before = result.vias.len();
         let power_vias = crate::power_vias::place_power_vias(
-            &result.routes, &result.vias, pad_pos, "In1.Cu", "In2.Cu");
+            &result.routes, &result.vias, pad_pos, &plane_map);
         result.vias.extend(power_vias);
-        eprintln!("  Power vias: {} added", result.vias.len());
+        eprintln!("  Power vias: {} added ({} total)", result.vias.len() - before, result.vias.len());
     }
 
     result
