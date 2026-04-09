@@ -49,6 +49,16 @@ pub struct RoutingConfig {
     /// Derived from stackup by filtering out plane layers.
     /// Example: ["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"] for a 6-layer board.
     pub signal_layers: Vec<String>,
+    /// Board stackup definition (layer names + padstack catalog).
+    /// Used by the new 3D product-graph router (Phase 5+).
+    /// For now, populated from `Stackup::default_4layer()` if not set explicitly.
+    pub stackup: crate::geometry::Stackup,
+    /// Cost model for the 3D product-graph A* (per-layer trace cost,
+    /// per-pair via cost matrix, bend penalties, discounts).
+    pub cost_model: crate::geometry::CostModel,
+    /// Set of net names that originate at BGA pads, for fanout-cheap padstack
+    /// discount in the 3D router.
+    pub bga_pad_nets: std::collections::HashSet<String>,
 }
 
 impl Default for RoutingConfig {
@@ -71,6 +81,9 @@ impl Default for RoutingConfig {
             bga_vip_diameter: 0.3,
             bga_vip_drill: 0.2,
             signal_layers: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            stackup: crate::geometry::Stackup::default_4layer(),
+            cost_model: crate::geometry::CostModel::default_4layer(),
+            bga_pad_nets: std::collections::HashSet::new(),
         }
     }
 }
