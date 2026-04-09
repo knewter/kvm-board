@@ -1,7 +1,6 @@
 use designgraph::DesignGraph;
 
 use crate::astar_3d::{path_to_route, search as astar_search};
-use crate::bga_fanout::{detect_and_fanout_bgas, BgaFanoutResult};
 use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
 use crate::vg_3d::ProductGraph;
@@ -588,47 +587,22 @@ pub fn route_design(design: &DesignGraph, config: &RoutingConfig) -> RoutingResu
     route_design_v2(design, config)
 }
 
-/// Collect net pins, replacing BGA component-center positions with escape via
-/// positions from the BGA fanout. Nets that are fully handled by fanout
-/// (GND/power with via-in-pad) are excluded since they don't need routing.
-fn collect_net_pins_with_fanout(
-    design: &DesignGraph,
-    fanout: &BgaFanoutResult,
-) -> Vec<(String, Vec<Point>)> {
+/// Collect net pins using component-center positions from the placement.
+/// Used when the caller didn't supply `config.pad_positions` (pure designgraph
+/// path). BGA pads are not handled specially any more — the 3D router gets
+/// the BGA discount via `config.bga_pad_nets`.
+fn collect_net_pins(design: &DesignGraph) -> Vec<(String, Vec<Point>)> {
     let placement = match &design.placement {
         Some(p) => p,
         None => return Vec::new(),
     };
 
-    // Build a set of BGA component refs to know which components were fanned out.
-    let bga_refs: std::collections::HashSet<String> = design
-        .components
-        .iter()
-        .filter(|c| c.footprint.to_uppercase().contains("BGA"))
-        .map(|c| c.ref_.clone())
-        .collect();
-
     let mut result = Vec::new();
 
     for net in &design.nets {
         let mut pins = Vec::new();
-
-        // Check if this net has escape points from BGA fanout.
-        if let Some(escape_pts) = fanout.escape_points.get(&net.name) {
-            for pt in escape_pts {
-                if !pins.iter().any(|p: &Point| p.distance_to(pt) < 0.01) {
-                    pins.push(*pt);
-                }
-            }
-        }
-
         for pin_ref in &net.pins {
             if let Some((comp_ref, _pin_name)) = parse_pin_ref(pin_ref) {
-                // Skip BGA component center positions — we use escape points instead.
-                if bga_refs.contains(comp_ref) || bga_refs.iter().any(|r| comp_ref.ends_with(&format!(".{}", r))) {
-                    continue;
-                }
-
                 if let Some(pos) = placement.positions.get(comp_ref) {
                     let point = Point::new(pos.x, pos.y);
                     if !pins.iter().any(|p: &Point| p.distance_to(&point) < 0.01) {
@@ -646,26 +620,6 @@ fn collect_net_pins_with_fanout(
     result
 }
 
-/// Merge BGA fanout traces and vias into a routing result.
-fn merge_fanout_into_result(result: &mut RoutingResult, fanout: &BgaFanoutResult) {
-    // Prepend fanout traces.
-    let mut all_routes = fanout.traces.clone();
-    all_routes.extend(result.routes.drain(..));
-    result.routes = all_routes;
-
-    // Prepend fanout vias.
-    let mut all_vias: Vec<ViaResult> = fanout.vias.iter().map(|v| ViaResult {
-        net_name: v.net_name.clone(),
-        x: v.x,
-        y: v.y,
-        diameter: v.diameter,
-        drill: v.drill,
-        layers: (v.layers.0.clone(), v.layers.1.clone()),
-    }).collect();
-    all_vias.extend(result.vias.drain(..));
-    result.vias = all_vias;
-}
-
 /// V2 routing: continuous 3D product-graph router.
 ///
 /// Uses `route_all_nets_3d` for general routing, plus
@@ -680,25 +634,15 @@ pub fn route_design_v2_with_debug(
     config: &RoutingConfig,
     debug_dir: Option<&std::path::Path>,
 ) -> RoutingResult {
-    // 1. BGA fanout
-    let fanout = detect_and_fanout_bgas(design, config);
-    let has_fanout = !fanout.traces.is_empty() || !fanout.vias.is_empty();
-    if has_fanout {
-        eprintln!(
-            "  BGA fanout: {} escape traces, {} vias, {} nets with escape points",
-            fanout.traces.len(),
-            fanout.vias.len(),
-            fanout.escape_points.len(),
-        );
-    }
-
     // Power/ground nets are routed by copper planes, not traces.
     let power_nets: std::collections::HashSet<&str> = [
         "GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
         "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND",
     ].into_iter().collect();
 
-    // 2. Build net_pins from pad positions (same logic as route_design)
+    // 1. Build net_pins from pad positions when provided, otherwise fall back
+    // to placement centers. BGA escape is now handled natively by the 3D
+    // router via config.bga_pad_nets + bga_via_discount (Phase 7.2).
     let net_pins = if let Some(ref pad_pos) = config.pad_positions {
         let mut pins: Vec<(String, Vec<Point>)> = pad_pos.iter()
             .filter_map(|(net, pts)| {
@@ -708,46 +652,20 @@ pub fn route_design_v2_with_debug(
             })
             .collect();
         let pad_nets: std::collections::HashSet<String> = pins.iter().map(|(n, _)| n.clone()).collect();
-        let center_pins = collect_net_pins_with_fanout(design, &fanout);
+        let center_pins = collect_net_pins(design);
         for (net, pts) in center_pins {
             if !pad_nets.contains(&net) && !power_nets.contains(net.as_str()) {
                 pins.push((net, pts));
-            }
-        }
-        // Substitute BGA escape points for BGA pad centers.
-        if has_fanout {
-            let mut substituted = 0u32;
-            for (net_name, pin_points) in &mut pins {
-                if let Some(escape_pts) = fanout.escape_points.get(net_name) {
-                    if !escape_pts.is_empty() {
-                        // Replace BGA pad positions with escape points for VG routing.
-                        // The BGA pad→escape connection is added as a direct trace
-                        // segment below (no VG needed for that short connection).
-                        pin_points.retain(|p| {
-                            !escape_pts.iter().any(|ep| ep.distance_to(p) < 10.0)
-                        });
-                        for ep in escape_pts {
-                            pin_points.push(*ep);
-                        }
-                        substituted += 1;
-                    }
-                }
-            }
-            if substituted > 0 {
-                eprintln!("  BGA escape substitution: {} nets use escape points instead of pad centers", substituted);
             }
         }
         eprintln!("  {} nets from pad positions, {} power nets excluded",
             pad_pos.len(), power_nets.len());
         pins
     } else {
-        collect_net_pins_with_fanout(design, &fanout)
+        collect_net_pins(design)
     };
 
-    // 3. Build initial obstacles from pads ONLY (no fanout traces).
-    // Fanout traces are NOT pre-generated — the VG engine routes everything,
-    // including BGA pad→escape point traces. This ensures ALL traces respect
-    // ALL obstacles (the old fanout bypass was causing 52+ violations).
+    // 2. Build initial obstacles from pads.
     let inflate = config.trace_width / 2.0 + config.clearance;
     let mut initial_obs: Vec<crate::obstacles::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
@@ -759,65 +677,15 @@ pub fn route_design_v2_with_debug(
             }
         }
     }
-    // Add fanout TRACES as obstacles so the VG general router avoids them.
-    for ft in &fanout.traces {
-        let layer_idx = config.signal_layers.iter()
-            .position(|l| l == &ft.layer).unwrap_or(0) as u8;
-        for i in 0..ft.points.len().saturating_sub(1) {
-            initial_obs.push(crate::obstacles::Obstacle::from_segment(
-                ft.points[i].0, ft.points[i].1,
-                ft.points[i + 1].0, ft.points[i + 1].1,
-                config.trace_width / 2.0 + config.clearance,
-                &ft.net_name, layer_idx));
-        }
-    }
-    // Add fanout via-in-pad positions as obstacles (physical copper on all layers).
-    for v in &fanout.vias {
-        let r = v.diameter / 2.0 + config.clearance;
-        initial_obs.push(crate::obstacles::Obstacle {
-            x_min: v.x - r, y_min: v.y - r,
-            x_max: v.x + r, y_max: v.y + r,
-            net: v.net_name.clone(), layer: 255,
-        });
-    }
 
     eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
-    // Debug: dump pin positions for tracing
-    for (name, pts) in &net_pins {
-        if name.contains("HDMID0P") || name.contains("DDC_SCL") {
-            eprintln!("    NET {}: {} pins", name, pts.len());
-            for p in pts {
-                eprintln!("      ({:.4}, {:.4})", p.x, p.y);
-            }
-        }
-    }
 
-    // 4. Route ALL nets through the 3D product-graph router.
+    // 3. Route ALL nets through the 3D product-graph router.
     let mut result = route_all_nets_3d(
         &net_pins, &initial_obs, config, debug_dir,
     );
 
-    // Merge fanout TRACES (pad→escape segments) into result.
-    // Also add them as obstacles to initial_obs so the VG-routed traces don't cross them.
-    for ft in &fanout.traces {
-        result.routes.push(RouteResult {
-            net_name: ft.net_name.clone(),
-            points: ft.points.iter().map(|&(x, y)| (x, y)).collect(),
-            layer: ft.layer.clone(),
-            width: ft.width,
-        });
-    }
-
-    // Only merge fanout VIAS (not traces — the VG routed those).
-    let fanout_vias: Vec<ViaResult> = fanout.vias.iter().map(|v| ViaResult {
-        net_name: v.net_name.clone(),
-        x: v.x, y: v.y,
-        diameter: v.diameter, drill: v.drill,
-        layers: (v.layers.0.clone(), v.layers.1.clone()),
-    }).collect();
-    result.vias.extend(fanout_vias);
-
-    // 5. Power vias
+    // 4. Power vias
     if let Some(ref pad_pos) = config.pad_positions {
         let power_vias = crate::power_vias::place_power_vias(
             &result.routes, &result.vias, pad_pos, "In1.Cu", "In2.Cu");
