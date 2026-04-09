@@ -279,13 +279,14 @@ pub fn route_design_v2_with_debug(
             for (net_name, pin_points) in &mut pins {
                 if let Some(escape_pts) = fanout.escape_points.get(net_name) {
                     if !escape_pts.is_empty() {
-                        // Keep BGA pad positions AND add escape points.
-                        // The VG will route pad→escape→destination as a multi-pin net.
-                        // Don't remove BGA pads — they need trace connections too.
+                        // Replace BGA pad positions with escape points for VG routing.
+                        // The BGA pad→escape connection is added as a direct trace
+                        // segment below (no VG needed for that short connection).
+                        pin_points.retain(|p| {
+                            !escape_pts.iter().any(|ep| ep.distance_to(p) < 10.0)
+                        });
                         for ep in escape_pts {
-                            if !pin_points.iter().any(|p| p.distance_to(ep) < 0.01) {
-                                pin_points.push(*ep);
-                            }
+                            pin_points.push(*ep);
                         }
                         substituted += 1;
                     }
@@ -317,9 +318,19 @@ pub fn route_design_v2_with_debug(
             }
         }
     }
+    // Add fanout TRACES as obstacles so the VG general router avoids them.
+    for ft in &fanout.traces {
+        let layer_idx = config.signal_layers.iter()
+            .position(|l| l == &ft.layer).unwrap_or(0) as u8;
+        for i in 0..ft.points.len().saturating_sub(1) {
+            initial_obs.push(crate::router_engine::Obstacle::from_segment(
+                ft.points[i].0, ft.points[i].1,
+                ft.points[i + 1].0, ft.points[i + 1].1,
+                config.trace_width / 2.0 + config.clearance,
+                &ft.net_name, layer_idx));
+        }
+    }
     // Add fanout via-in-pad positions as obstacles (physical copper on all layers).
-    // Fanout TRACES are NOT added — the VG engine will route BGA escape traces
-    // itself, ensuring they respect all pad obstacles.
     for v in &fanout.vias {
         let r = v.diameter / 2.0 + config.clearance;
         initial_obs.push(crate::router_engine::Obstacle {
@@ -347,6 +358,17 @@ pub fn route_design_v2_with_debug(
     let mut result = crate::router_engine::route_all_nets_with_debug(
         &net_pins, &initial_obs, config, debug_dir,
     );
+
+    // Merge fanout TRACES (pad→escape segments) into result.
+    // Also add them as obstacles to initial_obs so the VG-routed traces don't cross them.
+    for ft in &fanout.traces {
+        result.routes.push(RouteResult {
+            net_name: ft.net_name.clone(),
+            points: ft.points.iter().map(|&(x, y)| (x, y)).collect(),
+            layer: ft.layer.clone(),
+            width: ft.width,
+        });
+    }
 
     // Only merge fanout VIAS (not traces — the VG routed those).
     let fanout_vias: Vec<ViaResult> = fanout.vias.iter().map(|v| ViaResult {
