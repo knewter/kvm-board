@@ -423,4 +423,67 @@ mod tests {
         assert!((j1.x - 0.0).abs() < 0.01, "fixed component should not move");
         assert!((j1.y - 50.0).abs() < 0.01, "fixed component should not move");
     }
+
+    #[test]
+    fn sa_produces_zero_overlaps() {
+        // 12 components matching the pipeline demo — must have zero overlaps after placement
+        let components = vec![
+            Component { ref_: "U1".into(), width: 12.0, height: 10.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n1".into(), offset_x: 0.0, offset_y: 5.0 },
+                           Pin { name: "2".into(), net: "n2".into(), offset_x: 12.0, offset_y: 5.0 }] },
+            Component { ref_: "U2".into(), width: 10.0, height: 8.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n2".into(), offset_x: 0.0, offset_y: 4.0 },
+                           Pin { name: "2".into(), net: "n3".into(), offset_x: 10.0, offset_y: 4.0 }] },
+            Component { ref_: "U3".into(), width: 14.0, height: 12.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n3".into(), offset_x: 0.0, offset_y: 6.0 },
+                           Pin { name: "2".into(), net: "n4".into(), offset_x: 14.0, offset_y: 6.0 }] },
+            Component { ref_: "C1".into(), width: 4.0, height: 3.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n1".into(), offset_x: 0.0, offset_y: 1.5 },
+                           Pin { name: "2".into(), net: "n5".into(), offset_x: 4.0, offset_y: 1.5 }] },
+            Component { ref_: "C2".into(), width: 4.0, height: 3.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n5".into(), offset_x: 0.0, offset_y: 1.5 },
+                           Pin { name: "2".into(), net: "n6".into(), offset_x: 4.0, offset_y: 1.5 }] },
+            Component { ref_: "C3".into(), width: 4.0, height: 3.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n6".into(), offset_x: 0.0, offset_y: 1.5 },
+                           Pin { name: "2".into(), net: "n4".into(), offset_x: 4.0, offset_y: 1.5 }] },
+            Component { ref_: "R1".into(), width: 5.0, height: 2.5, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n7".into(), offset_x: 0.0, offset_y: 1.25 },
+                           Pin { name: "2".into(), net: "n4".into(), offset_x: 5.0, offset_y: 1.25 }] },
+            Component { ref_: "R2".into(), width: 5.0, height: 2.5, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n7".into(), offset_x: 0.0, offset_y: 1.25 },
+                           Pin { name: "2".into(), net: "n8".into(), offset_x: 5.0, offset_y: 1.25 }] },
+            Component { ref_: "R3".into(), width: 5.0, height: 2.5, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n8".into(), offset_x: 0.0, offset_y: 1.25 },
+                           Pin { name: "2".into(), net: "n2".into(), offset_x: 5.0, offset_y: 1.25 }] },
+            Component { ref_: "J1".into(), width: 8.0, height: 18.0, fixed: true, fixed_x: Some(0.0), fixed_y: Some(37.0),
+                pins: vec![Pin { name: "1".into(), net: "n1".into(), offset_x: 8.0, offset_y: 9.0 }] },
+            Component { ref_: "J2".into(), width: 8.0, height: 18.0, fixed: true, fixed_x: Some(112.0), fixed_y: Some(37.0),
+                pins: vec![Pin { name: "1".into(), net: "n4".into(), offset_x: 0.0, offset_y: 9.0 }] },
+            Component { ref_: "L1".into(), width: 6.0, height: 4.0, fixed: false, fixed_x: None, fixed_y: None,
+                pins: vec![Pin { name: "1".into(), net: "n3".into(), offset_x: 0.0, offset_y: 2.0 },
+                           Pin { name: "2".into(), net: "n7".into(), offset_x: 6.0, offset_y: 2.0 }] },
+        ];
+        let result = place_sa_impl(&components, 120.0, 92.0, &Default::default(), 50000);
+
+        // Check zero overlaps with 1mm clearance
+        let clearance = 1.0;
+        let mut overlaps = 0;
+        for i in 0..result.len() {
+            let (wi, hi) = effective_dims(components[i].width, components[i].height, result[i].rotation);
+            for j in (i + 1)..result.len() {
+                let (wj, hj) = effective_dims(components[j].width, components[j].height, result[j].rotation);
+                let ov = overlap_area(
+                    result[i].x - clearance / 2.0, result[i].y - clearance / 2.0, wi + clearance, hi + clearance,
+                    result[j].x - clearance / 2.0, result[j].y - clearance / 2.0, wj + clearance, hj + clearance,
+                );
+                if ov > 0.01 {
+                    eprintln!("OVERLAP: {} ({:.1},{:.1} {}x{}) vs {} ({:.1},{:.1} {}x{}) area={:.2}",
+                        components[i].ref_, result[i].x, result[i].y, wi, hi,
+                        components[j].ref_, result[j].x, result[j].y, wj, hj, ov);
+                    overlaps += 1;
+                }
+            }
+        }
+        assert_eq!(overlaps, 0, "SA + legalization should produce zero overlaps");
+    }
 }
