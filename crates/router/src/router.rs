@@ -333,8 +333,8 @@ pub fn route_design_v2_with_debug(
     // The fanout only provides escape points and via-in-pad positions.
     // The VG engine routes from escape points to destinations, and from
     // BGA pads to escape points — ALL through the same obstacle-aware VG.
-    let mut result = crate::router_engine::route_all_nets(
-        &net_pins, &initial_obs, config,
+    let mut result = crate::router_engine::route_all_nets_with_debug(
+        &net_pins, &initial_obs, config, debug_dir,
     );
 
     // Only merge fanout VIAS (not traces — the VG routed those).
