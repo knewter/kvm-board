@@ -138,10 +138,11 @@ fn bga_fanout_pass_emits_escape_for_bga_pad() {
     let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
     assert_eq!(result.escapes.len(), 1);
     let escape = &result.escapes[0];
+    // F3: with no blocking neighbors, POFV is chosen first (zero-length stub).
     let dx = escape.escape_position.0 - escape.pad_position.0;
     let dy = escape.escape_position.1 - escape.pad_position.1;
     let dist = (dx*dx + dy*dy).sqrt();
-    assert!((dist - 0.4).abs() < 0.01);
+    assert!(dist < 1e-6, "expected POFV (zero-length stub), got dist={dist}");
 }
 
 #[test]
@@ -162,4 +163,45 @@ fn bga_fanout_pass_skips_plane_nets() {
 
     let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
     assert_eq!(result.escapes.len(), 0);
+}
+
+#[test]
+fn bga_fanout_pass_pofv_at_interior_ball() {
+    use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
+    use pcb_router::geometry::Stackup;
+    use pcb_router::router::bga_fanout_pass;
+    use std::collections::{HashMap, HashSet};
+
+    // Simulate interior BGA ball: neighbors in all 4 cardinal directions at 0.5mm pitch.
+    // Lateral escape at 0.4mm is blocked by the neighbor keepouts.
+    let mut obstacles_vec = Vec::new();
+    for (nx, ny) in [(10.5, 10.0), (9.5, 10.0), (10.0, 10.5), (10.0, 9.5)] {
+        obstacles_vec.push(Obstacle {
+            x_min: nx - 0.24, y_min: ny - 0.24,
+            x_max: nx + 0.24, y_max: ny + 0.24,
+            net: "NEIGHBOR".to_string(),
+            layer: LAYER_F_CU,
+        });
+    }
+    let mut obstacles = LayeredObstacles::new(obstacles_vec);
+
+    let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
+    pad_positions.insert("INTERIOR_SIG".into(), vec![
+        (10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0, 0.0),  // interior BGA ball
+        (20.0, 10.0, 0.50, 0.50, LAYER_F_CU, 0, 0.0),  // destination
+    ]);
+    let mut bga_pad_nets = HashSet::new();
+    bga_pad_nets.insert("INTERIOR_SIG".to_string());
+    let stackup = Stackup::default_4layer();
+    let plane_map: HashMap<String, String> = HashMap::new();
+
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
+
+    assert_eq!(result.escapes.len(), 1, "interior BGA should still get an escape (via POFV)");
+    let escape = &result.escapes[0];
+    // POFV: escape position == pad position (zero lateral offset).
+    assert!((escape.escape_position.0 - escape.pad_position.0).abs() < 1e-9,
+        "POFV escape x should match pad x");
+    assert!((escape.escape_position.1 - escape.pad_position.1).abs() < 1e-9,
+        "POFV escape y should match pad y");
 }

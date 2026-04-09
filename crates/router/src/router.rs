@@ -248,6 +248,33 @@ pub fn bga_fanout_pass(
                 continue;
             }
 
+            // F3: POFV (via-in-pad) attempt first. Interior BGA balls at
+            // 0.5mm pitch have neighbors in every cardinal direction
+            // within the microvia keepout ring, so lateral escape is
+            // geometrically impossible. Try dropping the microvia
+            // directly at the pad center; if it fits, emit a
+            // zero-length-stub escape and skip lateral fanout.
+            if obstacles.via_fits_at(cx, cy, microvia, Some(net_name.as_str())) {
+                result.escapes.push(BgaEscape {
+                    net_name: net_name.clone(),
+                    pad_position: (cx, cy),
+                    escape_position: (cx, cy),
+                    fanout_layer: LAYER_F_CU,
+                    inner_layer: INNER_LAYER,
+                    via_padstack_idx: MICROVIA_IDX as u32,
+                });
+                // Register only the via as an own-net obstacle on both
+                // layers. No stub trace — pad and escape coincide.
+                let via_half = microvia.pad_diameter / 2.0;
+                for l in [LAYER_F_CU, INNER_LAYER] {
+                    obstacles.push(Obstacle::from_pad(
+                        cx, cy, via_half, via_half, microvia.clearance, net_name, l,
+                    ));
+                }
+                emitted = true;
+                break;
+            }
+
             // 2-coloring parity from BGA grid cell (0.5mm pitch assumed).
             let gx = (cx / 0.5).round() as i64;
             let gy = (cy / 0.5).round() as i64;
@@ -1167,14 +1194,20 @@ pub fn route_design_v2_with_debug(
                     (escape.escape_position.0, escape.escape_position.1, escape.inner_layer),
                 );
                 // Stub trace on F.Cu from pad to escape point.
-                fanout_route_results.push(RouteResult {
-                    net_name: escape.net_name.clone(),
-                    points: vec![escape.pad_position, escape.escape_position],
-                    layer: config.stackup.layer_names.get(escape.fanout_layer as usize)
-                        .cloned()
-                        .unwrap_or_else(|| "F.Cu".to_string()),
-                    width: config.trace_width,
-                });
+                // Skip zero-length stubs (POFV case where pad == escape).
+                let dx = escape.escape_position.0 - escape.pad_position.0;
+                let dy = escape.escape_position.1 - escape.pad_position.1;
+                let stub_length = (dx * dx + dy * dy).sqrt();
+                if stub_length > 1e-6 {
+                    fanout_route_results.push(RouteResult {
+                        net_name: escape.net_name.clone(),
+                        points: vec![escape.pad_position, escape.escape_position],
+                        layer: config.stackup.layer_names.get(escape.fanout_layer as usize)
+                            .cloned()
+                            .unwrap_or_else(|| "F.Cu".to_string()),
+                        width: config.trace_width,
+                    });
+                }
                 // Microvia at the escape point.
                 let microvia = &config.stackup.padstacks[escape.via_padstack_idx as usize];
                 fanout_via_results.push(ViaResult {
@@ -1196,12 +1229,18 @@ pub fn route_design_v2_with_debug(
             // The stubs and microvias need to appear in the main
             // routing obstacle set so subsequent nets avoid them.
             for escape in &fanout_result.escapes {
-                let stub_half = config.trace_width / 2.0 + config.clearance;
-                initial_obs.push(crate::obstacles::Obstacle::from_segment(
-                    escape.pad_position.0, escape.pad_position.1,
-                    escape.escape_position.0, escape.escape_position.1,
-                    stub_half, &escape.net_name, escape.fanout_layer,
-                ));
+                // Skip zero-length stub segment for POFV escapes.
+                let dx = escape.escape_position.0 - escape.pad_position.0;
+                let dy = escape.escape_position.1 - escape.pad_position.1;
+                let stub_length = (dx * dx + dy * dy).sqrt();
+                if stub_length > 1e-6 {
+                    let stub_half = config.trace_width / 2.0 + config.clearance;
+                    initial_obs.push(crate::obstacles::Obstacle::from_segment(
+                        escape.pad_position.0, escape.pad_position.1,
+                        escape.escape_position.0, escape.escape_position.1,
+                        stub_half, &escape.net_name, escape.fanout_layer,
+                    ));
+                }
                 let microvia = &config.stackup.padstacks[escape.via_padstack_idx as usize];
                 let via_half = microvia.pad_diameter / 2.0;
                 for l in [escape.fanout_layer, escape.inner_layer] {
