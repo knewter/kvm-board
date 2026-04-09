@@ -178,16 +178,6 @@ pub fn route_one_net_3d(
     let src = Point::new(src_pad.0, src_pad.1);
     let tgt = Point::new(tgt_pad.0, tgt_pad.1);
 
-    // PTH pads (layer 255) get a default entry layer of F.Cu = 0.
-    // The product graph builds via edges at every node so the search can still
-    // transition layers if needed.
-    // FIXME(phase6): generalize PTH layer entry — let A* choose start/goal layers.
-    let to_search_layer = |l: u8| -> u8 {
-        if (l as usize) < crate::obstacles::NUM_LAYERS { l } else { 0 }
-    };
-    let src_layer = to_search_layer(src_pad.2);
-    let tgt_layer = to_search_layer(tgt_pad.2);
-
     // Spatial pre-filter: only obstacles within `margin` of the src/tgt bbox
     // are loaded into the per-route LayeredObstacles. This bounds VG size so
     // `build_layer_edges` doesn't have to do O(N^2) work over the whole board.
@@ -203,11 +193,38 @@ pub fn route_one_net_3d(
         bbox_x_min, bbox_y_min, bbox_x_max, bbox_y_max, margin,
     );
 
+    // Build graph once — independent of src/tgt entry layer.
     let graph = ProductGraph::build(
         src, tgt, &local, stackup, Some(net_name), cost_model, corner_inflate,
     );
+
+    // Determine candidate entry layers for src and tgt:
+    // - If pad has a specific copper layer in [0, NUM_LAYERS), use only that.
+    // - If pad is PTH (layer ≥ NUM_LAYERS), try all 4 layers — A* picks cheapest.
+    let pad_layers = |pad_layer: u8| -> Vec<u8> {
+        if (pad_layer as usize) < crate::obstacles::NUM_LAYERS {
+            vec![pad_layer]
+        } else {
+            (0..crate::obstacles::NUM_LAYERS as u8).collect()
+        }
+    };
+    let src_layers = pad_layers(src_pad.2);
+    let tgt_layers = pad_layers(tgt_pad.2);
+
     // VG node 0 = src, VG node 1 = tgt by construction in build_vg_nodes.
-    let path = astar_search(&graph, 0, src_layer, 1, tgt_layer, cost_model)?;
+    let mut best: Option<(f64, crate::astar_3d::Path)> = None;
+    for &sl in &src_layers {
+        for &tl in &tgt_layers {
+            if let Some(path) = astar_search(&graph, 0, sl, 1, tl, cost_model) {
+                let cost = path.g_cost;
+                if best.as_ref().map_or(true, |(c, _)| cost < *c) {
+                    best = Some((cost, path));
+                }
+            }
+        }
+    }
+
+    let (_, path) = best?;
     let (route, vias) = path_to_route(&path, &graph, net_name, width);
     Some((route, vias))
 }
