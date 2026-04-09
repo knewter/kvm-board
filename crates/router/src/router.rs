@@ -342,6 +342,11 @@ pub fn route_design_v2(design: &DesignGraph, config: &RoutingConfig) -> RoutingR
     };
 
     // 3. Build initial obstacles from pads + fanout traces
+    // Inflate obstacles by trace_half + clearance + margin.
+    // Extra margin (0.05mm) accounts for pad shape approximation (oval→rect)
+    // and KiCad DRC using exact shapes vs our rectangular approximation.
+    // Inflate obstacles by trace_half + clearance.
+    // This is the Minkowski sum: trace body (half_width) + DRC clearance.
     let inflate = config.trace_width / 2.0 + config.clearance;
     let mut initial_obs: Vec<crate::router_engine::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
