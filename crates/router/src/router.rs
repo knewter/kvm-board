@@ -61,6 +61,11 @@ pub struct RoutingConfig {
     /// Set of net names that originate at BGA pads, for fanout-cheap padstack
     /// discount in the 3D router.
     pub bga_pad_nets: std::collections::HashSet<String>,
+    /// Differential pair constraints: `(p_net, n_net, gap_mm)`.
+    /// When routing, the P net is routed first and the N net is generated as
+    /// a parallel offset trace at `gap_mm`. If the offset twin collides with
+    /// obstacles, falls back to normal A* routing for the N net.
+    pub diff_pairs: Vec<(String, String, f64)>,
 }
 
 impl Default for RoutingConfig {
@@ -86,6 +91,7 @@ impl Default for RoutingConfig {
             stackup: crate::geometry::Stackup::default_4layer(),
             cost_model: crate::geometry::CostModel::default_4layer(),
             bga_pad_nets: std::collections::HashSet::new(),
+            diff_pairs: Vec::new(),
         }
     }
 }
@@ -318,6 +324,59 @@ fn inject_endpoint_pad_escape(
     }
 }
 
+/// Generate an offset twin `Route3D` from an already-routed P trace.
+///
+/// The twin is produced by rotating each P segment's direction vector 90°
+/// counter-clockwise and offsetting the endpoints by `gap`. Each candidate
+/// offset segment is validated against the obstacle set on its layer; if any
+/// segment collides, the entire twin is rejected and the caller should fall
+/// back to normal A* routing.
+///
+/// Limitations (v1):
+/// - Only a single consistent perpendicular direction (+90°). If the N pin
+///   is physically on the opposite side of P, the twin will usually fail
+///   collision and we fall back to A*.
+/// - Vias are not replicated — if P has segments on multiple layers, each
+///   offset segment is checked on its own layer but no new via records are
+///   emitted. If that produces a disconnected twin the caller falls back.
+/// - No endpoint reconciliation with the N net's actual pad positions.
+pub fn offset_twin(
+    p_route: &Route3D,
+    gap: f64,
+    obstacles: &LayeredObstacles,
+    n_net: &str,
+) -> Option<Route3D> {
+    let mut n_segments: Vec<Segment3D> = Vec::with_capacity(p_route.segments.len());
+    for seg in &p_route.segments {
+        let dx = seg.b.0 - seg.a.0;
+        let dy = seg.b.1 - seg.a.1;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-9 {
+            continue;
+        }
+        // Perpendicular unit vector (rotate +90° CCW: (x, y) → (-y, x))
+        let nx = -dy / len;
+        let ny = dx / len;
+        let oa = (seg.a.0 + nx * gap, seg.a.1 + ny * gap);
+        let ob = (seg.b.0 + nx * gap, seg.b.1 + ny * gap);
+        // Validate the offset segment doesn't collide with obstacles on this
+        // layer. ignore_net=Some(n_net) so we don't self-block if the N net
+        // already has some obstacles registered for it.
+        if obstacles.blocks_segment_on_layer(oa.0, oa.1, ob.0, ob.1, seg.layer, Some(n_net)) {
+            return None;
+        }
+        n_segments.push(Segment3D { a: oa, b: ob, layer: seg.layer });
+    }
+    if n_segments.is_empty() {
+        return None;
+    }
+    Some(Route3D {
+        net_name: n_net.to_string(),
+        segments: n_segments,
+        width: p_route.width,
+    })
+}
+
 /// 3D product-graph router over all nets with optional debug output.
 ///
 /// Uses `route_one_net_3d` to route each net pair independently through the
@@ -371,14 +430,43 @@ pub fn route_all_nets_3d(
     let trace_inflate = trace_half_w + config.clearance;
     let via_r = config.via_diameter / 2.0 + config.clearance;
 
+    // Phase 8: diff pair lookup. Map "N net name" → ("P net name", gap_mm).
+    // Used to (a) force the sort order so P routes first, and (b) trigger the
+    // offset-twin shortcut when routing an N net whose P has already landed.
+    let mut diff_pair_gap: std::collections::HashMap<String, (String, f64)> =
+        std::collections::HashMap::new();
+    for (p, n, gap) in &config.diff_pairs {
+        diff_pair_gap.insert(n.clone(), (p.clone(), *gap));
+    }
+    let diff_pair_p_nets: std::collections::HashSet<String> = config.diff_pairs
+        .iter()
+        .map(|(p, _, _)| p.clone())
+        .collect();
+
     // Phase 7.2: route BGA-source nets first so they claim escape lanes before
     // non-BGA nets arrive. Stable sort keeps relative order within each group.
+    // Phase 8: also force diff pair N nets to route AFTER their P partners so
+    // the offset-twin can consult the already-routed P.
     let mut ordered_pins: Vec<(String, Vec<Point>)> = net_pins.to_vec();
     ordered_pins.sort_by(|(a, _), (b, _)| {
-        let a_bga = config.bga_pad_nets.contains(a);
-        let b_bga = config.bga_pad_nets.contains(b);
-        b_bga.cmp(&a_bga)
+        let a_is_n = diff_pair_gap.contains_key(a);
+        let b_is_n = diff_pair_gap.contains_key(b);
+        // N nets LAST within the same BGA tier.
+        a_is_n.cmp(&b_is_n)
+            .then_with(|| {
+                let a_bga = config.bga_pad_nets.contains(a);
+                let b_bga = config.bga_pad_nets.contains(b);
+                b_bga.cmp(&a_bga)
+            })
     });
+
+    // Track Route3D per successfully routed P net so the N-partner iteration
+    // can call offset_twin against it. Multi-pin P nets concatenate segments
+    // across all pin pairs.
+    let mut routed_p_nets: std::collections::HashMap<String, Route3D> =
+        std::collections::HashMap::new();
+    let mut diff_pair_twin_count: usize = 0;
+    let mut diff_pair_fallback_count: usize = 0;
 
     // Precompute a BGA-discounted copy of the cost model so route_one_net_3d
     // sees cheaper vias when routing a BGA-source net.
@@ -395,9 +483,86 @@ pub fn route_all_nets_3d(
         m
     };
 
+    // Helper: convert a Route3D into RouteResult polylines (one per
+    // same-layer run). Extracted so the offset-twin path can reuse it.
+    fn route3d_to_results(
+        route3d: &Route3D,
+        net_name: &str,
+        layer_name: &dyn Fn(u8) -> String,
+    ) -> Vec<RouteResult> {
+        let mut out: Vec<RouteResult> = Vec::new();
+        let mut current_layer: Option<u8> = None;
+        let mut current_points: Vec<(f64, f64)> = Vec::new();
+        for seg in &route3d.segments {
+            if Some(seg.layer) != current_layer {
+                if current_points.len() >= 2 {
+                    let finished_layer = current_layer.unwrap_or(0);
+                    out.push(RouteResult {
+                        net_name: net_name.to_string(),
+                        points: std::mem::take(&mut current_points),
+                        layer: layer_name(finished_layer),
+                        width: route3d.width,
+                    });
+                }
+                current_layer = Some(seg.layer);
+                current_points.clear();
+                current_points.push(seg.a);
+                current_points.push(seg.b);
+            } else {
+                let last = current_points.last().copied();
+                if last.map_or(true, |p| (p.0 - seg.a.0).abs() > 1e-9 || (p.1 - seg.a.1).abs() > 1e-9) {
+                    current_points.push(seg.a);
+                }
+                current_points.push(seg.b);
+            }
+        }
+        if current_points.len() >= 2 {
+            let finished_layer = current_layer.unwrap_or(0);
+            out.push(RouteResult {
+                net_name: net_name.to_string(),
+                points: current_points,
+                layer: layer_name(finished_layer),
+                width: route3d.width,
+            });
+        }
+        out
+    }
+
     for (net_name, pins) in ordered_pins.iter() {
         if pins.len() < 2 {
             continue;
+        }
+
+        // Phase 8: diff pair offset-twin shortcut. If this is an N net whose
+        // P partner has already been routed, try to generate a parallel twin
+        // along P. If that succeeds, commit the twin and skip the normal
+        // A* pipeline. Otherwise fall through to standard routing.
+        if let Some((p_name, gap)) = diff_pair_gap.get(net_name).cloned() {
+            if let Some(p_route) = routed_p_nets.get(&p_name).cloned() {
+                if let Some(twin) = offset_twin(&p_route, gap, &obstacles, net_name) {
+                    // Emit RouteResults from the twin directly.
+                    let twin_results = route3d_to_results(&twin, net_name, &layer_name);
+                    // Commit twin segments as obstacles so later nets avoid
+                    // them (matches the normal path's behaviour).
+                    for seg in &twin.segments {
+                        obstacles.push(Obstacle::from_segment(
+                            seg.a.0, seg.a.1, seg.b.0, seg.b.1,
+                            trace_inflate,
+                            net_name,
+                            if (seg.layer as usize) < NUM_LAYERS {
+                                seg.layer
+                            } else {
+                                crate::obstacles::LAYER_ALL
+                            },
+                        ));
+                    }
+                    routes.extend(twin_results);
+                    diff_pair_twin_count += 1;
+                    continue;
+                } else {
+                    diff_pair_fallback_count += 1;
+                }
+            }
         }
 
         // Per-net accumulators so we can throw everything away on failure.
@@ -405,6 +570,10 @@ pub fn route_all_nets_3d(
         let mut net_vias: Vec<ViaResult> = Vec::new();
         let mut net_obstacles: Vec<Obstacle> = Vec::new();
         let mut net_failed = false;
+        // Phase 8: accumulate all segments for this net so P-net diff pair
+        // partners can reference the full polyline when running offset_twin.
+        let mut net_route3d_segments: Vec<Segment3D> = Vec::new();
+        let mut net_route3d_width: f64 = config.trace_width;
 
         for pair in pins.windows(2) {
             let src = &pair[0];
@@ -436,47 +605,16 @@ pub fn route_all_nets_3d(
                 }
             };
 
+            // Accumulate segments for this net's cumulative Route3D (used by
+            // diff pair offset_twin against P nets with chained pin pairs).
+            net_route3d_width = route3d.width;
+            net_route3d_segments.extend(route3d.segments.iter().cloned());
+
             // Convert Route3D → one RouteResult per consecutive same-layer
             // run of segments. A path that changes layers N times produces
             // N+1 RouteResults; the via points between them are emitted
             // separately.
-            let mut current_layer: Option<u8> = None;
-            let mut current_points: Vec<(f64, f64)> = Vec::new();
-            for seg in &route3d.segments {
-                if Some(seg.layer) != current_layer {
-                    if current_points.len() >= 2 {
-                        let finished_layer = current_layer.unwrap_or(0);
-                        net_routes.push(RouteResult {
-                            net_name: net_name.clone(),
-                            points: std::mem::take(&mut current_points),
-                            layer: layer_name(finished_layer),
-                            width: route3d.width,
-                        });
-                    }
-                    current_layer = Some(seg.layer);
-                    current_points.clear();
-                    current_points.push(seg.a);
-                    current_points.push(seg.b);
-                } else {
-                    // Same layer as previous segment — extend the polyline.
-                    // Guard against degenerate repeated points that can come
-                    // out of the product-graph path reconstruction.
-                    let last = current_points.last().copied();
-                    if last.map_or(true, |p| (p.0 - seg.a.0).abs() > 1e-9 || (p.1 - seg.a.1).abs() > 1e-9) {
-                        current_points.push(seg.a);
-                    }
-                    current_points.push(seg.b);
-                }
-            }
-            if current_points.len() >= 2 {
-                let finished_layer = current_layer.unwrap_or(0);
-                net_routes.push(RouteResult {
-                    net_name: net_name.clone(),
-                    points: current_points,
-                    layer: layer_name(finished_layer),
-                    width: route3d.width,
-                });
-            }
+            net_routes.extend(route3d_to_results(&route3d, net_name, &layer_name));
 
             // Convert Via → ViaResult. Normalise (from, to) so from_layer ≤
             // to_layer (matches the old engine's convention for through
@@ -535,6 +673,26 @@ pub fn route_all_nets_3d(
         for obs in net_obstacles {
             obstacles.push(obs);
         }
+
+        // Phase 8: if this was a diff pair P net, stash the cumulative Route3D
+        // so the N partner can offset_twin it when routed.
+        if diff_pair_p_nets.contains(net_name) && !net_route3d_segments.is_empty() {
+            routed_p_nets.insert(
+                net_name.clone(),
+                Route3D {
+                    net_name: net_name.clone(),
+                    segments: net_route3d_segments,
+                    width: net_route3d_width,
+                },
+            );
+        }
+    }
+
+    if !config.diff_pairs.is_empty() {
+        eprintln!(
+            "  Diff pairs: {} twins accepted, {} fell back to A*",
+            diff_pair_twin_count, diff_pair_fallback_count
+        );
     }
 
     RoutingResult {

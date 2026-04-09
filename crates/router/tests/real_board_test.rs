@@ -47,7 +47,11 @@ fn real_board_routes_at_least_half_of_nets() {
 
     // Build obstacles from EVERY pad in the fixture (signal + power + PTH).
     // Skip non-pad metadata keys like __sibling_nets__ and __layer_prefs__.
-    let metadata_keys: HashSet<&str> = ["__sibling_nets__", "__layer_prefs__"]
+    let metadata_keys: HashSet<&str> = [
+        "__sibling_nets__",
+        "__layer_prefs__",
+        "__diff_pairs__",
+    ]
         .iter()
         .copied()
         .collect();

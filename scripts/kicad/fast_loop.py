@@ -735,6 +735,16 @@ def main():
         net_meta["trace_width"] = str(rd.get("trace_width", 0.1))
         net_meta["bga_vip_size"] = str(rd.get("bga_vip_size", 0.3))
         net_meta["bga_vip_drill"] = str(rd.get("bga_vip_drill", 0.2))
+        # Default diff pair gap — used when individual [[diff_pairs]] entries
+        # don't specify their own `gap`. Pulled from the first routing step
+        # that defines diff_pair_gap, or a sensible fallback.
+        default_dp_gap = rd.get("diff_pair_gap")
+        if default_dp_gap is None:
+            for step in _ct.get("routing", {}).get("steps", []):
+                if "diff_pair_gap" in step:
+                    default_dp_gap = step["diff_pair_gap"]
+                    break
+        net_meta["diff_pair_gap"] = default_dp_gap if default_dp_gap is not None else 0.15
         if net_meta["power_nets"]:
             log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs, {len(net_meta['layer_prefs'])} layer prefs")
 
@@ -1094,6 +1104,21 @@ def main():
         # Add config-driven layer preferences to the pad positions JSON.
         if net_meta["layer_prefs"]:
             pad_positions["__layer_prefs__"] = net_meta["layer_prefs"]
+        # Add diff pair constraints so the Rust router can generate offset
+        # twins. Each entry is [p_net, n_net, gap_mm]. Pairs are flattened
+        # from constraints.toml's [[diff_pairs]] list using positional
+        # matching between `positive` and `negative` lists.
+        if net_meta["diff_pairs"]:
+            default_gap = float(net_meta.get("diff_pair_gap", 0.15))
+            flat_pairs = []
+            for dp in net_meta["diff_pairs"]:
+                pos = dp.get("positive", [])
+                neg = dp.get("negative", [])
+                gap = float(dp.get("gap", default_gap))
+                for p, n in zip(pos, neg):
+                    flat_pairs.append([p, n, gap])
+            if flat_pairs:
+                pad_positions["__diff_pairs__"] = flat_pairs
         pad_pos_path = f"/tmp/{board_name}-pad-positions.json"
         with open(pad_pos_path, "w") as f:
             json.dump(pad_positions, f)

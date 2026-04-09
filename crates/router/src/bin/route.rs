@@ -118,7 +118,26 @@ fn main() {
                 let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = std::collections::HashMap::new();
                 let mut sibling_nets = std::collections::HashMap::new();
                 let mut layer_prefs: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
+                let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
                 for (net, value) in &parsed {
+                    // Parse diff pair constraints: [[p_net, n_net, gap_mm], ...]
+                    if net == "__diff_pairs__" {
+                        if let Some(arr) = value.as_array() {
+                            for entry in arr {
+                                if let Some(tuple) = entry.as_array() {
+                                    if tuple.len() >= 3 {
+                                        let p = tuple[0].as_str().map(String::from);
+                                        let n = tuple[1].as_str().map(String::from);
+                                        let gap = tuple[2].as_f64();
+                                        if let (Some(p), Some(n), Some(gap)) = (p, n, gap) {
+                                            diff_pairs.push((p, n, gap));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     // Parse config-driven layer preferences.
                     if net == "__layer_prefs__" {
                         if let Some(obj) = value.as_object() {
@@ -174,6 +193,10 @@ fn main() {
                 if !layer_prefs.is_empty() {
                     eprintln!("  Layer preferences: {} nets from config", layer_prefs.len());
                     config.layer_prefs = Some(layer_prefs);
+                }
+                if !diff_pairs.is_empty() {
+                    eprintln!("  Loaded {} diff pair constraints", diff_pairs.len());
+                    config.diff_pairs = diff_pairs;
                 }
                 eprintln!("  Loaded {} nets with pad positions from {:?}", pad_map.len(), pad_path);
                 config.pad_positions = Some(pad_map);
