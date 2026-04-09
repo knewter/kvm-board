@@ -457,7 +457,7 @@ graph LR
   <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-4">
     The same simulated annealing placer used in the PCB pipeline, compiled to WebAssembly.
     12 components are randomly placed on a board with interconnecting nets.
-    Click <strong class="opacity-80">Optimize</strong> to run 10,000 SA iterations — the placer minimizes
+    Click <strong class="opacity-80">Optimize</strong> to run 50,000 SA iterations — the placer minimizes
     total wirelength (HPWL) while eliminating component overlaps.
   </p>
 
@@ -924,7 +924,7 @@ graph LR
             const nets = buildNetMap(PLACER_COMPONENTS, positions);
             const finalWL = computeHPWL(nets);
             const reduction = initialWL > 0 ? ((1 - finalWL / initialWL) * 100).toFixed(0) : 0;
-            statusEl.textContent = `HPWL: ${initialWL.toFixed(1)} -> ${finalWL.toFixed(1)}mm (${reduction}% reduction) | ${dt}ms, 10k iterations`;
+            statusEl.textContent = `HPWL: ${initialWL.toFixed(1)} -> ${finalWL.toFixed(1)}mm (${reduction}% reduction) | ${dt}ms, 50k iterations`;
           }
         }
         animate();
