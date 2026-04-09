@@ -2,8 +2,23 @@
 
 **Date:** 2026-04-09
 **Author:** Josh + Claude
-**Status:** Draft for review
+**Status:** Draft for review (corrected after Phase 0)
 **Supersedes parts of:** 2026-04-06-state-of-art-router-design.md, 2026-04-06-zero-shorts-design.md, 2026-04-07-dogbone-fanout-design.md
+
+## Architectural corrections (post Phase 0)
+
+The original spec was based on incomplete exploration. After running Phase 0 and a thorough re-exploration of the actual codebase, the following corrections apply throughout this document:
+
+1. **No PyO3.** The router crate has no Python bindings. Integration is **subprocess + JSON**: `scripts/kicad/fast_loop.py` shells out to `crates/router/src/bin/route.rs` (a CLI binary) with `--pad-positions <json> --multilayer ...` flags.
+2. **Real entry point chain:** `fast_loop.py` → `bin/route.rs::main()` → `pcb_router::router::route_design_v2_with_debug()` → `pcb_router::router_engine::route_all_nets_with_debug()`. The function we are replacing is `route_all_nets_with_debug` in `router_engine.rs` (called from `route_design_v2_with_debug`), not a `route_all_nets` in `router.rs`.
+3. **`scripts/kicad/route.py` does not exist.** All references to it in this spec mean `scripts/kicad/fast_loop.py` and/or `crates/router/src/bin/route.rs`.
+4. **Pipeline command:** `mise run kicad:build` does NOT exercise the Rust router (it uses legacy KiCadRoutingTools). The canonical command for end-to-end runs that go through our router is **`mise run kicad:fast-converge`** (in-process placer + subprocess router + DRC feedback) or running `scripts/kicad/fast_loop.py` directly.
+5. **Existing partial multilayer support.** `RoutingConfig` already has `multilayer: bool`, `via_cost: f64`, `num_signal_layers`, `signal_layers: Vec<String>`, `sibling_nets`, `layer_prefs`. The current `router_engine.rs::route_all_nets_with_debug` handles `--multilayer` mode by routing per-layer and using a `via_search()` for transitions — it is **2D-flat with post-hoc via insertion**, exactly the architecture we are replacing. The new 3D product-graph A* slots into the same call site.
+6. **Stackup loading:** `bin/route.rs:66–87` already parses `design.board.stackup` (a `Vec<String>` from designgraph TOML, where strings containing `:` are plane layers). New padstack and cost model config flows through the **designgraph TOML schema** + **CLI args on `bin/route.rs`**, not PyO3.
+7. **Board scale:** ~226 pin-net mappings with 40 routable nets (≥2 pads), not 800. Acceptance thresholds in Phase 9 are calibrated to this size.
+8. **Baseline reality (R2-equivalent metrics):** Current state via `kicad:fast-converge` shows 9 shorts / 67 unconnected (per Phase 0 dump). The `mise run kicad:build` baseline (34 shorts / 107 unconnected) is from the legacy KiCadRoutingTools path and is not the right comparison point.
+
+These corrections do not affect the **architecture** (product-graph VG, state = (node, layer), vias as edges, per-pair cost matrix). They only affect **integration plumbing and file paths**. The Rust crate work (phases 1, 3, 4) is unchanged.
 
 ## Problem
 
