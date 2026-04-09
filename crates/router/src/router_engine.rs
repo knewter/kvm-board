@@ -209,7 +209,20 @@ pub fn route_vg(
     net: &str,
     layer: u8,
 ) -> Option<Vec<(f64, f64)>> {
-    route_vg_inner(src, tgt, obstacles, net, layer, false).map(|(path, _)| path)
+    route_vg_perturbed(src, tgt, obstacles, net, layer, 0.0)
+}
+
+/// Route with perturbation for DRC-aware rerouting.
+/// `perturbation` adds randomness to corner offsets so each iteration finds different paths.
+pub fn route_vg_perturbed(
+    src: (f64, f64),
+    tgt: (f64, f64),
+    obstacles: &[Obstacle],
+    net: &str,
+    layer: u8,
+    perturbation: f64,
+) -> Option<Vec<(f64, f64)>> {
+    route_vg_inner(src, tgt, obstacles, net, layer, false, perturbation).map(|(path, _)| path)
 }
 
 /// Route with VG node collection for debug visualization.
@@ -220,7 +233,7 @@ pub fn route_vg_with_nodes(
     net: &str,
     layer: u8,
 ) -> Option<(Vec<(f64, f64)>, Vec<(f64, f64)>)> {
-    route_vg_inner(src, tgt, obstacles, net, layer, true)
+    route_vg_inner(src, tgt, obstacles, net, layer, true, 0.0)
 }
 
 /// Convert arbitrary-angle path to octilinear (0/45/90 degree segments).
@@ -291,6 +304,7 @@ fn route_vg_inner(
     net: &str,
     layer: u8,
     collect_vg_nodes: bool,
+    perturbation: f64,
 ) -> Option<(Vec<(f64, f64)>, Vec<(f64, f64)>)> {
     // Escape from foreign obstacles: if src/tgt is inside another net's
     // inflated pad, compute the nearest point outside it. This replaces
@@ -338,14 +352,18 @@ fn route_vg_inner(
     // routes to/from corners don't touch the obstacle boundary.
     // Offset corners outward from obstacle boundary. Must be > trace_half_width
     // to ensure the trace copper doesn't overlap the obstacle edge.
-    let corner_offset = 0.05;
+    let base_offset = 0.05;
     for (oi, obs) in relevant.iter().enumerate() {
         let cx_center = (obs.x_min + obs.x_max) / 2.0;
         let cy_center = (obs.y_min + obs.y_max) / 2.0;
-        for (cx, cy) in obs.corners() {
+        for (ci, (cx, cy)) in obs.corners().iter().enumerate() {
+            // Per-corner perturbation: deterministic hash from obstacle + corner index
+            let hash_val = ((oi * 4 + ci) as f64 * 0.618033988) % 1.0; // golden ratio hash
+            let corner_offset = base_offset + perturbation * (hash_val - 0.5);
+            let corner_offset = corner_offset.max(0.02); // never less than 20µm
             // Offset corner away from obstacle center
-            let dx = if cx < cx_center { -corner_offset } else { corner_offset };
-            let dy = if cy < cy_center { -corner_offset } else { corner_offset };
+            let dx = if *cx < cx_center { -corner_offset } else { corner_offset };
+            let dy = if *cy < cy_center { -corner_offset } else { corner_offset };
             let ox = cx + dx;
             let oy = cy + dy;
             let inside = relevant.iter().enumerate().any(|(j, other)| {
@@ -621,7 +639,7 @@ pub fn route_all_nets_with_debug(
                     let vg_result = if collecting_debug {
                         route_vg_with_nodes(src, tgt, &obstacles, net_name, layer)
                     } else {
-                        route_vg(src, tgt, &obstacles, net_name, layer)
+                        route_vg_perturbed(src, tgt, &obstacles, net_name, layer, iteration as f64 * 0.02)
                             .map(|p| (p, Vec::new()))
                     };
                     if let Some((path, vg_nodes)) = vg_result {
@@ -674,8 +692,8 @@ pub fn route_all_nets_with_debug(
                                 if via_blocked { continue; }
 
                                 // Try routing src→via on src_layer, via→tgt on tgt_layer
-                                let path_a = route_vg(src, (vx, vy), &obstacles, net_name, src_layer);
-                                let path_b = route_vg((vx, vy), tgt, &obstacles, net_name, tgt_layer);
+                                let path_a = route_vg_perturbed(src, (vx, vy), &obstacles, net_name, src_layer, iteration as f64 * 0.02);
+                                let path_b = route_vg_perturbed((vx, vy), tgt, &obstacles, net_name, tgt_layer, iteration as f64 * 0.02);
 
                                 if let (Some(pa), Some(pb)) = (path_a, path_b) {
                                     let src_layer_name = config.signal_layers.get(src_layer as usize)
@@ -754,7 +772,7 @@ pub fn route_all_nets_with_debug(
 
                             // Retry VG for current net
                             for &layer in &layer_order_copy {
-                                if let Some(path) = route_vg(src, tgt, &obstacles, net_name, layer) {
+                                if let Some(path) = route_vg_perturbed(src, tgt, &obstacles, net_name, layer, iteration as f64 * 0.02) {
                                     let layer_name = config.signal_layers.get(layer as usize)
                                         .cloned().unwrap_or_else(|| "F.Cu".to_string());
                                     for j in 0..path.len().saturating_sub(1) {
