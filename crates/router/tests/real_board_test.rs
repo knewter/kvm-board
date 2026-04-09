@@ -148,9 +148,12 @@ fn real_board_routes_at_least_half_of_nets() {
     }
 
     assert!(total > 0, "fixture should have at least one routable net");
+    // Gate bumped to 90% after the endpoint pad-escape fix (commit 4bff0b2)
+    // achieved 40/40 = 100% on this fixture. 90% leaves ~4-net headroom for
+    // variance, future obstacle changes, and incremental refactoring.
     assert!(
-        success_rate >= 50.0,
-        "success rate {:.1}% below 50% gate (succeeded={}, total={})",
+        success_rate >= 90.0,
+        "success rate {:.1}% below 90% gate (succeeded={}, total={})",
         success_rate,
         succeeded,
         total
