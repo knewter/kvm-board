@@ -5,7 +5,7 @@
 //! In2.Cu, and signal pins escape to a via outside the courtyard where the
 //! general router can reach them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use designgraph::DesignGraph;
 
@@ -48,6 +48,10 @@ pub struct BgaConfig {
     pub bga_vip_diameter: f64,
     /// BGA via-in-pad drill (POFV, from RoutingConfig).
     pub bga_vip_drill: f64,
+    /// Net names that should be treated as Signal even if they match power/ground
+    /// patterns. Used when a power net has external connections (ferrite beads,
+    /// capacitors) that need escape routing from the BGA.
+    pub override_signal_nets: HashSet<String>,
 }
 
 /// The result of BGA fanout for a single component.
@@ -94,6 +98,43 @@ fn classify_net(net_name: &str) -> PinClass {
     } else {
         PinClass::Signal
     }
+}
+
+/// Classify a BGA pin's net considering external connections.
+/// Power/ground nets that connect to external components (ferrite beads,
+/// capacitors, etc.) need escape routing so the general router can reach
+/// those external pads. When `has_external_pins` is true, nets that would
+/// normally be Power or Ground are reclassified as Signal.
+pub fn classify_net_with_context(net_name: &str, has_external_pins: bool) -> PinClass {
+    let upper = net_name.to_uppercase();
+
+    // Ground nets
+    if upper == "GND" || upper == "AGND" || upper == "DGND" {
+        if has_external_pins { return PinClass::Signal; }
+        return PinClass::Ground;
+    }
+
+    // Power nets — check all patterns from classify_net plus common extras
+    let is_power = upper.starts_with('+')
+        || upper.starts_with("VDD") || upper.starts_with("VCC")
+        || upper.starts_with("AVDD") || upper.starts_with("DVDD")
+        || upper == "VBUS"
+        || upper.starts_with("V3_3") || upper.starts_with("V1_")
+        || upper.starts_with("V2_") || upper.starts_with("V5")
+        || (upper.starts_with("V") && (
+            upper.contains("1_2") || upper.contains("1.2")
+            || upper.contains("2_5") || upper.contains("2.5")
+            || upper.contains("3_3") || upper.contains("3.3")
+            || upper.contains("5V") || upper.contains("VCC")
+            || upper.contains("VDD")
+        ));
+
+    if is_power {
+        if has_external_pins { return PinClass::Signal; }
+        return PinClass::Power;
+    }
+
+    PinClass::Signal
 }
 
 /// Compute the pad position in board coordinates for a BGA pin.
@@ -266,7 +307,8 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // First pass: handle GND/power pins (via-in-pad, no traces)
     for pin in &config.pins {
         let pad = pad_position(config, pin.row, pin.col);
-        let class = classify_net(&pin.net_name);
+        let has_ext = config.override_signal_nets.contains(&pin.net_name);
+        let class = classify_net_with_context(&pin.net_name, has_ext);
         match class {
             PinClass::Ground => {
                 // GND via-in-pad: 0.3mm pad fits inside 0.35mm BGA pad.
@@ -317,7 +359,8 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     let mut escapes: Vec<ChannelEscape> = Vec::new();
 
     for pin in &config.pins {
-        if classify_net(&pin.net_name) != PinClass::Signal {
+        let has_ext = config.override_signal_nets.contains(&pin.net_name);
+        if classify_net_with_context(&pin.net_name, has_ext) != PinClass::Signal {
             continue;
         }
         let pad = pad_position(config, pin.row, pin.col);
@@ -410,6 +453,9 @@ pub fn fanout_bga(config: &BgaConfig) -> BgaFanoutResult {
     // 2. Inner pads → greedy: for each route, pick the first layer where
     //    no existing route's segments are within clearance distance.
     // 3. Check actual segment-to-segment distance, not just crossing.
+    // TODO: signal_layers should come from BgaConfig/RoutingConfig rather than
+    // being hardcoded. Acceptable for now since BGA fanout is board-specific and
+    // this 4-layer signal set is unlikely to change for this design.
     let signal_layers = ["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"];
     let min_spacing = trace_width + 0.15; // trace_width + clearance
 
@@ -616,6 +662,32 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph, routing_config: &crate::rout
             continue;
         }
 
+        // For each BGA pin's net, check if it has connections to components
+        // OTHER than this BGA. If so, power/ground nets need escape routing
+        // (e.g. AVDD33_FILT connects to ferrite beads and capacitors).
+        let mut override_signal_nets: HashSet<String> = HashSet::new();
+        for pin in &bga_pins {
+            let net_name = &pin.net_name;
+            let has_external = design.nets.iter()
+                .find(|n| n.name == *net_name)
+                .map_or(false, |net| {
+                    net.pins.iter().any(|pin_ref| {
+                        // pin_ref format: "subcircuit.COMP.pin" or "COMP.pin"
+                        // Check if any pin belongs to a different component
+                        !pin_ref.contains(&format!(".{}.", component.ref_))
+                            && !pin_ref.starts_with(&format!("{}.", component.ref_))
+                    })
+                });
+            if has_external {
+                // Only add to overrides if it would normally be classified as non-Signal
+                let class = classify_net(net_name);
+                if class != PinClass::Signal {
+                    eprintln!("    {} has external connections, reclassifying as Signal", net_name);
+                    override_signal_nets.insert(net_name.clone());
+                }
+            }
+        }
+
         eprintln!(
             "  BGA fanout: {} at ({:.1}, {:.1}), {}x{} grid, {:.2}mm pitch, {} pins",
             component.ref_, pos.x, pos.y, rows, cols, pitch, bga_pins.len()
@@ -633,6 +705,7 @@ pub fn detect_and_fanout_bgas(design: &DesignGraph, routing_config: &crate::rout
             via_drill: routing_config.via_drill,
             bga_vip_diameter: routing_config.bga_vip_diameter,
             bga_vip_drill: routing_config.bga_vip_drill,
+            override_signal_nets,
         };
 
         let result = fanout_bga(&config);
@@ -796,6 +869,7 @@ mod tests {
             via_drill: 0.2,
             bga_vip_diameter: 0.3,
             bga_vip_drill: 0.2,
+            override_signal_nets: HashSet::new(),
         };
 
         // A1 should be at top-left of grid.
@@ -845,6 +919,7 @@ mod tests {
             via_drill: 0.2,
             bga_vip_diameter: 0.3,
             bga_vip_drill: 0.2,
+            override_signal_nets: HashSet::new(),
             pins: vec![
                 BgaPin { row: 0, col: 0, net_name: "HDMI_HPD".to_string() },  // Signal, row A -> up
                 BgaPin { row: 0, col: 1, net_name: "GND".to_string() },        // Ground
@@ -912,6 +987,7 @@ mod tests {
             via_drill: 0.2,
             bga_vip_diameter: 0.3,
             bga_vip_drill: 0.2,
+            override_signal_nets: HashSet::new(),
             pins: vec![
                 BgaPin { row: 3, col: 1, net_name: "SIG_TEST".to_string() },
             ],
@@ -949,6 +1025,7 @@ mod tests {
             via_drill: 0.2,
             bga_vip_diameter: 0.3,
             bga_vip_drill: 0.2,
+            override_signal_nets: HashSet::new(),
             pins: vec![
                 BgaPin { row: 0, col: 0, net_name: "SIG_A".to_string() },
                 BgaPin { row: 0, col: 3, net_name: "SIG_B".to_string() },
@@ -981,5 +1058,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn avdd_filt_with_external_pins_is_signal() {
+        assert_eq!(classify_net_with_context("AVDD33_FILT", true), PinClass::Signal);
+        assert_eq!(classify_net_with_context("AVDD33_FILT", false), PinClass::Power);
+        assert_eq!(classify_net_with_context("+3V3", false), PinClass::Power);
+        assert_eq!(classify_net_with_context("+3V3", true), PinClass::Signal);
+        assert_eq!(classify_net_with_context("GND", false), PinClass::Ground);
+        assert_eq!(classify_net_with_context("GND", true), PinClass::Signal);
+        assert_eq!(classify_net_with_context("HDMID0P", false), PinClass::Signal);
+        assert_eq!(classify_net_with_context("HDMID0P", true), PinClass::Signal);
     }
 }
