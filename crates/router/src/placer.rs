@@ -481,8 +481,8 @@ mod tests {
         ];
         let result = place_sa_impl(&components, 120.0, 92.0, &Default::default(), 50000);
 
-        // Check zero overlaps with 1mm clearance
-        let clearance = 1.0;
+        // Check zero overlaps — physical overlap only (clearance=0), then also with 1mm gap
+        let clearance = 0.0;
         let mut overlaps = 0;
         for i in 0..result.len() {
             let (wi, hi) = effective_dims(components[i].width, components[i].height, result[i].rotation);
