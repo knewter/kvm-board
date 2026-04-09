@@ -12,7 +12,7 @@
 //!
 //! It knows nothing about A*, visibility graphs, or pads.
 
-use rstar::{RTreeObject, AABB};
+use rstar::{RTree, RTreeObject, AABB};
 
 /// Number of copper layers in the standard 4-layer stackup.
 /// Scaffolding for the upcoming 3D router refactor.
@@ -127,3 +127,102 @@ impl Obstacle {
     }
 }
 
+/// Lightweight RTree entry pointing back into the owning Vec<Obstacle>.
+/// We can't use `&Obstacle` in an RTree because of lifetime issues, so we
+/// store an index instead.
+#[derive(Debug, Clone)]
+pub struct ObstacleEntry {
+    pub aabb: AABB<[f64; 2]>,
+    pub idx: usize, // index into LayeredObstacles.obstacles
+}
+
+impl RTreeObject for ObstacleEntry {
+    type Envelope = AABB<[f64; 2]>;
+    fn envelope(&self) -> Self::Envelope { self.aabb }
+}
+
+/// Per-layer R-tree wrapper around `Vec<Obstacle>`.
+/// All-layer obstacles (PTH pads, vias) live in a separate index.
+pub struct LayeredObstacles {
+    pub obstacles: Vec<Obstacle>,
+    per_layer: [RTree<ObstacleEntry>; NUM_LAYERS],
+    all_layer: RTree<ObstacleEntry>,
+}
+
+impl LayeredObstacles {
+    pub fn new(obstacles: Vec<Obstacle>) -> Self {
+        let mut per_layer_vecs: [Vec<ObstacleEntry>; NUM_LAYERS] =
+            std::array::from_fn(|_| Vec::new());
+        let mut all_layer_vec: Vec<ObstacleEntry> = Vec::new();
+        for (idx, o) in obstacles.iter().enumerate() {
+            let entry = ObstacleEntry {
+                aabb: AABB::from_corners([o.x_min, o.y_min], [o.x_max, o.y_max]),
+                idx,
+            };
+            if o.layer == LAYER_ALL {
+                all_layer_vec.push(entry);
+            } else if (o.layer as usize) < NUM_LAYERS {
+                per_layer_vecs[o.layer as usize].push(entry);
+            }
+        }
+        LayeredObstacles {
+            obstacles,
+            per_layer: per_layer_vecs.map(RTree::bulk_load),
+            all_layer: RTree::bulk_load(all_layer_vec),
+        }
+    }
+
+    /// Push a single obstacle and add it to the appropriate index.
+    pub fn push(&mut self, o: Obstacle) {
+        let idx = self.obstacles.len();
+        let entry = ObstacleEntry {
+            aabb: AABB::from_corners([o.x_min, o.y_min], [o.x_max, o.y_max]),
+            idx,
+        };
+        if o.layer == LAYER_ALL {
+            self.all_layer.insert(entry);
+        } else if (o.layer as usize) < NUM_LAYERS {
+            self.per_layer[o.layer as usize].insert(entry);
+        }
+        self.obstacles.push(o);
+    }
+
+    /// True iff the segment from (ax, ay) to (bx, by) is blocked by any
+    /// obstacle on the given layer or any all-layer obstacle.
+    /// `ignore_net` hides obstacles with matching net name.
+    pub fn blocks_segment_on_layer(
+        &self,
+        ax: f64, ay: f64, bx: f64, by: f64,
+        layer: u8,
+        ignore_net: Option<&str>,
+    ) -> bool {
+        let env = AABB::from_corners(
+            [ax.min(bx), ay.min(by)],
+            [ax.max(bx), ay.max(by)],
+        );
+        if (layer as usize) < NUM_LAYERS {
+            for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
+                let o = &self.obstacles[entry.idx];
+                if let Some(n) = ignore_net { if o.net == n { continue; } }
+                if o.blocks_segment(ax, ay, bx, by) { return true; }
+            }
+        }
+        for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
+            let o = &self.obstacles[entry.idx];
+            if let Some(n) = ignore_net { if o.net == n { continue; } }
+            if o.blocks_segment(ax, ay, bx, by) { return true; }
+        }
+        false
+    }
+
+    /// Iterate obstacles on the given layer (or all-layer obstacles).
+    /// Used by VG construction to enumerate corners.
+    pub fn obstacles_on_layer(&self, layer: u8) -> impl Iterator<Item = &Obstacle> {
+        self.obstacles.iter().filter(move |o| o.layer == layer || o.layer == LAYER_ALL)
+    }
+
+    /// All obstacles across all layers (for union-of-corners VG construction).
+    pub fn all_obstacles(&self) -> &[Obstacle] {
+        &self.obstacles
+    }
+}
