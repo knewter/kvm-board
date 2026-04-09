@@ -194,9 +194,14 @@ pub fn route_one_net_3d(
     );
 
     // Build graph once — independent of src/tgt entry layer.
-    let graph = ProductGraph::build(
+    let mut graph = ProductGraph::build(
         src, tgt, &local, stackup, Some(net_name), cost_model, corner_inflate,
     );
+
+    // Endpoint pads (BGA balls, PTH holes) physically provide built-in
+    // connectivity that the generic VG visibility/via-fit checks can't see.
+    // Grant the src and tgt nodes special escape edges.
+    inject_endpoint_pad_escape(&mut graph, cost_model);
 
     // Determine candidate entry layers for src and tgt:
     // - If pad has a specific copper layer in [0, NUM_LAYERS), use only that.
@@ -227,6 +232,91 @@ pub fn route_one_net_3d(
     let (_, path) = best?;
     let (route, vias) = path_to_route(&path, &graph, net_name, width);
     Some((route, vias))
+}
+
+/// Give the src (node 0) and tgt (node 1) special privileges to escape from
+/// their pad's clearance ring:
+///
+/// 1. Phantom cross-layer via edges at every layer pair, at normal cost —
+///    models the pad body as an implicit via (BGA ball solder joint or PTH
+///    plated through-hole). This fixes BGA pads that are surrounded by other
+///    BGA balls and cannot fit any padstack at their own position.
+/// 2. Short-range "escape" edges to all nodes within `ESCAPE_RADIUS_MM` on
+///    every layer, bypassing the visibility check — models the pad's ability
+///    to stub out through its own clearance ring even when neighboring
+///    obstacles are touching. This fixes dense PTH connectors where every
+///    visibility ray from the target pad hits an adjacent pad.
+fn inject_endpoint_pad_escape(
+    graph: &mut crate::vg_3d::ProductGraph,
+    cost_model: &CostModel,
+) {
+    use crate::obstacles::NUM_LAYERS;
+    use crate::vg_3d::{LayerEdge, ViaEdge};
+
+    const ESCAPE_RADIUS_MM: f64 = 2.0;
+
+    for endpoint in [0u32, 1u32] {
+        if (endpoint as usize) >= graph.nodes.len() {
+            continue;
+        }
+        let ep_pos = graph.nodes[endpoint as usize];
+
+        // Mechanism A: phantom via edges at every layer pair.
+        for from_layer in 0..NUM_LAYERS as u8 {
+            let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
+            for to_layer in 0..NUM_LAYERS as u8 {
+                if from_layer == to_layer {
+                    continue;
+                }
+                // Only inject if an edge to this target layer doesn't already exist.
+                if entry.iter().any(|e| e.to_layer == to_layer) {
+                    continue;
+                }
+                let cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
+                if !cost.is_finite() {
+                    continue;
+                }
+                entry.push(ViaEdge {
+                    to_layer,
+                    padstack_idx: 0, // through via default for phantom
+                    cost,
+                });
+            }
+        }
+
+        // Mechanism B: short-range escape edges (bypass visibility check).
+        for layer in 0..NUM_LAYERS {
+            let mut escape_edges: Vec<(u32, f64)> = Vec::new();
+            for (other_idx, other_pos) in graph.nodes.iter().enumerate() {
+                let other_idx = other_idx as u32;
+                if other_idx == endpoint {
+                    continue;
+                }
+                let dx = other_pos.x - ep_pos.x;
+                let dy = other_pos.y - ep_pos.y;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist > ESCAPE_RADIUS_MM || dist < 1e-6 {
+                    continue;
+                }
+                // Check if this edge already exists in layer_adj.
+                let already = graph.layer_adj[layer][endpoint as usize]
+                    .iter()
+                    .any(|e| e.to == other_idx);
+                if already {
+                    continue;
+                }
+                let layer_mult = cost_model.layer_trace_cost[layer];
+                let cost = dist * layer_mult;
+                escape_edges.push((other_idx, cost));
+            }
+            for (other_idx, cost) in escape_edges {
+                graph.layer_adj[layer][endpoint as usize]
+                    .push(LayerEdge { to: other_idx, cost });
+                graph.layer_adj[layer][other_idx as usize]
+                    .push(LayerEdge { to: endpoint, cost });
+            }
+        }
+    }
 }
 
 /// Overall routing result.
