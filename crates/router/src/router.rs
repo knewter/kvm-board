@@ -206,7 +206,7 @@ pub fn bga_fanout_pass(
 ) -> BgaFanoutResult {
     use crate::obstacles::{LAYER_F_CU, Obstacle};
 
-    const FANOUT_DISTANCE: f64 = 0.4;
+    const FANOUT_DISTANCES: [f64; 6] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0];
     const MICROVIA_IDX: usize = 0;
     const INNER_LAYER: u8 = 1; // In1.Cu
 
@@ -261,49 +261,52 @@ pub fn bga_fanout_pass(
                 [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)]
             };
 
-            for (dx, dy) in candidates.iter() {
-                let ex = cx + dx * FANOUT_DISTANCE;
-                let ey = cy + dy * FANOUT_DISTANCE;
+            'dir_loop: for (dx, dy) in candidates.iter() {
+                for &dist in FANOUT_DISTANCES.iter() {
+                    let ex = cx + dx * dist;
+                    let ey = cy + dy * dist;
 
-                // Microvia must fit at the escape point without colliding
-                // with foreign obstacles.
-                if !obstacles.via_fits_at(ex, ey, microvia, Some(net_name.as_str())) {
-                    continue;
-                }
+                    // Microvia must fit at the escape point without colliding
+                    // with foreign obstacles.
+                    if !obstacles.via_fits_at(ex, ey, microvia, Some(net_name.as_str())) {
+                        continue;
+                    }
 
-                // Stub segment (F.Cu) must not cross foreign obstacles.
-                if obstacles.blocks_segment_on_layer(
-                    cx, cy, ex, ey, LAYER_F_CU, Some(net_name.as_str()),
-                ) {
-                    continue;
-                }
+                    // Stub segment (F.Cu) must not cross foreign obstacles.
+                    if obstacles.blocks_segment_on_layer(
+                        cx, cy, ex, ey, LAYER_F_CU, Some(net_name.as_str()),
+                    ) {
+                        continue;
+                    }
 
-                // Valid escape — emit, push stub + via obstacles, break.
-                result.escapes.push(BgaEscape {
-                    net_name: net_name.clone(),
-                    pad_position: (cx, cy),
-                    escape_position: (ex, ey),
-                    fanout_layer: LAYER_F_CU,
-                    inner_layer: INNER_LAYER,
-                    via_padstack_idx: MICROVIA_IDX as u32,
-                });
+                    // Valid escape — emit, push stub + via obstacles, break.
+                    result.escapes.push(BgaEscape {
+                        net_name: net_name.clone(),
+                        pad_position: (cx, cy),
+                        escape_position: (ex, ey),
+                        fanout_layer: LAYER_F_CU,
+                        inner_layer: INNER_LAYER,
+                        via_padstack_idx: MICROVIA_IDX as u32,
+                    });
 
-                // Stub trace on F.Cu (narrow BGA escape trace).
-                let stub_half = trace_width / 2.0;
-                obstacles.push(Obstacle::from_segment(
-                    cx, cy, ex, ey, stub_half, net_name, LAYER_F_CU,
-                ));
-                // Microvia obstacle on both F.Cu and In1.Cu at escape point.
-                let via_half = microvia.pad_diameter / 2.0;
-                for l in [LAYER_F_CU, INNER_LAYER] {
-                    obstacles.push(Obstacle::from_pad(
-                        ex, ey, via_half, via_half, microvia.clearance, net_name, l,
+                    // Stub trace on F.Cu (narrow BGA escape trace).
+                    let stub_half = trace_width / 2.0;
+                    obstacles.push(Obstacle::from_segment(
+                        cx, cy, ex, ey, stub_half, net_name, LAYER_F_CU,
                     ));
+                    // Microvia obstacle on both F.Cu and In1.Cu at escape point.
+                    let via_half = microvia.pad_diameter / 2.0;
+                    for l in [LAYER_F_CU, INNER_LAYER] {
+                        obstacles.push(Obstacle::from_pad(
+                            ex, ey, via_half, via_half, microvia.clearance, net_name, l,
+                        ));
+                    }
+                    emitted = true;
+                    break 'dir_loop;
                 }
-                emitted = true;
-                break;
             }
         }
+        let _ = emitted;
     }
 
     result
@@ -598,6 +601,19 @@ pub fn route_all_nets_3d(
     config: &RoutingConfig,
     _debug_dir: Option<&std::path::Path>,
 ) -> RoutingResult {
+    route_all_nets_3d_with_overrides(net_pins, initial_obstacles, config, _debug_dir, &Default::default())
+}
+
+/// Variant of `route_all_nets_3d` that accepts per-net endpoint overrides,
+/// used by the BGA fanout pre-pass to replace BGA pad endpoints with
+/// their (escape_x, escape_y, inner_layer) drop points.
+pub fn route_all_nets_3d_with_overrides(
+    net_pins: &[(String, Vec<Point>)],
+    initial_obstacles: &[crate::obstacles::Obstacle],
+    config: &RoutingConfig,
+    _debug_dir: Option<&std::path::Path>,
+    escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
+) -> RoutingResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS};
 
     let mut obstacles = LayeredObstacles::new(initial_obstacles.to_vec());
@@ -750,10 +766,26 @@ pub fn route_all_nets_3d(
         out
     }
 
-    for (net_name, pins) in ordered_pins.iter() {
-        if pins.len() < 2 {
+    for (net_name, pins_orig) in ordered_pins.iter() {
+        if pins_orig.len() < 2 {
             continue;
         }
+        // Phase 1 Task 1.5: BGA fanout pre-pass override.
+        // If this net has an escape override, substitute pin[0] (the BGA
+        // pad) with the escape position on the inner layer. The microvia
+        // + stub trace from the pad to the escape point were already
+        // emitted into the result + obstacle set by the fanout pre-pass.
+        let pins_owned: Vec<Point>;
+        let pins: &Vec<Point> = if let Some(&(ex, ey, il)) = escape_overrides.get(net_name) {
+            let mut v: Vec<Point> = pins_orig.clone();
+            if !v.is_empty() {
+                v[0] = Point::with_layer(ex, ey, il);
+            }
+            pins_owned = v;
+            &pins_owned
+        } else {
+            pins_orig
+        };
 
         // Phase 8: diff pair offset-twin shortcut. If this is an N net whose
         // P partner has already been routed, try to generate a parallel twin
@@ -1058,6 +1090,7 @@ pub fn route_design_v2_with_debug(
 
     // 2. Build initial obstacles from pads.
     let inflate = config.trace_width / 2.0 + config.clearance;
+    #[allow(unused_mut)]
     let mut initial_obs: Vec<crate::obstacles::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
         // Determinism: sort pad iteration by net name so initial obstacle
@@ -1076,10 +1109,119 @@ pub fn route_design_v2_with_debug(
 
     eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
 
+    // 2b. Phase 1 Task 1.5: BGA fanout pre-pass. For every BGA-sourced
+    // signal net, emit a microvia + stub that escapes the BGA pad onto
+    // In1.Cu, and register an endpoint override so the downstream router
+    // treats the escape point (not the BGA pad) as the starting pin.
+    let plane_map_for_fanout: std::collections::HashMap<String, String> = design.board.stackup
+        .as_ref()
+        .map(|stackup| {
+            stackup.iter()
+                .filter_map(|s| s.split_once(':')
+                    .map(|(layer, net)| (net.to_string(), layer.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut escape_overrides: std::collections::HashMap<String, (f64, f64, u8)> =
+        std::collections::HashMap::new();
+    let mut fanout_route_results: Vec<RouteResult> = Vec::new();
+    let mut fanout_via_results: Vec<ViaResult> = Vec::new();
+    if let Some(ref pad_pos) = config.pad_positions {
+        if !config.bga_pad_nets.is_empty() {
+            let bga_escape_clearance = config.bga_escape_clearance.unwrap_or(0.09);
+            // Build a working LayeredObstacles seeded with pad obstacles
+            // that use the tighter BGA escape clearance so the microvia
+            // via_fits check matches the physical geometry at 0.5mm
+            // pitch. The main routing pass uses the wider default
+            // clearance via the already-built `initial_obs`.
+            let bga_inflate = config.trace_width / 2.0 + bga_escape_clearance;
+            let mut bga_obs_vec: Vec<crate::obstacles::Obstacle> = Vec::new();
+            let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+            pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+            for (net, pads) in &pad_pos_sorted {
+                for &(px, py, hw, hh, layer, _shape, _rratio) in *pads {
+                    if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
+                    bga_obs_vec.push(crate::obstacles::Obstacle::from_pad(
+                        px, py, hw, hh, bga_inflate, net, layer));
+                }
+            }
+            let mut fanout_obs = crate::obstacles::LayeredObstacles::new(bga_obs_vec);
+            let fanout_result = bga_fanout_pass(
+                pad_pos,
+                &config.bga_pad_nets,
+                &mut fanout_obs,
+                &config.stackup,
+                &plane_map_for_fanout,
+                config.trace_width,
+                bga_escape_clearance,
+            );
+            eprintln!(
+                "  BGA fanout pre-pass: {} escapes emitted (of {} BGA nets)",
+                fanout_result.escapes.len(),
+                config.bga_pad_nets.len()
+            );
+            // Promote fanout escapes into pipeline artefacts + obstacle set.
+            for escape in &fanout_result.escapes {
+                escape_overrides.insert(
+                    escape.net_name.clone(),
+                    (escape.escape_position.0, escape.escape_position.1, escape.inner_layer),
+                );
+                // Stub trace on F.Cu from pad to escape point.
+                fanout_route_results.push(RouteResult {
+                    net_name: escape.net_name.clone(),
+                    points: vec![escape.pad_position, escape.escape_position],
+                    layer: config.stackup.layer_names.get(escape.fanout_layer as usize)
+                        .cloned()
+                        .unwrap_or_else(|| "F.Cu".to_string()),
+                    width: config.trace_width,
+                });
+                // Microvia at the escape point.
+                let microvia = &config.stackup.padstacks[escape.via_padstack_idx as usize];
+                fanout_via_results.push(ViaResult {
+                    net_name: escape.net_name.clone(),
+                    x: escape.escape_position.0,
+                    y: escape.escape_position.1,
+                    diameter: microvia.pad_diameter,
+                    drill: microvia.drill,
+                    layers: (
+                        config.stackup.layer_names.get(escape.fanout_layer as usize)
+                            .cloned().unwrap_or_else(|| "F.Cu".to_string()),
+                        config.stackup.layer_names.get(escape.inner_layer as usize)
+                            .cloned().unwrap_or_else(|| "In1.Cu".to_string()),
+                    ),
+                });
+            }
+            // Add ONLY the fanout stub/via obstacles to initial_obs
+            // (not the rebuilt pad obstacles with tighter clearance).
+            // The stubs and microvias need to appear in the main
+            // routing obstacle set so subsequent nets avoid them.
+            for escape in &fanout_result.escapes {
+                let stub_half = config.trace_width / 2.0 + config.clearance;
+                initial_obs.push(crate::obstacles::Obstacle::from_segment(
+                    escape.pad_position.0, escape.pad_position.1,
+                    escape.escape_position.0, escape.escape_position.1,
+                    stub_half, &escape.net_name, escape.fanout_layer,
+                ));
+                let microvia = &config.stackup.padstacks[escape.via_padstack_idx as usize];
+                let via_half = microvia.pad_diameter / 2.0;
+                for l in [escape.fanout_layer, escape.inner_layer] {
+                    initial_obs.push(crate::obstacles::Obstacle::from_pad(
+                        escape.escape_position.0, escape.escape_position.1,
+                        via_half, via_half, config.clearance, &escape.net_name, l,
+                    ));
+                }
+            }
+        }
+    }
+
     // 3. Route ALL nets through the 3D product-graph router.
-    let mut result = route_all_nets_3d(
-        &net_pins, &initial_obs, config, debug_dir,
+    let mut result = route_all_nets_3d_with_overrides(
+        &net_pins, &initial_obs, config, debug_dir, &escape_overrides,
     );
+    // Prepend fanout artefacts so they appear in the output alongside the
+    // main routes and vias.
+    result.routes.splice(0..0, fanout_route_results);
+    result.vias.splice(0..0, fanout_via_results);
 
     // 4. Power vias — drop plane-drop vias for any net whose name appears as
     // a suffix of a stackup entry like "In2.Cu:GND". Nets without a plane

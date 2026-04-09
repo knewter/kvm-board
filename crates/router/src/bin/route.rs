@@ -216,22 +216,34 @@ fn main() {
         }
     }
 
-    // Phase 7.2: populate bga_pad_nets from component footprints. Any component
-    // whose footprint name contains "BGA" contributes all its pin nets. Routes
-    // whose source is a BGA pad will then receive the bga_via_discount and be
-    // ordered first by route_all_nets_3d.
+    // Phase 7.2 / Phase 1 Task 1.5: populate bga_pad_nets by scanning
+    // net pin references and checking if the referenced component has a
+    // BGA footprint. The hierarchical TOML loader populates nets[].pins
+    // (Vec<String> of "comp.pin" refs) rather than component.pins, so we
+    // must walk nets instead of components.
+    let bga_refs: std::collections::HashSet<String> = design.components.iter()
+        .filter(|c| c.footprint.to_lowercase().contains("bga"))
+        .map(|c| c.ref_.clone())
+        .collect();
     let mut bga_pad_nets = std::collections::HashSet::<String>::new();
-    for component in &design.components {
-        let footprint_lower = component.footprint.to_lowercase();
-        if footprint_lower.contains("bga") {
-            for (_pin_name, net) in &component.pins {
-                if !net.is_empty() {
-                    bga_pad_nets.insert(net.clone());
+    if !bga_refs.is_empty() {
+        for net in &design.nets {
+            for pin_ref in &net.pins {
+                // pin_ref looks like "hdmi.U5.D1" or "R4.1" — strip the
+                // trailing ".<pin>" to get the component ref, then match
+                // against bga_refs.
+                if let Some(last_dot) = pin_ref.rfind('.') {
+                    let comp_ref = &pin_ref[..last_dot];
+                    if bga_refs.contains(comp_ref) {
+                        bga_pad_nets.insert(net.name.clone());
+                        break;
+                    }
                 }
             }
         }
     }
-    eprintln!("  Detected {} BGA pad nets", bga_pad_nets.len());
+    eprintln!("  Detected {} BGA pad nets (from {} BGA components)",
+        bga_pad_nets.len(), bga_refs.len());
     config.bga_pad_nets = bga_pad_nets;
 
     eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",
