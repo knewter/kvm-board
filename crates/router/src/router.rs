@@ -193,6 +193,36 @@ pub struct BgaFanoutResult {
     pub escapes: Vec<BgaEscape>,
 }
 
+/// Compute the centroid of all BGA pads for inside-out ordering.
+fn compute_bga_center(
+    pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    bga_pad_nets: &std::collections::HashSet<String>,
+) -> (f64, f64) {
+    let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
+    for net in bga_pad_nets {
+        if let Some(pads) = pad_positions.get(net.as_str()) {
+            for &(x, y, hw, _, layer, _, _) in pads {
+                if layer == 0 && hw <= 0.20 { sx += x; sy += y; n += 1.0; }
+            }
+        }
+    }
+    if n > 0.0 { (sx / n, sy / n) } else { (0.0, 0.0) }
+}
+
+/// Distance of the closest BGA pad of a net from the BGA center.
+fn bga_net_distance_from_center(
+    net: &str,
+    pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    center: (f64, f64),
+) -> f64 {
+    pad_positions.get(net).map(|pads| {
+        pads.iter().map(|&(x, y, hw, _, _, _, _)| {
+            if hw > 0.20 { f64::INFINITY }
+            else { ((x - center.0).powi(2) + (y - center.1).powi(2)).sqrt() }
+        }).fold(f64::INFINITY, f64::min)
+    }).unwrap_or(f64::INFINITY)
+}
+
 /// BGA fanout pre-pass (Phase 1 Task 1.3).
 ///
 /// For every net in `bga_pad_nets` that does NOT have a power-plane entry,
@@ -205,6 +235,9 @@ pub struct BgaFanoutResult {
 /// picks the primary axis order so neighboring BGA balls escape in opposite
 /// directions (a "dog-bone" pattern). Candidates are tried in priority
 /// order and the first valid (via fits, stub clear) escape wins.
+///
+/// SOTA: Nets are sorted inside-out (inner balls first) so inner pads
+/// escape before outer pads create blocking obstacles.
 pub fn bga_fanout_pass(
     pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     bga_pad_nets: &std::collections::HashSet<String>,
@@ -226,9 +259,14 @@ pub fn bga_fanout_pass(
     }
     let microvia = &stackup.padstacks[MICROVIA_IDX];
 
-    // Determinism: iterate nets in sorted order.
+    // Inside-out BGA fanout: inner balls escape first (SOTA technique).
+    let bga_center = compute_bga_center(pad_positions, bga_pad_nets);
     let mut nets_sorted: Vec<&String> = bga_pad_nets.iter().collect();
-    nets_sorted.sort();
+    nets_sorted.sort_by(|a, b| {
+        let da = bga_net_distance_from_center(a, pad_positions, bga_center);
+        let db = bga_net_distance_from_center(b, pad_positions, bga_center);
+        da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     for net_name in nets_sorted {
         // Skip power/plane nets — they connect via power plane drops, not traces.
