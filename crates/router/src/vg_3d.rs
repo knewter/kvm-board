@@ -271,7 +271,7 @@ pub fn build_layer_edges(
     let n = nodes.len();
     let mut adj: Vec<Vec<LayerEdge>> = vec![Vec::new(); n];
     let layer_mult = cost_model.layer_trace_cost[layer as usize];
-    const OCTI_TOLERANCE_DEG: f64 = 5.0;
+    const OCTI_TOLERANCE_DEG: f64 = 0.5;
     for i in 0..n {
         for j in (i + 1)..n {
             // Only allow edges that follow octilinear directions (0°/45°/90°/135°/…).
