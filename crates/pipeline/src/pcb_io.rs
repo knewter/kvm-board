@@ -561,10 +561,11 @@ pub fn build_placer_input(
                         let (first_idx, _, _, _, _, _) = *first;
                         let (last_idx, _, _, _, _, _) = *last;
                         if let (Some(&pos_a), Some(&pos_b)) = (fixed_positions.get(&first_idx), fixed_positions.get(&last_idx)) {
-                            // Tight exclusion: just the strip between header pin rows
-                            // (the module sits here; no other components allowed)
-                            let x_min = pos_a.0.min(pos_b.0) + 3.0; // inside the header pins
-                            let x_max = pos_a.0.max(pos_b.0) - 1.0;
+                            // Exclusion zone: covers the entire module socket area
+                            // with generous margins so no component overlaps
+                            // header pads (fixes C7/R4 vs J2 overlap).
+                            let x_min = pos_a.0.min(pos_b.0) - 4.0; // wide margin for pad overhang + clearance
+                            let x_max = pos_a.0.max(pos_b.0) + 2.0;
                             let y_min = pos_a.1.min(pos_b.1);
                             let y_max = y_min + 33.0; // header height
                             if x_max > x_min {

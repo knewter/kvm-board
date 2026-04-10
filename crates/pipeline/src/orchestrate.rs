@@ -12,7 +12,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use designgraph::DesignGraph;
 use pcb_placer::config::PlacerConfig;
 use pcb_placer::constraints::apply_constraints;
-use pcb_placer::legalize::legalize;
+use pcb_placer::legalize::{legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
@@ -566,6 +566,10 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             "details": { "displacement_mm": legal_result.total_displacement }
         }));
         write_progress(&site_pcb, &progress_steps, "running", None, None, None);
+
+        // 2b. SA refinement: swap-based annealing to reduce HPWL
+        eprintln!("  SA refinement (5000 swap iterations)...");
+        sa_refine(&mut placer_output, &placer_input, 5000);
 
         // 3. Apply fixed rotations from edge constraints, then apply placement
         let mut rotations = placer_output.rotations.clone();

@@ -201,6 +201,120 @@ pub fn legalize(
     }
 }
 
+/// SA refinement: short annealing pass that swaps pairs of movable components
+/// with similar footprint sizes. Swap-based SA preserves placement structure
+/// (no new overlaps) while allowing HPWL reduction. Only strict improvements
+/// or Boltzmann-accepted small regressions are kept.
+pub fn sa_refine(
+    output: &mut PlacerOutput,
+    input: &PlacerInput,
+    iterations: usize,
+) -> f64 {
+    use std::collections::HashSet;
+
+    let n = input.components.len();
+    if n < 2 { return 0.0; }
+
+    let mut rng_state: u64 = input.board_width.to_bits() ^ input.board_height.to_bits();
+    let mut rng = || -> f64 {
+        rng_state = rng_state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (rng_state >> 33) as f64 / (1u64 << 31) as f64
+    };
+
+    let fixed: HashSet<usize> = input.components.iter().enumerate()
+        .filter(|(_, c)| c.fixed).map(|(i, _)| i).collect();
+
+    // Build list of movable component indices
+    let movable: Vec<usize> = (0..n).filter(|i| !fixed.contains(i)).collect();
+    if movable.len() < 2 { return 0.0; }
+
+    // HPWL cost function
+    let hpwl = |positions: &[(f64, f64)]| -> f64 {
+        let mut total = 0.0;
+        for net in &input.netlist.nets {
+            if net.pins.len() < 2 { continue; }
+            let (mut xn, mut xx, mut yn, mut yx) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+            for pin in &net.pins {
+                let (cx, cy) = positions[pin.comp_idx];
+                let (px, py) = (cx + pin.offset_x, cy + pin.offset_y);
+                xn = xn.min(px); xx = xx.max(px);
+                yn = yn.min(py); yx = yx.max(py);
+            }
+            total += (xx - xn) + (yx - yn);
+        }
+        total
+    };
+
+    let initial_cost = hpwl(&output.positions);
+    let mut current_cost = initial_cost;
+    let t0 = current_cost * 0.005; // moderate initial temperature
+    let mut accepted = 0;
+    let nm = movable.len();
+
+    for iter in 0..iterations {
+        let t = t0 * (1.0 - iter as f64 / iterations as f64);
+
+        // Pick two random movable components
+        let ai = (rng() * nm as f64) as usize % nm;
+        let mut bi = (rng() * (nm - 1) as f64) as usize % (nm - 1);
+        if bi >= ai { bi += 1; }
+        let a = movable[ai];
+        let b = movable[bi];
+
+        // Only swap if components have similar sizes (within 2x)
+        let (wa, ha) = (input.components[a].width, input.components[a].height);
+        let (wb, hb) = (input.components[b].width, input.components[b].height);
+        let area_a = wa * ha;
+        let area_b = wb * hb;
+        if area_a > 2.0 * area_b || area_b > 2.0 * area_a {
+            continue;
+        }
+
+        // Swap positions
+        output.positions.swap(a, b);
+
+        // Check that the swapped components don't overlap with neighbors
+        // (since sizes may differ slightly, overlap is possible after swap)
+        let overlap_a = input.components.iter().enumerate().any(|(j, cj)| {
+            if j == a { return false; }
+            let (xj, yj) = output.positions[j];
+            let (xa, ya) = output.positions[a];
+            (xa - xj).abs() < (wa + cj.width) / 2.0 + 0.3
+                && (ya - yj).abs() < (ha + cj.height) / 2.0 + 0.3
+        });
+        let overlap_b = !overlap_a && input.components.iter().enumerate().any(|(j, cj)| {
+            if j == b || j == a { return false; }
+            let (xj, yj) = output.positions[j];
+            let (xb, yb) = output.positions[b];
+            (xb - xj).abs() < (wb + cj.width) / 2.0 + 0.3
+                && (yb - yj).abs() < (hb + cj.height) / 2.0 + 0.3
+        });
+
+        if overlap_a || overlap_b {
+            output.positions.swap(a, b); // undo
+            continue;
+        }
+
+        let new_cost = hpwl(&output.positions);
+        let delta = new_cost - current_cost;
+
+        if delta < 0.0 || (t > 1e-6 && rng() < (-delta / t).exp()) {
+            current_cost = new_cost;
+            accepted += 1;
+        } else {
+            output.positions.swap(a, b); // undo
+        }
+    }
+
+    eprintln!(
+        "  SA refine: {} accepted of {} iterations, HPWL {:.1} -> {:.1}",
+        accepted, iterations, initial_cost, current_cost
+    );
+    current_cost
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
