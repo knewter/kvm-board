@@ -15,7 +15,10 @@ pub struct LegalizeResult {
 }
 
 /// Extra separation beyond exact contact (mm).
-const NUDGE: f64 = 0.5;
+/// Must exceed the maximum pad overhang beyond body edge so pads from
+/// neighbouring components don't overlap. Typical 0805 passives overhang
+/// ~0.5mm; SOT-223 tab overhang is ~0.3mm. 0.8mm keeps courtyards clear.
+const NUDGE: f64 = 0.8;
 
 /// Find all overlapping pairs by O(n^2) AABB test.
 /// Returns indices (i, j) with i < j.

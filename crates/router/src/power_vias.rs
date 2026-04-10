@@ -106,12 +106,31 @@ pub struct PowerViaResult {
     pub stubs: Vec<RouteResult>,
 }
 
+/// Optional board boundary for filtering out off-board pads.
+pub struct BoardBounds {
+    pub x_min: f64,
+    pub y_min: f64,
+    pub x_max: f64,
+    pub y_max: f64,
+}
+
 pub fn place_power_vias(
     routes: &[RouteResult],
     existing_vias: &[ViaResult],
     pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     plane_map: &HashMap<String, String>,
     stackup: &Stackup,
+) -> PowerViaResult {
+    place_power_vias_bounded(routes, existing_vias, pad_positions, plane_map, stackup, None)
+}
+
+pub fn place_power_vias_bounded(
+    routes: &[RouteResult],
+    existing_vias: &[ViaResult],
+    pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    plane_map: &HashMap<String, String>,
+    stackup: &Stackup,
+    board_bounds: Option<&BoardBounds>,
 ) -> PowerViaResult {
     // ------------------------------------------------------------------
     // Padstack catalog
@@ -303,6 +322,13 @@ pub fn place_power_vias(
             // PTH pads already connect F.Cu ↔ B.Cu through the plane layers.
             if layer == 255 {
                 continue;
+            }
+            // Skip pads outside the board boundary — their power vias would
+            // be dangling because the zone fill can't reach them.
+            if let Some(bb) = board_bounds {
+                if px < bb.x_min || px > bb.x_max || py < bb.y_min || py > bb.y_max {
+                    continue;
+                }
             }
             let copper_layer = if layer == 3 { "B.Cu" } else { "F.Cu" };
 

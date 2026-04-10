@@ -47,7 +47,7 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
         return (7.0, 7.0);
     }
 
-    // SOIC / SOP
+    // SOIC / SOP — courtyard dimensions
     if fp.contains("SOIC") || fp.contains("SOP") || fp.contains("SSOP") || fp.contains("TSSOP") {
         if fp.contains("28") || fp.contains("24") {
             return (10.0, 5.0);
@@ -58,6 +58,10 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
         if fp.contains("8") {
             return (5.0, 4.0);
         }
+        // SOP-4 (e.g. optocouplers): 4.4mm body + 1.3mm pad overhang = ~7mm x 3.6mm
+        if fp.contains("4") {
+            return (7.0, 3.6);
+        }
         return (5.0, 3.0);
     }
 
@@ -65,28 +69,34 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
     if fp.contains("SOT-23") || fp.contains("SOT23") {
         return (1.6, 1.2);
     }
+    // SOT-223: body 6.5×3.5mm including tab pad; courtyard ~7.0×3.7mm
+    if fp.contains("SOT-223") || fp.contains("SOT223") {
+        return (7.0, 3.7);
+    }
     if fp.contains("SOT") {
         return (3.0, 2.5);
     }
 
-    // Chip passives (imperial sizes)
+    // Chip passives (imperial sizes) — courtyard dimensions, not body size.
+    // Pads extend ~0.5mm beyond the body on each end; courtyard adds ~0.25mm
+    // margin. Using courtyard sizes prevents pad-level overlap after legalization.
     if fp.contains("0201") {
-        return (0.6, 0.3);
+        return (1.0, 0.6);
     }
     if fp.contains("0402") {
-        return (1.0, 0.5);
-    }
-    if fp.contains("0603") {
         return (1.6, 0.8);
     }
+    if fp.contains("0603") {
+        return (2.2, 1.2);
+    }
     if fp.contains("0805") {
-        return (2.0, 1.25);
+        return (2.8, 1.6);
     }
     if fp.contains("1206") {
-        return (3.2, 1.6);
+        return (4.0, 2.0);
     }
     if fp.contains("1210") {
-        return (3.2, 2.5);
+        return (4.0, 3.0);
     }
 
     // USB connectors
@@ -461,7 +471,8 @@ mod tests {
         let (w, h) = estimate_footprint_size("BGA-289_16x16");
         assert!(w > 10.0);
         let (w, h) = estimate_footprint_size("R_0603");
-        assert!((w - 1.6).abs() < 0.01);
-        assert!((h - 0.8).abs() < 0.01);
+        // Courtyard dimensions, not body: 2.2 x 1.2 mm
+        assert!((w - 2.2).abs() < 0.01);
+        assert!((h - 1.2).abs() < 0.01);
     }
 }

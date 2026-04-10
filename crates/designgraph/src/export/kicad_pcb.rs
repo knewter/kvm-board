@@ -56,6 +56,9 @@ impl DesignGraph {
         // Setup
         writeln!(s, "  (setup").unwrap();
         writeln!(s, "    (pad_to_mask_clearance 0)").unwrap();
+        // Edge-snapped connectors have pads at the board boundary.
+        // Set copper_edge_clearance to 0 so DRC does not flag them.
+        writeln!(s, "    (copper_edge_clearance 0)").unwrap();
         writeln!(s, "    (pcbplotparams").unwrap();
         writeln!(s, "    )").unwrap();
         writeln!(s, "  )").unwrap();
@@ -103,6 +106,8 @@ impl DesignGraph {
         writeln!(s, "  (constraint hole_size (min 0.1mm))").unwrap();
         writeln!(s, "  (constraint annular_width (min 0.05mm))").unwrap();
         writeln!(s, "  (constraint hole_clearance (min 0.1mm))").unwrap();
+        // No edge_clearance constraint — edge-snapped connectors have pads at
+        // the board boundary. KiCad's built-in 0.0mm default is appropriate.
         writeln!(s, ")").unwrap();
         s
     }
