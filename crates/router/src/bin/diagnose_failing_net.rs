@@ -252,7 +252,7 @@ fn main() {
 
         // A* per tgt layer combination.
         for &tl in &tgt_layers {
-            match search(&graph, 0, sl, 1, tl, &cm) {
+            match search(&graph, 0, sl, 1, tl, &cm, None, 0.0) {
                 Some(path) => {
                     any_path_found = true;
                     min_g_to_tgt = Some(

@@ -79,7 +79,7 @@ fn search_finds_direct_path_in_open_area() {
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).expect("path");
+    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).expect("path");
     assert_eq!(path.states.first(), Some(&pack(0, LAYER_F_CU)));
     assert_eq!(path.states.last(), Some(&pack(1, LAYER_F_CU)));
     assert!(path.g_cost > 0.0);
@@ -97,7 +97,7 @@ fn search_uses_via_when_required() {
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).expect("path with via");
+    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).expect("path with via");
     let touched_layers: std::collections::HashSet<u8> =
         path.states.iter().map(|&s| state_layer(s)).collect();
     assert!(touched_layers.len() >= 2, "should change layers, touched: {:?}", touched_layers);
@@ -120,7 +120,7 @@ fn search_returns_none_when_no_path() {
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    assert!(search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).is_none());
+    assert!(search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).is_none());
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn path_to_route_emits_segments() {
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).unwrap();
+    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
     let (route, vias) = path_to_route(&path, &g, "TEST", 0.20);
     assert_eq!(route.net_name, "TEST");
     assert!(!route.segments.is_empty());
@@ -148,7 +148,7 @@ fn search_direct_path_no_unnecessary_bends() {
         Point::new(0.0, 0.0), Point::new(20.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).unwrap();
+    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
     // Direct path should be just src -> tgt = 2 states
     assert_eq!(path.states.len(), 2);
 }
@@ -162,7 +162,7 @@ fn coupling_reservoir_zero_when_paths_far_apart() {
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).unwrap();
+    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
     let p_route = Route3D {
         net_name: "P".into(),
         segments: vec![Segment3D { a: (0.0, 100.0), b: (10.0, 100.0), layer: LAYER_F_CU }],
@@ -180,7 +180,7 @@ fn coupling_reservoir_positive_when_paths_close() {
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm).unwrap();
+    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
     let p_route = Route3D {
         net_name: "P".into(),
         segments: vec![Segment3D { a: (0.0, 0.2), b: (10.0, 0.2), layer: LAYER_F_CU }],
@@ -213,7 +213,7 @@ fn heuristic_never_overestimates_actual_path_cost() {
         let lo = LayeredObstacles::new(obstacles);
         let g = ProductGraph::build(src, tgt, &lo, &stackup, None, &cm, 0.05);
         let goal_layer = rng.gen_range(0..4);
-        if let Some(path) = search(&g, 0, 0, 1, goal_layer, &cm) {
+        if let Some(path) = search(&g, 0, 0, 1, goal_layer, &cm, None, 0.0) {
             let h = heuristic(pack(0, 0), 1, goal_layer, &g.nodes, &cm);
             assert!(
                 h <= path.g_cost + 1e-6,

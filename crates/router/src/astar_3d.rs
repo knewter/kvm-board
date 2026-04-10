@@ -98,6 +98,8 @@ pub fn search(
     goal_node: u32,
     goal_layer: u8,
     cost_model: &CostModel,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
 ) -> Option<Path> {
     let start = pack(start_node, start_layer);
     let goal = pack(goal_node, goal_layer);
@@ -129,8 +131,21 @@ pub fn search(
             let nb_pos = graph.nodes[edge.to as usize];
             let new_dir = direction_octant(cur_pos, nb_pos);
             let bend = bend_penalty(cur_dir, new_dir, cost_model);
+
+            // Pathfinder-style congestion soft penalty.
+            let soft = if let Some(cong) = congestion {
+                let mid_x = (cur_pos.x + nb_pos.x) * 0.5;
+                let mid_y = (cur_pos.y + nb_pos.y) * 0.5;
+                let edge_len = ((nb_pos.x - cur_pos.x).powi(2)
+                    + (nb_pos.y - cur_pos.y).powi(2))
+                .sqrt();
+                cong.cost_at(mid_x, mid_y, cur_layer, p_fac) * edge_len
+            } else {
+                0.0
+            };
+
             let nb_state = pack(edge.to, cur_layer);
-            let tentative = cur_g + edge.cost + bend;
+            let tentative = cur_g + edge.cost + bend + soft;
             if tentative < *g_score.get(&nb_state).unwrap_or(&f64::INFINITY) {
                 g_score.insert(nb_state, tentative);
                 came_from.insert(nb_state, cur);

@@ -372,7 +372,7 @@ pub fn route_one_net_3d(
 ) -> Option<(Route3D, Vec<Via>)> {
     route_one_net_3d_with_locks(
         net_name, src_pad, tgt_pad, obstacles, stackup, cost_model,
-        width, corner_inflate, false, false,
+        width, corner_inflate, false, false, None, 0.0,
     )
 }
 
@@ -391,6 +391,8 @@ pub fn route_one_net_3d_with_locks(
     corner_inflate: f64,
     src_layer_locked: bool,
     tgt_layer_locked: bool,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
 ) -> Option<(Route3D, Vec<Via>)> {
     let src = Point::new(src_pad.0, src_pad.1);
     let tgt = Point::new(tgt_pad.0, tgt_pad.1);
@@ -455,7 +457,7 @@ pub fn route_one_net_3d_with_locks(
     let mut best: Option<(f64, crate::astar_3d::Path)> = None;
     for &sl in &src_layers {
         for &tl in &tgt_layers {
-            if let Some(path) = astar_search(&graph, 0, sl, 1, tl, cost_model) {
+            if let Some(path) = astar_search(&graph, 0, sl, 1, tl, cost_model, congestion, p_fac) {
                 let cost = path.g_cost;
                 if best.as_ref().map_or(true, |(c, _)| cost < *c) {
                     best = Some((cost, path));
@@ -980,6 +982,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 corner_inflate,
                 has_escape_override, // src_layer_locked
                 false,
+                None,
+                0.0,
             );
             if result.is_none() && has_escape_override {
                 // Fall back: unlock and route from the BGA pad's native
@@ -1004,6 +1008,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     corner_inflate,
                     false,
                     false,
+                    None,
+                    0.0,
                 );
             }
 
