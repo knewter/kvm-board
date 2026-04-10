@@ -99,6 +99,48 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
         return (4.0, 3.0);
     }
 
+    // Pin headers: PinHeader_RxC_P<pitch>mm — R rows, C cols
+    // Width = (R-1)*pitch + courtyard, Height = (C-1)*pitch + courtyard
+    if fp.contains("PINHEADER") {
+        // Parse rows x cols from e.g. "PinHeader_2x13_P2.54mm_Vertical"
+        let parts: Vec<&str> = fp.split(|c: char| c == '_' || c == 'X').collect();
+        let mut rows = 2u32;
+        let mut cols = 1u32;
+        let mut pitch = 2.54f64;
+        for (i, p) in parts.iter().enumerate() {
+            // Look for "2" followed by "13" pattern (RxC)
+            if let Ok(r) = p.parse::<u32>() {
+                if r <= 4 && i + 1 < parts.len() {
+                    if let Ok(c) = parts[i + 1].parse::<u32>() {
+                        if c >= 2 {
+                            rows = r;
+                            cols = c;
+                        }
+                    }
+                }
+            }
+            // Look for pitch: "P2.54MM" or "2.54MM"
+            if p.starts_with('P') {
+                if let Ok(pp) = p[1..].replace("MM", "").parse::<f64>() {
+                    pitch = pp;
+                }
+            }
+        }
+        let w = (rows as f64 - 1.0) * pitch + 3.0; // courtyard ~1.5mm each side
+        let h = (cols as f64 - 1.0) * pitch + 3.0;
+        return (w, h);
+    }
+
+    // HDMI connectors: ~15mm wide x 12mm deep (horizontal receptacle)
+    if fp.contains("HDMI") {
+        return (15.0, 12.0);
+    }
+
+    // FFC/FPC connectors: ~10mm wide x 5mm deep
+    if fp.contains("FFC") || fp.contains("FPC") || fp.contains("FH12") {
+        return (10.0, 5.0);
+    }
+
     // USB connectors
     if fp.contains("USB") {
         return (9.0, 7.0);
@@ -257,16 +299,29 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
                         if let Some(&idx) = ref_to_idx.get(hdr) {
                             let w = components[idx].width;
                             let h = components[idx].height;
+                            // Pin headers are naturally tall (long pin rows) — no
+                            // rotation needed on left/right edges. On top/bottom
+                            // edges, rotate 90° so the long axis runs horizontally.
+                            let (ew, eh, rot): (f64, f64, f64) = match side {
+                                Side::Top | Side::Bottom => (h, w, 90.0),
+                                _ => (w, h, 0.0),
+                            };
+                            // Center the pair on the board midpoint, spaced apart
+                            let n_headers = mc.headers.len() as f64;
+                            let total_span = (n_headers - 1.0) * spacing;
                             let offset = match side {
                                 Side::Top | Side::Bottom => {
-                                    board_w * 0.4 + (hi as f64) * spacing
+                                    board_w / 2.0 - total_span / 2.0 + (hi as f64) * spacing
                                 }
                                 Side::Left | Side::Right => {
-                                    board_h * 0.3 + (hi as f64) * spacing
+                                    board_h / 2.0 - total_span / 2.0 + (hi as f64) * spacing
                                 }
                             };
-                            let pos = edge_position(side, offset, w, h, board_w, board_h);
+                            let pos = edge_position(side, offset, ew, eh, board_w, board_h);
                             fixed_positions.insert(idx, pos);
+                            if rot.abs() > 0.1 {
+                                fixed_rotations.insert(idx, rot);
+                            }
                             edge_constraints.push(EdgeConstraint {
                                 ref_name: components[idx].ref_name.clone(),
                                 side,
@@ -316,7 +371,9 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
                     } else {
                         (w, h)
                     };
-                    let pos = edge_position(side, offset, ew, eh, board_w, board_h);
+                    // Read pcb_edge_offset from constraint if available
+                    let extra_offset = ec.pcb_edge_offset.unwrap_or(0.0);
+                    let pos = edge_position_with_offset(side, offset, ew, eh, board_w, board_h, extra_offset);
                     fixed_positions.insert(idx, pos);
                     if rot.abs() > 0.1 {
                         fixed_rotations.insert(idx, rot);
@@ -426,29 +483,37 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
 
 /// Compute the (x, y) position for a component snapped to a board edge.
 ///
-/// An inward offset of 3mm keeps connector pads within the board boundary.
-/// Without this, pads on the outward-facing side of edge connectors extend
-/// beyond the 120x92mm board outline, causing DRC unconnected errors.
+/// The inward offset keeps connector pads within the board boundary.
+/// `extra_inward` is an additional offset from the constraints (pcb_edge_offset).
 fn edge_position(side: Side, offset: f64, w: f64, h: f64, board_w: f64, board_h: f64) -> (f64, f64) {
-    // Inward offset: connectors have pin rows that extend well beyond the body
-    // center. HDMI connectors have pins ~10mm below body center. Using the FULL
-    // component dimension (not half) as inward offset ensures even asymmetric
-    // pin rows stay within the board boundary. Small passives (h<5mm) get 3mm.
+    edge_position_with_offset(side, offset, w, h, board_w, board_h, 0.0)
+}
+
+/// Like `edge_position` but with an additional explicit inward offset.
+///
+/// Inward offset: use half the perpendicular dimension plus a margin, so the
+/// component body + pads stay fully within the board boundary. The extra_inward
+/// parameter (from `pcb_edge_offset` in constraints.toml) is added on top.
+fn edge_position_with_offset(
+    side: Side, offset: f64, w: f64, h: f64,
+    board_w: f64, board_h: f64, extra_inward: f64,
+) -> (f64, f64) {
     match side {
         Side::Top => {
-            let inward = 3.0_f64.max(h);
+            // Perpendicular dimension is h; need h/2 + margin to keep pads on-board
+            let inward = 3.0_f64.max(h / 2.0 + 3.0) + extra_inward;
             (offset, inward)
         }
         Side::Bottom => {
-            let inward = 3.0_f64.max(h);
+            let inward = 3.0_f64.max(h / 2.0 + 3.0) + extra_inward;
             (offset, board_h - inward)
         }
         Side::Left => {
-            let inward = 3.0_f64.max(w);
+            let inward = 3.0_f64.max(w / 2.0 + 3.0) + extra_inward;
             (inward, offset)
         }
         Side::Right => {
-            let inward = 3.0_f64.max(w);
+            let inward = 3.0_f64.max(w / 2.0 + 3.0) + extra_inward;
             (board_w - inward, offset)
         }
     }

@@ -62,6 +62,129 @@ fn circle_vs_rect(cx: f64, cy: f64, r: f64, o: &Obs) -> bool {
     dx * dx + dy * dy < r * r
 }
 
+/// Check if a segment (capsule with half-width `hw`) overlaps a rectangle.
+/// Uses Minkowski sum: expand the rect by `hw` on each side, then check if
+/// the segment intersects the expanded rect.
+fn segment_vs_rect(x1: f64, y1: f64, x2: f64, y2: f64, hw: f64, o: &Obs) -> bool {
+    // Expand rect by half-width
+    let ex_min = o.x_min - hw;
+    let ey_min = o.y_min - hw;
+    let ex_max = o.x_max + hw;
+    let ey_max = o.y_max + hw;
+
+    // Check if either endpoint is inside expanded rect
+    if x1 >= ex_min && x1 <= ex_max && y1 >= ey_min && y1 <= ey_max {
+        return true;
+    }
+    if x2 >= ex_min && x2 <= ex_max && y2 >= ey_min && y2 <= ey_max {
+        return true;
+    }
+
+    // Check segment vs each edge of expanded rect using parametric intersection
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+
+    // Helper: does segment cross a horizontal line y=yv between x=xa..xb?
+    let crosses_h = |yv: f64, xa: f64, xb: f64| -> bool {
+        if dy.abs() < 1e-12 { return false; }
+        let t = (yv - y1) / dy;
+        if t < 0.0 || t > 1.0 { return false; }
+        let xi = x1 + t * dx;
+        xi >= xa && xi <= xb
+    };
+    // Helper: does segment cross a vertical line x=xv between y=ya..yb?
+    let crosses_v = |xv: f64, ya: f64, yb: f64| -> bool {
+        if dx.abs() < 1e-12 { return false; }
+        let t = (xv - x1) / dx;
+        if t < 0.0 || t > 1.0 { return false; }
+        let yi = y1 + t * dy;
+        yi >= ya && yi <= yb
+    };
+
+    crosses_h(ey_min, ex_min, ex_max)
+        || crosses_h(ey_max, ex_min, ex_max)
+        || crosses_v(ex_min, ey_min, ey_max)
+        || crosses_v(ex_max, ey_min, ey_max)
+}
+
+/// Check if a stub trace (capsule) from (sx,sy) to (ex,ey) with half-width `hw`
+/// crosses any foreign obstacle (rect, segment, or circular via).
+fn stub_crosses_foreign(
+    sx: f64, sy: f64, ex: f64, ey: f64, hw: f64,
+    own_net: &str,
+    rect_obs: &[Obs],
+    seg_obs: &[Seg],
+    circle_obs: &[Keepout],
+) -> bool {
+    // Check vs rectangular pad obstacles
+    for o in rect_obs {
+        if o.net == own_net { continue; }
+        if segment_vs_rect(sx, sy, ex, ey, hw, o) {
+            return true;
+        }
+    }
+    // Check vs trace segments: minimum distance between two segments must exceed
+    // sum of half-widths.
+    for s in seg_obs {
+        if s.net == own_net { continue; }
+        let min_d = hw + s.half_w;
+        if segments_min_dist2(sx, sy, ex, ey, s.x1, s.y1, s.x2, s.y2) < min_d * min_d {
+            return true;
+        }
+    }
+    // Check vs circular via keepouts
+    let stub_seg = Seg { x1: sx, y1: sy, x2: ex, y2: ey, half_w: hw, net: String::new() };
+    for v in circle_obs {
+        if v.net == own_net { continue; }
+        let min_d = hw + v.r;
+        if point_seg_dist2(v.x, v.y, &stub_seg) < min_d * min_d {
+            return true;
+        }
+    }
+    false
+}
+
+/// Squared minimum distance between two line segments.
+fn segments_min_dist2(
+    ax1: f64, ay1: f64, ax2: f64, ay2: f64,
+    bx1: f64, by1: f64, bx2: f64, by2: f64,
+) -> f64 {
+    // Check if segments intersect (distance = 0)
+    if segments_intersect(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) {
+        return 0.0;
+    }
+    // Min of point-to-segment distances for all 4 endpoint combinations
+    let sa = Seg { x1: ax1, y1: ay1, x2: ax2, y2: ay2, half_w: 0.0, net: String::new() };
+    let sb = Seg { x1: bx1, y1: by1, x2: bx2, y2: by2, half_w: 0.0, net: String::new() };
+    let d1 = point_seg_dist2(ax1, ay1, &sb);
+    let d2 = point_seg_dist2(ax2, ay2, &sb);
+    let d3 = point_seg_dist2(bx1, by1, &sa);
+    let d4 = point_seg_dist2(bx2, by2, &sa);
+    d1.min(d2).min(d3).min(d4)
+}
+
+/// Do two line segments intersect?
+fn segments_intersect(
+    ax1: f64, ay1: f64, ax2: f64, ay2: f64,
+    bx1: f64, by1: f64, bx2: f64, by2: f64,
+) -> bool {
+    let cross = |ox: f64, oy: f64, dx: f64, dy: f64, px: f64, py: f64| -> f64 {
+        dx * (py - oy) - dy * (px - ox)
+    };
+    let dx_a = ax2 - ax1;
+    let dy_a = ay2 - ay1;
+    let dx_b = bx2 - bx1;
+    let dy_b = by2 - by1;
+    let d1 = cross(ax1, ay1, dx_a, dy_a, bx1, by1);
+    let d2 = cross(ax1, ay1, dx_a, dy_a, bx2, by2);
+    let d3 = cross(bx1, by1, dx_b, dy_b, ax1, ay1);
+    let d4 = cross(bx1, by1, dx_b, dy_b, ax2, ay2);
+    if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+        return true;
+    }
+    false
+}
+
 /// Squared distance from a point to a line segment.
 fn point_seg_dist2(px: f64, py: f64, s: &Seg) -> f64 {
     let dx = s.x2 - s.x1;
@@ -389,6 +512,16 @@ pub fn place_power_vias_bounded(
                     let vy = py + radius * rad.sin();
                     for &(pad_d, drill, clear) in &candidates {
                         if fits(vx, vy, pad_d / 2.0, clear, &real_net, &rect_obs, &seg_obs, &circle_obs) {
+                            // Check the stub trace from pad to via doesn't cross
+                            // any foreign obstacle — this prevents power via stubs
+                            // from shorting across BGA pads of a different net.
+                            let stub_hw = micro_pad_d / 2.0;
+                            if stub_crosses_foreign(
+                                px, py, vx, vy, stub_hw,
+                                &real_net, &rect_obs, &seg_obs, &circle_obs,
+                            ) {
+                                continue; // try next candidate padstack or angle
+                            }
                             result_vias.push(ViaResult {
                                 net_name: real_net.clone(),
                                 x: vx,
