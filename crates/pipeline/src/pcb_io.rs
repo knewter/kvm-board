@@ -708,6 +708,28 @@ pub fn build_placer_input(
         None
     };
 
+    // BGA halo exclusion zones: keep components 3mm away from BGA array
+    // so fanout traces and vias have clear escape corridors on all sides.
+    // (Cypress ISPD 2025 calls this "macro halo".)
+    for &bga_idx in &bga_indices {
+        let w = components[bga_idx].width;
+        let h = components[bga_idx].height;
+        let halo = 3.0; // mm clearance on each side
+        // Use initial position if available, otherwise estimate center of board
+        let (cx, cy) = initial_positions.as_ref()
+            .and_then(|pos| pos.get(bga_idx).copied())
+            .unwrap_or((board_w / 3.0, board_h / 3.0));
+        exclusion_zones.push(Rect {
+            x: cx - w / 2.0 - halo,
+            y: cy - h / 2.0 - halo,
+            w: w + 2.0 * halo,
+            h: h + 2.0 * halo,
+        });
+        eprintln!("  BGA halo: ({:.1},{:.1}) {:.1}x{:.1}mm around {} at ({:.1},{:.1})",
+            cx - w/2.0 - halo, cy - h/2.0 - halo, w + 2.0*halo, h + 2.0*halo,
+            components[bga_idx].ref_name, cx, cy);
+    }
+
     let n_edge = edge_constraints.len();
     let n_near = near_pairs.len();
     let n_module = module_pairs.len();

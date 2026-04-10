@@ -293,7 +293,7 @@ pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> Place
     for iter in 0..5 {
         let cong = compute_rudy_congestion(&output, input);
         let max_c = cong.iter().flatten().cloned().fold(0.0f64, f64::max);
-        if max_c <= 1.5 {
+        if max_c <= 0.3 {
             eprintln!("  inflation: converged at iter {} (max_cong={:.2})", iter, max_c);
             break;
         }
@@ -303,8 +303,8 @@ pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> Place
             let (cx, cy) = output.positions[i];
             let (bx, by) = ((cx / 1.0).floor() as usize, (cy / 1.0).floor() as usize);
             let c = cong.get(by).and_then(|r| r.get(bx)).copied().unwrap_or(0.0);
-            if c > 1.0 {
-                let f = 1.0 + 0.1 * (c - 1.0).min(2.0);
+            if c > 0.2 {
+                let f = 1.0 + 0.15 * (c - 0.2).min(2.0);
                 comp.width *= f; comp.height *= f; any = true;
             }
         }
