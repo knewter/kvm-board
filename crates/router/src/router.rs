@@ -716,6 +716,11 @@ fn inject_endpoint_pad_escape(
                 if dist > ESCAPE_RADIUS_MM || dist < 1e-6 {
                     continue;
                 }
+                // Only allow octilinear escape edges (consistent with
+                // build_layer_edges filtering).
+                if !crate::vg_3d::is_octilinear(ep_pos, *other_pos, 5.0) {
+                    continue;
+                }
                 // Check if this edge already exists in layer_adj.
                 let already = graph.layer_adj[layer][endpoint as usize]
                     .iter()

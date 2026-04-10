@@ -104,6 +104,83 @@ pub fn build_vg_nodes(
         }
     }
 
+    // Octilinear waypoint nodes: L-bend intermediates between src and tgt,
+    // plus directional sample nodes from both endpoints. These ensure
+    // connectivity is maintained when non-octilinear edges are filtered.
+
+    // L-bend intermediates between src and tgt (horizontal-first and vertical-first).
+    for &(bend_x, bend_y) in &[(tgt.x, src.y), (src.x, tgt.y)] {
+        let p = Point::new(bend_x, bend_y);
+        if !point_inside_any_obstacle(p, obstacles) {
+            let key = q(p);
+            if seen.insert(key) {
+                nodes.push(p);
+            }
+        }
+    }
+
+    // Directional sample nodes along 8 octilinear directions from src, tgt,
+    // and between each endpoint and every existing obstacle corner.
+    // This creates stepping-stone nodes that are reachable via octilinear edges.
+    let octi_dirs: [(f64, f64); 8] = [
+        (1.0, 0.0), (std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
+        (0.0, 1.0), (-std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
+        (-1.0, 0.0), (-std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2),
+        (0.0, -1.0), (std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2),
+    ];
+    let octi_step_sizes = [1.0_f64, 2.0, 5.0, 10.0, 20.0];
+    for &origin in &[src, tgt] {
+        for &(dx, dy) in &octi_dirs {
+            for &step in &octi_step_sizes {
+                let p = Point::new(origin.x + dx * step, origin.y + dy * step);
+                // Stay within the local bbox.
+                if p.x < sx_min || p.x > sx_max || p.y < sy_min || p.y > sy_max {
+                    continue;
+                }
+                if point_inside_any_obstacle(p, obstacles) {
+                    continue;
+                }
+                let key = q(p);
+                if seen.insert(key) {
+                    nodes.push(p);
+                }
+            }
+        }
+    }
+
+    // For each obstacle corner (about to be added), add L-bend intermediates
+    // from src and tgt. Collect corner candidates first, then add intermediates.
+    let mut corner_candidates: Vec<Point> = Vec::new();
+    for o in obstacles.all_obstacles().iter() {
+        let corners = [
+            Point::new(o.x_min - corner_inflate, o.y_min - corner_inflate),
+            Point::new(o.x_max + corner_inflate, o.y_min - corner_inflate),
+            Point::new(o.x_max + corner_inflate, o.y_max + corner_inflate),
+            Point::new(o.x_min - corner_inflate, o.y_max + corner_inflate),
+        ];
+        for c in corners {
+            corner_candidates.push(c);
+        }
+    }
+    // Add L-bend intermediates between endpoints and corner candidates.
+    for &origin in &[src, tgt] {
+        for &c in &corner_candidates {
+            // Horizontal-first: (c.x, origin.y) and vertical-first: (origin.x, c.y).
+            for p in [Point::new(c.x, origin.y), Point::new(origin.x, c.y)] {
+                if p.x < sx_min || p.x > sx_max || p.y < sy_min || p.y > sy_max {
+                    continue;
+                }
+                if point_inside_any_obstacle(p, obstacles) {
+                    continue;
+                }
+                let key = q(p);
+                if seen.insert(key) {
+                    nodes.push(p);
+                }
+            }
+        }
+    }
+
     // Obstacle corners (existing logic).
     for o in obstacles.all_obstacles().iter() {
         let corners = [
@@ -140,6 +217,27 @@ fn halton(i: usize, base: usize) -> f64 {
     result
 }
 
+/// Check whether the segment from `a` to `b` is octilinear (within `tolerance_deg`
+/// of one of the 8 cardinal/diagonal directions: 0°, 45°, 90°, etc.).
+pub fn is_octilinear(a: Point, b: Point, tolerance_deg: f64) -> bool {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    if dx.abs() < 1e-6 && dy.abs() < 1e-6 {
+        return true; // same point
+    }
+    let angle = dy.atan2(dx).to_degrees();
+    // Normalize to [0, 360)
+    let angle = ((angle % 360.0) + 360.0) % 360.0;
+    for target in [0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0] {
+        let diff = (angle - target).abs();
+        let diff = diff.min(360.0 - diff); // wrap-around
+        if diff <= tolerance_deg {
+            return true;
+        }
+    }
+    false
+}
+
 /// True iff point (strictly or on boundary) lies inside any obstacle's AABB.
 fn point_inside_any_obstacle(p: Point, obstacles: &LayeredObstacles) -> bool {
     for o in obstacles.all_obstacles().iter() {
@@ -173,8 +271,13 @@ pub fn build_layer_edges(
     let n = nodes.len();
     let mut adj: Vec<Vec<LayerEdge>> = vec![Vec::new(); n];
     let layer_mult = cost_model.layer_trace_cost[layer as usize];
+    const OCTI_TOLERANCE_DEG: f64 = 5.0;
     for i in 0..n {
         for j in (i + 1)..n {
+            // Only allow edges that follow octilinear directions (0°/45°/90°/135°/…).
+            if !is_octilinear(nodes[i], nodes[j], OCTI_TOLERANCE_DEG) {
+                continue;
+            }
             if obstacles.blocks_segment_on_layer(
                 nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, layer, own_net,
             ) {
