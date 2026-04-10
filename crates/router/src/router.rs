@@ -708,11 +708,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     config: &RoutingConfig,
     _debug_dir: Option<&std::path::Path>,
     escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
-    mut suppressed_fanout: Option<&mut std::collections::HashSet<String>>,
+    suppressed_fanout: Option<&mut std::collections::HashSet<String>>,
 ) -> RoutingResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS};
 
-    let mut obstacles = LayeredObstacles::new(initial_obstacles.to_vec());
+    // Snapshot of initial obstacles used to rebuild per pass.
+    let initial_obstacles_vec: Vec<Obstacle> = initial_obstacles.to_vec();
+    #[allow(unused_assignments)]
+    let mut obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
     let mut routes: Vec<RouteResult> = Vec::new();
     let mut vias: Vec<ViaResult> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
@@ -875,6 +878,71 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         out
     }
 
+    // Pathfinder-style negotiated congestion loop. Each pass rips up all
+    // routes (by rebuilding `obstacles` from the snapshot) and re-routes every
+    // net with the congestion-aware soft penalty. History accumulates on
+    // over-used cells; `p_fac` grows each pass to push convergence.
+    //
+    // We track the single BEST pass (lowest `failed + overuse`) and restore
+    // its state at the end, since later passes' high congestion penalty can
+    // actually break previously-routing nets.
+    let mut congestion = crate::congestion::Congestion::new();
+    let mut p_fac: f64 = 0.5;
+    const HIST_FAC: f64 = 0.5;
+    const MAX_PASSES: usize = 30;
+    const NO_IMPROVEMENT_LIMIT: usize = 4;
+    let negotiation_multiplier = config.cost_model.negotiation_multiplier;
+
+    let mut prev_score: Option<usize> = None;
+    let mut no_improvement_count: usize = 0;
+    let mut pass_local_suppressed: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    let mut pathfinder_converged = false;
+    let mut last_pass_index: usize = 0;
+
+    // "Best-so-far" snapshot of routes/vias/failed across all passes. Used
+    // to recover from a late pass whose high p_fac broke a previously-working
+    // route.
+    let mut best_routes: Vec<RouteResult> = Vec::new();
+    let mut best_vias: Vec<ViaResult> = Vec::new();
+    let mut best_failed: Vec<String> = Vec::new();
+    let mut best_suppressed: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    let mut best_score: usize = usize::MAX;
+    let mut best_pass_index: usize = 0;
+
+    for pass in 0..MAX_PASSES {
+        last_pass_index = pass;
+        // Rip up: rebuild obstacles from initial snapshot. All per-net
+        // accumulators from the previous pass are discarded.
+        obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
+        routes.clear();
+        vias.clear();
+        failed.clear();
+        routed_p_nets.clear();
+        diff_pair_twin_count = 0;
+        diff_pair_fallback_count = 0;
+        pass_local_suppressed.clear();
+        // Track each net's committed Route3D so we can charge its cells into
+        // the congestion map after the pass body commits it. Routes are
+        // discharged implicitly between passes (the whole map is re-populated
+        // from zero by the pass's own charges).
+        let mut pass_committed_routes: std::collections::HashMap<String, Route3D> =
+            std::collections::HashMap::new();
+
+        // Congestion is discharged between passes because we rebuild occupancy
+        // from scratch; the history map is preserved (that's what makes the
+        // algorithm converge).
+        congestion = crate::congestion::Congestion::new_with_history(
+            congestion.cell_size,
+            congestion.take_history(),
+        );
+
+        eprintln!(
+            "  pathfinder pass {}: p_fac={:.3}",
+            pass, p_fac
+        );
+
     for (net_name, pins_orig) in ordered_pins.iter() {
         if pins_orig.len() < 2 {
             continue;
@@ -924,6 +992,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             },
                         ));
                     }
+                    // Charge congestion with the twin so subsequent nets in
+                    // the same pass see it as congested space.
+                    congestion.charge(&twin);
+                    pass_committed_routes.insert(net_name.clone(), twin);
                     routes.extend(twin_results);
                     diff_pair_twin_count += 1;
                     continue;
@@ -982,17 +1054,15 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 corner_inflate,
                 has_escape_override, // src_layer_locked
                 false,
-                None,
-                0.0,
+                Some(&congestion),
+                p_fac,
             );
             if result.is_none() && has_escape_override {
                 // Fall back: unlock and route from the BGA pad's native
                 // layer (F.Cu) instead of the fanout escape layer. The
                 // fanout microvia will be orphaned and must be suppressed
                 // from the final artefacts.
-                if let Some(ref mut set) = suppressed_fanout {
-                    set.insert(net_name.clone());
-                }
+                pass_local_suppressed.insert(net_name.clone());
                 // Retry with the original (pre-override) source on F.Cu.
                 // pins_orig[0] is the untouched BGA pad.
                 let bga_src = &pins_orig[0];
@@ -1008,8 +1078,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     corner_inflate,
                     false,
                     false,
-                    None,
-                    0.0,
+                    Some(&congestion),
+                    p_fac,
                 );
             }
 
@@ -1090,6 +1160,18 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             obstacles.push(obs);
         }
 
+        // Charge congestion with this net's cumulative Route3D so later nets
+        // in the same pass see its cells as congested.
+        if !net_route3d_segments.is_empty() {
+            let committed = Route3D {
+                net_name: net_name.clone(),
+                segments: net_route3d_segments.clone(),
+                width: net_route3d_width,
+            };
+            congestion.charge(&committed);
+            pass_committed_routes.insert(net_name.clone(), committed);
+        }
+
         // Phase 8: if this was a diff pair P net, stash the cumulative Route3D
         // so the N partner can offset_twin it when routed.
         if diff_pair_p_nets.contains(net_name) && !net_route3d_segments.is_empty() {
@@ -1104,6 +1186,75 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         }
     }
 
+        // Pathfinder pass convergence check.
+        let overuse_count = congestion.total_overuse();
+        // Score lower is better: heavily weight failed nets, then overuse.
+        // A failed net is worth more than any number of overused cells (bc
+        // each short can theoretically be ripped out, but a failed net means
+        // no trace at all and a guaranteed unconnected).
+        let score = failed.len() * 10_000 + overuse_count;
+        eprintln!(
+            "  pathfinder pass {}: overuse_cells={} routed={} failed={} score={}",
+            pass, overuse_count, pass_committed_routes.len(), failed.len(), score
+        );
+
+        if score < best_score {
+            best_score = score;
+            best_pass_index = pass;
+            best_routes = routes.clone();
+            best_vias = vias.clone();
+            best_failed = failed.clone();
+            best_suppressed = pass_local_suppressed.clone();
+        }
+
+        if overuse_count == 0 && failed.is_empty() {
+            eprintln!("  pathfinder converged at pass {}", pass);
+            pathfinder_converged = true;
+            break;
+        }
+
+        let improved = prev_score.map_or(true, |prev| score < prev);
+        prev_score = Some(score);
+        if !improved {
+            no_improvement_count += 1;
+            if no_improvement_count >= NO_IMPROVEMENT_LIMIT {
+                eprintln!(
+                    "  pathfinder no improvement for {} passes, exiting at pass {}",
+                    NO_IMPROVEMENT_LIMIT, pass
+                );
+                break;
+            }
+        } else {
+            no_improvement_count = 0;
+        }
+
+        congestion.update_history(HIST_FAC);
+        p_fac *= negotiation_multiplier;
+    } // end pathfinder pass loop
+
+    let _ = pathfinder_converged;
+
+    // Restore the best-so-far snapshot. This guards against the final pass
+    // being worse than an earlier one (can happen if p_fac grows large enough
+    // to block a previously-working route).
+    if best_score < usize::MAX {
+        eprintln!(
+            "  pathfinder selecting best pass {} (score={})",
+            best_pass_index, best_score
+        );
+        routes = best_routes;
+        vias = best_vias;
+        failed = best_failed;
+        pass_local_suppressed = best_suppressed;
+    }
+
+    // Propagate any pass-local suppressed fanout nets to the caller's set.
+    if let Some(set) = suppressed_fanout {
+        for name in pass_local_suppressed.iter() {
+            set.insert(name.clone());
+        }
+    }
+
     if !config.diff_pairs.is_empty() {
         eprintln!(
             "  Diff pairs: {} twins accepted, {} fell back to A*",
@@ -1115,7 +1266,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         routes,
         vias,
         failed,
-        iterations: 1,
+        iterations: last_pass_index + 1,
     }
 }
 

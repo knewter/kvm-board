@@ -9,8 +9,8 @@
 use crate::router::Route3D;
 use std::collections::HashMap;
 
-const DEFAULT_CELL_SIZE: f64 = 0.4;
-type CellKey = (u8, i16, i16);
+const DEFAULT_CELL_SIZE: f64 = 0.2;
+pub type CellKey = (u8, i16, i16);
 
 pub struct Congestion {
     pub cell_size: f64,
@@ -35,6 +35,23 @@ impl Congestion {
             occupancy: HashMap::new(),
             history: HashMap::new(),
         }
+    }
+
+    /// Construct a new congestion map with a given (persisted) history.
+    /// Used between Pathfinder passes to reset occupancy without losing the
+    /// accumulated historical congestion.
+    pub fn new_with_history(cell_size: f64, history: HashMap<CellKey, f64>) -> Self {
+        Congestion {
+            cell_size,
+            occupancy: HashMap::new(),
+            history,
+        }
+    }
+
+    /// Move the history out so the caller can hand it to a fresh
+    /// `new_with_history`. Leaves `self` with an empty history.
+    pub fn take_history(&mut self) -> HashMap<CellKey, f64> {
+        std::mem::take(&mut self.history)
     }
 
     fn cell_of(&self, x: f64, y: f64, layer: u8) -> CellKey {
