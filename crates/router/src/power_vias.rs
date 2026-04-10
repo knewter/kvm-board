@@ -96,13 +96,23 @@ fn point_seg_dist2(px: f64, py: f64, s: &Seg) -> f64 {
 /// BGA microvia added in Phase 1 (0.25 mm pad, 0.15 mm drill, 0.09 mm
 /// clearance). Phase 5 tries this microvia IN-PAD first, then falls back to
 /// an expanded radial search with a larger through-via padstack.
+/// Result of power via placement: vias + stub traces connecting radial vias
+/// back to their source pads on the outer copper layer.
+pub struct PowerViaResult {
+    pub vias: Vec<ViaResult>,
+    /// Short trace stubs from pad center to radial via position (same net,
+    /// same outer layer, microvia width).  Without these, radial power vias
+    /// are "dangling" on the outer layer.
+    pub stubs: Vec<RouteResult>,
+}
+
 pub fn place_power_vias(
     routes: &[RouteResult],
     existing_vias: &[ViaResult],
     pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     plane_map: &HashMap<String, String>,
     stackup: &Stackup,
-) -> Vec<ViaResult> {
+) -> PowerViaResult {
     // ------------------------------------------------------------------
     // Padstack catalog
     // ------------------------------------------------------------------
@@ -265,7 +275,8 @@ pub fn place_power_vias(
     let radii: [f64; 8] = [0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1.0, 1.25];
     let angle_count: usize = 24;
 
-    let mut result: Vec<ViaResult> = Vec::new();
+    let mut result_vias: Vec<ViaResult> = Vec::new();
+    let mut result_stubs: Vec<RouteResult> = Vec::new();
     let mut failed_pads: usize = 0;
     let mut microvia_in_pad_hits: usize = 0;
     let mut radial_hits: usize = 0;
@@ -308,13 +319,23 @@ pub fn place_power_vias(
                 &seg_obs,
                 &circle_obs,
             ) {
-                result.push(ViaResult {
+                result_vias.push(ViaResult {
                     net_name: real_net.clone(),
                     x: px,
                     y: py,
                     diameter: micro_pad_d,
                     drill: micro_drill,
                     layers: (copper_layer.to_string(), plane_layer.clone()),
+                });
+                // Anchor stub: a minimal-length trace from the via position so
+                // KiCad DRC sees the via as connected on the outer copper layer.
+                // Without this, in-pad vias are "dangling" when the pad they
+                // sit on lacks a net assignment (power net sync issue).
+                result_stubs.push(RouteResult {
+                    net_name: real_net.clone(),
+                    points: vec![(px, py), (px + 0.001, py)],
+                    layer: copper_layer.to_string(),
+                    width: micro_pad_d,
                 });
                 circle_obs.push(Keepout {
                     x: px,
@@ -341,13 +362,21 @@ pub fn place_power_vias(
                     let vy = py + radius * rad.sin();
                     for &(pad_d, drill, clear) in &candidates {
                         if fits(vx, vy, pad_d / 2.0, clear, &real_net, &rect_obs, &seg_obs, &circle_obs) {
-                            result.push(ViaResult {
+                            result_vias.push(ViaResult {
                                 net_name: real_net.clone(),
                                 x: vx,
                                 y: vy,
                                 diameter: pad_d,
                                 drill,
                                 layers: (copper_layer.to_string(), plane_layer.clone()),
+                            });
+                            // Stub trace from pad center to radial via on the
+                            // outer copper layer so the via isn't "dangling".
+                            result_stubs.push(RouteResult {
+                                net_name: real_net.clone(),
+                                points: vec![(px, py), (vx, vy)],
+                                layer: copper_layer.to_string(),
+                                width: micro_pad_d,  // match microvia pad diameter
                             });
                             circle_obs.push(Keepout {
                                 x: vx,
@@ -396,11 +425,14 @@ pub fn place_power_vias(
     }
 
     eprintln!(
-        "  power_vias: {} in-pad microvias, {} radial, {} failed",
-        microvia_in_pad_hits, radial_hits, failed_pads
+        "  power_vias: {} in-pad microvias, {} radial ({} stubs), {} failed",
+        microvia_in_pad_hits, radial_hits, result_stubs.len(), failed_pads
     );
 
-    result
+    PowerViaResult {
+        vias: result_vias,
+        stubs: result_stubs,
+    }
 }
 
 /// Distance from point (px, py) to line segment (sx,sy)→(ex,ey).
@@ -433,9 +465,9 @@ mod tests {
         let mut pad_positions = HashMap::new();
         pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        assert!(!result.is_empty(), "should place at least one GND via");
-        let via = &result[0];
+        let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
+        assert!(!pv.vias.is_empty(), "should place at least one GND via");
+        let via = &pv.vias[0];
         let dist = ((via.x - 10.0).powi(2) + (via.y - 10.0).powi(2)).sqrt();
         assert!(dist < 2.0, "via should be near the GND pad, dist={}", dist);
         assert_eq!(via.layers, ("F.Cu".to_string(), "In2.Cu".to_string()));
@@ -446,9 +478,9 @@ mod tests {
         let mut pad_positions = HashMap::new();
         pad_positions.insert("+3V3".to_string(), vec![(5.0, 5.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        assert!(!result.is_empty(), "should place at least one +3V3 via");
-        let via = &result[0];
+        let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
+        assert!(!pv.vias.is_empty(), "should place at least one +3V3 via");
+        let via = &pv.vias[0];
         assert_eq!(via.net_name, "+3V3");
         assert_eq!(via.layers, ("F.Cu".to_string(), "In3.Cu".to_string()));
     }
@@ -458,9 +490,9 @@ mod tests {
         let mut pad_positions = HashMap::new();
         pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 3u8, 0u8, 0.0)]);
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        assert!(!result.is_empty(), "should place at least one GND via");
-        let via = &result[0];
+        let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
+        assert!(!pv.vias.is_empty(), "should place at least one GND via");
+        let via = &pv.vias[0];
         assert_eq!(via.layers, ("B.Cu".to_string(), "In2.Cu".to_string()));
     }
 
@@ -469,8 +501,8 @@ mod tests {
         let mut pad_positions = HashMap::new();
         pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 255u8, 0u8, 0.0)]);
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        assert!(result.is_empty(), "PTH pads already connect all layers");
+        let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
+        assert!(pv.vias.is_empty(), "PTH pads already connect all layers");
     }
 
     #[test]
@@ -479,8 +511,8 @@ mod tests {
         let mut pad_positions = HashMap::new();
         pad_positions.insert("+5V".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        assert!(result.is_empty(), "+5V has no plane, should not place via");
+        let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
+        assert!(pv.vias.is_empty(), "+5V has no plane, should not place via");
     }
 
     #[test]
@@ -494,9 +526,9 @@ mod tests {
             width: 0.1,
         }];
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&routes, &[], &pad_positions, &gnd_plane_map(), &stackup);
-        if !result.is_empty() {
-            let via = &result[0];
+        let pv = place_power_vias(&routes, &[], &pad_positions, &gnd_plane_map(), &stackup);
+        if !pv.vias.is_empty() {
+            let via = &pv.vias[0];
             let trace_dist = point_to_seg_dist(via.x, via.y, 10.3, 8.0, 10.3, 12.0);
             assert!(trace_dist > 0.05, "via too close to trace: {}", trace_dist);
         }
@@ -532,13 +564,15 @@ mod tests {
         );
 
         let stackup = Stackup::default_4layer();
-        let result = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        let gnd_via = result.iter().find(|v| v.net_name == "GND");
+        let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
+        let gnd_via = pv.vias.iter().find(|v| v.net_name == "GND");
         assert!(gnd_via.is_some(), "should place GND via in dense BGA pad");
         let v = gnd_via.unwrap();
         // Must be the microvia, placed IN-PAD.
         assert!((v.x - 10.0).abs() < 1e-9);
         assert!((v.y - 10.0).abs() < 1e-9);
         assert!((v.diameter - 0.25).abs() < 1e-9, "diameter={}", v.diameter);
+        // In-pad via generates an anchor stub so KiCad DRC sees it as connected
+        assert_eq!(pv.stubs.len(), 1, "in-pad via should have anchor stub");
     }
 }

@@ -353,6 +353,12 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         if let Err(e) = std::fs::write(&round_pcb, &pcb_text) {
             eprintln!("  ERROR writing PCB: {e}");
         }
+        // Write .kicad_dru alongside the PCB so DRC respects our design rules
+        let dru_path = round_pcb.with_extension("kicad_dru");
+        let dru_text = design.to_kicad_dru();
+        if let Err(e) = std::fs::write(&dru_path, &dru_text) {
+            eprintln!("  warning: failed to write DRU: {e}");
+        }
 
         // 5. Finalize: embed footprints + sync nets + add zones (BEFORE routing)
         eprintln!("  finalizing PCB (embed footprints + net sync + zones)...");

@@ -188,9 +188,25 @@ def add_zones(pcb_path: Path, cfg: "BoardConfig") -> None:
     gnd_net = net_nums.get("GND", 0)
     v33_net = net_nums.get("+3V3", 0)
 
-    ox, oy = cfg.origin_x, cfg.origin_y
-    x1, y1 = ox, oy
-    x2, y2 = ox + cfg.width, oy + cfg.height
+    # Derive zone boundaries from the actual Edge.Cuts board outline in the PCB
+    # rather than the BoardConfig origin, which may not match the placement
+    # coordinate system.
+    edge_xs, edge_ys = [], []
+    for m in re.finditer(
+        r'\(gr_line\s+\(start\s+([\d.e+-]+)\s+([\d.e+-]+)\)\s+\(end\s+([\d.e+-]+)\s+([\d.e+-]+)\).*?Edge\.Cuts',
+        content,
+    ):
+        edge_xs.extend([float(m.group(1)), float(m.group(3))])
+        edge_ys.extend([float(m.group(2)), float(m.group(4))])
+
+    if edge_xs:
+        x1, y1 = min(edge_xs), min(edge_ys)
+        x2, y2 = max(edge_xs), max(edge_ys)
+    else:
+        # Fallback: use config
+        ox, oy = cfg.origin_x, cfg.origin_y
+        x1, y1 = ox, oy
+        x2, y2 = ox + cfg.width, oy + cfg.height
     margin = 0.3
 
     zones = []

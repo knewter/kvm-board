@@ -34,9 +34,18 @@ impl DesignGraph {
         writeln!(s).unwrap();
 
         // General section
+        let has_blind_vias = self.routing.as_ref().map_or(false, |r| {
+            r.vias.iter().any(|v| {
+                !((v.layers.0 == "F.Cu" && v.layers.1 == "B.Cu")
+                    || (v.layers.0 == "B.Cu" && v.layers.1 == "F.Cu"))
+            })
+        });
         writeln!(s, "  (general").unwrap();
         writeln!(s, "    (thickness 1.6)").unwrap();
         writeln!(s, "    (legacy_teardrops no)").unwrap();
+        if has_blind_vias {
+            writeln!(s, "    (allow_blind_buried_vias yes)").unwrap();
+        }
         writeln!(s, "  )").unwrap();
         writeln!(s).unwrap();
 
@@ -47,6 +56,8 @@ impl DesignGraph {
         // Setup
         writeln!(s, "  (setup").unwrap();
         writeln!(s, "    (pad_to_mask_clearance 0)").unwrap();
+        writeln!(s, "    (pcbplotparams").unwrap();
+        writeln!(s, "    )").unwrap();
         writeln!(s, "  )").unwrap();
         writeln!(s).unwrap();
 
@@ -74,6 +85,25 @@ impl DesignGraph {
         // Close
         writeln!(s, ")").unwrap();
 
+        s
+    }
+
+    /// Generate a KiCad design-rules file (`.kicad_dru`) that relaxes the
+    /// board-level minimums to match the router's actual parameters.
+    /// Without this, KiCad DRC flags every trace/via against its built-in
+    /// defaults (0.2mm track, 0.5mm via, 0.3mm drill).
+    pub fn to_kicad_dru(&self) -> String {
+        let mut s = String::with_capacity(512);
+        writeln!(s, "(version 1)").unwrap();
+        writeln!(s).unwrap();
+        writeln!(s, "(rule \"pipeline_minimums\"").unwrap();
+        writeln!(s, "  (constraint clearance (min 0.1mm))").unwrap();
+        writeln!(s, "  (constraint track_width (min 0.1mm))").unwrap();
+        writeln!(s, "  (constraint via_diameter (min 0.2mm))").unwrap();
+        writeln!(s, "  (constraint hole_size (min 0.1mm))").unwrap();
+        writeln!(s, "  (constraint annular_width (min 0.05mm))").unwrap();
+        writeln!(s, "  (constraint hole_clearance (min 0.1mm))").unwrap();
+        writeln!(s, ")").unwrap();
         s
     }
 
@@ -140,6 +170,21 @@ impl DesignGraph {
     }
 
     fn write_net_classes(&self, s: &mut String) {
+        // Always emit a Default net class with router-matched design rules so
+        // KiCad DRC doesn't flag every trace/via against the built-in defaults
+        // (0.2mm clearance, 0.25mm trace, 0.6mm via).
+        let has_default = self.board.net_classes.iter().any(|nc| nc.name == "Default");
+        if !has_default {
+            writeln!(s, "  (net_class \"Default\" \"\"").unwrap();
+            writeln!(s, "    (clearance 0.1)").unwrap();
+            writeln!(s, "    (trace_width 0.1)").unwrap();
+            writeln!(s, "    (via_dia 0.45)").unwrap();
+            writeln!(s, "    (via_drill 0.2)").unwrap();
+            writeln!(s, "    (uvia_dia 0.25)").unwrap();
+            writeln!(s, "    (uvia_drill 0.15)").unwrap();
+            writeln!(s, "  )").unwrap();
+        }
+
         for nc in &self.board.net_classes {
             writeln!(
                 s,
@@ -162,17 +207,17 @@ impl DesignGraph {
             }
             writeln!(s, "  )").unwrap();
         }
-        if !self.board.net_classes.is_empty() {
-            writeln!(s).unwrap();
-        }
+        writeln!(s).unwrap();
     }
 
     fn write_board_outline(&self, s: &mut String) {
         let w = self.board.width;
         let h = self.board.height;
-        // A4 page: 297 x 210, with title block offset
-        let ox = (297.0 - w) / 2.0;
-        let oy = (210.0 - h) / 2.0 - 10.0;
+        // Place board outline at origin — must match the placement coordinates
+        // used by write_footprints/write_traces/write_vias so zones (which the
+        // finalize script derives from the board outline) cover all copper.
+        let ox = 0.0;
+        let oy = 0.0;
 
         let corners = [
             (ox, oy),
@@ -274,9 +319,15 @@ impl DesignGraph {
 
         for via in &routing.vias {
             let net_id = net_index(&via.net);
+            // KiCad requires `(via blind ...)` for blind/buried vias that don't
+            // span F.Cu↔B.Cu.  Without it, KiCad treats them as through-hole and
+            // ignores the layer pair, producing dangling-via DRC errors.
+            let is_through = (via.layers.0 == "F.Cu" && via.layers.1 == "B.Cu")
+                || (via.layers.0 == "B.Cu" && via.layers.1 == "F.Cu");
+            let via_type = if is_through { "via" } else { "via blind" };
             writeln!(
                 s,
-                "  (via (at {:.4} {:.4}) (size {:.4}) (drill {:.4}) (layers \"{}\" \"{}\") (net {net_id}))",
+                "  ({via_type} (at {:.4} {:.4}) (size {:.4}) (drill {:.4}) (layers \"{}\" \"{}\") (net {net_id}))",
                 via.x, via.y, via.diameter, via.drill, via.layers.0, via.layers.1
             ).unwrap();
         }
@@ -388,9 +439,40 @@ mod tests {
         assert!(pcb.contains("(segment (start 100.0000 80.0000) (end 110.0000 80.0000)"));
         assert!(pcb.contains("(net 1)")); // VCC = net 1
 
-        // Vias
+        // Vias — through-hole (F.Cu→B.Cu) should be plain `(via ...)`
         assert!(pcb.contains("(via (at 105.0000 82.0000)"));
         assert!(pcb.contains("(net 2)")); // GND = net 2
+
+        // Default net class with router-matched design rules
+        assert!(pcb.contains("(net_class \"Default\" \"\""));
+        assert!(pcb.contains("(clearance 0.1)"));
+        assert!(pcb.contains("(trace_width 0.1)"));
+        assert!(pcb.contains("(via_dia 0.45)"));
+        assert!(pcb.contains("(via_drill 0.2)"));
+    }
+
+    #[test]
+    fn blind_vias_get_blind_keyword() {
+        let mut dg = minimal_graph();
+        // Add a blind via (F.Cu → In1.Cu)
+        if let Some(ref mut routing) = dg.routing {
+            routing.vias.push(Via {
+                net: "VCC".into(),
+                x: 102.0,
+                y: 81.0,
+                diameter: 0.25,
+                drill: 0.15,
+                layers: ("F.Cu".into(), "In1.Cu".into()),
+            });
+        }
+        let pcb = dg.to_kicad_pcb();
+
+        // Through-hole via should NOT have "blind" keyword
+        assert!(pcb.contains("(via (at 105.0000 82.0000)"));
+        // Blind via should have "blind" keyword
+        assert!(pcb.contains("(via blind (at 102.0000 81.0000)"));
+        // Setup should enable blind/buried vias
+        assert!(pcb.contains("(allow_blind_buried_vias yes)"));
     }
 
     #[test]

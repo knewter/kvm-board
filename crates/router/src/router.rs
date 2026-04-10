@@ -1680,9 +1680,10 @@ pub fn route_design_v2_with_debug(
     if let Some(ref pad_pos) = config.pad_positions {
         eprintln!("  Power plane map: {:?}", plane_map);
         let before = result.vias.len();
-        let power_vias = crate::power_vias::place_power_vias(
+        let pv = crate::power_vias::place_power_vias(
             &result.routes, &result.vias, pad_pos, &plane_map, &config.stackup);
-        result.vias.extend(power_vias);
+        result.vias.extend(pv.vias);
+        result.routes.extend(pv.stubs);
         eprintln!("  Power vias: {} added ({} total)", result.vias.len() - before, result.vias.len());
     }
 
