@@ -149,9 +149,78 @@ fn clamp_y(cy: f64, h: f64, board_h: f64) -> f64 {
     cy.max(h / 2.0).min(board_h - h / 2.0)
 }
 
+/// Check if any movable component overlaps an exclusion zone.
+fn has_exclusion_zone_violation(
+    positions: &[(f64, f64)],
+    components: &[Component],
+    exclusion_zones: &[crate::types::Rect],
+) -> bool {
+    for (i, comp) in components.iter().enumerate() {
+        if comp.fixed { continue; }
+        let (cx, cy) = positions[i];
+        let hw = comp.width / 2.0;
+        let hh = comp.height / 2.0;
+        for zone in exclusion_zones {
+            let ox = ((cx + hw).min(zone.x + zone.w) - (cx - hw).max(zone.x)).max(0.0);
+            let oy = ((cy + hh).min(zone.y + zone.h) - (cy - hh).max(zone.y)).max(0.0);
+            if ox > 0.0 && oy > 0.0 { return true; }
+        }
+    }
+    false
+}
+
+/// Push movable components out of exclusion zones. Returns displacement.
+fn enforce_exclusion_zones(
+    output: &mut PlacerOutput,
+    input: &PlacerInput,
+) -> f64 {
+    let mut disp = 0.0;
+    let n = input.components.len();
+    for i in 0..n {
+        if input.components[i].fixed { continue; }
+        let (cx, cy) = output.positions[i];
+        let hw = input.components[i].width / 2.0;
+        let hh = input.components[i].height / 2.0;
+
+        for zone in &input.exclusion_zones {
+            let comp_left = cx - hw;
+            let comp_right = cx + hw;
+            let comp_top = cy - hh;
+            let comp_bottom = cy + hh;
+
+            let zone_right = zone.x + zone.w;
+            let zone_bottom = zone.y + zone.h;
+
+            let ox = (comp_right.min(zone_right) - comp_left.max(zone.x)).max(0.0);
+            let oy = (comp_bottom.min(zone_bottom) - comp_top.max(zone.y)).max(0.0);
+
+            if ox > 0.0 && oy > 0.0 {
+                if ox <= oy {
+                    if cx < zone.x + zone.w / 2.0 {
+                        output.positions[i].0 = zone.x - hw - NUDGE;
+                    } else {
+                        output.positions[i].0 = zone_right + hw + NUDGE;
+                    }
+                } else {
+                    if cy < zone.y + zone.h / 2.0 {
+                        output.positions[i].1 = zone.y - hh - NUDGE;
+                    } else {
+                        output.positions[i].1 = zone_bottom + hh + NUDGE;
+                    }
+                }
+                output.positions[i].0 = output.positions[i].0.clamp(hw, input.board_width - hw);
+                output.positions[i].1 = output.positions[i].1.clamp(hh, input.board_height - hh);
+                disp += ox.min(oy) + NUDGE;
+            }
+        }
+    }
+    disp
+}
+
 /// Run iterative push-apart legalization on placement output.
 ///
-/// Modifies `output.positions` in place to resolve all AABB overlaps.
+/// Modifies `output.positions` in place to resolve all AABB overlaps
+/// and exclusion zone violations.
 /// Returns `LegalizeResult` with `ok = true` if all overlaps resolved.
 pub fn legalize(
     output: &mut PlacerOutput,
@@ -160,9 +229,10 @@ pub fn legalize(
 ) -> LegalizeResult {
     let mut total_displacement = 0.0;
 
-    // Fast path
+    // Fast path: no overlaps AND no exclusion zone violations
     let overlaps = find_overlaps(&output.positions, &input.components);
-    if overlaps.is_empty() {
+    let has_ez = has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+    if overlaps.is_empty() && !has_ez {
         return LegalizeResult {
             ok: true,
             iterations: 0,
@@ -172,7 +242,8 @@ pub fn legalize(
 
     for iteration in 1..=max_iterations {
         let overlaps = find_overlaps(&output.positions, &input.components);
-        if overlaps.is_empty() {
+        let has_ez = has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+        if overlaps.is_empty() && !has_ez {
             return LegalizeResult {
                 ok: true,
                 iterations: iteration - 1,
@@ -190,12 +261,16 @@ pub fn legalize(
                 input.board_height,
             );
         }
+
+        // Exclusion zone enforcement: push movable components out of zones.
+        total_displacement += enforce_exclusion_zones(output, input);
     }
 
     // Check final state
     let overlaps = find_overlaps(&output.positions, &input.components);
+    let has_ez = has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
     LegalizeResult {
-        ok: overlaps.is_empty(),
+        ok: overlaps.is_empty() && !has_ez,
         iterations: max_iterations,
         total_displacement,
     }
@@ -347,5 +422,44 @@ mod tests {
         let result = legalize(&mut output, &input, 100);
         assert!(result.ok);
         assert_eq!(result.iterations, 0);
+    }
+
+    #[test]
+    fn exclusion_zone_pushes_component_out() {
+        use crate::types::Rect;
+        let input = PlacerInput {
+            board_width: 100.0,
+            board_height: 100.0,
+            components: vec![
+                Component { ref_name: "R1".into(), width: 4.0, height: 2.0, fixed: false },
+            ],
+            netlist: Default::default(),
+            near_pairs: vec![],
+            module_pairs: vec![],
+            exclusion_zones: vec![
+                Rect { x: 40.0, y: 40.0, w: 20.0, h: 20.0 },
+            ],
+            bga_indices: vec![],
+            bga_radii: vec![],
+            initial_positions: None,
+            net_weights: None,
+        };
+        // Place R1 right inside the exclusion zone
+        let mut output = PlacerOutput {
+            positions: vec![(50.0, 50.0)],
+            rotations: vec![0.0],
+            diagnostics: crate::types::PlacerDiagnostics {
+                iterations: 0, final_wl: 0.0, final_overflow: 0.0, final_loss: 0.0,
+            },
+        };
+        let result = legalize(&mut output, &input, 100);
+        assert!(result.ok);
+        // Component should have been pushed outside the zone
+        let (cx, cy) = output.positions[0];
+        let hw = 2.0;
+        let hh = 1.0;
+        let inside_x = cx - hw < 60.0 && cx + hw > 40.0;
+        let inside_y = cy - hh < 60.0 && cy + hh > 40.0;
+        assert!(!(inside_x && inside_y), "Component should be pushed out of exclusion zone, but at ({cx}, {cy})");
     }
 }
