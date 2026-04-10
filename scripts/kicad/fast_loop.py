@@ -32,7 +32,8 @@ def log(msg: str):
     print(msg, flush=True)
 
 
-def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> dict[str, list[list[float]]]:
+def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
+                          plane_nets: set[str] | None = None) -> dict[str, list[list[float]]]:
     """Extract actual pad positions from embedded footprints in the PCB.
 
     Returns {net_name: [[x1,y1], [x2,y2], ...]} with global pad coordinates.
@@ -185,6 +186,13 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
         # Fallback — should be loaded from constraints.toml [net_classes]
         power_nets = {"GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
                       "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND"}
+    if plane_nets is None:
+        plane_nets = set()
+    # Only nets backed by a copper plane in the stackup get re-keyed to
+    # __pad_obstacle__ (their pad-to-plane connection is provided by
+    # power_vias.rs, not by the signal router). Non-plane power rails
+    # (+5V, +1V2, +1V8, +2V5 etc.) must be routed as signals by the 3D
+    # router, so they stay under their normal net name.
     result = {}
     for n, pts in net_pads.items():
         # PTH obstacle entries are per-pad (1 point each) — pass through directly
@@ -203,9 +211,10 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None) -> 
             continue
         if len(pts) < 2:
             continue
-        if n in power_nets:
-            # Power nets: include pads as obstacles but mark with special prefix
-            # so the router knows not to ROUTE them but to AVOID them.
+        if n in plane_nets:
+            # Plane-backed nets only: include pads as obstacles but mark with
+            # special prefix so the router knows not to ROUTE them but to AVOID
+            # them. The plane + power_vias.rs handles their connectivity.
             result[f"__pad_obstacle__{n}"] = pts
             continue
         # Signal nets: deduplicate to unique positions (within 0.5mm)
@@ -1198,9 +1207,19 @@ def main():
         add_zones_to_pcb(pcb_path, cfg)
         add_cartouche_to_pcb(pcb_path, cfg)
 
+        # Derive plane-backed nets from the design stackup. Only these get
+        # re-keyed to __pad_obstacle__ — non-plane power rails (+5V, +1V2, etc.)
+        # must be routed as signals by the 3D router.
+        plane_nets_from_stackup = {
+            entry.get("net")
+            for entry in cfg.stackup.values()
+            if isinstance(entry, dict) and entry.get("type") == "plane" and entry.get("net")
+        }
+        log(f"  plane nets from stackup: {sorted(plane_nets_from_stackup)}")
         # Extract actual pad positions from embedded footprints for the router
         pad_positions = extract_pad_positions(pcb_path,
-                                              power_nets=net_meta["power_nets"] if net_meta["power_nets"] else None)
+                                              power_nets=net_meta["power_nets"] if net_meta["power_nets"] else None,
+                                              plane_nets=plane_nets_from_stackup)
         # Add config-driven layer preferences to the pad positions JSON.
         if net_meta["layer_prefs"]:
             pad_positions["__layer_prefs__"] = net_meta["layer_prefs"]
