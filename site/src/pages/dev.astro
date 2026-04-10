@@ -199,21 +199,25 @@ import Layout from '../layouts/Layout.astro';
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      border: 1.5px solid var(--layer-color, #666);
-      color: var(--layer-color, #666);
-      background: transparent;
+      border: 1.5px solid oklch(var(--bc) / 0.2);
+      color: oklch(var(--bc) / 0.5);
+      background: oklch(var(--b2));
       border-radius: 4px;
       cursor: pointer;
-      opacity: 0.35;
       transition: all 0.15s ease;
+      /* Layer color indicator: left border accent */
+      border-left: 3px solid var(--layer-color, oklch(var(--bc) / 0.3));
     }
     .layer-btn.active {
-      opacity: 1;
-      background: color-mix(in srgb, var(--layer-color) 20%, transparent);
-      box-shadow: 0 0 6px color-mix(in srgb, var(--layer-color) 30%, transparent);
+      color: oklch(var(--bc));
+      border-color: oklch(var(--bc) / 0.4);
+      border-left-color: var(--layer-color);
+      background: oklch(var(--b3));
+      font-weight: 800;
     }
     .layer-btn:hover {
-      opacity: 0.7;
+      background: oklch(var(--b3));
+      color: oklch(var(--bc) / 0.8);
     }
     #layer-viewer {
       cursor: grab;
