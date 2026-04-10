@@ -863,6 +863,18 @@ run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py --cpu"
 description = "Unified pipeline: TOML → in-process layout (GPU) → route → DRC"
 run = "cd {{config_root}}/scripts/kicad && uv run python unified_pipeline.py"
 
+[tasks."kicad:pipeline"]
+description = "Unified Rust pipeline: TOML → place → route → DRC (deterministic, no Python)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cargo build -p pcb-pipeline --release 2>&1 | tail -3
+./target/release/pipeline \
+    {{config_root}}/hardware/design/kehvm.toml \
+    {{config_root}}/hardware/kvm-carrier.kicad_pcb \
+    --rounds 3 --seed 42
+"""
+
 [tasks."sim:qemu-esp"]
 description = "Install Espressif QEMU fork (required for ESP32-S3 simulation)"
 run = """
