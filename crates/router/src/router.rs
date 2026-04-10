@@ -741,6 +741,31 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         p.layer.unwrap_or(255)
     };
 
+    // Reverse of `layer_name`: map a layer string back to its stackup index.
+    // Used by the DRC-proxy conflict scorer to interpret ViaResult.layers.
+    let layer_index_of = |name: &str| -> u8 {
+        if let Some((idx, _)) = config
+            .stackup
+            .layer_names
+            .iter()
+            .enumerate()
+            .find(|(_, n)| n.as_str() == name)
+        {
+            return idx as u8;
+        }
+        match name {
+            "F.Cu" => 0,
+            "In1.Cu" => 1,
+            "In2.Cu" => 2,
+            "B.Cu" => 3,
+            _ => {
+                // Unknown — treat as spanning all layers so it's conservatively
+                // counted against everything.
+                0
+            }
+        }
+    };
+
     let corner_inflate = 0.05_f64;
     let trace_half_w = config.trace_width / 2.0;
     let trace_inflate = trace_half_w + config.clearance;
@@ -1188,14 +1213,41 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
         // Pathfinder pass convergence check.
         let overuse_count = congestion.total_overuse();
-        // Score lower is better: heavily weight failed nets, then overuse.
-        // A failed net is worth more than any number of overused cells (bc
-        // each short can theoretically be ripped out, but a failed net means
-        // no trace at all and a guaranteed unconnected).
-        let score = failed.len() * 10_000 + overuse_count;
+        // DRC-proxy score: count pairwise geometric conflicts between
+        // committed routes and committed vias. This is the near-miss
+        // geometry the actual DRC checker will catch, unlike the coarse
+        // congestion-cell `overuse_count` that fires on harmless pad
+        // coincidences as well as real shorts.
+        let routes_this_pass: Vec<Route3D> = pass_committed_routes.values().cloned().collect();
+        let mut conflict_vias: Vec<crate::congestion::ConflictVia> =
+            Vec::with_capacity(vias.len());
+        for v in &vias {
+            let (from_l, to_l) = (
+                layer_index_of(&v.layers.0),
+                layer_index_of(&v.layers.1),
+            );
+            conflict_vias.push(crate::congestion::ConflictVia {
+                net_name: v.net_name.clone(),
+                x: v.x,
+                y: v.y,
+                pad_radius: v.diameter * 0.5,
+                from_layer: from_l,
+                to_layer: to_l,
+            });
+        }
+        let drc_conflicts = crate::congestion::count_drc_conflicts(
+            &routes_this_pass,
+            &conflict_vias,
+            config.clearance,
+        );
+        // Score lower is better: heavily weight failed nets, then DRC
+        // conflicts. A failed net is worth more than any plausible
+        // conflict count so we always prefer completing routes over
+        // marginally cleaner shorts.
+        let score = failed.len() * 10_000 + drc_conflicts;
         eprintln!(
-            "  pathfinder pass {}: overuse_cells={} routed={} failed={} score={}",
-            pass, overuse_count, pass_committed_routes.len(), failed.len(), score
+            "  pathfinder pass {}: overuse_cells={} drc_conflicts={} routed={} failed={} score={}",
+            pass, overuse_count, drc_conflicts, pass_committed_routes.len(), failed.len(), score
         );
 
         if score < best_score {
@@ -1207,7 +1259,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             best_suppressed = pass_local_suppressed.clone();
         }
 
-        if overuse_count == 0 && failed.is_empty() {
+        if drc_conflicts == 0 && failed.is_empty() {
             eprintln!("  pathfinder converged at pass {}", pass);
             pathfinder_converged = true;
             break;
