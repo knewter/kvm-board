@@ -249,7 +249,7 @@ pub fn bga_fanout_pass(
 ) -> BgaFanoutResult {
     use crate::obstacles::{LAYER_F_CU, Obstacle};
 
-    const FANOUT_DISTANCES: [f64; 6] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0];
+    const FANOUT_DISTANCES: [f64; 9] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0];
     const MICROVIA_IDX: usize = 0;
     const INNER_LAYER: u8 = 1; // In1.Cu
 
@@ -345,11 +345,16 @@ pub fn bga_fanout_pass(
             let parity = (gx + gy).rem_euclid(2);
 
             // Candidate directions in priority order. Dog-bone: parity
-            // picks +X or +Y first, then the opposite diagonal-ish fallbacks.
-            let candidates: [(f64, f64); 4] = if parity == 0 {
-                [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)]
+            // picks +X or +Y first, then the opposite, then diagonals.
+            // 8 directions (4 cardinal + 4 diagonal) for better escape
+            // coverage on dense BGA arrays.
+            let diag: f64 = std::f64::consts::FRAC_1_SQRT_2; // 1/sqrt(2) ≈ 0.7071
+            let candidates: [(f64, f64); 8] = if parity == 0 {
+                [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
+                 (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag)]
             } else {
-                [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)]
+                [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0),
+                 (diag, diag), (-diag, diag), (diag, -diag), (-diag, -diag)]
             };
 
             'dir_loop: for (dx, dy) in candidates.iter() {
