@@ -24,6 +24,7 @@ pub fn run_drc(pcb_path: &Path) -> Option<DrcResult> {
             "drc",
             "--format",
             "json",
+            "--refill-zones",
             "--output",
             report_path.to_str()?,
             pcb_path.to_str()?,

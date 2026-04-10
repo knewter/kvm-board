@@ -401,12 +401,17 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet) 
 }
 
 /// Compute the (x, y) position for a component snapped to a board edge.
+///
+/// An inward offset of 3mm keeps connector pads within the board boundary.
+/// Without this, pads on the outward-facing side of edge connectors extend
+/// beyond the 120x92mm board outline, causing DRC unconnected errors.
 fn edge_position(side: Side, offset: f64, w: f64, h: f64, board_w: f64, board_h: f64) -> (f64, f64) {
+    let inward: f64 = 3.0; // mm — keeps connector pads within board bounds
     match side {
-        Side::Top => (offset, h / 2.0),
-        Side::Bottom => (offset, board_h - h / 2.0),
-        Side::Left => (w / 2.0, offset),
-        Side::Right => (board_w - w / 2.0, offset),
+        Side::Top => (offset, h / 2.0 + inward),
+        Side::Bottom => (offset, board_h - h / 2.0 - inward),
+        Side::Left => (w / 2.0 + inward, offset),
+        Side::Right => (board_w - w / 2.0 - inward, offset),
     }
 }
 
