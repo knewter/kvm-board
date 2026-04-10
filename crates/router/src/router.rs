@@ -835,7 +835,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
     let corner_inflate = 0.05_f64;
     let trace_half_w = config.trace_width / 2.0;
-    let trace_inflate = trace_half_w + config.clearance;
+    let _trace_inflate = trace_half_w + config.clearance;
     let via_r = config.via_diameter / 2.0 + config.clearance;
     // Per-net effective trace width selector. Power rails (+5V, +1V2, etc.)
     // use the wider `power_trace_width` for current capacity. All other
@@ -1056,45 +1056,20 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             pins_orig
         };
 
-        // Phase 8: diff pair offset-twin shortcut. If this is an N net whose
-        // P partner has already been routed, try to generate a parallel twin
-        // along P. If that succeeds, commit the twin and skip the normal
-        // A* pipeline. Otherwise fall through to standard routing.
-        if let Some((p_name, gap)) = diff_pair_gap.get(net_name).cloned() {
-            if let Some(p_route) = routed_p_nets.get(&p_name).cloned() {
-                // N pad positions — use the first two pins as src/tgt for
-                // endpoint matching. Multi-pin N nets still score against
-                // the outermost pair.
-                let n_src = (pins[0].x, pins[0].y);
-                let n_tgt = (pins[pins.len() - 1].x, pins[pins.len() - 1].y);
-                if let Some(twin) = offset_twin(&p_route, gap, &obstacles, net_name, n_src, n_tgt) {
-                    // Emit RouteResults from the twin directly.
-                    let twin_results = route3d_to_results(&twin, net_name, &layer_name);
-                    // Commit twin segments as obstacles so later nets avoid
-                    // them (matches the normal path's behaviour).
-                    for seg in &twin.segments {
-                        obstacles.push(Obstacle::from_segment(
-                            seg.a.0, seg.a.1, seg.b.0, seg.b.1,
-                            trace_inflate,
-                            net_name,
-                            if (seg.layer as usize) < NUM_LAYERS {
-                                seg.layer
-                            } else {
-                                crate::obstacles::LAYER_ALL
-                            },
-                        ));
-                    }
-                    // Charge congestion with the twin so subsequent nets in
-                    // the same pass see it as congested space.
-                    congestion.charge(&twin);
-                    pass_committed_routes.insert(net_name.clone(), twin);
-                    routes.extend(twin_results);
-                    diff_pair_twin_count += 1;
-                    continue;
-                } else {
-                    diff_pair_fallback_count += 1;
-                }
-            }
+        // Phase 8 original: diff pair offset-twin shortcut. The geometric
+        // mirror (offset_twin) generated an N route by perpendicular offset
+        // from P. However it only validated zero-width centerline vs AABB
+        // obstacles, missing trace-width clearance violations that caused
+        // DRC shorts (especially near BGA vias).
+        //
+        // Phase B: diff pair N nets fall through to standard A* routing
+        // which respects full capsule clearance on every segment. The A*
+        // path won't be geometrically parallel but it will be DRC-clean.
+        // offset_twin is retained in the codebase (git history) for
+        // reference and possible future coupling-biased A* enhancement.
+        if let Some((_p_name, _gap)) = diff_pair_gap.get(net_name).cloned() {
+            diff_pair_fallback_count += 1;
+            // Fall through to standard routing below.
         }
 
         // Per-net accumulators so we can throw everything away on failure.
