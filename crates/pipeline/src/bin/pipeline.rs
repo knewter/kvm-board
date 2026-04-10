@@ -61,6 +61,21 @@ fn main() {
         }
     };
 
+    // Load constraints.toml (sibling of the design directory: hardware/constraints.toml)
+    let constraints_path = design_path
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|hw| hw.join("constraints.toml"))
+        .unwrap_or_else(|| PathBuf::from("constraints.toml"));
+    if constraints_path.exists() {
+        eprintln!("pipeline: loading constraints from {}", constraints_path.display());
+        if let Err(e) = designgraph::toml_parser::load_constraints(&mut design, &constraints_path) {
+            eprintln!("warning: failed to load constraints: {e}");
+        }
+    } else {
+        eprintln!("pipeline: no constraints.toml found at {}", constraints_path.display());
+    }
+
     let config = PipelineConfig {
         rounds,
         max_iters,

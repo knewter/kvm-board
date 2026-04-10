@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use designgraph::DesignGraph;
-use pcb_placer::types::{Component as PlacerComponent, Netlist, NetPins, PinInfo, PlacerInput};
+use pcb_placer::constraints::{ConstraintSet, EdgeConstraint, ModulePairConstraint, Side};
+use pcb_placer::types::{Component as PlacerComponent, Netlist, NetPins, PinInfo, PlacerInput, Rect};
 
 /// Estimate footprint dimensions (width_mm, height_mm) from the footprint name string.
 /// This is a v1 heuristic; production should read the actual footprint library.
@@ -117,15 +118,17 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
     (3.0, 3.0)
 }
 
-/// Build a `PlacerInput` from a `DesignGraph`.
+/// Build a `PlacerInput` and post-placement `ConstraintSet` from a `DesignGraph`.
 ///
 /// Maps each designgraph component to a placer component, builds the netlist
-/// from net pin references, and converts constraints.
-pub fn build_placer_input(design: &DesignGraph) -> PlacerInput {
+/// from net pin references, converts constraints for the optimizer (near pairs,
+/// module pairs, exclusion zones) and for post-placement snapping (edge constraints,
+/// module pair enforcement).
+pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet) {
     let board_w = design.board.width;
     let board_h = design.board.height;
 
-    // Component ref → placer index
+    // Component ref → placer index (both full "alias.REF" and bare "REF" keys)
     let mut ref_to_idx: HashMap<String, usize> = HashMap::new();
 
     let mut components = Vec::with_capacity(design.components.len());
@@ -149,6 +152,13 @@ pub fn build_placer_input(design: &DesignGraph) -> PlacerInput {
         }
 
         ref_to_idx.insert(comp.ref_.clone(), i);
+        // Also index by bare ref (suffix after last dot) so constraints.toml
+        // refs like "J6" match components named "conn.J6".
+        if let Some(dot_pos) = comp.ref_.rfind('.') {
+            let bare = &comp.ref_[dot_pos + 1..];
+            // Only insert if no collision (first match wins)
+            ref_to_idx.entry(bare.to_string()).or_insert(i);
+        }
     }
 
     // Build netlist: match each pin reference to a component index
@@ -177,11 +187,31 @@ pub fn build_placer_input(design: &DesignGraph) -> PlacerInput {
         }
     }
 
-    // Near-constraints
+    // Near-constraints + module pairs (fed into optimizer as soft forces)
     let mut near_pairs = Vec::new();
     let mut module_pairs = Vec::new();
 
+    // Edge constraints + module pair constraints (applied post-placement)
+    let mut edge_constraints = Vec::new();
+    let mut module_pair_constraints = Vec::new();
+
+    // Exclusion zones
+    let mut exclusion_zones = Vec::new();
+
+    // Cartouche exclusion zone at the bottom of the board (10mm strip)
+    exclusion_zones.push(Rect {
+        x: 0.0,
+        y: board_h - 10.0,
+        w: board_w,
+        h: 10.0,
+    });
+
+    // Track which components get fixed positions (edge-snapped)
+    // Map: component index → (x, y) fixed position
+    let mut fixed_positions: HashMap<usize, (f64, f64)> = HashMap::new();
+
     if let Some(constraints) = &design.constraints {
+        // --- Near constraints: soft force pulling ref toward target ---
         if let Some(nears) = &constraints.near {
             for nc in nears {
                 if let (Some(&a), Some(&b)) = (ref_to_idx.get(&nc.ref_), ref_to_idx.get(&nc.target)) {
@@ -190,31 +220,207 @@ pub fn build_placer_input(design: &DesignGraph) -> PlacerInput {
                 }
             }
         }
+
+        // --- Module constraints: pair headers + edge snapping ---
         if let Some(modules) = &constraints.module {
             for mc in modules {
                 let spacing = mc.spacing.unwrap_or(2.0);
-                // Pair each header with the next
+                // Pair each header with the next (optimizer soft force)
                 for pair in mc.headers.windows(2) {
                     if let (Some(&a), Some(&b)) = (ref_to_idx.get(&pair[0]), ref_to_idx.get(&pair[1])) {
                         module_pairs.push((a, b, spacing));
+                        module_pair_constraints.push(ModulePairConstraint {
+                            ref_a: components[a].ref_name.clone(),
+                            ref_b: components[b].ref_name.clone(),
+                            max_distance: spacing + 5.0,
+                        });
                     }
+                }
+                // If module has an edge constraint, fix headers at that edge
+                if let Some(edge_str) = &mc.edge {
+                    let side = parse_side(edge_str);
+                    for (hi, hdr) in mc.headers.iter().enumerate() {
+                        if let Some(&idx) = ref_to_idx.get(hdr) {
+                            let w = components[idx].width;
+                            let h = components[idx].height;
+                            let offset = match side {
+                                Side::Top | Side::Bottom => {
+                                    board_w * 0.4 + (hi as f64) * spacing
+                                }
+                                Side::Left | Side::Right => {
+                                    board_h * 0.3 + (hi as f64) * spacing
+                                }
+                            };
+                            let pos = edge_position(side, offset, w, h, board_w, board_h);
+                            fixed_positions.insert(idx, pos);
+                            edge_constraints.push(EdgeConstraint {
+                                ref_name: components[idx].ref_name.clone(),
+                                side,
+                                offset,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Edge constraints: fix connectors at board edges ---
+        if let Some(edges) = &constraints.edge {
+            // Space connectors on the same edge evenly
+            let mut top_count = 0usize;
+            let mut bottom_count = 0usize;
+            let mut left_count = 0usize;
+            let mut right_count = 0usize;
+
+            for ec in edges {
+                if let Some(&idx) = ref_to_idx.get(&ec.ref_) {
+                    let side = parse_side(&ec.side);
+                    let w = components[idx].width;
+                    let h = components[idx].height;
+
+                    // Compute offset: spread connectors along the edge
+                    let slot = match side {
+                        Side::Top => { top_count += 1; top_count }
+                        Side::Bottom => { bottom_count += 1; bottom_count }
+                        Side::Left => { left_count += 1; left_count }
+                        Side::Right => { right_count += 1; right_count }
+                    };
+                    let offset = match side {
+                        Side::Top | Side::Bottom => {
+                            // Distribute along X: start at 20%, step by ~20% of board width
+                            board_w * 0.2 + (slot as f64 - 1.0) * board_w * 0.3
+                        }
+                        Side::Left | Side::Right => {
+                            board_h * 0.2 + (slot as f64 - 1.0) * board_h * 0.3
+                        }
+                    };
+
+                    let pos = edge_position(side, offset, w, h, board_w, board_h);
+                    fixed_positions.insert(idx, pos);
+                    edge_constraints.push(EdgeConstraint {
+                        ref_name: components[idx].ref_name.clone(),
+                        side,
+                        offset,
+                    });
+                }
+            }
+        }
+
+        // --- Group constraints: add near-pairs between group members ---
+        if let Some(groups) = &constraints.group {
+            for gc in groups {
+                let spacing = gc.spacing.unwrap_or(3.0);
+                // Chain each adjacent pair as a near constraint
+                let idxs: Vec<usize> = gc
+                    .refs
+                    .iter()
+                    .filter_map(|r| ref_to_idx.get(r).copied())
+                    .collect();
+                for pair in idxs.windows(2) {
+                    near_pairs.push((pair[0], pair[1], spacing + 2.0));
                 }
             }
         }
     }
 
-    PlacerInput {
+    // Apply fixed positions: mark components as fixed, build initial_positions
+    let initial_positions = if !fixed_positions.is_empty() {
+        let n = components.len();
+        let mut init_pos = vec![(board_w / 2.0, board_h / 2.0); n];
+
+        for (&idx, &(x, y)) in &fixed_positions {
+            components[idx].fixed = true;
+            init_pos[idx] = (x, y);
+            eprintln!(
+                "    fixed: {} at ({:.1}, {:.1})",
+                components[idx].ref_name, x, y
+            );
+        }
+
+        // For non-fixed components, use grid initialization in the interior
+        let free_count = n - fixed_positions.len();
+        if free_count > 0 {
+            let cols = (free_count as f64).sqrt().ceil() as usize;
+            let rows = (free_count + cols - 1) / cols;
+            let margin_x = board_w * 0.15;
+            let margin_y = board_h * 0.15;
+            let usable_w = board_w - 2.0 * margin_x;
+            let usable_h = board_h - 2.0 * margin_y;
+            let dx = usable_w / (cols as f64 + 1.0);
+            let dy = usable_h / (rows as f64 + 1.0);
+            let mut free_idx = 0;
+            for i in 0..n {
+                if !components[i].fixed {
+                    let col = free_idx % cols;
+                    let row = free_idx / cols;
+                    init_pos[i] = (
+                        margin_x + (col as f64 + 1.0) * dx,
+                        margin_y + (row as f64 + 1.0) * dy,
+                    );
+                    free_idx += 1;
+                }
+            }
+        }
+
+        Some(init_pos)
+    } else {
+        None
+    };
+
+    let n_edge = edge_constraints.len();
+    let n_near = near_pairs.len();
+    let n_module = module_pairs.len();
+    let n_excl = exclusion_zones.len();
+    let n_bga = bga_indices.len();
+    let n_fixed = fixed_positions.len();
+    eprintln!(
+        "  constraints: {} edge, {} near, {} module-pair, {} exclusion, {} BGA, {} fixed",
+        n_edge, n_near, n_module, n_excl, n_bga, n_fixed
+    );
+
+    let constraint_set = ConstraintSet {
+        edge_constraints,
+        module_pairs: module_pair_constraints,
+    };
+
+    let input = PlacerInput {
         board_width: board_w,
         board_height: board_h,
         components,
         netlist: Netlist { nets },
         near_pairs,
         module_pairs,
-        exclusion_zones: Vec::new(),
+        exclusion_zones,
         bga_indices,
         bga_radii,
-        initial_positions: None,
+        initial_positions,
         net_weights: None,
+    };
+
+    (input, constraint_set)
+}
+
+/// Compute the (x, y) position for a component snapped to a board edge.
+fn edge_position(side: Side, offset: f64, w: f64, h: f64, board_w: f64, board_h: f64) -> (f64, f64) {
+    match side {
+        Side::Top => (offset, h / 2.0),
+        Side::Bottom => (offset, board_h - h / 2.0),
+        Side::Left => (w / 2.0, offset),
+        Side::Right => (board_w - w / 2.0, offset),
+    }
+}
+
+/// Parse a side string ("top", "bottom", "left", "right") into a placer Side enum.
+fn parse_side(s: &str) -> Side {
+    match s.to_lowercase().as_str() {
+        "top" => Side::Top,
+        "bottom" => Side::Bottom,
+        "left" => Side::Left,
+        "right" => Side::Right,
+        _ => {
+            eprintln!("  warning: unknown edge side '{}', defaulting to Top", s);
+            Side::Top
+        }
     }
 }
 

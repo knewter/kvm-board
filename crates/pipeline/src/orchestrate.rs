@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use designgraph::DesignGraph;
 use pcb_placer::config::PlacerConfig;
+use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::legalize;
 use pcb_placer::optimizer::place;
 use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
@@ -250,7 +251,7 @@ fn parse_pad_positions(
 
 /// Run the full pipeline loop.
 pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> PipelineResult {
-    let mut placer_input = build_placer_input(design);
+    let (mut placer_input, constraint_set) = build_placer_input(design);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
     let mut round_results = Vec::new();
@@ -304,6 +305,18 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             "  placement done: WL={:.1}, overflow={:.3}",
             placer_output.diagnostics.final_wl, placer_output.diagnostics.final_overflow
         );
+
+        // 1b. Apply post-placement constraints (edge snapping, module pairs)
+        if !constraint_set.edge_constraints.is_empty()
+            || !constraint_set.module_pairs.is_empty()
+        {
+            eprintln!(
+                "  applying constraints ({} edge, {} module-pair)...",
+                constraint_set.edge_constraints.len(),
+                constraint_set.module_pairs.len()
+            );
+            apply_constraints(&mut placer_output, &placer_input, &constraint_set);
+        }
 
         // 2. Legalize
         eprintln!("  legalizing...");
