@@ -612,10 +612,10 @@ pub fn route_one_net_3d_with_locks(
         }
     }
 
-    // BGA escape forced connectivity: when the src is a locked escape
-    // point on an inner layer, committed routes from earlier nets in the
-    // same pathfinder pass may block ALL visibility edges from node 0 on
-    // the escape layer. This leaves A* with nowhere to go.
+    // BGA escape forced connectivity: when the src is on an inner layer
+    // (whether layer-locked or not), committed routes from earlier nets in
+    // the same pathfinder pass may block ALL visibility edges from node 0
+    // on the escape layer. This leaves A* with nowhere to go.
     //
     // Fix: if node 0 has fewer than 3 in-plane edges on the escape layer,
     // force-inject edges to the nearest K nodes (by distance, regardless
@@ -623,12 +623,22 @@ pub fn route_one_net_3d_with_locks(
     // microvia landing pad has a small clearance zone on the inner layer
     // where a trace can start. Limit the forced radius to 3mm to prevent
     // unrealistically long phantom edges.
-    if src_layer_locked {
+    //
+    // This applies regardless of src_layer_locked — the unlocked fallback
+    // path still starts A* on the inner layer and needs connectivity there.
+    // Also applies when src is on F.Cu (layer 0) for BGA pads surrounded by
+    // foreign pad obstacles that block all visibility/escape edges.
+    {
         use crate::vg_3d::LayerEdge;
-        let sl = src_pad.2 as usize;
-        let n0_edges = if sl < graph.layer_adj.len() { graph.layer_adj[sl][0].len() } else { 0 };
-        if n0_edges < 3 && sl < graph.layer_adj.len() {
-            let ep = graph.nodes[0];
+        // Inject forced connectivity on EVERY layer where node 0 is starved.
+        // This handles: (a) inner-layer escape points with blocked visibility,
+        // (b) BGA pads on F.Cu surrounded by foreign pads, and (c) phantom-via
+        // landing on a layer with no edges (A* hops via phantom via but then
+        // finds zero neighbours on the destination layer).
+        let ep = graph.nodes[0];
+        for sl in 0..graph.layer_adj.len() {
+            let n0_edges = graph.layer_adj[sl][0].len();
+            if n0_edges >= 3 { continue; }
             let layer_mult = cost_model.layer_trace_cost[sl];
             // Collect (node_idx, distance) pairs sorted by distance.
             let mut candidates: Vec<(u32, f64)> = Vec::new();
@@ -637,7 +647,7 @@ pub fn route_one_net_3d_with_locks(
                 let dx = pos.x - ep.x;
                 let dy = pos.y - ep.y;
                 let dist = (dx * dx + dy * dy).sqrt();
-                if dist > 3.0 || dist < 1e-6 { continue; }
+                if dist > 5.0 || dist < 1e-6 { continue; }
                 // Skip if already connected.
                 let already = graph.layer_adj[sl][0].iter().any(|e| e.to == idx as u32);
                 if already { continue; }
@@ -650,7 +660,6 @@ pub fn route_one_net_3d_with_locks(
                 graph.layer_adj[sl][0].push(LayerEdge { to: nidx, cost });
                 graph.layer_adj[sl][nidx as usize].push(LayerEdge { to: 0, cost });
             }
-            let _ = inject_count; // used for forced edge injection
         }
     }
 
@@ -668,6 +677,49 @@ pub fn route_one_net_3d_with_locks(
     let tgt_layers = pad_layers(tgt_pad.2);
 
     // VG node 0 = src, VG node 1 = tgt by construction in build_vg_nodes.
+    // Diagnostic: log connectivity at src node for suppressed-net debugging.
+    {
+        let n0_total_layer_edges: usize = (0..graph.layer_adj.len())
+            .map(|l| graph.layer_adj[l][0].len())
+            .sum();
+        let n0_via_edges: usize = (0..crate::obstacles::NUM_LAYERS as u8)
+            .map(|l| graph.via_edges.get(&(0, l)).map_or(0, |v| v.len()))
+            .sum();
+        if n0_total_layer_edges < 6 {
+            // Count nearest node distances for diagnostics
+            let ep = graph.nodes[0];
+            let mut dists: Vec<f64> = graph.nodes.iter().enumerate()
+                .filter(|(i, _)| *i != 0)
+                .map(|(_, p)| ((p.x - ep.x).powi(2) + (p.y - ep.y).powi(2)).sqrt())
+                .collect();
+            dists.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let nearest_3: Vec<String> = dists.iter().take(3).map(|d| format!("{:.3}", d)).collect();
+            eprintln!("    [diag] {} src node: {} layer_edges, {} via_edges, {} graph_nodes, src_layer={}, locked={}, pos=({:.3},{:.3}), nearest=[{}]",
+                net_name, n0_total_layer_edges, n0_via_edges, graph.nodes.len(),
+                src_pad.2, src_layer_locked, ep.x, ep.y, nearest_3.join(", "));
+            // Per-layer breakdown
+            for l in 0..graph.layer_adj.len() {
+                let count = graph.layer_adj[l][0].len();
+                if count > 0 {
+                    eprintln!("      layer {}: {} edges", l, count);
+                }
+            }
+        }
+    }
+    // Same diagnostic for target node (node 1)
+    if graph.nodes.len() > 1 {
+        let n1_total: usize = (0..graph.layer_adj.len())
+            .map(|l| graph.layer_adj[l][1].len())
+            .sum();
+        let n1_via: usize = (0..crate::obstacles::NUM_LAYERS as u8)
+            .map(|l| graph.via_edges.get(&(1, l)).map_or(0, |v| v.len()))
+            .sum();
+        if n1_total < 6 {
+            let tp = graph.nodes[1];
+            eprintln!("    [diag] {} tgt node: {} layer_edges, {} via_edges, pos=({:.3},{:.3})",
+                net_name, n1_total, n1_via, tp.x, tp.y);
+        }
+    }
     let mut best: Option<(f64, crate::astar_3d::Path)> = None;
     for &sl in &src_layers {
         for &tl in &tgt_layers {
@@ -845,6 +897,28 @@ fn inject_endpoint_pad_escape(
                         padstack_idx: 0, // microvia
                         cost,
                     });
+                }
+            } else {
+                // Both through-via and microvia blocked by committed routes.
+                // Still inject phantom vias with a penalty: endpoint pads
+                // physically guarantee via connectivity (BGA ball, PTH barrel).
+                // Blocking all vias here isolates the node and causes
+                // suppression. The penalty steers A* away from using these
+                // unless no other option exists. DRC catches real shorts.
+                for from_layer in 0..NUM_LAYERS as u8 {
+                    let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
+                    for to_layer in 0..NUM_LAYERS as u8 {
+                        if from_layer == to_layer { continue; }
+                        if entry.iter().any(|e| e.to_layer == to_layer) { continue; }
+                        let base_cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
+                        if !base_cost.is_finite() { continue; }
+                        // 3x penalty for using a phantom via at a congested endpoint
+                        entry.push(ViaEdge {
+                            to_layer,
+                            padstack_idx: 1, // through via
+                            cost: base_cost * 3.0,
+                        });
+                    }
                 }
             }
         }
@@ -1398,6 +1472,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 via_keepout_r,
             );
             if result.is_none() && has_escape_override {
+                eprintln!("    [diag] {} locked A* failed from ({:.3},{:.3}) layer={} → trying unlocked",
+                    net_name, src.x, src.y, src_layer);
                 // Fallback 1: try unlocked from the escape point. The
                 // route can hop to any layer at the escape node. If A*
                 // chooses to stay on the inner layer, the fanout is used.
@@ -1423,6 +1499,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 );
             }
             if result.is_none() && has_escape_override {
+                let bga_diag = &pins_orig[0];
+                eprintln!("    [diag] {} unlocked A* also failed → trying from BGA pad ({:.3},{:.3}) layer={} to tgt ({:.3},{:.3}) layer={}",
+                    net_name, bga_diag.x, bga_diag.y, pad_layer(bga_diag), tgt.x, tgt.y, tgt_layer);
                 // Fallback 2: route from the BGA pad's native layer
                 // (F.Cu) instead of the fanout escape layer. The fanout
                 // microvia will be orphaned and must be suppressed.
@@ -1450,6 +1529,13 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             let (mut route3d, mut new_vias) = match result {
                 Some(pair) => pair,
                 None => {
+                    // If all fallbacks failed and this was a suppressed escape,
+                    // un-suppress: keep the fanout stub+via as a partial route
+                    // rather than removing it (the stub connects the BGA pad to
+                    // the escape point on the inner layer, which is useful).
+                    if has_escape_override {
+                        pass_local_suppressed.remove(net_name);
+                    }
                     net_failed = true;
                     break;
                 }
@@ -1473,7 +1559,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         if let Some(ref pad_pos) = pad_positions {
                             for (pnet, pads) in pad_pos.iter() {
                                 if pnet == net { continue; }
-                                if pnet.starts_with("__") { continue; }
+                                // Skip synthetic obstacle-only nets (PTH, etc.)
+                                // but NOT __pad_obstacle__ which are real pads
+                                // that vias must not land on.
+                                if pnet.starts_with("__") && !pnet.starts_with("__pad_obstacle__") { continue; }
                                 for &(px, py, hw, hh, _layer, _shape, _rratio) in pads {
                                     if hw < 0.01 && hh < 0.01 { continue; }
                                     let dx = via.x - px;
