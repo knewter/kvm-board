@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use designgraph::DesignGraph;
 use pcb_placer::config::PlacerConfig;
@@ -249,12 +249,63 @@ fn parse_pad_positions(
     (pad_map, sibling_nets, diff_pairs)
 }
 
+fn now_unix() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64()
+}
+
+fn write_progress(
+    site_pcb_dir: &Path,
+    steps: &[serde_json::Value],
+    status: &str,
+    drc: Option<&serde_json::Value>,
+    best_round: Option<usize>,
+    best_score: Option<f64>,
+) {
+    let mut obj = serde_json::json!({
+        "started_at": steps.first().and_then(|s| s["started_at"].as_f64()).unwrap_or(0.0),
+        "status": status,
+        "steps": steps,
+    });
+    if let Some(d) = drc {
+        obj["drc"] = d.clone();
+    }
+    if let Some(r) = best_round {
+        obj["best_round"] = serde_json::json!(r);
+    }
+    if let Some(s) = best_score {
+        obj["best_score"] = serde_json::json!(s);
+    }
+    let path = site_pcb_dir.join("pipeline-progress.json");
+    if let Err(e) = std::fs::create_dir_all(site_pcb_dir) {
+        eprintln!("  warn: failed to create site pcb dir: {e}");
+    }
+    if let Err(e) = std::fs::write(&path, serde_json::to_string_pretty(&obj).unwrap()) {
+        eprintln!("  warn: failed to write progress: {e}");
+    }
+}
+
+/// Resolve the site/public/pcb directory relative to the workspace root.
+fn resolve_site_pcb_dir(design_path: &Path) -> PathBuf {
+    // design_path is typically: <workspace>/hardware/design/kehvm.toml
+    design_path
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+        .unwrap_or(Path::new("."))
+        .join("site/public/pcb")
+}
+
 /// Run the full pipeline loop.
 pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> PipelineResult {
     let (mut placer_input, constraint_set) = build_placer_input(design);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
     let mut round_results = Vec::new();
+    let site_pcb = resolve_site_pcb_dir(&config.design_path);
+    let mut progress_steps: Vec<serde_json::Value> = Vec::new();
 
     // Detect BGA component refs for routing config
     let bga_refs: HashSet<String> = design
@@ -299,12 +350,24 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             ..PlacerConfig::default()
         };
 
+        let place_start = now_unix();
         eprintln!("  placing ({} iterations)...", config.max_iters);
         let mut placer_output = place(&placer_input, &placer_config);
+        let place_end = now_unix();
         eprintln!(
             "  placement done: WL={:.1}, overflow={:.3}",
             placer_output.diagnostics.final_wl, placer_output.diagnostics.final_overflow
         );
+
+        progress_steps.push(serde_json::json!({
+            "name": format!("R{} Placement", round),
+            "tool": "placer",
+            "status": "done",
+            "started_at": place_start,
+            "completed_at": place_end,
+            "details": { "components": placer_input.components.len() }
+        }));
+        write_progress(&site_pcb, &progress_steps, "running", None, None, None);
 
         // 1b. Apply post-placement constraints (edge snapping, module pairs)
         if !constraint_set.edge_constraints.is_empty()
@@ -319,12 +382,24 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         }
 
         // 2. Legalize
+        let legal_start = now_unix();
         eprintln!("  legalizing...");
         let legal_result = legalize(&mut placer_output, &placer_input, 500);
+        let legal_end = now_unix();
         eprintln!(
             "  legalization: ok={}, displacement={:.2}mm",
             legal_result.ok, legal_result.total_displacement
         );
+
+        progress_steps.push(serde_json::json!({
+            "name": format!("R{} Legalization", round),
+            "tool": "legalize",
+            "status": "done",
+            "started_at": legal_start,
+            "completed_at": legal_end,
+            "details": { "displacement_mm": legal_result.total_displacement }
+        }));
+        write_progress(&site_pcb, &progress_steps, "running", None, None, None);
 
         // 3. Apply placement to DesignGraph
         apply_placement(
@@ -369,6 +444,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let pad_positions_raw = extract_pad_positions(&round_pcb, &config.design_path);
 
         // 7. Route using real pad positions
+        let route_start = now_unix();
         eprintln!("  routing (with real pad positions)...");
         let mut routing_config = RoutingConfig {
             multilayer: true,
@@ -440,10 +516,21 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let routes_failed = routing_result.failed.len();
         let vias_count = routing_result.vias.len();
 
+        let route_end = now_unix();
         eprintln!(
             "  routing: {} traces, {} vias, {} failed",
             routes_ok, vias_count, routes_failed,
         );
+
+        progress_steps.push(serde_json::json!({
+            "name": format!("R{} Routing", round),
+            "tool": "router",
+            "status": "done",
+            "started_at": route_start,
+            "completed_at": route_end,
+            "details": { "traces": routes_ok, "vias": vias_count, "failed": routes_failed }
+        }));
+        write_progress(&site_pcb, &progress_steps, "running", None, None, None);
 
         // 7b. Apply routing result to DesignGraph so to_kicad_pcb() includes traces+vias
         design.routing = Some(designgraph::model::routing::Routing {
@@ -500,6 +587,71 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 s
             }
         };
+
+        // 10b. Write DRC progress + copy DRC results to site
+        {
+            let drc_val = match &drc {
+                Some(d) => serde_json::json!({
+                    "shorts": d.shorts,
+                    "unconnected": d.unconnected,
+                    "violations": d.shorts + d.unconnected
+                }),
+                None => serde_json::json!({
+                    "shorts": 0,
+                    "unconnected": routes_failed,
+                    "violations": routes_failed
+                }),
+            };
+            progress_steps.push(serde_json::json!({
+                "name": format!("R{} DRC", round),
+                "tool": "drc",
+                "status": "done",
+                "started_at": now_unix(),
+                "completed_at": now_unix(),
+                "details": drc_val.clone()
+            }));
+            let final_status = if round + 1 >= config.rounds { "done" } else { "running" };
+            write_progress(
+                &site_pcb,
+                &progress_steps,
+                final_status,
+                Some(&drc_val),
+                Some(best_round),
+                Some(if best_score < f64::MAX { best_score } else { score }),
+            );
+
+            // Copy DRC JSON to site
+            let drc_src = round_pcb.with_extension("drc.json");
+            let drc_dst = site_pcb.join("drc-results.json");
+            if drc_src.exists() {
+                if let Err(e) = std::fs::copy(&drc_src, &drc_dst) {
+                    eprintln!("  warn: failed to copy DRC results: {e}");
+                }
+            }
+
+            // Try to generate SVG render
+            let svg_path = site_pcb.join("pipeline-render.svg");
+            let svg_status = Command::new("kicad-cli")
+                .args([
+                    "pcb",
+                    "export",
+                    "svg",
+                    "--layers",
+                    "F.Cu,B.Cu,Edge.Cuts",
+                    "--output",
+                    svg_path.to_str().unwrap_or_default(),
+                    round_pcb.to_str().unwrap_or_default(),
+                ])
+                .output();
+            match svg_status {
+                Ok(o) if o.status.success() => {
+                    eprintln!("  render: SVG written to {}", svg_path.display());
+                }
+                _ => {
+                    eprintln!("  warn: kicad-cli SVG export not available, skipping render");
+                }
+            }
+        }
 
         // 11. Best tracking
         if score < best_score {
