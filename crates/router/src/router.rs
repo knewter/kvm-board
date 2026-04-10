@@ -5,6 +5,15 @@ use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
 use crate::vg_3d::ProductGraph;
 
+/// True iff `name` looks like a power-rail net (starts with `+` followed by
+/// a digit, e.g. `+5V`, `+1V2`, `+3V3`). Used to widen trace width for power
+/// nets that don't have a copper plane in the stackup.
+pub fn is_power_net(name: &str) -> bool {
+    name.starts_with('+')
+        && name.len() > 1
+        && name.chars().nth(1).map(|c| c.is_ascii_digit()).unwrap_or(false)
+}
+
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
 pub struct RoutingConfig {
@@ -12,6 +21,10 @@ pub struct RoutingConfig {
     pub clearance: f64,
     /// Trace width in mm.
     pub trace_width: f64,
+    /// Trace width for non-plane power nets (+5V, +1V2, +1V8, +2V5 — power
+    /// rails that don't have a copper plane in the stackup). Wider than the
+    /// signal `trace_width` for better current capacity. Default 0.25mm.
+    pub power_trace_width: f64,
     /// Additional cost for using a via (multiplier of typical trace segment cost).
     /// Higher values make the router prefer staying on one layer.
     pub via_cost: f64,
@@ -76,6 +89,7 @@ impl Default for RoutingConfig {
         RoutingConfig {
             clearance: 0.1, // JLCPCB 6-layer minimum (0.09mm), 0.1mm for safety
             trace_width: 0.1, // JLCPCB 6-layer safe minimum
+            power_trace_width: 0.25, // wider for non-plane power rails
             via_cost: 5.0,
             max_iterations: 10,
             congestion_exponent: 2.0,
@@ -730,6 +744,19 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let trace_half_w = config.trace_width / 2.0;
     let trace_inflate = trace_half_w + config.clearance;
     let via_r = config.via_diameter / 2.0 + config.clearance;
+    // Per-net effective trace width selector. Power rails (+5V, +1V2, etc.)
+    // use the wider `power_trace_width` for current capacity. All other
+    // nets use the default signal width.
+    let effective_trace_width = |net_name: &str| -> f64 {
+        if is_power_net(net_name) {
+            config.power_trace_width
+        } else {
+            config.trace_width
+        }
+    };
+    let effective_trace_inflate = |net_name: &str| -> f64 {
+        effective_trace_width(net_name) / 2.0 + config.clearance
+    };
 
     // Phase 8: diff pair lookup. Map "N net name" → ("P net name", gap_mm).
     // Used to (a) force the sort order so P routes first, and (b) trigger the
@@ -913,10 +940,13 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         let mut net_vias: Vec<ViaResult> = Vec::new();
         let mut net_obstacles: Vec<Obstacle> = Vec::new();
         let mut net_failed = false;
+        // Per-net trace width: power rails get the wider width.
+        let net_trace_width = effective_trace_width(net_name);
+        let net_trace_inflate = effective_trace_inflate(net_name);
         // Phase 8: accumulate all segments for this net so P-net diff pair
         // partners can reference the full polyline when running offset_twin.
         let mut net_route3d_segments: Vec<Segment3D> = Vec::new();
-        let mut net_route3d_width: f64 = config.trace_width;
+        let mut net_route3d_width: f64 = net_trace_width;
 
         for pair in pins.windows(2) {
             let src = &pair[0];
@@ -950,7 +980,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 &obstacles,
                 &config.stackup,
                 effective_cost_model,
-                config.trace_width,
+                net_trace_width,
                 corner_inflate,
                 has_escape_override, // src_layer_locked
                 false,
@@ -974,7 +1004,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     &obstacles,
                     &config.stackup,
                     effective_cost_model,
-                    config.trace_width,
+                    net_trace_width,
                     corner_inflate,
                     false,
                     false,
@@ -1037,7 +1067,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 // accept a separate inflate, so we pre-inflate.
                 net_obstacles.push(Obstacle::from_segment(
                     seg.a.0, seg.a.1, seg.b.0, seg.b.1,
-                    trace_inflate,
+                    net_trace_inflate,
                     net_name,
                     // Only mark per-layer if the segment is on a real copper
                     // layer — out-of-range layers fall through as "all".
@@ -1176,11 +1206,20 @@ pub fn route_design_v2_with_debug(
     config: &RoutingConfig,
     debug_dir: Option<&std::path::Path>,
 ) -> RoutingResult {
-    // Power/ground nets are routed by copper planes, not traces.
-    let power_nets: std::collections::HashSet<&str> = [
-        "GND", "+3V3", "+5V", "+1V2", "+1V8", "+2V5", "VBUS",
-        "V3_3", "V1_2", "V1_8", "V2_5", "V5", "AGND",
-    ].into_iter().collect();
+    // Plane-backed nets (e.g. GND on In2.Cu, +3V3 on In3.Cu) are connected
+    // by copper planes plus the post-pass `power_vias::place_power_vias`,
+    // not by the signal router. Non-plane power rails (+5V, +1V2, +1V8,
+    // +2V5 on this board) ARE routed as signals by the 3D router with the
+    // wider `config.power_trace_width`.
+    let plane_map: std::collections::HashMap<String, String> = design.board.stackup
+        .as_ref()
+        .map(|stackup| {
+            stackup.iter()
+                .filter_map(|s| s.split_once(':')
+                    .map(|(layer, net)| (net.to_string(), layer.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
 
     // 1. Build net_pins from pad positions when provided, otherwise fall back
     // to placement centers. BGA escape is now handled natively by the 3D
@@ -1202,12 +1241,16 @@ pub fn route_design_v2_with_debug(
         let pad_nets: std::collections::HashSet<String> = pins.iter().map(|(n, _)| n.clone()).collect();
         let center_pins = collect_net_pins(design);
         for (net, pts) in center_pins {
-            if !pad_nets.contains(&net) && !power_nets.contains(net.as_str()) {
+            // Skip nets that already came from pad_positions, and skip
+            // plane-backed nets (their connectivity is provided by the plane
+            // and `power_vias::place_power_vias` post-pass — routing them as
+            // signals would create dangling stubs).
+            if !pad_nets.contains(&net) && !plane_map.contains_key(&net) {
                 pins.push((net, pts));
             }
         }
-        eprintln!("  {} nets from pad positions, {} power nets excluded",
-            pad_pos.len(), power_nets.len());
+        eprintln!("  {} nets from pad positions, {} plane-backed nets skipped",
+            pad_pos.len(), plane_map.len());
         pins
     } else {
         collect_net_pins(design)
@@ -1238,15 +1281,6 @@ pub fn route_design_v2_with_debug(
     // signal net, emit a microvia + stub that escapes the BGA pad onto
     // In1.Cu, and register an endpoint override so the downstream router
     // treats the escape point (not the BGA pad) as the starting pin.
-    let plane_map_for_fanout: std::collections::HashMap<String, String> = design.board.stackup
-        .as_ref()
-        .map(|stackup| {
-            stackup.iter()
-                .filter_map(|s| s.split_once(':')
-                    .map(|(layer, net)| (net.to_string(), layer.to_string())))
-                .collect()
-        })
-        .unwrap_or_default();
     let mut escape_overrides: std::collections::HashMap<String, (f64, f64, u8)> =
         std::collections::HashMap::new();
     let mut fanout_route_results: Vec<RouteResult> = Vec::new();
@@ -1276,7 +1310,7 @@ pub fn route_design_v2_with_debug(
                 &config.bga_pad_nets,
                 &mut fanout_obs,
                 &config.stackup,
-                &plane_map_for_fanout,
+                &plane_map,
                 config.trace_width,
                 bga_escape_clearance,
             );
@@ -1383,15 +1417,6 @@ pub fn route_design_v2_with_debug(
     // a suffix of a stackup entry like "In2.Cu:GND". Nets without a plane
     // entry (e.g. +5V, +1V2, +1V8, +2V5 on this board) get no power via.
     if let Some(ref pad_pos) = config.pad_positions {
-        let plane_map: std::collections::HashMap<String, String> = design.board.stackup
-            .as_ref()
-            .map(|stackup| {
-                stackup.iter()
-                    .filter_map(|s| s.split_once(':')
-                        .map(|(layer, net)| (net.to_string(), layer.to_string())))
-                    .collect()
-            })
-            .unwrap_or_default();
         eprintln!("  Power plane map: {:?}", plane_map);
         let before = result.vias.len();
         let power_vias = crate::power_vias::place_power_vias(
