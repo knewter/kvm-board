@@ -372,7 +372,7 @@ pub fn route_one_net_3d(
 ) -> Option<(Route3D, Vec<Via>)> {
     route_one_net_3d_with_locks(
         net_name, src_pad, tgt_pad, obstacles, stackup, cost_model,
-        width, corner_inflate, false, false, None, 0.0,
+        width, corner_inflate, false, false, None, 0.0, &[], 0.0,
     )
 }
 
@@ -393,6 +393,8 @@ pub fn route_one_net_3d_with_locks(
     tgt_layer_locked: bool,
     congestion: Option<&crate::congestion::Congestion>,
     p_fac: f64,
+    committed_routes: &[Route3D],
+    via_keepout_radius: f64,
 ) -> Option<(Route3D, Vec<Via>)> {
     let src = Point::new(src_pad.0, src_pad.1);
     let tgt = Point::new(tgt_pad.0, tgt_pad.1);
@@ -420,7 +422,14 @@ pub fn route_one_net_3d_with_locks(
     // Endpoint pads (BGA balls, PTH holes) physically provide built-in
     // connectivity that the generic VG visibility/via-fit checks can't see.
     // Grant the src and tgt nodes special escape edges.
-    inject_endpoint_pad_escape(&mut graph, cost_model, &local, net_name);
+    inject_endpoint_pad_escape(
+        &mut graph,
+        cost_model,
+        &local,
+        net_name,
+        committed_routes,
+        via_keepout_radius,
+    );
 
     // Lock start layers for endpoints that the caller has already committed
     // to a specific layer (BGA fanout escape node on In1.Cu). Removing all
@@ -488,6 +497,8 @@ fn inject_endpoint_pad_escape(
     cost_model: &CostModel,
     obstacles: &LayeredObstacles,
     net_name: &str,
+    committed_routes: &[Route3D],
+    via_keepout_radius: f64,
 ) {
     use crate::obstacles::NUM_LAYERS;
     use crate::vg_3d::{LayerEdge, ViaEdge};
@@ -501,28 +512,84 @@ fn inject_endpoint_pad_escape(
         let ep_pos = graph.nodes[endpoint as usize];
 
         // Mechanism A: phantom via edges at every layer pair.
-        for from_layer in 0..NUM_LAYERS as u8 {
-            let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
-            for to_layer in 0..NUM_LAYERS as u8 {
-                if from_layer == to_layer {
+        //
+        // Phase B fix: before injecting a phantom via at this endpoint,
+        // check whether the resulting through-via position would sit on
+        // top of any already-committed foreign TRACK (capsule-vs-circle).
+        // We intentionally skip foreign PAD obstacles here — phantom vias
+        // exist precisely to bypass them (a BGA ball surrounded by other
+        // BGA balls has no other escape). Only committed foreign traces
+        // are a genuine DRC short risk, and those arrive via
+        // `committed_routes`.
+        //
+        // `via_keepout_radius` is the through-via's keep-out radius
+        // (pad_radius + clearance). When it is zero (e.g. called from
+        // `route_one_net_3d` without a via keepout hint) we skip the
+        // track-vs-phantom-via check and fall back to the old behaviour
+        // of unconditional injection.
+        let phantom_clear = if via_keepout_radius > 0.0 {
+            let mut hits = false;
+            'outer: for route in committed_routes {
+                if route.net_name == net_name {
                     continue;
                 }
-                // Only inject if an edge to this target layer doesn't already exist.
-                if entry.iter().any(|e| e.to_layer == to_layer) {
-                    continue;
+                let threshold = via_keepout_radius + route.width * 0.5;
+                let threshold_sq = threshold * threshold;
+                for seg in &route.segments {
+                    if (seg.layer as usize) >= NUM_LAYERS {
+                        continue;
+                    }
+                    // Phantom via is through-layer so it spans every layer;
+                    // every foreign segment is a candidate collision.
+                    let dx = seg.b.0 - seg.a.0;
+                    let dy = seg.b.1 - seg.a.1;
+                    let len_sq = dx * dx + dy * dy;
+                    let dist_sq = if len_sq < 1e-20 {
+                        (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
+                    } else {
+                        let t = (((ep_pos.x - seg.a.0) * dx
+                            + (ep_pos.y - seg.a.1) * dy)
+                            / len_sq)
+                            .clamp(0.0, 1.0);
+                        let qx = seg.a.0 + t * dx;
+                        let qy = seg.a.1 + t * dy;
+                        (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
+                    };
+                    if dist_sq < threshold_sq {
+                        hits = true;
+                        break 'outer;
+                    }
                 }
-                let cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
-                if !cost.is_finite() {
-                    continue;
+            }
+            !hits
+        } else {
+            true
+        };
+
+        if phantom_clear {
+            for from_layer in 0..NUM_LAYERS as u8 {
+                let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
+                for to_layer in 0..NUM_LAYERS as u8 {
+                    if from_layer == to_layer {
+                        continue;
+                    }
+                    // Only inject if an edge to this target layer doesn't already exist.
+                    if entry.iter().any(|e| e.to_layer == to_layer) {
+                        continue;
+                    }
+                    let cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
+                    if !cost.is_finite() {
+                        continue;
+                    }
+                    // Phase 1 Task 1.4: padstack index 0 is now the BGA
+                    // microvia (F.Cu<->In1.Cu only). Use the through-via
+                    // (index 1) for the phantom edge so any layer pair works.
+                    entry.push(ViaEdge {
+                        to_layer,
+                        padstack_idx: 1, // through via — spans all layers
+                        cost,
+                    });
                 }
-                // Phase 1 Task 1.4: padstack index 0 is now the BGA
-                // microvia (F.Cu<->In1.Cu only). Use the through-via
-                // (index 1) for the phantom edge so any layer pair works.
-                entry.push(ViaEdge {
-                    to_layer,
-                    padstack_idx: 1, // through via — spans all layers
-                    cost,
-                });
             }
         }
 
@@ -1042,6 +1109,16 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         // partners can reference the full polyline when running offset_twin.
         let mut net_route3d_segments: Vec<Segment3D> = Vec::new();
         let mut net_route3d_width: f64 = net_trace_width;
+        // Phase B: snapshot committed routes from THIS pass (excluding
+        // self) so `inject_endpoint_pad_escape` can reject phantom vias
+        // that would overlap a foreign track. Rebuilt per net so it
+        // reflects whatever's been committed so far this pass.
+        let committed_routes_snapshot: Vec<Route3D> = pass_committed_routes
+            .values()
+            .filter(|r| r.net_name != *net_name)
+            .cloned()
+            .collect();
+        let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
 
         for pair in pins.windows(2) {
             let src = &pair[0];
@@ -1081,6 +1158,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 false,
                 Some(&congestion),
                 p_fac,
+                &committed_routes_snapshot,
+                via_keepout_r,
             );
             if result.is_none() && has_escape_override {
                 // Fall back: unlock and route from the BGA pad's native
@@ -1105,6 +1184,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     false,
                     Some(&congestion),
                     p_fac,
+                    &committed_routes_snapshot,
+                    via_keepout_r,
                 );
             }
 
