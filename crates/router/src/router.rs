@@ -373,10 +373,11 @@ pub fn route_one_net_3d(
     cost_model: &CostModel,
     width: f64,
     corner_inflate: f64,
+    preferred_layer: Option<u8>,
 ) -> Option<(Route3D, Vec<Via>)> {
     route_one_net_3d_with_locks(
         net_name, src_pad, tgt_pad, obstacles, stackup, cost_model,
-        width, corner_inflate, false, false,
+        width, corner_inflate, false, false, preferred_layer,
     )
 }
 
@@ -395,6 +396,7 @@ pub fn route_one_net_3d_with_locks(
     corner_inflate: f64,
     src_layer_locked: bool,
     tgt_layer_locked: bool,
+    preferred_layer: Option<u8>,
 ) -> Option<(Route3D, Vec<Via>)> {
     let src = Point::new(src_pad.0, src_pad.1);
     let tgt = Point::new(tgt_pad.0, tgt_pad.1);
@@ -443,10 +445,15 @@ pub fn route_one_net_3d_with_locks(
     }
 
     // Determine candidate entry layers for src and tgt:
-    // - If pad has a specific copper layer in [0, NUM_LAYERS), use only that.
-    // - If pad is PTH (layer ≥ NUM_LAYERS), try all 4 layers — A* picks cheapest.
+    // - If a preferred_layer is supplied (from config.layer_prefs), force it
+    //   — this is how diff pair N nets get pinned to their declared layer
+    //   for broadside coupling with the P net on an adjacent layer.
+    // - Else if pad has a specific copper layer in [0, NUM_LAYERS), use only that.
+    // - Else pad is PTH (layer ≥ NUM_LAYERS), try all 4 layers — A* picks cheapest.
     let pad_layers = |pad_layer: u8| -> Vec<u8> {
-        if (pad_layer as usize) < crate::obstacles::NUM_LAYERS {
+        if let Some(pref) = preferred_layer {
+            vec![pref]
+        } else if (pad_layer as usize) < crate::obstacles::NUM_LAYERS {
             vec![pad_layer]
         } else {
             (0..crate::obstacles::NUM_LAYERS as u8).collect()
@@ -973,6 +980,18 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             let is_first_pair = std::ptr::eq(pair.as_ptr(), pins.as_ptr());
             let has_escape_override = is_first_pair
                 && escape_overrides.contains_key(net_name);
+            // Look up declared layer preference (from config.layer_prefs,
+            // populated from hardware/constraints.toml diff pair layer
+            // assignments). When an escape override is active the net has
+            // already been fanout'd onto a specific inner layer, so we
+            // defer to that rather than forcing the prefs layer — the
+            // microvia + stub are already committed.
+            let preferred_layer = if has_escape_override {
+                None
+            } else {
+                config.layer_prefs.as_ref()
+                    .and_then(|m| m.get(net_name).copied())
+            };
             let mut result = route_one_net_3d_with_locks(
                 net_name,
                 (src.x, src.y, src_layer),
@@ -984,7 +1003,29 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 corner_inflate,
                 has_escape_override, // src_layer_locked
                 false,
+                preferred_layer,
             );
+            // Fallback: if preferred_layer is blocked, retry unpinned so
+            // the net still lands somewhere rather than becoming unconnected.
+            if result.is_none() && preferred_layer.is_some() {
+                eprintln!(
+                    "  warn: {} failed on preferred layer {:?}, falling back to unpinned",
+                    net_name, preferred_layer
+                );
+                result = route_one_net_3d_with_locks(
+                    net_name,
+                    (src.x, src.y, src_layer),
+                    (tgt.x, tgt.y, tgt_layer),
+                    &obstacles,
+                    &config.stackup,
+                    effective_cost_model,
+                    net_trace_width,
+                    corner_inflate,
+                    has_escape_override,
+                    false,
+                    None,
+                );
+            }
             if result.is_none() && has_escape_override {
                 // Fall back: unlock and route from the BGA pad's native
                 // layer (F.Cu) instead of the fanout escape layer. The
@@ -1008,6 +1049,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     corner_inflate,
                     false,
                     false,
+                    None,
                 );
             }
 

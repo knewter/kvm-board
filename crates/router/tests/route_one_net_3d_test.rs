@@ -18,7 +18,7 @@ fn route_one_net_3d_basic_two_pin() {
         "MY",
         (0.5, 0.5, LAYER_F_CU),
         (9.5, 0.5, LAYER_F_CU),
-        &obstacles, &stackup, &cm, 0.20, 0.05,
+        &obstacles, &stackup, &cm, 0.20, 0.05, None,
     );
     let (route, vias) = result.expect("route should succeed");
     assert_eq!(route.net_name, "MY");
@@ -38,7 +38,7 @@ fn route_one_net_3d_uses_via_for_blocked_layer() {
         "MY",
         (0.0, 0.0, LAYER_F_CU),
         (10.0, 0.0, LAYER_F_CU),
-        &obstacles, &stackup, &cm, 0.20, 0.05,
+        &obstacles, &stackup, &cm, 0.20, 0.05, None,
     );
     let (route, vias) = result.expect("route should succeed");
     assert_eq!(route.net_name, "MY");
@@ -204,4 +204,33 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
         "POFV escape x should match pad x");
     assert!((escape.escape_position.1 - escape.pad_position.1).abs() < 1e-9,
         "POFV escape y should match pad y");
+}
+
+#[test]
+fn route_one_net_3d_respects_preferred_layer() {
+    use pcb_router::obstacles::LAYER_IN1;
+
+    // Both pads are PTH (layer 255), prefer In1.Cu. No obstacles anywhere
+    // so that F.Cu is just as valid as In1.Cu — the only reason to land
+    // on In1.Cu is the preferred_layer directive.
+    let obstacles = LayeredObstacles::new(vec![]);
+    let stackup = Stackup::default_4layer();
+    let cm = CostModel::default_4layer();
+
+    let result = route_one_net_3d(
+        "SIG1",
+        (0.0, 0.0, 255),
+        (10.0, 0.0, 255),
+        &obstacles, &stackup, &cm, 0.10, 0.05,
+        Some(LAYER_IN1),
+    );
+
+    let (route, _vias) = result.expect("should route on preferred layer");
+    // At least one segment should be on LAYER_IN1 (1)
+    let on_in1 = route.segments.iter().any(|s| s.layer == LAYER_IN1);
+    assert!(
+        on_in1,
+        "route should use preferred layer In1.Cu: {:?}",
+        route.segments.iter().map(|s| s.layer).collect::<Vec<_>>()
+    );
 }

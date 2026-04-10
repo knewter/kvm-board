@@ -129,7 +129,7 @@ fn real_board_routes_at_least_half_of_nets() {
             p1.get(4).and_then(|x| x.as_u64()).unwrap_or(255) as u8,
         );
 
-        match route_one_net_3d(net_name, src, tgt, &lo, &stackup, &cm, trace_width, 0.05) {
+        match route_one_net_3d(net_name, src, tgt, &lo, &stackup, &cm, trace_width, 0.05, None) {
             Some(_) => succeeded += 1,
             None => failed_nets.push(net_name.clone()),
         }

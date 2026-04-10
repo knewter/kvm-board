@@ -110,6 +110,7 @@ impl WasmRouter {
             &cost_model,
             width,
             corner_inflate,
+            None,
         );
 
         let response = match result {
