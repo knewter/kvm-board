@@ -330,6 +330,40 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path) {
         }
     }
 
+    // Individual layer SVGs for interactive layer viewer
+    let individual_layers: &[(&str, &str)] = &[
+        ("F.Cu", "layer-fcu.svg"),
+        ("In1.Cu", "layer-in1.svg"),
+        ("In4.Cu", "layer-in4.svg"),
+        ("B.Cu", "layer-bcu.svg"),
+        ("F.SilkS", "layer-fsilk.svg"),
+        ("B.SilkS", "layer-bsilk.svg"),
+        ("Edge.Cuts", "layer-edge.svg"),
+    ];
+
+    for (layer, filename) in individual_layers {
+        let out = site_pcb_dir.join(filename);
+        match Command::new("kicad-cli")
+            .args([
+                "pcb", "export", "svg",
+                "--layers", layer,
+                "--mode-single",
+                "--exclude-drawing-sheet",
+                "--page-size-mode", "2",
+                "--output", out.to_str().unwrap_or_default(),
+                pcb,
+            ])
+            .output()
+        {
+            Ok(o) if o.status.success() => {
+                eprintln!("  render: {} written", filename);
+            }
+            _ => {
+                eprintln!("  warn: failed to export layer {}", layer);
+            }
+        }
+    }
+
     // 3D renders: top + bottom PNG via kicad-cli pcb render
     for (side_name, output_name) in &[("top", "pcb-3d-top.png"), ("bottom", "pcb-3d-bottom.png")] {
         let out = site_pcb_dir.join(output_name);

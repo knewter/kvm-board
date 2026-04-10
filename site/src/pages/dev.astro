@@ -82,48 +82,49 @@ import Layout from '../layouts/Layout.astro';
         </div>
       </div>
 
-      <!-- Row 2: Board renders (2x2 grid) -->
+      <!-- Row 2: Interactive layer viewer -->
       <div>
-        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Board Renders</div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- Top copper -->
-          <div class="bg-base-100 p-3">
-            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">F.Cu — Top Copper</div>
-            <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-top">
-              <img src="/pcb/pcb-top.svg" alt="Top copper" class="w-full h-full object-contain render-img cursor-pointer" onclick="openSchematic('/pcb/pcb-top.svg')" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Board Layers</div>
+        <div class="bg-base-100 p-3">
+          <!-- Layer toggle buttons -->
+          <div class="flex flex-wrap gap-2 mb-3" id="layer-toggles">
+            <button class="layer-btn active" data-layer="fcu" style="--layer-color: #ff0000">F.Cu</button>
+            <button class="layer-btn" data-layer="in1" style="--layer-color: #00bfff">In1.Cu</button>
+            <button class="layer-btn" data-layer="in4" style="--layer-color: #00ff00">In4.Cu</button>
+            <button class="layer-btn active" data-layer="bcu" style="--layer-color: #0000ff">B.Cu</button>
+            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: #ffff00">F.Silk</button>
+            <button class="layer-btn" data-layer="bsilk" style="--layer-color: #ff00ff">B.Silk</button>
+            <button class="layer-btn active" data-layer="edge" style="--layer-color: #ffffff">Edge</button>
+          </div>
+          <!-- SVG viewer with pan/zoom -->
+          <div class="bg-black aspect-[4/3] overflow-hidden relative select-none" id="layer-viewer">
+            <div id="layer-container" class="absolute inset-0" style="transform-origin: 0 0; transform: scale(1) translate(0px, 0px);">
+              <img data-layer="fcu" src="/pcb/layer-fcu.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:1" />
+              <img data-layer="in1" src="/pcb/layer-in1.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0" />
+              <img data-layer="in4" src="/pcb/layer-in4.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0" />
+              <img data-layer="bcu" src="/pcb/layer-bcu.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0.5" />
+              <img data-layer="fsilk" src="/pcb/layer-fsilk.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0.7" />
+              <img data-layer="bsilk" src="/pcb/layer-bsilk.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0" />
+              <img data-layer="edge" src="/pcb/layer-edge.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0.5" />
             </div>
           </div>
+        </div>
+      </div>
 
-          <!-- Bottom copper -->
-          <div class="bg-base-100 p-3">
-            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">B.Cu — Bottom Copper</div>
-            <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-bottom">
-              <img src="/pcb/pcb-bottom.svg" alt="Bottom copper" class="w-full h-full object-contain render-img cursor-pointer" onclick="openSchematic('/pcb/pcb-bottom.svg')" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+      <!-- Row 2b: 3D Model -->
+      <div>
+        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">3D Model</div>
+        <div class="bg-base-100 p-3">
+          <div class="bg-base-300/50 aspect-[4/3] overflow-hidden relative" id="render-3d">
+            <!-- Static fallback: top + bottom 3D PNGs -->
+            <div class="w-full h-full grid grid-rows-2" id="render-3d-static">
+              <img src="/pcb/pcb-3d-top.png" alt="3D top" class="w-full h-full object-contain" onerror="this.style.display='none'" />
+              <img src="/pcb/pcb-3d-bottom.png" alt="3D bottom" class="w-full h-full object-contain" onerror="this.style.display='none'" />
             </div>
-          </div>
-
-          <!-- All layers -->
-          <div class="bg-base-100 p-3">
-            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">All Layers</div>
-            <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-all">
-              <img src="/pcb/pcb-all-layers.svg" alt="All layers" class="w-full h-full object-contain render-img cursor-pointer" onclick="openSchematic('/pcb/pcb-all-layers.svg')" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
-            </div>
-          </div>
-
-          <!-- 3D render -->
-          <div class="bg-base-100 p-3">
-            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">3D Model</div>
-            <div class="bg-base-300/50 aspect-[4/3] overflow-hidden relative" id="render-3d">
-              <!-- Static fallback: top + bottom 3D PNGs -->
-              <div class="w-full h-full grid grid-rows-2" id="render-3d-static">
-                <img src="/pcb/pcb-3d-top.png" alt="3D top" class="w-full h-full object-contain" onerror="this.style.display='none'" />
-                <img src="/pcb/pcb-3d-bottom.png" alt="3D bottom" class="w-full h-full object-contain" onerror="this.style.display='none'" />
-              </div>
-              <!-- GLB canvas (activated by JS) -->
-              <canvas id="glb-canvas" class="absolute inset-0 w-full h-full hidden"></canvas>
-              <div id="glb-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-widest text-base-content/30 hidden">Loading 3D...</div>
-              <button id="glb-toggle" class="absolute top-2 right-2 text-[0.5rem] uppercase tracking-widest bg-base-100/80 px-2 py-1 hover:bg-primary/20 transition-colors cursor-pointer" onclick="toggleGLB()">Load 3D</button>
-            </div>
+            <!-- GLB canvas (activated by JS) -->
+            <canvas id="glb-canvas" class="absolute inset-0 w-full h-full hidden"></canvas>
+            <div id="glb-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-widest text-base-content/30 hidden">Loading 3D...</div>
+            <button id="glb-toggle" class="absolute top-2 right-2 text-[0.5rem] uppercase tracking-widest bg-base-100/80 px-2 py-1 hover:bg-primary/20 transition-colors cursor-pointer" onclick="toggleGLB()">Load 3D</button>
           </div>
         </div>
       </div>
@@ -197,6 +198,32 @@ import Layout from '../layouts/Layout.astro';
     }
     .sch-card img {
       /* No filter — white background provides readability */
+    }
+    .layer-btn {
+      padding: 2px 8px;
+      font-size: 0.6rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border: 1px solid var(--layer-color, #666);
+      color: var(--layer-color, #666);
+      background: transparent;
+      cursor: pointer;
+      opacity: 0.4;
+      transition: all 0.15s ease;
+    }
+    .layer-btn.active {
+      opacity: 1;
+      background: color-mix(in srgb, var(--layer-color) 15%, transparent);
+    }
+    .layer-btn:hover {
+      opacity: 0.8;
+    }
+    #layer-viewer {
+      cursor: grab;
+    }
+    #layer-viewer.panning {
+      cursor: grabbing;
     }
   </style>
 
@@ -512,6 +539,70 @@ import Layout from '../layouts/Layout.astro';
         });
       }
     };
+
+    // ---- Layer toggle + pan/zoom ----
+    const DEFAULT_OPACITY = { fcu: 1, in1: 0.7, in4: 0.7, bcu: 0.5, fsilk: 0.7, bsilk: 0.7, edge: 0.5 };
+
+    document.querySelectorAll('.layer-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.classList.toggle('active');
+        const layer = btn.dataset.layer;
+        const img = document.querySelector(`.layer-img[data-layer="${layer}"]`);
+        if (img) {
+          img.style.opacity = btn.classList.contains('active') ? (DEFAULT_OPACITY[layer] || 1) : '0';
+        }
+      });
+    });
+
+    {
+      let scale = 1, panX = 0, panY = 0, isPanning = false, startX = 0, startY = 0;
+      const layerContainer = $('layer-container');
+      const viewer = $('layer-viewer');
+
+      function updateLayerTransform() {
+        layerContainer.style.transform = `scale(${scale}) translate(${panX}px, ${panY}px)`;
+      }
+
+      viewer.addEventListener('mousedown', e => {
+        e.preventDefault();
+        isPanning = true;
+        startX = e.clientX - panX * scale;
+        startY = e.clientY - panY * scale;
+        viewer.classList.add('panning');
+      });
+
+      document.addEventListener('mousemove', e => {
+        if (!isPanning) return;
+        panX = (e.clientX - startX) / scale;
+        panY = (e.clientY - startY) / scale;
+        updateLayerTransform();
+      });
+
+      document.addEventListener('mouseup', () => {
+        isPanning = false;
+        viewer.classList.remove('panning');
+      });
+
+      viewer.addEventListener('wheel', e => {
+        e.preventDefault();
+        const rect = viewer.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const oldScale = scale;
+        const delta = e.deltaY > 0 ? 0.9 : 1.1;
+        scale = Math.max(0.5, Math.min(10, scale * delta));
+        // Zoom toward cursor
+        panX = panX - (mx / scale - mx / oldScale);
+        panY = panY - (my / scale - my / oldScale);
+        updateLayerTransform();
+      }, { passive: false });
+
+      // Double-click to reset
+      viewer.addEventListener('dblclick', () => {
+        scale = 1; panX = 0; panY = 0;
+        updateLayerTransform();
+      });
+    }
 
     // Init
     loadSchematics();
