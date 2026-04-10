@@ -432,12 +432,34 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         let routes_ok = routing_result.routes.len();
         let routes_failed = routing_result.failed.len();
-        let vias = routing_result.vias.len();
+        let vias_count = routing_result.vias.len();
 
         eprintln!(
             "  routing: {} traces, {} vias, {} failed",
-            routes_ok, vias, routes_failed,
+            routes_ok, vias_count, routes_failed,
         );
+
+        // 7b. Apply routing result to DesignGraph so to_kicad_pcb() includes traces+vias
+        design.routing = Some(designgraph::model::routing::Routing {
+            traces: routing_result.routes.iter().map(|r| {
+                designgraph::model::routing::Trace {
+                    net: r.net_name.clone(),
+                    layer: r.layer.clone(),
+                    width: r.width,
+                    points: r.points.clone(),
+                }
+            }).collect(),
+            vias: routing_result.vias.iter().map(|v| {
+                designgraph::model::routing::Via {
+                    net: v.net_name.clone(),
+                    x: v.x,
+                    y: v.y,
+                    diameter: v.diameter,
+                    drill: v.drill,
+                    layers: v.layers.clone(),
+                }
+            }).collect(),
+        });
 
         // 8. Export .kicad_pcb again (now WITH routes)
         eprintln!("  exporting routed PCB to {}...", round_pcb.display());
@@ -511,7 +533,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             round,
             routes_ok,
             routes_failed,
-            vias,
+            vias: vias_count,
             drc,
             score,
             elapsed_ms: elapsed,
