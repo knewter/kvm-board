@@ -115,6 +115,17 @@ fn extract_pad_positions(
     args.push(pcb_path.to_str().unwrap_or_default().to_string());
     args.push(json_path.to_str().unwrap_or_default().to_string());
 
+    // Pass design TOML so extract_pads.py can derive plane nets from stackup
+    args.push(design_path.to_str().unwrap_or_default().to_string());
+
+    // Pass constraints TOML for power nets, diff pairs, BGA escape clearance
+    let constraints_toml = design_path
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|hw| hw.join("constraints.toml"))
+        .unwrap_or_else(|| PathBuf::from("constraints.toml"));
+    args.push(constraints_toml.to_str().unwrap_or_default().to_string());
+
     let output = Command::new(program).args(&args).output();
 
     match output {
