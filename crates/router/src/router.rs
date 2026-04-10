@@ -1951,7 +1951,13 @@ pub fn route_design_v2_with_debug(
             // via_fits check matches the physical geometry at 0.5mm
             // pitch. The main routing pass uses the wider default
             // clearance via the already-built `initial_obs`.
-            let bga_inflate = config.trace_width / 2.0 + bga_escape_clearance;
+            // Use ONLY the microvia clearance (0.09mm) for BGA pad inflation,
+            // NOT trace_width/2 + clearance (0.14mm). At 0.5mm BGA pitch:
+            //   pad hw=0.15 + inflate=0.09 = 0.24mm keepout
+            //   microvia keepout = 0.215mm
+            //   gap = 0.5 - 0.24 - 0.215 = +0.045mm (fits!)
+            // With trace inflate (0.14): gap = -0.005mm (collision — blocks all POFV!)
+            let bga_inflate = bga_escape_clearance;
             let mut bga_obs_vec: Vec<crate::obstacles::Obstacle> = Vec::new();
             let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
             pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
