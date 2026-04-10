@@ -290,9 +290,10 @@ pub fn place_power_vias_bounded(
         fits_debug(cx, cy, pad_r, clear, own_net, rect_obs, seg_obs, circle_obs).is_ok()
     };
 
-    // Expanded radial fallback: 8 radii × 24 angles.
+    // Expanded radial fallback: 8 radii × 8 octilinear angles (0°/45°/90°/etc).
+    // Must use only octilinear angles so stub traces are at 45° increments.
     let radii: [f64; 8] = [0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1.0, 1.25];
-    let angle_count: usize = 24;
+    let angle_count: usize = 8;
 
     let mut result_vias: Vec<ViaResult> = Vec::new();
     let mut result_stubs: Vec<RouteResult> = Vec::new();

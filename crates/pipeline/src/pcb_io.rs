@@ -134,7 +134,9 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
 /// from net pin references, converts constraints for the optimizer (near pairs,
 /// module pairs, exclusion zones) and for post-placement snapping (edge constraints,
 /// module pair enforcement).
-pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet) {
+/// Returns (PlacerInput, ConstraintSet, fixed_rotations) where fixed_rotations
+/// maps component index → rotation in degrees for edge connectors.
+pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, HashMap<usize, f64>) {
     let board_w = design.board.width;
     let board_h = design.board.height;
 
@@ -219,6 +221,8 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet) 
     // Track which components get fixed positions (edge-snapped)
     // Map: component index → (x, y) fixed position
     let mut fixed_positions: HashMap<usize, (f64, f64)> = HashMap::new();
+    // Track fixed rotations for edge connectors (degrees)
+    let mut fixed_rotations: HashMap<usize, f64> = HashMap::new();
 
     if let Some(constraints) = &design.constraints {
         // --- Near constraints: soft force pulling ref toward target ---
@@ -305,8 +309,18 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet) 
                         }
                     };
 
-                    let pos = edge_position(side, offset, w, h, board_w, board_h);
+                    // Rotated connectors swap width/height for positioning
+                    let rot = ec.rotation.unwrap_or(0.0);
+                    let (ew, eh) = if (rot % 180.0).abs() > 45.0 && (rot % 180.0).abs() < 135.0 {
+                        (h, w) // 90°/270°: swap w/h
+                    } else {
+                        (w, h)
+                    };
+                    let pos = edge_position(side, offset, ew, eh, board_w, board_h);
                     fixed_positions.insert(idx, pos);
+                    if rot.abs() > 0.1 {
+                        fixed_rotations.insert(idx, rot);
+                    }
                     edge_constraints.push(EdgeConstraint {
                         ref_name: components[idx].ref_name.clone(),
                         side,
@@ -407,7 +421,7 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet) 
         net_weights: None,
     };
 
-    (input, constraint_set)
+    (input, constraint_set, fixed_rotations)
 }
 
 /// Compute the (x, y) position for a component snapped to a board edge.

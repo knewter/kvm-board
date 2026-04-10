@@ -298,9 +298,106 @@ fn resolve_site_pcb_dir(design_path: &Path) -> PathBuf {
         .join("site/public/pcb")
 }
 
+/// Generate board render SVGs for the dev site dashboard.
+fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path) {
+    let pcb = pcb_path.to_str().unwrap_or_default();
+
+    // Render configs: (layers, output_name, extra_args)
+    let renders: &[(&str, &str, &[&str])] = &[
+        ("F.Cu,B.Cu,Edge.Cuts", "pipeline-render.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"]),
+        ("F.Cu,F.SilkS,Edge.Cuts", "pcb-top.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"]),
+        ("B.Cu,B.SilkS,Edge.Cuts", "pcb-bottom.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2", "--mirror"]),
+        ("F.Cu,B.Cu,In1.Cu,In2.Cu,Edge.Cuts", "pcb-all-layers.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"]),
+    ];
+
+    for (layers, name, extra) in renders {
+        let out = site_pcb_dir.join(name);
+        let mut args = vec![
+            "pcb", "export", "svg",
+            "--layers", layers,
+            "--output", out.to_str().unwrap_or_default(),
+        ];
+        args.extend_from_slice(extra);
+        args.push(pcb);
+
+        match Command::new("kicad-cli").args(&args).output() {
+            Ok(o) if o.status.success() => {
+                eprintln!("  render: {} written", name);
+            }
+            _ => {
+                eprintln!("  warn: failed to export {}", name);
+            }
+        }
+    }
+}
+
+/// Export schematic SVGs for the dev site dashboard.
+fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
+    // design_path is typically: <workspace>/hardware/design/kehvm.toml
+    let hw_dir = design_path
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(Path::new("."));
+
+    let sch_out = site_pcb_dir.join("schematics");
+    if let Err(e) = std::fs::create_dir_all(&sch_out) {
+        eprintln!("  warn: failed to create schematics dir: {e}");
+        return;
+    }
+
+    // Look for the main project schematic (kvm-carrier.kicad_sch) which has sub-sheets
+    let main_sch = hw_dir.join("kvm-carrier.kicad_sch");
+    if main_sch.exists() {
+        match Command::new("kicad-cli")
+            .args([
+                "sch", "export", "svg",
+                "--exclude-drawing-sheet",
+                "--no-background-color",
+                "--output", sch_out.to_str().unwrap_or_default(),
+                main_sch.to_str().unwrap_or_default(),
+            ])
+            .output()
+        {
+            Ok(o) if o.status.success() => {
+                eprintln!("  schematics: exported from {}", main_sch.display());
+            }
+            Ok(o) => {
+                let stderr = String::from_utf8_lossy(&o.stderr);
+                eprintln!("  warn: schematic export failed: {}", stderr.lines().next().unwrap_or("unknown"));
+            }
+            Err(e) => {
+                eprintln!("  warn: failed to run kicad-cli for schematics: {e}");
+            }
+        }
+    }
+
+    // Also export individual subcircuit schematics
+    if let Ok(entries) = std::fs::read_dir(hw_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().map(|e| e == "kicad_sch").unwrap_or(false) {
+                let fname = path.file_name().unwrap_or_default().to_str().unwrap_or_default();
+                // Skip the main project schematic (already exported above) and backup files
+                if fname == "kvm-carrier.kicad_sch" || fname.contains("backup") {
+                    continue;
+                }
+                let _ = Command::new("kicad-cli")
+                    .args([
+                        "sch", "export", "svg",
+                        "--exclude-drawing-sheet",
+                        "--no-background-color",
+                        "--output", sch_out.to_str().unwrap_or_default(),
+                        path.to_str().unwrap_or_default(),
+                    ])
+                    .output();
+            }
+        }
+    }
+}
+
 /// Run the full pipeline loop.
 pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> PipelineResult {
-    let (mut placer_input, constraint_set) = build_placer_input(design);
+    let (mut placer_input, constraint_set, fixed_rotations) = build_placer_input(design);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
     let mut round_results = Vec::new();
@@ -401,12 +498,18 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         }));
         write_progress(&site_pcb, &progress_steps, "running", None, None, None);
 
-        // 3. Apply placement to DesignGraph
+        // 3. Apply fixed rotations from edge constraints, then apply placement
+        let mut rotations = placer_output.rotations.clone();
+        for (&idx, &rot) in &fixed_rotations {
+            if idx < rotations.len() {
+                rotations[idx] = rot;
+            }
+        }
         apply_placement(
             design,
             &placer_input,
             &placer_output.positions,
-            &placer_output.rotations,
+            &rotations,
         );
 
         // 4. Export .kicad_pcb (placement only, NO routes yet)
@@ -629,27 +732,12 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 }
             }
 
-            // Try to generate SVG render
-            let svg_path = site_pcb.join("pipeline-render.svg");
-            let svg_status = Command::new("kicad-cli")
-                .args([
-                    "pcb",
-                    "export",
-                    "svg",
-                    "--layers",
-                    "F.Cu,B.Cu,Edge.Cuts",
-                    "--output",
-                    svg_path.to_str().unwrap_or_default(),
-                    round_pcb.to_str().unwrap_or_default(),
-                ])
-                .output();
-            match svg_status {
-                Ok(o) if o.status.success() => {
-                    eprintln!("  render: SVG written to {}", svg_path.display());
-                }
-                _ => {
-                    eprintln!("  warn: kicad-cli SVG export not available, skipping render");
-                }
+            // Generate board renders for the dev site
+            generate_renders(&round_pcb, &site_pcb);
+
+            // Export schematics on the first round only
+            if round == 0 {
+                export_schematics(&config.design_path, &site_pcb);
             }
         }
 
