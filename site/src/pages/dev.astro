@@ -90,7 +90,7 @@ import Layout from '../layouts/Layout.astro';
           <div class="bg-base-100 p-3">
             <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">F.Cu — Top Copper</div>
             <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-top">
-              <img src="/pcb/pcb-top.svg" alt="Top copper" class="w-full h-full object-contain render-img" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+              <img src="/pcb/pcb-top.svg" alt="Top copper" class="w-full h-full object-contain render-img cursor-pointer" onclick="openSchematic('/pcb/pcb-top.svg')" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
             </div>
           </div>
 
@@ -98,7 +98,7 @@ import Layout from '../layouts/Layout.astro';
           <div class="bg-base-100 p-3">
             <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">B.Cu — Bottom Copper</div>
             <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-bottom">
-              <img src="/pcb/pcb-bottom.svg" alt="Bottom copper" class="w-full h-full object-contain render-img" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+              <img src="/pcb/pcb-bottom.svg" alt="Bottom copper" class="w-full h-full object-contain render-img cursor-pointer" onclick="openSchematic('/pcb/pcb-bottom.svg')" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
             </div>
           </div>
 
@@ -106,7 +106,7 @@ import Layout from '../layouts/Layout.astro';
           <div class="bg-base-100 p-3">
             <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">All Layers</div>
             <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-all">
-              <img src="/pcb/pcb-all-layers.svg" alt="All layers" class="w-full h-full object-contain render-img" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+              <img src="/pcb/pcb-all-layers.svg" alt="All layers" class="w-full h-full object-contain render-img cursor-pointer" onclick="openSchematic('/pcb/pcb-all-layers.svg')" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
             </div>
           </div>
 
