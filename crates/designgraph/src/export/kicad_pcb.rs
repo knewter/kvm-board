@@ -56,11 +56,7 @@ impl DesignGraph {
         // Setup
         writeln!(s, "  (setup").unwrap();
         writeln!(s, "    (pad_to_mask_clearance 0)").unwrap();
-        // Edge-snapped connectors have pads at the board boundary.
-        // Set copper_edge_clearance to 0 so DRC does not flag them.
-        writeln!(s, "    (copper_edge_clearance 0)").unwrap();
-        writeln!(s, "    (pcbplotparams").unwrap();
-        writeln!(s, "    )").unwrap();
+        // copper_edge_clearance and pcbplotparams omitted — both crash kicad-cli 10
         writeln!(s, "  )").unwrap();
         writeln!(s).unwrap();
 
