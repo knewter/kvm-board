@@ -88,16 +88,16 @@ import Layout from '../layouts/Layout.astro';
         <div class="bg-base-100 p-3">
           <!-- Layer toggle buttons -->
           <div class="flex flex-wrap gap-2 mb-3" id="layer-toggles">
-            <button class="layer-btn active" data-layer="fcu" style="--layer-color: #ff4444">F.Cu</button>
-            <button class="layer-btn" data-layer="in1" style="--layer-color: #44ccff">In1.Cu</button>
-            <button class="layer-btn" data-layer="in4" style="--layer-color: #44ff44">In4.Cu</button>
-            <button class="layer-btn active" data-layer="bcu" style="--layer-color: #4488ff">B.Cu</button>
-            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: #ffff44">F.Silk</button>
-            <button class="layer-btn" data-layer="bsilk" style="--layer-color: #ff44ff">B.Silk</button>
-            <button class="layer-btn active" data-layer="edge" style="--layer-color: #ffffff">Edge</button>
+            <button class="layer-btn active" data-layer="fcu" style="--layer-color: oklch(var(--er))">F.Cu</button>
+            <button class="layer-btn active" data-layer="in1" style="--layer-color: oklch(var(--in))">In1.Cu</button>
+            <button class="layer-btn active" data-layer="in4" style="--layer-color: oklch(var(--su))">In4.Cu</button>
+            <button class="layer-btn active" data-layer="bcu" style="--layer-color: oklch(var(--p))">B.Cu</button>
+            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: oklch(var(--wa))">F.Silk</button>
+            <button class="layer-btn active" data-layer="bsilk" style="--layer-color: oklch(var(--s))">B.Silk</button>
+            <button class="layer-btn active" data-layer="edge" style="--layer-color: oklch(var(--bc))">Edge</button>
           </div>
           <!-- SVG viewer with pan/zoom -->
-          <div class="bg-black aspect-[4/3] overflow-hidden relative select-none" id="layer-viewer">
+          <div class="bg-base-300 aspect-[4/3] overflow-hidden relative select-none" id="layer-viewer">
             <div id="layer-container" class="absolute inset-0" style="transform-origin: 0 0; transform: scale(1) translate(0px, 0px);">
               <!-- Layer SVGs injected by JS -->
             </div>
@@ -225,6 +225,36 @@ import Layout from '../layouts/Layout.astro';
     #layer-viewer.panning {
       cursor: grabbing;
     }
+    /* Layer colors from theme tokens — CSS overrides KiCad's inline styles.
+       Each layer maps to a DaisyUI semantic color for theme consistency. */
+    .layer-svg[data-layer="fcu"] path,
+    .layer-svg[data-layer="fcu"] circle,
+    .layer-svg[data-layer="fcu"] line,
+    .layer-svg[data-layer="fcu"] polygon { fill: oklch(var(--er)) !important; stroke: oklch(var(--er)) !important; }
+    .layer-svg[data-layer="in1"] path,
+    .layer-svg[data-layer="in1"] circle,
+    .layer-svg[data-layer="in1"] line,
+    .layer-svg[data-layer="in1"] polygon { fill: oklch(var(--in)) !important; stroke: oklch(var(--in)) !important; }
+    .layer-svg[data-layer="in4"] path,
+    .layer-svg[data-layer="in4"] circle,
+    .layer-svg[data-layer="in4"] line,
+    .layer-svg[data-layer="in4"] polygon { fill: oklch(var(--su)) !important; stroke: oklch(var(--su)) !important; }
+    .layer-svg[data-layer="bcu"] path,
+    .layer-svg[data-layer="bcu"] circle,
+    .layer-svg[data-layer="bcu"] line,
+    .layer-svg[data-layer="bcu"] polygon { fill: oklch(var(--p)) !important; stroke: oklch(var(--p)) !important; }
+    .layer-svg[data-layer="fsilk"] path,
+    .layer-svg[data-layer="fsilk"] circle,
+    .layer-svg[data-layer="fsilk"] line,
+    .layer-svg[data-layer="fsilk"] polygon { fill: oklch(var(--wa)) !important; stroke: oklch(var(--wa)) !important; }
+    .layer-svg[data-layer="bsilk"] path,
+    .layer-svg[data-layer="bsilk"] circle,
+    .layer-svg[data-layer="bsilk"] line,
+    .layer-svg[data-layer="bsilk"] polygon { fill: oklch(var(--s)) !important; stroke: oklch(var(--s)) !important; }
+    .layer-svg[data-layer="edge"] path,
+    .layer-svg[data-layer="edge"] circle,
+    .layer-svg[data-layer="edge"] line,
+    .layer-svg[data-layer="edge"] polygon { fill: oklch(var(--bc)) !important; stroke: oklch(var(--bc)) !important; }
   </style>
 
   <script is:inline>
@@ -541,34 +571,19 @@ import Layout from '../layouts/Layout.astro';
     };
 
     // ---- Layer toggle + pan/zoom ----
-    const DEFAULT_OPACITY = { fcu: 1, in1: 0.7, in4: 0.7, bcu: 0.5, fsilk: 0.7, bsilk: 0.7, edge: 0.5 };
+    const DEFAULT_OPACITY = { fcu: 1, in1: 1, in4: 1, bcu: 1, fsilk: 0.7, bsilk: 0.7, edge: 0.5 };
 
-    const LAYER_COLORS = {
-      fcu: '#ff4444',
-      in1: '#44ccff',
-      in4: '#44ff44',
-      bcu: '#4488ff',
-      fsilk: '#ffff44',
-      bsilk: '#ff44ff',
-      edge: '#ffffff',
-    };
+    const LAYER_NAMES = ['fcu', 'in1', 'in4', 'bcu', 'fsilk', 'bsilk', 'edge'];
 
-    async function loadLayerSVG(layer, url, color) {
+    async function loadLayerSVG(layer, url) {
       try {
         const resp = await fetch(url);
         if (!resp.ok) return;
         let svg = await resp.text();
-        // KiCad SVGs use inline style= attributes: style="fill:#C83434; stroke:#000000; ..."
-        // Step 1: Make black backgrounds transparent FIRST (before general color replace)
+        // Strip black backgrounds and <title> text, but DON'T replace colors —
+        // CSS theme tokens handle coloring via the .layer-svg rules below.
         svg = svg.replace(/fill:#000000/g, 'fill:none');
         svg = svg.replace(/stroke:#000000/g, 'stroke:none');
-        // Step 2: Replace all remaining colors with the layer's theme color
-        svg = svg.replace(/fill:#[0-9A-Fa-f]{6}/g, `fill:${color}`);
-        svg = svg.replace(/stroke:#[0-9A-Fa-f]{6}/g, `stroke:${color}`);
-        // Step 3: Also catch attribute form and rgb() form
-        svg = svg.replace(/fill="[^"]*"/g, `fill="none"`);
-        svg = svg.replace(/stroke="[^"]*"/g, `stroke="none"`);
-        // Step 4: Remove <title> elements (they render as visible text in inline SVG)
         svg = svg.replace(/<title>[^<]*<\/title>/g, '');
 
         const container = document.createElement('div');
@@ -592,9 +607,9 @@ import Layout from '../layouts/Layout.astro';
       }
     }
 
-    // Load all layer SVGs with color override
-    for (const [layer, color] of Object.entries(LAYER_COLORS)) {
-      loadLayerSVG(layer, `/pcb/layer-${layer}.svg`, color);
+    // Load all layer SVGs (CSS theme tokens handle coloring)
+    for (const layer of LAYER_NAMES) {
+      loadLayerSVG(layer, `/pcb/layer-${layer}.svg`);
     }
 
     document.querySelectorAll('.layer-btn').forEach(btn => {
