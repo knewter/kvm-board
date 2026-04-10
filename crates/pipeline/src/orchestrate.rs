@@ -18,7 +18,7 @@ use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
 use crate::feedback::{compute_net_weights, run_drc, score_drc, DrcResult};
 use crate::finalize::finalize_pcb;
-use crate::pcb_io::{apply_placement, build_placer_input};
+use crate::pcb_io::{apply_placement, build_placer_input, extract_footprint_extents};
 
 /// Pipeline configuration.
 #[derive(Debug, Clone)]
@@ -397,7 +397,33 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
 
 /// Run the full pipeline loop.
 pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> PipelineResult {
-    let (mut placer_input, constraint_set, fixed_rotations) = build_placer_input(design);
+    // Pre-placement pass: embed footprints to learn real dimensions.
+    // 1. Build placer input with estimated sizes (just for grid export)
+    // 2. Export PCB + finalize → embeds real footprints
+    // 3. Extract real footprint extents from finalized PCB
+    // 4. Rebuild placer input with real dimensions
+    eprintln!("  pre-placement: extracting real footprint extents...");
+    let pre_pcb = config.output_path.with_extension("pre.kicad_pcb");
+    {
+        // Quick export with estimated sizes for finalization
+        let pcb_text = design.to_kicad_pcb();
+        if let Err(e) = std::fs::write(&pre_pcb, &pcb_text) {
+            eprintln!("  warning: failed to write pre-placement PCB: {e}");
+        }
+        finalize_pcb(&pre_pcb, &config.design_path);
+    }
+    let real_extents = extract_footprint_extents(&pre_pcb, &config.design_path);
+    let extents_ref = if real_extents.is_empty() {
+        eprintln!("  warning: no real extents extracted, using estimates");
+        None
+    } else {
+        Some(&real_extents)
+    };
+    // Clean up pre-placement PCB
+    let _ = std::fs::remove_file(&pre_pcb);
+
+    let (mut placer_input, constraint_set, fixed_rotations) =
+        build_placer_input(design, extents_ref);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
     let mut round_results = Vec::new();

@@ -64,6 +64,14 @@ pub fn apply_constraints(
             None => continue,
         };
 
+        // Skip components that were already fixed at precise positions
+        // (e.g. by build_placer_input with origin-offset-aware edge positioning).
+        // The optimizer preserves their positions, so re-snapping here with the
+        // simpler center-based formula would undo the origin offset correction.
+        if input.components[idx].fixed {
+            continue;
+        }
+
         let w = input.components[idx].width;
         let h = input.components[idx].height;
 

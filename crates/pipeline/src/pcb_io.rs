@@ -1,10 +1,120 @@
 //! Convert DesignGraph → PlacerInput and apply PlacerOutput → DesignGraph placement.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use designgraph::DesignGraph;
 use pcb_placer::constraints::{ConstraintSet, EdgeConstraint, ModulePairConstraint, Side};
 use pcb_placer::types::{Component as PlacerComponent, Netlist, NetPins, PinInfo, PlacerInput, Rect};
+
+/// Real footprint bounding box extracted from a finalized PCB.
+#[derive(Debug, Clone)]
+pub struct FootprintExtent {
+    pub width: f64,
+    pub height: f64,
+    pub origin_offset_x: f64, // pin1 offset from bbox center
+    pub origin_offset_y: f64,
+}
+
+/// Locate the extract_extents.py script relative to the design TOML.
+fn find_extract_extents_script(design_path: &Path) -> Option<PathBuf> {
+    // design_path is typically: <workspace>/hardware/design/kehvm.toml
+    if let Some(parent) = design_path.parent() {
+        let workspace = parent.parent().and_then(|p| p.parent());
+        if let Some(ws) = workspace {
+            let script = ws.join("scripts/kicad/extract_extents.py");
+            if script.exists() {
+                return Some(script);
+            }
+        }
+    }
+    let cwd_script = Path::new("scripts/kicad/extract_extents.py");
+    if cwd_script.exists() {
+        return Some(cwd_script.to_path_buf());
+    }
+    None
+}
+
+/// Extract actual footprint bounding boxes from a finalized .kicad_pcb.
+/// Returns a map of ref_name → FootprintExtent.
+/// Shells out to extract_extents.py which parses the KiCad s-expression.
+pub fn extract_footprint_extents(
+    pcb_path: &Path,
+    design_path: &Path,
+) -> HashMap<String, FootprintExtent> {
+    let script = match find_extract_extents_script(design_path) {
+        Some(s) => s,
+        None => {
+            eprintln!("  warning: extract_extents.py not found");
+            return HashMap::new();
+        }
+    };
+
+    let which_uv = Command::new("which")
+        .arg("uv")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+
+    let (program, mut args) = if which_uv {
+        (
+            "uv",
+            vec![
+                "run".to_string(),
+                script.to_str().unwrap_or_default().to_string(),
+            ],
+        )
+    } else {
+        (
+            "python3",
+            vec![script.to_str().unwrap_or_default().to_string()],
+        )
+    };
+    args.push(pcb_path.to_str().unwrap_or_default().to_string());
+
+    let output = Command::new(program).args(&args).output();
+    let json_str = match output {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+        Ok(o) => {
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            eprintln!("  warning: extract_extents.py failed: {}", stderr.lines().next().unwrap_or("unknown"));
+            return HashMap::new();
+        }
+        Err(e) => {
+            eprintln!("  warning: failed to run extract_extents.py: {e}");
+            return HashMap::new();
+        }
+    };
+
+    let parsed: HashMap<String, serde_json::Value> = match serde_json::from_str(&json_str) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("  warning: failed to parse extents JSON: {e}");
+            return HashMap::new();
+        }
+    };
+
+    let mut result = HashMap::new();
+    for (ref_name, val) in parsed {
+        let w = val.get("width").and_then(|v| v.as_f64()).unwrap_or(3.0);
+        let h = val.get("height").and_then(|v| v.as_f64()).unwrap_or(3.0);
+        let ox = val.get("origin_offset_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let oy = val.get("origin_offset_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        result.insert(
+            ref_name,
+            FootprintExtent {
+                width: w,
+                height: h,
+                origin_offset_x: ox,
+                origin_offset_y: oy,
+            },
+        );
+    }
+
+    eprintln!("  extracted real extents for {} footprints", result.len());
+    result
+}
 
 /// Estimate footprint dimensions (width_mm, height_mm) from the footprint name string.
 /// This is a v1 heuristic; production should read the actual footprint library.
@@ -176,9 +286,16 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
 /// from net pin references, converts constraints for the optimizer (near pairs,
 /// module pairs, exclusion zones) and for post-placement snapping (edge constraints,
 /// module pair enforcement).
+///
+/// If `real_extents` is provided, footprint dimensions come from actual pad
+/// bounding boxes (extracted from a finalized PCB) instead of string heuristics.
+///
 /// Returns (PlacerInput, ConstraintSet, fixed_rotations) where fixed_rotations
 /// maps component index → rotation in degrees for edge connectors.
-pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, HashMap<usize, f64>) {
+pub fn build_placer_input(
+    design: &DesignGraph,
+    real_extents: Option<&HashMap<String, FootprintExtent>>,
+) -> (PlacerInput, ConstraintSet, HashMap<usize, f64>) {
     let board_w = design.board.width;
     let board_h = design.board.height;
 
@@ -190,7 +307,26 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
     let mut bga_radii = Vec::new();
 
     for (i, comp) in design.components.iter().enumerate() {
-        let (w, h) = estimate_footprint_size(&comp.footprint);
+        // Prefer real extents (from finalized PCB) over string heuristics.
+        // Try full ref first, then bare ref (suffix after last dot).
+        let (w, h) = if let Some(extents) = real_extents {
+            let bare_ref = comp.ref_.rfind('.').map(|p| &comp.ref_[p + 1..]);
+            if let Some(ext) = extents
+                .get(&comp.ref_)
+                .or_else(|| bare_ref.and_then(|br| extents.get(br)))
+            {
+                (ext.width, ext.height)
+            } else {
+                let (ew, eh) = estimate_footprint_size(&comp.footprint);
+                eprintln!(
+                    "    no real extent for {}, using estimate ({:.1}x{:.1})",
+                    comp.ref_, ew, eh
+                );
+                (ew, eh)
+            }
+        } else {
+            estimate_footprint_size(&comp.footprint)
+        };
         let is_bga = comp.footprint.to_uppercase().contains("BGA");
 
         components.push(PlacerComponent {
@@ -277,6 +413,21 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
             }
         }
 
+        // Helper: look up origin offset for a component ref from real extents
+        let lookup_origin_offset = |ref_name: &str| -> (f64, f64) {
+            if let Some(extents) = real_extents {
+                // Try bare ref (after last dot)
+                let bare = ref_name.rfind('.').map(|p| &ref_name[p + 1..]);
+                if let Some(ext) = extents
+                    .get(ref_name)
+                    .or_else(|| bare.and_then(|br| extents.get(br)))
+                {
+                    return (ext.origin_offset_x, ext.origin_offset_y);
+                }
+            }
+            (0.0, 0.0)
+        };
+
         // --- Module constraints: pair headers + edge snapping ---
         if let Some(modules) = &constraints.module {
             for mc in modules {
@@ -295,39 +446,87 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
                 // If module has an edge constraint, fix headers at that edge
                 if let Some(edge_str) = &mc.edge {
                     let side = parse_side(edge_str);
-                    for (hi, hdr) in mc.headers.iter().enumerate() {
+
+                    // Collect header info: index, dimensions, origin offsets
+                    let mut header_info: Vec<(usize, f64, f64, f64, f64, f64)> = Vec::new(); // (idx, ew, eh, eox, eoy, rot)
+                    for hdr in &mc.headers {
                         if let Some(&idx) = ref_to_idx.get(hdr) {
                             let w = components[idx].width;
                             let h = components[idx].height;
-                            // Pin headers are naturally tall (long pin rows) — no
-                            // rotation needed on left/right edges. On top/bottom
-                            // edges, rotate 90° so the long axis runs horizontally.
-                            let (ew, eh, rot): (f64, f64, f64) = match side {
-                                Side::Top | Side::Bottom => (h, w, 90.0),
-                                _ => (w, h, 0.0),
+                            let (oox, ooy) = lookup_origin_offset(&components[idx].ref_name);
+                            let (ew, eh, eox, eoy, rot): (f64, f64, f64, f64, f64) = match side {
+                                Side::Top | Side::Bottom => (h, w, ooy, oox, 90.0),
+                                _ => (w, h, oox, ooy, 0.0),
                             };
-                            // Center the pair on the board midpoint, spaced apart
-                            let n_headers = mc.headers.len() as f64;
-                            let total_span = (n_headers - 1.0) * spacing;
-                            let offset = match side {
-                                Side::Top | Side::Bottom => {
-                                    board_w / 2.0 - total_span / 2.0 + (hi as f64) * spacing
-                                }
-                                Side::Left | Side::Right => {
-                                    board_h / 2.0 - total_span / 2.0 + (hi as f64) * spacing
-                                }
-                            };
-                            let pos = edge_position(side, offset, ew, eh, board_w, board_h);
-                            fixed_positions.insert(idx, pos);
-                            if rot.abs() > 0.1 {
-                                fixed_rotations.insert(idx, rot);
-                            }
-                            edge_constraints.push(EdgeConstraint {
-                                ref_name: components[idx].ref_name.clone(),
-                                side,
-                                offset,
-                            });
+                            header_info.push((idx, ew, eh, eox, eoy, rot));
                         }
+                    }
+
+                    // Compute the center offset adjusted for origin offsets.
+                    // The naive center is board_dim/2 with spacing between origins.
+                    // But the actual pad extents are asymmetric around the origin.
+                    // We need: first_header_origin - max_neg_extent >= margin
+                    //          last_header_origin + max_pos_extent <= board_dim - margin
+                    let margin = 0.5;
+                    let n_headers = header_info.len() as f64;
+                    let total_span = (n_headers - 1.0) * spacing;
+
+                    let (board_dim, first_neg_extent, last_pos_extent) = match side {
+                        Side::Top | Side::Bottom => {
+                            // Along X axis
+                            let first_neg = if let Some(h) = header_info.first() {
+                                h.1 / 2.0 - h.3 // half_w - origin_offset_x = extent toward negative X
+                            } else { 0.0 };
+                            let last_pos = if let Some(h) = header_info.last() {
+                                h.1 / 2.0 + h.3 // half_w + origin_offset_x = extent toward positive X
+                            } else { 0.0 };
+                            (board_w, first_neg, last_pos)
+                        }
+                        Side::Left | Side::Right => {
+                            // Along Y axis. For pin headers on right edge,
+                            // origin_offset_y > 0 means origin (pin 1) is BELOW bbox center,
+                            // so pads extend more in +Y direction from origin.
+                            let first_neg = if let Some(h) = header_info.first() {
+                                h.2 / 2.0 - h.4 // half_h - origin_offset_y
+                            } else { 0.0 };
+                            let last_pos = if let Some(h) = header_info.last() {
+                                h.2 / 2.0 + h.4 // half_h + origin_offset_y
+                            } else { 0.0 };
+                            (board_h, first_neg, last_pos)
+                        }
+                    };
+
+                    // First header origin = center - total_span/2
+                    // First header min extent = first_origin - first_neg_extent >= margin
+                    // => center >= margin + first_neg_extent + total_span/2
+                    let center_min = margin + first_neg_extent + total_span / 2.0;
+                    // Last header origin = center + total_span/2
+                    // Last header max extent = last_origin + last_pos_extent <= board_dim - margin
+                    // => center <= board_dim - margin - last_pos_extent - total_span/2
+                    let center_max = board_dim - margin - last_pos_extent - total_span / 2.0;
+
+                    let center = if center_min <= center_max {
+                        // Both constraints satisfiable: pick the midpoint
+                        (center_min + center_max) / 2.0
+                    } else {
+                        // Tight fit: compromise at midpoint of constraints
+                        (center_min + center_max) / 2.0
+                    };
+
+                    for (hi, &(idx, ew, eh, eox, eoy, rot)) in header_info.iter().enumerate() {
+                        let offset = center - total_span / 2.0 + (hi as f64) * spacing;
+                        let pos = edge_position_with_offset(
+                            side, offset, ew, eh, board_w, board_h, 0.0, eox, eoy,
+                        );
+                        fixed_positions.insert(idx, pos);
+                        if rot.abs() > 0.1 {
+                            fixed_rotations.insert(idx, rot);
+                        }
+                        edge_constraints.push(EdgeConstraint {
+                            ref_name: components[idx].ref_name.clone(),
+                            side,
+                            offset,
+                        });
                     }
                 }
             }
@@ -366,14 +565,23 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
 
                     // Rotated connectors swap width/height for positioning
                     let rot = ec.rotation.unwrap_or(0.0);
-                    let (ew, eh) = if (rot % 180.0).abs() > 45.0 && (rot % 180.0).abs() < 135.0 {
-                        (h, w) // 90°/270°: swap w/h
+                    let (oox, ooy) = lookup_origin_offset(&components[idx].ref_name);
+                    let (ew, eh, eox, eoy) = if (rot % 180.0).abs() > 45.0 && (rot % 180.0).abs() < 135.0 {
+                        (h, w, ooy, oox) // 90°/270°: swap w/h and offsets
                     } else {
-                        (w, h)
+                        (w, h, oox, ooy)
+                    };
+                    // For 180° rotation, negate origin offsets (origin flips)
+                    let (eox, eoy) = if (rot % 360.0).abs() > 135.0 && (rot % 360.0).abs() < 225.0 {
+                        (-eox, -eoy)
+                    } else {
+                        (eox, eoy)
                     };
                     // Read pcb_edge_offset from constraint if available
                     let extra_offset = ec.pcb_edge_offset.unwrap_or(0.0);
-                    let pos = edge_position_with_offset(side, offset, ew, eh, board_w, board_h, extra_offset);
+                    let pos = edge_position_with_offset(
+                        side, offset, ew, eh, board_w, board_h, extra_offset, eox, eoy,
+                    );
                     fixed_positions.insert(idx, pos);
                     if rot.abs() > 0.1 {
                         fixed_rotations.insert(idx, rot);
@@ -481,41 +689,60 @@ pub fn build_placer_input(design: &DesignGraph) -> (PlacerInput, ConstraintSet, 
     (input, constraint_set, fixed_rotations)
 }
 
-/// Compute the (x, y) position for a component snapped to a board edge.
+/// Like `edge_position` but with an additional explicit inward offset and origin offset.
 ///
-/// The inward offset keeps connector pads within the board boundary.
-/// `extra_inward` is an additional offset from the constraints (pcb_edge_offset).
-fn edge_position(side: Side, offset: f64, w: f64, h: f64, board_w: f64, board_h: f64) -> (f64, f64) {
-    edge_position_with_offset(side, offset, w, h, board_w, board_h, 0.0)
-}
-
-/// Like `edge_position` but with an additional explicit inward offset.
-///
-/// Inward offset: use half the perpendicular dimension plus a margin, so the
-/// component body + pads stay fully within the board boundary. The extra_inward
-/// parameter (from `pcb_edge_offset` in constraints.toml) is added on top.
+/// `origin_offset_x/y`: how far the footprint origin (pin 1) is from the
+/// bounding box center. Positive means the origin is to the right of / below
+/// the bbox center. This is used to compute how far the farthest pad extends
+/// from the origin in the perpendicular-to-edge direction.
 fn edge_position_with_offset(
     side: Side, offset: f64, w: f64, h: f64,
     board_w: f64, board_h: f64, extra_inward: f64,
+    origin_offset_x: f64, origin_offset_y: f64,
 ) -> (f64, f64) {
-    // Connectors (especially PTH headers) have pins extending asymmetrically
-    // from the body center — often the full height on one side. Use the FULL
-    // dimension (not half) as inward offset to keep ALL pads on-board.
+    // For each edge, the critical dimension is how far the farthest pad extends
+    // from the origin TOWARD the board interior (the "inward" direction).
+    //
+    // With origin offset: the origin is not at bbox center, so max extent from
+    // origin in one direction is (half_dim + origin_offset) and in the other
+    // direction is (half_dim - origin_offset).
+    //
+    // For edge placement, we need the max extent toward the EDGE to be small
+    // (component hugs the edge) and keep the max extent INWARD within bounds.
+    //
+    // The position is the footprint origin position. We want:
+    //   origin_pos + max_extent_toward_edge <= board_edge  (with margin)
+    //   origin_pos - max_extent_away_from_edge >= 0        (inward, within board)
+    //
+    // Margin: 0.5mm from board edge.
+    let margin = 0.5;
+
     match side {
         Side::Top => {
-            let inward = 3.0_f64.max(h * 0.75 + 2.0) + extra_inward;
+            // Edge is at y=0. Pads extend from origin in -Y toward edge, +Y into board.
+            // Max extent toward edge (negative Y) = h/2 - origin_offset_y
+            // Max extent inward (positive Y) = h/2 + origin_offset_y
+            let extent_toward_edge = h / 2.0 - origin_offset_y;
+            let inward = extent_toward_edge.max(margin) + margin + extra_inward;
             (offset, inward)
         }
         Side::Bottom => {
-            let inward = 3.0_f64.max(h * 0.75 + 2.0) + extra_inward;
+            // Edge is at y=board_h. Pads extend in +Y toward edge.
+            // Max extent toward edge = h/2 + origin_offset_y
+            let extent_toward_edge = h / 2.0 + origin_offset_y;
+            let inward = extent_toward_edge.max(margin) + margin + extra_inward;
             (offset, board_h - inward)
         }
         Side::Left => {
-            let inward = 3.0_f64.max(w * 0.75 + 2.0) + extra_inward;
+            // Edge is at x=0. Pads extend in -X toward edge.
+            let extent_toward_edge = w / 2.0 - origin_offset_x;
+            let inward = extent_toward_edge.max(margin) + margin + extra_inward;
             (inward, offset)
         }
         Side::Right => {
-            let inward = 3.0_f64.max(w * 0.75 + 2.0) + extra_inward;
+            // Edge is at x=board_w. Pads extend in +X toward edge.
+            let extent_toward_edge = w / 2.0 + origin_offset_x;
+            let inward = extent_toward_edge.max(margin) + margin + extra_inward;
             (board_w - inward, offset)
         }
     }
