@@ -558,19 +558,18 @@ import Layout from '../layouts/Layout.astro';
         const resp = await fetch(url);
         if (!resp.ok) return;
         let svg = await resp.text();
-        // KiCad SVGs use inline style= attributes, not stroke=/fill= attributes.
-        // Replace all color values in both formats.
-        // Attribute form: stroke="..." and fill="..."
-        svg = svg.replace(/stroke="[^"]*"/g, `stroke="${color}"`);
-        svg = svg.replace(/fill="[^"]*"/g, `fill="${color}"`);
-        // Inline style form: fill:#RRGGBB and stroke:#RRGGBB (the actual KiCad format)
+        // KiCad SVGs use inline style= attributes: style="fill:#C83434; stroke:#000000; ..."
+        // Step 1: Make black backgrounds transparent FIRST (before general color replace)
+        svg = svg.replace(/fill:#000000/g, 'fill:none');
+        svg = svg.replace(/stroke:#000000/g, 'stroke:none');
+        // Step 2: Replace all remaining colors with the layer's theme color
         svg = svg.replace(/fill:#[0-9A-Fa-f]{6}/g, `fill:${color}`);
         svg = svg.replace(/stroke:#[0-9A-Fa-f]{6}/g, `stroke:${color}`);
-        // Also catch rgb(...) format
-        svg = svg.replace(/fill:rgb\([^)]*\)/g, `fill:${color}`);
-        svg = svg.replace(/stroke:rgb\([^)]*\)/g, `stroke:${color}`);
-        // Make the root <g> background fill transparent (KiCad sets fill:#000000 on root group)
-        svg = svg.replace(/style="fill:#000000;/g, 'style="fill:none;');
+        // Step 3: Also catch attribute form and rgb() form
+        svg = svg.replace(/fill="[^"]*"/g, `fill="none"`);
+        svg = svg.replace(/stroke="[^"]*"/g, `stroke="none"`);
+        // Step 4: Remove <title> elements (they render as visible text in inline SVG)
+        svg = svg.replace(/<title>[^<]*<\/title>/g, '');
 
         const container = document.createElement('div');
         container.innerHTML = svg;
