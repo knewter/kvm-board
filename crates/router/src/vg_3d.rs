@@ -114,9 +114,13 @@ pub fn build_vg_nodes(
         ];
         for c in corners {
             let key = q(c);
-            if seen.insert(key) {
-                nodes.push(c);
-            }
+            if !seen.insert(key) { continue; }
+            // Phase 4: drop corners that fall inside any foreign obstacle.
+            // At 0.5mm BGA pitch, corners at ±0.40mm intrude into neighbor pads
+            // (neighbor extends 0.15mm from its center → 0.05mm overlap). These
+            // are invalid anchors — any edge through them crosses neighbor copper.
+            if point_inside_any_obstacle(c, obstacles) { continue; }
+            nodes.push(c);
         }
     }
     nodes
