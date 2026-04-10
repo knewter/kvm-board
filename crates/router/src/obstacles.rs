@@ -130,7 +130,7 @@ impl Obstacle {
 /// Lightweight RTree entry pointing back into the owning Vec<Obstacle>.
 /// We can't use `&Obstacle` in an RTree because of lifetime issues, so we
 /// store an index instead.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ObstacleEntry {
     pub aabb: AABB<[f64; 2]>,
     pub idx: usize, // index into LayeredObstacles.obstacles
@@ -185,6 +185,23 @@ impl LayeredObstacles {
             self.per_layer[o.layer as usize].insert(entry);
         }
         self.obstacles.push(o);
+    }
+
+    /// Remove the last-pushed obstacle from both the Vec and R-tree index.
+    /// Panics if the obstacle Vec is empty.
+    pub fn pop(&mut self) {
+        let idx = self.obstacles.len() - 1;
+        let o = &self.obstacles[idx];
+        let entry = ObstacleEntry {
+            aabb: AABB::from_corners([o.x_min, o.y_min], [o.x_max, o.y_max]),
+            idx,
+        };
+        if o.layer == LAYER_ALL {
+            self.all_layer.remove(&entry);
+        } else if (o.layer as usize) < NUM_LAYERS {
+            self.per_layer[o.layer as usize].remove(&entry);
+        }
+        self.obstacles.pop();
     }
 
     /// True iff the segment from (ax, ay) to (bx, by) is blocked by any

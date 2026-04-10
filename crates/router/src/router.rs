@@ -183,6 +183,8 @@ pub struct BgaEscape {
     pub fanout_layer: u8,
     pub inner_layer: u8,
     pub via_padstack_idx: u32,
+    /// For L-shaped escapes: intermediate turn point between pad and escape.
+    pub mid_point: Option<(f64, f64)>,
 }
 
 /// Result of the BGA fanout pre-pass: list of escapes that successfully
@@ -326,6 +328,7 @@ pub fn bga_fanout_pass(
                     fanout_layer: LAYER_F_CU,
                     inner_layer: INNER_LAYER,
                     via_padstack_idx: MICROVIA_IDX as u32,
+                    mid_point: None,
                 });
                 // Register only the via as an own-net obstacle on both
                 // layers. No stub trace — pad and escape coincide.
@@ -383,6 +386,7 @@ pub fn bga_fanout_pass(
                         fanout_layer: LAYER_F_CU,
                         inner_layer: INNER_LAYER,
                         via_padstack_idx: MICROVIA_IDX as u32,
+                        mid_point: None,
                     });
 
                     // Stub trace on F.Cu (narrow BGA escape trace).
@@ -400,6 +404,103 @@ pub fn bga_fanout_pass(
                     emitted = true;
                     break 'dir_loop;
                 }
+            }
+        }
+        // L-shaped escape: two segments with a 90-degree turn.
+        // Tried only when straight-line escape failed for all directions.
+        if !emitted {
+            let clearance = _bga_escape_clearance;
+            let turn_distances: [f64; 6] = [0.2, 0.3, 0.4, 0.5, 0.7, 1.0];
+            let escape_distances: [f64; 7] = [0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0];
+            let cardinal_dirs: [(f64, f64); 4] = [
+                (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
+            ];
+
+            'l_outer: for &(dx1, dy1) in &cardinal_dirs {
+                for &turn_d in &turn_distances {
+                    // Find the BGA pad we're escaping from.
+                    let (cx, cy) = match pads.iter().find(|p| {
+                        p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20
+                            && (p.2 - p.3).abs() < 0.05
+                    }) {
+                        Some(&(x, y, _, _, _, _, _)) => (x, y),
+                        None => break 'l_outer,
+                    };
+
+                    let mid_x = cx + dx1 * turn_d;
+                    let mid_y = cy + dy1 * turn_d;
+
+                    // Check first segment is clear.
+                    if obstacles.blocks_segment_on_layer(
+                        cx, cy, mid_x, mid_y, LAYER_F_CU, Some(net_name.as_str()),
+                    ) {
+                        continue;
+                    }
+
+                    // Perpendicular directions for the second segment.
+                    let perp_dirs: [(f64, f64); 2] = if dx1.abs() > 0.5 {
+                        [(0.0, 1.0), (0.0, -1.0)]
+                    } else {
+                        [(1.0, 0.0), (-1.0, 0.0)]
+                    };
+
+                    for &(dx2, dy2) in &perp_dirs {
+                        for &esc_d in &escape_distances {
+                            let ex = mid_x + dx2 * esc_d;
+                            let ey = mid_y + dy2 * esc_d;
+
+                            // Check second segment clear.
+                            if obstacles.blocks_segment_on_layer(
+                                mid_x, mid_y, ex, ey, LAYER_F_CU, Some(net_name.as_str()),
+                            ) {
+                                continue;
+                            }
+                            // Check via fits at escape point.
+                            if !obstacles.via_fits_at(ex, ey, microvia, Some(net_name.as_str())) {
+                                continue;
+                            }
+
+                            // Emit L-shaped escape.
+                            result.escapes.push(BgaEscape {
+                                net_name: net_name.clone(),
+                                pad_position: (cx, cy),
+                                escape_position: (ex, ey),
+                                fanout_layer: LAYER_F_CU,
+                                inner_layer: INNER_LAYER,
+                                via_padstack_idx: MICROVIA_IDX as u32,
+                                mid_point: Some((mid_x, mid_y)),
+                            });
+
+                            // Register BOTH segments as obstacles.
+                            let stub_half = trace_width / 2.0 + clearance;
+                            obstacles.push(Obstacle::from_segment(
+                                cx, cy, mid_x, mid_y, stub_half, net_name, LAYER_F_CU,
+                            ));
+                            obstacles.push(Obstacle::from_segment(
+                                mid_x, mid_y, ex, ey, stub_half, net_name, LAYER_F_CU,
+                            ));
+
+                            // Register via obstacle on both layers.
+                            let via_half = microvia.pad_diameter / 2.0;
+                            for l in [LAYER_F_CU, INNER_LAYER] {
+                                obstacles.push(Obstacle::from_pad(
+                                    ex, ey, via_half, via_half, microvia.clearance, net_name, l,
+                                ));
+                            }
+
+                            emitted = true;
+                            break 'l_outer;
+                        }
+                    }
+                }
+            }
+        }
+        if !emitted {
+            // Find the pad position for debug output.
+            if let Some(&(cx, cy, _, _, _, _, _)) = pads.iter().find(|p| {
+                p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
+            }) {
+                eprintln!("  BGA L-escape FAILED for {} at ({:.2}, {:.2})", net_name, cx, cy);
             }
         }
         let _ = emitted;
@@ -468,7 +569,12 @@ pub fn route_one_net_3d_with_locks(
     let bbox_diag = ((bbox_x_max - bbox_x_min).powi(2)
         + (bbox_y_max - bbox_y_min).powi(2))
         .sqrt();
-    let margin = (bbox_diag * 0.5).max(5.0);
+    let is_power = net_name.starts_with('+') || net_name == "GND";
+    let margin = if is_power {
+        (bbox_diag * 1.0).max(15.0) // power nets need wider context
+    } else {
+        (bbox_diag * 0.5).max(5.0)
+    };
     let local = obstacles.filtered_to_bbox(
         bbox_x_min, bbox_y_min, bbox_x_max, bbox_y_max, margin,
     );
@@ -1138,7 +1244,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let mut congestion = crate::congestion::Congestion::new();
     let mut p_fac: f64 = 0.5;
     const HIST_FAC: f64 = 0.5;
-    const MAX_PASSES: usize = 30;
+    const MAX_PASSES: usize = 1; // Single pass — pathfinder negotiation regresses on this board
     const NO_IMPROVEMENT_LIMIT: usize = 4;
     let negotiation_multiplier = config.cost_model.negotiation_multiplier;
 
@@ -1885,14 +1991,31 @@ pub fn route_design_v2_with_debug(
                 let dy = escape.escape_position.1 - escape.pad_position.1;
                 let stub_length = (dx * dx + dy * dy).sqrt();
                 if stub_length > 1e-6 {
-                    fanout_route_results.push(RouteResult {
-                        net_name: escape.net_name.clone(),
-                        points: vec![escape.pad_position, escape.escape_position],
-                        layer: config.stackup.layer_names.get(escape.fanout_layer as usize)
-                            .cloned()
-                            .unwrap_or_else(|| "F.Cu".to_string()),
-                        width: config.trace_width,
-                    });
+                    let layer_name = config.stackup.layer_names.get(escape.fanout_layer as usize)
+                        .cloned()
+                        .unwrap_or_else(|| "F.Cu".to_string());
+                    if let Some(mid) = escape.mid_point {
+                        // L-shaped escape: two segments via the turn point.
+                        fanout_route_results.push(RouteResult {
+                            net_name: escape.net_name.clone(),
+                            points: vec![escape.pad_position, mid],
+                            layer: layer_name.clone(),
+                            width: config.trace_width,
+                        });
+                        fanout_route_results.push(RouteResult {
+                            net_name: escape.net_name.clone(),
+                            points: vec![mid, escape.escape_position],
+                            layer: layer_name,
+                            width: config.trace_width,
+                        });
+                    } else {
+                        fanout_route_results.push(RouteResult {
+                            net_name: escape.net_name.clone(),
+                            points: vec![escape.pad_position, escape.escape_position],
+                            layer: layer_name,
+                            width: config.trace_width,
+                        });
+                    }
                 }
                 // Microvia at the escape point.
                 let microvia = &config.stackup.padstacks[escape.via_padstack_idx as usize];
@@ -1921,11 +2044,25 @@ pub fn route_design_v2_with_debug(
                 let stub_length = (dx * dx + dy * dy).sqrt();
                 if stub_length > 1e-6 {
                     let stub_half = config.trace_width / 2.0 + config.clearance;
-                    initial_obs.push(crate::obstacles::Obstacle::from_segment(
-                        escape.pad_position.0, escape.pad_position.1,
-                        escape.escape_position.0, escape.escape_position.1,
-                        stub_half, &escape.net_name, escape.fanout_layer,
-                    ));
+                    if let Some(mid) = escape.mid_point {
+                        // L-shaped escape: two obstacle segments.
+                        initial_obs.push(crate::obstacles::Obstacle::from_segment(
+                            escape.pad_position.0, escape.pad_position.1,
+                            mid.0, mid.1,
+                            stub_half, &escape.net_name, escape.fanout_layer,
+                        ));
+                        initial_obs.push(crate::obstacles::Obstacle::from_segment(
+                            mid.0, mid.1,
+                            escape.escape_position.0, escape.escape_position.1,
+                            stub_half, &escape.net_name, escape.fanout_layer,
+                        ));
+                    } else {
+                        initial_obs.push(crate::obstacles::Obstacle::from_segment(
+                            escape.pad_position.0, escape.pad_position.1,
+                            escape.escape_position.0, escape.escape_position.1,
+                            stub_half, &escape.net_name, escape.fanout_layer,
+                        ));
+                    }
                 }
                 let microvia = &config.stackup.padstacks[escape.via_padstack_idx as usize];
                 let via_half = microvia.pad_diameter / 2.0;
