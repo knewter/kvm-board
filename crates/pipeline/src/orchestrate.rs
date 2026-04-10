@@ -13,7 +13,7 @@ use designgraph::DesignGraph;
 use pcb_placer::config::PlacerConfig;
 use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::legalize;
-use pcb_placer::optimizer::place;
+use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
 use crate::feedback::{compute_net_weights, run_drc, score_drc, DrcResult};
@@ -518,7 +518,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         let place_start = now_unix();
         eprintln!("  placing ({} iterations)...", config.max_iters);
-        let mut placer_output = place(&placer_input, &placer_config);
+        let mut placer_output = place_with_inflation(&placer_input, &placer_config);
         let place_end = now_unix();
         eprintln!(
             "  placement done: WL={:.1}, overflow={:.3}",

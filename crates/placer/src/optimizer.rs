@@ -251,3 +251,67 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
         },
     }
 }
+
+/// Compute RUDY congestion grid (mm-space, 1mm bins) for cell inflation.
+fn compute_rudy_congestion(output: &PlacerOutput, input: &PlacerInput) -> Vec<Vec<f64>> {
+    let bin_size = 1.0;
+    let bins_x = (input.board_width / bin_size).ceil() as usize;
+    let bins_y = (input.board_height / bin_size).ceil() as usize;
+    if bins_x == 0 || bins_y == 0 {
+        return vec![];
+    }
+    let mut demand = vec![vec![0.0f64; bins_x]; bins_y];
+
+    for net in &input.netlist.nets {
+        if net.pins.len() < 2 { continue; }
+        let (mut x_min, mut x_max) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut y_min, mut y_max) = (f64::INFINITY, f64::NEG_INFINITY);
+        for pin in &net.pins {
+            let (cx, cy) = output.positions[pin.comp_idx];
+            let (px, py) = (cx + pin.offset_x, cy + pin.offset_y);
+            x_min = x_min.min(px); x_max = x_max.max(px);
+            y_min = y_min.min(py); y_max = y_max.max(py);
+        }
+        let bbox_area = (x_max - x_min + bin_size) * (y_max - y_min + bin_size);
+        if bbox_area < 1e-6 { continue; }
+        let dpc = (net.pins.len() as f64) * (bin_size * bin_size) / bbox_area;
+        let bx0 = (x_min / bin_size).floor().max(0.0) as usize;
+        let bx1 = ((x_max / bin_size).ceil() as usize).min(bins_x);
+        let by0 = (y_min / bin_size).floor().max(0.0) as usize;
+        let by1 = ((y_max / bin_size).ceil() as usize).min(bins_y);
+        for j in by0..by1 { for k in bx0..bx1 { demand[j][k] += dpc; } }
+    }
+    demand
+}
+
+/// Place with cell inflation for routability (SOTA: Ripple 2.0, DREAMPlace).
+/// Outer loop: place -> compute congestion -> inflate cells in congested bins -> re-place.
+pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
+    let mut inflated = input.clone();
+    let mut output = place(&inflated, config);
+
+    for iter in 0..5 {
+        let cong = compute_rudy_congestion(&output, input);
+        let max_c = cong.iter().flatten().cloned().fold(0.0f64, f64::max);
+        if max_c <= 1.5 {
+            eprintln!("  inflation: converged at iter {} (max_cong={:.2})", iter, max_c);
+            break;
+        }
+        let mut any = false;
+        for (i, comp) in inflated.components.iter_mut().enumerate() {
+            if comp.fixed { continue; }
+            let (cx, cy) = output.positions[i];
+            let (bx, by) = ((cx / 1.0).floor() as usize, (cy / 1.0).floor() as usize);
+            let c = cong.get(by).and_then(|r| r.get(bx)).copied().unwrap_or(0.0);
+            if c > 1.0 {
+                let f = 1.0 + 0.1 * (c - 1.0).min(2.0);
+                comp.width *= f; comp.height *= f; any = true;
+            }
+        }
+        if !any { break; }
+        eprintln!("  inflation iter {}: max_cong={:.2}, re-placing...", iter, max_c);
+        inflated.initial_positions = Some(output.positions.clone());
+        output = place(&inflated, config);
+    }
+    output
+}
