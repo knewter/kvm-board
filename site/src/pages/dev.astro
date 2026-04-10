@@ -547,16 +547,16 @@ import Layout from '../layouts/Layout.astro';
 
     const LAYER_NAMES = ['fcu', 'in1', 'in4', 'bcu', 'fsilk', 'bsilk', 'edge'];
 
-    // Read theme colors at runtime from CSS custom properties
-    const cs = getComputedStyle(document.documentElement);
+    // Map layers to CSS variable references — inline SVGs resolve these dynamically,
+    // so colors update automatically when the theme changes.
     const LAYER_THEME_COLORS = {
-      fcu:   cs.getPropertyValue('--color-error').trim(),
-      in1:   cs.getPropertyValue('--color-info').trim(),
-      in4:   cs.getPropertyValue('--color-success').trim(),
-      bcu:   cs.getPropertyValue('--color-primary').trim(),
-      fsilk: cs.getPropertyValue('--color-warning').trim(),
-      bsilk: cs.getPropertyValue('--color-secondary').trim(),
-      edge:  cs.getPropertyValue('--color-base-content').trim(),
+      fcu:   'var(--color-error)',
+      in1:   'var(--color-info)',
+      in4:   'var(--color-success)',
+      bcu:   'var(--color-primary)',
+      fsilk: 'var(--color-warning)',
+      bsilk: 'var(--color-secondary)',
+      edge:  'var(--color-base-content)',
     };
 
     async function loadLayerSVG(layer, url) {
