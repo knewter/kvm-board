@@ -1,6 +1,12 @@
-//! Orchestration loop: place → legalize → route → export → DRC → feedback.
+//! Orchestration loop: place → export → finalize → extract pads → route → export → finalize → DRC.
+//!
+//! The key insight: the router needs **real pad positions** from embedded footprints,
+//! not component centers. So we finalize (embed footprints) BEFORE routing to extract
+//! actual pad coordinates, then route with those, then export+finalize again with routes.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Instant;
 
 use designgraph::DesignGraph;
@@ -59,6 +65,178 @@ pub struct PipelineResult {
     pub output_path: PathBuf,
 }
 
+/// Locate the extract_pads.py script relative to the design TOML.
+fn find_extract_pads_script(design_path: &Path) -> Option<PathBuf> {
+    // design_path is typically: <workspace>/hardware/design/kehvm.toml
+    // script is at: <workspace>/scripts/kicad/extract_pads.py
+    if let Some(parent) = design_path.parent() {
+        let workspace = parent.parent().and_then(|p| p.parent());
+        if let Some(ws) = workspace {
+            let script = ws.join("scripts/kicad/extract_pads.py");
+            if script.exists() {
+                return Some(script);
+            }
+        }
+    }
+
+    // Fallback: relative to cwd
+    let cwd_script = Path::new("scripts/kicad/extract_pads.py");
+    if cwd_script.exists() {
+        return Some(cwd_script.to_path_buf());
+    }
+
+    None
+}
+
+fn which_exists(name: &str) -> bool {
+    Command::new("which")
+        .arg(name)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// Extract pad positions from a finalized PCB by calling the Python helper.
+/// Returns the parsed pad position map, or None on failure.
+fn extract_pad_positions(
+    pcb_path: &Path,
+    design_path: &Path,
+) -> Option<HashMap<String, serde_json::Value>> {
+    let script = find_extract_pads_script(design_path)?;
+
+    let json_path = pcb_path.with_extension("pad_positions.json");
+
+    let (program, mut args) = if which_exists("uv") {
+        ("uv", vec!["run".to_string(), script.to_str().unwrap_or_default().to_string()])
+    } else {
+        ("python3", vec![script.to_str().unwrap_or_default().to_string()])
+    };
+
+    args.push(pcb_path.to_str().unwrap_or_default().to_string());
+    args.push(json_path.to_str().unwrap_or_default().to_string());
+
+    let output = Command::new(program).args(&args).output();
+
+    match output {
+        Ok(o) => {
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            if !stderr.is_empty() {
+                for line in stderr.lines() {
+                    eprintln!("  {}", line);
+                }
+            }
+            if !o.status.success() {
+                eprintln!("  warning: extract_pads.py failed (exit {})", o.status);
+                return None;
+            }
+        }
+        Err(e) => {
+            eprintln!("  warning: failed to run extract_pads.py: {e}");
+            return None;
+        }
+    }
+
+    // Parse the JSON output
+    match std::fs::read_to_string(&json_path) {
+        Ok(json_str) => match serde_json::from_str(&json_str) {
+            Ok(parsed) => Some(parsed),
+            Err(e) => {
+                eprintln!("  warning: failed to parse pad positions JSON: {e}");
+                None
+            }
+        },
+        Err(e) => {
+            eprintln!("  warning: failed to read pad positions file: {e}");
+            None
+        }
+    }
+}
+
+/// Parse the raw JSON pad positions map into the typed structures the router expects.
+fn parse_pad_positions(
+    parsed: &HashMap<String, serde_json::Value>,
+) -> (
+    HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    HashMap<String, Vec<String>>,
+    Vec<(String, String, f64)>,
+) {
+    let mut pad_map: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
+    let mut sibling_nets: HashMap<String, Vec<String>> = HashMap::new();
+    let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
+
+    for (net, value) in parsed {
+        // Diff pair constraints
+        if net == "__diff_pairs__" {
+            if let Some(arr) = value.as_array() {
+                for entry in arr {
+                    if let Some(tuple) = entry.as_array() {
+                        if tuple.len() >= 3 {
+                            let p = tuple[0].as_str().map(String::from);
+                            let n = tuple[1].as_str().map(String::from);
+                            let gap = tuple[2].as_f64();
+                            if let (Some(p), Some(n), Some(gap)) = (p, n, gap) {
+                                diff_pairs.push((p, n, gap));
+                            }
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+
+        if net == "__bga_escape_clearance__" || net == "__layer_prefs__" {
+            continue;
+        }
+
+        if net == "__sibling_nets__" {
+            if let Some(obj) = value.as_object() {
+                for (snet, siblings) in obj {
+                    if let Some(arr) = siblings.as_array() {
+                        let sibs: Vec<String> = arr
+                            .iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect();
+                        if !sibs.is_empty() {
+                            sibling_nets.insert(snet.clone(), sibs);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+
+        // Parse pad positions: [[x, y, half_w, half_h, layer, shape, rratio], ...]
+        let positions: Vec<Vec<f64>> = match serde_json::from_value(value.clone()) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let pts: Vec<(f64, f64, f64, f64, u8, u8, f64)> = positions
+            .iter()
+            .filter(|p| p.len() >= 2)
+            .map(|p| {
+                let hw = if p.len() >= 4 {
+                    p[2]
+                } else if p.len() >= 3 {
+                    p[2]
+                } else {
+                    0.15
+                };
+                let hh = if p.len() >= 4 { p[3] } else { hw };
+                let layer = if p.len() >= 5 { p[4] as u8 } else { 255u8 };
+                let shape = if p.len() >= 6 { p[5] as u8 } else { 0u8 };
+                let rratio = if p.len() >= 7 { p[6] } else { 0.0 };
+                (p[0], p[1], hw, hh, layer, shape, rratio)
+            })
+            .collect();
+
+        if pts.len() >= 2 || net.starts_with("__") {
+            pad_map.insert(net.clone(), pts);
+        }
+    }
+
+    (pad_map, sibling_nets, diff_pairs)
+}
+
 /// Run the full pipeline loop.
 pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> PipelineResult {
     let mut placer_input = build_placer_input(design);
@@ -66,13 +244,36 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
     let mut best_round = 0;
     let mut round_results = Vec::new();
 
+    // Detect BGA component refs for routing config
+    let bga_refs: HashSet<String> = design
+        .components
+        .iter()
+        .filter(|c| c.footprint.to_lowercase().contains("bga"))
+        .map(|c| c.ref_.clone())
+        .collect();
+    let mut bga_pad_nets = HashSet::<String>::new();
+    if !bga_refs.is_empty() {
+        for net in &design.nets {
+            for pin_ref in &net.pins {
+                if let Some(last_dot) = pin_ref.rfind('.') {
+                    let comp_ref = &pin_ref[..last_dot];
+                    if bga_refs.contains(comp_ref) {
+                        bga_pad_nets.insert(net.name.clone());
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     eprintln!(
-        "pipeline: {} components, {} nets, board {}x{}mm, {} rounds",
+        "pipeline: {} components, {} nets, board {}x{}mm, {} rounds, {} BGA nets",
         placer_input.components.len(),
         placer_input.netlist.nets.len(),
         placer_input.board_width,
         placer_input.board_height,
         config.rounds,
+        bga_pad_nets.len(),
     );
 
     for round in 0..config.rounds {
@@ -109,35 +310,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             &placer_output.rotations,
         );
 
-        // 4. Route
-        eprintln!("  routing...");
-        let routing_config = RoutingConfig {
-            multilayer: true,
-            ..RoutingConfig::default()
-        };
-
-        let debug_dir = config.debug_dir.as_ref().map(|d| {
-            let rd = d.join(format!("round_{}", round));
-            let _ = std::fs::create_dir_all(&rd);
-            rd
-        });
-
-        let routing_result = route_design_v2_with_debug(
-            design,
-            &routing_config,
-            debug_dir.as_deref(),
-        );
-
-        let routes_ok = routing_result.routes.len();
-        let routes_failed = routing_result.failed.len();
-        let vias = routing_result.vias.len();
-
-        eprintln!(
-            "  routing: {} traces, {} vias, {} failed",
-            routes_ok, vias, routes_failed,
-        );
-
-        // 5. Export .kicad_pcb
+        // 4. Export .kicad_pcb (placement only, NO routes yet)
         let round_pcb = if config.rounds == 1 {
             config.output_path.clone()
         } else {
@@ -151,17 +324,109 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             parent.join(format!("{}_r{}.kicad_pcb", stem, round))
         };
 
-        eprintln!("  exporting to {}...", round_pcb.display());
+        eprintln!("  exporting placement to {}...", round_pcb.display());
         let pcb_text = design.to_kicad_pcb();
         if let Err(e) = std::fs::write(&round_pcb, &pcb_text) {
             eprintln!("  ERROR writing PCB: {e}");
         }
 
-        // 5b. Finalize: embed footprints, sync nets, add zones
+        // 5. Finalize: embed footprints + sync nets + add zones (BEFORE routing)
         eprintln!("  finalizing PCB (embed footprints + net sync + zones)...");
         finalize_pcb(&round_pcb, &config.design_path);
 
-        // 6. DRC
+        // 6. Extract real pad positions from the finalized PCB
+        eprintln!("  extracting pad positions from finalized PCB...");
+        let pad_positions_raw = extract_pad_positions(&round_pcb, &config.design_path);
+
+        // 7. Route using real pad positions
+        eprintln!("  routing (with real pad positions)...");
+        let mut routing_config = RoutingConfig {
+            multilayer: true,
+            ..RoutingConfig::default()
+        };
+
+        // Configure multilayer routing from design stackup
+        let total_layers = design.board.layers;
+        let plane_count = design
+            .board
+            .stackup
+            .as_ref()
+            .map(|st| st.iter().filter(|s| s.contains(':')).count())
+            .unwrap_or(if total_layers > 2 { 2 } else { 0 });
+        routing_config.num_signal_layers =
+            (total_layers as usize).saturating_sub(plane_count).max(2);
+
+        if let Some(ref stackup) = design.board.stackup {
+            routing_config.signal_layers = stackup
+                .iter()
+                .filter(|s| !s.contains(':'))
+                .cloned()
+                .collect();
+            if routing_config.signal_layers.is_empty() {
+                routing_config.signal_layers =
+                    vec!["F.Cu".to_string(), "B.Cu".to_string()];
+            }
+            if !routing_config.signal_layers.is_empty() {
+                routing_config.stackup.layer_names = routing_config.signal_layers.clone();
+                routing_config.stackup.num_layers = routing_config.signal_layers.len();
+            }
+        }
+
+        routing_config.via_cost = 10.0;
+        routing_config.bga_pad_nets = bga_pad_nets.clone();
+
+        // Inject real pad positions if extraction succeeded
+        if let Some(ref raw) = pad_positions_raw {
+            let (pad_map, sibling_nets, diff_pairs) = parse_pad_positions(raw);
+            let routable = pad_map.keys().filter(|k| !k.starts_with("__")).count();
+            eprintln!(
+                "  loaded {} routable nets, {} obstacle entries from pad positions",
+                routable,
+                pad_map.len() - routable,
+            );
+            routing_config.pad_positions = Some(pad_map);
+            if !sibling_nets.is_empty() {
+                eprintln!("  sibling net groups: {}", sibling_nets.len());
+                routing_config.sibling_nets = Some(sibling_nets);
+            }
+            if !diff_pairs.is_empty() {
+                eprintln!("  diff pair constraints: {}", diff_pairs.len());
+                routing_config.diff_pairs = diff_pairs;
+            }
+        } else {
+            eprintln!("  warning: no pad positions extracted, routing with component centers");
+        }
+
+        let debug_dir = config.debug_dir.as_ref().map(|d| {
+            let rd = d.join(format!("round_{}", round));
+            let _ = std::fs::create_dir_all(&rd);
+            rd
+        });
+
+        let routing_result =
+            route_design_v2_with_debug(design, &routing_config, debug_dir.as_deref());
+
+        let routes_ok = routing_result.routes.len();
+        let routes_failed = routing_result.failed.len();
+        let vias = routing_result.vias.len();
+
+        eprintln!(
+            "  routing: {} traces, {} vias, {} failed",
+            routes_ok, vias, routes_failed,
+        );
+
+        // 8. Export .kicad_pcb again (now WITH routes)
+        eprintln!("  exporting routed PCB to {}...", round_pcb.display());
+        let pcb_text = design.to_kicad_pcb();
+        if let Err(e) = std::fs::write(&round_pcb, &pcb_text) {
+            eprintln!("  ERROR writing routed PCB: {e}");
+        }
+
+        // 9. Finalize again: embed footprints on the routed PCB
+        eprintln!("  finalizing routed PCB...");
+        finalize_pcb(&round_pcb, &config.design_path);
+
+        // 10. DRC
         eprintln!("  running DRC...");
         let drc = run_drc(&round_pcb);
         let score = match &drc {
@@ -184,7 +449,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             }
         };
 
-        // 7. Best tracking
+        // 11. Best tracking
         if score < best_score {
             best_score = score;
             best_round = round;
@@ -200,7 +465,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let elapsed = round_start.elapsed().as_millis();
         eprintln!("  round {} done in {}ms", round + 1, elapsed);
 
-        // 8. Feedback: adjust net weights for next round
+        // 12. Feedback: adjust net weights for next round
         if round + 1 < config.rounds {
             let failed_nets = match &drc {
                 Some(d) => d.failed_nets.clone(),
