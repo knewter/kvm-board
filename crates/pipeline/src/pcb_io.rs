@@ -552,6 +552,33 @@ pub fn build_placer_input(
                             offset: along_edge,
                         });
                     }
+
+                    // Add exclusion zone for the module socket area (between headers).
+                    // No other components should be placed here — only the module sits here.
+                    if header_info.len() >= 2 {
+                        let first = &header_info[0];
+                        let last = &header_info[header_info.len() - 1];
+                        let (first_idx, _, _, _, _, _) = *first;
+                        let (last_idx, _, _, _, _, _) = *last;
+                        if let (Some(&pos_a), Some(&pos_b)) = (fixed_positions.get(&first_idx), fixed_positions.get(&last_idx)) {
+                            // Tight exclusion: just the strip between header pin rows
+                            // (the module sits here; no other components allowed)
+                            let x_min = pos_a.0.min(pos_b.0) + 3.0; // inside the header pins
+                            let x_max = pos_a.0.max(pos_b.0) - 1.0;
+                            let y_min = pos_a.1.min(pos_b.1);
+                            let y_max = y_min + 33.0; // header height
+                            if x_max > x_min {
+                                exclusion_zones.push(Rect {
+                                    x: x_min,
+                                    y: y_min,
+                                    w: x_max - x_min,
+                                    h: y_max - y_min,
+                                });
+                                eprintln!("  module exclusion zone: ({:.1},{:.1}) {:.1}x{:.1}mm",
+                                    x_min, y_min, x_max - x_min, y_max - y_min);
+                            }
+                        }
+                    }
                 }
             }
         }

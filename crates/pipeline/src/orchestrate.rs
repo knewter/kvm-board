@@ -329,6 +329,49 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path) {
             }
         }
     }
+
+    // 3D renders: top + bottom PNG via kicad-cli pcb render
+    for (side_name, output_name) in &[("top", "pcb-3d-top.png"), ("bottom", "pcb-3d-bottom.png")] {
+        let out = site_pcb_dir.join(output_name);
+        match Command::new("kicad-cli")
+            .args([
+                "pcb", "render",
+                "--side", side_name,
+                "--width", "1600",
+                "--height", "900",
+                "--quality", "basic",
+                "--background", "opaque",
+                "--output", out.to_str().unwrap_or_default(),
+                pcb_path.to_str().unwrap_or_default(),
+            ])
+            .output()
+        {
+            Ok(o) if o.status.success() => {
+                eprintln!("  render: {} written", output_name);
+            }
+            _ => {
+                eprintln!("  warn: failed to render 3D {}", output_name);
+            }
+        }
+    }
+
+    // GLB export for interactive 3D viewer
+    let glb_out = site_pcb_dir.join("kvm-board.glb");
+    match Command::new("kicad-cli")
+        .args([
+            "pcb", "export", "glb",
+            "--output", glb_out.to_str().unwrap_or_default(),
+            pcb_path.to_str().unwrap_or_default(),
+        ])
+        .output()
+    {
+        Ok(o) if o.status.success() => {
+            eprintln!("  render: kvm-board.glb written");
+        }
+        _ => {
+            eprintln!("  warn: failed to export GLB");
+        }
+    }
 }
 
 /// Export schematic SVGs for the dev site dashboard.
