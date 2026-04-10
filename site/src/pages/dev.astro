@@ -88,13 +88,13 @@ import Layout from '../layouts/Layout.astro';
         <div class="bg-base-100 p-3">
           <!-- Layer toggle buttons -->
           <div class="flex flex-wrap gap-2 mb-3" id="layer-toggles">
-            <button class="layer-btn active" data-layer="fcu" style="--layer-color: oklch(var(--er))">F.Cu</button>
-            <button class="layer-btn active" data-layer="in1" style="--layer-color: oklch(var(--in))">In1.Cu</button>
-            <button class="layer-btn active" data-layer="in4" style="--layer-color: oklch(var(--su))">In4.Cu</button>
-            <button class="layer-btn active" data-layer="bcu" style="--layer-color: oklch(var(--p))">B.Cu</button>
-            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: oklch(var(--wa))">F.Silk</button>
-            <button class="layer-btn active" data-layer="bsilk" style="--layer-color: oklch(var(--s))">B.Silk</button>
-            <button class="layer-btn active" data-layer="edge" style="--layer-color: oklch(var(--bc))">Edge</button>
+            <button class="layer-btn active" data-layer="fcu" style="--layer-color: var(--color-error)">F.Cu</button>
+            <button class="layer-btn active" data-layer="in1" style="--layer-color: var(--color-info)">In1.Cu</button>
+            <button class="layer-btn active" data-layer="in4" style="--layer-color: var(--color-success)">In4.Cu</button>
+            <button class="layer-btn active" data-layer="bcu" style="--layer-color: var(--color-primary)">B.Cu</button>
+            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: var(--color-warning)">F.Silk</button>
+            <button class="layer-btn active" data-layer="bsilk" style="--layer-color: var(--color-secondary)">B.Silk</button>
+            <button class="layer-btn active" data-layer="edge" style="--layer-color: var(--color-base-content)">Edge</button>
           </div>
           <!-- SVG viewer with pan/zoom -->
           <div class="bg-base-300 aspect-[4/3] overflow-hidden relative select-none" id="layer-viewer">
@@ -225,36 +225,8 @@ import Layout from '../layouts/Layout.astro';
     #layer-viewer.panning {
       cursor: grabbing;
     }
-    /* Layer colors from theme tokens — CSS overrides KiCad's inline styles.
-       Each layer maps to a DaisyUI semantic color for theme consistency. */
-    .layer-svg[data-layer="fcu"] path,
-    .layer-svg[data-layer="fcu"] circle,
-    .layer-svg[data-layer="fcu"] line,
-    .layer-svg[data-layer="fcu"] polygon { fill: oklch(var(--er)) !important; stroke: oklch(var(--er)) !important; }
-    .layer-svg[data-layer="in1"] path,
-    .layer-svg[data-layer="in1"] circle,
-    .layer-svg[data-layer="in1"] line,
-    .layer-svg[data-layer="in1"] polygon { fill: oklch(var(--in)) !important; stroke: oklch(var(--in)) !important; }
-    .layer-svg[data-layer="in4"] path,
-    .layer-svg[data-layer="in4"] circle,
-    .layer-svg[data-layer="in4"] line,
-    .layer-svg[data-layer="in4"] polygon { fill: oklch(var(--su)) !important; stroke: oklch(var(--su)) !important; }
-    .layer-svg[data-layer="bcu"] path,
-    .layer-svg[data-layer="bcu"] circle,
-    .layer-svg[data-layer="bcu"] line,
-    .layer-svg[data-layer="bcu"] polygon { fill: oklch(var(--p)) !important; stroke: oklch(var(--p)) !important; }
-    .layer-svg[data-layer="fsilk"] path,
-    .layer-svg[data-layer="fsilk"] circle,
-    .layer-svg[data-layer="fsilk"] line,
-    .layer-svg[data-layer="fsilk"] polygon { fill: oklch(var(--wa)) !important; stroke: oklch(var(--wa)) !important; }
-    .layer-svg[data-layer="bsilk"] path,
-    .layer-svg[data-layer="bsilk"] circle,
-    .layer-svg[data-layer="bsilk"] line,
-    .layer-svg[data-layer="bsilk"] polygon { fill: oklch(var(--s)) !important; stroke: oklch(var(--s)) !important; }
-    .layer-svg[data-layer="edge"] path,
-    .layer-svg[data-layer="edge"] circle,
-    .layer-svg[data-layer="edge"] line,
-    .layer-svg[data-layer="edge"] polygon { fill: oklch(var(--bc)) !important; stroke: oklch(var(--bc)) !important; }
+    /* Layer colors applied by JS at load time via runtime theme variable reads.
+       No CSS rules needed — JS replaces inline SVG fill/stroke with theme colors. */
   </style>
 
   <script is:inline>
@@ -575,16 +547,34 @@ import Layout from '../layouts/Layout.astro';
 
     const LAYER_NAMES = ['fcu', 'in1', 'in4', 'bcu', 'fsilk', 'bsilk', 'edge'];
 
+    // Read theme colors at runtime from CSS custom properties
+    const cs = getComputedStyle(document.documentElement);
+    const LAYER_THEME_COLORS = {
+      fcu:   cs.getPropertyValue('--color-error').trim(),
+      in1:   cs.getPropertyValue('--color-info').trim(),
+      in4:   cs.getPropertyValue('--color-success').trim(),
+      bcu:   cs.getPropertyValue('--color-primary').trim(),
+      fsilk: cs.getPropertyValue('--color-warning').trim(),
+      bsilk: cs.getPropertyValue('--color-secondary').trim(),
+      edge:  cs.getPropertyValue('--color-base-content').trim(),
+    };
+
     async function loadLayerSVG(layer, url) {
       try {
         const resp = await fetch(url);
         if (!resp.ok) return;
         let svg = await resp.text();
         // Strip black backgrounds and <title> text, but DON'T replace colors —
-        // CSS theme tokens handle coloring via the .layer-svg rules below.
+        // Replace KiCad's inline colors with the theme color for this layer.
+        // Read from CSS custom properties so it adapts to light/dark theme.
+        const color = LAYER_THEME_COLORS[layer] || '#888';
+        svg = svg.replace(/<title>[^<]*<\/title>/g, '');
+        // Black fills → transparent (background groups)
         svg = svg.replace(/fill:#000000/g, 'fill:none');
         svg = svg.replace(/stroke:#000000/g, 'stroke:none');
-        svg = svg.replace(/<title>[^<]*<\/title>/g, '');
+        // All other colors → this layer's theme color
+        svg = svg.replace(/fill:#[0-9A-Fa-f]{6}/g, `fill:${color}`);
+        svg = svg.replace(/stroke:#[0-9A-Fa-f]{6}/g, `stroke:${color}`);
 
         const container = document.createElement('div');
         container.innerHTML = svg;
