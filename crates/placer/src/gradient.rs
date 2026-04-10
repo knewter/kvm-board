@@ -1,4 +1,6 @@
+use crate::density::DensityGrid;
 use crate::netlist::PinArrays;
+use crate::types::Rect;
 
 /// Compute the WL-LSE (log-sum-exp wirelength) gradient.
 ///
@@ -133,6 +135,192 @@ pub fn near_constraint_grad(
         grad_y[a] += scale * dy;
         grad_x[b] -= scale * dx;
         grad_y[b] -= scale * dy;
+    }
+
+    (grad_x, grad_y, total_loss)
+}
+
+/// Compute density gradient using tent (triangular) basis functions.
+///
+/// 1. Reset grid, pre-fill exclusion zones at 100%.
+/// 2. For each component, compute tent overlap weights with grid bins.
+/// 3. Accumulate density, then compute gradient from excess density.
+///
+/// Returns (grad_x, grad_y, overflow).
+pub fn density_tent_grad(
+    positions: &[(f64, f64)],
+    widths_um: &[f64],
+    heights_um: &[f64],
+    grid: &mut DensityGrid,
+    exclusion_zones: &[Rect],
+) -> (Vec<f64>, Vec<f64>, f64) {
+    let n = positions.len();
+    let bin_size = grid.bin_size;
+    let bin_area = bin_size * bin_size;
+
+    // Step 1: Reset and fill exclusion zones
+    grid.reset();
+    grid.fill_exclusion_zones(exclusion_zones);
+
+    // Pre-compute tent overlap weights for each component.
+    // We store per-component: range of affected bins and 1D weights.
+    //
+    // The weight factor is area / bin_area (constant w.r.t. position)
+    // so the gradient through the tent weights is exact.
+    struct CompTent {
+        kmin: usize,
+        kmax: usize,
+        jmin: usize,
+        jmax: usize,
+        ox: Vec<f64>,   // tent weights for x bins [kmin..kmax]
+        oy: Vec<f64>,   // tent weights for y bins [jmin..jmax]
+        weight: f64,    // area / bin_area (position-independent)
+        spread_x: f64,
+        spread_y: f64,
+    }
+
+    let mut tents: Vec<CompTent> = Vec::with_capacity(n);
+
+    // Step 2: Compute tent weights and accumulate density
+    for i in 0..n {
+        let (cx, cy) = positions[i];
+        let w = widths_um[i];
+        let h = heights_um[i];
+        let area = w * h;
+
+        let spread_x = w.max(bin_size);
+        let spread_y = h.max(bin_size);
+
+        // Determine affected bin range
+        let kmin = ((cx - spread_x) / bin_size).floor().max(0.0) as usize;
+        let kmax = (((cx + spread_x) / bin_size).ceil() as usize).min(grid.bins_x);
+        let jmin = ((cy - spread_y) / bin_size).floor().max(0.0) as usize;
+        let jmax = (((cy + spread_y) / bin_size).ceil() as usize).min(grid.bins_y);
+
+        // 1D tent weights
+        let mut ox = Vec::with_capacity(kmax.saturating_sub(kmin));
+        for k in kmin..kmax {
+            let bc = grid.bin_center_x(k);
+            let val = (1.0 - (cx - bc).abs() / spread_x).max(0.0);
+            ox.push(val);
+        }
+
+        let mut oy = Vec::with_capacity(jmax.saturating_sub(jmin));
+        for j in jmin..jmax {
+            let bc = grid.bin_center_y(j);
+            let val = (1.0 - (cy - bc).abs() / spread_y).max(0.0);
+            oy.push(val);
+        }
+
+        // Position-independent weight: ensures gradient is exact
+        let weight = area / bin_area;
+
+        // Accumulate density: d[j][k] += weight * oy[j] * ox[k]
+        for (jj, j) in (jmin..jmax).enumerate() {
+            for (kk, k) in (kmin..kmax).enumerate() {
+                grid.grid[j][k] += weight * oy[jj] * ox[kk];
+            }
+        }
+
+        tents.push(CompTent {
+            kmin,
+            kmax,
+            jmin,
+            jmax,
+            ox,
+            oy,
+            weight,
+            spread_x,
+            spread_y,
+        });
+    }
+
+    // Step 3: Compute excess density per bin: 2 * max(0, density - target)
+    let target = grid.target;
+    let mut excess = vec![vec![0.0f64; grid.bins_x]; grid.bins_y];
+    for j in 0..grid.bins_y {
+        for k in 0..grid.bins_x {
+            excess[j][k] = 2.0 * (grid.grid[j][k] - target).max(0.0);
+        }
+    }
+
+    // Step 4: Compute gradient
+    let mut grad_x = vec![0.0f64; n];
+    let mut grad_y = vec![0.0f64; n];
+
+    for i in 0..n {
+        let tent = &tents[i];
+        let (cx, cy) = positions[i];
+
+        for (jj, j) in (tent.jmin..tent.jmax).enumerate() {
+            for (kk, k) in (tent.kmin..tent.kmax).enumerate() {
+                let e = excess[j][k];
+                if e.abs() < 1e-30 {
+                    continue;
+                }
+
+                let ox_val = tent.ox[kk];
+                let oy_val = tent.oy[jj];
+
+                // d(ox)/d(cx) = -sign(cx - bin_center) / spread_x  where tent > 0
+                let bc_x = grid.bin_center_x(k);
+                let dx = cx - bc_x;
+                if ox_val > 0.0 {
+                    let dox_dcx = -dx.signum() / tent.spread_x;
+                    grad_x[i] += e * tent.weight * oy_val * dox_dcx;
+                }
+
+                // d(oy)/d(cy) = -sign(cy - bin_center) / spread_y  where tent > 0
+                let bc_y = grid.bin_center_y(j);
+                let dy = cy - bc_y;
+                if oy_val > 0.0 {
+                    let doy_dcy = -dy.signum() / tent.spread_y;
+                    grad_y[i] += e * tent.weight * ox_val * doy_dcy;
+                }
+            }
+        }
+    }
+
+    let overflow = grid.overflow();
+    (grad_x, grad_y, overflow)
+}
+
+/// Module pair gradient: align Y-coordinates and separate X by spacing.
+///
+/// For each pair (a, b, spacing_um):
+/// - X: push apart if too close (quadratic penalty on `spacing - |dx|` when |dx| < spacing)
+/// - Y: pull together (quadratic penalty on dy)
+///
+/// Returns (grad_x, grad_y, total_loss).
+pub fn module_pair_grad(
+    positions: &[(f64, f64)],
+    pairs: &[(usize, usize, f64)],
+) -> (Vec<f64>, Vec<f64>, f64) {
+    let n = positions.len();
+    let mut grad_x = vec![0.0f64; n];
+    let mut grad_y = vec![0.0f64; n];
+    let mut total_loss = 0.0f64;
+
+    for &(a, b, spacing) in pairs {
+        let dx = positions[a].0 - positions[b].0;
+        let dy = positions[a].1 - positions[b].1;
+
+        // Y alignment: L = dy^2, dL/dya = 2*dy, dL/dyb = -2*dy
+        total_loss += dy * dy;
+        grad_y[a] += 2.0 * dy;
+        grad_y[b] -= 2.0 * dy;
+
+        // X separation: L = max(0, spacing - |dx|)^2
+        let abs_dx = dx.abs();
+        if abs_dx < spacing {
+            let violation = spacing - abs_dx;
+            total_loss += violation * violation;
+            // d/d(xa) of (spacing - |dx|)^2 = 2*(spacing - |dx|) * (-sign(dx))
+            let sign_dx = if dx >= 0.0 { 1.0 } else { -1.0 };
+            let scale = -2.0 * violation * sign_dx;
+            grad_x[a] += scale;
+            grad_x[b] -= scale;
+        }
     }
 
     (grad_x, grad_y, total_loss)
