@@ -88,24 +88,18 @@ import Layout from '../layouts/Layout.astro';
         <div class="bg-base-100 p-3">
           <!-- Layer toggle buttons -->
           <div class="flex flex-wrap gap-2 mb-3" id="layer-toggles">
-            <button class="layer-btn active" data-layer="fcu" style="--layer-color: #ff0000">F.Cu</button>
-            <button class="layer-btn" data-layer="in1" style="--layer-color: #00bfff">In1.Cu</button>
-            <button class="layer-btn" data-layer="in4" style="--layer-color: #00ff00">In4.Cu</button>
-            <button class="layer-btn active" data-layer="bcu" style="--layer-color: #0000ff">B.Cu</button>
-            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: #ffff00">F.Silk</button>
-            <button class="layer-btn" data-layer="bsilk" style="--layer-color: #ff00ff">B.Silk</button>
+            <button class="layer-btn active" data-layer="fcu" style="--layer-color: #ff4444">F.Cu</button>
+            <button class="layer-btn" data-layer="in1" style="--layer-color: #44ccff">In1.Cu</button>
+            <button class="layer-btn" data-layer="in4" style="--layer-color: #44ff44">In4.Cu</button>
+            <button class="layer-btn active" data-layer="bcu" style="--layer-color: #4488ff">B.Cu</button>
+            <button class="layer-btn active" data-layer="fsilk" style="--layer-color: #ffff44">F.Silk</button>
+            <button class="layer-btn" data-layer="bsilk" style="--layer-color: #ff44ff">B.Silk</button>
             <button class="layer-btn active" data-layer="edge" style="--layer-color: #ffffff">Edge</button>
           </div>
           <!-- SVG viewer with pan/zoom -->
           <div class="bg-black aspect-[4/3] overflow-hidden relative select-none" id="layer-viewer">
             <div id="layer-container" class="absolute inset-0" style="transform-origin: 0 0; transform: scale(1) translate(0px, 0px);">
-              <img data-layer="fcu" src="/pcb/layer-fcu.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:1" />
-              <img data-layer="in1" src="/pcb/layer-in1.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0" />
-              <img data-layer="in4" src="/pcb/layer-in4.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0" />
-              <img data-layer="bcu" src="/pcb/layer-bcu.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0.5" />
-              <img data-layer="fsilk" src="/pcb/layer-fsilk.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0.7" />
-              <img data-layer="bsilk" src="/pcb/layer-bsilk.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0" />
-              <img data-layer="edge" src="/pcb/layer-edge.svg" class="absolute inset-0 w-full h-full object-contain layer-img" style="opacity:0.5" />
+              <!-- Layer SVGs injected by JS -->
             </div>
           </div>
         </div>
@@ -200,24 +194,26 @@ import Layout from '../layouts/Layout.astro';
       /* No filter — white background provides readability */
     }
     .layer-btn {
-      padding: 2px 8px;
-      font-size: 0.6rem;
-      font-weight: 600;
+      padding: 4px 10px;
+      font-size: 0.65rem;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      border: 1px solid var(--layer-color, #666);
+      letter-spacing: 0.06em;
+      border: 1.5px solid var(--layer-color, #666);
       color: var(--layer-color, #666);
       background: transparent;
+      border-radius: 4px;
       cursor: pointer;
-      opacity: 0.4;
+      opacity: 0.35;
       transition: all 0.15s ease;
     }
     .layer-btn.active {
       opacity: 1;
-      background: color-mix(in srgb, var(--layer-color) 15%, transparent);
+      background: color-mix(in srgb, var(--layer-color) 20%, transparent);
+      box-shadow: 0 0 6px color-mix(in srgb, var(--layer-color) 30%, transparent);
     }
     .layer-btn:hover {
-      opacity: 0.8;
+      opacity: 0.7;
     }
     #layer-viewer {
       cursor: grab;
@@ -543,13 +539,60 @@ import Layout from '../layouts/Layout.astro';
     // ---- Layer toggle + pan/zoom ----
     const DEFAULT_OPACITY = { fcu: 1, in1: 0.7, in4: 0.7, bcu: 0.5, fsilk: 0.7, bsilk: 0.7, edge: 0.5 };
 
+    const LAYER_COLORS = {
+      fcu: '#ff4444',
+      in1: '#44ccff',
+      in4: '#44ff44',
+      bcu: '#4488ff',
+      fsilk: '#ffff44',
+      bsilk: '#ff44ff',
+      edge: '#ffffff',
+    };
+
+    async function loadLayerSVG(layer, url, color) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return;
+        let svg = await resp.text();
+        // Replace all stroke and fill colors with our theme color
+        svg = svg.replace(/stroke="[^"]*"/g, `stroke="${color}"`);
+        svg = svg.replace(/fill="[^"]*"/g, `fill="${color}"`);
+        // Make background fills transparent (the <rect> background elements)
+        svg = svg.replace(/<rect([^>]*)fill="[^"]*"([^>]*)width="100%"/g, '<rect$1fill="none"$2width="100%"');
+
+        const container = document.createElement('div');
+        container.innerHTML = svg;
+        const svgEl = container.querySelector('svg');
+        if (svgEl) {
+          svgEl.classList.add('layer-svg');
+          svgEl.dataset.layer = layer;
+          svgEl.style.position = 'absolute';
+          svgEl.style.inset = '0';
+          svgEl.style.width = '100%';
+          svgEl.style.height = '100%';
+          // Set initial opacity based on active state
+          const btn = document.querySelector(`.layer-btn[data-layer="${layer}"]`);
+          svgEl.style.opacity = btn?.classList.contains('active') ? (DEFAULT_OPACITY[layer] || 1) : '0';
+          svgEl.style.transition = 'opacity 0.15s ease';
+          $('layer-container').appendChild(svgEl);
+        }
+      } catch (e) {
+        console.warn(`Failed to load layer ${layer}:`, e);
+      }
+    }
+
+    // Load all layer SVGs with color override
+    for (const [layer, color] of Object.entries(LAYER_COLORS)) {
+      loadLayerSVG(layer, `/pcb/layer-${layer}.svg`, color);
+    }
+
     document.querySelectorAll('.layer-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         btn.classList.toggle('active');
         const layer = btn.dataset.layer;
-        const img = document.querySelector(`.layer-img[data-layer="${layer}"]`);
-        if (img) {
-          img.style.opacity = btn.classList.contains('active') ? (DEFAULT_OPACITY[layer] || 1) : '0';
+        const svg = document.querySelector(`.layer-svg[data-layer="${layer}"]`);
+        if (svg) {
+          svg.style.opacity = btn.classList.contains('active') ? (DEFAULT_OPACITY[layer] || 1) : '0';
         }
       });
     });
