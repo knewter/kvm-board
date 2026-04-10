@@ -498,22 +498,24 @@ fn edge_position_with_offset(
     side: Side, offset: f64, w: f64, h: f64,
     board_w: f64, board_h: f64, extra_inward: f64,
 ) -> (f64, f64) {
+    // Connectors (especially PTH headers) have pins extending asymmetrically
+    // from the body center — often the full height on one side. Use the FULL
+    // dimension (not half) as inward offset to keep ALL pads on-board.
     match side {
         Side::Top => {
-            // Perpendicular dimension is h; need h/2 + margin to keep pads on-board
-            let inward = 3.0_f64.max(h / 2.0 + 3.0) + extra_inward;
+            let inward = 3.0_f64.max(h * 0.75 + 2.0) + extra_inward;
             (offset, inward)
         }
         Side::Bottom => {
-            let inward = 3.0_f64.max(h / 2.0 + 3.0) + extra_inward;
+            let inward = 3.0_f64.max(h * 0.75 + 2.0) + extra_inward;
             (offset, board_h - inward)
         }
         Side::Left => {
-            let inward = 3.0_f64.max(w / 2.0 + 3.0) + extra_inward;
+            let inward = 3.0_f64.max(w * 0.75 + 2.0) + extra_inward;
             (inward, offset)
         }
         Side::Right => {
-            let inward = 3.0_f64.max(w / 2.0 + 3.0) + extra_inward;
+            let inward = 3.0_f64.max(w * 0.75 + 2.0) + extra_inward;
             (board_w - inward, offset)
         }
     }
