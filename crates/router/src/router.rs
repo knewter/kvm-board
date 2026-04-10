@@ -1338,7 +1338,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 );
             }
 
-            let (route3d, new_vias) = match result {
+            let (mut route3d, mut new_vias) = match result {
                 Some(pair) => pair,
                 None => {
                     net_failed = true;
@@ -1351,64 +1351,112 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             // clearance of a committed foreign track (via-on-track short).
             // The VG can route through foreign-pad nodes as waypoints but
             // placing a physical via there would short two nets.
+            //
+            // If a collision is detected, blacklist the offending via
+            // position(s) and retry routing once before giving up.
             {
                 let via_pad_r_sq = (config.via_diameter * 0.5 + config.clearance).powi(2);
                 let via_track_r = config.via_diameter * 0.5 + config.clearance;
-                let mut via_collision = false;
 
-                'via_check: for via in &new_vias {
-                    // Check via vs foreign pads
-                    if let Some(ref pad_pos) = config.pad_positions {
-                        for (pnet, pads) in pad_pos.iter() {
-                            if pnet == net_name { continue; }
-                            if pnet.starts_with("__") { continue; }
-                            for &(px, py, hw, hh, _layer, _shape, _rratio) in pads {
-                                if hw < 0.01 && hh < 0.01 { continue; }
-                                let dx = via.x - px;
-                                let dy = via.y - py;
-                                if dx * dx + dy * dy < via_pad_r_sq {
+                // Closure: check all vias for collisions, return first colliding (x,y) or None.
+                let check_via_collisions = |vias: &[Via], pad_positions: &Option<std::collections::HashMap<String, Vec<(f64,f64,f64,f64,u8,u8,f64)>>>, committed: &[Route3D], net: &str| -> Option<(f64, f64)> {
+                    for via in vias {
+                        if let Some(ref pad_pos) = pad_positions {
+                            for (pnet, pads) in pad_pos.iter() {
+                                if pnet == net { continue; }
+                                if pnet.starts_with("__") { continue; }
+                                for &(px, py, hw, hh, _layer, _shape, _rratio) in pads {
+                                    if hw < 0.01 && hh < 0.01 { continue; }
+                                    let dx = via.x - px;
+                                    let dy = via.y - py;
+                                    if dx * dx + dy * dy < via_pad_r_sq {
+                                        eprintln!(
+                                            "    via-on-pad collision: {} via ({:.3},{:.3}) hits {} pad ({:.3},{:.3})",
+                                            net, via.x, via.y, pnet, px, py
+                                        );
+                                        return Some((via.x, via.y));
+                                    }
+                                }
+                            }
+                        }
+                        for croute in committed {
+                            let threshold = via_track_r + croute.width * 0.5;
+                            let threshold_sq = threshold * threshold;
+                            for seg in &croute.segments {
+                                let dx = seg.b.0 - seg.a.0;
+                                let dy = seg.b.1 - seg.a.1;
+                                let len_sq = dx * dx + dy * dy;
+                                let dist_sq = if len_sq < 1e-20 {
+                                    (via.x - seg.a.0).powi(2) + (via.y - seg.a.1).powi(2)
+                                } else {
+                                    let t = (((via.x - seg.a.0) * dx + (via.y - seg.a.1) * dy) / len_sq).clamp(0.0, 1.0);
+                                    let qx = seg.a.0 + t * dx;
+                                    let qy = seg.a.1 + t * dy;
+                                    (via.x - qx).powi(2) + (via.y - qy).powi(2)
+                                };
+                                if dist_sq < threshold_sq {
                                     eprintln!(
-                                        "    via-on-pad collision: {} via ({:.3},{:.3}) hits {} pad ({:.3},{:.3})",
-                                        net_name, via.x, via.y, pnet, px, py
+                                        "    via-on-track collision: {} via ({:.3},{:.3}) hits {} track",
+                                        net, via.x, via.y, croute.net_name
                                     );
-                                    via_collision = true;
-                                    break 'via_check;
+                                    return Some((via.x, via.y));
                                 }
                             }
                         }
                     }
+                    None
+                };
 
-                    // Check via vs committed foreign tracks (through-via
-                    // spans all layers, so check every committed segment).
-                    for croute in &committed_routes_snapshot {
-                        let threshold = via_track_r + croute.width * 0.5;
-                        let threshold_sq = threshold * threshold;
-                        for seg in &croute.segments {
-                            let dx = seg.b.0 - seg.a.0;
-                            let dy = seg.b.1 - seg.a.1;
-                            let len_sq = dx * dx + dy * dy;
-                            let dist_sq = if len_sq < 1e-20 {
-                                (via.x - seg.a.0).powi(2) + (via.y - seg.a.1).powi(2)
+                if let Some((col_x, col_y)) = check_via_collisions(&new_vias, &config.pad_positions, &committed_routes_snapshot, net_name) {
+                    // Retry: blacklist the colliding via position and re-route.
+                    let blacklist_r = config.via_diameter / 2.0 + config.clearance + 0.1;
+                    let blacklist_obs = Obstacle {
+                        x_min: col_x - blacklist_r,
+                        y_min: col_y - blacklist_r,
+                        x_max: col_x + blacklist_r,
+                        y_max: col_y + blacklist_r,
+                        net: "___blacklist___".to_string(),
+                        layer: crate::obstacles::LAYER_ALL,
+                    };
+                    obstacles.push(blacklist_obs);
+                    eprintln!("    via collision retry: blacklisting ({:.3},{:.3}) for {}", col_x, col_y, net_name);
+
+                    let retry = route_one_net_3d_with_locks(
+                        net_name,
+                        (src.x, src.y, src_layer),
+                        (tgt.x, tgt.y, tgt_layer),
+                        &obstacles,
+                        &config.stackup,
+                        effective_cost_model,
+                        net_trace_width,
+                        corner_inflate,
+                        false,
+                        false,
+                        Some(&congestion),
+                        p_fac,
+                        &committed_routes_snapshot,
+                        via_keepout_r,
+                    );
+
+                    obstacles.pop(); // remove blacklist obstacle
+
+                    match retry {
+                        Some((retry_route, retry_vias)) => {
+                            // Accept retry if it has no via collisions
+                            if check_via_collisions(&retry_vias, &config.pad_positions, &committed_routes_snapshot, net_name).is_none() {
+                                route3d = retry_route;
+                                new_vias = retry_vias;
                             } else {
-                                let t = (((via.x - seg.a.0) * dx + (via.y - seg.a.1) * dy) / len_sq).clamp(0.0, 1.0);
-                                let qx = seg.a.0 + t * dx;
-                                let qy = seg.a.1 + t * dy;
-                                (via.x - qx).powi(2) + (via.y - qy).powi(2)
-                            };
-                            if dist_sq < threshold_sq {
-                                eprintln!(
-                                    "    via-on-track collision: {} via ({:.3},{:.3}) hits {} track",
-                                    net_name, via.x, via.y, croute.net_name
-                                );
-                                via_collision = true;
-                                break 'via_check;
+                                eprintln!("    via collision retry also collided for {}", net_name);
+                                net_failed = true;
+                                break;
                             }
                         }
+                        None => {
+                            net_failed = true;
+                            break;
+                        }
                     }
-                }
-                if via_collision {
-                    net_failed = true;
-                    break;
                 }
             }
 
