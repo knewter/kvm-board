@@ -233,6 +233,7 @@ import Layout from '../layouts/Layout.astro';
   <script is:inline>
     const POLL = 1200;
     let prev = null;
+    let prevStepCount = 0;
     let allRenders = [];
 
     const $ = s => document.getElementById(s);
@@ -468,6 +469,11 @@ import Layout from '../layouts/Layout.astro';
           allRenders.push(r);
         }
       });
+      // Cap render history to prevent unbounded memory growth
+      const MAX_RENDERS = 50;
+      if (allRenders.length > MAX_RENDERS) {
+        allRenders.splice(0, allRenders.length - MAX_RENDERS);
+      }
 
       const latest = allRenders[allRenders.length - 1];
       $('render-container').innerHTML = `<img src="/pcb/${latest.filename}?t=${latest.timestamp}" alt="Board" class="w-full h-full object-contain" />`;
@@ -517,11 +523,16 @@ import Layout from '../layouts/Layout.astro';
       $('stats-panel').innerHTML = lines.length ? lines.join('') : '<div class="text-base-content/20">No data yet</div>';
     }
 
+    const MAX_LOG_ENTRIES = 100;
     function log(msg) {
       const el = $('log');
       const d = document.createElement('div');
       d.textContent = `${new Date().toLocaleTimeString('en', {hour12:false})} ${msg}`;
       el.appendChild(d);
+      // Trim old log entries to prevent unbounded DOM growth
+      while (el.children.length > MAX_LOG_ENTRIES) {
+        el.removeChild(el.firstChild);
+      }
       el.scrollTop = el.scrollHeight;
     }
 
@@ -538,8 +549,9 @@ import Layout from '../layouts/Layout.astro';
           }
           return;
         }
-        const oldLen = prev ? JSON.parse(prev).steps?.length : 0;
+        const oldLen = prevStepCount;
         prev = j;
+        prevStepCount = d.steps?.length || 0;
 
         renderSteps(d.steps);
         renderDRC(d);
