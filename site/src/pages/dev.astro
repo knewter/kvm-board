@@ -145,9 +145,9 @@ import Layout from '../layouts/Layout.astro';
       </div>
 
       <!-- Schematic full-view overlay -->
-      <div id="sch-overlay" class="fixed inset-0 bg-white/95 z-50 hidden flex items-center justify-center p-8" onclick="closeSchematic(event)">
-        <div class="relative max-w-full max-h-full overflow-auto bg-white rounded-lg shadow-2xl">
-          <img id="sch-overlay-img" src="" alt="Schematic" class="max-w-none" />
+      <div id="sch-overlay" class="fixed inset-0 bg-base-200/95 z-50 hidden flex items-center justify-center p-8" onclick="closeSchematic(event)">
+        <div class="relative max-w-full max-h-full overflow-auto bg-base-100 rounded-lg shadow-2xl">
+          <div id="sch-overlay-content" class="max-w-none"></div>
           <button class="absolute top-2 right-2 bg-base-300 px-3 py-1 text-xs font-bold uppercase tracking-wider hover:bg-error/20 cursor-pointer" onclick="closeSchematic(event, true)">Close</button>
         </div>
       </div>
@@ -183,15 +183,16 @@ import Layout from '../layouts/Layout.astro';
     .sch-card {
       cursor: pointer;
       transition: all 0.15s ease;
-      background: white;
+      background: oklch(var(--b2));
       border-radius: 0.5rem;
       overflow: hidden;
     }
     .sch-card:hover {
       border-color: oklch(var(--p));
     }
-    .sch-card img {
-      /* No filter — white background provides readability */
+    .sch-card svg {
+      width: 100%;
+      height: 100%;
     }
     .layer-btn {
       padding: 4px 10px;
@@ -249,28 +250,78 @@ import Layout from '../layouts/Layout.astro';
       { name: 'ATX Control', file: 'kvm-carrier-ATX Control.svg' },
     ];
 
+    // Cache themed SVG markup keyed by schematic URL
+    const schSvgCache = {};
+
+    function themeSchematicSVG(svgText) {
+      let svg = svgText;
+      // Remove <title> elements
+      svg = svg.replace(/<title>[^<]*<\/title>/g, '');
+      // Replace black fills/strokes (lines, text) with theme content color
+      svg = svg.replace(/fill:#000000/g, 'fill:var(--color-base-content)');
+      svg = svg.replace(/stroke:#000000/g, 'stroke:var(--color-base-content)');
+      // Replace white/near-white backgrounds with theme base
+      svg = svg.replace(/fill:#[Ff]{6}/g, 'fill:var(--color-base-100)');
+      svg = svg.replace(/fill:#[Ff]{3}(?=[^0-9A-Fa-f])/g, 'fill:var(--color-base-100)');
+      return svg;
+    }
+
+    async function loadSchematicSVG(url) {
+      if (schSvgCache[url]) return schSvgCache[url];
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) return null;
+        const text = await resp.text();
+        const themed = themeSchematicSVG(text);
+        schSvgCache[url] = themed;
+        return themed;
+      } catch (e) {
+        console.warn('Failed to load schematic:', url, e);
+        return null;
+      }
+    }
+
     function loadSchematics() {
       const grid = $('sch-grid');
       grid.innerHTML = SCHEMATIC_FILES.map(s => {
         const url = `/pcb/schematics/${encodeURIComponent(s.file)}`;
-        return `<div class="sch-card border border-base-300 p-2" onclick="openSchematic('${url}')">
-          <div class="bg-base-300/30 aspect-[4/3] flex items-center justify-center overflow-hidden mb-1">
-            <img src="${url}" alt="${s.name}" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<span class=\\'text-base-content/15 text-[0.5rem]\\'>Missing</span>'" />
+        return `<div class="sch-card border border-base-300 p-2" data-sch-url="${url}" onclick="openSchematic('${url}')">
+          <div class="bg-base-300/30 aspect-[4/3] flex items-center justify-center overflow-hidden mb-1 sch-thumb" data-url="${url}">
+            <span class="text-base-content/15 text-[0.5rem]">Loading...</span>
           </div>
           <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/40 truncate">${s.name}</div>
         </div>`;
       }).join('');
+
+      // Fetch and inject themed SVG thumbnails
+      document.querySelectorAll('.sch-thumb').forEach(async thumb => {
+        const url = thumb.dataset.url;
+        const svg = await loadSchematicSVG(url);
+        if (svg) {
+          thumb.innerHTML = svg;
+        } else {
+          thumb.innerHTML = '<span class="text-base-content/15 text-[0.5rem]">Missing</span>';
+        }
+      });
     }
 
-    window.openSchematic = function(url) {
-      $('sch-overlay-img').src = url;
-      $('sch-overlay').classList.remove('hidden');
+    window.openSchematic = async function(url) {
+      const overlay = $('sch-overlay');
+      const content = $('sch-overlay-content');
+      overlay.classList.remove('hidden');
+      content.innerHTML = '<span class="text-base-content/30 text-xs p-8">Loading...</span>';
+      const svg = await loadSchematicSVG(url);
+      if (svg) {
+        content.innerHTML = svg;
+      } else {
+        content.innerHTML = '<span class="text-base-content/30 text-xs p-8">Failed to load schematic</span>';
+      }
     };
 
     window.closeSchematic = function(e, force) {
       if (force || e.target === $('sch-overlay')) {
         $('sch-overlay').classList.add('hidden');
-        $('sch-overlay-img').src = '';
+        $('sch-overlay-content').innerHTML = '';
       }
     };
 
