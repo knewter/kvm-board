@@ -1581,6 +1581,12 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             let threshold = via_track_r + croute.width * 0.5;
                             let threshold_sq = threshold * threshold;
                             for seg in &croute.segments {
+                                // Only check tracks on layers the via actually spans.
+                                // A through-via (F.Cu→B.Cu) spans all layers; a blind
+                                // via (F.Cu→In1.Cu) only spans those two.
+                                let via_lo = via.from_layer.min(via.to_layer);
+                                let via_hi = via.from_layer.max(via.to_layer);
+                                if seg.layer < via_lo || seg.layer > via_hi { continue; }
                                 let dx = seg.b.0 - seg.a.0;
                                 let dy = seg.b.1 - seg.a.1;
                                 let len_sq = dx * dx + dy * dy;

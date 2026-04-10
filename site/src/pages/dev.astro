@@ -713,9 +713,12 @@ import Layout from '../layouts/Layout.astro';
         const oldScale = scale;
         const delta = e.deltaY > 0 ? 0.9 : 1.1;
         scale = Math.max(0.5, Math.min(10, scale * delta));
-        // Zoom toward cursor
-        panX = panX - (mx / scale - mx / oldScale);
-        panY = panY - (my / scale - my / oldScale);
+        // Zoom toward cursor: keep the point under the mouse fixed.
+        // Mouse is at (mx, my) in viewport coords. The world-space point
+        // under the cursor is (mx/oldScale - panX, my/oldScale - panY).
+        // After zoom, that same world point should still be at (mx, my).
+        panX += mx / oldScale - mx / scale;
+        panY += my / oldScale - my / scale;
         updateLayerTransform();
       }, { passive: false });
 
