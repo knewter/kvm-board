@@ -33,6 +33,7 @@ fn full_pipeline_on_kehvm() {
         seed: 42,
         output_path: output_path.clone(),
         debug_dir: None,
+        design_path: design_path.clone(),
     };
 
     let result = pcb_pipeline::orchestrate::run_pipeline(&mut design, &config);

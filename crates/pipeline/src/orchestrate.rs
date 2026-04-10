@@ -10,6 +10,7 @@ use pcb_placer::optimizer::place;
 use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
 use crate::feedback::{compute_net_weights, run_drc, score_drc, DrcResult};
+use crate::finalize::finalize_pcb;
 use crate::pcb_io::{apply_placement, build_placer_input};
 
 /// Pipeline configuration.
@@ -20,6 +21,8 @@ pub struct PipelineConfig {
     pub seed: u64,
     pub output_path: PathBuf,
     pub debug_dir: Option<PathBuf>,
+    /// Path to the design TOML (needed for PCB finalization).
+    pub design_path: PathBuf,
 }
 
 impl Default for PipelineConfig {
@@ -30,6 +33,7 @@ impl Default for PipelineConfig {
             seed: 42,
             output_path: PathBuf::from("output.kicad_pcb"),
             debug_dir: None,
+            design_path: PathBuf::from("design.toml"),
         }
     }
 }
@@ -152,6 +156,10 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         if let Err(e) = std::fs::write(&round_pcb, &pcb_text) {
             eprintln!("  ERROR writing PCB: {e}");
         }
+
+        // 5b. Finalize: embed footprints, sync nets, add zones
+        eprintln!("  finalizing PCB (embed footprints + net sync + zones)...");
+        finalize_pcb(&round_pcb, &config.design_path);
 
         // 6. DRC
         eprintln!("  running DRC...");
