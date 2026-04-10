@@ -1153,15 +1153,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             continue;
         }
 
-        // Charge congestion with this net's vias BEFORE we drain net_vias
-        // into the result vector. Vias contribute to all-layer occupancy at
-        // their position, so a later pass's routes will see cells around an
-        // already-placed via as congested and can rip up the via into a
-        // different location.
-        for via in &net_vias {
-            congestion.charge_via(via.x, via.y);
-        }
-
         // Commit this net's artefacts.
         routes.append(&mut net_routes);
         vias.append(&mut net_vias);

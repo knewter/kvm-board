@@ -155,20 +155,11 @@ pub fn search(
             }
         }
 
-        // Via edges (no bend penalty across layer change; direction unchanged).
-        // Pathfinder-style congestion penalty is applied to via placement as
-        // well: the soft cost sums per-cell history + overuse across every
-        // layer the via spans, so a via landing on a cell already occupied
-        // by a foreign track sees a higher cost after a rip-up pass.
+        // Via edges (no bend penalty across layer change; direction unchanged)
         if let Some(via_edges) = graph.via_edges.get(&(cur_node, cur_layer)) {
-            let via_soft = if let Some(cong) = congestion {
-                cong.via_cost_at(cur_pos.x, cur_pos.y, p_fac)
-            } else {
-                0.0
-            };
             for ve in via_edges {
                 let nb_state = pack(cur_node, ve.to_layer);
-                let tentative = cur_g + ve.cost + via_soft;
+                let tentative = cur_g + ve.cost;
                 if tentative < *g_score.get(&nb_state).unwrap_or(&f64::INFINITY) {
                     g_score.insert(nb_state, tentative);
                     came_from.insert(nb_state, cur);
