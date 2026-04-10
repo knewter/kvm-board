@@ -17,78 +17,146 @@ import Layout from '../layouts/Layout.astro';
       </div>
     </div>
 
-    <div class="max-w-[1400px] mx-auto p-4 grid grid-cols-12 gap-4">
+    <div class="max-w-[1600px] mx-auto p-4 space-y-4">
 
-      <!-- Left: Steps timeline -->
-      <div class="col-span-3 space-y-1">
-        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Steps</div>
-        <div id="steps" class="space-y-0.5">
-          <div class="text-xs text-base-content/20 px-2 py-6 text-center">Waiting...</div>
-        </div>
-      </div>
-
-      <!-- Center: Board render + render history -->
-      <div class="col-span-6 space-y-3">
-        <div id="render-container" class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden">
-          <span class="text-base-content/15 text-xs">No render</span>
-        </div>
-        <div id="render-thumbs" class="hidden"></div>
-        <!-- GLB viewer -->
-        <div id="glb-container" class="hidden">
-          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-1">3D Model</div>
-          <div class="bg-base-300/50 aspect-[4/3] relative">
-            <canvas id="glb-canvas" class="w-full h-full"></canvas>
-            <div id="glb-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-widest text-base-content/30">Loading 3D...</div>
+      <!-- Row 1: Pipeline status + DRC metrics -->
+      <div class="grid grid-cols-12 gap-4">
+        <!-- Steps timeline -->
+        <div class="col-span-3">
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Steps</div>
+            <div id="steps" class="space-y-0.5 max-h-64 overflow-y-auto">
+              <div class="text-xs text-base-content/20 px-2 py-6 text-center">Waiting...</div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Right: Stats + DRC -->
-      <div class="col-span-3 space-y-3">
-        <!-- DRC -->
-        <div class="bg-base-100 p-3">
-          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">DRC</div>
-          <div id="drc-panel">
-            <div class="grid grid-cols-3 gap-2 text-center">
-              <div>
-                <div id="drc-shorts" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
-                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Shorts</div>
-              </div>
-              <div>
-                <div id="drc-unconnected" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
-                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Open</div>
-              </div>
-              <div>
-                <div id="drc-violations" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
-                <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Violations</div>
+        <!-- DRC metrics -->
+        <div class="col-span-3">
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">DRC</div>
+            <div id="drc-panel">
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <div id="drc-shorts" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                  <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Shorts</div>
+                </div>
+                <div>
+                  <div id="drc-unconnected" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                  <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Open</div>
+                </div>
+                <div>
+                  <div id="drc-violations" class="text-2xl font-bold tabular-nums text-base-content/15">--</div>
+                  <div class="text-[0.55rem] uppercase tracking-wider text-base-content/30">Violations</div>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Progress bar -->
-        <div class="bg-base-100 p-3">
-          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Progress</div>
-          <div class="w-full bg-base-300 h-1.5 mb-2">
-            <div id="progress-bar" class="bg-primary h-full transition-all duration-500" style="width:0%"></div>
+        <!-- Progress + Stats -->
+        <div class="col-span-3">
+          <div class="bg-base-100 p-3 space-y-3">
+            <div>
+              <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Progress</div>
+              <div class="w-full bg-base-300 h-1.5 mb-2">
+                <div id="progress-bar" class="bg-primary h-full transition-all duration-500" style="width:0%"></div>
+              </div>
+              <div id="progress-text" class="text-xs text-base-content/40 tabular-nums">0 / 0 steps</div>
+            </div>
+            <div>
+              <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Stats</div>
+              <div id="stats-panel" class="space-y-1 text-xs">
+                <div class="text-base-content/20">No data yet</div>
+              </div>
+            </div>
           </div>
-          <div id="progress-text" class="text-xs text-base-content/40 tabular-nums">0 / 0 steps</div>
         </div>
 
-        <!-- Stats -->
-        <div class="bg-base-100 p-3">
-          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Stats</div>
-          <div id="stats-panel" class="space-y-1 text-xs">
-            <div class="text-base-content/20">No data yet</div>
+        <!-- Activity log -->
+        <div class="col-span-3">
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Activity</div>
+            <div id="log" class="text-[0.6rem] text-base-content/40 max-h-48 overflow-y-auto space-y-0 font-mono leading-tight"></div>
           </div>
-        </div>
-
-        <!-- Log -->
-        <div class="bg-base-100 p-3">
-          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2">Activity</div>
-          <div id="log" class="text-[0.6rem] text-base-content/40 max-h-40 overflow-y-auto space-y-0 font-mono leading-tight"></div>
         </div>
       </div>
+
+      <!-- Row 2: Board renders (2x2 grid) -->
+      <div>
+        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Board Renders</div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Top copper -->
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">F.Cu — Top Copper</div>
+            <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-top">
+              <img src="/pcb/pcb-top.svg" alt="Top copper" class="w-full h-full object-contain render-img" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+            </div>
+          </div>
+
+          <!-- Bottom copper -->
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">B.Cu — Bottom Copper</div>
+            <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-bottom">
+              <img src="/pcb/pcb-bottom.svg" alt="Bottom copper" class="w-full h-full object-contain render-img" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+            </div>
+          </div>
+
+          <!-- All layers -->
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">All Layers</div>
+            <div class="bg-base-300/50 flex items-center justify-center aspect-[4/3] overflow-hidden" id="render-all">
+              <img src="/pcb/pcb-all-layers.svg" alt="All layers" class="w-full h-full object-contain render-img" onerror="this.parentElement.innerHTML='<span class=\'text-base-content/15 text-xs\'>No render</span>'" />
+            </div>
+          </div>
+
+          <!-- 3D render -->
+          <div class="bg-base-100 p-3">
+            <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/30 mb-2">3D Model</div>
+            <div class="bg-base-300/50 aspect-[4/3] overflow-hidden relative" id="render-3d">
+              <!-- Static fallback: top + bottom 3D PNGs -->
+              <div class="w-full h-full grid grid-rows-2" id="render-3d-static">
+                <img src="/pcb/pcb-3d-top.png" alt="3D top" class="w-full h-full object-contain" onerror="this.style.display='none'" />
+                <img src="/pcb/pcb-3d-bottom.png" alt="3D bottom" class="w-full h-full object-contain" onerror="this.style.display='none'" />
+              </div>
+              <!-- GLB canvas (activated by JS) -->
+              <canvas id="glb-canvas" class="absolute inset-0 w-full h-full hidden"></canvas>
+              <div id="glb-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-widest text-base-content/30 hidden">Loading 3D...</div>
+              <button id="glb-toggle" class="absolute top-2 right-2 text-[0.5rem] uppercase tracking-widest bg-base-100/80 px-2 py-1 hover:bg-primary/20 transition-colors cursor-pointer" onclick="toggleGLB()">Load 3D</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 3: Pipeline render history -->
+      <div>
+        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Pipeline Renders</div>
+        <div class="bg-base-100 p-3">
+          <div id="render-container" class="bg-base-300/50 flex items-center justify-center aspect-[21/9] overflow-hidden">
+            <span class="text-base-content/15 text-xs">No pipeline render yet</span>
+          </div>
+          <div id="render-thumbs" class="flex gap-2 overflow-x-auto py-2 mt-2"></div>
+        </div>
+      </div>
+
+      <!-- Row 4: Schematics -->
+      <div>
+        <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Schematics</div>
+        <div class="bg-base-100 p-3">
+          <div id="sch-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            <!-- Populated by JS scanning known schematic files -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Schematic full-view overlay -->
+      <div id="sch-overlay" class="fixed inset-0 bg-white/95 z-50 hidden flex items-center justify-center p-8" onclick="closeSchematic(event)">
+        <div class="relative max-w-full max-h-full overflow-auto bg-white rounded-lg shadow-2xl">
+          <img id="sch-overlay-img" src="" alt="Schematic" class="max-w-none" />
+          <button class="absolute top-2 right-2 bg-base-300 px-3 py-1 text-xs font-bold uppercase tracking-wider hover:bg-error/20 cursor-pointer" onclick="closeSchematic(event, true)">Close</button>
+        </div>
+      </div>
+
     </div>
   </div>
 
@@ -117,6 +185,19 @@ import Layout from '../layouts/Layout.astro';
       opacity: 1;
       border-color: oklch(var(--p));
     }
+    .sch-card {
+      cursor: pointer;
+      transition: all 0.15s ease;
+      background: white;
+      border-radius: 0.5rem;
+      overflow: hidden;
+    }
+    .sch-card:hover {
+      border-color: oklch(var(--p));
+    }
+    .sch-card img {
+      /* No filter — white background provides readability */
+    }
   </style>
 
   <script is:inline>
@@ -127,6 +208,122 @@ import Layout from '../layouts/Layout.astro';
     const $ = s => document.getElementById(s);
     const fmt = s => s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s/60)}m ${(s%60).toFixed(0)}s`;
 
+    // ---- Schematics ----
+    const SCHEMATIC_FILES = [
+      { name: 'Top Level', file: 'kvm-carrier.svg' },
+      { name: 'Connectors', file: 'kvm-carrier-Connectors.svg' },
+      { name: 'Milk-V Duo S', file: 'kvm-carrier-Milk-V Duo S.svg' },
+      { name: 'ESP32-S3', file: 'kvm-carrier-ESP32-S3.svg' },
+      { name: 'HDMI Capture', file: 'kvm-carrier-HDMI Capture.svg' },
+      { name: 'Power Supply', file: 'kvm-carrier-Power Supply.svg' },
+      { name: 'USB Hub', file: 'kvm-carrier-USB Hub.svg' },
+      { name: 'ATX Control', file: 'kvm-carrier-ATX Control.svg' },
+    ];
+
+    function loadSchematics() {
+      const grid = $('sch-grid');
+      grid.innerHTML = SCHEMATIC_FILES.map(s => {
+        const url = `/pcb/schematics/${encodeURIComponent(s.file)}`;
+        return `<div class="sch-card border border-base-300 p-2" onclick="openSchematic('${url}')">
+          <div class="bg-base-300/30 aspect-[4/3] flex items-center justify-center overflow-hidden mb-1">
+            <img src="${url}" alt="${s.name}" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='<span class=\\'text-base-content/15 text-[0.5rem]\\'>Missing</span>'" />
+          </div>
+          <div class="text-[0.55rem] font-bold uppercase tracking-wider text-base-content/40 truncate">${s.name}</div>
+        </div>`;
+      }).join('');
+    }
+
+    window.openSchematic = function(url) {
+      $('sch-overlay-img').src = url;
+      $('sch-overlay').classList.remove('hidden');
+    };
+
+    window.closeSchematic = function(e, force) {
+      if (force || e.target === $('sch-overlay')) {
+        $('sch-overlay').classList.add('hidden');
+        $('sch-overlay-img').src = '';
+      }
+    };
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        $('sch-overlay').classList.add('hidden');
+      }
+    });
+
+    // ---- GLB 3D Viewer ----
+    let glbLoaded = false;
+
+    window.toggleGLB = function() {
+      if (glbLoaded) return;
+      glbLoaded = true;
+      $('glb-toggle').style.display = 'none';
+      $('glb-loading').classList.remove('hidden');
+      $('glb-canvas').classList.remove('hidden');
+      $('render-3d-static').style.display = 'none';
+      loadGLB('/pcb/kvm-board.glb');
+    };
+
+    function loadGLB(url) {
+      import('three').then(async THREE => {
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+
+        const canvas = $('glb-canvas');
+        const container = canvas.parentElement;
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.001, 100);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+
+        const controls = new OrbitControls(camera, canvas);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.5;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+        const top = new THREE.DirectionalLight(0xffffff, 0.8);
+        top.position.set(0, 100, 30);
+        scene.add(top);
+        const side = new THREE.DirectionalLight(0xffffff, 0.3);
+        side.position.set(80, 40, 60);
+        scene.add(side);
+
+        new GLTFLoader().load(url,
+          gltf => {
+            const model = gltf.scene;
+            const box = new THREE.Box3().setFromObject(model);
+            model.position.sub(box.getCenter(new THREE.Vector3()));
+            scene.add(model);
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const dist = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+            camera.position.set(maxDim * 0.15, dist * 0.6, dist * 0.9);
+            camera.near = maxDim * 0.001;
+            camera.far = maxDim * 100;
+            camera.updateProjectionMatrix();
+            controls.target.set(0, 0, 0);
+            controls.update();
+            $('glb-loading').style.display = 'none';
+            (function anim() { requestAnimationFrame(anim); controls.update(); renderer.render(scene, camera); })();
+          },
+          p => { if (p.total) $('glb-loading').textContent = `Loading 3D... ${Math.round(p.loaded/p.total*100)}%`; },
+          e => { $('glb-loading').textContent = 'GLB load failed'; console.error(e); }
+        );
+
+        window.addEventListener('resize', () => {
+          camera.aspect = container.clientWidth / container.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+      });
+    }
+
+    // ---- Pipeline polling ----
     function icon(st) {
       if (st === 'done') return '<span class="text-success text-xs">&#10003;</span>';
       if (st === 'running') return '<span class="loading loading-spinner" style="width:10px;height:10px"></span>';
@@ -164,9 +361,11 @@ import Layout from '../layouts/Layout.astro';
       const sc = c.shorts === 0 ? 'text-success' : c.shorts <= 5 ? 'text-warning' : 'text-error';
       $('drc-shorts').className = `text-2xl font-bold tabular-nums ${sc}`;
       $('drc-shorts').textContent = c.shorts;
-      $('drc-unconnected').className = 'text-2xl font-bold tabular-nums text-base-content/60';
+      const uc = c.unconnected === 0 ? 'text-success' : c.unconnected <= 10 ? 'text-warning' : 'text-base-content/60';
+      $('drc-unconnected').className = `text-2xl font-bold tabular-nums ${uc}`;
       $('drc-unconnected').textContent = c.unconnected;
-      $('drc-violations').className = 'text-2xl font-bold tabular-nums text-base-content/40';
+      const vc = c.violations === 0 ? 'text-success' : 'text-base-content/40';
+      $('drc-violations').className = `text-2xl font-bold tabular-nums ${vc}`;
       $('drc-violations').textContent = c.violations;
     }
 
@@ -184,19 +383,16 @@ import Layout from '../layouts/Layout.astro';
       const renders = d.renders || [];
       if (!renders.length) return;
 
-      // Track all unique renders
       renders.forEach(r => {
         if (!allRenders.find(a => a.timestamp === r.timestamp)) {
           allRenders.push(r);
         }
       });
 
-      // Show latest in main view
       const latest = allRenders[allRenders.length - 1];
       $('render-container').innerHTML = `<img src="/pcb/${latest.filename}?t=${latest.timestamp}" alt="Board" class="w-full h-full object-contain" />`;
 
-      // Thumbnails with step labels
-      if (allRenders.length > 1) {
+      if (allRenders.length > 0) {
         $('render-thumbs').innerHTML = allRenders.map((r, i) =>
           `<div class="flex flex-col items-center flex-shrink-0">
             <img src="/pcb/${r.filename}?t=${r.timestamp}" data-step="${r.step || ''}" class="render-thumb ${i === allRenders.length - 1 ? 'active' : ''}"
@@ -212,12 +408,12 @@ import Layout from '../layouts/Layout.astro';
       const steps = d.steps || [];
       const lines = [];
 
-      // Aggregate from step details
       let totalRouted = 0, totalFailed = 0, totalVias = 0;
       steps.forEach(s => {
         if (s.details?.routed) totalRouted += s.details.routed;
         if (s.details?.failed) totalFailed += s.details.failed;
         if (s.details?.vias) totalVias += s.details.vias;
+        if (s.details?.traces) totalRouted += s.details.traces;
       });
 
       if (totalRouted) lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Nets routed</span><span class="font-medium">${totalRouted}</span></div>`);
@@ -227,79 +423,18 @@ import Layout from '../layouts/Layout.astro';
         lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Shorts</span><span class="${d.drc.shorts === 0 ? 'text-success' : 'text-error'} font-medium">${d.drc.shorts}</span></div>`);
         lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Unconnected</span><span>${d.drc.unconnected}</span></div>`);
       }
+      if (d.best_round !== undefined) {
+        lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Best round</span><span>${d.best_round}</span></div>`);
+      }
+      if (d.best_score !== undefined) {
+        lines.push(`<div class="flex justify-between"><span class="text-base-content/40">Best score</span><span>${d.best_score.toFixed(1)}</span></div>`);
+      }
 
       Object.entries(stats).forEach(([k, v]) => {
         lines.push(`<div class="flex justify-between"><span class="text-base-content/40">${k}</span><span>${v}</span></div>`);
       });
 
       $('stats-panel').innerHTML = lines.length ? lines.join('') : '<div class="text-base-content/20">No data yet</div>';
-    }
-
-    let glbLoaded = false;
-    function renderGLB(d) {
-      const steps = d.steps || [];
-      const glbStep = steps.find(s => s.details?.glb);
-      if (!glbStep || glbLoaded) return;
-      glbLoaded = true;
-      $('glb-container').classList.remove('hidden');
-
-      // Load Three.js GLB viewer
-      import('three').then(async THREE => {
-        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-        const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
-
-        const canvas = $('glb-canvas');
-        const container = canvas.parentElement;
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.001, 100);
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-        renderer.setSize(container.clientWidth, container.clientHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.2;
-
-        const controls = new OrbitControls(camera, canvas);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.08;
-        controls.autoRotate = true;
-        controls.autoRotateSpeed = 0.5;
-
-        scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-        const top = new THREE.DirectionalLight(0xffffff, 0.8);
-        top.position.set(0, 100, 30);
-        scene.add(top);
-        const side = new THREE.DirectionalLight(0xffffff, 0.3);
-        side.position.set(80, 40, 60);
-        scene.add(side);
-
-        new GLTFLoader().load(`/pcb/${glbStep.details.glb}`,
-          gltf => {
-            const model = gltf.scene;
-            const box = new THREE.Box3().setFromObject(model);
-            model.position.sub(box.getCenter(new THREE.Vector3()));
-            scene.add(model);
-            const size = box.getSize(new THREE.Vector3());
-            const maxDim = Math.max(size.x, size.y, size.z);
-            const dist = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
-            camera.position.set(maxDim * 0.15, dist * 0.6, dist * 0.9);
-            camera.near = maxDim * 0.001;
-            camera.far = maxDim * 100;
-            camera.updateProjectionMatrix();
-            controls.target.set(0, 0, 0);
-            controls.update();
-            $('glb-loading').style.display = 'none';
-            (function anim() { requestAnimationFrame(anim); controls.update(); renderer.render(scene, camera); })();
-          },
-          p => { if (p.total) $('glb-loading').textContent = `Loading 3D... ${Math.round(p.loaded/p.total*100)}%`; },
-          e => { $('glb-loading').textContent = 'GLB load failed'; console.error(e); }
-        );
-
-        window.addEventListener('resize', () => {
-          camera.aspect = container.clientWidth / container.clientHeight;
-          camera.updateProjectionMatrix();
-          renderer.setSize(container.clientWidth, container.clientHeight);
-        });
-      });
     }
 
     function log(msg) {
@@ -317,7 +452,6 @@ import Layout from '../layouts/Layout.astro';
         const d = await r.json();
         const j = JSON.stringify(d);
         if (j === prev) {
-          // Update running step timers
           renderSteps(d.steps);
           if (d.status === 'running') {
             $('elapsed').textContent = fmt(Date.now()/1000 - d.started_at);
@@ -332,9 +466,7 @@ import Layout from '../layouts/Layout.astro';
         renderProgress(d);
         renderBoard(d);
         renderStats(d);
-        renderGLB(d);
 
-        // Status
         const badge = $('status-badge');
         badge.textContent = d.status;
         badge.className = `text-xs px-2 py-0.5 font-mono ${
@@ -343,18 +475,15 @@ import Layout from '../layouts/Layout.astro';
           d.status === 'failed' ? 'bg-error/20 text-error' : 'bg-base-200'
         }`;
 
-        // Pulse
         const pulse = $('pulse');
         pulse.className = d.status === 'running' ? 'w-2 h-2 rounded-full pulse-active' : 'w-2 h-2 rounded-full bg-base-content/20';
 
-        // Elapsed
         if (d.finished_at) {
           $('elapsed').textContent = fmt(d.finished_at - d.started_at);
         } else if (d.started_at) {
           $('elapsed').textContent = fmt(Date.now()/1000 - d.started_at);
         }
 
-        // Log
         if (d.steps?.length > oldLen) {
           const s = d.steps[d.steps.length - 1];
           log(`${s.name} (${s.status})`);
@@ -365,20 +494,33 @@ import Layout from '../layouts/Layout.astro';
       } catch(e) {}
     }
 
-    // Show render for a specific step
+    // Bust SVG cache for board renders when pipeline finishes
+    function refreshBoardRenders() {
+      const t = Date.now();
+      document.querySelectorAll('.render-img').forEach(img => {
+        const base = img.src.split('?')[0];
+        img.src = base + '?t=' + t;
+      });
+    }
+
     window.showStepRender = function(stepName) {
       const render = allRenders.filter(r => r.step === stepName).pop();
       if (render) {
         $('render-container').innerHTML = `<img src="/pcb/${render.filename}?t=${render.timestamp}" alt="${stepName}" class="w-full h-full object-contain" />`;
-        // Highlight active thumb
         document.querySelectorAll('.render-thumb').forEach(t => {
           t.classList.toggle('active', t.dataset.step === stepName);
         });
       }
     };
 
+    // Init
+    loadSchematics();
     setInterval(poll, POLL);
     poll();
+
+    // Refresh board SVGs periodically (they may be re-exported by pipeline)
+    setInterval(refreshBoardRenders, 30000);
+
     log('Watching for pipeline...');
   </script>
 </Layout>
