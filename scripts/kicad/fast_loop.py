@@ -813,6 +813,8 @@ def main():
     log(f"  Board: {cfg.width}x{cfg.height}mm, {cfg.layers} layers")
 
     # Load net metadata from constraints.toml
+    # NOTE: layer_prefs field is kept for backwards compat with code that still
+    # references it, but is NOT populated. Layer selection is the router's job.
     net_meta = {"power_nets": set(), "ground_nets": set(), "diff_pairs": [], "layer_prefs": {}}
     if constraints_toml.exists():
         import tomllib as _tl
@@ -823,11 +825,8 @@ def main():
         net_meta["ground_nets"] = set(nc.get("ground", []))
         for dp in _ct.get("diff_pairs", []):
             net_meta["diff_pairs"].append(dp)
-            # Build per-net layer preferences from diff pair config
-            for p_net in dp.get("positive", []):
-                net_meta["layer_prefs"][p_net] = dp.get("layer_p", 0)
-            for n_net in dp.get("negative", []):
-                net_meta["layer_prefs"][n_net] = dp.get("layer_n", 1)
+            # layer_p / layer_n are intentionally ignored — the 3D router
+            # decides layer selection via cost optimization.
         # Extract routing defaults for the Rust router
         rd = _ct.get("routing", {}).get("defaults", {})
         net_meta["grid_step"] = str(rd.get("grid_step", 0.1))
@@ -855,7 +854,7 @@ def main():
                 break
         net_meta["bga_escape_clearance"] = bga_escape_clearance
         if net_meta["power_nets"]:
-            log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs, {len(net_meta['layer_prefs'])} layer prefs")
+            log(f"  Net classes: {len(net_meta['power_nets'])} power, {len(net_meta['diff_pairs'])} diff pairs")
 
     from designgraph import DesignGraph
     log(f"[{time.time()-t0:.3f}s] Config loaded")
@@ -1220,9 +1219,8 @@ def main():
         pad_positions = extract_pad_positions(pcb_path,
                                               power_nets=net_meta["power_nets"] if net_meta["power_nets"] else None,
                                               plane_nets=plane_nets_from_stackup)
-        # Add config-driven layer preferences to the pad positions JSON.
-        if net_meta["layer_prefs"]:
-            pad_positions["__layer_prefs__"] = net_meta["layer_prefs"]
+        # NOTE: __layer_prefs__ intentionally not emitted — the 3D router
+        # decides layer selection via cost. Manual pinning is an anti-pattern.
         # Add diff pair constraints so the Rust router can generate offset
         # twins. Each entry is [p_net, n_net, gap_mm]. Pairs are flattened
         # from constraints.toml's [[diff_pairs]] list using positional
@@ -1304,10 +1302,8 @@ def main():
                             "power": sorted(net_meta.get("power_nets", set())),
                             "ground": sorted(net_meta.get("ground_nets", set())),
                             "diff_pairs": net_meta.get("diff_pairs", []),
-                            "layer_prefs": net_meta.get("layer_prefs", {}),
                         },
-                        # The exact dict the Rust bin/route.rs loader parses — includes
-                        # regular nets plus the __layer_prefs__ / __sibling_nets__ keys.
+                        # The exact dict the Rust bin/route.rs loader parses.
                         "pad_positions": _payload_nets,
                         "design_toml": str(design_toml),
                     }

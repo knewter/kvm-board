@@ -118,7 +118,6 @@ fn main() {
                     serde_json::from_str(&json_str).unwrap_or_default();
                 let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = std::collections::HashMap::new();
                 let mut sibling_nets = std::collections::HashMap::new();
-                let mut layer_prefs: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
                 let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
                 for (net, value) in &parsed {
                     // Parse diff pair constraints: [[p_net, n_net, gap_mm], ...]
@@ -150,15 +149,9 @@ fn main() {
                         }
                         continue;
                     }
-                    // Parse config-driven layer preferences.
+                    // Legacy __layer_prefs__ key is intentionally ignored —
+                    // layer selection is the 3D router's job (cost-based).
                     if net == "__layer_prefs__" {
-                        if let Some(obj) = value.as_object() {
-                            for (pnet, layer_val) in obj {
-                                if let Some(l) = layer_val.as_u64() {
-                                    layer_prefs.insert(pnet.clone(), l as u8);
-                                }
-                            }
-                        }
                         continue;
                     }
                     if net == "__sibling_nets__" {
@@ -201,10 +194,6 @@ fn main() {
                 if !sibling_nets.is_empty() {
                     eprintln!("  Sibling net groups: {}", sibling_nets.len());
                     config.sibling_nets = Some(sibling_nets);
-                }
-                if !layer_prefs.is_empty() {
-                    eprintln!("  Layer preferences: {} nets from config", layer_prefs.len());
-                    config.layer_prefs = Some(layer_prefs);
                 }
                 if !diff_pairs.is_empty() {
                     eprintln!("  Loaded {} diff pair constraints", diff_pairs.len());
