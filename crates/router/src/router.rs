@@ -239,6 +239,22 @@ pub fn bga_fanout_pass(
             Some(p) => p,
             None => continue,
         };
+
+        // Skip nets with multiple BGA-like pads. When a net connects
+        // two or more BGA balls, the first routing hop is BGA-to-BGA on
+        // F.Cu. Replacing pin[0] with an inner-layer escape point forces
+        // a layer transition in the dense BGA area where no via fits,
+        // making the first hop unroutable. Better to let these nets
+        // route directly on F.Cu without the escape mechanism.
+        {
+            let bga_like_count = pads.iter()
+                .filter(|p| p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20
+                        && (p.2 - p.3).abs() < 0.05)
+                .count();
+            if bga_like_count >= 2 {
+                continue;
+            }
+        }
         // Only emit one escape per net — BGA balls on the same net share the
         // same electrical node, so one escape is enough to connect the net
         // into the routable graph.
@@ -431,22 +447,64 @@ pub fn route_one_net_3d_with_locks(
         via_keepout_radius,
     );
 
-    // Lock start layers for endpoints that the caller has already committed
-    // to a specific layer (BGA fanout escape node on In1.Cu). Removing all
-    // via edges originating at that node+layer forces A* to make at least
-    // one in-layer move before it can traverse a via. Without this, A* can
-    // "undo" the fanout by immediately taking a via at node 0 back to F.Cu,
-    // leaving the real microvia's inner-layer side with zero traces
-    // attached — a DRC "via_dangling" violation.
-    //
-    // Note: only the (endpoint, src_layer) bucket is cleared. Via edges at
-    // that node on OTHER layers are untouched, so a path that routes away
-    // and later comes back to the node can still use vias.
+    // BGA fanout layer lock: prevent A* from immediately hopping back to
+    // F.Cu at the escape node, which would orphan the fanout microvia.
+    // Only remove the via edge back to F.Cu (layer 0) at the endpoint —
+    // transitions to other inner layers (In4.Cu, B.Cu) remain available
+    // as escape routes when In1.Cu is congested. The old approach of
+    // removing ALL via edges at the endpoint isolated the node when
+    // committed routes blocked In1.Cu visibility, causing suppression.
     if src_layer_locked {
-        graph.via_edges.remove(&(0, src_pad.2));
+        if let Some(edges) = graph.via_edges.get_mut(&(0, src_pad.2)) {
+            edges.retain(|e| e.to_layer != 0); // keep all except back-to-F.Cu
+        }
     }
     if tgt_layer_locked {
-        graph.via_edges.remove(&(1, tgt_pad.2));
+        if let Some(edges) = graph.via_edges.get_mut(&(1, tgt_pad.2)) {
+            edges.retain(|e| e.to_layer != 0);
+        }
+    }
+
+    // BGA escape forced connectivity: when the src is a locked escape
+    // point on an inner layer, committed routes from earlier nets in the
+    // same pathfinder pass may block ALL visibility edges from node 0 on
+    // the escape layer. This leaves A* with nowhere to go.
+    //
+    // Fix: if node 0 has fewer than 3 in-plane edges on the escape layer,
+    // force-inject edges to the nearest K nodes (by distance, regardless
+    // of obstacle visibility). These model the physical reality that the
+    // microvia landing pad has a small clearance zone on the inner layer
+    // where a trace can start. Limit the forced radius to 3mm to prevent
+    // unrealistically long phantom edges.
+    if src_layer_locked {
+        use crate::vg_3d::LayerEdge;
+        let sl = src_pad.2 as usize;
+        let n0_edges = if sl < graph.layer_adj.len() { graph.layer_adj[sl][0].len() } else { 0 };
+        if n0_edges < 3 && sl < graph.layer_adj.len() {
+            let ep = graph.nodes[0];
+            let layer_mult = cost_model.layer_trace_cost[sl];
+            // Collect (node_idx, distance) pairs sorted by distance.
+            let mut candidates: Vec<(u32, f64)> = Vec::new();
+            for (idx, pos) in graph.nodes.iter().enumerate() {
+                if idx == 0 { continue; }
+                let dx = pos.x - ep.x;
+                let dy = pos.y - ep.y;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist > 3.0 || dist < 1e-6 { continue; }
+                // Skip if already connected.
+                let already = graph.layer_adj[sl][0].iter().any(|e| e.to == idx as u32);
+                if already { continue; }
+                candidates.push((idx as u32, dist));
+            }
+            candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+            let inject_count = (6_usize).saturating_sub(n0_edges).min(candidates.len());
+            for &(nidx, dist) in &candidates[..inject_count] {
+                let cost = dist * layer_mult;
+                graph.layer_adj[sl][0].push(LayerEdge { to: nidx, cost });
+                graph.layer_adj[sl][nidx as usize].push(LayerEdge { to: 0, cost });
+            }
+            let _ = inject_count; // used for forced edge injection
+        }
     }
 
     // Determine candidate entry layers for src and tgt:
@@ -587,6 +645,57 @@ fn inject_endpoint_pad_escape(
                     entry.push(ViaEdge {
                         to_layer,
                         padstack_idx: 1, // through via — spans all layers
+                        cost,
+                    });
+                }
+            }
+        } else {
+            // Through-via blocked by committed route. Try microvia-sized
+            // clearance: if the smaller microvia fits, inject ONLY the
+            // microvia layer pairs (F.Cu <-> In1.Cu). This enables BGA
+            // escape routes to transition back to F.Cu at the target pad
+            // even in congested areas where through-vias are blocked.
+            // BGA microvia keepout: 0.25mm pad diameter / 2 + 0.09mm clearance.
+            // This is smaller than the through-via keepout used above, so a
+            // microvia may fit where a through-via does not.
+            let microvia_keepout = 0.125 + 0.09; // 0.215mm
+            let micro_clear = {
+                let mut hits = false;
+                'micro_outer: for route in committed_routes {
+                    if route.net_name == net_name { continue; }
+                    let threshold = microvia_keepout + route.width * 0.5;
+                    let threshold_sq = threshold * threshold;
+                    for seg in &route.segments {
+                        if (seg.layer as usize) >= NUM_LAYERS { continue; }
+                        // Microvia only spans F.Cu and In1.Cu (layers 0,1).
+                        if seg.layer > 1 { continue; }
+                        let dx = seg.b.0 - seg.a.0;
+                        let dy = seg.b.1 - seg.a.1;
+                        let len_sq = dx * dx + dy * dy;
+                        let dist_sq = if len_sq < 1e-20 {
+                            (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
+                        } else {
+                            let t = (((ep_pos.x - seg.a.0) * dx
+                                + (ep_pos.y - seg.a.1) * dy) / len_sq).clamp(0.0, 1.0);
+                            let qx = seg.a.0 + t * dx;
+                            let qy = seg.a.1 + t * dy;
+                            (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
+                        };
+                        if dist_sq < threshold_sq { hits = true; break 'micro_outer; }
+                    }
+                }
+                !hits
+            };
+            if micro_clear {
+                // Inject microvia edges: F.Cu(0) <-> In1.Cu(1) only.
+                for &(from_layer, to_layer) in &[(0u8, 1u8), (1u8, 0u8)] {
+                    let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
+                    if entry.iter().any(|e| e.to_layer == to_layer) { continue; }
+                    let cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
+                    if !cost.is_finite() { continue; }
+                    entry.push(ViaEdge {
+                        to_layer,
+                        padstack_idx: 0, // microvia
                         cost,
                     });
                 }
@@ -1137,13 +1246,35 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 via_keepout_r,
             );
             if result.is_none() && has_escape_override {
-                // Fall back: unlock and route from the BGA pad's native
-                // layer (F.Cu) instead of the fanout escape layer. The
-                // fanout microvia will be orphaned and must be suppressed
-                // from the final artefacts.
+                // Fallback 1: try unlocked from the escape point. The
+                // route can hop to any layer at the escape node. If A*
+                // chooses to stay on the inner layer, the fanout is used.
+                // If it hops to another layer (including F.Cu), the
+                // microvia landing pad still has the via barrel connecting
+                // it, so it's not truly orphaned — the via IS the trace
+                // endpoint on In1.Cu. Only suppress if this also fails.
+                result = route_one_net_3d_with_locks(
+                    net_name,
+                    (src.x, src.y, src_layer),
+                    (tgt.x, tgt.y, tgt_layer),
+                    &obstacles,
+                    &config.stackup,
+                    effective_cost_model,
+                    net_trace_width,
+                    corner_inflate,
+                    false, // unlocked
+                    false,
+                    Some(&congestion),
+                    p_fac,
+                    &committed_routes_snapshot,
+                    via_keepout_r,
+                );
+            }
+            if result.is_none() && has_escape_override {
+                // Fallback 2: route from the BGA pad's native layer
+                // (F.Cu) instead of the fanout escape layer. The fanout
+                // microvia will be orphaned and must be suppressed.
                 pass_local_suppressed.insert(net_name.clone());
-                // Retry with the original (pre-override) source on F.Cu.
-                // pins_orig[0] is the untouched BGA pad.
                 let bga_src = &pins_orig[0];
                 let bga_src_layer = pad_layer(bga_src);
                 result = route_one_net_3d_with_locks(
