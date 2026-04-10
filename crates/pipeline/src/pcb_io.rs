@@ -513,11 +513,35 @@ pub fn build_placer_input(
                         (center_min + center_max) / 2.0
                     };
 
+                    // Module headers: J1 at the board edge, J2 offset INWARD by `spacing`.
+                    // The module plugs in perpendicular to the edge, bridging both headers.
+                    // Both headers are centered along the edge at `center`.
                     for (hi, &(idx, ew, eh, eox, eoy, rot)) in header_info.iter().enumerate() {
-                        let offset = center - total_span / 2.0 + (hi as f64) * spacing;
-                        let pos = edge_position_with_offset(
-                            side, offset, ew, eh, board_w, board_h, 0.0, eox, eoy,
-                        );
+                        let along_edge = center; // same position along the edge for all headers
+                        // Perpendicular: first header at edge, subsequent headers offset inward
+                        let inward_extra = (hi as f64) * spacing;
+                        let pos = match side {
+                            Side::Right => {
+                                let x = board_w - ew * 0.75 - 2.0 - eox - inward_extra;
+                                let y = along_edge - eoy;
+                                (x, y)
+                            }
+                            Side::Left => {
+                                let x = ew * 0.75 + 2.0 - eox + inward_extra;
+                                let y = along_edge - eoy;
+                                (x, y)
+                            }
+                            Side::Top => {
+                                let x = along_edge - eox;
+                                let y = eh * 0.75 + 2.0 - eoy + inward_extra;
+                                (x, y)
+                            }
+                            Side::Bottom => {
+                                let x = along_edge - eox;
+                                let y = board_h - eh * 0.75 - 2.0 - eoy - inward_extra;
+                                (x, y)
+                            }
+                        };
                         fixed_positions.insert(idx, pos);
                         if rot.abs() > 0.1 {
                             fixed_rotations.insert(idx, rot);
@@ -525,7 +549,7 @@ pub fn build_placer_input(
                         edge_constraints.push(EdgeConstraint {
                             ref_name: components[idx].ref_name.clone(),
                             side,
-                            offset,
+                            offset: along_edge,
                         });
                     }
                 }
