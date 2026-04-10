@@ -1,0 +1,16 @@
+[package]
+name = "pcb-pipeline"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "pipeline"
+path = "src/bin/pipeline.rs"
+
+[dependencies]
+pcb-placer = { path = "../placer" }
+pcb-router = { path = "../router" }
+designgraph = { path = "../designgraph" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
