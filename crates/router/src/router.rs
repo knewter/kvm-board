@@ -1855,6 +1855,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // Targeted rip-up-reroute phase: attempt to route failed nets by
     // temporarily removing committed nets that block them.
     // ====================================================================
+    eprintln!("  ripup check: failed={} committed_routes={}", failed.len(), best_committed_routes.len());
     if !failed.is_empty() {
         eprintln!("  ripup phase: {} failed nets to recover", failed.len());
         let ripup_result = targeted_ripup_phase(
