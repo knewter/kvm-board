@@ -1305,6 +1305,52 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         out
     }
 
+    // These are populated by the best ordering attempt and used after the loop.
+    #[allow(unused_assignments)]
+    let mut best_committed_routes: std::collections::HashMap<String, Route3D> =
+        std::collections::HashMap::new();
+    #[allow(unused_assignments)]
+    let mut pass_local_suppressed: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    #[allow(unused_assignments, unused_mut)]
+    let mut last_pass_index: usize = 0;
+
+    // Shuffled net ordering: try multiple deterministic orderings and keep
+    // the best result. Attempt 0 uses the existing BGA-first ordering;
+    // subsequent attempts shuffle the non-escape-overridden nets.
+    const ORDERING_ATTEMPTS: usize = 3;
+    let mut best_overall_routes: Vec<RouteResult> = Vec::new();
+    let mut best_overall_vias: Vec<ViaResult> = Vec::new();
+    let mut best_overall_failed: Vec<String> = Vec::new();
+    let mut best_overall_score: usize = usize::MAX;
+    let mut best_overall_committed: std::collections::HashMap<String, Route3D> =
+        std::collections::HashMap::new();
+    let mut best_overall_suppressed: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+
+    // Count BGA nets at the front — these stay fixed in priority order.
+    let escape_count = ordered_pins.iter()
+        .take_while(|(name, _)| config.bga_pad_nets.contains(name))
+        .count();
+    let base_ordered_pins = ordered_pins.clone();
+
+    for ordering_attempt in 0..ORDERING_ATTEMPTS {
+        // Restore ordering for each attempt
+        ordered_pins = base_ordered_pins.clone();
+        if ordering_attempt > 0 {
+            // Fisher-Yates shuffle with deterministic seed (only non-escape nets)
+            let shuffleable = &mut ordered_pins[escape_count..];
+            let n = shuffleable.len();
+            if n > 1 {
+                let mut seed: u64 = 0xDEAD_BEEF_u64.wrapping_add(ordering_attempt as u64 * 7919);
+                for i in (1..n).rev() {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    let j = (seed >> 33) as usize % (i + 1);
+                    shuffleable.swap(i, j);
+                }
+            }
+        }
+
     // Pathfinder-style negotiated congestion loop. Each pass rips up all
     // routes (by rebuilding `obstacles` from the snapshot) and re-routes every
     // net with the congestion-aware soft penalty. History accumulates on
@@ -1325,6 +1371,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let mut pass_local_suppressed: std::collections::HashSet<String> =
         std::collections::HashSet::new();
     let mut pathfinder_converged = false;
+    #[allow(unused_assignments, unused_variables)]
     let mut last_pass_index: usize = 0;
 
     // "Best-so-far" snapshot of routes/vias/failed across all passes. Used
@@ -1850,6 +1897,39 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         failed = best_failed;
         pass_local_suppressed = best_suppressed;
     }
+
+    // Track best across ordering attempts
+    let ordering_score = failed.len() * 10_000 + best_score.min(9_999);
+    eprintln!(
+        "  ordering attempt {}: {} routed, {} failed, score {}",
+        ordering_attempt, routes.len(), failed.len(), ordering_score
+    );
+    if ordering_score < best_overall_score {
+        best_overall_score = ordering_score;
+        best_overall_routes = routes.clone();
+        best_overall_vias = vias.clone();
+        best_overall_failed = failed.clone();
+        best_overall_committed = best_committed_routes.clone();
+        best_overall_suppressed = pass_local_suppressed.clone();
+        last_pass_index = ordering_attempt;
+    }
+
+    // Early exit if perfect
+    if failed.is_empty() && best_score == 0 {
+        eprintln!("  ordering attempt {} is perfect, stopping early", ordering_attempt);
+        break;
+    }
+
+    } // end ordering attempt loop
+
+    // Use the best ordering's result
+    routes = best_overall_routes;
+    vias = best_overall_vias;
+    failed = best_overall_failed;
+    best_committed_routes = best_overall_committed;
+    pass_local_suppressed = best_overall_suppressed;
+    // Restore original ordering for ripup phase pin lookups
+    ordered_pins = base_ordered_pins;
 
     // ====================================================================
     // Targeted rip-up-reroute phase: attempt to route failed nets by
@@ -2439,6 +2519,293 @@ fn targeted_ripup_phase(
         if !did_recover {
             still_failed.push(failed_net.clone());
         }
+    }
+
+    // ================================================================
+    // Second pass: multi-blocker rip-up for nets that single-blocker
+    // couldn't recover. Tries pairs of blockers.
+    // ================================================================
+    if !still_failed.is_empty() {
+        let mut multi_still_failed: Vec<String> = Vec::new();
+        for failed_net in &still_failed {
+            let pins_orig = match pin_lookup.get(failed_net.as_str()) {
+                Some(p) => *p,
+                None => { multi_still_failed.push(failed_net.clone()); continue; }
+            };
+            if pins_orig.len() < 2 {
+                multi_still_failed.push(failed_net.clone());
+                continue;
+            }
+            let pins_owned: Vec<Point>;
+            let pins: &[Point] = if let Some(&(ex, ey, il)) = escape_overrides.get(failed_net) {
+                let mut v = pins_orig.clone();
+                if !v.is_empty() { v[0] = Point::with_layer(ex, ey, il); }
+                pins_owned = v;
+                &pins_owned
+            } else {
+                pins_orig
+            };
+
+            // Compute bounding box for candidate selection
+            let (mut fx_min, mut fy_min) = (f64::INFINITY, f64::INFINITY);
+            let (mut fx_max, mut fy_max) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+            for p in pins.iter() {
+                fx_min = fx_min.min(p.x); fy_min = fy_min.min(p.y);
+                fx_max = fx_max.max(p.x); fy_max = fy_max.max(p.y);
+            }
+            let margin = 5.0;
+
+            let mut candidates: Vec<(String, f64)> = committed_routes
+                .iter()
+                .filter(|(name, _)| *name != failed_net)
+                .filter_map(|(name, route)| {
+                    let mut min_dist = f64::INFINITY;
+                    for seg in &route.segments {
+                        let sx_min = seg.a.0.min(seg.b.0);
+                        let sy_min = seg.a.1.min(seg.b.1);
+                        let sx_max = seg.a.0.max(seg.b.0);
+                        let sy_max = seg.a.1.max(seg.b.1);
+                        if sx_max >= fx_min - margin && sx_min <= fx_max + margin
+                            && sy_max >= fy_min - margin && sy_min <= fy_max + margin
+                        {
+                            let mid_x = (seg.a.0 + seg.b.0) * 0.5;
+                            let mid_y = (seg.a.1 + seg.b.1) * 0.5;
+                            let cx = (fx_min + fx_max) * 0.5;
+                            let cy = (fy_min + fy_max) * 0.5;
+                            let d = ((mid_x - cx).powi(2) + (mid_y - cy).powi(2)).sqrt();
+                            min_dist = min_dist.min(d);
+                        }
+                    }
+                    if min_dist.is_finite() { Some((name.clone(), min_dist)) } else { None }
+                })
+                .collect();
+            candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+            candidates.truncate(MAX_CANDIDATES);
+
+            let mut did_recover = false;
+
+            const MAX_PAIR_OUTER: usize = 5;
+            const MAX_PAIR_INNER: usize = 6;
+            'pair_loop2: for i in 0..candidates.len().min(MAX_PAIR_OUTER) {
+                for j in (i + 1)..candidates.len().min(MAX_PAIR_INNER) {
+                    let blocker_a_name = candidates[i].0.clone();
+                    let blocker_b_name = candidates[j].0.clone();
+
+                    let data_a = match committed_routes.remove(&blocker_a_name) {
+                        Some(d) => d,
+                        None => continue,
+                    };
+                    let data_b = match committed_routes.remove(&blocker_b_name) {
+                        Some(d) => d,
+                        None => { committed_routes.insert(blocker_a_name.clone(), data_a); continue; }
+                    };
+
+                    // Rebuild obstacles without both blockers
+                    let mut obs = LayeredObstacles::new(initial_obstacles.to_vec());
+                    for (cname, croute) in committed_routes.iter() {
+                        let c_inflate = effective_trace_inflate(cname);
+                        for seg in &croute.segments {
+                            obs.push(Obstacle::from_segment(
+                                seg.a.0, seg.a.1, seg.b.0, seg.b.1, c_inflate, cname,
+                                if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                            ));
+                        }
+                    }
+                    for (cname, croute) in committed_routes.iter() {
+                        let segs = &croute.segments;
+                        for k in 1..segs.len() {
+                            if segs[k].layer != segs[k - 1].layer {
+                                let vx = segs[k].a.0;
+                                let vy = segs[k].a.1;
+                                obs.push(Obstacle {
+                                    x_min: vx - via_r, y_min: vy - via_r,
+                                    x_max: vx + via_r, y_max: vy + via_r,
+                                    net: cname.clone(), layer: LAYER_ALL,
+                                });
+                            }
+                        }
+                    }
+
+                    // Try routing the failed net
+                    let failed_tw = effective_trace_width(failed_net);
+                    let failed_inflate = effective_trace_inflate(failed_net);
+                    let effective_cost = if config.bga_pad_nets.contains(failed_net.as_str()) {
+                        bga_cost_model
+                    } else {
+                        &config.cost_model
+                    };
+                    let committed_snapshot: Vec<Route3D> = committed_routes
+                        .values().filter(|r| r.net_name != *failed_net).cloned().collect();
+                    let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
+
+                    let mut failed_segments: Vec<Segment3D> = Vec::new();
+                    let mut failed_via_results: Vec<ViaResult> = Vec::new();
+                    let mut failed_obs_local: Vec<Obstacle> = Vec::new();
+                    let mut all_pairs_ok = true;
+
+                    for pair in pins.windows(2) {
+                        let src = &pair[0];
+                        let tgt = &pair[1];
+                        let src_layer = src.layer.unwrap_or(255);
+                        let tgt_layer = tgt.layer.unwrap_or(255);
+                        let has_escape = escape_overrides.contains_key(failed_net)
+                            && std::ptr::eq(pair.as_ptr(), pins.as_ptr());
+                        let result = route_one_net_3d_with_locks(
+                            failed_net, (src.x, src.y, src_layer), (tgt.x, tgt.y, tgt_layer),
+                            &obs, &config.stackup, effective_cost, failed_tw, corner_inflate,
+                            has_escape, false, None, 0.0, &committed_snapshot, via_keepout_r,
+                        );
+                        let result = match result {
+                            Some(r) => Some(r),
+                            None if has_escape => route_one_net_3d_with_locks(
+                                failed_net, (src.x, src.y, src_layer), (tgt.x, tgt.y, tgt_layer),
+                                &obs, &config.stackup, effective_cost, failed_tw, corner_inflate,
+                                false, false, None, 0.0, &committed_snapshot, via_keepout_r,
+                            ),
+                            None => None,
+                        };
+                        match result {
+                            Some((route3d, route_vias)) => {
+                                for seg in &route3d.segments {
+                                    failed_obs_local.push(Obstacle::from_segment(
+                                        seg.a.0, seg.a.1, seg.b.0, seg.b.1, failed_inflate, failed_net,
+                                        if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                                    ));
+                                }
+                                for via in &route_vias {
+                                    failed_obs_local.push(Obstacle {
+                                        x_min: via.x - via_r, y_min: via.y - via_r,
+                                        x_max: via.x + via_r, y_max: via.y + via_r,
+                                        net: failed_net.to_string(), layer: LAYER_ALL,
+                                    });
+                                    let from_name = layer_name(via.from_layer);
+                                    let to_name = layer_name(via.to_layer);
+                                    let (l1, l2) = if via.from_layer <= via.to_layer { (from_name, to_name) } else { (to_name, from_name) };
+                                    failed_via_results.push(ViaResult {
+                                        net_name: failed_net.clone(), x: via.x, y: via.y,
+                                        diameter: config.via_diameter, drill: config.via_drill, layers: (l1, l2),
+                                    });
+                                }
+                                failed_segments.extend(route3d.segments);
+                            }
+                            None => { all_pairs_ok = false; break; }
+                        }
+                    }
+
+                    if !all_pairs_ok || failed_segments.is_empty() {
+                        committed_routes.insert(blocker_a_name.clone(), data_a);
+                        committed_routes.insert(blocker_b_name.clone(), data_b);
+                        continue;
+                    }
+
+                    // Add failed net's obstacles, try re-routing both victims
+                    for o in &failed_obs_local { obs.push(o.clone()); }
+
+                    // Route victim helper
+                    let route_victim_multi = |victim_name: &str, obs: &LayeredObstacles| -> Option<(Vec<Segment3D>, Vec<ViaResult>)> {
+                        let victim_pins_orig = pin_lookup.get(victim_name)?;
+                        let victim_pins_owned: Vec<Point>;
+                        let victim_pins: &[Point] = if let Some(&(ex, ey, il)) = escape_overrides.get(victim_name) {
+                            let mut v = (*victim_pins_orig).clone();
+                            if !v.is_empty() { v[0] = Point::with_layer(ex, ey, il); }
+                            victim_pins_owned = v;
+                            &victim_pins_owned
+                        } else {
+                            victim_pins_orig
+                        };
+                        let vtw = effective_trace_width(victim_name);
+                        let vcost = if config.bga_pad_nets.contains(victim_name) { bga_cost_model } else { &config.cost_model };
+                        let vsnap: Vec<Route3D> = committed_routes.values()
+                            .filter(|r| r.net_name != victim_name).cloned().collect();
+                        let mut segs: Vec<Segment3D> = Vec::new();
+                        let mut via_results: Vec<ViaResult> = Vec::new();
+                        for pair in victim_pins.windows(2) {
+                            let src = &pair[0];
+                            let tgt = &pair[1];
+                            let sl = src.layer.unwrap_or(255);
+                            let tl = tgt.layer.unwrap_or(255);
+                            let he = escape_overrides.contains_key(victim_name)
+                                && std::ptr::eq(pair.as_ptr(), victim_pins.as_ptr());
+                            let result = route_one_net_3d_with_locks(
+                                victim_name, (src.x, src.y, sl), (tgt.x, tgt.y, tl),
+                                obs, &config.stackup, vcost, vtw, corner_inflate,
+                                he, false, None, 0.0, &vsnap, via_keepout_r,
+                            );
+                            let result = match result {
+                                Some(r) => Some(r),
+                                None if he => route_one_net_3d_with_locks(
+                                    victim_name, (src.x, src.y, sl), (tgt.x, tgt.y, tl),
+                                    obs, &config.stackup, vcost, vtw, corner_inflate,
+                                    false, false, None, 0.0, &vsnap, via_keepout_r,
+                                ),
+                                None => None,
+                            };
+                            match result {
+                                Some((r3d, rvias)) => {
+                                    for via in &rvias {
+                                        let from_name = layer_name(via.from_layer);
+                                        let to_name = layer_name(via.to_layer);
+                                        let (l1, l2) = if via.from_layer <= via.to_layer { (from_name, to_name) } else { (to_name, from_name) };
+                                        via_results.push(ViaResult {
+                                            net_name: victim_name.to_string(), x: via.x, y: via.y,
+                                            diameter: config.via_diameter, drill: config.via_drill, layers: (l1, l2),
+                                        });
+                                    }
+                                    segs.extend(r3d.segments);
+                                }
+                                None => return None,
+                            }
+                        }
+                        if segs.is_empty() { return None; }
+                        Some((segs, via_results))
+                    };
+
+                    let victim_a_result = route_victim_multi(&blocker_a_name, &obs);
+                    if let Some((va_segs, va_vias)) = victim_a_result {
+                        let va_inflate = effective_trace_inflate(&blocker_a_name);
+                        for seg in &va_segs {
+                            obs.push(Obstacle::from_segment(
+                                seg.a.0, seg.a.1, seg.b.0, seg.b.1, va_inflate, &blocker_a_name,
+                                if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                            ));
+                        }
+                        let victim_b_result = route_victim_multi(&blocker_b_name, &obs);
+                        if let Some((vb_segs, vb_vias)) = victim_b_result {
+                            let va_tw = effective_trace_width(&blocker_a_name);
+                            let vb_tw = effective_trace_width(&blocker_b_name);
+                            committed_routes.insert(failed_net.clone(), Route3D {
+                                net_name: failed_net.clone(), segments: failed_segments, width: failed_tw,
+                            });
+                            committed_routes.insert(blocker_a_name.clone(), Route3D {
+                                net_name: blocker_a_name.clone(), segments: va_segs, width: va_tw,
+                            });
+                            committed_routes.insert(blocker_b_name.clone(), Route3D {
+                                net_name: blocker_b_name.clone(), segments: vb_segs, width: vb_tw,
+                            });
+                            touched_nets.insert(failed_net.clone());
+                            touched_nets.insert(blocker_a_name.clone());
+                            touched_nets.insert(blocker_b_name.clone());
+                            new_vias.extend(failed_via_results);
+                            new_vias.extend(va_vias);
+                            new_vias.extend(vb_vias);
+                            recovered += 1;
+                            did_recover = true;
+                            eprintln!("    ripup: {} recovered by ripping {} + {} (multi-blocker)",
+                                failed_net, blocker_a_name, blocker_b_name);
+                            break 'pair_loop2;
+                        }
+                    }
+                    // Revert
+                    committed_routes.insert(blocker_a_name.clone(), data_a);
+                    committed_routes.insert(blocker_b_name.clone(), data_b);
+                }
+            }
+
+            if !did_recover {
+                multi_still_failed.push(failed_net.clone());
+            }
+        }
+        still_failed = multi_still_failed;
     }
 
     RipupResult {
