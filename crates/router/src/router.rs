@@ -79,6 +79,12 @@ pub struct RoutingConfig {
     /// Per-clearance override for BGA escape nets. When Some, the BGA microvia
     /// padstack uses this tighter clearance. Default 0.09 mm.
     pub bga_escape_clearance: Option<f64>,
+    /// Initial Pathfinder history seed: (x_bin, y_bin) → demand. Bin
+    /// size 1mm. Computed by the placer's L-shape global router and
+    /// passed in here so the router's first pass already biases A*
+    /// away from likely congested corridors. Bridges placer-side
+    /// routability estimates into router-side cost surface.
+    pub initial_l_shape_demand: Option<Vec<((i16, i16), f64)>>,
 }
 
 impl Default for RoutingConfig {
@@ -106,6 +112,7 @@ impl Default for RoutingConfig {
             bga_pad_nets: std::collections::HashSet::new(),
             diff_pairs: Vec::new(),
             bga_escape_clearance: Some(0.09),
+            initial_l_shape_demand: None,
         }
     }
 }
@@ -225,6 +232,80 @@ fn bga_net_distance_from_center(
     }).unwrap_or(f64::INFINITY)
 }
 
+/// Compute the Rectilinear Minimum Spanning Tree (RMST) edge list for a
+/// set of pin points. Each returned edge is (idx_a, idx_b) where the
+/// indices reference into `pins` and the edges form a tree (n-1 edges
+/// for n pins). Used by the multi-pin router as a Steiner-tree
+/// approximation: instead of a daisy-chain (which requires every pair
+/// to route or the whole net is lost), an MST gives proper tree
+/// topology so individual edges are independent.
+///
+/// Pin 0 is always treated as the tree root for ordering — when the
+/// caller has applied a BGA escape override (pin 0 is on an inner
+/// layer), we want the edge originating at pin 0 to be processed first
+/// so the locked-A* logic can fire correctly. We achieve this by
+/// running Prim's MST starting from pin 0 and emitting edges in BFS
+/// order from the root.
+///
+/// Distance metric: Manhattan (rectilinear), matching what the router
+/// will actually emit. Single-pin nets return an empty Vec.
+pub fn rectilinear_mst_edges(pins: &[Point]) -> Vec<(usize, usize)> {
+    let n = pins.len();
+    if n < 2 {
+        return Vec::new();
+    }
+    // Prim's algorithm starting at pin 0. `parent[i]` = parent index in
+    // the growing tree, set when pin `i` is added. `in_tree[i]` true
+    // when pin `i` has been added.
+    let mut in_tree = vec![false; n];
+    let mut parent: Vec<Option<usize>> = vec![None; n];
+    let mut min_dist: Vec<f64> = vec![f64::INFINITY; n];
+    in_tree[0] = true;
+    for j in 1..n {
+        let dx = (pins[j].x - pins[0].x).abs();
+        let dy = (pins[j].y - pins[0].y).abs();
+        min_dist[j] = dx + dy;
+        parent[j] = Some(0);
+    }
+    let mut edges: Vec<(usize, usize)> = Vec::with_capacity(n - 1);
+    for _ in 1..n {
+        // Pick the unvisited pin with smallest distance to the tree.
+        let mut best_j: Option<usize> = None;
+        let mut best_d = f64::INFINITY;
+        for j in 0..n {
+            if in_tree[j] {
+                continue;
+            }
+            if min_dist[j] < best_d {
+                best_d = min_dist[j];
+                best_j = Some(j);
+            }
+        }
+        let j = match best_j {
+            Some(j) => j,
+            None => break,
+        };
+        in_tree[j] = true;
+        if let Some(p) = parent[j] {
+            edges.push((p, j));
+        }
+        // Update distances of remaining unvisited pins.
+        for k in 0..n {
+            if in_tree[k] {
+                continue;
+            }
+            let dx = (pins[k].x - pins[j].x).abs();
+            let dy = (pins[k].y - pins[j].y).abs();
+            let d = dx + dy;
+            if d < min_dist[k] {
+                min_dist[k] = d;
+                parent[k] = Some(j);
+            }
+        }
+    }
+    edges
+}
+
 /// BGA fanout pre-pass (Phase 1 Task 1.3).
 ///
 /// For every net in `bga_pad_nets` that does NOT have a power-plane entry,
@@ -303,46 +384,28 @@ pub fn bga_fanout_pass(
             None => continue,
         };
 
-        // Skip nets with multiple BGA-like pads. When a net connects
-        // two or more BGA balls, the first routing hop is BGA-to-BGA on
-        // F.Cu. Replacing pin[0] with an inner-layer escape point forces
-        // a layer transition in the dense BGA area where no via fits,
-        // making the first hop unroutable. Better to let these nets
-        // route directly on F.Cu without the escape mechanism.
-        {
-            let bga_like_count = pads.iter()
-                .filter(|p| p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20
-                        && (p.2 - p.3).abs() < 0.05)
-                .count();
-            if bga_like_count >= 2 {
-                continue;
-            }
-        }
-        // Only emit one escape per net — BGA balls on the same net share the
-        // same electrical node, so one escape is enough to connect the net
-        // into the routable graph.
-        //
-        // Try multiple target layers: if a ball can't escape to In1.Cu,
-        // try In4.Cu, then B.Cu. This spreads escapes across layers and
-        // avoids crowding a single inner layer.
-        let mut emitted = false;
-        'layer_loop: for &(target_layer, padstack_idx) in &target_layers {
-            let via_ps = &stackup.padstacks[padstack_idx];
+        // Enumerate ALL BGA-like pads on this net. For single-ball nets this
+        // is one pad; for multi-ball nets (e.g., AVDD12_FILT spanning U5.B2
+        // and U5.D3) we need to emit an escape for EACH ball so the
+        // downstream A* can route between them on an inner layer with
+        // microvias, rather than falling back to through-vias (which
+        // violate 0.5mm BGA pitch clearance).
+        let bga_balls: Vec<(f64, f64)> = pads.iter()
+            .filter(|p| p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20
+                    && (p.2 - p.3).abs() < 0.05)
+            .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
+            .collect();
 
-            for &(cx, cy, hw, hh, layer, _shape, _rratio) in pads {
-                if emitted {
-                    break 'layer_loop;
-                }
-                // BGA ball heuristic: F.Cu, small, nearly square.
-                if layer != LAYER_F_CU {
-                    continue;
-                }
-                if hw > 0.20 || hh > 0.20 {
-                    continue;
-                }
-                if (hw - hh).abs() > 0.05 {
-                    continue;
-                }
+        // Track whether ANY ball escaped — used for the net-level L-shape
+        // fallback below. emitted_any stays false only if no ball succeeded.
+        let mut emitted_any = false;
+
+        // Per-ball escape loop. For each BGA ball, try POFV then lateral
+        // escape across target_layers, then break to the next ball.
+        for &(cx, cy) in &bga_balls {
+            let mut ball_emitted = false;
+            'layer_loop: for &(target_layer, padstack_idx) in &target_layers {
+                let via_ps = &stackup.padstacks[padstack_idx];
 
                 // F3: POFV (via-in-pad) attempt first. Interior BGA balls at
                 // 0.5mm pitch have neighbors in every cardinal direction
@@ -365,7 +428,8 @@ pub fn bga_fanout_pass(
                             cx, cy, via_half, via_half, via_ps.clearance, net_name, l,
                         ));
                     }
-                    emitted = true;
+                    ball_emitted = true;
+                    emitted_any = true;
                     break 'layer_loop;
                 }
 
@@ -419,12 +483,21 @@ pub fn bga_fanout_pass(
                                 ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                             ));
                         }
-                        emitted = true;
+                        ball_emitted = true;
+                        emitted_any = true;
                         break 'dir_loop;
                     }
                 }
+                if ball_emitted {
+                    break 'layer_loop;
+                }
             }
-        } // end 'layer_loop for straight/POFV
+            let _ = ball_emitted; // per-ball success state used within the loop
+        }
+
+        // Legacy variable used by the L-shape fallback block below. Mutable
+        // because the L-shape branch still writes to it on success.
+        let mut emitted = emitted_any;
 
         // L-shaped escape: two segments with a 90-degree turn.
         // Tried only when straight-line escape failed for all layers/directions.
@@ -511,11 +584,28 @@ pub fn bga_fanout_pass(
             }
         }
         if !emitted {
-            // Find the pad position for debug output.
-            if let Some(&(cx, cy, _, _, _, _, _)) = pads.iter().find(|p| {
+            // Detailed failure diagnostic: why can't this ball escape?
+            if let Some(&(cx, cy, hw, _, _, _, _)) = pads.iter().find(|p| {
                 p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
             }) {
-                eprintln!("  BGA L-escape FAILED for {} at ({:.2}, {:.2})", net_name, cx, cy);
+                // Check POFV on each layer
+                let mut pofv_diag = Vec::new();
+                for &(tl, pi) in &target_layers {
+                    let ps = &stackup.padstacks[pi];
+                    let fits = obstacles.via_fits_at(cx, cy, ps, Some(net_name.as_str()));
+                    pofv_diag.push(format!("L{}:{}", tl, if fits { "ok" } else { "BLOCKED" }));
+                }
+                // Check straight escape in 4 dirs at 0.4mm on F.Cu
+                let mut dir_diag = Vec::new();
+                for &(dx, dy) in &[(1.0f64, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                    let ex = cx + dx * 0.4;
+                    let ey = cy + dy * 0.4;
+                    let seg_ok = !obstacles.blocks_segment_on_layer(cx, cy, ex, ey, 0, Some(net_name.as_str()));
+                    dir_diag.push(format!("({:.0},{:.0}):{}", dx, dy, if seg_ok { "clear" } else { "BLOCKED" }));
+                }
+                eprintln!("  BGA escape FAILED for {} at ({:.3}, {:.3}) hw={:.2}", net_name, cx, cy, hw);
+                eprintln!("    POFV: {}", pofv_diag.join(", "));
+                eprintln!("    dirs@0.4mm: {}", dir_diag.join(", "));
             }
         }
         let _ = emitted;
@@ -1123,19 +1213,13 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let mut failed: Vec<String> = Vec::new();
 
     let layer_name = |idx: u8| -> String {
-        // Prefer the explicit stackup names when in range; fall back to the
-        // 4-layer defaults. This keeps us consistent with whatever the rest
-        // of the pipeline expects in `RouteResult.layer`.
+        // Resolve from the stackup. If the caller never populated
+        // `stackup.layer_names` (legacy unit tests, mostly), emit a
+        // generic "Layer{idx}" name — no hardcoded "F.Cu"/"In1.Cu" etc.
         if (idx as usize) < config.stackup.layer_names.len() {
             return config.stackup.layer_names[idx as usize].clone();
         }
-        match idx {
-            0 => "F.Cu".to_string(),
-            1 => "In1.Cu".to_string(),
-            2 => "In2.Cu".to_string(),
-            3 => "B.Cu".to_string(),
-            _ => format!("Layer{}", idx),
-        }
+        format!("Layer{}", idx)
     };
 
     let pad_layer = |p: &Point| -> u8 {
@@ -1155,17 +1239,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         {
             return idx as u8;
         }
-        match name {
-            "F.Cu" => 0,
-            "In1.Cu" => 1,
-            "In2.Cu" => 2,
-            "B.Cu" => 3,
-            _ => {
-                // Unknown — treat as spanning all layers so it's conservatively
-                // counted against everything.
-                0
-            }
-        }
+        // Unknown layer — treat as the top signal layer so it's
+        // conservatively counted against everything that touches the top.
+        0
     };
 
     let corner_inflate = 0.05_f64;
@@ -1360,9 +1436,53 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // its state at the end, since later passes' high congestion penalty can
     // actually break previously-routing nets.
     let mut congestion = crate::congestion::Congestion::new();
+    // Seed Pathfinder history from L-shape global router demand (when
+    // provided by the caller). Each L-shape cell is 1mm; congestion
+    // cells are 0.2mm — broadcast each L-shape demand value across
+    // 5×5 = 25 congestion cells AND across all signal layers (the
+    // L-shape estimate is layer-agnostic). The history bias makes
+    // pass 0 already prefer corridors that L-shape predicts as
+    // less-contested, instead of learning from scratch.
+    if let Some(ref l_shape) = config.initial_l_shape_demand {
+        let cell_size = congestion.cell_size; // typically 0.2
+        let l_bin_size = 1.0; // L-shape uses 1mm bins
+        let scale = l_bin_size / cell_size; // 5
+        let mut seeded = std::collections::HashMap::new();
+        for &((lx, ly), demand) in l_shape {
+            // Distribute demand across the 25 fine cells
+            let per_cell = demand / (scale * scale);
+            for dy in 0..scale as i16 {
+                for dx in 0..scale as i16 {
+                    let cx = lx * scale as i16 + dx;
+                    let cy = ly * scale as i16 + dy;
+                    for layer in 0..config.stackup.num_layers as u8 {
+                        seeded.insert((layer, cx, cy), per_cell);
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "  pathfinder: seeded {} congestion history cells from L-shape demand",
+            seeded.len()
+        );
+        congestion = crate::congestion::Congestion::new_with_history(cell_size, seeded);
+    }
     let mut p_fac: f64 = 0.5;
     const HIST_FAC: f64 = 0.5;
-    const MAX_PASSES: usize = 1; // Single pass — pathfinder negotiation regresses on this board
+    // Soft-obstacle Pathfinder default ON (post-rewrite). Override with
+    // SOFT_OBSTACLES=0 for legacy hard-obstacle single-pass mode.
+    // Routes contribute a COST (p_fac × overuse), not hard blockage;
+    // later passes converge contention. Final "hardening" pass re-routes
+    // with hard obstacles to resolve remaining overlaps.
+    let soft_obstacles = std::env::var("SOFT_OBSTACLES")
+        .map(|v| v != "0")
+        .unwrap_or(true);
+    let max_passes: usize = std::env::var("PATHFINDER_PASSES")
+        .ok().and_then(|s| s.parse().ok())
+        .unwrap_or(if soft_obstacles { 5 } else { 1 });
+    if soft_obstacles {
+        eprintln!("  pathfinder: soft obstacles enabled, MAX_PASSES={}", max_passes);
+    }
     const NO_IMPROVEMENT_LIMIT: usize = 4;
     let negotiation_multiplier = config.cost_model.negotiation_multiplier;
 
@@ -1387,8 +1507,24 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let mut best_score: usize = usize::MAX;
     let mut best_pass_index: usize = 0;
 
-    for pass in 0..MAX_PASSES {
+    // Track per-net difficulty across soft passes. Nets that succeed
+    // in many soft passes get priority (route first) in the hardening
+    // pass; nets that fail often get deferred (so the hard pass tries
+    // them after easier nets have claimed their natural corridors).
+    let mut net_soft_successes: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+
+    for pass in 0..max_passes {
         last_pass_index = pass;
+        // Hardening pass: when SOFT_OBSTACLES=1, the FINAL pass uses
+        // hard obstacles to enforce no-overlap (routes in soft mode
+        // can physically overlap). The hardening pass benefits from
+        // the history accumulated across soft passes (high-cost cells
+        // are avoided) AND uses an ordering derived from soft
+        // difficulty (easy nets first, hard nets last).
+        let is_hardening_pass = soft_obstacles && pass == max_passes - 1;
+        let pass_uses_soft_obstacles = soft_obstacles && !is_hardening_pass;
+
         // Rip up: rebuild obstacles from initial snapshot. All per-net
         // accumulators from the previous pass are discarded.
         obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
@@ -1399,25 +1535,37 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         diff_pair_twin_count = 0;
         diff_pair_fallback_count = 0;
         pass_local_suppressed.clear();
-        // Track each net's committed Route3D so we can charge its cells into
-        // the congestion map after the pass body commits it. Routes are
-        // discharged implicitly between passes (the whole map is re-populated
-        // from zero by the pass's own charges).
         let mut pass_committed_routes: std::collections::HashMap<String, Route3D> =
             std::collections::HashMap::new();
 
-        // Congestion is discharged between passes because we rebuild occupancy
-        // from scratch; the history map is preserved (that's what makes the
-        // algorithm converge).
         congestion = crate::congestion::Congestion::new_with_history(
             congestion.cell_size,
             congestion.take_history(),
         );
 
-        eprintln!(
-            "  pathfinder pass {}: p_fac={:.3}",
-            pass, p_fac
-        );
+        // For the hardening pass, sort ordered_pins by soft difficulty:
+        // nets that FAILED most often in soft passes go FIRST (they're
+        // hard — give them the empty board to claim their tight
+        // corridors). Nets that succeeded in soft go LAST (they're
+        // flexible and can fit around the hard nets). This matches
+        // SOTA ordering (FreeRouting, OpenROAD: hard nets first).
+        if is_hardening_pass {
+            ordered_pins.sort_by(|a, b| {
+                let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
+                let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
+                a_succ.cmp(&b_succ).then_with(|| a.0.cmp(&b.0))
+            });
+            eprintln!(
+                "  pathfinder HARDENING pass {} (hard obstacles, hardest nets first)",
+                pass,
+            );
+        } else {
+            eprintln!(
+                "  pathfinder pass {}: p_fac={:.3}{}",
+                pass, p_fac,
+                if pass_uses_soft_obstacles { " (soft)" } else { "" },
+            );
+        }
 
     for (net_name, pins_orig) in ordered_pins.iter() {
         if pins_orig.len() < 2 {
@@ -1755,18 +1903,20 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             }
 
             // Add all routed segments as per-layer obstacles so later nets
-            // don't cross this one.
-            for seg in &route3d.segments {
-                // `Obstacle::from_segment` takes a half-width and doesn't
-                // accept a separate inflate, so we pre-inflate.
-                net_obstacles.push(Obstacle::from_segment(
-                    seg.a.0, seg.a.1, seg.b.0, seg.b.1,
-                    net_trace_inflate,
-                    net_name,
-                    // Only mark per-layer if the segment is on a real copper
-                    // layer — out-of-range layers fall through as "all".
-                    if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { crate::obstacles::LAYER_ALL },
-                ));
+            // don't cross this one. SKIPPED in soft-obstacle mode (the
+            // congestion.charge() call below prices these cells; A* pays
+            // soft cost via cost_at(p_fac)). The hardening pass at the
+            // end of the soft loop re-enables hard obstacles to enforce
+            // physical no-overlap.
+            if !pass_uses_soft_obstacles {
+                for seg in &route3d.segments {
+                    net_obstacles.push(Obstacle::from_segment(
+                        seg.a.0, seg.a.1, seg.b.0, seg.b.1,
+                        net_trace_inflate,
+                        net_name,
+                        if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { crate::obstacles::LAYER_ALL },
+                    ));
+                }
             }
         }
 
@@ -1792,6 +1942,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             };
             congestion.charge(&committed);
             pass_committed_routes.insert(net_name.clone(), committed);
+            // Track soft-pass success for hardening-pass ordering
+            if pass_uses_soft_obstacles {
+                *net_soft_successes.entry(net_name.clone()).or_insert(0) += 1;
+            }
         }
 
         // Phase 8: if this was a diff pair P net, stash the cumulative Route3D
@@ -1841,13 +1995,37 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         // conflicts. A failed net is worth more than any plausible
         // conflict count so we always prefer completing routes over
         // marginally cleaner shorts.
-        let score = failed.len() * 10_000 + drc_conflicts;
+        // Score formula:
+        //   - Standard: failed * 10000 + drc_conflicts (heavily weights routability)
+        //   - Hardening: failed * 10 + drc_conflicts (matches DRC's
+        //     short-vs-unconnected weighting). In soft mode, only the
+        //     hardening pass produces physically-realisable routes
+        //     (the soft passes have overlapping routes that would
+        //     short on the actual PCB), so its result must be selected
+        //     even if it has more failed nets — every "failure" here
+        //     is real-world physically valid.
+        let score = if is_hardening_pass {
+            failed.len() * 10 + drc_conflicts
+        } else {
+            failed.len() * 10_000 + drc_conflicts
+        };
         eprintln!(
             "  pathfinder pass {}: overuse_cells={} drc_conflicts={} routed={} failed={} score={}",
             pass, overuse_count, drc_conflicts, pass_committed_routes.len(), failed.len(), score
         );
 
-        if score < best_score {
+        // In soft mode, the hardening pass ALWAYS wins (it's the only
+        // physically-realisable pass). Outside soft mode, lowest score wins.
+        let pick_this = if is_hardening_pass {
+            true
+        } else if soft_obstacles {
+            // Don't pick a soft pass — its overlapping routes are not
+            // physically realisable.
+            false
+        } else {
+            score < best_score
+        };
+        if pick_this {
             best_score = score;
             best_pass_index = pass;
             best_routes = routes.clone();
@@ -1971,11 +2149,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 new_routes.extend(route3d_to_results(route3d, net_name, &layer_name));
             }
 
-            // Emit ViaResults: we need to reconstruct them from the Route3D
-            // segments (detect layer transitions) because the original vias
-            // are stale for rerouted nets.  Actually, keep original vias for
-            // untouched nets and use ripup_result for touched nets.
-            // Simpler: keep vias for untouched nets, add ripup vias for new nets.
             for v in &vias {
                 if !ripup_result.touched_nets.contains(&v.net_name) {
                     new_vias.push(v.clone());
@@ -1985,12 +2158,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 new_vias.push(v.clone());
             }
 
-            // Also keep routes for untouched nets from original (in case
-            // some nets are in routes but not in best_committed_routes,
-            // e.g. nets with no Route3D segments).
-            // Actually route3d_to_results covers all committed. For safety,
-            // also include original routes for nets NOT in committed map
-            // and NOT touched by ripup.
             for r in &routes {
                 if !committed_nets.contains(&r.net_name)
                     && !ripup_result.touched_nets.contains(&r.net_name)
@@ -3036,9 +3203,15 @@ pub fn route_design_v2_with_debug(
                 let dy = escape.escape_position.1 - escape.pad_position.1;
                 let stub_length = (dx * dx + dy * dy).sqrt();
                 if stub_length > 1e-6 {
-                    let layer_name = config.stackup.layer_names.get(escape.fanout_layer as usize)
+                    // Layer name comes from the stackup — no hardcoded
+                    // "F.Cu" fallback. If the index is out of range
+                    // (shouldn't happen post-config-validation), use a
+                    // generic "Layer{idx}" placeholder so the bug is
+                    // visible rather than silently miscoded.
+                    let layer_name = config.stackup.layer_names
+                        .get(escape.fanout_layer as usize)
                         .cloned()
-                        .unwrap_or_else(|| "F.Cu".to_string());
+                        .unwrap_or_else(|| format!("Layer{}", escape.fanout_layer));
                     if let Some(mid) = escape.mid_point {
                         // L-shaped escape: two segments via the turn point.
                         fanout_route_results.push(RouteResult {
@@ -3071,10 +3244,14 @@ pub fn route_design_v2_with_debug(
                     diameter: microvia.pad_diameter,
                     drill: microvia.drill,
                     layers: (
-                        config.stackup.layer_names.get(escape.fanout_layer as usize)
-                            .cloned().unwrap_or_else(|| "F.Cu".to_string()),
-                        config.stackup.layer_names.get(escape.inner_layer as usize)
-                            .cloned().unwrap_or_else(|| "In1.Cu".to_string()),
+                        config.stackup.layer_names
+                            .get(escape.fanout_layer as usize)
+                            .cloned()
+                            .unwrap_or_else(|| format!("Layer{}", escape.fanout_layer)),
+                        config.stackup.layer_names
+                            .get(escape.inner_layer as usize)
+                            .cloned()
+                            .unwrap_or_else(|| format!("Layer{}", escape.inner_layer)),
                     ),
                 });
             }
@@ -3161,8 +3338,19 @@ pub fn route_design_v2_with_debug(
             x_max: design.board.width,
             y_max: design.board.height,
         };
+        let all_layers: Vec<String> = design
+            .board
+            .stackup
+            .as_ref()
+            .map(|su| {
+                su.iter()
+                    .map(|s| s.split(':').next().unwrap_or(s).to_string())
+                    .collect()
+            })
+            .unwrap_or_else(|| config.stackup.layer_names.clone());
         let pv = crate::power_vias::place_power_vias_bounded(
-            &result.routes, &result.vias, pad_pos, &plane_map, &config.stackup, Some(&bb));
+            &result.routes, &result.vias, pad_pos, &plane_map, &config.stackup,
+            Some(&bb), Some(&all_layers));
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);
         eprintln!("  Power vias: {} added ({} total)", result.vias.len() - before, result.vias.len());
@@ -3178,6 +3366,86 @@ mod tests {
     use designgraph::model::placement::{Placement, Position};
     use indexmap::IndexMap;
     use std::collections::HashMap as StdHashMap;
+
+    #[test]
+    fn rmst_single_pin_returns_empty() {
+        let pins = vec![Point::new(0.0, 0.0)];
+        let edges = rectilinear_mst_edges(&pins);
+        assert!(edges.is_empty());
+    }
+
+    #[test]
+    fn rmst_two_pins_returns_one_edge() {
+        let pins = vec![Point::new(0.0, 0.0), Point::new(10.0, 5.0)];
+        let edges = rectilinear_mst_edges(&pins);
+        assert_eq!(edges, vec![(0, 1)]);
+    }
+
+    #[test]
+    fn rmst_three_collinear_pins_chains() {
+        // Pins at x=0, 5, 10 — MST should connect 0-1 and 1-2
+        // (rectilinear distance 5 each, total 10).
+        let pins = vec![
+            Point::new(0.0, 0.0),
+            Point::new(5.0, 0.0),
+            Point::new(10.0, 0.0),
+        ];
+        let edges = rectilinear_mst_edges(&pins);
+        assert_eq!(edges.len(), 2);
+        // Edges should form a tree containing all 3 pins
+        let mut seen = std::collections::HashSet::new();
+        for &(a, b) in &edges {
+            seen.insert(a);
+            seen.insert(b);
+        }
+        assert_eq!(seen.len(), 3);
+    }
+
+    #[test]
+    fn rmst_avdd_topology_picks_cluster() {
+        // Realistic case: 1 BGA pin far from a cluster of 3 cap pads.
+        // Pin 0 = BGA at (40, 48), pins 1-3 = caps at (10, 50), (10, 51), (10, 52).
+        // MST should: connect BGA→nearest cap (0→1, cost 32), then chain
+        // cap to cap (1→2 cost 1, 2→3 cost 1). Total cost 34.
+        let pins = vec![
+            Point::new(40.0, 48.0),
+            Point::new(10.0, 50.0),
+            Point::new(10.0, 51.0),
+            Point::new(10.0, 52.0),
+        ];
+        let edges = rectilinear_mst_edges(&pins);
+        assert_eq!(edges.len(), 3);
+        // Pin 0 should appear in exactly one edge (it's a leaf or root)
+        let degree_0 = edges.iter().filter(|&&(a, b)| a == 0 || b == 0).count();
+        assert_eq!(degree_0, 1, "BGA pin should have one tree edge");
+        // Pin 0's edge connects it to one of the cluster pins
+        let pin0_edge = edges.iter().find(|&&(a, b)| a == 0 || b == 0).unwrap();
+        let other = if pin0_edge.0 == 0 { pin0_edge.1 } else { pin0_edge.0 };
+        assert!(
+            other == 1 || other == 2 || other == 3,
+            "BGA edge should reach a cap (got pin {})", other
+        );
+    }
+
+    #[test]
+    fn rmst_pin_zero_first_edge_for_bga_escape() {
+        // Multi-pin BGA net: pin 0 is the BGA escape (must be processed
+        // first so locked-A* fires correctly). Verify pin 0 appears in
+        // the FIRST edge of the returned list.
+        let pins = vec![
+            Point::new(40.0, 48.0), // BGA escape
+            Point::new(10.0, 10.0),
+            Point::new(20.0, 90.0),
+            Point::new(80.0, 50.0),
+        ];
+        let edges = rectilinear_mst_edges(&pins);
+        assert!(!edges.is_empty());
+        let first = edges[0];
+        assert!(
+            first.0 == 0 || first.1 == 0,
+            "first MST edge must include pin 0 (got {:?})", first
+        );
+    }
 
     #[test]
     fn parse_pin_ref_subcircuit() {
