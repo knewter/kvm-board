@@ -353,6 +353,34 @@ fn obstacle_overlaps_circle(o: &Obstacle, cx: f64, cy: f64, r: f64) -> bool {
 }
 
 impl LayeredObstacles {
+    /// Snapshot the current obstacle set into a fresh SpatialOracle.
+    /// One-way conversion used during the rewrite transition; eventually
+    /// the spatial oracle will replace this struct entirely.
+    pub fn snapshot_oracle(&self) -> crate::spatial::SpatialOracle {
+        use crate::spatial::{LayerObject, ObjectKind, SpatialOracle};
+        let mut oracle = SpatialOracle::new();
+        for obs in self.all_obstacles() {
+            let layers = if obs.layer == LAYER_ALL {
+                (0..NUM_LAYERS as u8).collect()
+            } else {
+                vec![obs.layer]
+            };
+            oracle.insert(LayerObject {
+                id: 0, // auto-assign
+                net: obs.net.clone(),
+                kind: ObjectKind::Pad {
+                    half_w: (obs.x_max - obs.x_min) / 2.0,
+                    half_h: (obs.y_max - obs.y_min) / 2.0,
+                },
+                layers,
+                bbox: (obs.x_min, obs.y_min, obs.x_max, obs.y_max),
+            });
+        }
+        oracle
+    }
+}
+
+impl LayeredObstacles {
     /// Build from a slice of (cx, cy, hw, hh, layer, net) tuples.
     /// Convenience for tests; production uses `new` with pre-built obstacles.
     pub fn from_pads(

@@ -36,3 +36,22 @@ fn track_via_collision_is_symmetric() {
     assert_eq!(track_hits[0].net, "VIA");
     assert_eq!(track_hits[0].id, via_id);
 }
+
+use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
+
+#[test]
+fn layered_obstacles_snapshot_into_spatial_oracle() {
+    let lo = LayeredObstacles::new(vec![
+        Obstacle { x_min: 0.0, y_min: 0.0, x_max: 1.0, y_max: 1.0,
+                   net: "A".into(), layer: LAYER_F_CU },
+        Obstacle { x_min: 5.0, y_min: 5.0, x_max: 6.0, y_max: 6.0,
+                   net: "B".into(), layer: 1 },
+    ]);
+    let oracle = lo.snapshot_oracle();
+    let on_fcu = oracle.query_bbox(LAYER_F_CU, (-1.0, -1.0, 10.0, 10.0), None);
+    let on_in1 = oracle.query_bbox(1, (-1.0, -1.0, 10.0, 10.0), None);
+    assert_eq!(on_fcu.len(), 1);
+    assert_eq!(on_fcu[0].net, "A");
+    assert_eq!(on_in1.len(), 1);
+    assert_eq!(on_in1[0].net, "B");
+}
