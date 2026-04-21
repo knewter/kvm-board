@@ -13,13 +13,9 @@ fn default_costs_satisfy_ordering_invariant() {
     // bend > 0
     assert!(m.bend_cost_45 > 0.0);
     assert!(m.bend_cost_90 > m.bend_cost_45);
-    // through > blind adjacent (incentivize fanout vias)
-    let blind_f_in1 = m.via_cost[0][1];
-    let through_f_b = m.via_cost[0][3];
-    assert!(blind_f_in1 < through_f_b);
-    // buried most expensive
-    let buried = m.via_cost[1][2];
-    assert!(buried > through_f_b);
+    // Via costs by specific span (through-vs-blind-vs-buried ordering) moved
+    // from hardcoded magic numbers to TOML-driven in the stackup refactor.
+    // Per-span tuning is tested against TOML inputs, not the default rule.
 }
 
 #[test]

@@ -85,13 +85,18 @@ fn build_layer_edges_unblocked_on_other_layer() {
 
 #[test]
 fn build_layer_edges_cost_uses_layer_multiplier() {
+    // Explicitly override layer_trace_cost to verify build_layer_edges
+    // actually uses the per-layer multiplier. Default costs are now
+    // uniform (1.0 per layer) since per-layer tuning is TOML-driven
+    // post-refactor; this test sets specific values to exercise the path.
     let nodes = vec![Point::new(0.0, 0.0), Point::new(10.0, 0.0)];
     let obstacles = LayeredObstacles::new(vec![]);
-    let cm = CostModel::default_4layer();
+    let mut cm = CostModel::default_4layer();
+    cm.layer_trace_cost[LAYER_F_CU as usize] = 1.0;
+    cm.layer_trace_cost[LAYER_B_CU as usize] = 1.1;
     let adj_f = build_layer_edges(&nodes, &obstacles, LAYER_F_CU, None, &cm);
     let adj_b = build_layer_edges(&nodes, &obstacles, LAYER_B_CU, None, &cm);
     assert!(adj_b[0][0].cost > adj_f[0][0].cost);
-    // F.Cu mult = 1.0, B.Cu mult = 1.1
     let expected_f = 10.0 * 1.0;
     let expected_b = 10.0 * 1.1;
     assert!((adj_f[0][0].cost - expected_f).abs() < 1e-9);
