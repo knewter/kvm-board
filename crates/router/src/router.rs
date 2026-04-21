@@ -2270,6 +2270,38 @@ fn targeted_ripup_phase(
     layer_name: &dyn Fn(u8) -> String,
 ) -> RipupResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS, LAYER_ALL};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::io::Write as _;
+
+    // --- Structured logging setup ---
+    static RIPUP_CALL_COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let iter = RIPUP_CALL_COUNTER.fetch_add(1, Ordering::SeqCst);
+    let log_path = std::env::var("RIPUP_LOG")
+        .unwrap_or_else(|_| "/tmp/ripup-trace.jsonl".to_string());
+    let mut log_file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .ok();
+    let phase_start = std::time::Instant::now();
+
+    // Helper: compute Euclidean length of a list of segments (in mm).
+    let seg_len_mm = |segs: &[Segment3D]| -> f64 {
+        segs.iter().map(|s| {
+            let dx = s.b.0 - s.a.0;
+            let dy = s.b.1 - s.a.1;
+            (dx * dx + dy * dy).sqrt()
+        }).sum::<f64>()
+    };
+
+    // Helper: write one JSON-lines entry; silently ignores I/O errors.
+    macro_rules! write_ripup_log {
+        ($file:expr, $obj:expr) => {
+            if let Some(ref mut f) = $file {
+                writeln!(f, "{}", $obj).ok();
+            }
+        };
+    }
 
     let mut still_failed: Vec<String> = Vec::new();
     let mut recovered: usize = 0;
@@ -2359,9 +2391,19 @@ fn targeted_ripup_phase(
         candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
         candidates.truncate(MAX_CANDIDATES);
 
+        // Pre-compute target_pins JSON array for logging.
+        let target_pins_json: serde_json::Value = serde_json::Value::Array(
+            pins.iter().map(|p| serde_json::json!([p.x, p.y, p.layer.unwrap_or(255)])).collect()
+        );
+        let all_blocker_names_single: Vec<String> =
+            candidates.iter().map(|(n, _)| n.clone()).collect();
+        let _failed_count_before_single = committed_routes.len(); // proxy: how many committed
+
         let mut did_recover = false;
+        let mut single_blockers_tried: Vec<String> = Vec::new();
 
         for (blocker_name, _) in &candidates {
+            single_blockers_tried.push(blocker_name.clone());
             // 1. Remove blocker's routes from committed
             let blocker_data = match committed_routes.remove(blocker_name) {
                 Some(d) => d,
@@ -2523,6 +2565,19 @@ fn targeted_ripup_phase(
             if !all_pairs_ok || failed_segments.is_empty() {
                 // Failed net still can't route. Revert blocker.
                 committed_routes.insert(blocker_name.clone(), blocker_data);
+                write_ripup_log!(log_file, serde_json::json!({
+                    "iter": iter,
+                    "target_net": failed_net,
+                    "target_pins": target_pins_json,
+                    "phase": "single",
+                    "blockers_tried": [blocker_name],
+                    "outcome": "target_reroute_failed",
+                    "winning_blockers": null,
+                    "target_route_len_mm": null,
+                    "failed_count_before": failed_nets.len(),
+                    "failed_count_after": null,
+                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                }));
                 continue;
             }
 
@@ -2678,6 +2733,19 @@ fn targeted_ripup_phase(
             if !blocker_ok || blocker_segments.is_empty() {
                 // Blocker can't re-route. Revert: put blocker back, discard failed route.
                 committed_routes.insert(blocker_name.clone(), blocker_data);
+                write_ripup_log!(log_file, serde_json::json!({
+                    "iter": iter,
+                    "target_net": failed_net,
+                    "target_pins": target_pins_json,
+                    "phase": "single",
+                    "blockers_tried": [blocker_name],
+                    "outcome": "blocker_reroute_failed",
+                    "winning_blockers": null,
+                    "target_route_len_mm": null,
+                    "failed_count_before": failed_nets.len(),
+                    "failed_count_after": null,
+                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                }));
                 continue;
             }
 
@@ -2686,6 +2754,9 @@ fn targeted_ripup_phase(
                 "    ripup: {} recovered by ripping {}",
                 failed_net, blocker_name
             );
+
+            // Compute route length before moving failed_segments into committed_routes.
+            let route_len_mm = seg_len_mm(&failed_segments);
 
             // Insert both nets into committed_routes
             committed_routes.insert(
@@ -2711,10 +2782,37 @@ fn targeted_ripup_phase(
             new_vias.extend(blocker_via_results);
             recovered += 1;
             did_recover = true;
+            write_ripup_log!(log_file, serde_json::json!({
+                "iter": iter,
+                "target_net": failed_net,
+                "target_pins": target_pins_json,
+                "phase": "single",
+                "blockers_tried": single_blockers_tried,
+                "outcome": "recovered",
+                "winning_blockers": [blocker_name],
+                "target_route_len_mm": route_len_mm,
+                "failed_count_before": failed_nets.len(),
+                "failed_count_after": failed_nets.len() - recovered,
+                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+            }));
             break; // Move to next failed net
         }
 
         if !did_recover {
+            let outcome = if candidates.is_empty() { "no_blocker_found" } else { "exhausted" };
+            write_ripup_log!(log_file, serde_json::json!({
+                "iter": iter,
+                "target_net": failed_net,
+                "target_pins": target_pins_json,
+                "phase": "single",
+                "blockers_tried": all_blocker_names_single,
+                "outcome": outcome,
+                "winning_blockers": null,
+                "target_route_len_mm": null,
+                "failed_count_before": failed_nets.len(),
+                "failed_count_after": null,
+                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+            }));
             still_failed.push(failed_net.clone());
         }
     }
@@ -2780,7 +2878,13 @@ fn targeted_ripup_phase(
             candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
             candidates.truncate(MAX_CANDIDATES);
 
+            // Pre-compute JSON helpers for multi-blocker logging.
+            let target_pins_json_multi: serde_json::Value = serde_json::Value::Array(
+                pins.iter().map(|p| serde_json::json!([p.x, p.y, p.layer.unwrap_or(255)])).collect()
+            );
+
             let mut did_recover = false;
+            let mut multi_blockers_tried: Vec<String> = Vec::new();
 
             const MAX_PAIR_OUTER: usize = 5;
             const MAX_PAIR_INNER: usize = 6;
@@ -2788,6 +2892,7 @@ fn targeted_ripup_phase(
                 for j in (i + 1)..candidates.len().min(MAX_PAIR_INNER) {
                     let blocker_a_name = candidates[i].0.clone();
                     let blocker_b_name = candidates[j].0.clone();
+                    multi_blockers_tried.push(format!("{}+{}", blocker_a_name, blocker_b_name));
 
                     let data_a = match committed_routes.remove(&blocker_a_name) {
                         Some(d) => d,
@@ -2893,6 +2998,19 @@ fn targeted_ripup_phase(
                     if !all_pairs_ok || failed_segments.is_empty() {
                         committed_routes.insert(blocker_a_name.clone(), data_a);
                         committed_routes.insert(blocker_b_name.clone(), data_b);
+                        write_ripup_log!(log_file, serde_json::json!({
+                            "iter": iter,
+                            "target_net": failed_net,
+                            "target_pins": target_pins_json_multi,
+                            "phase": "multi",
+                            "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
+                            "outcome": "target_reroute_failed",
+                            "winning_blockers": null,
+                            "target_route_len_mm": null,
+                            "failed_count_before": still_failed.len(),
+                            "failed_count_after": null,
+                            "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                        }));
                         continue;
                     }
 
@@ -2971,6 +3089,7 @@ fn targeted_ripup_phase(
                         if let Some((vb_segs, vb_vias)) = victim_b_result {
                             let va_tw = effective_trace_width(&blocker_a_name);
                             let vb_tw = effective_trace_width(&blocker_b_name);
+                            let route_len_mm_multi = seg_len_mm(&failed_segments);
                             committed_routes.insert(failed_net.clone(), Route3D {
                                 net_name: failed_net.clone(), segments: failed_segments, width: failed_tw,
                             });
@@ -2990,8 +3109,51 @@ fn targeted_ripup_phase(
                             did_recover = true;
                             eprintln!("    ripup: {} recovered by ripping {} + {} (multi-blocker)",
                                 failed_net, blocker_a_name, blocker_b_name);
+                            write_ripup_log!(log_file, serde_json::json!({
+                                "iter": iter,
+                                "target_net": failed_net,
+                                "target_pins": target_pins_json_multi,
+                                "phase": "multi",
+                                "blockers_tried": multi_blockers_tried,
+                                "outcome": "recovered",
+                                "winning_blockers": [blocker_a_name, blocker_b_name],
+                                "target_route_len_mm": route_len_mm_multi,
+                                "failed_count_before": still_failed.len(),
+                                "failed_count_after": still_failed.len() - recovered,
+                                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                            }));
                             break 'pair_loop2;
+                        } else {
+                            // victim_b failed — blocker_reroute_failed
+                            write_ripup_log!(log_file, serde_json::json!({
+                                "iter": iter,
+                                "target_net": failed_net,
+                                "target_pins": target_pins_json_multi,
+                                "phase": "multi",
+                                "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
+                                "outcome": "blocker_reroute_failed",
+                                "winning_blockers": null,
+                                "target_route_len_mm": null,
+                                "failed_count_before": still_failed.len(),
+                                "failed_count_after": null,
+                                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                            }));
                         }
+                    } else {
+                        // victim_a failed — blocker_reroute_failed
+                        write_ripup_log!(log_file, serde_json::json!({
+                            "iter": iter,
+                            "target_net": failed_net,
+                            "target_pins": target_pins_json_multi,
+                            "phase": "multi",
+                            "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
+                            "outcome": "blocker_reroute_failed",
+                            "winning_blockers": null,
+                            "target_route_len_mm": null,
+                            "failed_count_before": still_failed.len(),
+                            "failed_count_after": null,
+                            "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                        }));
                     }
                     // Revert
                     committed_routes.insert(blocker_a_name.clone(), data_a);
@@ -3000,6 +3162,20 @@ fn targeted_ripup_phase(
             }
 
             if !did_recover {
+                let outcome = if candidates.is_empty() { "no_blocker_found" } else { "exhausted" };
+                write_ripup_log!(log_file, serde_json::json!({
+                    "iter": iter,
+                    "target_net": failed_net,
+                    "target_pins": target_pins_json_multi,
+                    "phase": "multi",
+                    "blockers_tried": multi_blockers_tried,
+                    "outcome": outcome,
+                    "winning_blockers": null,
+                    "target_route_len_mm": null,
+                    "failed_count_before": still_failed.len(),
+                    "failed_count_after": null,
+                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                }));
                 multi_still_failed.push(failed_net.clone());
             }
         }
