@@ -2137,12 +2137,20 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     ordered_pins = base_ordered_pins;
 
     // ====================================================================
-    // Targeted rip-up-reroute phase: attempt to route failed nets by
-    // temporarily removing committed nets that block them.
+    // Iterative rip-up-reroute convergence. Each iteration tries to recover
+    // still-failed nets by rip-and-reroute of blockers. With soft obstacles
+    // (Phase 3) + per-branch commit (Phase 4), each iteration is bounded;
+    // we exit early when nothing is recoverable or everything is done.
     // ====================================================================
+    const MAX_RIPUP_ITERATIONS: usize = 6;
     eprintln!("  ripup check: failed={} committed_routes={}", failed.len(), best_committed_routes.len());
-    if !failed.is_empty() {
-        eprintln!("  ripup phase: {} failed nets to recover", failed.len());
+    let mut total_recovered: usize = 0;
+    for ripup_iter in 0..MAX_RIPUP_ITERATIONS {
+        if failed.is_empty() {
+            eprintln!("  ripup iter {}: all nets routed, stopping", ripup_iter);
+            break;
+        }
+        eprintln!("  ripup iter {}: {} failed nets to recover", ripup_iter, failed.len());
         let ripup_result = targeted_ripup_phase(
             &failed,
             &mut best_committed_routes,
@@ -2158,52 +2166,48 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             &layer_name,
         );
 
+        if ripup_result.recovered == 0 {
+            eprintln!("  ripup iter {}: no nets recovered, stopping", ripup_iter);
+            break;
+        }
+        total_recovered += ripup_result.recovered;
+
         // Rebuild routes/vias from the updated committed routes map.
-        if ripup_result.recovered > 0 {
-            let mut new_routes: Vec<RouteResult> = Vec::new();
-            let mut new_vias: Vec<ViaResult> = Vec::new();
-
-            // Keep routes/vias for nets that were NOT touched by ripup
-            // (i.e. nets that are still in best_committed_routes AND were
-            // not ripped+rerouted).  Actually, easiest: rebuild entirely
-            // from best_committed_routes + the original routes/vias for
-            // nets NOT in the committed map (should be none, but safe).
-            let committed_nets: std::collections::HashSet<String> =
-                best_committed_routes.keys().cloned().collect();
-
-            // Emit RouteResult polylines from committed Route3D
-            for (net_name, route3d) in &best_committed_routes {
-                new_routes.extend(route3d_to_results(route3d, net_name, &layer_name));
-            }
-
-            for v in &vias {
-                if !ripup_result.touched_nets.contains(&v.net_name) {
-                    new_vias.push(v.clone());
-                }
-            }
-            for v in &ripup_result.new_vias {
+        // (This block is the same logic as the old single-shot rebuild.)
+        let mut new_routes: Vec<RouteResult> = Vec::new();
+        let mut new_vias: Vec<ViaResult> = Vec::new();
+        let committed_nets: std::collections::HashSet<String> =
+            best_committed_routes.keys().cloned().collect();
+        for (net_name, route3d) in &best_committed_routes {
+            new_routes.extend(route3d_to_results(route3d, net_name, &layer_name));
+        }
+        for v in &vias {
+            if !ripup_result.touched_nets.contains(&v.net_name) {
                 new_vias.push(v.clone());
             }
-
-            for r in &routes {
-                if !committed_nets.contains(&r.net_name)
-                    && !ripup_result.touched_nets.contains(&r.net_name)
-                {
-                    new_routes.push(r.clone());
-                }
-            }
-
-            routes = new_routes;
-            vias = new_vias;
-            failed = ripup_result.still_failed;
-
-            eprintln!(
-                "  ripup phase complete: recovered={} still_failed={}",
-                ripup_result.recovered, failed.len()
-            );
-        } else {
-            eprintln!("  ripup phase: no nets recovered");
         }
+        for v in &ripup_result.new_vias {
+            new_vias.push(v.clone());
+        }
+        for r in &routes {
+            if !committed_nets.contains(&r.net_name)
+                && !ripup_result.touched_nets.contains(&r.net_name)
+            {
+                new_routes.push(r.clone());
+            }
+        }
+        routes = new_routes;
+        vias = new_vias;
+        failed = ripup_result.still_failed;
+
+        eprintln!(
+            "  ripup iter {} complete: recovered={} still_failed={}",
+            ripup_iter, ripup_result.recovered, failed.len()
+        );
+    }
+    if total_recovered > 0 {
+        eprintln!("  ripup TOTAL: {} recovered across {} iters, {} still failed",
+            total_recovered, MAX_RIPUP_ITERATIONS, failed.len());
     }
 
     // Propagate any pass-local suppressed fanout nets to the caller's set.
