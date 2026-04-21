@@ -90,8 +90,8 @@ fn real_board_routes_at_least_half_of_nets() {
     }
 
     let lo = LayeredObstacles::new(all_obstacles);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = Stackup::synthetic_4layer();
+    let cm = CostModel::from_stackup(&stackup);
 
     // Route each signal net (≥2 pads, no __ prefix)
     let mut routable_nets: Vec<String> = pads_obj

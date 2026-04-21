@@ -1,7 +1,8 @@
-#![allow(deprecated)]
 use pcb_router::congestion::Congestion;
-use pcb_router::obstacles::LAYER_F_CU;
 use pcb_router::router::{Route3D, Segment3D};
+
+// F.Cu = layer index 0 in synthetic 4-layer stackup
+const F_CU: u8 = 0;
 
 fn simple_route(a: (f64, f64), b: (f64, f64)) -> Route3D {
     Route3D {
@@ -9,7 +10,7 @@ fn simple_route(a: (f64, f64), b: (f64, f64)) -> Route3D {
         segments: vec![Segment3D {
             a,
             b,
-            layer: LAYER_F_CU,
+            layer: F_CU,
         }],
         width: 0.2,
     }
@@ -43,8 +44,8 @@ fn history_monotonic() {
     let r = simple_route((0.0, 0.0), (5.0, 0.0));
     c.charge(&r);
     c.charge(&r);
-    let h0 = c.cost_at(2.5, 0.0, LAYER_F_CU, 1.0);
+    let h0 = c.cost_at(2.5, 0.0, F_CU, 1.0);
     assert!(c.update_history(0.5));
-    let h1 = c.cost_at(2.5, 0.0, LAYER_F_CU, 1.0);
+    let h1 = c.cost_at(2.5, 0.0, F_CU, 1.0);
     assert!(h1 > h0, "history should grow: {} → {}", h0, h1);
 }

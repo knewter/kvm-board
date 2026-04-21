@@ -1,12 +1,15 @@
-#![allow(deprecated)]
+mod common;
 use pcb_router::astar_3d::{
     pack, unpack, state_node, state_layer, heuristic, octilinear_distance,
     search, path_to_route, coupling_reservoir,
 };
 use pcb_router::vg_3d::ProductGraph;
-use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
+use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::geometry::{Point, CostModel, Stackup};
 use pcb_router::router::{Route3D, Segment3D};
+
+// Layer indices for the synthetic 4-layer stackup (F.Cu=0, In1.Cu=1, In2.Cu=2, B.Cu=3)
+const F_CU: u8 = 0;
 
 #[test]
 fn pack_unpack_roundtrip() {
@@ -35,14 +38,14 @@ fn pack_distinct_states_distinct() {
 #[test]
 fn heuristic_returns_zero_at_goal() {
     let nodes = vec![Point::new(5.0, 5.0)];
-    let cm = CostModel::default_4layer();
+    let cm = common::synthetic_4layer_cost_model();
     assert_eq!(heuristic(pack(0, 0), 0, 0, &nodes, &cm), 0.0);
 }
 
 #[test]
 fn heuristic_layer_change_adds_via_cost() {
     let nodes = vec![Point::new(0.0, 0.0), Point::new(0.0, 0.0)];
-    let cm = CostModel::default_4layer();
+    let cm = common::synthetic_4layer_cost_model();
     let same = heuristic(pack(0, 0), 1, 0, &nodes, &cm);
     let diff = heuristic(pack(0, 0), 1, 1, &nodes, &cm);
     assert!(diff > same);
@@ -52,7 +55,7 @@ fn heuristic_layer_change_adds_via_cost() {
 #[test]
 fn heuristic_admissible_lower_bound() {
     let nodes = vec![Point::new(0.0, 0.0), Point::new(10.0, 5.0)];
-    let cm = CostModel::default_4layer();
+    let cm = common::synthetic_4layer_cost_model();
     let h = heuristic(pack(0, 0), 1, 0, &nodes, &cm);
     let true_lower = octilinear_distance(nodes[0], nodes[1]) * 1.0;
     assert!(h <= true_lower + 1e-9);
@@ -60,7 +63,7 @@ fn heuristic_admissible_lower_bound() {
 
 #[test]
 fn heuristic_admissible_against_bound_per_layer() {
-    let cm = CostModel::default_4layer();
+    let cm = common::synthetic_4layer_cost_model();
     let nodes = vec![Point::new(0.0, 0.0), Point::new(20.0, 30.0)];
     for goal_layer in 0u8..4 {
         let h = heuristic(pack(0, 0), 1, goal_layer, &nodes, &cm);
@@ -74,15 +77,15 @@ fn heuristic_admissible_against_bound_per_layer() {
 #[test]
 fn search_finds_direct_path_in_open_area() {
     let obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).expect("path");
-    assert_eq!(path.states.first(), Some(&pack(0, LAYER_F_CU)));
-    assert_eq!(path.states.last(), Some(&pack(1, LAYER_F_CU)));
+    let path = search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).expect("path");
+    assert_eq!(path.states.first(), Some(&pack(0, F_CU)));
+    assert_eq!(path.states.last(), Some(&pack(1, F_CU)));
     assert!(path.g_cost > 0.0);
 }
 
@@ -90,15 +93,15 @@ fn search_finds_direct_path_in_open_area() {
 fn search_uses_via_when_required() {
     // Wall on F.Cu blocks direct path AND any detour around it; B.Cu is clear
     let obstacles = LayeredObstacles::new(vec![
-        Obstacle { x_min: 4.0, y_min: -1000.0, x_max: 6.0, y_max: 1000.0, net: "WALL".into(), layer: LAYER_F_CU },
+        Obstacle { x_min: 4.0, y_min: -1000.0, x_max: 6.0, y_max: 1000.0, net: "WALL".into(), layer: F_CU },
     ]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).expect("path with via");
+    let path = search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).expect("path with via");
     let touched_layers: std::collections::HashSet<u8> =
         path.states.iter().map(|&s| state_layer(s)).collect();
     assert!(touched_layers.len() >= 2, "should change layers, touched: {:?}", touched_layers);
@@ -115,25 +118,25 @@ fn search_returns_none_when_no_path() {
         Obstacle { x_min: 8.5, y_min: -2.0, x_max:  9.0, y_max:  2.0, net: "PTH".into(), layer: 255 },
         Obstacle { x_min: 11.0, y_min: -2.0, x_max: 11.5, y_max:  2.0, net: "PTH".into(), layer: 255 },
     ]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    assert!(search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).is_none());
+    assert!(search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).is_none());
 }
 
 #[test]
 fn path_to_route_emits_segments() {
     let obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
+    let path = search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).unwrap();
     let (route, vias) = path_to_route(&path, &g, "TEST", 0.20);
     assert_eq!(route.net_name, "TEST");
     assert!(!route.segments.is_empty());
@@ -143,13 +146,13 @@ fn path_to_route_emits_segments() {
 #[test]
 fn search_direct_path_no_unnecessary_bends() {
     let obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(20.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
+    let path = search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).unwrap();
     // Direct path should be just src -> tgt = 2 states
     assert_eq!(path.states.len(), 2);
 }
@@ -157,16 +160,16 @@ fn search_direct_path_no_unnecessary_bends() {
 #[test]
 fn coupling_reservoir_zero_when_paths_far_apart() {
     let obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
+    let path = search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).unwrap();
     let p_route = Route3D {
         net_name: "P".into(),
-        segments: vec![Segment3D { a: (0.0, 100.0), b: (10.0, 100.0), layer: LAYER_F_CU }],
+        segments: vec![Segment3D { a: (0.0, 100.0), b: (10.0, 100.0), layer: F_CU }],
         width: 0.20,
     };
     assert_eq!(coupling_reservoir(&path, &g, &p_route, 0.15, &cm), 0.0);
@@ -175,16 +178,16 @@ fn coupling_reservoir_zero_when_paths_far_apart() {
 #[test]
 fn coupling_reservoir_positive_when_paths_close() {
     let obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let g = ProductGraph::build(
         Point::new(0.0, 0.0), Point::new(10.0, 0.0),
         &obstacles, &stackup, None, &cm, 0.05,
     );
-    let path = search(&g, 0, LAYER_F_CU, 1, LAYER_F_CU, &cm, None, 0.0).unwrap();
+    let path = search(&g, 0, F_CU, 1, F_CU, &cm, None, 0.0).unwrap();
     let p_route = Route3D {
         net_name: "P".into(),
-        segments: vec![Segment3D { a: (0.0, 0.2), b: (10.0, 0.2), layer: LAYER_F_CU }],
+        segments: vec![Segment3D { a: (0.0, 0.2), b: (10.0, 0.2), layer: F_CU }],
         width: 0.20,
     };
     assert!(coupling_reservoir(&path, &g, &p_route, 0.15, &cm) > 0.0);
@@ -195,8 +198,8 @@ fn heuristic_never_overestimates_actual_path_cost() {
     use rand::{Rng, SeedableRng};
     use rand::rngs::StdRng;
     let mut rng = StdRng::seed_from_u64(42);
-    let cm = CostModel::default_4layer();
-    let stackup = Stackup::default_4layer();
+    let cm = common::synthetic_4layer_cost_model();
+    let stackup = common::synthetic_4layer_stackup();
 
     for _ in 0..50 {
         let src = Point::new(rng.gen_range(0.0..50.0), rng.gen_range(0.0..50.0));

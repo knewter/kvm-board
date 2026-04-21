@@ -1,7 +1,10 @@
-#![allow(deprecated)]
+mod common;
 use pcb_router::geometry::{CostModel, Stackup};
-use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
+use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::router::{offset_twin, route_one_net_3d, Route3D, Segment3D};
+
+// Layer indices for the synthetic 4-layer stackup (F.Cu=0, In1.Cu=1, In2.Cu=2, B.Cu=3)
+const F_CU: u8 = 0;
 
 fn rect(x_min: f64, y_min: f64, x_max: f64, y_max: f64, net: &str, layer: u8) -> Obstacle {
     Obstacle { x_min, y_min, x_max, y_max, net: net.to_string(), layer }
@@ -10,15 +13,15 @@ fn rect(x_min: f64, y_min: f64, x_max: f64, y_max: f64, net: &str, layer: u8) ->
 #[test]
 fn route_one_net_3d_basic_two_pin() {
     let obstacles = LayeredObstacles::new(vec![
-        rect(0.0, 0.0, 1.0, 1.0, "MY", LAYER_F_CU),
-        rect(9.0, 0.0, 10.0, 1.0, "MY", LAYER_F_CU),
+        rect(0.0, 0.0, 1.0, 1.0, "MY", F_CU),
+        rect(9.0, 0.0, 10.0, 1.0, "MY", F_CU),
     ]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let result = route_one_net_3d(
         "MY",
-        (0.5, 0.5, LAYER_F_CU),
-        (9.5, 0.5, LAYER_F_CU),
+        (0.5, 0.5, F_CU),
+        (9.5, 0.5, F_CU),
         &obstacles, &stackup, &cm, 0.20, 0.05,
     );
     let (route, vias) = result.expect("route should succeed");
@@ -31,14 +34,14 @@ fn route_one_net_3d_basic_two_pin() {
 fn route_one_net_3d_uses_via_for_blocked_layer() {
     let obstacles = LayeredObstacles::new(vec![
         // Wall on F.Cu blocks direct path
-        rect(4.0, -1000.0, 6.0, 1000.0, "WALL", LAYER_F_CU),
+        rect(4.0, -1000.0, 6.0, 1000.0, "WALL", F_CU),
     ]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let result = route_one_net_3d(
         "MY",
-        (0.0, 0.0, LAYER_F_CU),
-        (10.0, 0.0, LAYER_F_CU),
+        (0.0, 0.0, F_CU),
+        (10.0, 0.0, F_CU),
         &obstacles, &stackup, &cm, 0.20, 0.05,
     );
     let (route, vias) = result.expect("route should succeed");
@@ -52,7 +55,7 @@ fn offset_twin_parallel_to_p_in_open_area() {
     let obstacles = LayeredObstacles::new(vec![]);
     let p = Route3D {
         net_name: "P".to_string(),
-        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: LAYER_F_CU }],
+        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: F_CU }],
         width: 0.20,
     };
     // N pads are at y=+0.25, matching the +90° CCW offset direction.
@@ -66,7 +69,7 @@ fn offset_twin_parallel_to_p_in_open_area() {
     assert!((seg.b.1 - 0.25).abs() < 1e-9, "expected y=0.25, got {}", seg.b.1);
     assert!((seg.a.0 - 0.0).abs() < 1e-9);
     assert!((seg.b.0 - 10.0).abs() < 1e-9);
-    assert_eq!(seg.layer, LAYER_F_CU);
+    assert_eq!(seg.layer, F_CU);
 }
 
 #[test]
@@ -76,16 +79,16 @@ fn offset_twin_blocked_by_obstacle() {
     let obstacles = LayeredObstacles::new(vec![
         Obstacle {
             x_min: 4.0, y_min: 0.20, x_max: 6.0, y_max: 0.30,
-            net: "X".to_string(), layer: LAYER_F_CU,
+            net: "X".to_string(), layer: F_CU,
         },
         Obstacle {
             x_min: 4.0, y_min: -0.30, x_max: 6.0, y_max: -0.20,
-            net: "X".to_string(), layer: LAYER_F_CU,
+            net: "X".to_string(), layer: F_CU,
         },
     ]);
     let p = Route3D {
         net_name: "P".to_string(),
-        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: LAYER_F_CU }],
+        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: F_CU }],
         width: 0.20,
     };
     assert!(offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25)).is_none());
@@ -99,7 +102,7 @@ fn offset_twin_picks_correct_direction() {
     let obstacles = LayeredObstacles::new(vec![]);
     let p = Route3D {
         net_name: "P".to_string(),
-        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: LAYER_F_CU }],
+        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: F_CU }],
         width: 0.20,
     };
     let n = offset_twin(&p, 0.25, &obstacles, "N", (0.0, -0.25), (10.0, -0.25))
@@ -120,20 +123,19 @@ fn offset_twin_picks_correct_direction() {
 
 #[test]
 fn bga_fanout_pass_emits_escape_for_bga_pad() {
-    use pcb_router::obstacles::{LayeredObstacles, LAYER_F_CU};
-    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::LayeredObstacles;
     use pcb_router::router::bga_fanout_pass;
     use std::collections::{HashMap, HashSet};
 
     let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
     pad_positions.insert("SIG1".into(), vec![
-        (10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0, 0.0),
-        (50.0, 10.0, 0.50, 0.50, LAYER_F_CU, 0, 0.0),
+        (10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0),
+        (50.0, 10.0, 0.50, 0.50, F_CU, 0, 0.0),
     ]);
     let mut bga_pad_nets = HashSet::new();
     bga_pad_nets.insert("SIG1".to_string());
     let mut obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map: HashMap<String, String> = HashMap::new();
 
     let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
@@ -148,17 +150,16 @@ fn bga_fanout_pass_emits_escape_for_bga_pad() {
 
 #[test]
 fn bga_fanout_pass_skips_plane_nets() {
-    use pcb_router::obstacles::{LayeredObstacles, LAYER_F_CU};
-    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::LayeredObstacles;
     use pcb_router::router::bga_fanout_pass;
     use std::collections::{HashMap, HashSet};
 
     let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
-    pad_positions.insert("GND".into(), vec![(10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0, 0.0)]);
+    pad_positions.insert("GND".into(), vec![(10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0)]);
     let mut bga_pad_nets = HashSet::new();
     bga_pad_nets.insert("GND".to_string());
     let mut obstacles = LayeredObstacles::new(vec![]);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let mut plane_map = HashMap::new();
     plane_map.insert("GND".to_string(), "In2.Cu".to_string());
 
@@ -168,8 +169,7 @@ fn bga_fanout_pass_skips_plane_nets() {
 
 #[test]
 fn bga_fanout_pass_pofv_at_interior_ball() {
-    use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
-    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::{LayeredObstacles, Obstacle};
     use pcb_router::router::bga_fanout_pass;
     use std::collections::{HashMap, HashSet};
 
@@ -181,19 +181,19 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
             x_min: nx - 0.24, y_min: ny - 0.24,
             x_max: nx + 0.24, y_max: ny + 0.24,
             net: "NEIGHBOR".to_string(),
-            layer: LAYER_F_CU,
+            layer: F_CU,
         });
     }
     let mut obstacles = LayeredObstacles::new(obstacles_vec);
 
     let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
     pad_positions.insert("INTERIOR_SIG".into(), vec![
-        (10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0, 0.0),  // interior BGA ball
-        (20.0, 10.0, 0.50, 0.50, LAYER_F_CU, 0, 0.0),  // destination
+        (10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0),  // interior BGA ball
+        (20.0, 10.0, 0.50, 0.50, F_CU, 0, 0.0),  // destination
     ]);
     let mut bga_pad_nets = HashSet::new();
     bga_pad_nets.insert("INTERIOR_SIG".to_string());
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map: HashMap<String, String> = HashMap::new();
 
     let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
@@ -228,15 +228,15 @@ fn route_does_not_cross_foreign_power_pad() {
             x_max: gnd_x + gnd_hw + inflate,
             y_max: gnd_y + gnd_hw + inflate,
             net: "__pad_obstacle__GND".to_string(),
-            layer: LAYER_F_CU,
+            layer: F_CU,
         },
     ]);
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
+    let cm = common::synthetic_4layer_cost_model();
     let result = route_one_net_3d(
         "HDMICN",
-        (38.5448, 47.3113, LAYER_F_CU),
-        (24.75, 10.795, LAYER_F_CU),
+        (38.5448, 47.3113, F_CU),
+        (24.75, 10.795, F_CU),
         &obstacles, &stackup, &cm, 0.10, 0.05,
     );
     let (route, _vias) = match result {
@@ -257,7 +257,7 @@ fn route_does_not_cross_foreign_power_pad() {
             x_max: gnd_x + pad_body_hw,
             y_max: gnd_y + pad_body_hw,
             net: "__pad_obstacle__GND".to_string(),
-            layer: LAYER_F_CU,
+            layer: F_CU,
         };
         assert!(
             !pad_obs.blocks_segment(ax, ay, bx, by),

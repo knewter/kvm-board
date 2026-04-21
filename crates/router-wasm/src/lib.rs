@@ -94,8 +94,8 @@ impl WasmRouter {
     pub fn route(&self, src_x: f64, src_y: f64, tgt_x: f64, tgt_y: f64, net: &str, layer: u8) -> String {
         // Build a per-call LayeredObstacles (cheap for demo-scale inputs).
         let layered = LayeredObstacles::new(self.obstacles.clone());
-        let stackup = Stackup::default_4layer();
-        let cost_model = CostModel::default_4layer();
+        let stackup = Stackup::synthetic_4layer();
+        let cost_model = CostModel::from_stackup(&stackup);
 
         // Demo-scale widths and inflate; match production router defaults.
         let width = 0.2_f64;

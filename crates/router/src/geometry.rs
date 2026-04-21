@@ -218,9 +218,11 @@ pub struct Stackup {
 }
 
 impl Stackup {
-    /// Default 4-layer stackup with 6 padstacks (through, blind F-In1, blind F-In2,
-    /// blind In1-B, blind In2-B, buried In1-In2). Diameters/drills are JLCPCB-compatible.
-    pub fn default_4layer() -> Self {
+    /// Build a 4-layer synthetic stackup for testing, benchmarks, and the
+    /// WASM shim. Production code should use `Stackup::from_design`.
+    /// Layers: F.Cu=0, In1.Cu=1, In2.Cu=2, B.Cu=3.
+    /// Padstacks are JLCPCB-compatible (BGA microvia, through, blind, buried).
+    pub fn synthetic_4layer() -> Self {
         Stackup {
             num_layers: 4,
             layer_names: vec![
@@ -379,16 +381,6 @@ impl CostModel {
         }
     }
 
-    /// Deprecated. Kept during the refactor so legacy callers still compile.
-    /// Once all callers migrate to `from_stackup`, delete this method.
-    pub fn default_4layer() -> Self {
-        let s = Stackup {
-            num_layers: 4,
-            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu".into(), "B.Cu".into()],
-            padstacks: Vec::new(),
-        };
-        Self::from_stackup(&s)
-    }
 }
 
 #[cfg(test)]

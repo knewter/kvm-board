@@ -12,8 +12,8 @@ use pcb_router::geometry::{CostModel, Point, Stackup};
 use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::vg_3d::ProductGraph;
 
-// This diagnostic binary hardcodes the legacy 4-layer stackup
-// (`Stackup::default_4layer`, `CostModel::default_4layer`).
+// This binary assumes a 4-layer stackup (F.Cu/In1.Cu/In2.Cu/B.Cu).
+// Uses Stackup::synthetic_4layer() for the standard fixture.
 const NUM_LAYERS: usize = 4;
 
 fn main() {
@@ -149,8 +149,8 @@ fn main() {
     eprintln!("  own-net obstacles in filter: {}", own_net_count);
 
     // Build product graph (same call as route_one_net_3d).
-    let stackup = Stackup::default_4layer();
-    let cm = CostModel::default_4layer();
+    let stackup = Stackup::synthetic_4layer();
+    let cm = CostModel::from_stackup(&Stackup::synthetic_4layer());
     let graph = ProductGraph::build(src, tgt, &local, &stackup, Some(&target_net), &cm, 0.05);
     eprintln!("VG nodes: {}", graph.nodes.len());
     eprintln!(

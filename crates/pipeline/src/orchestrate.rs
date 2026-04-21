@@ -720,7 +720,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             .map(|st| st.iter().filter(|s| s.contains(':')).count())
             .unwrap_or(if total_layers > 2 { 2 } else { 0 });
         // Build the router stackup + cost model directly from the TOML design.
-        // Replaces the old default_4layer-then-override pattern. Layer names,
+        // Layer names,
         // layer count, and padstack catalog all come from the TOML.
         routing_config.stackup = pcb_router::geometry::Stackup::from_design(design);
         routing_config.signal_layers = routing_config.stackup.layer_names.clone();

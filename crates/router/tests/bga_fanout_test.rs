@@ -1,6 +1,5 @@
-#![allow(deprecated)]
-use pcb_router::geometry::Stackup;
-use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
+mod common;
+use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::router::bga_fanout_pass;
 use std::collections::{HashMap, HashSet};
 
@@ -30,8 +29,8 @@ fn synthetic_bga_4x4() -> (
             pad_positions.insert(
                 net_name.clone(),
                 vec![
-                    (cx, cy, ball_hw, ball_hw, LAYER_F_CU, 0u8, 0.0), // BGA ball
-                    (30.0 + col as f64, 30.0 + row as f64, 0.5, 0.5, LAYER_F_CU, 0u8, 0.0), // destination
+                    (cx, cy, ball_hw, ball_hw, 0u8, 0u8, 0.0), // BGA ball
+                    (30.0 + col as f64, 30.0 + row as f64, 0.5, 0.5, 0u8, 0u8, 0.0), // destination
                 ],
             );
             bga_pad_nets.insert(net_name.clone());
@@ -42,7 +41,7 @@ fn synthetic_bga_4x4() -> (
                 x_max: cx + ball_hw + 0.1,
                 y_max: cy + ball_hw + 0.1,
                 net: net_name,
-                layer: LAYER_F_CU,
+                layer: 0u8,
             });
         }
     }
@@ -53,7 +52,7 @@ fn synthetic_bga_4x4() -> (
 fn bga_fanout_4x4_escapes_all_signal_nets() {
     let (pad_positions, bga_pad_nets, obstacle_vec) = synthetic_bga_4x4();
     let mut obstacles = LayeredObstacles::new(obstacle_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map: HashMap<String, String> = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -111,7 +110,7 @@ fn bga_fanout_4x4_escapes_all_signal_nets() {
 fn bga_fanout_2coloring_no_collisions() {
     let (pad_positions, bga_pad_nets, obstacle_vec) = synthetic_bga_4x4();
     let mut obstacles = LayeredObstacles::new(obstacle_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -166,8 +165,8 @@ fn single_ball_with_dest(
     pad_positions.insert(
         net_name.to_string(),
         vec![
-            (ball.0, ball.1, 0.15, 0.15, LAYER_F_CU, 0u8, 0.0),
-            (dest.0, dest.1, 0.5, 0.5, LAYER_F_CU, 0u8, 0.0),
+            (ball.0, ball.1, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (dest.0, dest.1, 0.5, 0.5, 0u8, 0u8, 0.0),
         ],
     );
     bga_pad_nets.insert(net_name.to_string());
@@ -199,7 +198,7 @@ fn neighbors_around(
                 x_max: cx + 0.15 + 0.09,
                 y_max: cy + 0.15 + 0.09,
                 net: format!("neighbor_{}_{}", dx, dy),
-                layer: LAYER_F_CU,
+                layer: 0u8,
             });
         }
     }
@@ -214,7 +213,7 @@ fn bga_fanout_skips_plane_nets() {
         single_ball_with_dest("GND", (10.0, 10.0), (30.0, 30.0));
     bga_pad_nets.insert("GND".into());
     let mut obstacles = LayeredObstacles::new(Vec::new());
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let mut plane_map = HashMap::new();
     plane_map.insert("GND".to_string(), "In2.Cu".to_string());
 
@@ -247,17 +246,17 @@ fn bga_fanout_multiball_net_escapes_each_ball() {
         "AVDD12_FILT".to_string(),
         vec![
             // BGA ball B2
-            (10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0u8, 0.0),
+            (10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0),
             // BGA ball D3 (3 positions away)
-            (11.5, 10.5, 0.15, 0.15, LAYER_F_CU, 0u8, 0.0),
+            (11.5, 10.5, 0.15, 0.15, 0u8, 0u8, 0.0),
             // External pad (FB2.2)
-            (20.0, 20.0, 0.5, 0.5, LAYER_F_CU, 0u8, 0.0),
+            (20.0, 20.0, 0.5, 0.5, 0u8, 0u8, 0.0),
         ],
     );
     let mut bga_pad_nets = HashSet::new();
     bga_pad_nets.insert("AVDD12_FILT".to_string());
     let mut obstacles = LayeredObstacles::new(Vec::new());
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -304,7 +303,7 @@ fn bga_fanout_interior_ball_uses_pofv() {
         single_ball_with_dest("SIG", center, (30.0, 30.0));
     let obstacles_vec = neighbors_around(center, 0.5, &[]);
     let mut obstacles = LayeredObstacles::new(obstacles_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -343,7 +342,7 @@ fn bga_fanout_edge_ball_uses_lateral() {
     // Neighbors on W, N, S but NOT E (edge ball on east side)
     let obstacles_vec = neighbors_around(center, 0.5, &[(1, 0)]);
     let mut obstacles = LayeredObstacles::new(obstacles_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -390,7 +389,7 @@ fn bga_fanout_pofv_blocked_falls_back_to_lateral() {
         layer: 1u8,
     });
     let mut obstacles = LayeredObstacles::new(obstacle_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -441,7 +440,7 @@ fn bga_fanout_fails_when_all_layers_blocked() {
         layer: 1u8,
     });
     let mut obstacles = LayeredObstacles::new(obstacle_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -473,8 +472,8 @@ fn bga_fanout_inside_out_order() {
     pad_positions.insert(
         "INNER".into(),
         vec![
-            (10.0, 10.0, 0.15, 0.15, LAYER_F_CU, 0u8, 0.0),
-            (30.0, 30.0, 0.5, 0.5, LAYER_F_CU, 0u8, 0.0),
+            (10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (30.0, 30.0, 0.5, 0.5, 0u8, 0u8, 0.0),
         ],
     );
     bga_pad_nets.insert("INNER".into());
@@ -482,22 +481,22 @@ fn bga_fanout_inside_out_order() {
     pad_positions.insert(
         "NORTH".into(),
         vec![
-            (10.0, 10.5, 0.15, 0.15, LAYER_F_CU, 0u8, 0.0),
-            (31.0, 30.0, 0.5, 0.5, LAYER_F_CU, 0u8, 0.0),
+            (10.0, 10.5, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (31.0, 30.0, 0.5, 0.5, 0u8, 0u8, 0.0),
         ],
     );
     bga_pad_nets.insert("NORTH".into());
     pad_positions.insert(
         "SOUTH".into(),
         vec![
-            (10.0, 9.5, 0.15, 0.15, LAYER_F_CU, 0u8, 0.0),
-            (32.0, 30.0, 0.5, 0.5, LAYER_F_CU, 0u8, 0.0),
+            (10.0, 9.5, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (32.0, 30.0, 0.5, 0.5, 0u8, 0u8, 0.0),
         ],
     );
     bga_pad_nets.insert("SOUTH".into());
 
     let mut obstacles = LayeredObstacles::new(Vec::new());
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -558,11 +557,11 @@ fn bga_fanout_l_shape_used_when_straight_blocked() {
             x_max: wx + 0.1,
             y_max: wy + 0.1,
             net: format!("wall_{}_{}", dx as i32, dy as i32),
-            layer: LAYER_F_CU,
+            layer: 0u8,
         });
     }
     let mut obstacles = LayeredObstacles::new(obstacle_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -611,7 +610,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     // HDMICN at C2 (hw=0.175, matches real TC358743 BGA pad size)
     pad_positions.insert(
         "HDMICN".to_string(),
-        vec![(38.5448, 47.3113, 0.175, 0.175, LAYER_F_CU, 0u8, 0.0)],
+        vec![(38.5448, 47.3113, 0.175, 0.175, 0u8, 0u8, 0.0)],
     );
     // Foreign-net BGA neighbours at 0.5mm pitch (B2, D2, C1, C3) blocking
     // lateral escape in 3 cardinal directions. A2 (NORTH) is GND pad via
@@ -619,7 +618,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     // because the GND pad has a via-keepout on F.Cu from the plane drop.
     pad_positions.insert(
         "__pad_obstacle__GND".to_string(),
-        vec![(38.5448, 46.3113, 0.175, 0.175, LAYER_F_CU, 0u8, 0.0)],
+        vec![(38.5448, 46.3113, 0.175, 0.175, 0u8, 0u8, 0.0)],
     );
     // B2, D2, C1, C3 are foreign signal balls blocking lateral escape
     // on F.Cu.
@@ -632,7 +631,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     for (i, &(x, y)) in foreign_balls.iter().enumerate() {
         pad_positions.insert(
             format!("FOREIGN_{}", i),
-            vec![(x, y, 0.175, 0.175, LAYER_F_CU, 0u8, 0.0)],
+            vec![(x, y, 0.175, 0.175, 0u8, 0u8, 0.0)],
         );
     }
 
@@ -655,7 +654,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
         }
     }
     let mut obstacles = LayeredObstacles::new(obstacle_vec);
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
@@ -692,7 +691,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
             x_max: 38.5448 + gnd_hw,
             y_max: 46.3113 + gnd_hw,
             net: "GND".to_string(),
-            layer: LAYER_F_CU,
+            layer: 0u8,
         };
         assert!(
             !pad_obs.blocks_segment(sx, sy, ex, ey),
@@ -720,7 +719,7 @@ fn bga_fanout_obstacles_registered_after_escape() {
         single_ball_with_dest("A", center, (30.0, 30.0));
     let mut obstacles = LayeredObstacles::new(Vec::new());
     let initial_count = obstacles.all_obstacles().len();
-    let stackup = Stackup::default_4layer();
+    let stackup = common::synthetic_4layer_stackup();
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
