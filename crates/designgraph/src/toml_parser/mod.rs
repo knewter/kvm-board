@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::model::{Board, Component, Constraints, DesignGraph, Net};
+use crate::model::board::ViaPadstackSpec;
 use crate::model::constraint::{
     EdgeConstraint, GroupConstraint, ModuleConstraint, NearConstraint,
 };
@@ -46,6 +47,14 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         layers: board_toml.board.layers,
         stackup: board_toml.board.stackup,
         net_classes: Vec::new(),
+        stackup_vias: board_toml.stackup_vias.iter().map(|v| ViaPadstackSpec {
+            from: v.from.clone(),
+            to: v.to.clone(),
+            pad_diameter: v.pad_diameter,
+            drill: v.drill,
+            clearance: v.clearance,
+            name: v.name.clone(),
+        }).collect(),
     };
 
     let mut components: Vec<Component> = Vec::new();
@@ -378,6 +387,7 @@ max_distance = 5.0
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: Vec::new(),
             nets: Vec::new(),
@@ -476,6 +486,43 @@ max_distance = 5.0
 
         let v3_3 = design.nets.iter().find(|n| n.name == "+3V3");
         assert!(v3_3.is_some(), "+3V3 net should exist");
+    }
+
+    #[test]
+    fn board_parses_stackup_vias_from_toml() {
+        let toml_str = r#"
+[board]
+name = "test"
+width = 100.0
+height = 100.0
+layers = 4
+stackup = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
+
+[[stackup_vias]]
+name = "BGA microvia"
+from = "F.Cu"
+to = "In1.Cu"
+pad_diameter = 0.25
+drill = 0.15
+clearance = 0.09
+
+[[stackup_vias]]
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.45
+drill = 0.20
+clearance = 0.15
+"#;
+        let raw: schema::BoardToml = toml::from_str(toml_str).expect("parse");
+        assert_eq!(raw.stackup_vias.len(), 2);
+        assert_eq!(raw.stackup_vias[0].from, "F.Cu");
+        assert_eq!(raw.stackup_vias[0].to, "In1.Cu");
+        assert!((raw.stackup_vias[0].pad_diameter - 0.25).abs() < 1e-9);
+        assert_eq!(raw.stackup_vias[0].name.as_deref(), Some("BGA microvia"));
+        assert_eq!(raw.stackup_vias[1].name, None);
+        assert_eq!(raw.stackup_vias[1].from, "F.Cu");
+        assert_eq!(raw.stackup_vias[1].to, "B.Cu");
+        assert!((raw.stackup_vias[1].pad_diameter - 0.45).abs() < 1e-9);
     }
 
     #[test]

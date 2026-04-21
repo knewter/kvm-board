@@ -189,3 +189,40 @@ pins = []
 [[net]]
 name = "HDD_LED_SENSE"
 pins = []
+
+# ── Via padstack catalog ──────────────────────────────────────────────────────
+# Signal layers only: F.Cu (idx 0), In1.Cu (idx 1), B.Cu (idx 5).
+# Plane layers (In2.Cu:GND, In3.Cu:+3V3, In4.Cu:+1V2) are NOT valid endpoints.
+# Parameters match Stackup::default_4layer() so the refactor is geometry-neutral.
+
+[[stackup_vias]]
+name = "BGA microvia"
+from = "F.Cu"
+to = "In1.Cu"
+pad_diameter = 0.25
+drill = 0.15
+clearance = 0.09
+
+[[stackup_vias]]
+name = "Through via"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.45
+drill = 0.20
+clearance = 0.15
+
+[[stackup_vias]]
+name = "Blind F-In1 (standard)"
+from = "F.Cu"
+to = "In1.Cu"
+pad_diameter = 0.30
+drill = 0.15
+clearance = 0.15
+
+[[stackup_vias]]
+name = "Blind In1-B"
+from = "In1.Cu"
+to = "B.Cu"
+pad_diameter = 0.40
+drill = 0.20
+clearance = 0.15

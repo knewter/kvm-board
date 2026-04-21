@@ -1,6 +1,18 @@
 use indexmap::IndexMap;
 use serde::Deserialize;
 
+/// Raw TOML structure for a single via padstack entry in `[[stackup_vias]]`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ViaPadstackDef {
+    pub from: String,
+    pub to: String,
+    pub pad_diameter: f64,
+    pub drill: f64,
+    pub clearance: f64,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
 /// Raw TOML structure for a top-level board file.
 #[derive(Debug, Deserialize)]
 pub struct BoardToml {
@@ -9,6 +21,10 @@ pub struct BoardToml {
     pub imports: IndexMap<String, String>,
     #[serde(rename = "net", default)]
     pub nets: Vec<NetDef>,
+    /// Via padstacks available to the router. Each entry defines one
+    /// physical via type by referencing layer names from board.stackup.
+    #[serde(rename = "stackup_vias", default)]
+    pub stackup_vias: Vec<ViaPadstackDef>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -417,6 +417,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![
                 Component {
@@ -571,6 +572,7 @@ mod tests {
                 layers: 2,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![Component {
                 ref_: "C1".into(),
