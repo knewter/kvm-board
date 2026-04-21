@@ -279,6 +279,24 @@ impl Congestion {
     pub fn total_overuse(&self) -> usize {
         self.overused_cells().len()
     }
+
+    pub fn charge_net_route(&mut self, nr: &crate::net_route::NetRoute) {
+        for branch in &nr.branches {
+            for s in &branch.segments {
+                let dx = s.b.0 - s.a.0;
+                let dy = s.b.1 - s.a.1;
+                let len = (dx * dx + dy * dy).sqrt();
+                let steps = ((len / self.cell_size).ceil() as usize).max(1);
+                for i in 0..=steps {
+                    let t = i as f64 / steps as f64;
+                    let x = s.a.0 + dx * t;
+                    let y = s.a.1 + dy * t;
+                    let key = self.cell_of(x, y, s.layer);
+                    *self.occupancy.entry(key).or_insert(0) += 1;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -438,5 +456,24 @@ mod drc_proxy_tests {
             to_layer: 3,
         };
         assert_eq!(count_drc_conflicts(&[], &[a, b], 0.15), 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn charge_net_route_loads_track_segment_cells() {
+        use crate::net_route::{NetRoute, RouteBranch, RouteSegment};
+        let mut c = Congestion::new();
+        let mut nr = NetRoute::new("X");
+        nr.add_branch(RouteBranch {
+            segments: vec![RouteSegment { a: (0.0, 0.0), b: (1.0, 0.0), layer: 0, half_w: 0.05 }],
+            vias: vec![],
+        });
+        c.charge_net_route(&nr);
+        let cost = c.cost_at(0.5, 0.0, 0, 1.0);
+        assert!(cost > 0.0, "charged cell must have non-zero cost, got {}", cost);
     }
 }
