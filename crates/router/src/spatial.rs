@@ -43,8 +43,12 @@ impl RTreeObject for OracleEntry {
 /// Layer-indexed spatial oracle: per-layer R-trees + a global object
 /// dictionary. Insertions update every layer the object lives on so
 /// queries don't need to know about object kind to find collisions.
+///
+/// The `objects` map stores the as-inserted AABB alongside the object so
+/// that `remove` uses the exact key that `insert` used, even if the
+/// caller mutates `LayerObject.bbox` after insertion.
 pub struct SpatialOracle {
-    objects: HashMap<u64, LayerObject>,
+    objects: HashMap<u64, (AABB<[f64; 2]>, LayerObject)>,
     per_layer: HashMap<u8, RTree<OracleEntry>>,
     next_id: u64,
 }
@@ -69,16 +73,22 @@ impl SpatialOracle {
             self.per_layer.entry(layer).or_insert_with(RTree::new)
                 .insert(OracleEntry { aabb, obj_id: id });
         }
-        self.objects.insert(id, obj);
+        // Store the as-inserted AABB so `remove` always uses the exact same key.
+        self.objects.insert(id, (aabb, obj));
         id
     }
 
     pub fn remove(&mut self, id: u64) -> Option<LayerObject> {
-        let obj = self.objects.remove(&id)?;
-        let aabb = obj.aabb();
+        let (aabb, obj) = self.objects.remove(&id)?;
         for &layer in &obj.layers {
             if let Some(tree) = self.per_layer.get_mut(&layer) {
-                tree.remove(&OracleEntry { aabb, obj_id: id });
+                let removed = tree.remove(&OracleEntry { aabb, obj_id: id });
+                debug_assert!(
+                    removed.is_some(),
+                    "SpatialOracle::remove: id {} not found in layer {} tree — oracle inconsistent",
+                    id,
+                    layer
+                );
             }
         }
         Some(obj)
@@ -88,7 +98,7 @@ impl SpatialOracle {
         let env = AABB::from_corners([bbox.0, bbox.1], [bbox.2, bbox.3]);
         let tree = match self.per_layer.get(&layer) { Some(t) => t, None => return vec![] };
         tree.locate_in_envelope_intersecting(&env)
-            .filter_map(|e| self.objects.get(&e.obj_id))
+            .filter_map(|e| self.objects.get(&e.obj_id).map(|(_, o)| o))
             .filter(|o| ignore_net.map_or(true, |n| o.net != n))
             .collect()
     }
