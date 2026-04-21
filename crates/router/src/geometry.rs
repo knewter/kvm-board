@@ -208,7 +208,6 @@ impl Rect {
 // ============================================================================
 
 pub use crate::obstacles::ViaPadstack;
-use crate::obstacles::NUM_LAYERS;
 
 /// Board stackup definition: layer names + padstack catalog.
 #[derive(Debug, Clone)]
@@ -279,13 +278,13 @@ impl Stackup {
 /// Cost model for the 3D product-graph A*.
 #[derive(Debug, Clone)]
 pub struct CostModel {
-    /// Per-layer trace cost multiplier (per unit length).
-    /// Index by layer u8: [F.Cu, In1, In2, B.Cu].
-    pub layer_trace_cost: [f64; NUM_LAYERS],
+    /// Per-layer trace cost multiplier (per unit length). One entry per
+    /// layer in the stackup.
+    pub layer_trace_cost: Vec<f64>,
     /// Via cost matrix (mm-equivalent of trace length).
-    /// `via_cost[from][to]` = `via_cost[to][from]` (symmetric).
-    /// Diagonal is 0.0 (no via to same layer).
-    pub via_cost: [[f64; NUM_LAYERS]; NUM_LAYERS],
+    /// `via_cost[from][to]` is symmetric; diagonal is 0.0.
+    /// Size is num_layers × num_layers.
+    pub via_cost: Vec<Vec<f64>>,
     /// Discount multiplier for vias on BGA-source nets (e.g. 0.5 = half cost).
     pub bga_via_discount: f64,
     /// Discount multiplier for power vias (GND, +3V3) (e.g. 0.3).
@@ -298,26 +297,24 @@ pub struct CostModel {
 }
 
 impl CostModel {
-    pub fn default_4layer() -> Self {
-        let inf = f64::INFINITY;
-        let mut via_cost = [[inf; NUM_LAYERS]; NUM_LAYERS];
-        // Symmetric matrix; 0.0 on diagonal
-        for i in 0..NUM_LAYERS { via_cost[i][i] = 0.0; }
-        // Through F<->B
-        via_cost[0][3] = 2.5; via_cost[3][0] = 2.5;
-        // Blind F<->In1
-        via_cost[0][1] = 1.5; via_cost[1][0] = 1.5;
-        // Blind F<->In2 (skip)
-        via_cost[0][2] = 3.5; via_cost[2][0] = 3.5;
-        // Blind In1<->B
-        via_cost[1][3] = 3.5; via_cost[3][1] = 3.5;
-        // Blind In2<->B
-        via_cost[2][3] = 1.5; via_cost[3][2] = 1.5;
-        // Buried In1<->In2
-        via_cost[1][2] = 4.5; via_cost[2][1] = 4.5;
-
+    /// Build a default cost model sized to the given stackup. Costs
+    /// default to unit-length trace cost 1.0 per layer, via cost
+    /// proportional to layer span (|from - to|) with a floor of 1.5.
+    /// Callers may override values after construction.
+    pub fn from_stackup(stackup: &Stackup) -> Self {
+        let n = stackup.num_layers;
+        let layer_trace_cost = vec![1.0; n];
+        let mut via_cost = vec![vec![f64::INFINITY; n]; n];
+        for i in 0..n {
+            via_cost[i][i] = 0.0;
+            for j in 0..n {
+                if i == j { continue; }
+                let span = (i as f64 - j as f64).abs();
+                via_cost[i][j] = (1.5 * span).max(1.5);
+            }
+        }
         CostModel {
-            layer_trace_cost: [1.0, 1.2, 1.2, 1.1],
+            layer_trace_cost,
             via_cost,
             bga_via_discount: 0.7,
             power_via_discount: 0.3,
@@ -325,6 +322,17 @@ impl CostModel {
             bend_cost_90: 1.49,
             negotiation_multiplier: 1.5,
         }
+    }
+
+    /// Deprecated. Kept during the refactor so legacy callers still compile.
+    /// Once all callers migrate to `from_stackup`, delete this method.
+    pub fn default_4layer() -> Self {
+        let s = Stackup {
+            num_layers: 4,
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu".into(), "B.Cu".into()],
+            padstacks: Vec::new(),
+        };
+        Self::from_stackup(&s)
     }
 }
 
@@ -460,5 +468,37 @@ mod stackup_helpers_tests {
         let s = build_stackup(&["F.Cu", "In1.Cu", "B.Cu"]);
         assert_eq!(s.top_signal_layer(), 0);
         assert_eq!(s.bottom_signal_layer(), 2);
+    }
+}
+
+#[cfg(test)]
+mod cost_model_runtime_tests {
+    use super::*;
+
+    #[test]
+    fn cost_model_from_stackup_sizes_matrix_correctly() {
+        let s = Stackup {
+            num_layers: 3,
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+            padstacks: Vec::new(),
+        };
+        let cm = CostModel::from_stackup(&s);
+        assert_eq!(cm.layer_trace_cost.len(), 3);
+        assert_eq!(cm.via_cost.len(), 3);
+        assert_eq!(cm.via_cost[0].len(), 3);
+    }
+
+    #[test]
+    fn cost_model_from_stackup_diagonal_is_zero() {
+        let s = Stackup {
+            num_layers: 6,
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu".into(),
+                              "In3.Cu".into(), "In4.Cu".into(), "B.Cu".into()],
+            padstacks: Vec::new(),
+        };
+        let cm = CostModel::from_stackup(&s);
+        for i in 0..6 {
+            assert_eq!(cm.via_cost[i][i], 0.0, "diagonal[{}] must be 0", i);
+        }
     }
 }
