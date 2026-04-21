@@ -1386,6 +1386,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         out
     }
 
+    // Fix 4: Accumulate via-collision blocker candidates across the entire
+    // routing session. Maps failed_net → [nets whose tracks/pads caused
+    // via-on-track or via-on-pad collisions]. Passed to `targeted_ripup_phase`
+    // so it tries these nets as blocker candidates FIRST — they're the
+    // empirically observed blockers, not just bbox-proximity heuristics.
+    let mut via_conflicts: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+
     // These are populated by the best ordering attempt and used after the loop.
     #[allow(unused_assignments)]
     let mut best_committed_routes: std::collections::HashMap<String, Route3D> =
@@ -1613,6 +1621,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         let mut net_routes: Vec<RouteResult> = Vec::new();
         let mut net_vias: Vec<ViaResult> = Vec::new();
         let mut net_obstacles: Vec<Obstacle> = Vec::new();
+        // Fix 4: accumulate collider-net names across all branches of this net
+        // so we can seed `targeted_ripup_phase`'s blocker candidates with the
+        // real nets whose tracks/pads blocked our vias.
+        let mut net_via_collision_nets: Vec<String> = Vec::new();
         // Per-net trace width: power rails get the wider width.
         let net_trace_width = effective_trace_width(net_name);
         let net_trace_inflate = effective_trace_inflate(net_name);
@@ -1770,8 +1782,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 let via_pad_r_sq = (config.via_diameter * 0.5 + config.clearance).powi(2);
                 let via_track_r = config.via_diameter * 0.5 + config.clearance;
 
-                // Closure: check all vias for collisions, return first colliding (x,y) or None.
-                let check_via_collisions = |vias: &[Via], pad_positions: &Option<std::collections::HashMap<String, Vec<(f64,f64,f64,f64,u8,u8,f64)>>>, committed: &[Route3D], net: &str| -> Option<(f64, f64)> {
+                // Closure: check all vias for collisions, return first colliding
+                // (x, y, collider_net_name) or None. The collider name is used by
+                // Fix 4 to seed `targeted_ripup_phase`'s blocker-candidate list
+                // with the actual nets that blocked this net's vias.
+                let check_via_collisions = |vias: &[Via], pad_positions: &Option<std::collections::HashMap<String, Vec<(f64,f64,f64,f64,u8,u8,f64)>>>, committed: &[Route3D], net: &str| -> Option<(f64, f64, String)> {
                     for via in vias {
                         if let Some(ref pad_pos) = pad_positions {
                             for (pnet, pads) in pad_pos.iter() {
@@ -1789,7 +1804,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                             "    via-on-pad collision: {} via ({:.3},{:.3}) hits {} pad ({:.3},{:.3})",
                                             net, via.x, via.y, pnet, px, py
                                         );
-                                        return Some((via.x, via.y));
+                                        return Some((via.x, via.y, pnet.clone()));
                                     }
                                 }
                             }
@@ -1820,7 +1835,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                         "    via-on-track collision: {} via ({:.3},{:.3}) hits {} track",
                                         net, via.x, via.y, croute.net_name
                                     );
-                                    return Some((via.x, via.y));
+                                    return Some((via.x, via.y, croute.net_name.clone()));
                                 }
                             }
                         }
@@ -1828,54 +1843,92 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     None
                 };
 
-                if let Some((col_x, col_y)) = check_via_collisions(&new_vias, &config.pad_positions, &committed_routes_snapshot, net_name) {
-                    // Retry: blacklist the colliding via position and re-route.
+                // Fix 3: Multi-candidate via retry. Each iteration blacklists
+                // the colliding position and re-routes; the new path may find
+                // a different via location OR hit a different collision.
+                // Accumulate blacklist obstacles and pop all of them at the end.
+                // Fix 4: Track collider-net names so ripup can prioritize them
+                // as blocker candidates.
+                const MAX_VIA_RETRIES: usize = 6;
+                if let Some((col_x0, col_y0, first_collider)) = check_via_collisions(&new_vias, &config.pad_positions, &committed_routes_snapshot, net_name) {
+                    let mut initial_collisions: Vec<String> = Vec::new();
+                    initial_collisions.push(first_collider);
                     let blacklist_r = config.via_diameter / 2.0 + config.clearance + 0.1;
-                    let blacklist_obs = Obstacle {
-                        x_min: col_x - blacklist_r,
-                        y_min: col_y - blacklist_r,
-                        x_max: col_x + blacklist_r,
-                        y_max: col_y + blacklist_r,
+                    let mut pushed_blacklists: usize = 0;
+
+                    // First blacklist
+                    obstacles.push(Obstacle {
+                        x_min: col_x0 - blacklist_r, y_min: col_y0 - blacklist_r,
+                        x_max: col_x0 + blacklist_r, y_max: col_y0 + blacklist_r,
                         net: "___blacklist___".to_string(),
                         layer: crate::obstacles::LAYER_ALL,
-                    };
-                    obstacles.push(blacklist_obs);
-                    eprintln!("    via collision retry: blacklisting ({:.3},{:.3}) for {}", col_x, col_y, net_name);
+                    });
+                    pushed_blacklists += 1;
+                    eprintln!("    via collision retry 1: blacklisting ({:.3},{:.3}) for {}", col_x0, col_y0, net_name);
 
-                    let retry = route_one_net_3d_with_locks(
-                        net_name,
-                        (src.x, src.y, src_layer),
-                        (tgt.x, tgt.y, tgt_layer),
-                        &obstacles,
-                        &config.stackup,
-                        effective_cost_model,
-                        net_trace_width,
-                        corner_inflate,
-                        false,
-                        false,
-                        Some(&congestion),
-                        p_fac,
-                        &committed_routes_snapshot,
-                        via_keepout_r,
-                    );
-
-                    obstacles.pop(); // remove blacklist obstacle
-
-                    match retry {
-                        Some((retry_route, retry_vias)) => {
-                            // Accept retry if it has no via collisions
-                            if check_via_collisions(&retry_vias, &config.pad_positions, &committed_routes_snapshot, net_name).is_none() {
+                    let mut branch_ok = false;
+                    for retry_iter in 1..=MAX_VIA_RETRIES {
+                        let retry = route_one_net_3d_with_locks(
+                            net_name,
+                            (src.x, src.y, src_layer),
+                            (tgt.x, tgt.y, tgt_layer),
+                            &obstacles,
+                            &config.stackup,
+                            effective_cost_model,
+                            net_trace_width,
+                            corner_inflate,
+                            false, false,
+                            Some(&congestion),
+                            p_fac,
+                            &committed_routes_snapshot,
+                            via_keepout_r,
+                        );
+                        let (retry_route, retry_vias) = match retry {
+                            Some(x) => x,
+                            None => break,
+                        };
+                        match check_via_collisions(&retry_vias, &config.pad_positions, &committed_routes_snapshot, net_name) {
+                            None => {
                                 route3d = retry_route;
                                 new_vias = retry_vias;
-                            } else {
-                                eprintln!("    via collision retry also collided for {}", net_name);
-                                branches_failed += 1;
-                                continue;
+                                branch_ok = true;
+                                break;
+                            }
+                            Some((cx, cy, collider_net)) => {
+                                if retry_iter == MAX_VIA_RETRIES { break; }
+                                initial_collisions.push(collider_net.clone());
+                                obstacles.push(Obstacle {
+                                    x_min: cx - blacklist_r, y_min: cy - blacklist_r,
+                                    x_max: cx + blacklist_r, y_max: cy + blacklist_r,
+                                    net: "___blacklist___".to_string(),
+                                    layer: crate::obstacles::LAYER_ALL,
+                                });
+                                pushed_blacklists += 1;
+                                eprintln!("    via collision retry {}: blacklisting ({:.3},{:.3}) for {} (collider={})",
+                                    retry_iter + 1, cx, cy, net_name, collider_net);
                             }
                         }
-                        None => {
-                            branches_failed += 1;
-                            continue;
+                    }
+                    // Pop ALL blacklist obstacles we pushed
+                    for _ in 0..pushed_blacklists { obstacles.pop(); }
+
+                    if !branch_ok {
+                        eprintln!("    via collision retry exhausted after {} attempts for {} (colliders: {:?})",
+                            pushed_blacklists, net_name, initial_collisions);
+                        // Fix 4: record the blocker candidates for ripup
+                        for c in &initial_collisions {
+                            if !net_via_collision_nets.contains(c) {
+                                net_via_collision_nets.push(c.clone());
+                            }
+                        }
+                        branches_failed += 1;
+                        continue;
+                    }
+                    // Branch succeeded — still record the colliders we saw (ripup
+                    // may benefit from this info if this net later becomes stale).
+                    for c in &initial_collisions {
+                        if !net_via_collision_nets.contains(c) {
+                            net_via_collision_nets.push(c.clone());
                         }
                     }
                 }
@@ -1991,6 +2044,19 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     width: net_route3d_width,
                 },
             );
+        }
+
+        // Fix 4: Record any via-collision blockers observed while routing
+        // this net. If this net later ends up in `failed`, ripup will try
+        // these nets as PRIORITY blocker candidates. Merge with any prior
+        // entries from earlier passes.
+        if !net_via_collision_nets.is_empty() {
+            let entry = via_conflicts.entry(net_name.clone()).or_insert_with(Vec::new);
+            for c in net_via_collision_nets.drain(..) {
+                if !entry.contains(&c) {
+                    entry.push(c);
+                }
+            }
         }
     }
 
@@ -2169,6 +2235,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             &effective_trace_width,
             &effective_trace_inflate,
             &layer_name,
+            &via_conflicts,
         );
 
         if ripup_result.recovered == 0 {
@@ -2273,6 +2340,7 @@ fn targeted_ripup_phase(
     effective_trace_width: &dyn Fn(&str) -> f64,
     effective_trace_inflate: &dyn Fn(&str) -> f64,
     layer_name: &dyn Fn(u8) -> String,
+    via_conflicts: &std::collections::HashMap<String, Vec<String>>,
 ) -> RipupResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS, LAYER_ALL};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2395,6 +2463,34 @@ fn targeted_ripup_phase(
         // Sort by proximity (closest blocker first), limit candidates
         candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
         candidates.truncate(MAX_CANDIDATES);
+
+        // Fix 4: PREPEND via-collision blockers for this failed net. These are
+        // the nets whose tracks/pads caused via-on-track/via-on-pad collisions
+        // during the main routing loop — empirically observed blockers, not
+        // bbox heuristics. Try them FIRST. Skip any that are (a) the failed
+        // net itself, (b) not in committed_routes, or (c) already in
+        // candidates (to avoid duplicates).
+        if let Some(vc_nets) = via_conflicts.get(failed_net) {
+            let existing_names: std::collections::HashSet<String> =
+                candidates.iter().map(|(n, _)| n.clone()).collect();
+            let mut priority: Vec<(String, f64)> = Vec::new();
+            for name in vc_nets {
+                if name == failed_net { continue; }
+                if existing_names.contains(name) { continue; }
+                if !committed_routes.contains_key(name) { continue; }
+                priority.push((name.clone(), -1.0));
+            }
+            if !priority.is_empty() {
+                eprintln!(
+                    "    ripup: {} via-collision priority blockers: {:?}",
+                    failed_net, priority.iter().map(|(n, _)| n).collect::<Vec<_>>(),
+                );
+                let mut new_cands = priority;
+                new_cands.extend(candidates.into_iter());
+                candidates = new_cands;
+                candidates.truncate(MAX_CANDIDATES);
+            }
+        }
 
         // Pre-compute target_pins JSON array for logging.
         let target_pins_json: serde_json::Value = serde_json::Value::Array(
@@ -2882,6 +2978,25 @@ fn targeted_ripup_phase(
                 .collect();
             candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
             candidates.truncate(MAX_CANDIDATES);
+
+            // Fix 4: PREPEND via-collision blockers for the multi-blocker pass too.
+            if let Some(vc_nets) = via_conflicts.get(failed_net) {
+                let existing_names: std::collections::HashSet<String> =
+                    candidates.iter().map(|(n, _)| n.clone()).collect();
+                let mut priority: Vec<(String, f64)> = Vec::new();
+                for name in vc_nets {
+                    if name == failed_net { continue; }
+                    if existing_names.contains(name) { continue; }
+                    if !committed_routes.contains_key(name) { continue; }
+                    priority.push((name.clone(), -1.0));
+                }
+                if !priority.is_empty() {
+                    let mut new_cands = priority;
+                    new_cands.extend(candidates.into_iter());
+                    candidates = new_cands;
+                    candidates.truncate(MAX_CANDIDATES);
+                }
+            }
 
             // Pre-compute JSON helpers for multi-blocker logging.
             let target_pins_json_multi: serde_json::Value = serde_json::Value::Array(
