@@ -7,3 +7,4 @@ pub mod debug_viz;
 pub mod vg_3d;
 pub mod astar_3d;
 pub mod congestion;
+pub mod spatial;
