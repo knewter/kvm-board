@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::geometry::Stackup;
 use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
 use pcb_router::router::bga_fanout_pass;

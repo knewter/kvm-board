@@ -23,12 +23,16 @@ use rstar::{RTree, RTreeObject, AABB};
 #[deprecated(note = "use stackup.num_layers (instance) or LayeredObstacles::num_layers() instead")]
 pub const NUM_LAYERS: usize = 4;
 /// F.Cu (top signal layer).
+#[deprecated(note = "use Stackup::index_of(\"F.Cu\") / Stackup::top_signal_layer() instead")]
 pub const LAYER_F_CU: u8 = 0;
 /// In1.Cu (inner layer 1, typically GND plane).
+#[deprecated(note = "use Stackup::index_of(\"In1.Cu\") instead")]
 pub const LAYER_IN1: u8 = 1;
 /// In2.Cu (inner layer 2, typically +3V3 plane).
+#[deprecated(note = "use Stackup::index_of(\"In2.Cu\") instead")]
 pub const LAYER_IN2: u8 = 2;
 /// B.Cu (bottom signal layer).
+#[deprecated(note = "use Stackup::index_of(\"B.Cu\") / Stackup::bottom_signal_layer() instead")]
 pub const LAYER_B_CU: u8 = 3;
 /// Sentinel meaning "obstacle blocks all layers" (e.g. PTH pads, vias).
 pub const LAYER_ALL: u8 = 255;

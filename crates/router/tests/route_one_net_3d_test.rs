@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::geometry::{CostModel, Stackup};
 use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU};
 use pcb_router::router::{offset_twin, route_one_net_3d, Route3D, Segment3D};

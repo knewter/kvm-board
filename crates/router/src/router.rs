@@ -330,7 +330,7 @@ pub fn bga_fanout_pass(
     trace_width: f64,
     _bga_escape_clearance: f64,
 ) -> BgaFanoutResult {
-    use crate::obstacles::{LAYER_F_CU, Obstacle};
+    use crate::obstacles::Obstacle;
 
     const FANOUT_DISTANCES: [f64; 9] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0];
 
@@ -338,6 +338,13 @@ pub fn bga_fanout_pass(
     if stackup.padstacks.is_empty() {
         return result;
     }
+
+    // Resolve F.Cu once from the stackup — the BGA fanout pass always
+    // operates on the top signal layer regardless of the stackup's
+    // specific layer ordering.
+    let f_cu = stackup
+        .index_of("F.Cu")
+        .expect("stackup must contain F.Cu");
 
     // Build target layers: find all padstacks that span from F.Cu (layer 0)
     // to an inner/back layer.  Try them in order of ascending target layer
@@ -391,7 +398,7 @@ pub fn bga_fanout_pass(
         // microvias, rather than falling back to through-vias (which
         // violate 0.5mm BGA pitch clearance).
         let bga_balls: Vec<(f64, f64)> = pads.iter()
-            .filter(|p| p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20
+            .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
                     && (p.2 - p.3).abs() < 0.05)
             .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
             .collect();
@@ -417,13 +424,13 @@ pub fn bga_fanout_pass(
                         net_name: net_name.clone(),
                         pad_position: (cx, cy),
                         escape_position: (cx, cy),
-                        fanout_layer: LAYER_F_CU,
+                        fanout_layer: f_cu,
                         inner_layer: target_layer,
                         via_padstack_idx: padstack_idx as u32,
                         mid_point: None,
                     });
                     let via_half = via_ps.pad_diameter / 2.0;
-                    for l in [LAYER_F_CU, target_layer] {
+                    for l in [f_cu, target_layer] {
                         obstacles.push(Obstacle::from_pad(
                             cx, cy, via_half, via_half, via_ps.clearance, net_name, l,
                         ));
@@ -458,7 +465,7 @@ pub fn bga_fanout_pass(
                             continue;
                         }
                         if obstacles.blocks_segment_on_layer(
-                            cx, cy, ex, ey, LAYER_F_CU, Some(net_name.as_str()),
+                            cx, cy, ex, ey, f_cu, Some(net_name.as_str()),
                         ) {
                             continue;
                         }
@@ -467,7 +474,7 @@ pub fn bga_fanout_pass(
                             net_name: net_name.clone(),
                             pad_position: (cx, cy),
                             escape_position: (ex, ey),
-                            fanout_layer: LAYER_F_CU,
+                            fanout_layer: f_cu,
                             inner_layer: target_layer,
                             via_padstack_idx: padstack_idx as u32,
                             mid_point: None,
@@ -475,10 +482,10 @@ pub fn bga_fanout_pass(
 
                         let stub_half = trace_width / 2.0;
                         obstacles.push(Obstacle::from_segment(
-                            cx, cy, ex, ey, stub_half, net_name, LAYER_F_CU,
+                            cx, cy, ex, ey, stub_half, net_name, f_cu,
                         ));
                         let via_half = via_ps.pad_diameter / 2.0;
-                        for l in [LAYER_F_CU, target_layer] {
+                        for l in [f_cu, target_layer] {
                             obstacles.push(Obstacle::from_pad(
                                 ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                             ));
@@ -514,7 +521,7 @@ pub fn bga_fanout_pass(
                 for &(dx1, dy1) in &cardinal_dirs {
                     for &turn_d in &turn_distances {
                         let (cx, cy) = match pads.iter().find(|p| {
-                            p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20
+                            p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
                                 && (p.2 - p.3).abs() < 0.05
                         }) {
                             Some(&(x, y, _, _, _, _, _)) => (x, y),
@@ -525,7 +532,7 @@ pub fn bga_fanout_pass(
                         let mid_y = cy + dy1 * turn_d;
 
                         if obstacles.blocks_segment_on_layer(
-                            cx, cy, mid_x, mid_y, LAYER_F_CU, Some(net_name.as_str()),
+                            cx, cy, mid_x, mid_y, f_cu, Some(net_name.as_str()),
                         ) {
                             continue;
                         }
@@ -542,7 +549,7 @@ pub fn bga_fanout_pass(
                                 let ey = mid_y + dy2 * esc_d;
 
                                 if obstacles.blocks_segment_on_layer(
-                                    mid_x, mid_y, ex, ey, LAYER_F_CU, Some(net_name.as_str()),
+                                    mid_x, mid_y, ex, ey, f_cu, Some(net_name.as_str()),
                                 ) {
                                     continue;
                                 }
@@ -554,7 +561,7 @@ pub fn bga_fanout_pass(
                                     net_name: net_name.clone(),
                                     pad_position: (cx, cy),
                                     escape_position: (ex, ey),
-                                    fanout_layer: LAYER_F_CU,
+                                    fanout_layer: f_cu,
                                     inner_layer: target_layer,
                                     via_padstack_idx: padstack_idx as u32,
                                     mid_point: Some((mid_x, mid_y)),
@@ -562,14 +569,14 @@ pub fn bga_fanout_pass(
 
                                 let stub_half = trace_width / 2.0 + clearance;
                                 obstacles.push(Obstacle::from_segment(
-                                    cx, cy, mid_x, mid_y, stub_half, net_name, LAYER_F_CU,
+                                    cx, cy, mid_x, mid_y, stub_half, net_name, f_cu,
                                 ));
                                 obstacles.push(Obstacle::from_segment(
-                                    mid_x, mid_y, ex, ey, stub_half, net_name, LAYER_F_CU,
+                                    mid_x, mid_y, ex, ey, stub_half, net_name, f_cu,
                                 ));
 
                                 let via_half = via_ps.pad_diameter / 2.0;
-                                for l in [LAYER_F_CU, target_layer] {
+                                for l in [f_cu, target_layer] {
                                     obstacles.push(Obstacle::from_pad(
                                         ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                                     ));
@@ -586,7 +593,7 @@ pub fn bga_fanout_pass(
         if !emitted {
             // Detailed failure diagnostic: why can't this ball escape?
             if let Some(&(cx, cy, hw, _, _, _, _)) = pads.iter().find(|p| {
-                p.4 == LAYER_F_CU && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
+                p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
             }) {
                 // Check POFV on each layer
                 let mut pofv_diag = Vec::new();
@@ -600,7 +607,7 @@ pub fn bga_fanout_pass(
                 for &(dx, dy) in &[(1.0f64, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
                     let ex = cx + dx * 0.4;
                     let ey = cy + dy * 0.4;
-                    let seg_ok = !obstacles.blocks_segment_on_layer(cx, cy, ex, ey, 0, Some(net_name.as_str()));
+                    let seg_ok = !obstacles.blocks_segment_on_layer(cx, cy, ex, ey, f_cu, Some(net_name.as_str()));
                     dir_diag.push(format!("({:.0},{:.0}):{}", dx, dy, if seg_ok { "clear" } else { "BLOCKED" }));
                 }
                 eprintln!("  BGA escape FAILED for {} at ({:.3}, {:.3}) hw={:.2}", net_name, cx, cy, hw);

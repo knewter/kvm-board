@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::geometry::{Point, CostModel, Stackup};
 use pcb_router::obstacles::{LayeredObstacles, Obstacle, LAYER_F_CU, LAYER_B_CU};
 use pcb_router::vg_3d::{build_vg_nodes, build_layer_edges, build_via_edges, is_octilinear, ProductGraph};

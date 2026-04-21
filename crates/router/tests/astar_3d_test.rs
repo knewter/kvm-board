@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::astar_3d::{
     pack, unpack, state_node, state_layer, heuristic, octilinear_distance,
     search, path_to_route, coupling_reservoir,

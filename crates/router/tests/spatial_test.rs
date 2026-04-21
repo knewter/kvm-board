@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::spatial::{SpatialOracle, LayerObject, ObjectKind};
 
 #[test]

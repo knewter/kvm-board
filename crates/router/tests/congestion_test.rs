@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::congestion::Congestion;
 use pcb_router::obstacles::LAYER_F_CU;
 use pcb_router::router::{Route3D, Segment3D};

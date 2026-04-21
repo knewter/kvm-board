@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use pcb_router::obstacles::{LayeredObstacles, Obstacle, ViaPadstack, LAYER_F_CU, LAYER_B_CU, LAYER_IN1, LAYER_IN2, LAYER_ALL};
 
 fn rect(x_min: f64, y_min: f64, x_max: f64, y_max: f64, net: &str, layer: u8) -> Obstacle {
