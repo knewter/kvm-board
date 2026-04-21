@@ -15,7 +15,12 @@
 use rstar::{RTree, RTreeObject, AABB};
 
 /// Number of copper layers in the standard 4-layer stackup.
-/// Scaffolding for the upcoming 3D router refactor.
+///
+/// Deprecated: the router is transitioning to runtime-variable layer counts.
+/// Use `stackup.num_layers` (Stackup instance) or `LayeredObstacles::num_layers()`
+/// instead. Retained for one commit so existing callers still compile during
+/// the refactor.
+#[deprecated(note = "use stackup.num_layers (instance) or LayeredObstacles::num_layers() instead")]
 pub const NUM_LAYERS: usize = 4;
 /// F.Cu (top signal layer).
 pub const LAYER_F_CU: u8 = 0;
@@ -143,16 +148,35 @@ impl RTreeObject for ObstacleEntry {
 
 /// Per-layer R-tree wrapper around `Vec<Obstacle>`.
 /// All-layer obstacles (PTH pads, vias) live in a separate index.
+///
+/// The number of signal layers is runtime-variable (inferred from obstacles
+/// or explicitly provided via `with_num_layers`). Use `num_layers()` to query.
 pub struct LayeredObstacles {
     pub obstacles: Vec<Obstacle>,
-    per_layer: [RTree<ObstacleEntry>; NUM_LAYERS],
+    per_layer: Vec<RTree<ObstacleEntry>>,
     all_layer: RTree<ObstacleEntry>,
 }
 
 impl LayeredObstacles {
+    /// Build from a Vec of obstacles. Layer count is inferred from the max
+    /// non-LAYER_ALL obstacle layer (floor 4 for backwards compat with the
+    /// legacy 4-layer stackup).
     pub fn new(obstacles: Vec<Obstacle>) -> Self {
-        let mut per_layer_vecs: [Vec<ObstacleEntry>; NUM_LAYERS] =
-            std::array::from_fn(|_| Vec::new());
+        let inferred = obstacles
+            .iter()
+            .filter(|o| o.layer != LAYER_ALL)
+            .map(|o| o.layer as usize + 1)
+            .max()
+            .unwrap_or(4);
+        Self::with_num_layers(inferred.max(4), obstacles)
+    }
+
+    /// Build with an explicit layer count. Obstacles referencing layers
+    /// beyond `num_layers` are silently dropped from the spatial index
+    /// (but retained in the flat `obstacles` Vec).
+    pub fn with_num_layers(num_layers: usize, obstacles: Vec<Obstacle>) -> Self {
+        let mut per_layer_vecs: Vec<Vec<ObstacleEntry>> =
+            (0..num_layers).map(|_| Vec::new()).collect();
         let mut all_layer_vec: Vec<ObstacleEntry> = Vec::new();
         for (idx, o) in obstacles.iter().enumerate() {
             let entry = ObstacleEntry {
@@ -161,15 +185,31 @@ impl LayeredObstacles {
             };
             if o.layer == LAYER_ALL {
                 all_layer_vec.push(entry);
-            } else if (o.layer as usize) < NUM_LAYERS {
+            } else if (o.layer as usize) < num_layers {
                 per_layer_vecs[o.layer as usize].push(entry);
             }
         }
+        let per_layer: Vec<RTree<ObstacleEntry>> =
+            per_layer_vecs.into_iter().map(RTree::bulk_load).collect();
         LayeredObstacles {
             obstacles,
-            per_layer: per_layer_vecs.map(RTree::bulk_load),
+            per_layer,
             all_layer: RTree::bulk_load(all_layer_vec),
         }
+    }
+
+    /// Number of signal layers this index was built for.
+    pub fn num_layers(&self) -> usize {
+        self.per_layer.len()
+    }
+
+    /// Iterate obstacles on the given layer (including all-layer obstacles).
+    /// Degrades gracefully (empty iterator) if `layer` is out of bounds.
+    pub fn iter_on_layer(&self, layer: u8) -> impl Iterator<Item = &Obstacle> {
+        let in_range = (layer as usize) < self.per_layer.len();
+        self.obstacles
+            .iter()
+            .filter(move |o| in_range && (o.layer == layer || o.layer == LAYER_ALL))
     }
 
     /// Push a single obstacle and add it to the appropriate index.
@@ -181,7 +221,7 @@ impl LayeredObstacles {
         };
         if o.layer == LAYER_ALL {
             self.all_layer.insert(entry);
-        } else if (o.layer as usize) < NUM_LAYERS {
+        } else if (o.layer as usize) < self.per_layer.len() {
             self.per_layer[o.layer as usize].insert(entry);
         }
         self.obstacles.push(o);
@@ -198,7 +238,7 @@ impl LayeredObstacles {
         };
         if o.layer == LAYER_ALL {
             self.all_layer.remove(&entry);
-        } else if (o.layer as usize) < NUM_LAYERS {
+        } else if (o.layer as usize) < self.per_layer.len() {
             self.per_layer[o.layer as usize].remove(&entry);
         }
         self.obstacles.pop();
@@ -217,7 +257,7 @@ impl LayeredObstacles {
             [ax.min(bx), ay.min(by)],
             [ax.max(bx), ay.max(by)],
         );
-        if (layer as usize) < NUM_LAYERS {
+        if (layer as usize) < self.per_layer.len() {
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
                 if let Some(n) = ignore_net { if o.net == n { continue; } }
@@ -247,7 +287,7 @@ impl LayeredObstacles {
             [ax.min(bx), ay.min(by)],
             [ax.max(bx), ay.max(by)],
         );
-        if (layer as usize) < NUM_LAYERS {
+        if (layer as usize) < self.per_layer.len() {
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
                 if let Some(n) = ignore_net { if o.net == n { continue; } }
@@ -302,7 +342,7 @@ impl LayeredObstacles {
         let lo_layer = padstack.from_layer.min(padstack.to_layer);
         let hi_layer = padstack.from_layer.max(padstack.to_layer);
         for layer in lo_layer..=hi_layer {
-            if (layer as usize) >= NUM_LAYERS { continue; }
+            if (layer as usize) >= self.per_layer.len() { continue; }
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
                 if let Some(n) = ignore_net { if o.net == n { continue; } }
@@ -359,9 +399,10 @@ impl LayeredObstacles {
     pub fn snapshot_oracle(&self) -> crate::spatial::SpatialOracle {
         use crate::spatial::{LayerObject, ObjectKind, SpatialOracle};
         let mut oracle = SpatialOracle::new();
+        let n_layers = self.num_layers();
         for obs in self.all_obstacles() {
             let layers = if obs.layer == LAYER_ALL {
-                (0..NUM_LAYERS as u8).collect()
+                (0..n_layers as u8).collect()
             } else {
                 vec![obs.layer]
             };
@@ -394,5 +435,21 @@ impl LayeredObstacles {
             })
             .collect();
         LayeredObstacles::new(obstacles)
+    }
+}
+
+#[cfg(test)]
+mod runtime_layer_tests {
+    use super::*;
+
+    #[test]
+    fn layered_obstacles_sized_for_6_layer_stackup() {
+        let obs = LayeredObstacles::with_num_layers(6, Vec::new());
+        assert_eq!(obs.num_layers(), 6);
+        // Query each layer — all should return empty with no panic.
+        for l in 0..6u8 {
+            let obstacles_on_layer: Vec<_> = obs.iter_on_layer(l).collect();
+            assert_eq!(obstacles_on_layer.len(), 0);
+        }
     }
 }

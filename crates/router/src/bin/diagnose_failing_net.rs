@@ -9,8 +9,12 @@ use serde_json::Value;
 
 use pcb_router::astar_3d::{pack, search, state_layer, unpack};
 use pcb_router::geometry::{CostModel, Point, Stackup};
-use pcb_router::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS};
+use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::vg_3d::ProductGraph;
+
+// This diagnostic binary hardcodes the legacy 4-layer stackup
+// (`Stackup::default_4layer`, `CostModel::default_4layer`).
+const NUM_LAYERS: usize = 4;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

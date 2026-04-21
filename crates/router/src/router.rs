@@ -759,13 +759,14 @@ pub fn route_one_net_3d_with_locks(
     }
 
     // Determine candidate entry layers for src and tgt:
-    // - If pad has a specific copper layer in [0, NUM_LAYERS), use only that.
-    // - If pad is PTH (layer ≥ NUM_LAYERS), try all 4 layers — A* picks cheapest.
+    // - If pad has a specific copper layer in [0, num_layers), use only that.
+    // - If pad is PTH (layer ≥ num_layers), try all layers — A* picks cheapest.
+    let graph_num_layers = graph.num_layers();
     let pad_layers = |pad_layer: u8| -> Vec<u8> {
-        if (pad_layer as usize) < crate::obstacles::NUM_LAYERS {
+        if (pad_layer as usize) < graph_num_layers {
             vec![pad_layer]
         } else {
-            (0..crate::obstacles::NUM_LAYERS as u8).collect()
+            (0..graph_num_layers as u8).collect()
         }
     };
     let src_layers = pad_layers(src_pad.2);
@@ -777,7 +778,7 @@ pub fn route_one_net_3d_with_locks(
         let n0_total_layer_edges: usize = (0..graph.layer_adj.len())
             .map(|l| graph.layer_adj[l][0].len())
             .sum();
-        let n0_via_edges: usize = (0..crate::obstacles::NUM_LAYERS as u8)
+        let n0_via_edges: usize = (0..graph_num_layers as u8)
             .map(|l| graph.via_edges.get(&(0, l)).map_or(0, |v| v.len()))
             .sum();
         if n0_total_layer_edges < 6 {
@@ -806,7 +807,7 @@ pub fn route_one_net_3d_with_locks(
         let n1_total: usize = (0..graph.layer_adj.len())
             .map(|l| graph.layer_adj[l][1].len())
             .sum();
-        let n1_via: usize = (0..crate::obstacles::NUM_LAYERS as u8)
+        let n1_via: usize = (0..graph_num_layers as u8)
             .map(|l| graph.via_edges.get(&(1, l)).map_or(0, |v| v.len()))
             .sum();
         if n1_total < 6 {
@@ -852,8 +853,9 @@ fn inject_endpoint_pad_escape(
     committed_routes: &[Route3D],
     via_keepout_radius: f64,
 ) {
-    use crate::obstacles::NUM_LAYERS;
     use crate::vg_3d::{LayerEdge, ViaEdge};
+
+    let num_layers = graph.num_layers();
 
     const ESCAPE_RADIUS_MM: f64 = 2.0;
 
@@ -888,7 +890,7 @@ fn inject_endpoint_pad_escape(
                 let threshold = via_keepout_radius + route.width * 0.5;
                 let threshold_sq = threshold * threshold;
                 for seg in &route.segments {
-                    if (seg.layer as usize) >= NUM_LAYERS {
+                    if (seg.layer as usize) >= num_layers {
                         continue;
                     }
                     // Phantom via is through-layer so it spans every layer;
@@ -919,9 +921,9 @@ fn inject_endpoint_pad_escape(
         };
 
         if phantom_clear {
-            for from_layer in 0..NUM_LAYERS as u8 {
+            for from_layer in 0..num_layers as u8 {
                 let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
-                for to_layer in 0..NUM_LAYERS as u8 {
+                for to_layer in 0..num_layers as u8 {
                     if from_layer == to_layer {
                         continue;
                     }
@@ -960,7 +962,7 @@ fn inject_endpoint_pad_escape(
                     let threshold = microvia_keepout + route.width * 0.5;
                     let threshold_sq = threshold * threshold;
                     for seg in &route.segments {
-                        if (seg.layer as usize) >= NUM_LAYERS { continue; }
+                        if (seg.layer as usize) >= num_layers { continue; }
                         // Microvia only spans F.Cu and In1.Cu (layers 0,1).
                         if seg.layer > 1 { continue; }
                         let dx = seg.b.0 - seg.a.0;
@@ -1000,9 +1002,9 @@ fn inject_endpoint_pad_escape(
                 // Blocking all vias here isolates the node and causes
                 // suppression. The penalty steers A* away from using these
                 // unless no other option exists. DRC catches real shorts.
-                for from_layer in 0..NUM_LAYERS as u8 {
+                for from_layer in 0..num_layers as u8 {
                     let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
-                    for to_layer in 0..NUM_LAYERS as u8 {
+                    for to_layer in 0..num_layers as u8 {
                         if from_layer == to_layer { continue; }
                         if entry.iter().any(|e| e.to_layer == to_layer) { continue; }
                         let base_cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
@@ -1019,7 +1021,7 @@ fn inject_endpoint_pad_escape(
         }
 
         // Mechanism B: short-range escape edges (bypass visibility check).
-        for layer in 0..NUM_LAYERS {
+        for layer in 0..num_layers {
             let mut escape_edges: Vec<(u32, f64)> = Vec::new();
             for (other_idx, other_pos) in graph.nodes.iter().enumerate() {
                 let other_idx = other_idx as u32;
@@ -1207,7 +1209,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
     suppressed_fanout: Option<&mut std::collections::HashSet<String>>,
 ) -> RoutingResult {
-    use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS};
+    use crate::obstacles::{LayeredObstacles, Obstacle};
 
     // Snapshot of initial obstacles used to rebuild per pass.
     let initial_obstacles_vec: Vec<Obstacle> = initial_obstacles.to_vec();
@@ -1987,7 +1989,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         seg.a.0, seg.a.1, seg.b.0, seg.b.1,
                         net_trace_inflate,
                         net_name,
-                        if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { crate::obstacles::LAYER_ALL },
+                        if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { crate::obstacles::LAYER_ALL },
                     ));
                 }
             }
@@ -2342,7 +2344,7 @@ fn targeted_ripup_phase(
     layer_name: &dyn Fn(u8) -> String,
     via_conflicts: &std::collections::HashMap<String, Vec<String>>,
 ) -> RipupResult {
-    use crate::obstacles::{LayeredObstacles, Obstacle, NUM_LAYERS, LAYER_ALL};
+    use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::io::Write as _;
 
@@ -2520,7 +2522,7 @@ fn targeted_ripup_phase(
                         seg.a.0, seg.a.1, seg.b.0, seg.b.1,
                         c_inflate,
                         cname,
-                        if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                        if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
                     ));
                 }
             }
@@ -2626,7 +2628,7 @@ fn targeted_ripup_phase(
                                 seg.a.0, seg.a.1, seg.b.0, seg.b.1,
                                 failed_inflate,
                                 failed_net,
-                                if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
                             ));
                         }
                         for via in &route_vias {
@@ -2794,7 +2796,7 @@ fn targeted_ripup_phase(
                                 seg.a.0, seg.a.1, seg.b.0, seg.b.1,
                                 blocker_inflate,
                                 blocker_name,
-                                if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
                             ));
                         }
                         for via in &route_vias {
@@ -3030,7 +3032,7 @@ fn targeted_ripup_phase(
                         for seg in &croute.segments {
                             obs.push(Obstacle::from_segment(
                                 seg.a.0, seg.a.1, seg.b.0, seg.b.1, c_inflate, cname,
-                                if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
                             ));
                         }
                     }
@@ -3092,7 +3094,7 @@ fn targeted_ripup_phase(
                                 for seg in &route3d.segments {
                                     failed_obs_local.push(Obstacle::from_segment(
                                         seg.a.0, seg.a.1, seg.b.0, seg.b.1, failed_inflate, failed_net,
-                                        if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                                        if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
                                     ));
                                 }
                                 for via in &route_vias {
@@ -3202,7 +3204,7 @@ fn targeted_ripup_phase(
                         for seg in &va_segs {
                             obs.push(Obstacle::from_segment(
                                 seg.a.0, seg.a.1, seg.b.0, seg.b.1, va_inflate, &blocker_a_name,
-                                if (seg.layer as usize) < NUM_LAYERS { seg.layer } else { LAYER_ALL },
+                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
                             ));
                         }
                         let victim_b_result = route_victim_multi(&blocker_b_name, &obs);

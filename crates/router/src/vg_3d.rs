@@ -8,7 +8,7 @@
 //! This guarantees a via can land on any node (FreeRouting trick).
 
 use crate::geometry::{Point, CostModel, Stackup};
-use crate::obstacles::{LayeredObstacles, NUM_LAYERS};
+use crate::obstacles::LayeredObstacles;
 use std::collections::HashMap;
 
 /// One on-layer edge: neighbor node + cost.
@@ -32,14 +32,24 @@ pub struct ProductGraph {
     /// Node positions (N entries). Indexed by node_idx (u32).
     pub nodes: Vec<Point>,
     /// Per-layer adjacency: layer_adj[layer][node] = list of LayerEdge.
-    pub layer_adj: [Vec<Vec<LayerEdge>>; NUM_LAYERS],
+    /// Outer Vec length == num layers in the active stackup.
+    pub layer_adj: Vec<Vec<Vec<LayerEdge>>>,
     /// Via edges keyed by (node_idx, from_layer): list of (to_layer, padstack_idx, cost).
     pub via_edges: HashMap<(u32, u8), Vec<ViaEdge>>,
 }
 
 impl ProductGraph {
+    /// Construct an empty product graph sized for `num_layers`.
+    pub fn with_num_layers(num_layers: usize) -> Self {
+        Self {
+            nodes: Vec::new(),
+            layer_adj: (0..num_layers).map(|_| Vec::new()).collect(),
+            via_edges: HashMap::new(),
+        }
+    }
+
     pub fn num_nodes(&self) -> usize { self.nodes.len() }
-    pub fn num_layers(&self) -> usize { NUM_LAYERS }
+    pub fn num_layers(&self) -> usize { self.layer_adj.len() }
 }
 
 /// Build the shared VG node set from the union of all-layer obstacle corners.
@@ -310,6 +320,14 @@ pub fn build_via_edges(
             }
             let lo = padstack.from_layer.min(padstack.to_layer);
             let hi = padstack.from_layer.max(padstack.to_layer);
+            // Clamp padstack span to the stackup's signal-layer range. Padstacks
+            // from the default 4-layer preset may reference layer 3 (B.Cu) on
+            // boards whose router-side stackup only has 2-3 signal layers; in
+            // that case emitting via edges to layer 3 would push A* into a
+            // nonexistent layer_adj index.
+            let nl = stackup.num_layers as u8;
+            if lo >= nl { continue; }
+            let hi = hi.min(nl.saturating_sub(1));
             for from in lo..=hi {
                 for to in lo..=hi {
                     if from == to { continue; }
@@ -338,9 +356,10 @@ impl ProductGraph {
         corner_inflate: f64,
     ) -> Self {
         let nodes = build_vg_nodes(src, tgt, obstacles, corner_inflate);
-        let layer_adj: [Vec<Vec<LayerEdge>>; NUM_LAYERS] = std::array::from_fn(|layer| {
-            build_layer_edges(&nodes, obstacles, layer as u8, own_net, cost_model)
-        });
+        let num_layers = stackup.num_layers;
+        let layer_adj: Vec<Vec<Vec<LayerEdge>>> = (0..num_layers)
+            .map(|layer| build_layer_edges(&nodes, obstacles, layer as u8, own_net, cost_model))
+            .collect();
         let via_edges = build_via_edges(&nodes, obstacles, stackup, own_net, cost_model);
         ProductGraph { nodes, layer_adj, via_edges }
     }
