@@ -689,23 +689,30 @@ pub fn route_one_net_3d_with_locks(
         net_name,
         committed_routes,
         via_keepout_radius,
+        stackup,
     );
 
     // BGA fanout layer lock: prevent A* from immediately hopping back to
     // F.Cu at the escape node, which would orphan the fanout microvia.
-    // Only remove the via edge back to F.Cu (layer 0) at the endpoint —
+    // Only remove the via edge back to F.Cu at the endpoint —
     // transitions to other inner layers (In4.Cu, B.Cu) remain available
     // as escape routes when In1.Cu is congested. The old approach of
     // removing ALL via edges at the endpoint isolated the node when
     // committed routes blocked In1.Cu visibility, causing suppression.
+    //
+    // F.Cu layer comes from padstack[0] (microvia) from_layer — same
+    // padstack that defines the BGA escape span, so no hardcoded 0.
+    let f_cu_layer = stackup.padstacks.first()
+        .map(|ps| ps.from_layer)
+        .unwrap_or(0);
     if src_layer_locked {
         if let Some(edges) = graph.via_edges.get_mut(&(0, src_pad.2)) {
-            edges.retain(|e| e.to_layer != 0); // keep all except back-to-F.Cu
+            edges.retain(|e| e.to_layer != f_cu_layer); // keep all except back-to-F.Cu
         }
     }
     if tgt_layer_locked {
         if let Some(edges) = graph.via_edges.get_mut(&(1, tgt_pad.2)) {
-            edges.retain(|e| e.to_layer != 0);
+            edges.retain(|e| e.to_layer != f_cu_layer);
         }
     }
 
@@ -854,10 +861,17 @@ fn inject_endpoint_pad_escape(
     net_name: &str,
     committed_routes: &[Route3D],
     via_keepout_radius: f64,
+    stackup: &Stackup,
 ) {
     use crate::vg_3d::{LayerEdge, ViaEdge};
 
     let num_layers = graph.num_layers();
+
+    // Read microvia span from padstack[0] instead of hardcoding (0,1).
+    let micro = stackup.padstacks.first()
+        .expect("stackup must have at least one padstack (microvia)");
+    let (micro_f, micro_t) = (micro.from_layer, micro.to_layer);
+    let micro_max_layer = micro_f.max(micro_t);
 
     const ESCAPE_RADIUS_MM: f64 = 2.0;
 
@@ -965,8 +979,8 @@ fn inject_endpoint_pad_escape(
                     let threshold_sq = threshold * threshold;
                     for seg in &route.segments {
                         if (seg.layer as usize) >= num_layers { continue; }
-                        // Microvia only spans F.Cu and In1.Cu (layers 0,1).
-                        if seg.layer > 1 { continue; }
+                        // Microvia only spans from_layer..to_layer of padstack[0].
+                        if seg.layer > micro_max_layer { continue; }
                         let dx = seg.b.0 - seg.a.0;
                         let dy = seg.b.1 - seg.a.1;
                         let len_sq = dx * dx + dy * dy;
@@ -985,8 +999,8 @@ fn inject_endpoint_pad_escape(
                 !hits
             };
             if micro_clear {
-                // Inject microvia edges: F.Cu(0) <-> In1.Cu(1) only.
-                for &(from_layer, to_layer) in &[(0u8, 1u8), (1u8, 0u8)] {
+                // Inject microvia edges: padstack[0] layer pair only.
+                for &(from_layer, to_layer) in &[(micro_f, micro_t), (micro_t, micro_f)] {
                     let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
                     if entry.iter().any(|e| e.to_layer == to_layer) { continue; }
                     let cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
