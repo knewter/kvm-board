@@ -251,6 +251,31 @@ impl Stackup {
     }
 }
 
+impl Stackup {
+    /// Look up a signal-layer index by name (case-sensitive exact match).
+    /// Returns None if the name isn't in this stackup.
+    pub fn index_of(&self, name: &str) -> Option<u8> {
+        self.layer_names.iter().position(|n| n == name).map(|i| i as u8)
+    }
+
+    /// Inverse of `index_of`: get the layer name at a given index.
+    pub fn layer_name_at(&self, idx: u8) -> Option<&str> {
+        self.layer_names.get(idx as usize).map(|s| s.as_str())
+    }
+
+    /// The top signal layer (smallest index). By convention F.Cu, but this
+    /// helper doesn't assume that — it returns whatever is at index 0.
+    pub fn top_signal_layer(&self) -> u8 {
+        0
+    }
+
+    /// The bottom signal layer (largest index). By convention B.Cu, but
+    /// this helper returns whatever is at num_layers - 1.
+    pub fn bottom_signal_layer(&self) -> u8 {
+        (self.num_layers - 1) as u8
+    }
+}
+
 /// Cost model for the 3D product-graph A*.
 #[derive(Debug, Clone)]
 pub struct CostModel {
@@ -398,5 +423,42 @@ mod tests {
         let edges = r.edges();
         let crossings: Vec<_> = edges.iter().filter(|e| line.intersects(e)).collect();
         assert_eq!(crossings.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod stackup_helpers_tests {
+    use super::*;
+
+    fn build_stackup(names: &[&str]) -> Stackup {
+        Stackup {
+            num_layers: names.len(),
+            layer_names: names.iter().map(|s| s.to_string()).collect(),
+            padstacks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn index_of_finds_layer_by_name() {
+        let s = build_stackup(&["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]);
+        assert_eq!(s.index_of("F.Cu"), Some(0));
+        assert_eq!(s.index_of("In1.Cu"), Some(1));
+        assert_eq!(s.index_of("B.Cu"), Some(3));
+        assert_eq!(s.index_of("Does.Not.Exist"), None);
+    }
+
+    #[test]
+    fn layer_name_at_returns_name_or_none() {
+        let s = build_stackup(&["F.Cu", "In1.Cu", "B.Cu"]);
+        assert_eq!(s.layer_name_at(0), Some("F.Cu"));
+        assert_eq!(s.layer_name_at(2), Some("B.Cu"));
+        assert_eq!(s.layer_name_at(5), None);
+    }
+
+    #[test]
+    fn top_and_bottom_signal_layers() {
+        let s = build_stackup(&["F.Cu", "In1.Cu", "B.Cu"]);
+        assert_eq!(s.top_signal_layer(), 0);
+        assert_eq!(s.bottom_signal_layer(), 2);
     }
 }
