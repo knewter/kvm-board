@@ -135,7 +135,7 @@ fn bga_fanout_pass_emits_escape_for_bga_pad() {
     let stackup = Stackup::default_4layer();
     let plane_map: HashMap<String, String> = HashMap::new();
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09);
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
     assert_eq!(result.escapes.len(), 1);
     let escape = &result.escapes[0];
     // F3: with no blocking neighbors, POFV is chosen first (zero-length stub).
@@ -161,7 +161,7 @@ fn bga_fanout_pass_skips_plane_nets() {
     let mut plane_map = HashMap::new();
     plane_map.insert("GND".to_string(), "In2.Cu".to_string());
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09);
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
     assert_eq!(result.escapes.len(), 0);
 }
 
@@ -195,7 +195,7 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
     let stackup = Stackup::default_4layer();
     let plane_map: HashMap<String, String> = HashMap::new();
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09);
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
 
     assert_eq!(result.escapes.len(), 1, "interior BGA should still get an escape (via POFV)");
     let escape = &result.escapes[0];

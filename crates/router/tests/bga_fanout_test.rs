@@ -61,7 +61,6 @@ fn bga_fanout_4x4_escapes_all_signal_nets() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -120,7 +119,6 @@ fn bga_fanout_2coloring_no_collisions() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -225,7 +223,6 @@ fn bga_fanout_skips_plane_nets() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -268,7 +265,6 @@ fn bga_fanout_multiball_net_escapes_each_ball() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -316,7 +312,6 @@ fn bga_fanout_interior_ball_uses_pofv() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -356,7 +351,6 @@ fn bga_fanout_edge_ball_uses_lateral() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -404,7 +398,6 @@ fn bga_fanout_pofv_blocked_falls_back_to_lateral() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -456,7 +449,6 @@ fn bga_fanout_fails_when_all_layers_blocked() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -513,7 +505,6 @@ fn bga_fanout_inside_out_order() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -579,7 +570,6 @@ fn bga_fanout_l_shape_used_when_straight_blocked() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );
@@ -669,7 +659,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
 
     let result = bga_fanout_pass(
         &pad_positions, &bga_pad_nets, &mut obstacles,
-        &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09,
+        &stackup, &plane_map, 0.10, 0.09,
     );
 
     // HDMICN should escape — either via POFV (if it fits at C2) or
@@ -738,7 +728,6 @@ fn bga_fanout_obstacles_registered_after_escape() {
         &mut obstacles,
         &stackup,
         &plane_map,
-        &std::collections::HashSet::new(),
         0.10,
         0.09,
     );

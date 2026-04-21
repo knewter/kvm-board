@@ -327,7 +327,6 @@ pub fn bga_fanout_pass(
     obstacles: &mut LayeredObstacles,
     stackup: &Stackup,
     plane_map: &std::collections::HashMap<String, String>,
-    plane_layer_indices: &std::collections::HashSet<u8>,
     trace_width: f64,
     _bga_escape_clearance: f64,
 ) -> BgaFanoutResult {
@@ -360,15 +359,11 @@ pub fn bga_fanout_pass(
         }
     }
     target_layers.sort_by_key(|&(tl, _)| tl);
-    // Filter plane layers — escape vias can't land on solid-copper planes
-    // because the plane has no routing topology for A* to traverse. Planes
-    // are reached via plane_drop vias in power_vias.rs, not signal escapes.
-    target_layers.retain(|&(tl, _)| !plane_layer_indices.contains(&tl));
     if target_layers.is_empty() {
         // Fallback: original behavior
         target_layers.push((1, 0));
     }
-    eprintln!("  BGA fanout target layers: {:?} (plane layers filtered: {:?})", target_layers, plane_layer_indices);
+    eprintln!("  BGA fanout target layers: {:?}", target_layers);
 
     // Inside-out BGA fanout: inner balls escape first (SOTA technique).
     let bga_center = compute_bga_center(pad_positions, bga_pad_nets);
@@ -3416,21 +3411,6 @@ pub fn route_design_v2_with_debug(
         })
         .unwrap_or_default();
 
-    // Full-stackup layer indices of plane layers (computed from the raw
-    // design.board.stackup entries like "In2.Cu:GND"). The router's own
-    // stackup only contains SIGNAL layers, so we must compute this from
-    // the design's full layer list to filter planes from BGA escape targets.
-    let plane_layer_indices: std::collections::HashSet<u8> = design.board.stackup
-        .as_ref()
-        .map(|stackup| {
-            stackup.iter().enumerate()
-                .filter(|(_, s)| s.contains(':'))
-                .map(|(i, _)| i as u8)
-                .collect()
-        })
-        .unwrap_or_default();
-    eprintln!("  plane layer indices (full stackup): {:?}", plane_layer_indices);
-
     // 1. Build net_pins from pad positions when provided, otherwise fall back
     // to placement centers. BGA escape is now handled natively by the 3D
     // router via config.bga_pad_nets + bga_via_discount (Phase 7.2).
@@ -3527,7 +3507,6 @@ pub fn route_design_v2_with_debug(
                 &mut fanout_obs,
                 &config.stackup,
                 &plane_map,
-                &plane_layer_indices,
                 config.trace_width,
                 bga_escape_clearance,
             );
@@ -3830,6 +3809,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![
                 Component {
@@ -3892,6 +3872,7 @@ mod tests {
                 layers: 2,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![],
             nets: vec![],
@@ -3931,6 +3912,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![
                 Component {
@@ -3990,6 +3972,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![],
             nets: vec![],
@@ -4039,6 +4022,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![
                 Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
@@ -4098,7 +4082,7 @@ mod tests {
             board: Board {
                 name: "corridor".to_string(), description: None, revision: None,
                 width: 100.0, height: 80.0, layers: 2, stackup: None,
-                net_classes: Vec::new(),
+                net_classes: Vec::new(), stackup_vias: Vec::new(),
             },
             components: vec![
                 Component { ref_: "A1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n1") },
@@ -4172,7 +4156,7 @@ mod tests {
         nets.push(Net { name: "vert".to_string(), pins: vec!["VT.1".to_string(), "VB.1".to_string()], port: None, class: None });
 
         let design = DesignGraph {
-            board: Board { name: "dense".to_string(), description: None, revision: None, width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
+            board: Board { name: "dense".to_string(), description: None, revision: None, width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
@@ -4241,6 +4225,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![
                 Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
@@ -4290,7 +4275,7 @@ mod tests {
         };
         let design = DesignGraph {
             board: Board { name: "diag".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
             components: vec![
                 Component { ref_: "D1".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
                 Component { ref_: "D2".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
@@ -4357,7 +4342,7 @@ mod tests {
 
         let design = DesignGraph {
             board: Board { name: "star".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
@@ -4412,7 +4397,7 @@ mod tests {
 
         let design = DesignGraph {
             board: Board { name: "grid8".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
@@ -4522,7 +4507,7 @@ mod tests {
 
         let design = DesignGraph {
             board: Board { name: "bga_hub".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new() },
+                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
             components, nets,
             constraints: None,
             placement: Some(Placement { positions }),
