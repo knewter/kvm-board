@@ -1608,7 +1608,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         let mut net_routes: Vec<RouteResult> = Vec::new();
         let mut net_vias: Vec<ViaResult> = Vec::new();
         let mut net_obstacles: Vec<Obstacle> = Vec::new();
-        let mut net_failed = false;
         // Per-net trace width: power rails get the wider width.
         let net_trace_width = effective_trace_width(net_name);
         let net_trace_inflate = effective_trace_inflate(net_name);
@@ -1627,9 +1626,18 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             .collect();
         let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
 
-        for pair in pins.windows(2) {
-            let src = &pair[0];
-            let tgt = &pair[1];
+        // Phase 4: iterate MST edges rather than consecutive pin pairs so
+        // individual branches are independent. A failed branch no longer
+        // dooms the whole net; we commit partial results and flag the net
+        // for feedback in later passes.
+        let mst_edges = rectilinear_mst_edges(pins);
+        let mut branches_routed: usize = 0;
+        let mut branches_failed: usize = 0;
+        let mut escape_override_consumed = false;
+
+        for &(src_idx, tgt_idx) in mst_edges.iter() {
+            let src = &pins[src_idx];
+            let tgt = &pins[tgt_idx];
             let src_layer = pad_layer(src);
             let tgt_layer = pad_layer(tgt);
 
@@ -1638,20 +1646,27 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             } else {
                 &config.cost_model
             };
-            // If this is the first pair of a net with an active escape
-            // override, try routing with the src layer locked so A* can't
-            // immediately hop back to F.Cu via a phantom via at the escape
-            // node. The fanout pre-pass already emitted a real microvia
-            // there; we need the route to actually leave the escape point
-            // on the inner layer.
+            // Escape override fires only on the FIRST MST edge that touches
+            // pin 0 (the BGA escape pin). Once fired, it is never re-armed
+            // for subsequent edges of the same net.
+            //
+            // If this edge carries the escape override, try routing with
+            // the src layer locked so A* can't immediately hop back to F.Cu
+            // via a phantom via at the escape node. The fanout pre-pass
+            // already emitted a real microvia there; we need the route to
+            // actually leave the escape point on the inner layer.
             //
             // If the locked route fails (no In1.Cu neighbours reachable from
             // the escape node), fall back to an unlocked route AND mark the
             // net for fanout-via suppression so the caller can strip the
             // now-dangling fanout microvia + stub from the output.
-            let is_first_pair = std::ptr::eq(pair.as_ptr(), pins.as_ptr());
-            let has_escape_override = is_first_pair
+            let edge_touches_pin0 = src_idx == 0 || tgt_idx == 0;
+            let has_escape_override = !escape_override_consumed
+                && edge_touches_pin0
                 && escape_overrides.contains_key(net_name);
+            if has_escape_override {
+                escape_override_consumed = true;
+            }
             let mut result = route_one_net_3d_with_locks(
                 net_name,
                 (src.x, src.y, src_layer),
@@ -1733,8 +1748,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     if has_escape_override {
                         pass_local_suppressed.remove(net_name);
                     }
-                    net_failed = true;
-                    break;
+                    branches_failed += 1;
+                    continue;
                 }
             };
 
@@ -1849,13 +1864,13 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                 new_vias = retry_vias;
                             } else {
                                 eprintln!("    via collision retry also collided for {}", net_name);
-                                net_failed = true;
-                                break;
+                                branches_failed += 1;
+                                continue;
                             }
                         }
                         None => {
-                            net_failed = true;
-                            break;
+                            branches_failed += 1;
+                            continue;
                         }
                     }
                 }
@@ -1918,14 +1933,26 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     ));
                 }
             }
+
+            // Branch succeeded — all per-branch accumulator writes above
+            // have completed.
+            branches_routed += 1;
         }
 
-        if net_failed {
+        // Phase 4 per-branch commit semantics:
+        //   0 routed, ≥1 failed → full failure, drop partial artefacts.
+        //   ≥1 routed, ≥1 failed → partial success: commit what routed AND
+        //       flag net in `failed` so later passes boost it for rip-up.
+        //   ≥1 routed, 0 failed → full success (today's behaviour).
+        if branches_failed > 0 && branches_routed == 0 {
             failed.push(net_name.clone());
             continue;
         }
+        if branches_failed > 0 {
+            failed.push(net_name.clone());
+        }
 
-        // Commit this net's artefacts.
+        // Commit this net's artefacts (full or partial).
         routes.append(&mut net_routes);
         vias.append(&mut net_vias);
         for obs in net_obstacles {

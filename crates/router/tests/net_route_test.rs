@@ -44,3 +44,25 @@ fn fanout_artifact_rolled_back_with_net() {
     assert_eq!(oracle.query_bbox(0, (38.0, 47.0, 39.0, 47.5), None).len(), 0,
                "fanout via gone after rollback");
 }
+
+use pcb_router::router::rectilinear_mst_edges;
+use pcb_router::geometry::Point;
+
+#[test]
+fn mst_chain_independence_across_branches() {
+    // Star topology: one BGA pin + 3 cap pads in a tight cluster.
+    // MST should produce 3 edges.
+    let pins = vec![
+        Point::new(40.0, 48.0), // BGA
+        Point::new(10.0, 50.0),
+        Point::new(10.0, 51.0),
+        Point::new(10.0, 52.0),
+    ];
+    let edges = rectilinear_mst_edges(&pins);
+    assert_eq!(edges.len(), 3, "3-pin tree has 3 edges");
+    // BGA is far from the cluster, so MST connects it once; the other two
+    // edges are between cluster pins. The edge involving pin 0 should be
+    // exactly one of the three.
+    let pin0_edges: Vec<_> = edges.iter().filter(|(a, b)| *a == 0 || *b == 0).collect();
+    assert_eq!(pin0_edges.len(), 1, "pin 0 has exactly one MST edge");
+}
