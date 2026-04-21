@@ -12,11 +12,14 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use designgraph::DesignGraph;
 use pcb_placer::config::PlacerConfig;
 use pcb_placer::constraints::apply_constraints;
-use pcb_placer::legalize::{legalize, sa_refine};
+use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
-use crate::feedback::{compute_net_weights, run_drc, score_drc, DrcResult};
+use crate::feedback::{
+    compute_net_weights, run_drc, score_drc, suggest_rotation_by_congestion,
+    suggest_rotation_delta, DrcResult, FailedNetEndpoint,
+};
 use crate::finalize::finalize_pcb;
 use crate::pcb_io::{apply_placement, build_placer_input, extract_footprint_extents};
 
@@ -499,7 +502,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
     // Clean up pre-placement PCB
     let _ = std::fs::remove_file(&pre_pcb);
 
-    let (mut placer_input, constraint_set, fixed_rotations) =
+    let (mut placer_input, constraint_set, mut fixed_rotations) =
         build_placer_input(design, extents_ref);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
@@ -605,6 +608,14 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         eprintln!("  SA refinement (5000 swap iterations)...");
         sa_refine(&mut placer_output, &placer_input, 5000);
 
+        // 2c. Targeted clearance nudge: push apart any pairs within
+        // 0.12mm AABB edge distance so downstream DRC doesn't flag
+        // 0.1mm clearance violations. Only nudges pairs that need it.
+        let nudge_d = clearance_nudge(&mut placer_output, &placer_input, 0.12, 20);
+        if nudge_d > 0.01 {
+            eprintln!("  clearance nudge: {:.2}mm displacement", nudge_d);
+        }
+
         // 3. Apply fixed rotations from edge constraints, then apply placement
         let mut rotations = placer_output.rotations.clone();
         for (&idx, &rot) in &fixed_rotations {
@@ -663,30 +674,22 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // Configure multilayer routing from design stackup
         let total_layers = design.board.layers;
-        let plane_count = design
+        let _plane_count = design
             .board
             .stackup
             .as_ref()
             .map(|st| st.iter().filter(|s| s.contains(':')).count())
             .unwrap_or(if total_layers > 2 { 2 } else { 0 });
-        routing_config.num_signal_layers =
-            (total_layers as usize).saturating_sub(plane_count).max(2);
+        // Build the router stackup + cost model directly from the TOML design.
+        // Replaces the old default_4layer-then-override pattern. Layer names,
+        // layer count, and padstack catalog all come from the TOML.
+        routing_config.stackup = pcb_router::geometry::Stackup::from_design(design);
+        routing_config.signal_layers = routing_config.stackup.layer_names.clone();
+        routing_config.num_signal_layers = routing_config.stackup.num_layers;
 
-        if let Some(ref stackup) = design.board.stackup {
-            routing_config.signal_layers = stackup
-                .iter()
-                .filter(|s| !s.contains(':'))
-                .cloned()
-                .collect();
-            if routing_config.signal_layers.is_empty() {
-                routing_config.signal_layers =
-                    vec!["F.Cu".to_string(), "B.Cu".to_string()];
-            }
-            if !routing_config.signal_layers.is_empty() {
-                routing_config.stackup.layer_names = routing_config.signal_layers.clone();
-                routing_config.stackup.num_layers = routing_config.signal_layers.len();
-            }
-        }
+        // CostModel sized to the new stackup (per-layer and per-via-pair costs
+        // default to uniform values; tuning will come from TOML in a later phase).
+        routing_config.cost_model = pcb_router::geometry::CostModel::from_stackup(&routing_config.stackup);
 
         routing_config.via_cost = 10.0;
         routing_config.bga_pad_nets = bga_pad_nets.clone();
@@ -864,12 +867,21 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let elapsed = round_start.elapsed().as_millis();
         eprintln!("  round {} done in {}ms", round + 1, elapsed);
 
-        // 12. Feedback: adjust net weights for next round
+        // 12. Feedback: adjust net weights AND component rotations for next round
         if round + 1 < config.rounds {
-            let failed_nets = match &drc {
-                Some(d) => d.failed_nets.clone(),
-                None => routing_result.failed.clone(),
-            };
+            // Merge router-reported failures with DRC-reported failures.
+            // The DRC JSON parser sometimes misses net names (descriptions
+            // use "[NET]" rather than "Net: NET" syntax), so the router's
+            // own failure list is the authoritative source for "this net
+            // didn't route".
+            let mut failed_nets: Vec<String> = routing_result.failed.clone();
+            if let Some(d) = &drc {
+                for n in &d.failed_nets {
+                    if !failed_nets.contains(n) {
+                        failed_nets.push(n.clone());
+                    }
+                }
+            }
 
             let net_names: Vec<String> = placer_input
                 .netlist
@@ -880,6 +892,83 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
             let weights = compute_net_weights(&net_names, &failed_nets, 1.0, 2.0);
             placer_input.net_weights = Some(weights);
+
+            // Rotation feedback: for each component with ≥2 failed-net pins,
+            // see if rotating it would put those pins on the side facing
+            // their targets. Only apply hints to BGA components — small
+            // SMD parts have too few pins for meaningful rotation signal,
+            // and edge connectors already have constrained rotations.
+            // Rotation feedback: compute and apply rotation hints from
+            // failed routing. The placer's HPWL gradient and SA refine
+            // now read rotated pin offsets via PlacerInput.rotation_hints
+            // (pcb_placer::types::pin_world), so applying hints triggers
+            // a real re-placement that clusters surrounding components
+            // around the rotated pin layout.
+            //
+            // Disable with ROTATION_HINTS_APPLY=0.
+            if !failed_nets.is_empty() {
+                let pad_map_for_hints: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> =
+                    if let Some(ref raw) = pad_positions_raw {
+                        parse_pad_positions(raw).0
+                    } else {
+                        HashMap::new()
+                    };
+                let rotation_hints = compute_component_rotation_hints(
+                    &failed_nets,
+                    &placer_input,
+                    &placer_output,
+                    &bga_refs,
+                    &pad_map_for_hints,
+                );
+                // Rotation hints default ON. The corridor-aware metric
+                // (L-shape global router congestion scoring) correctly
+                // declines to rotate when no rotation improves
+                // routability — so applying hints is now safe.
+                // Verified on the kvm-board: metric scored 0°
+                // (overuse=38) as best vs +90°(50)/180°(56)/-90°(62),
+                // matching the empirical 4-rotation DRC sweep where
+                // only 0° improved.
+                //
+                // Override with ROTATION_HINTS_APPLY=0 to disable, or
+                // ROTATION_HINT_METRIC=angular to use the older
+                // angular-misalignment metric.
+                let apply = std::env::var("ROTATION_HINTS_APPLY")
+                    .map(|v| v != "0")
+                    .unwrap_or(true);
+                // Optional override for empirical testing: FORCE_BGA_ROTATION=N
+                // (degrees, snapped to 0/90/180/-90) replaces the algorithm's
+                // suggestion for the BGA component.
+                let forced: Option<f64> = std::env::var("FORCE_BGA_ROTATION")
+                    .ok()
+                    .and_then(|s| s.parse::<f64>().ok());
+                for (comp_idx, delta_deg) in &rotation_hints {
+                    let current = fixed_rotations.get(comp_idx).copied().unwrap_or(0.0);
+                    let effective_delta = forced.unwrap_or(*delta_deg);
+                    let new_rot = (current + effective_delta).rem_euclid(360.0);
+                    let suffix = if let Some(f) = forced {
+                        format!(" — FORCED to {:+.0}°", f)
+                    } else if apply {
+                        " — APPLIED".to_string()
+                    } else {
+                        " — info only".to_string()
+                    };
+                    eprintln!(
+                        "  rotation hint: {} {:+.0}° (was {:.0}°, → {:.0}°){}",
+                        placer_input.components[*comp_idx].ref_name,
+                        delta_deg,
+                        current,
+                        new_rot,
+                        suffix,
+                    );
+                    if apply || forced.is_some() {
+                        fixed_rotations.insert(*comp_idx, new_rot);
+                        // Also push into the placer's input so HPWL
+                        // gradient + SA refine + RUDY all see the
+                        // rotated pin world positions.
+                        placer_input.rotation_hints.insert(*comp_idx, new_rot);
+                    }
+                }
+            }
         }
 
         round_results.push(RoundResult {
@@ -905,4 +994,131 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         best_score,
         output_path: config.output_path.clone(),
     }
+}
+
+/// For each component with ≥2 failed-net pins, suggest a 90°-snapped
+/// rotation. Default scoring is corridor-aware: temporarily mutate the
+/// rotation, recompute L-shape global-router congestion, pick the
+/// rotation with lowest predicted over-utilisation. Falls back to the
+/// angular-misalignment metric (`suggest_rotation_delta`) when the env
+/// var ROTATION_HINT_METRIC=angular is set.
+///
+/// Why corridor-aware: angular misalignment minimises the angle
+/// between failed pins and their targets, but this can pick rotations
+/// that simultaneously misalign other pins on the same component. The
+/// L-shape congestion metric directly estimates "how full are the
+/// routing corridors" — rotations that spread demand across more
+/// layers/regions score better, and rotations that concentrate demand
+/// (or worsen it) score worse.
+///
+/// Only emits hints for BGA components — small SMD parts have too few
+/// pins for the signal to be meaningful, and edge connectors already
+/// have constrained rotations.
+fn compute_component_rotation_hints(
+    failed_nets: &[String],
+    placer_input: &pcb_placer::types::PlacerInput,
+    placer_output: &pcb_placer::types::PlacerOutput,
+    bga_refs: &HashSet<String>,
+    pad_map: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> std::collections::HashMap<usize, f64> {
+    let positions = &placer_output.positions;
+    use std::collections::HashMap as StdMap;
+
+    let mut by_component: StdMap<usize, Vec<FailedNetEndpoint>> = StdMap::new();
+
+    for net_name in failed_nets {
+        // Find the placer's view of this net (gives candidate components).
+        let net_pins = match placer_input.netlist.nets.iter().find(|n| &n.name == net_name) {
+            Some(n) => &n.pins,
+            None => continue,
+        };
+        if net_pins.len() < 2 {
+            continue;
+        }
+        // Real pad world positions for this net.
+        let pads = match pad_map.get(net_name) {
+            Some(p) if p.len() >= 2 => p,
+            _ => continue,
+        };
+
+        // For each pad, assign it to the closest component on this net's
+        // pin list. (One pad per net pin, but not necessarily in the
+        // same order — match by proximity.)
+        let mut assignments: Vec<(usize, (f64, f64))> = Vec::with_capacity(pads.len());
+        for &(px, py, _, _, _, _, _) in pads {
+            let mut best_idx = net_pins[0].comp_idx;
+            let mut best_d = f64::INFINITY;
+            for pin in net_pins {
+                let (cx, cy) = positions[pin.comp_idx];
+                let d = (cx - px).powi(2) + (cy - py).powi(2);
+                if d < best_d {
+                    best_d = d;
+                    best_idx = pin.comp_idx;
+                }
+            }
+            assignments.push((best_idx, (px, py)));
+        }
+
+        // For each (component, pad), the target is the mean of all OTHER
+        // pads on this net. The pin offset is pad_world - comp_world
+        // (this captures the current rotation since pad positions come
+        // from the finalized, post-rotation PCB).
+        for (i, &(comp_idx, (px, py))) in assignments.iter().enumerate() {
+            let mut tx_sum = 0.0;
+            let mut ty_sum = 0.0;
+            let mut tn = 0.0;
+            for (j, &(_, (qx, qy))) in assignments.iter().enumerate() {
+                if i == j {
+                    continue;
+                }
+                tx_sum += qx;
+                ty_sum += qy;
+                tn += 1.0;
+            }
+            if tn < 1.0 {
+                continue;
+            }
+            let target_world = (tx_sum / tn, ty_sum / tn);
+            let (cx, cy) = positions[comp_idx];
+            let endpoint = FailedNetEndpoint {
+                pin_offset: (px - cx, py - cy),
+                target_world,
+            };
+            by_component
+                .entry(comp_idx)
+                .or_insert_with(Vec::new)
+                .push(endpoint);
+        }
+    }
+
+    let mut hints = HashMap::new();
+    let use_angular = std::env::var("ROTATION_HINT_METRIC")
+        .map(|v| v == "angular")
+        .unwrap_or(false);
+    for (comp_idx, endpoints) in by_component {
+        let comp = &placer_input.components[comp_idx];
+        if comp.fixed {
+            continue;
+        }
+        let bare_ref = comp
+            .ref_name
+            .rsplit('.')
+            .next()
+            .unwrap_or(&comp.ref_name)
+            .to_string();
+        if !bga_refs.contains(&bare_ref) && !bga_refs.contains(&comp.ref_name) {
+            continue;
+        }
+        let suggestion = if use_angular {
+            let pos = positions[comp_idx];
+            suggest_rotation_delta(pos, &endpoints)
+        } else {
+            // Default: corridor-aware metric using L-shape global router
+            suggest_rotation_by_congestion(comp_idx, placer_input, placer_output)
+        };
+        if let Some(delta) = suggestion {
+            hints.insert(comp_idx, delta);
+        }
+    }
+    hints
 }
