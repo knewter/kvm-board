@@ -251,6 +251,61 @@ impl Stackup {
 }
 
 impl Stackup {
+    /// Build a Stackup from a parsed TOML design. Layer names come from
+    /// `design.board.stackup` with plane annotations stripped
+    /// (e.g. "In2.Cu:GND" is excluded; only signal layers remain).
+    /// Padstacks come from `design.board.stackup_vias`, with their
+    /// `from`/`to` layer NAMES resolved to signal-only indices.
+    /// Padstacks referencing plane layers are silently skipped.
+    pub fn from_design(design: &designgraph::model::DesignGraph) -> Self {
+        let layer_names: Vec<String> = design.board.stackup
+            .as_ref()
+            .map(|entries| {
+                entries.iter()
+                    .filter(|e| !e.contains(':'))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_else(|| vec!["F.Cu".into(), "B.Cu".into()]);
+
+        let num_layers = layer_names.len();
+        let index_of = |name: &str| -> Option<u8> {
+            layer_names.iter().position(|n| n == name).map(|i| i as u8)
+        };
+
+        let mut skipped_count = 0usize;
+        let padstacks: Vec<ViaPadstack> = design.board.stackup_vias.iter()
+            .filter_map(|v| {
+                let from_layer = index_of(&v.from);
+                let to_layer = index_of(&v.to);
+                match (from_layer, to_layer) {
+                    (Some(f), Some(t)) => Some(ViaPadstack {
+                        from_layer: f, to_layer: t,
+                        pad_diameter: v.pad_diameter,
+                        drill: v.drill,
+                        clearance: v.clearance,
+                    }),
+                    _ => {
+                        skipped_count += 1;
+                        eprintln!(
+                            "warning: skipping stackup_via [{}: {} → {}] — layer name(s) not in signal stackup",
+                            v.name.as_deref().unwrap_or("?"),
+                            v.from, v.to
+                        );
+                        None
+                    }
+                }
+            })
+            .collect();
+
+        if skipped_count > 0 {
+            eprintln!("  Stackup::from_design: {} padstacks skipped (unresolved layer names)",
+                skipped_count);
+        }
+
+        Stackup { num_layers, layer_names, padstacks }
+    }
+
     /// Look up a signal-layer index by name (case-sensitive exact match).
     /// Returns None if the name isn't in this stackup.
     pub fn index_of(&self, name: &str) -> Option<u8> {
@@ -500,5 +555,105 @@ mod cost_model_runtime_tests {
         for i in 0..6 {
             assert_eq!(cm.via_cost[i][i], 0.0, "diagonal[{}] must be 0", i);
         }
+    }
+}
+
+#[cfg(test)]
+mod from_design_tests {
+    use super::*;
+    use designgraph::model::board::{Board, ViaPadstackSpec};
+    use designgraph::model::DesignGraph;
+
+    fn minimal_design_with_stackup(stackup: Vec<String>, vias: Vec<ViaPadstackSpec>) -> DesignGraph {
+        DesignGraph {
+            board: Board {
+                name: "test".into(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 100.0,
+                layers: stackup.len() as u8,
+                stackup: Some(stackup),
+                net_classes: Vec::new(),
+                stackup_vias: vias,
+            },
+            components: Vec::new(),
+            nets: Vec::new(),
+            constraints: None,
+            placement: None,
+            routing: None,
+            violations: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn from_design_strips_plane_annotations_from_layer_names() {
+        let design = minimal_design_with_stackup(
+            vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu:GND".into(), "B.Cu".into()],
+            Vec::new(),
+        );
+        let stackup = Stackup::from_design(&design);
+        // Signal layers only (plane stripped)
+        assert_eq!(stackup.layer_names, vec!["F.Cu", "In1.Cu", "B.Cu"]);
+        assert_eq!(stackup.num_layers, 3);
+        assert_eq!(stackup.padstacks.len(), 0);
+    }
+
+    #[test]
+    fn from_design_resolves_padstack_layer_names_to_signal_indices() {
+        let design = minimal_design_with_stackup(
+            vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu:GND".into(),
+                 "In3.Cu:+3V3".into(), "In4.Cu:+1V2".into(), "B.Cu".into()],
+            vec![
+                ViaPadstackSpec {
+                    from: "F.Cu".into(), to: "In1.Cu".into(),
+                    pad_diameter: 0.25, drill: 0.15, clearance: 0.09,
+                    name: Some("microvia".into()),
+                },
+                ViaPadstackSpec {
+                    from: "F.Cu".into(), to: "B.Cu".into(),
+                    pad_diameter: 0.45, drill: 0.20, clearance: 0.15,
+                    name: Some("through".into()),
+                },
+            ],
+        );
+        let stackup = Stackup::from_design(&design);
+        // 6-layer TOML with 3 planes → 3 signal layers
+        assert_eq!(stackup.layer_names, vec!["F.Cu", "In1.Cu", "B.Cu"]);
+        assert_eq!(stackup.num_layers, 3);
+        assert_eq!(stackup.padstacks.len(), 2);
+        // microvia: F.Cu (0) → In1.Cu (1)
+        assert_eq!(stackup.padstacks[0].from_layer, 0);
+        assert_eq!(stackup.padstacks[0].to_layer, 1);
+        assert!((stackup.padstacks[0].pad_diameter - 0.25).abs() < 1e-9);
+        // through: F.Cu (0) → B.Cu (2 — signal-only index)
+        assert_eq!(stackup.padstacks[1].from_layer, 0);
+        assert_eq!(stackup.padstacks[1].to_layer, 2);
+    }
+
+    #[test]
+    fn from_design_skips_padstacks_referencing_plane_layers() {
+        // A padstack that references a plane layer (In2.Cu) by name can't
+        // resolve because planes are stripped. Should be silently dropped
+        // with a warning.
+        let design = minimal_design_with_stackup(
+            vec!["F.Cu".into(), "In2.Cu:GND".into(), "B.Cu".into()],
+            vec![
+                ViaPadstackSpec {
+                    from: "F.Cu".into(), to: "In2.Cu".into(),
+                    pad_diameter: 0.30, drill: 0.15, clearance: 0.15,
+                    name: None,
+                },
+                ViaPadstackSpec {
+                    from: "F.Cu".into(), to: "B.Cu".into(),
+                    pad_diameter: 0.45, drill: 0.20, clearance: 0.15,
+                    name: None,
+                },
+            ],
+        );
+        let stackup = Stackup::from_design(&design);
+        // Only the F.Cu→B.Cu padstack resolves; F.Cu→In2.Cu is skipped.
+        assert_eq!(stackup.padstacks.len(), 1);
+        assert!((stackup.padstacks[0].pad_diameter - 0.45).abs() < 1e-9);
     }
 }
