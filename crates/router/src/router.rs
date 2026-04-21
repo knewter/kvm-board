@@ -327,6 +327,7 @@ pub fn bga_fanout_pass(
     obstacles: &mut LayeredObstacles,
     stackup: &Stackup,
     plane_map: &std::collections::HashMap<String, String>,
+    plane_layer_indices: &std::collections::HashSet<u8>,
     trace_width: f64,
     _bga_escape_clearance: f64,
 ) -> BgaFanoutResult {
@@ -359,11 +360,15 @@ pub fn bga_fanout_pass(
         }
     }
     target_layers.sort_by_key(|&(tl, _)| tl);
+    // Filter plane layers — escape vias can't land on solid-copper planes
+    // because the plane has no routing topology for A* to traverse. Planes
+    // are reached via plane_drop vias in power_vias.rs, not signal escapes.
+    target_layers.retain(|&(tl, _)| !plane_layer_indices.contains(&tl));
     if target_layers.is_empty() {
         // Fallback: original behavior
         target_layers.push((1, 0));
     }
-    eprintln!("  BGA fanout target layers: {:?}", target_layers);
+    eprintln!("  BGA fanout target layers: {:?} (plane layers filtered: {:?})", target_layers, plane_layer_indices);
 
     // Inside-out BGA fanout: inner balls escape first (SOTA technique).
     let bga_center = compute_bga_center(pad_positions, bga_pad_nets);
@@ -3294,6 +3299,21 @@ pub fn route_design_v2_with_debug(
         })
         .unwrap_or_default();
 
+    // Full-stackup layer indices of plane layers (computed from the raw
+    // design.board.stackup entries like "In2.Cu:GND"). The router's own
+    // stackup only contains SIGNAL layers, so we must compute this from
+    // the design's full layer list to filter planes from BGA escape targets.
+    let plane_layer_indices: std::collections::HashSet<u8> = design.board.stackup
+        .as_ref()
+        .map(|stackup| {
+            stackup.iter().enumerate()
+                .filter(|(_, s)| s.contains(':'))
+                .map(|(i, _)| i as u8)
+                .collect()
+        })
+        .unwrap_or_default();
+    eprintln!("  plane layer indices (full stackup): {:?}", plane_layer_indices);
+
     // 1. Build net_pins from pad positions when provided, otherwise fall back
     // to placement centers. BGA escape is now handled natively by the 3D
     // router via config.bga_pad_nets + bga_via_discount (Phase 7.2).
@@ -3390,6 +3410,7 @@ pub fn route_design_v2_with_debug(
                 &mut fanout_obs,
                 &config.stackup,
                 &plane_map,
+                &plane_layer_indices,
                 config.trace_width,
                 bga_escape_clearance,
             );

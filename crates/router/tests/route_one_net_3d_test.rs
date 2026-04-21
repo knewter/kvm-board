@@ -135,7 +135,7 @@ fn bga_fanout_pass_emits_escape_for_bga_pad() {
     let stackup = Stackup::default_4layer();
     let plane_map: HashMap<String, String> = HashMap::new();
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09);
     assert_eq!(result.escapes.len(), 1);
     let escape = &result.escapes[0];
     // F3: with no blocking neighbors, POFV is chosen first (zero-length stub).
@@ -161,7 +161,7 @@ fn bga_fanout_pass_skips_plane_nets() {
     let mut plane_map = HashMap::new();
     plane_map.insert("GND".to_string(), "In2.Cu".to_string());
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09);
     assert_eq!(result.escapes.len(), 0);
 }
 
@@ -195,7 +195,7 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
     let stackup = Stackup::default_4layer();
     let plane_map: HashMap<String, String> = HashMap::new();
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, 0.10, 0.09);
+    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &std::collections::HashSet::new(), 0.10, 0.09);
 
     assert_eq!(result.escapes.len(), 1, "interior BGA should still get an escape (via POFV)");
     let escape = &result.escapes[0];
@@ -204,4 +204,64 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
         "POFV escape x should match pad x");
     assert!((escape.escape_position.1 - escape.pad_position.1).abs() < 1e-9,
         "POFV escape y should match pad y");
+}
+
+/// Reproduces the observed bug where HDMICN routes from its BGA pad
+/// directly through a GND BGA pad position. GND pad obstacles are
+/// registered as `__pad_obstacle__GND` and should block foreign nets
+/// from crossing them.
+#[test]
+fn route_does_not_cross_foreign_power_pad() {
+    // HDMICN source at C2 (38.545, 47.311), target at HDMI connector.
+    // GND pad at A2 (38.545, 46.311) two rows north — foreign-net pad
+    // that must block any HDMICN route passing through (38.545, 46.311).
+    let inflate = 0.15; // trace_hw(0.05) + clearance(0.10)
+    let gnd_x = 38.5448;
+    let gnd_y = 46.3113;
+    let gnd_hw = 0.175;
+    let obstacles = LayeredObstacles::new(vec![
+        // GND pad obstacle on F.Cu (how the pipeline registers plane-backed pads)
+        Obstacle {
+            x_min: gnd_x - gnd_hw - inflate,
+            y_min: gnd_y - gnd_hw - inflate,
+            x_max: gnd_x + gnd_hw + inflate,
+            y_max: gnd_y + gnd_hw + inflate,
+            net: "__pad_obstacle__GND".to_string(),
+            layer: LAYER_F_CU,
+        },
+    ]);
+    let stackup = Stackup::default_4layer();
+    let cm = CostModel::default_4layer();
+    let result = route_one_net_3d(
+        "HDMICN",
+        (38.5448, 47.3113, LAYER_F_CU),
+        (24.75, 10.795, LAYER_F_CU),
+        &obstacles, &stackup, &cm, 0.10, 0.05,
+    );
+    let (route, _vias) = match result {
+        Some(r) => r,
+        None => return, // no path is an acceptable outcome
+    };
+
+    // Route must not pass through the GND pad center.
+    let pad_body_hw = gnd_hw;
+    for seg in &route.segments {
+        let (ax, ay) = seg.a;
+        let (bx, by) = seg.b;
+        // Does the segment cross through the GND pad body (not just the
+        // inflated clearance ring, but the copper rectangle itself)?
+        let pad_obs = Obstacle {
+            x_min: gnd_x - pad_body_hw,
+            y_min: gnd_y - pad_body_hw,
+            x_max: gnd_x + pad_body_hw,
+            y_max: gnd_y + pad_body_hw,
+            net: "__pad_obstacle__GND".to_string(),
+            layer: LAYER_F_CU,
+        };
+        assert!(
+            !pad_obs.blocks_segment(ax, ay, bx, by),
+            "HDMICN segment ({:.3},{:.3})→({:.3},{:.3}) on layer {} crosses GND pad at ({:.3},{:.3})",
+            ax, ay, bx, by, seg.layer, gnd_x, gnd_y
+        );
+    }
 }
