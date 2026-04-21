@@ -709,6 +709,65 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     }
 }
 
+/// Stacked microvia: when a padstack In1.Cu→B.Cu exists (at BGA-pitch-fitting
+/// size), bga_fanout_pass should populate stacked_to_layer on each escape so
+/// the router can route on either layer.
+#[test]
+fn bga_fanout_emits_stacked_microvia_when_padstack_available() {
+    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::{LayeredObstacles, ViaPadstack};
+    use pcb_router::router::bga_fanout_pass;
+    use std::collections::{HashMap, HashSet};
+
+    // Synthetic 3-signal-layer stackup (F, In1, B) with BOTH
+    // F→In1 microvia AND In1→B stacked microvia at BGA-pitch sizes.
+    let stackup = Stackup {
+        num_layers: 3,
+        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+        padstacks: vec![
+            ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
+            ViaPadstack { from_layer: 1, to_layer: 2, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
+        ],
+    };
+
+    // Single BGA ball with a far destination
+    let mut pad_positions = HashMap::new();
+    let mut bga_pad_nets = HashSet::new();
+    pad_positions.insert(
+        "NET1".to_string(),
+        vec![
+            (10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0), // BGA ball
+            (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0),   // destination
+        ],
+    );
+    bga_pad_nets.insert("NET1".to_string());
+
+    let mut obstacles = LayeredObstacles::new(Vec::new());
+    let plane_map = HashMap::new();
+    let result = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        0.10,
+        0.09,
+    );
+
+    assert!(!result.escapes.is_empty(), "should emit at least one escape");
+    let esc = &result.escapes[0];
+    assert_eq!(esc.inner_layer, 1, "first microvia drops to In1.Cu");
+    assert_eq!(
+        esc.stacked_to_layer,
+        Some(2),
+        "stacked microvia extends to B.Cu (signal-layer index 2 in 3-layer signal stackup)"
+    );
+    assert!(
+        esc.stacked_via_padstack_idx.is_some(),
+        "stacked padstack index populated"
+    );
+}
+
 #[test]
 fn bga_fanout_obstacles_registered_after_escape() {
     // After a successful escape emits a via + stub, the obstacles set must

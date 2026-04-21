@@ -196,6 +196,13 @@ pub struct BgaEscape {
     pub via_padstack_idx: u32,
     /// For L-shaped escapes: intermediate turn point between pad and escape.
     pub mid_point: Option<(f64, f64)>,
+    /// Stacked microvia: optional second via from inner_layer to a
+    /// deeper layer (typically B.Cu). When set, the router's A* can
+    /// continue routing on EITHER inner_layer or stacked_to_layer,
+    /// doubling the effective escape channel capacity. None if no
+    /// stacked padstack fits at the escape location.
+    pub stacked_to_layer: Option<u8>,
+    pub stacked_via_padstack_idx: Option<u32>,
 }
 
 /// Result of the BGA fanout pre-pass: list of escapes that successfully
@@ -308,6 +315,40 @@ pub fn rectilinear_mst_edges(pins: &[Point]) -> Vec<(usize, usize)> {
         }
     }
     edges
+}
+
+/// Detect a stacked microvia padstack: starts at `target_layer` (where the
+/// primary microvia lands) and goes deeper, with a BGA-pitch-compatible
+/// keepout (pad/2 + clearance ≤ 0.22mm). Returns Some((deeper_layer, idx))
+/// iff such a padstack exists AND it physically fits at (x, y) given the
+/// current obstacle set. Prefers the deepest deeper layer (typically B.Cu)
+/// because that's where the extra routing channel is most valuable.
+fn detect_stacked_microvia(
+    stackup: &Stackup,
+    obstacles: &LayeredObstacles,
+    target_layer: u8,
+    x: f64,
+    y: f64,
+    net_name: &str,
+) -> (Option<u8>, Option<u32>) {
+    let mut best: Option<(u8, u32)> = None;
+    for (idx, ps) in stackup.padstacks.iter().enumerate() {
+        let ps_from = ps.from_layer.min(ps.to_layer);
+        let ps_to = ps.from_layer.max(ps.to_layer);
+        if ps_from == target_layer && ps_to > target_layer {
+            let keepout = ps.pad_diameter / 2.0 + ps.clearance;
+            if keepout <= 0.22 && obstacles.via_fits_at(x, y, ps, Some(net_name)) {
+                // Prefer the deepest target (maximizes routing reach)
+                if best.map_or(true, |(lt, _)| ps_to > lt) {
+                    best = Some((ps_to, idx as u32));
+                }
+            }
+        }
+    }
+    match best {
+        Some((tl, idx)) => (Some(tl), Some(idx)),
+        None => (None, None),
+    }
 }
 
 /// BGA fanout pre-pass (Phase 1 Task 1.3).
@@ -424,6 +465,8 @@ pub fn bga_fanout_pass(
                 // geometrically impossible. Try dropping the via directly at
                 // the pad center; if it fits, emit a zero-length-stub escape.
                 if obstacles.via_fits_at(cx, cy, via_ps, Some(net_name.as_str())) {
+                    let (stacked_to_layer, stacked_via_padstack_idx) =
+                        detect_stacked_microvia(stackup, obstacles, target_layer, cx, cy, net_name);
                     result.escapes.push(BgaEscape {
                         net_name: net_name.clone(),
                         pad_position: (cx, cy),
@@ -432,12 +475,28 @@ pub fn bga_fanout_pass(
                         inner_layer: target_layer,
                         via_padstack_idx: padstack_idx as u32,
                         mid_point: None,
+                        stacked_to_layer,
+                        stacked_via_padstack_idx,
                     });
                     let via_half = via_ps.pad_diameter / 2.0;
                     for l in [f_cu, target_layer] {
                         obstacles.push(Obstacle::from_pad(
                             cx, cy, via_half, via_half, via_ps.clearance, net_name, l,
                         ));
+                    }
+                    // Commit stacked microvia obstacles across its layer span
+                    if let (Some(stacked_to), Some(stacked_idx)) =
+                        (stacked_to_layer, stacked_via_padstack_idx)
+                    {
+                        let sps = &stackup.padstacks[stacked_idx as usize];
+                        let s_half = sps.pad_diameter / 2.0;
+                        let lo = target_layer.min(stacked_to);
+                        let hi = target_layer.max(stacked_to);
+                        for l in lo..=hi {
+                            obstacles.push(Obstacle::from_pad(
+                                cx, cy, s_half, s_half, sps.clearance, net_name, l,
+                            ));
+                        }
                     }
                     ball_emitted = true;
                     emitted_any = true;
@@ -474,6 +533,8 @@ pub fn bga_fanout_pass(
                             continue;
                         }
 
+                        let (stacked_to_layer, stacked_via_padstack_idx) =
+                            detect_stacked_microvia(stackup, obstacles, target_layer, ex, ey, net_name);
                         result.escapes.push(BgaEscape {
                             net_name: net_name.clone(),
                             pad_position: (cx, cy),
@@ -482,6 +543,8 @@ pub fn bga_fanout_pass(
                             inner_layer: target_layer,
                             via_padstack_idx: padstack_idx as u32,
                             mid_point: None,
+                            stacked_to_layer,
+                            stacked_via_padstack_idx,
                         });
 
                         let stub_half = trace_width / 2.0;
@@ -493,6 +556,20 @@ pub fn bga_fanout_pass(
                             obstacles.push(Obstacle::from_pad(
                                 ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                             ));
+                        }
+                        // Commit stacked microvia obstacles across its layer span
+                        if let (Some(stacked_to), Some(stacked_idx)) =
+                            (stacked_to_layer, stacked_via_padstack_idx)
+                        {
+                            let sps = &stackup.padstacks[stacked_idx as usize];
+                            let s_half = sps.pad_diameter / 2.0;
+                            let lo = target_layer.min(stacked_to);
+                            let hi = target_layer.max(stacked_to);
+                            for l in lo..=hi {
+                                obstacles.push(Obstacle::from_pad(
+                                    ex, ey, s_half, s_half, sps.clearance, net_name, l,
+                                ));
+                            }
                         }
                         ball_emitted = true;
                         emitted_any = true;
@@ -561,6 +638,8 @@ pub fn bga_fanout_pass(
                                     continue;
                                 }
 
+                                let (stacked_to_layer, stacked_via_padstack_idx) =
+                                    detect_stacked_microvia(stackup, obstacles, target_layer, ex, ey, net_name);
                                 result.escapes.push(BgaEscape {
                                     net_name: net_name.clone(),
                                     pad_position: (cx, cy),
@@ -569,6 +648,8 @@ pub fn bga_fanout_pass(
                                     inner_layer: target_layer,
                                     via_padstack_idx: padstack_idx as u32,
                                     mid_point: Some((mid_x, mid_y)),
+                                    stacked_to_layer,
+                                    stacked_via_padstack_idx,
                                 });
 
                                 let stub_half = trace_width / 2.0 + clearance;
@@ -584,6 +665,20 @@ pub fn bga_fanout_pass(
                                     obstacles.push(Obstacle::from_pad(
                                         ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                                     ));
+                                }
+                                // Commit stacked microvia obstacles across its layer span
+                                if let (Some(stacked_to), Some(stacked_idx)) =
+                                    (stacked_to_layer, stacked_via_padstack_idx)
+                                {
+                                    let sps = &stackup.padstacks[stacked_idx as usize];
+                                    let s_half = sps.pad_diameter / 2.0;
+                                    let lo = target_layer.min(stacked_to);
+                                    let hi = target_layer.max(stacked_to);
+                                    for l in lo..=hi {
+                                        obstacles.push(Obstacle::from_pad(
+                                            ex, ey, s_half, s_half, sps.clearance, net_name, l,
+                                        ));
+                                    }
                                 }
 
                                 emitted = true;
@@ -3535,10 +3630,16 @@ pub fn route_design_v2_with_debug(
                 config.trace_width,
                 bga_escape_clearance,
             );
+            let stacked_count = fanout_result
+                .escapes
+                .iter()
+                .filter(|e| e.stacked_to_layer.is_some())
+                .count();
             eprintln!(
-                "  BGA fanout pre-pass: {} escapes emitted (of {} BGA nets)",
+                "  BGA fanout pre-pass: {} escapes emitted (of {} BGA nets), {} stacked microvias emitted",
                 fanout_result.escapes.len(),
-                config.bga_pad_nets.len()
+                config.bga_pad_nets.len(),
+                stacked_count,
             );
             // Promote fanout escapes into pipeline artefacts + obstacle set.
             for escape in &fanout_result.escapes {
@@ -3603,6 +3704,32 @@ pub fn route_design_v2_with_debug(
                             .unwrap_or_else(|| format!("Layer{}", escape.inner_layer)),
                     ),
                 });
+                // Stacked microvia at the SAME (x, y), continuing from
+                // inner_layer to a deeper layer (typically B.Cu). This
+                // doubles the effective escape channel capacity by letting
+                // the downstream A* start routing on either layer.
+                if let (Some(stacked_to), Some(stacked_idx)) =
+                    (escape.stacked_to_layer, escape.stacked_via_padstack_idx)
+                {
+                    let sps = &config.stackup.padstacks[stacked_idx as usize];
+                    fanout_via_results.push(ViaResult {
+                        net_name: escape.net_name.clone(),
+                        x: escape.escape_position.0,
+                        y: escape.escape_position.1,
+                        diameter: sps.pad_diameter,
+                        drill: sps.drill,
+                        layers: (
+                            config.stackup.layer_names
+                                .get(escape.inner_layer as usize)
+                                .cloned()
+                                .unwrap_or_else(|| format!("Layer{}", escape.inner_layer)),
+                            config.stackup.layer_names
+                                .get(stacked_to as usize)
+                                .cloned()
+                                .unwrap_or_else(|| format!("Layer{}", stacked_to)),
+                        ),
+                    });
+                }
             }
             // Add ONLY the fanout stub/via obstacles to initial_obs
             // (not the rebuilt pad obstacles with tighter clearance).
@@ -3642,6 +3769,22 @@ pub fn route_design_v2_with_debug(
                         escape.escape_position.0, escape.escape_position.1,
                         via_half, via_half, config.clearance, &escape.net_name, l,
                     ));
+                }
+                // Stacked microvia obstacles across its full layer span so
+                // the main routing pass treats the stacked via as committed.
+                if let (Some(stacked_to), Some(stacked_idx)) =
+                    (escape.stacked_to_layer, escape.stacked_via_padstack_idx)
+                {
+                    let sps = &config.stackup.padstacks[stacked_idx as usize];
+                    let s_half = sps.pad_diameter / 2.0;
+                    let lo = escape.inner_layer.min(stacked_to);
+                    let hi = escape.inner_layer.max(stacked_to);
+                    for l in lo..=hi {
+                        initial_obs.push(crate::obstacles::Obstacle::from_pad(
+                            escape.escape_position.0, escape.escape_position.1,
+                            s_half, s_half, config.clearance, &escape.net_name, l,
+                        ));
+                    }
                 }
             }
         }

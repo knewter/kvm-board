@@ -226,3 +226,11 @@ to = "B.Cu"
 pad_diameter = 0.40
 drill = 0.20
 clearance = 0.15
+
+[[stackup_vias]]
+name = "Stacked microvia In1-B (HDI)"
+from = "In1.Cu"
+to = "B.Cu"
+pad_diameter = 0.25
+drill = 0.15
+clearance = 0.09
