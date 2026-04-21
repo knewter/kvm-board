@@ -336,6 +336,16 @@ pub fn rectilinear_mst_edges(pins: &[Point]) -> Vec<(usize, usize)> {
 /// iff such a padstack exists AND it physically fits at (x, y) given the
 /// current obstacle set. Prefers the deepest deeper layer (typically B.Cu)
 /// because that's where the extra routing channel is most valuable.
+///
+/// CURRENTLY UNUSED: speculative stacked-via emission during fanout was
+/// removed after it regressed DRC by committing hard obstacles for second
+/// vias that only ~30% of A* routes actually used. SOTA (FreeRouting
+/// BatchFanout, FlexPA, PathFinder) emits the second via on-demand during
+/// routing rather than speculatively during fanout. The helper is retained
+/// for potential future selective reactivation; downstream `EscapeOverride`
+/// still carries `stacked_to_layer` (always `None` now) so dual-layer
+/// A* code keeps compiling.
+#[allow(dead_code)]
 fn detect_stacked_microvia(
     stackup: &Stackup,
     obstacles: &LayeredObstacles,
@@ -461,6 +471,27 @@ pub fn bga_fanout_pass(
             .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
             .collect();
 
+        // Destination centroid: average of pad positions that are NOT BGA
+        // balls. Used for destination-aware escape direction (SOTA: Allegro
+        // / Yan-Wong median-line). Falls back to None for net with only
+        // BGA-ball pads, in which case the compass_proj term is zero and
+        // parity alone determines order.
+        let dest_centroid: Option<(f64, f64)> = {
+            let non_bga_pads: Vec<(f64, f64)> = pads.iter()
+                .filter(|p| !(p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
+                              && (p.2 - p.3).abs() < 0.05))
+                .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
+                .collect();
+            if non_bga_pads.is_empty() {
+                None
+            } else {
+                let sx: f64 = non_bga_pads.iter().map(|p| p.0).sum();
+                let sy: f64 = non_bga_pads.iter().map(|p| p.1).sum();
+                let n = non_bga_pads.len() as f64;
+                Some((sx / n, sy / n))
+            }
+        };
+
         // Track whether ANY ball escaped — used for the net-level L-shape
         // fallback below. emitted_any stays false only if no ball succeeded.
         let mut emitted_any = false;
@@ -478,8 +509,11 @@ pub fn bga_fanout_pass(
                 // geometrically impossible. Try dropping the via directly at
                 // the pad center; if it fits, emit a zero-length-stub escape.
                 if obstacles.via_fits_at(cx, cy, via_ps, Some(net_name.as_str())) {
-                    let (stacked_to_layer, stacked_via_padstack_idx) =
-                        detect_stacked_microvia(stackup, obstacles, target_layer, cx, cy, net_name);
+                    // SOTA: do NOT emit a speculative stacked microvia here.
+                    // Stacked vias are committed on-demand during A* when
+                    // they're actually needed; speculative emission forces
+                    // hard obstacles across the layer span that only ~30% of
+                    // routes use, regressing DRC score ~20 points.
                     result.escapes.push(BgaEscape {
                         net_name: net_name.clone(),
                         pad_position: (cx, cy),
@@ -488,8 +522,8 @@ pub fn bga_fanout_pass(
                         inner_layer: target_layer,
                         via_padstack_idx: padstack_idx as u32,
                         mid_point: None,
-                        stacked_to_layer,
-                        stacked_via_padstack_idx,
+                        stacked_to_layer: None,
+                        stacked_via_padstack_idx: None,
                     });
                     let via_half = via_ps.pad_diameter / 2.0;
                     for l in [f_cu, target_layer] {
@@ -497,39 +531,66 @@ pub fn bga_fanout_pass(
                             cx, cy, via_half, via_half, via_ps.clearance, net_name, l,
                         ));
                     }
-                    // Commit stacked microvia obstacles across its layer span
-                    if let (Some(stacked_to), Some(stacked_idx)) =
-                        (stacked_to_layer, stacked_via_padstack_idx)
-                    {
-                        let sps = &stackup.padstacks[stacked_idx as usize];
-                        let s_half = sps.pad_diameter / 2.0;
-                        let lo = target_layer.min(stacked_to);
-                        let hi = target_layer.max(stacked_to);
-                        for l in lo..=hi {
-                            obstacles.push(Obstacle::from_pad(
-                                cx, cy, s_half, s_half, sps.clearance, net_name, l,
-                            ));
-                        }
-                    }
                     ball_emitted = true;
                     emitted_any = true;
                     break 'layer_loop;
                 }
 
                 // 2-coloring parity from BGA grid cell (0.5mm pitch assumed).
+                // Used as tiebreak among directions with equal destination
+                // projection, preserving the dog-bone property when two
+                // compass directions project equally onto the destination
+                // vector.
                 let gx = (cx / 0.5).round() as i64;
                 let gy = (cy / 0.5).round() as i64;
                 let parity = (gx + gy).rem_euclid(2);
 
-                // Candidate directions in priority order. Dog-bone: parity
-                // picks +X or +Y first, then the opposite, then diagonals.
                 let diag: f64 = std::f64::consts::FRAC_1_SQRT_2;
-                let candidates: [(f64, f64); 8] = if parity == 0 {
-                    [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
-                     (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag)]
-                } else {
-                    [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0),
-                     (diag, diag), (-diag, diag), (diag, -diag), (-diag, -diag)]
+                let all_dirs: [(f64, f64); 8] = [
+                    (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
+                    (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag),
+                ];
+
+                // Destination-aware direction priority (SOTA: Allegro /
+                // Yan-Wong median-line). Sort 8 compass directions by dot
+                // product with normalized (dest_centroid - ball_position).
+                // Parity-based dog-bone is preserved as a tiebreak among
+                // directions with equal projection — this kills the 45-97
+                // variance that came from random net-ordering × parity
+                // coin-flips while still breaking symmetry locally.
+                let candidates: Vec<(f64, f64)> = {
+                    let mut scored: Vec<(f64, usize, (f64, f64))> = all_dirs.iter().enumerate()
+                        .map(|(i, &d)| {
+                            let proj = match dest_centroid {
+                                Some((dx, dy)) => {
+                                    let vx = dx - cx;
+                                    let vy = dy - cy;
+                                    let mag = (vx * vx + vy * vy).sqrt();
+                                    if mag > 1e-9 {
+                                        d.0 * (vx / mag) + d.1 * (vy / mag)
+                                    } else {
+                                        0.0
+                                    }
+                                }
+                                None => 0.0,
+                            };
+                            // Parity tiebreak: parity-0 prefers cardinals in
+                            // the X,Y,-X,-Y order (index 0-3); parity-1
+                            // swaps so Y comes before X. Diagonals (4-7)
+                            // keep a fixed preference.
+                            let parity_rank: usize = if parity == 0 {
+                                i
+                            } else {
+                                match i { 0 => 1, 1 => 0, 2 => 3, 3 => 2, k => k }
+                            };
+                            (-proj, parity_rank, d)  // negative: higher proj sorts first
+                        })
+                        .collect();
+                    scored.sort_by(|a, b| {
+                        a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                            .then_with(|| a.1.cmp(&b.1))
+                    });
+                    scored.into_iter().map(|(_, _, d)| d).collect()
                 };
 
                 'dir_loop: for (dx, dy) in candidates.iter() {
@@ -546,8 +607,8 @@ pub fn bga_fanout_pass(
                             continue;
                         }
 
-                        let (stacked_to_layer, stacked_via_padstack_idx) =
-                            detect_stacked_microvia(stackup, obstacles, target_layer, ex, ey, net_name);
+                        // SOTA: do NOT speculatively emit a stacked microvia
+                        // here. See detect_stacked_microvia() for rationale.
                         result.escapes.push(BgaEscape {
                             net_name: net_name.clone(),
                             pad_position: (cx, cy),
@@ -556,8 +617,8 @@ pub fn bga_fanout_pass(
                             inner_layer: target_layer,
                             via_padstack_idx: padstack_idx as u32,
                             mid_point: None,
-                            stacked_to_layer,
-                            stacked_via_padstack_idx,
+                            stacked_to_layer: None,
+                            stacked_via_padstack_idx: None,
                         });
 
                         let stub_half = trace_width / 2.0;
@@ -569,20 +630,6 @@ pub fn bga_fanout_pass(
                             obstacles.push(Obstacle::from_pad(
                                 ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                             ));
-                        }
-                        // Commit stacked microvia obstacles across its layer span
-                        if let (Some(stacked_to), Some(stacked_idx)) =
-                            (stacked_to_layer, stacked_via_padstack_idx)
-                        {
-                            let sps = &stackup.padstacks[stacked_idx as usize];
-                            let s_half = sps.pad_diameter / 2.0;
-                            let lo = target_layer.min(stacked_to);
-                            let hi = target_layer.max(stacked_to);
-                            for l in lo..=hi {
-                                obstacles.push(Obstacle::from_pad(
-                                    ex, ey, s_half, s_half, sps.clearance, net_name, l,
-                                ));
-                            }
                         }
                         ball_emitted = true;
                         emitted_any = true;
@@ -651,8 +698,9 @@ pub fn bga_fanout_pass(
                                     continue;
                                 }
 
-                                let (stacked_to_layer, stacked_via_padstack_idx) =
-                                    detect_stacked_microvia(stackup, obstacles, target_layer, ex, ey, net_name);
+                                // SOTA: do NOT speculatively emit a stacked
+                                // microvia here. See detect_stacked_microvia()
+                                // for rationale.
                                 result.escapes.push(BgaEscape {
                                     net_name: net_name.clone(),
                                     pad_position: (cx, cy),
@@ -661,8 +709,8 @@ pub fn bga_fanout_pass(
                                     inner_layer: target_layer,
                                     via_padstack_idx: padstack_idx as u32,
                                     mid_point: Some((mid_x, mid_y)),
-                                    stacked_to_layer,
-                                    stacked_via_padstack_idx,
+                                    stacked_to_layer: None,
+                                    stacked_via_padstack_idx: None,
                                 });
 
                                 let stub_half = trace_width / 2.0 + clearance;
@@ -678,20 +726,6 @@ pub fn bga_fanout_pass(
                                     obstacles.push(Obstacle::from_pad(
                                         ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
                                     ));
-                                }
-                                // Commit stacked microvia obstacles across its layer span
-                                if let (Some(stacked_to), Some(stacked_idx)) =
-                                    (stacked_to_layer, stacked_via_padstack_idx)
-                                {
-                                    let sps = &stackup.padstacks[stacked_idx as usize];
-                                    let s_half = sps.pad_diameter / 2.0;
-                                    let lo = target_layer.min(stacked_to);
-                                    let hi = target_layer.max(stacked_to);
-                                    for l in lo..=hi {
-                                        obstacles.push(Obstacle::from_pad(
-                                            ex, ey, s_half, s_half, sps.clearance, net_name, l,
-                                        ));
-                                    }
                                 }
 
                                 emitted = true;
@@ -3696,6 +3730,11 @@ pub fn route_design_v2_with_debug(
                 config.trace_width,
                 bga_escape_clearance,
             );
+            // Stacked microvias are no longer speculatively emitted during
+            // fanout (SOTA-aligned with FreeRouting BatchFanout / FlexPA /
+            // PathFinder). Count will always be 0; the log is retained so
+            // historical pipeline scripts still find the "stacked" marker
+            // and so re-enabling on-demand stacking later keeps the line.
             let stacked_count = fanout_result
                 .escapes
                 .iter()

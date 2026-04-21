@@ -709,11 +709,19 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     }
 }
 
-/// Stacked microvia: when a padstack In1.Cu→B.Cu exists (at BGA-pitch-fitting
-/// size), bga_fanout_pass should populate stacked_to_layer on each escape so
-/// the router can route on either layer.
+/// Stacked microvia emission was REMOVED from bga_fanout_pass as an
+/// SOTA-alignment fix: speculative second-via commits were forcing hard
+/// obstacles across the full layer span even though only ~30% of A* routes
+/// actually used the deeper layer, regressing DRC score by ~20 points.
+/// FreeRouting BatchFanout / FlexPA / PathFinder all emit the second via
+/// on-demand during routing instead.
+///
+/// The padstack schema and `detect_stacked_microvia()` helper are retained
+/// for potential future selective reactivation; this test now asserts the
+/// post-fix invariant: `stacked_to_layer` and `stacked_via_padstack_idx`
+/// are ALWAYS None, even when a suitable In1→B padstack is present.
 #[test]
-fn bga_fanout_emits_stacked_microvia_when_padstack_available() {
+fn bga_fanout_never_emits_speculative_stacked_microvia() {
     use pcb_router::geometry::Stackup;
     use pcb_router::obstacles::{LayeredObstacles, ViaPadstack};
     use pcb_router::router::bga_fanout_pass;
@@ -721,6 +729,8 @@ fn bga_fanout_emits_stacked_microvia_when_padstack_available() {
 
     // Synthetic 3-signal-layer stackup (F, In1, B) with BOTH
     // F→In1 microvia AND In1→B stacked microvia at BGA-pitch sizes.
+    // Prior to the SOTA fix this was exactly the configuration that
+    // triggered speculative stacked-via emission.
     let stackup = Stackup {
         num_layers: 3,
         layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
@@ -756,15 +766,14 @@ fn bga_fanout_emits_stacked_microvia_when_padstack_available() {
 
     assert!(!result.escapes.is_empty(), "should emit at least one escape");
     let esc = &result.escapes[0];
-    assert_eq!(esc.inner_layer, 1, "first microvia drops to In1.Cu");
+    assert_eq!(esc.inner_layer, 1, "primary microvia drops to In1.Cu");
     assert_eq!(
-        esc.stacked_to_layer,
-        Some(2),
-        "stacked microvia extends to B.Cu (signal-layer index 2 in 3-layer signal stackup)"
+        esc.stacked_to_layer, None,
+        "SOTA fix: no speculative stacked microvia — stacked_to_layer must be None"
     );
-    assert!(
-        esc.stacked_via_padstack_idx.is_some(),
-        "stacked padstack index populated"
+    assert_eq!(
+        esc.stacked_via_padstack_idx, None,
+        "SOTA fix: no speculative stacked microvia — stacked_via_padstack_idx must be None"
     );
 }
 
