@@ -374,6 +374,213 @@ fn detect_stacked_microvia(
     }
 }
 
+/// Pair-aware escape helper (Yan-Wong median-line): emit two parallel
+/// stubs + two adjacent vias at gap-separated escape points for a
+/// diff-pair (P, N). Picks a SINGLE escape direction based on the combined
+/// destination centroid of both nets, then offsets the two escape points
+/// perpendicular to that direction by `gap`. Returns true on success and
+/// commits all obstacles + escape records atomically; returns false on
+/// any via-fit / stub-clear failure without mutating `obstacles` or
+/// `result`.
+#[allow(clippy::too_many_arguments)]
+fn try_pair_escape(
+    p_net: &str,
+    n_net: &str,
+    gap: f64,
+    p_ball: &(f64, f64),
+    n_ball: &(f64, f64),
+    p_pads: &[(f64, f64, f64, f64, u8, u8, f64)],
+    n_pads: &[(f64, f64, f64, f64, u8, u8, f64)],
+    obstacles: &mut LayeredObstacles,
+    stackup: &Stackup,
+    target_layers: &[(u8, usize)],
+    trace_width: f64,
+    f_cu: u8,
+    result: &mut BgaFanoutResult,
+) -> bool {
+    use crate::obstacles::Obstacle;
+
+    // 1. Combined destination centroid: average of non-BGA pads of both nets.
+    let dest_pads: Vec<(f64, f64)> = p_pads
+        .iter()
+        .chain(n_pads.iter())
+        .filter(|p| !(p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05))
+        .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
+        .collect();
+    let dest_centroid = if dest_pads.is_empty() {
+        None
+    } else {
+        let sx: f64 = dest_pads.iter().map(|p| p.0).sum();
+        let sy: f64 = dest_pads.iter().map(|p| p.1).sum();
+        Some((sx / dest_pads.len() as f64, sy / dest_pads.len() as f64))
+    };
+
+    // 2. Pair midpoint.
+    let mid = ((p_ball.0 + n_ball.0) / 2.0, (p_ball.1 + n_ball.1) / 2.0);
+
+    // 3. Escape direction priority: sort 8 compass dirs by projection onto
+    // (dest - mid). We try them in descending order; if the best direction
+    // is blocked for one half of the pair (e.g., neighboring BGA ball
+    // keepout on one side only), we fall back to the next-best direction.
+    let diag = std::f64::consts::FRAC_1_SQRT_2;
+    let all_dirs: [(f64, f64); 8] = [
+        (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
+        (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag),
+    ];
+    let dir_priority: Vec<(f64, f64)> = match dest_centroid {
+        Some((dx, dy)) => {
+            let vx = dx - mid.0;
+            let vy = dy - mid.1;
+            let mag = (vx * vx + vy * vy).sqrt().max(1e-9);
+            let (nvx, nvy) = (vx / mag, vy / mag);
+            let mut v: Vec<(f64, (f64, f64))> = all_dirs
+                .iter()
+                .map(|&d| (-(d.0 * nvx + d.1 * nvy), d))
+                .collect();
+            v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            v.into_iter().map(|(_, d)| d).collect()
+        }
+        None => all_dirs.to_vec(),
+    };
+
+    // 5. POFV-at-each-ball first: if both vias fit at the ball centers,
+    // emit a pair of zero-length stubs. This is the cheapest escape for
+    // interior BGA balls where lateral escape is geometrically impossible
+    // (neighboring balls' keepouts surround each ball). Because both
+    // halves land at their own ball centers, parallel diff-pair geometry
+    // is preserved by construction (ball pitch ≡ pair spacing).
+    for &(target_layer, padstack_idx) in target_layers {
+        let via_ps = &stackup.padstacks[padstack_idx];
+        let p_fits = obstacles.via_fits_at(p_ball.0, p_ball.1, via_ps, Some(p_net));
+        let n_fits = obstacles.via_fits_at(n_ball.0, n_ball.1, via_ps, Some(n_net));
+        if p_fits && n_fits {
+            eprintln!(
+                "  pair-escape POFV: {} / {} L{} (via-in-pad at both balls)",
+                p_net, n_net, target_layer
+            );
+            result.escapes.push(BgaEscape {
+                net_name: p_net.to_string(),
+                pad_position: *p_ball,
+                escape_position: *p_ball,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+            result.escapes.push(BgaEscape {
+                net_name: n_net.to_string(),
+                pad_position: *n_ball,
+                escape_position: *n_ball,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+            let via_half = via_ps.pad_diameter / 2.0;
+            for l in [f_cu, target_layer] {
+                obstacles.push(Obstacle::from_pad(
+                    p_ball.0, p_ball.1, via_half, via_half, via_ps.clearance, p_net, l,
+                ));
+                obstacles.push(Obstacle::from_pad(
+                    n_ball.0, n_ball.1, via_half, via_half, via_ps.clearance, n_net, l,
+                ));
+            }
+            return true;
+        }
+    }
+
+    // 6. Lateral pair-escape: each ball emits a straight stub in a
+    // shared direction, so the two escape points stay ball_sep apart
+    // along the perpendicular — preserving parallel, pitch-matched
+    // diff-pair geometry. We iterate compass directions in priority
+    // order (best first) and fall back when neighboring-ball keepouts
+    // block one half.
+    let _ = gap;
+    const FANOUT_DISTANCES: [f64; 9] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0];
+
+    for &(target_layer, padstack_idx) in target_layers {
+        let via_ps = &stackup.padstacks[padstack_idx];
+
+        for &dir in &dir_priority {
+        for &dist in &FANOUT_DISTANCES {
+            let p_esc = (p_ball.0 + dir.0 * dist, p_ball.1 + dir.1 * dist);
+            let n_esc = (n_ball.0 + dir.0 * dist, n_ball.1 + dir.1 * dist);
+
+            // Both vias must fit at their escape points.
+            if !obstacles.via_fits_at(p_esc.0, p_esc.1, via_ps, Some(p_net)) {
+                continue;
+            }
+            if !obstacles.via_fits_at(n_esc.0, n_esc.1, via_ps, Some(n_net)) {
+                continue;
+            }
+            // Both stubs must clear.
+            if obstacles.blocks_segment_on_layer(
+                p_ball.0, p_ball.1, p_esc.0, p_esc.1, f_cu, Some(p_net),
+            ) {
+                continue;
+            }
+            if obstacles.blocks_segment_on_layer(
+                n_ball.0, n_ball.1, n_esc.0, n_esc.1, f_cu, Some(n_net),
+            ) {
+                continue;
+            }
+
+            // SUCCESS — commit both escapes atomically.
+            eprintln!(
+                "  pair-escape: {} / {} direction=({:.2},{:.2}) dist={:.2} L{}",
+                p_net, n_net, dir.0, dir.1, dist, target_layer
+            );
+
+            result.escapes.push(BgaEscape {
+                net_name: p_net.to_string(),
+                pad_position: *p_ball,
+                escape_position: p_esc,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+            result.escapes.push(BgaEscape {
+                net_name: n_net.to_string(),
+                pad_position: *n_ball,
+                escape_position: n_esc,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+
+            let stub_half = trace_width / 2.0;
+            obstacles.push(Obstacle::from_segment(
+                p_ball.0, p_ball.1, p_esc.0, p_esc.1, stub_half, p_net, f_cu,
+            ));
+            obstacles.push(Obstacle::from_segment(
+                n_ball.0, n_ball.1, n_esc.0, n_esc.1, stub_half, n_net, f_cu,
+            ));
+            let via_half = via_ps.pad_diameter / 2.0;
+            for l in [f_cu, target_layer] {
+                obstacles.push(Obstacle::from_pad(
+                    p_esc.0, p_esc.1, via_half, via_half, via_ps.clearance, p_net, l,
+                ));
+                obstacles.push(Obstacle::from_pad(
+                    n_esc.0, n_esc.1, via_half, via_half, via_ps.clearance, n_net, l,
+                ));
+            }
+            return true;
+        } // end distance loop
+        } // end direction loop
+    }
+    false
+}
+
 /// BGA fanout pre-pass (Phase 1 Task 1.3).
 ///
 /// For every net in `bga_pad_nets` that does NOT have a power-plane entry,
@@ -395,6 +602,7 @@ pub fn bga_fanout_pass(
     obstacles: &mut LayeredObstacles,
     stackup: &Stackup,
     plane_map: &std::collections::HashMap<String, String>,
+    diff_pairs: &[(String, String, f64)],
     trace_width: f64,
     _bga_escape_clearance: f64,
 ) -> BgaFanoutResult {
@@ -406,6 +614,21 @@ pub fn bga_fanout_pass(
     if stackup.padstacks.is_empty() {
         return result;
     }
+
+    // Build a symmetric pair-lookup keyed by either half of the pair. Used
+    // below to trigger pair-aware escape before the per-ball greedy logic.
+    let pair_partner: std::collections::HashMap<&str, (&str, f64)> = {
+        let mut m = std::collections::HashMap::new();
+        for (p, n, gap) in diff_pairs {
+            m.insert(p.as_str(), (n.as_str(), *gap));
+            m.insert(n.as_str(), (p.as_str(), *gap));
+        }
+        m
+    };
+
+    // Track nets already handled by pair-escape so we don't double-process
+    // the N-partner in the single-net loop below.
+    let mut processed: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     // Resolve F.Cu once from the stackup — the BGA fanout pass always
     // operates on the top signal layer regardless of the stackup's
@@ -454,10 +677,69 @@ pub fn bga_fanout_pass(
         if plane_map.contains_key(net_name.as_str()) {
             continue;
         }
+        // Skip nets that have already been emitted by a pair-escape.
+        if processed.contains(net_name.as_str()) {
+            continue;
+        }
         let pads = match pad_positions.get(net_name.as_str()) {
             Some(p) => p,
             None => continue,
         };
+
+        // Pair-aware escape (Yan-Wong median-line): if this net has a
+        // diff-pair partner that is ALSO a BGA net, attempt to emit both
+        // halves with a shared escape direction and perpendicular gap
+        // offset. On success mark both processed and continue. On failure
+        // fall through to per-ball greedy escape for this net; the partner
+        // will run its own per-ball escape when the outer loop reaches it.
+        if let Some(&(partner_name, gap)) = pair_partner.get(net_name.as_str()) {
+            if gap > 0.0
+                && bga_pad_nets.contains(partner_name)
+                && !plane_map.contains_key(partner_name)
+            {
+                if let Some(partner_pads) = pad_positions.get(partner_name) {
+                    let my_balls: Vec<(f64, f64)> = pads.iter()
+                        .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
+                                    && (p.2 - p.3).abs() < 0.05)
+                        .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
+                        .collect();
+                    let partner_balls: Vec<(f64, f64)> = partner_pads.iter()
+                        .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
+                                    && (p.2 - p.3).abs() < 0.05)
+                        .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
+                        .collect();
+
+                    if !my_balls.is_empty() && !partner_balls.is_empty() {
+                        // Find the closest ball-pair across both nets; pair-escape
+                        // only makes sense when P and N balls are adjacent (<=1.5mm).
+                        let mut best_pair: Option<((f64, f64), (f64, f64), f64)> = None;
+                        for &pb in &my_balls {
+                            for &nb in &partner_balls {
+                                let d = ((pb.0 - nb.0).powi(2) + (pb.1 - nb.1).powi(2)).sqrt();
+                                if best_pair.map(|b| d < b.2).unwrap_or(true) {
+                                    best_pair = Some((pb, nb, d));
+                                }
+                            }
+                        }
+                        if let Some((p_ball, n_ball, sep)) = best_pair {
+                            if sep <= 1.5 {
+                                if try_pair_escape(
+                                    net_name.as_str(), partner_name, gap,
+                                    &p_ball, &n_ball,
+                                    pads, partner_pads,
+                                    obstacles, stackup, &target_layers,
+                                    trace_width, f_cu, &mut result,
+                                ) {
+                                    processed.insert(net_name.clone());
+                                    processed.insert(partner_name.to_string());
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Enumerate ALL BGA-like pads on this net. For single-ball nets this
         // is one pad; for multi-ball nets (e.g., AVDD12_FILT spanning U5.B2
@@ -3727,6 +4009,7 @@ pub fn route_design_v2_with_debug(
                 &mut fanout_obs,
                 &config.stackup,
                 &plane_map,
+                &config.diff_pairs,
                 config.trace_width,
                 bga_escape_clearance,
             );

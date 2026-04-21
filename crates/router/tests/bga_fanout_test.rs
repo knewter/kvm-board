@@ -61,6 +61,7 @@ fn bga_fanout_4x4_escapes_all_signal_nets() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -119,6 +120,7 @@ fn bga_fanout_2coloring_no_collisions() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -223,6 +225,7 @@ fn bga_fanout_skips_plane_nets() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -265,6 +268,7 @@ fn bga_fanout_multiball_net_escapes_each_ball() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -312,6 +316,7 @@ fn bga_fanout_interior_ball_uses_pofv() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -351,6 +356,7 @@ fn bga_fanout_edge_ball_uses_lateral() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -398,6 +404,7 @@ fn bga_fanout_pofv_blocked_falls_back_to_lateral() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -449,6 +456,7 @@ fn bga_fanout_fails_when_all_layers_blocked() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -505,6 +513,7 @@ fn bga_fanout_inside_out_order() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -570,6 +579,7 @@ fn bga_fanout_l_shape_used_when_straight_blocked() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -659,7 +669,7 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
 
     let result = bga_fanout_pass(
         &pad_positions, &bga_pad_nets, &mut obstacles,
-        &stackup, &plane_map, 0.10, 0.09,
+        &stackup, &plane_map, &[], 0.10, 0.09,
     );
 
     // HDMICN should escape — either via POFV (if it fits at C2) or
@@ -760,6 +770,7 @@ fn bga_fanout_never_emits_speculative_stacked_microvia() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -796,6 +807,7 @@ fn bga_fanout_obstacles_registered_after_escape() {
         &mut obstacles,
         &stackup,
         &plane_map,
+        &[],
         0.10,
         0.09,
     );
@@ -807,5 +819,92 @@ fn bga_fanout_obstacles_registered_after_escape() {
         "escape should add obstacles to the set (before={}, after={})",
         initial_count,
         after_count
+    );
+}
+
+#[test]
+fn pair_aware_escape_emits_both_in_same_direction() {
+    use pcb_router::geometry::{Stackup, ViaPadstack};
+    use pcb_router::obstacles::LayeredObstacles;
+    use pcb_router::router::bga_fanout_pass;
+    use std::collections::{HashMap, HashSet};
+
+    let stackup = Stackup {
+        num_layers: 3,
+        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+        padstacks: vec![ViaPadstack {
+            from_layer: 0,
+            to_layer: 1,
+            pad_diameter: 0.25,
+            drill: 0.15,
+            clearance: 0.09,
+        }],
+    };
+
+    let mut pad_positions = HashMap::new();
+    let mut bga_pad_nets = HashSet::new();
+    // Adjacent BGA balls at (10, 10) and (10.5, 10) — 0.5mm pitch
+    pad_positions.insert(
+        "P1".to_string(),
+        vec![
+            (10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0),
+        ],
+    );
+    pad_positions.insert(
+        "N1".to_string(),
+        vec![
+            (10.5, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (50.5, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0),
+        ],
+    );
+    bga_pad_nets.insert("P1".into());
+    bga_pad_nets.insert("N1".into());
+
+    let diff_pairs = vec![("P1".to_string(), "N1".to_string(), 0.15)];
+    let mut obstacles = LayeredObstacles::new(Vec::new());
+    let plane_map = HashMap::new();
+    let result = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &diff_pairs,
+        0.10,
+        0.09,
+    );
+
+    assert_eq!(result.escapes.len(), 2, "pair must emit both escapes");
+    let p_esc = result.escapes.iter().find(|e| e.net_name == "P1").unwrap();
+    let n_esc = result.escapes.iter().find(|e| e.net_name == "N1").unwrap();
+
+    // Both halves come from the same escape path — either POFV at both
+    // ball centers, or a lateral escape in a shared direction. In either
+    // case the escape-point separation must equal the ball separation
+    // (0.5mm pitch here) so the pair stays pitch-matched into the router.
+    let sep = ((p_esc.escape_position.0 - n_esc.escape_position.0).powi(2)
+        + (p_esc.escape_position.1 - n_esc.escape_position.1).powi(2))
+    .sqrt();
+    assert!(
+        (sep - 0.5).abs() < 0.01,
+        "escape points should echo ball pitch (got {})",
+        sep
+    );
+
+    // Both must use the same direction (zero for POFV, nonzero but equal
+    // for lateral). Compare direction vectors component-wise.
+    let p_dir = (
+        p_esc.escape_position.0 - p_esc.pad_position.0,
+        p_esc.escape_position.1 - p_esc.pad_position.1,
+    );
+    let n_dir = (
+        n_esc.escape_position.0 - n_esc.pad_position.0,
+        n_esc.escape_position.1 - n_esc.pad_position.1,
+    );
+    assert!(
+        (p_dir.0 - n_dir.0).abs() < 1e-6 && (p_dir.1 - n_dir.1).abs() < 1e-6,
+        "both halves must share the same escape direction (P={:?}, N={:?})",
+        p_dir, n_dir
     );
 }
