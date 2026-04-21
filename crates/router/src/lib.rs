@@ -8,3 +8,4 @@ pub mod vg_3d;
 pub mod astar_3d;
 pub mod congestion;
 pub mod spatial;
+pub mod net_route;
