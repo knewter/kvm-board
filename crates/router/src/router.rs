@@ -213,6 +213,19 @@ pub struct BgaFanoutResult {
     pub escapes: Vec<BgaEscape>,
 }
 
+/// Override for where a net's BGA-escape A* should start. For nets with
+/// a stacked-microvia fanout, both `inner_layer` (primary F→In1 drop)
+/// and `stacked_to_layer` (stacked In1→B drop) are valid start points;
+/// A* picks the cheaper. For nets without a stacked drop, only
+/// `inner_layer` is valid.
+#[derive(Debug, Clone, Copy)]
+pub struct EscapeOverride {
+    pub x: f64,
+    pub y: f64,
+    pub inner_layer: u8,
+    pub stacked_to_layer: Option<u8>,
+}
+
 /// Compute the centroid of all BGA pads for inside-out ordering.
 fn compute_bga_center(
     pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
@@ -1305,7 +1318,7 @@ pub fn route_all_nets_3d_with_overrides(
     initial_obstacles: &[crate::obstacles::Obstacle],
     config: &RoutingConfig,
     _debug_dir: Option<&std::path::Path>,
-    escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
 ) -> RoutingResult {
     route_all_nets_3d_with_overrides_and_suppression(
         net_pins, initial_obstacles, config, _debug_dir, escape_overrides, None,
@@ -1321,7 +1334,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     initial_obstacles: &[crate::obstacles::Obstacle],
     config: &RoutingConfig,
     _debug_dir: Option<&std::path::Path>,
-    escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
     suppressed_fanout: Option<&mut std::collections::HashSet<String>>,
 ) -> RoutingResult {
     use crate::obstacles::{LayeredObstacles, Obstacle};
@@ -1707,14 +1720,17 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         // + stub trace from the pad to the escape point were already
         // emitted into the result + obstacle set by the fanout pre-pass.
         let pins_owned: Vec<Point>;
-        let pins: &Vec<Point> = if let Some(&(ex, ey, il)) = escape_overrides.get(net_name) {
+        let escape_stacked_to: Option<u8>;
+        let pins: &Vec<Point> = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer }) = escape_overrides.get(net_name) {
             let mut v: Vec<Point> = pins_orig.clone();
             if !v.is_empty() {
                 v[0] = Point::with_layer(ex, ey, il);
             }
             pins_owned = v;
+            escape_stacked_to = stacked_to_layer;
             &pins_owned
         } else {
+            escape_stacked_to = None;
             pins_orig
         };
 
@@ -1801,22 +1817,72 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             if has_escape_override {
                 escape_override_consumed = true;
             }
-            let mut result = route_one_net_3d_with_locks(
-                net_name,
-                (src.x, src.y, src_layer),
-                (tgt.x, tgt.y, tgt_layer),
-                &obstacles,
-                &config.stackup,
-                effective_cost_model,
-                net_trace_width,
-                corner_inflate,
-                has_escape_override, // src_layer_locked
-                false,
-                Some(&congestion),
-                p_fac,
-                &committed_routes_snapshot,
-                via_keepout_r,
-            );
+            // Dual-layer escape selection: when this edge carries the escape
+            // override AND the fanout pre-pass committed a stacked microvia
+            // (In1→B), the locked A* can start from EITHER inner_layer or
+            // stacked_to_layer. Try both, keep the cheaper — this uses the
+            // B.Cu escape channel capacity committed by the stacked via.
+            let mut result: Option<(Route3D, Vec<Via>)> = None;
+            if has_escape_override {
+                let starting_layers: Vec<u8> = if let Some(stacked) = escape_stacked_to {
+                    vec![src_layer, stacked]
+                } else {
+                    vec![src_layer]
+                };
+                let mut best_cost = f64::INFINITY;
+                let mut best_layer: u8 = src_layer;
+                for &start_layer in &starting_layers {
+                    let r = route_one_net_3d_with_locks(
+                        net_name,
+                        (src.x, src.y, start_layer),
+                        (tgt.x, tgt.y, tgt_layer),
+                        &obstacles,
+                        &config.stackup,
+                        effective_cost_model,
+                        net_trace_width,
+                        corner_inflate,
+                        true, // src_layer_locked
+                        false,
+                        Some(&congestion),
+                        p_fac,
+                        &committed_routes_snapshot,
+                        via_keepout_r,
+                    );
+                    if let Some((route, vias)) = r {
+                        let cost: f64 = route.segments.iter()
+                            .map(|s| ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt())
+                            .sum();
+                        if cost < best_cost {
+                            best_cost = cost;
+                            best_layer = start_layer;
+                            result = Some((route, vias));
+                        }
+                    }
+                }
+                if starting_layers.len() > 1 && result.is_some() {
+                    eprintln!(
+                        "    [dual-layer] {} picked start_layer={} (cost={:.3}, candidates={:?})",
+                        net_name, best_layer, best_cost, starting_layers,
+                    );
+                }
+            } else {
+                result = route_one_net_3d_with_locks(
+                    net_name,
+                    (src.x, src.y, src_layer),
+                    (tgt.x, tgt.y, tgt_layer),
+                    &obstacles,
+                    &config.stackup,
+                    effective_cost_model,
+                    net_trace_width,
+                    corner_inflate,
+                    false, // src_layer_locked
+                    false,
+                    Some(&congestion),
+                    p_fac,
+                    &committed_routes_snapshot,
+                    via_keepout_r,
+                );
+            }
             if result.is_none() && has_escape_override {
                 eprintln!("    [diag] {} locked A* failed from ({:.3},{:.3}) layer={} → trying unlocked",
                     net_name, src.x, src.y, src_layer);
@@ -2450,7 +2516,7 @@ fn targeted_ripup_phase(
     ordered_pins: &[(String, Vec<Point>)],
     initial_obstacles: &[crate::obstacles::Obstacle],
     config: &RoutingConfig,
-    escape_overrides: &std::collections::HashMap<String, (f64, f64, u8)>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
     bga_cost_model: &CostModel,
     corner_inflate: f64,
     via_r: f64,
@@ -2520,7 +2586,7 @@ fn targeted_ripup_phase(
 
         // Apply escape override if present
         let pins_owned: Vec<Point>;
-        let pins: &[Point] = if let Some(&(ex, ey, il)) = escape_overrides.get(failed_net) {
+        let pins: &[Point] = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(failed_net) {
             let mut v = pins_orig.clone();
             if !v.is_empty() {
                 v[0] = Point::with_layer(ex, ey, il);
@@ -2816,7 +2882,7 @@ fn targeted_ripup_phase(
 
             let blocker_pins_owned: Vec<Point>;
             let blocker_pins: &[Point] =
-                if let Some(&(ex, ey, il)) = escape_overrides.get(blocker_name) {
+                if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(blocker_name) {
                     let mut v = blocker_pins_orig.clone();
                     if !v.is_empty() {
                         v[0] = Point::with_layer(ex, ey, il);
@@ -3051,7 +3117,7 @@ fn targeted_ripup_phase(
                 continue;
             }
             let pins_owned: Vec<Point>;
-            let pins: &[Point] = if let Some(&(ex, ey, il)) = escape_overrides.get(failed_net) {
+            let pins: &[Point] = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(failed_net) {
                 let mut v = pins_orig.clone();
                 if !v.is_empty() { v[0] = Point::with_layer(ex, ey, il); }
                 pins_owned = v;
@@ -3258,7 +3324,7 @@ fn targeted_ripup_phase(
                     let route_victim_multi = |victim_name: &str, obs: &LayeredObstacles| -> Option<(Vec<Segment3D>, Vec<ViaResult>)> {
                         let victim_pins_orig = pin_lookup.get(victim_name)?;
                         let victim_pins_owned: Vec<Point>;
-                        let victim_pins: &[Point] = if let Some(&(ex, ey, il)) = escape_overrides.get(victim_name) {
+                        let victim_pins: &[Point] = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(victim_name) {
                             let mut v = (*victim_pins_orig).clone();
                             if !v.is_empty() { v[0] = Point::with_layer(ex, ey, il); }
                             victim_pins_owned = v;
@@ -3591,7 +3657,7 @@ pub fn route_design_v2_with_debug(
     // signal net, emit a microvia + stub that escapes the BGA pad onto
     // In1.Cu, and register an endpoint override so the downstream router
     // treats the escape point (not the BGA pad) as the starting pin.
-    let mut escape_overrides: std::collections::HashMap<String, (f64, f64, u8)> =
+    let mut escape_overrides: std::collections::HashMap<String, EscapeOverride> =
         std::collections::HashMap::new();
     let mut fanout_route_results: Vec<RouteResult> = Vec::new();
     let mut fanout_via_results: Vec<ViaResult> = Vec::new();
@@ -3645,7 +3711,12 @@ pub fn route_design_v2_with_debug(
             for escape in &fanout_result.escapes {
                 escape_overrides.insert(
                     escape.net_name.clone(),
-                    (escape.escape_position.0, escape.escape_position.1, escape.inner_layer),
+                    EscapeOverride {
+                        x: escape.escape_position.0,
+                        y: escape.escape_position.1,
+                        inner_layer: escape.inner_layer,
+                        stacked_to_layer: escape.stacked_to_layer,
+                    },
                 );
                 // Stub trace on F.Cu from pad to escape point.
                 // Skip zero-length stubs (POFV case where pad == escape).
