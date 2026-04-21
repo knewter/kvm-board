@@ -40,14 +40,14 @@ impl DesignGraph {
                 .map(|l| l.split(':').next().unwrap_or(l).to_string())
                 .collect()
         } else {
-            match self.board.layers {
-                4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
-                6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
-                _ => vec!["F.Cu", "B.Cu"],
+            if self.board.layers > 2 {
+                panic!(
+                    "kicad_pcb export: board.layers = {} but no stackup provided in TOML; \
+                     add [board.stackup] or use 2 layers",
+                    self.board.layers
+                );
             }
-            .into_iter()
-            .map(String::from)
-            .collect()
+            vec!["F.Cu".to_string(), "B.Cu".to_string()]
         };
         let has_blind_vias = self.routing.as_ref().map_or(false, |r| {
             r.vias.iter().any(|v| {
@@ -150,26 +150,17 @@ impl DesignGraph {
                 (id, name, layer_type)
             }).collect()
         } else {
-            match self.board.layers {
-                4 => vec![
-                    (0, "F.Cu".into(), "signal".into()),
-                    (1, "In1.Cu".into(), "power".into()),
-                    (2, "In2.Cu".into(), "power".into()),
-                    (31, "B.Cu".into(), "signal".into()),
-                ],
-                6 => vec![
-                    (0, "F.Cu".into(), "signal".into()),
-                    (1, "In1.Cu".into(), "signal".into()),
-                    (2, "In2.Cu".into(), "power".into()),
-                    (3, "In3.Cu".into(), "power".into()),
-                    (4, "In4.Cu".into(), "signal".into()),
-                    (31, "B.Cu".into(), "signal".into()),
-                ],
-                _ => vec![
-                    (0, "F.Cu".into(), "signal".into()),
-                    (31, "B.Cu".into(), "signal".into()),
-                ],
+            if self.board.layers > 2 {
+                panic!(
+                    "kicad_pcb export: board.layers = {} but no stackup provided in TOML; \
+                     add [board.stackup] or use 2 layers",
+                    self.board.layers
+                );
             }
+            vec![
+                (0, "F.Cu".into(), "signal".into()),
+                (31, "B.Cu".into(), "signal".into()),
+            ]
         };
 
         for &(id, ref name, ref ty) in &copper_layers {
@@ -346,14 +337,14 @@ impl DesignGraph {
                 .map(|l| l.split(':').next().unwrap_or(l).to_string())
                 .collect()
         } else {
-            match self.board.layers {
-                4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
-                6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
-                _ => vec!["F.Cu", "B.Cu"],
+            if self.board.layers > 2 {
+                panic!(
+                    "kicad_pcb export: board.layers = {} but no stackup provided in TOML; \
+                     add [board.stackup] or use 2 layers",
+                    self.board.layers
+                );
             }
-            .into_iter()
-            .map(String::from)
-            .collect()
+            vec!["F.Cu".to_string(), "B.Cu".to_string()]
         };
 
         for via in &routing.vias {
@@ -415,7 +406,12 @@ mod tests {
                 width: 100.0,
                 height: 80.0,
                 layers: 4,
-                stackup: None,
+                stackup: Some(vec![
+                    "F.Cu".into(),
+                    "In1.Cu:GND".into(),
+                    "In2.Cu:+3V3".into(),
+                    "B.Cu".into(),
+                ]),
                 net_classes: Vec::new(),
                 stackup_vias: Vec::new(),
             },

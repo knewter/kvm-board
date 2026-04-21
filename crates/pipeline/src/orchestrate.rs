@@ -301,23 +301,48 @@ fn resolve_site_pcb_dir(design_path: &Path) -> PathBuf {
         .join("site/public/pcb")
 }
 
+/// Look up the copper layer name that carries a given plane net in the board stackup.
+/// Stackup entries are formatted as `"LayerName"` (signal) or `"LayerName:NET"` (plane).
+/// Returns `None` if the net has no dedicated plane layer.
+fn plane_layer_for_net(stackup: Option<&Vec<String>>, net: &str) -> Option<String> {
+    stackup?
+        .iter()
+        .find(|e| e.ends_with(&format!(":{}", net)))
+        .and_then(|e| e.split(':').next())
+        .map(|s| s.to_string())
+}
+
 /// Generate board render SVGs for the dev site dashboard.
-fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path) {
+fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<String>>) {
     let pcb = pcb_path.to_str().unwrap_or_default();
 
+    // Derive all copper layer names from the stackup (strip plane annotations).
+    // Fallback: just F.Cu and B.Cu for 2-layer boards.
+    let all_copper_layers: Vec<String> = stackup
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|e| e.split(':').next().unwrap_or(e).to_string())
+                .collect()
+        })
+        .unwrap_or_else(|| vec!["F.Cu".to_string(), "B.Cu".to_string()]);
+
+    // "all-layers" render: all copper + Edge.Cuts
+    let all_layers_str = format!("{},Edge.Cuts", all_copper_layers.join(","));
+
     // Render configs: (layers, output_name, extra_args)
-    let renders: &[(&str, &str, &[&str])] = &[
-        ("F.Cu,B.Cu,Edge.Cuts", "pipeline-render.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"]),
-        ("F.Cu,F.SilkS,Edge.Cuts", "pcb-top.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"]),
-        ("B.Cu,B.SilkS,Edge.Cuts", "pcb-bottom.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2", "--mirror"]),
-        ("F.Cu,B.Cu,In1.Cu,In2.Cu,Edge.Cuts", "pcb-all-layers.svg", &["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"]),
+    let renders: Vec<(String, &str, &[&str])> = vec![
+        ("F.Cu,B.Cu,Edge.Cuts".to_string(), "pipeline-render.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"].as_slice()),
+        ("F.Cu,F.SilkS,Edge.Cuts".to_string(), "pcb-top.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"].as_slice()),
+        ("B.Cu,B.SilkS,Edge.Cuts".to_string(), "pcb-bottom.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2", "--mirror"].as_slice()),
+        (all_layers_str, "pcb-all-layers.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"].as_slice()),
     ];
 
-    for (layers, name, extra) in renders {
+    for (layers, name, extra) in &renders {
         let out = site_pcb_dir.join(name);
         let mut args = vec![
             "pcb", "export", "svg",
-            "--layers", layers,
+            "--layers", layers.as_str(),
             "--output", out.to_str().unwrap_or_default(),
         ];
         args.extend_from_slice(extra);
@@ -333,23 +358,37 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path) {
         }
     }
 
-    // Individual layer SVGs for interactive layer viewer
-    let individual_layers: &[(&str, &str)] = &[
-        ("F.Cu", "layer-fcu.svg"),
-        ("In1.Cu", "layer-in1.svg"),
-        ("In4.Cu", "layer-in4.svg"),
-        ("B.Cu", "layer-bcu.svg"),
-        ("F.SilkS", "layer-fsilk.svg"),
-        ("B.SilkS", "layer-bsilk.svg"),
-        ("Edge.Cuts", "layer-edge.svg"),
+    // Individual layer SVGs for interactive layer viewer.
+    // Always render F.Cu, B.Cu, silkscreen, and Edge.Cuts.
+    // For inner layers, render each plane layer using a filename derived from
+    // the stackup position (layer-in1.svg, layer-in2.svg, ...) so the viewer
+    // can index them without knowing the exact names in advance.
+    let mut individual_layers: Vec<(String, String)> = vec![
+        ("F.Cu".to_string(), "layer-fcu.svg".to_string()),
     ];
+    // Add inner copper layers derived from stackup
+    for name in &all_copper_layers {
+        if name != "F.Cu" && name != "B.Cu" {
+            // Extract numeric index from "InN.Cu"
+            let filename = if let Some(num) = name.strip_prefix("In").and_then(|s| s.strip_suffix(".Cu")) {
+                format!("layer-in{}.svg", num)
+            } else {
+                format!("layer-{}.svg", name.replace('.', "-").to_lowercase())
+            };
+            individual_layers.push((name.clone(), filename));
+        }
+    }
+    individual_layers.push(("B.Cu".to_string(), "layer-bcu.svg".to_string()));
+    individual_layers.push(("F.SilkS".to_string(), "layer-fsilk.svg".to_string()));
+    individual_layers.push(("B.SilkS".to_string(), "layer-bsilk.svg".to_string()));
+    individual_layers.push(("Edge.Cuts".to_string(), "layer-edge.svg".to_string()));
 
-    for (layer, filename) in individual_layers {
-        let out = site_pcb_dir.join(filename);
+    for (layer, filename) in &individual_layers {
+        let out = site_pcb_dir.join(filename.as_str());
         match Command::new("kicad-cli")
             .args([
                 "pcb", "export", "svg",
-                "--layers", layer,
+                "--layers", layer.as_str(),
                 "--mode-single",
                 "--exclude-drawing-sheet",
                 "--page-size-mode", "2",
@@ -843,7 +882,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             }
 
             // Generate board renders for the dev site
-            generate_renders(&round_pcb, &site_pcb);
+            generate_renders(&round_pcb, &site_pcb, design.board.stackup.as_ref());
 
             // Export schematics on the first round only
             if round == 0 {
