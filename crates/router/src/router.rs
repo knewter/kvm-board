@@ -3957,7 +3957,15 @@ pub fn route_design_v2_with_debug(
     };
 
     // 2. Build initial obstacles from pads.
-    let inflate = config.trace_width / 2.0 + config.clearance;
+    // Inflate pad obstacles by MAX trace-width clearance (power_trace_width
+    // when wider than signal trace_width). A single initial obstacle set
+    // is used for routing ALL nets — if we inflate by signal width, wide
+    // power traces (+5V at 0.25mm) route too close to pads because their
+    // obstacle AABB only guarantees signal clearance. Using the wider
+    // clearance gives signals a tiny bit of extra margin (harmless) and
+    // prevents power-trace-on-pad shorts (+5V ↔ R2 GND pad etc).
+    let max_trace_width = config.trace_width.max(config.power_trace_width);
+    let inflate = max_trace_width / 2.0 + config.clearance;
     #[allow(unused_mut)]
     let mut initial_obs: Vec<crate::obstacles::Obstacle> = Vec::new();
     if let Some(ref pad_pos) = config.pad_positions {
