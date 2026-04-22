@@ -178,6 +178,7 @@ mod tests {
             bga_radii: vec![],
             initial_positions: None,
             net_weights: None,
+            rotation_hints: std::collections::HashMap::new(),
         }
     }
 

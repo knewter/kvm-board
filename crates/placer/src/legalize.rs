@@ -276,6 +276,100 @@ pub fn legalize(
     }
 }
 
+/// Post-legalization clearance nudge: for pairs of components whose AABBs
+/// are within `min_clearance` of each other (but not overlapping), apply
+/// the minimum separation push to bring them to exactly `min_clearance`
+/// apart. Preserves the placement topology; only corrects pairs that
+/// would otherwise fail DRC.
+///
+/// Unlike the main legalize loop, this does NOT inflate AABBs globally,
+/// so it only disturbs the too-close pair.
+pub fn clearance_nudge(
+    output: &mut PlacerOutput,
+    input: &PlacerInput,
+    min_clearance: f64,
+    max_iterations: usize,
+) -> f64 {
+    let n = input.components.len();
+    let mut total_displacement = 0.0;
+
+    for _ in 0..max_iterations {
+        let mut any_nudge = false;
+        for i in 0..n {
+            let (ax, ay) = output.positions[i];
+            let aw = input.components[i].width;
+            let ah = input.components[i].height;
+            for j in (i + 1)..n {
+                let (bx, by) = output.positions[j];
+                let bw = input.components[j].width;
+                let bh = input.components[j].height;
+                let dx = (bx - ax).abs();
+                let dy = (by - ay).abs();
+                let gap_x = dx - (aw + bw) / 2.0;
+                let gap_y = dy - (ah + bh) / 2.0;
+                if gap_x >= min_clearance || gap_y >= min_clearance {
+                    continue;
+                }
+                let deficit_x = min_clearance - gap_x;
+                let deficit_y = min_clearance - gap_y;
+                let deficit = deficit_x.min(deficit_y);
+                if deficit <= 0.0 {
+                    continue;
+                }
+                let a_fixed = input.components[i].fixed;
+                let b_fixed = input.components[j].fixed;
+                if a_fixed && b_fixed {
+                    continue;
+                }
+                let push_x = deficit_x < deficit_y;
+                let shift = deficit;
+                if push_x {
+                    let dir = if bx >= ax { 1.0 } else { -1.0 };
+                    if a_fixed {
+                        let new_bx = clamp_x(bx + dir * shift, bw, input.board_width);
+                        total_displacement += (new_bx - bx).abs();
+                        output.positions[j].0 = new_bx;
+                    } else if b_fixed {
+                        let new_ax = clamp_x(ax - dir * shift, aw, input.board_width);
+                        total_displacement += (new_ax - ax).abs();
+                        output.positions[i].0 = new_ax;
+                    } else {
+                        let half = shift * 0.5;
+                        let new_ax = clamp_x(ax - dir * half, aw, input.board_width);
+                        let new_bx = clamp_x(bx + dir * half, bw, input.board_width);
+                        total_displacement += (new_ax - ax).abs() + (new_bx - bx).abs();
+                        output.positions[i].0 = new_ax;
+                        output.positions[j].0 = new_bx;
+                    }
+                } else {
+                    let dir = if by >= ay { 1.0 } else { -1.0 };
+                    if a_fixed {
+                        let new_by = clamp_y(by + dir * shift, bh, input.board_height);
+                        total_displacement += (new_by - by).abs();
+                        output.positions[j].1 = new_by;
+                    } else if b_fixed {
+                        let new_ay = clamp_y(ay - dir * shift, ah, input.board_height);
+                        total_displacement += (new_ay - ay).abs();
+                        output.positions[i].1 = new_ay;
+                    } else {
+                        let half = shift * 0.5;
+                        let new_ay = clamp_y(ay - dir * half, ah, input.board_height);
+                        let new_by = clamp_y(by + dir * half, bh, input.board_height);
+                        total_displacement += (new_ay - ay).abs() + (new_by - by).abs();
+                        output.positions[i].1 = new_ay;
+                        output.positions[j].1 = new_by;
+                    }
+                }
+                any_nudge = true;
+            }
+        }
+        if !any_nudge {
+            break;
+        }
+    }
+    total_displacement
+}
+
 /// SA refinement: short annealing pass that swaps pairs of movable components
 /// with similar footprint sizes. Swap-based SA preserves placement structure
 /// (no new overlaps) while allowing HPWL reduction. Only strict improvements
@@ -411,6 +505,7 @@ mod tests {
             bga_radii: vec![],
             initial_positions: None,
             net_weights: None,
+            rotation_hints: std::collections::HashMap::new(),
         };
         let mut output = PlacerOutput {
             positions: vec![(20.0, 50.0), (80.0, 50.0)],
@@ -443,6 +538,7 @@ mod tests {
             bga_radii: vec![],
             initial_positions: None,
             net_weights: None,
+            rotation_hints: std::collections::HashMap::new(),
         };
         // Place R1 right inside the exclusion zone
         let mut output = PlacerOutput {

@@ -125,6 +125,7 @@ mod tests {
                 layers: 4,
                 stackup: None,
                 net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components,
             nets: vec![],

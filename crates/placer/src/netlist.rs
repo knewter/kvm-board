@@ -22,8 +22,22 @@ impl PinArrays {
     /// Build dense pin arrays from a sparse Netlist.
     ///
     /// `net_weights`: optional per-net weights. If None, all nets get weight 1.0.
-    /// Offsets are converted from mm (Netlist) to µm (optimizer) by multiplying by 1000.
+    /// `rotation_hints`: optional comp_idx → degrees rotation. When given,
+    /// each pin's offset is rotated by the owning component's rotation
+    /// before storage so the placer's HPWL gradient sees pin world
+    /// positions consistent with the rotation that will be applied
+    /// post-placement. Closes the placement↔routing feedback loop.
+    /// Offsets are converted from mm (Netlist) to µm (optimizer) by
+    /// multiplying by 1000.
     pub fn build(netlist: &Netlist, net_weights: Option<&[f64]>) -> Self {
+        Self::build_with_rotations(netlist, net_weights, None)
+    }
+
+    pub fn build_with_rotations(
+        netlist: &Netlist,
+        net_weights: Option<&[f64]>,
+        rotation_hints: Option<&std::collections::HashMap<usize, f64>>,
+    ) -> Self {
         let num_nets = netlist.nets.len();
         let max_pins = netlist
             .nets
@@ -45,8 +59,12 @@ impl PinArrays {
 
             for (j, pin) in net.pins.iter().enumerate() {
                 comp_row[j] = pin.comp_idx;
-                ox_row[j] = pin.offset_x * 1000.0; // mm → µm
-                oy_row[j] = pin.offset_y * 1000.0;
+                let rot_deg = rotation_hints
+                    .and_then(|m| m.get(&pin.comp_idx).copied())
+                    .unwrap_or(0.0);
+                let (rx, ry) = rotate_offset_mm(pin.offset_x, pin.offset_y, rot_deg);
+                ox_row[j] = rx * 1000.0; // mm → µm
+                oy_row[j] = ry * 1000.0;
                 mask_row[j] = true;
             }
 
@@ -71,6 +89,17 @@ impl PinArrays {
             net_weights: weights,
         }
     }
+}
+
+/// Rotate an (x, y) offset by `degrees` around (0, 0).
+fn rotate_offset_mm(x: f64, y: f64, degrees: f64) -> (f64, f64) {
+    if degrees.abs() < 1e-9 {
+        return (x, y);
+    }
+    let r = degrees.to_radians();
+    let c = r.cos();
+    let s = r.sin();
+    (x * c - y * s, x * s + y * c)
 }
 
 #[cfg(test)]

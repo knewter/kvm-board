@@ -18,10 +18,13 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
     let heights_um: Vec<f64> = input.components.iter().map(|c| c.height * 1000.0).collect();
     let fixed: Vec<bool> = input.components.iter().map(|c| c.fixed).collect();
 
-    // Build pin arrays from netlist
-    let arrays = PinArrays::build(
+    // Build pin arrays from netlist, applying any rotation hints so
+    // pin world positions in the HPWL gradient match what'll exist on
+    // the post-placement PCB after the hint rotations are baked in.
+    let arrays = PinArrays::build_with_rotations(
         &input.netlist,
         input.net_weights.as_deref(),
+        Some(&input.rotation_hints),
     );
 
     // Convert near_pairs distances to µm
@@ -267,8 +270,7 @@ fn compute_rudy_congestion(output: &PlacerOutput, input: &PlacerInput) -> Vec<Ve
         let (mut x_min, mut x_max) = (f64::INFINITY, f64::NEG_INFINITY);
         let (mut y_min, mut y_max) = (f64::INFINITY, f64::NEG_INFINITY);
         for pin in &net.pins {
-            let (cx, cy) = output.positions[pin.comp_idx];
-            let (px, py) = (cx + pin.offset_x, cy + pin.offset_y);
+            let (px, py) = crate::types::pin_world(input, &output.positions, pin);
             x_min = x_min.min(px); x_max = x_max.max(px);
             y_min = y_min.min(py); y_max = y_max.max(py);
         }
@@ -285,8 +287,19 @@ fn compute_rudy_congestion(output: &PlacerOutput, input: &PlacerInput) -> Vec<Ve
 }
 
 /// Place with cell inflation for routability (SOTA: Ripple 2.0, DREAMPlace).
-/// Outer loop: place -> compute congestion -> inflate cells in congested bins -> re-place.
+/// Outer loop: place → compute congestion → inflate cells in congested
+/// bins → re-place.
+///
+/// Uses RUDY (bbox-spread) for the inflation signal. L-shape global
+/// router congestion is computed for diagnostic logging only — feeding
+/// it into the inflation loop made things much worse on real boards
+/// (BGA-driven corridor demand is high but inflating surrounding caps
+/// doesn't open the BGA bottleneck; growing the BGA is meaningless).
+/// L-shape congestion is consumed by the routing-feedback layer above
+/// (rotation hints) where it has more leverage.
 pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
+    use crate::global_route::compute_l_shape_congestion;
+
     let mut inflated = input.clone();
     let mut output = place(&inflated, config);
 
@@ -294,7 +307,12 @@ pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> Place
         let cong = compute_rudy_congestion(&output, input);
         let max_c = cong.iter().flatten().cloned().fold(0.0f64, f64::max);
         if max_c <= 0.3 {
-            eprintln!("  inflation: converged at iter {} (max_cong={:.2})", iter, max_c);
+            // Diagnostic: report L-shape too, even on convergence
+            let lshape = compute_l_shape_congestion(&output, input);
+            eprintln!(
+                "  inflation: converged at iter {} (rudy={:.2}, l-shape={:.2})",
+                iter, max_c, lshape.max_demand() / 10.0
+            );
             break;
         }
         let mut any = false;

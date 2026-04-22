@@ -14,6 +14,7 @@ fn make_input(components: Vec<Component>, board_w: f64, board_h: f64) -> PlacerI
         bga_radii: vec![],
         initial_positions: None,
         net_weights: None,
+        rotation_hints: std::collections::HashMap::new(),
     }
 }
 

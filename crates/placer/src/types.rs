@@ -45,6 +45,13 @@ pub struct PlacerInput {
     pub bga_radii: Vec<f64>,
     pub initial_positions: Option<Vec<(f64, f64)>>,
     pub net_weights: Option<Vec<f64>>,
+    /// Optional per-component rotation in degrees. The placer applies
+    /// these when computing pin world positions (via rotation feedback
+    /// from a previous round). Components not in the map keep
+    /// rotation 0°. Edge connectors with constrained rotations have
+    /// their hint set here too — the placer treats it as a fixed
+    /// rotation for HPWL purposes.
+    pub rotation_hints: std::collections::HashMap<usize, f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -60,4 +67,32 @@ pub struct PlacerOutput {
     pub positions: Vec<(f64, f64)>,
     pub rotations: Vec<f64>,
     pub diagnostics: PlacerDiagnostics,
+}
+
+/// Compute a pin's world position taking into account the owning
+/// component's rotation hint (if any). Used everywhere we need a
+/// consistent pin world coordinate — RUDY, L-shape global router, SA
+/// HPWL, and (via PinArrays::build_with_rotations) the analytical
+/// placer's gradient. Mirrors the post-placement geometry that the
+/// finalize step bakes into the PCB.
+pub fn pin_world(
+    input: &PlacerInput,
+    positions: &[(f64, f64)],
+    pin: &PinInfo,
+) -> (f64, f64) {
+    let (cx, cy) = positions[pin.comp_idx];
+    let rot_deg = input
+        .rotation_hints
+        .get(&pin.comp_idx)
+        .copied()
+        .unwrap_or(0.0);
+    if rot_deg.abs() < 1e-9 {
+        return (cx + pin.offset_x, cy + pin.offset_y);
+    }
+    let r = rot_deg.to_radians();
+    let c = r.cos();
+    let s = r.sin();
+    let rx = pin.offset_x * c - pin.offset_y * s;
+    let ry = pin.offset_x * s + pin.offset_y * c;
+    (cx + rx, cy + ry)
 }

@@ -15,6 +15,11 @@ pub struct FootprintExtent {
     pub height: f64,
     pub origin_offset_x: f64, // pin1 offset from bbox center
     pub origin_offset_y: f64,
+    /// Per-pad local positions relative to the footprint origin
+    /// (BEFORE footprint rotation). Used by the placer to compute
+    /// rotation-aware HPWL — `pin_world = comp_world + rotate(pad_local,
+    /// comp_rotation)`.
+    pub pads: HashMap<String, (f64, f64)>,
 }
 
 /// Locate the extract_extents.py script relative to the design TOML.
@@ -101,6 +106,18 @@ pub fn extract_footprint_extents(
         let h = val.get("height").and_then(|v| v.as_f64()).unwrap_or(3.0);
         let ox = val.get("origin_offset_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let oy = val.get("origin_offset_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let mut pads: HashMap<String, (f64, f64)> = HashMap::new();
+        if let Some(pads_obj) = val.get("pads").and_then(|v| v.as_object()) {
+            for (pad_name, pad_pos) in pads_obj {
+                if let Some(arr) = pad_pos.as_array() {
+                    if arr.len() >= 2 {
+                        let px = arr[0].as_f64().unwrap_or(0.0);
+                        let py = arr[1].as_f64().unwrap_or(0.0);
+                        pads.insert(pad_name.clone(), (px, py));
+                    }
+                }
+            }
+        }
         result.insert(
             ref_name,
             FootprintExtent {
@@ -108,6 +125,7 @@ pub fn extract_footprint_extents(
                 height: h,
                 origin_offset_x: ox,
                 origin_offset_y: oy,
+                pads,
             },
         );
     }
@@ -351,20 +369,42 @@ pub fn build_placer_input(
         }
     }
 
-    // Build netlist: match each pin reference to a component index
+    // Build netlist: match each pin reference to a component index, and
+    // populate the pin's offset from the component center using the
+    // per-pad local positions extracted from the finalized pre-placement
+    // PCB. The placer's HPWL gradient consumes these so it can compute
+    // pin world positions correctly under any rotation.
     let mut nets = Vec::new();
     for net in &design.nets {
         let mut pins = Vec::new();
         for pin_ref in &net.pins {
-            // Pin refs are "subcircuit.COMP.pinN" — the component ref is everything
-            // before the last dot.
+            // Pin refs are "subcircuit.COMP.pinN" — the component ref is
+            // everything before the last dot, and the pad name is what
+            // follows the LAST dot.
             if let Some(last_dot) = pin_ref.rfind('.') {
                 let comp_ref = &pin_ref[..last_dot];
+                let pad_name = &pin_ref[last_dot + 1..];
                 if let Some(&idx) = ref_to_idx.get(comp_ref) {
+                    // Look up pad local position from extents. Try full
+                    // ref first, then bare ref. Default to (0, 0) if
+                    // not found (legacy behavior — pin lives at center).
+                    let (ox, oy) = if let Some(extents) = real_extents {
+                        let bare_ref =
+                            comp_ref.rfind('.').map(|p| &comp_ref[p + 1..]);
+                        let pads_map = extents
+                            .get(comp_ref)
+                            .or_else(|| bare_ref.and_then(|br| extents.get(br)))
+                            .map(|e| &e.pads);
+                        pads_map
+                            .and_then(|pm| pm.get(pad_name).copied())
+                            .unwrap_or((0.0, 0.0))
+                    } else {
+                        (0.0, 0.0)
+                    };
                     pins.push(PinInfo {
                         comp_idx: idx,
-                        offset_x: 0.0,
-                        offset_y: 0.0,
+                        offset_x: ox,
+                        offset_y: oy,
                     });
                 }
             }
@@ -758,6 +798,7 @@ pub fn build_placer_input(
         bga_radii,
         initial_positions,
         net_weights: None,
+        rotation_hints: HashMap::new(),
     };
 
     (input, constraint_set, fixed_rotations)

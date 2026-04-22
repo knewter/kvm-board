@@ -63,6 +63,7 @@ fn make_4_component_input() -> PlacerInput {
         bga_radii: vec![],
         initial_positions: None,
         net_weights: None,
+        rotation_hints: std::collections::HashMap::new(),
     }
 }
 
