@@ -545,6 +545,19 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         build_placer_input(design, extents_ref);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
+    // Best-so-far rotation state from the best-scoring round. Used to
+    // revert rotation_hints when a round regresses — rotation hints are
+    // predictions; the feedback loop must not compound bad predictions.
+    let mut best_rotations: std::collections::HashMap<usize, f64> = fixed_rotations.clone();
+    let mut best_rotation_hints = placer_input.rotation_hints.clone();
+    // Tabu set: (component_idx, rotation_deg_rounded) pairs that have been
+    // tried and DID NOT improve score. Prevents the feedback from re-
+    // suggesting the same rotation every round after revert.
+    let mut tabu_rotations: std::collections::HashMap<usize, std::collections::HashSet<i32>> =
+        std::collections::HashMap::new();
+    // Rotations currently staged for THIS round — moved to tabu if round regresses.
+    let mut pending_rotations: std::collections::HashMap<usize, f64> =
+        std::collections::HashMap::new();
     let mut round_results = Vec::new();
     let site_pcb = resolve_site_pcb_dir(&config.design_path);
     let mut progress_steps: Vec<serde_json::Value> = Vec::new();
@@ -895,13 +908,45 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             best_score = score;
             best_round = round;
 
+            // Save the current rotation state as best-so-far. Future
+            // rounds that regress will revert to this state before
+            // computing new hints (so bad rotation predictions don't
+            // compound with subsequent ones).
+            best_rotations = fixed_rotations.clone();
+            best_rotation_hints = placer_input.rotation_hints.clone();
+
             // Copy best to final output
             if config.rounds > 1 {
                 if let Err(e) = std::fs::copy(&round_pcb, &config.output_path) {
                     eprintln!("  warning: failed to copy best PCB: {e}");
                 }
             }
+        } else if round > 0 {
+            // This round did NOT improve — revert rotation state to the
+            // best-so-far so the NEXT round's feedback computation starts
+            // from the best placement we've seen, not from this regressed
+            // one. Prevents the compounding-rotation bug where each
+            // round's hint is added on top of a worse-than-best base.
+            //
+            // Also mark the just-tried rotations as TABU — this rotation
+            // from the best state didn't improve score; don't re-suggest
+            // it next round. Without tabu tracking, the heuristic keeps
+            // proposing the same failed rotation every round.
+            for (comp_idx, rot) in &pending_rotations {
+                let tabu_deg = (*rot as i32).rem_euclid(360);
+                tabu_rotations.entry(*comp_idx)
+                    .or_insert_with(std::collections::HashSet::new)
+                    .insert(tabu_deg);
+            }
+            eprintln!(
+                "  round {} regressed ({:.1} > best {:.1}) — reverting rotations to best state; tabu +{} entries",
+                round + 1, score, best_score,
+                pending_rotations.len(),
+            );
+            fixed_rotations = best_rotations.clone();
+            placer_input.rotation_hints = best_rotation_hints.clone();
         }
+        pending_rotations.clear();
 
         let elapsed = round_start.elapsed().as_millis();
         eprintln!("  round {} done in {}ms", round + 1, elapsed);
@@ -984,7 +1029,16 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     let current = fixed_rotations.get(comp_idx).copied().unwrap_or(0.0);
                     let effective_delta = forced.unwrap_or(*delta_deg);
                     let new_rot = (current + effective_delta).rem_euclid(360.0);
-                    let suffix = if let Some(f) = forced {
+                    let new_rot_deg = (new_rot as i32).rem_euclid(360);
+                    // Tabu check: skip rotations already tried and failed
+                    // from the best state. Prevents the heuristic from
+                    // infinitely re-suggesting a rotation that didn't work.
+                    let is_tabu = tabu_rotations.get(comp_idx)
+                        .map(|s| s.contains(&new_rot_deg))
+                        .unwrap_or(false);
+                    let suffix = if is_tabu {
+                        " — SKIPPED (tabu)".to_string()
+                    } else if let Some(f) = forced {
                         format!(" — FORCED to {:+.0}°", f)
                     } else if apply {
                         " — APPLIED".to_string()
@@ -999,12 +1053,14 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         new_rot,
                         suffix,
                     );
-                    if apply || forced.is_some() {
+                    if !is_tabu && (apply || forced.is_some()) {
                         fixed_rotations.insert(*comp_idx, new_rot);
                         // Also push into the placer's input so HPWL
                         // gradient + SA refine + RUDY all see the
                         // rotated pin world positions.
                         placer_input.rotation_hints.insert(*comp_idx, new_rot);
+                        // Stage this rotation for tabu-tracking if round regresses.
+                        pending_rotations.insert(*comp_idx, new_rot);
                     }
                 }
             }
