@@ -1906,10 +1906,18 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         let cell_size = congestion.cell_size; // typically 0.2
         let l_bin_size = 1.0; // L-shape uses 1mm bins
         let scale = l_bin_size / cell_size; // 5
+        // Strength multiplier: L-shape demand is a relative signal;
+        // scaling it amplifies A*'s avoidance of predicted hotspots.
+        // Default 1.0 (no scaling). Empirical: LSHAPE_STRENGTH=2.0 gave
+        // marginal best-case improvement (52→49) but introduced
+        // catastrophic outliers in 1/3 runs. 1.0 is the reliable sweet
+        // spot. Advanced users can override via LSHAPE_STRENGTH=N.
+        let strength: f64 = std::env::var("LSHAPE_STRENGTH")
+            .ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut seeded = std::collections::HashMap::new();
         for &((lx, ly), demand) in l_shape {
-            // Distribute demand across the 25 fine cells
-            let per_cell = demand / (scale * scale);
+            // Distribute demand across the 25 fine cells, scaled by strength
+            let per_cell = strength * demand / (scale * scale);
             for dy in 0..scale as i16 {
                 for dx in 0..scale as i16 {
                     let cx = lx * scale as i16 + dx;
