@@ -25,35 +25,6 @@ pub struct BoardToml {
     /// physical via type by referencing layer names from board.stackup.
     #[serde(rename = "stackup_vias", default)]
     pub stackup_vias: Vec<ViaPadstackDef>,
-    /// Net classes with per-class clearance/trace overrides and optional
-    /// preferred routing layers. The router uses `preferred_layers` to bias
-    /// A* layer cost for specific nets.
-    #[serde(rename = "net_classes", default)]
-    pub net_classes: Vec<NetClassDef>,
-}
-
-/// Raw TOML structure for a single `[[net_classes]]` entry.
-#[derive(Debug, Clone, Deserialize)]
-pub struct NetClassDef {
-    pub name: String,
-    #[serde(default)]
-    pub description: Option<String>,
-    #[serde(default)]
-    pub clearance: f64,
-    #[serde(default)]
-    pub trace_width: f64,
-    #[serde(default)]
-    pub via_dia: f64,
-    #[serde(default)]
-    pub via_drill: f64,
-    #[serde(default)]
-    pub uvia_dia: Option<f64>,
-    #[serde(default)]
-    pub uvia_drill: Option<f64>,
-    #[serde(default)]
-    pub nets: Vec<String>,
-    #[serde(default)]
-    pub preferred_layers: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]

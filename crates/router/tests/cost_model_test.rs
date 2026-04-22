@@ -59,37 +59,3 @@ fn bga_microvia_fits_at_0_5mm_pitch() {
     let gap = 0.5 - keepout - neighbor_keepout;
     assert!(gap > 0.0, "microvia does not fit at 0.5mm BGA pitch: gap={}", gap);
 }
-
-#[test]
-fn net_preferred_layer_discounts_cost_on_preferred() {
-    use std::collections::HashMap;
-
-    let stackup = common::synthetic_4layer_stackup();
-    let mut cost_model = CostModel::from_stackup(&stackup);
-    // Baseline: uniform 1.0 per layer.
-    for c in cost_model.layer_trace_cost.iter_mut() {
-        *c = 1.0;
-    }
-
-    // Net "X" prefers layer index 3 (e.g. B.Cu in a 4-layer stackup).
-    let mut net_prefs: HashMap<String, Vec<u8>> = HashMap::new();
-    net_prefs.insert("X".into(), vec![3]);
-
-    // Apply the same preference adjustment the router uses.
-    let prefs = net_prefs.get("X").expect("net X should have preferences");
-    let mut adjusted = cost_model.clone();
-    for (li, c) in adjusted.layer_trace_cost.iter_mut().enumerate() {
-        let adjust = if prefs.contains(&(li as u8)) { 0.5 } else { 1.5 };
-        *c *= adjust;
-    }
-    let preferred_cost = adjusted.layer_trace_cost[3];
-    let non_preferred_cost = adjusted.layer_trace_cost[1];
-
-    assert!(
-        preferred_cost < non_preferred_cost,
-        "preferred layer cost ({}) should be lower than non-preferred ({})",
-        preferred_cost, non_preferred_cost,
-    );
-    assert!((preferred_cost - 0.5).abs() < 1e-9, "preferred layer expected 0.5 discount");
-    assert!((non_preferred_cost - 1.5).abs() < 1e-9, "non-preferred layer expected 1.5 penalty");
-}

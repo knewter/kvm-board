@@ -733,35 +733,6 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         routing_config.via_cost = 10.0;
         routing_config.bga_pad_nets = bga_pad_nets.clone();
 
-        // Build per-net preferred-layer map from net_classes.preferred_layers.
-        // Each net listed in a class inherits the class's preferred_layers,
-        // resolved through Stackup::index_of.
-        {
-            let mut net_preferred_layers: std::collections::HashMap<String, Vec<u8>> =
-                std::collections::HashMap::new();
-            for nc in &design.board.net_classes {
-                if nc.preferred_layers.is_empty() {
-                    continue;
-                }
-                let layer_indices: Vec<u8> = nc
-                    .preferred_layers
-                    .iter()
-                    .filter_map(|name| routing_config.stackup.index_of(name))
-                    .collect();
-                if layer_indices.is_empty() {
-                    continue;
-                }
-                for net in &nc.nets {
-                    net_preferred_layers.insert(net.clone(), layer_indices.clone());
-                }
-            }
-            eprintln!(
-                "  net preferred layers: {} nets configured",
-                net_preferred_layers.len()
-            );
-            routing_config.net_preferred_layers = net_preferred_layers;
-        }
-
         // Inject real pad positions if extraction succeeded
         if let Some(ref raw) = pad_positions_raw {
             let (pad_map, sibling_nets, diff_pairs) = parse_pad_positions(raw);
