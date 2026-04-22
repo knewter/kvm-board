@@ -772,6 +772,33 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             eprintln!("  warning: no pad positions extracted, routing with component centers");
         }
 
+        // Seed Pathfinder congestion history from L-shape global router
+        // demand. Each 1mm L-shape bin's demand is distributed across 25
+        // 0.2mm Pathfinder cells. This gives A* a placement-aware prior:
+        // BGA escape zone, long diagonal runs, and cross-board buses all
+        // show up as high-demand bins — A* prefers corridors that
+        // L-shape predicts as less-contested, avoiding them from pass 0.
+        // Previously: `initial_l_shape_demand` was defined in RoutingConfig
+        // but never set by the pipeline (dead code).
+        let l_shape_grid = pcb_placer::global_route::compute_l_shape_congestion(
+            &placer_output, &placer_input,
+        );
+        if l_shape_grid.bins_x > 0 {
+            let mut demand_list: Vec<((i16, i16), f64)> = Vec::new();
+            for (by, row) in l_shape_grid.demand.iter().enumerate() {
+                for (bx, &d) in row.iter().enumerate() {
+                    if d > 0.0 {
+                        demand_list.push(((bx as i16, by as i16), d));
+                    }
+                }
+            }
+            eprintln!(
+                "  L-shape demand seeded: {} bins, max={:.1}",
+                demand_list.len(), l_shape_grid.max_demand()
+            );
+            routing_config.initial_l_shape_demand = Some(demand_list);
+        }
+
         let debug_dir = config.debug_dir.as_ref().map(|d| {
             let rd = d.join(format!("round_{}", round));
             let _ = std::fs::create_dir_all(&rd);
