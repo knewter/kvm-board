@@ -719,23 +719,28 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     }
 }
 
-/// Ring-based SOTA fanout: stacked microvia emission is RE-ENABLED ONLY
-/// for inner-ring (ring == 0) POFV escapes, because interior BGA balls
-/// have no lateral option and genuinely need B.Cu as an alt escape
-/// layer. For ring >= 1 the speculative-commit regression (hard
-/// obstacles across the full layer span for routes that ~70% won't use)
-/// still applies, so those must remain `stacked_to_layer = None`.
+/// Stacked microvia emission was REMOVED from bga_fanout_pass as an
+/// SOTA-alignment fix: speculative second-via commits were forcing hard
+/// obstacles across the full layer span even though only ~30% of A* routes
+/// actually used the deeper layer, regressing DRC score by ~20 points.
+/// FreeRouting BatchFanout / FlexPA / PathFinder all emit the second via
+/// on-demand during routing instead.
 ///
-/// This test verifies both halves of the invariant:
-///   - ring 0 (center ball): stacked microvia emitted when padstack fits.
-///   - ring >= 1 (neighbor ball): stacked microvia suppressed.
+/// The padstack schema and `detect_stacked_microvia()` helper are retained
+/// for potential future selective reactivation; this test now asserts the
+/// post-fix invariant: `stacked_to_layer` and `stacked_via_padstack_idx`
+/// are ALWAYS None, even when a suitable In1→B padstack is present.
 #[test]
-fn bga_fanout_stacked_microvia_only_for_inner_ring() {
+fn bga_fanout_never_emits_speculative_stacked_microvia() {
     use pcb_router::geometry::Stackup;
     use pcb_router::obstacles::{LayeredObstacles, ViaPadstack};
     use pcb_router::router::bga_fanout_pass;
     use std::collections::{HashMap, HashSet};
 
+    // Synthetic 3-signal-layer stackup (F, In1, B) with BOTH
+    // F→In1 microvia AND In1→B stacked microvia at BGA-pitch sizes.
+    // Prior to the SOTA fix this was exactly the configuration that
+    // triggered speculative stacked-via emission.
     let stackup = Stackup {
         num_layers: 3,
         layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
@@ -745,70 +750,42 @@ fn bga_fanout_stacked_microvia_only_for_inner_ring() {
         ],
     };
 
-    // Two-ball BGA: CENTER at the centroid (ring 0) and OUTER 3 pitches
-    // away (ring ~2-3). BGA center = midpoint(10,10 + 11.5,11.5) so
-    // CENTER is 1.06mm from centroid = ring 2 (Chebyshev/0.5).
-    // To get a clear ring-0 ball we add a tight 2-ball cluster that
-    // makes 10,10 the centroid itself.
+    // Single BGA ball with a far destination
     let mut pad_positions = HashMap::new();
     let mut bga_pad_nets = HashSet::new();
-    // CENTER: unique ball at exact BGA-group centroid when combined with
-    // OUTER at (11.5, 11.5) → centroid ≈ (10.75, 10.75).
-    // CENTER ring = max(|10-10.75|, |10-10.75|)/0.5 round = 1 (ring 1)
-    // OUTER ring = max(|11.5-10.75|, ...)/0.5 round = 2 (ring 2)
-    // To get exact ring-0 we place CENTER at the centroid of multiple
-    // balls. Simpler: use 4 OUTERs symmetric around CENTER so centroid
-    // lands on CENTER.
     pad_positions.insert(
-        "CENTER".into(),
-        vec![(10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0), (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0)],
+        "NET1".to_string(),
+        vec![
+            (10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0), // BGA ball
+            (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0),   // destination
+        ],
     );
-    pad_positions.insert(
-        "N_PLUS_X".into(),
-        vec![(10.5, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0), (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0)],
-    );
-    pad_positions.insert(
-        "N_MINUS_X".into(),
-        vec![(9.5, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0), (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0)],
-    );
-    pad_positions.insert(
-        "N_PLUS_Y".into(),
-        vec![(10.0, 10.5, 0.15, 0.15, 0u8, 0u8, 0.0), (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0)],
-    );
-    pad_positions.insert(
-        "N_MINUS_Y".into(),
-        vec![(10.0, 9.5, 0.15, 0.15, 0u8, 0u8, 0.0), (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0)],
-    );
-    for n in ["CENTER", "N_PLUS_X", "N_MINUS_X", "N_PLUS_Y", "N_MINUS_Y"] {
-        bga_pad_nets.insert(n.into());
-    }
+    bga_pad_nets.insert("NET1".to_string());
 
     let mut obstacles = LayeredObstacles::new(Vec::new());
     let plane_map = HashMap::new();
     let result = bga_fanout_pass(
-        &pad_positions, &bga_pad_nets, &mut obstacles, &stackup,
-        &plane_map, &[], 0.10, 0.09,
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &[],
+        0.10,
+        0.09,
     );
+
     assert!(!result.escapes.is_empty(), "should emit at least one escape");
-
-    let center = result.escapes.iter().find(|e| e.net_name == "CENTER")
-        .expect("CENTER should have escape");
-    assert_eq!(center.inner_layer, 1, "CENTER primary microvia drops to In1.Cu");
+    let esc = &result.escapes[0];
+    assert_eq!(esc.inner_layer, 1, "primary microvia drops to In1.Cu");
     assert_eq!(
-        center.stacked_to_layer, Some(2),
-        "ring-0 CENTER POFV should detect stacked microvia to B.Cu"
+        esc.stacked_to_layer, None,
+        "SOTA fix: no speculative stacked microvia — stacked_to_layer must be None"
     );
-    assert_eq!(center.stacked_via_padstack_idx, Some(1));
-
-    // Neighbor balls (ring >= 1) must NOT emit stacked microvia.
-    for esc in result.escapes.iter().filter(|e| e.net_name != "CENTER") {
-        assert_eq!(
-            esc.stacked_to_layer, None,
-            "ring >= 1 ball {} must NOT emit stacked microvia",
-            esc.net_name
-        );
-        assert_eq!(esc.stacked_via_padstack_idx, None);
-    }
+    assert_eq!(
+        esc.stacked_via_padstack_idx, None,
+        "SOTA fix: no speculative stacked microvia — stacked_via_padstack_idx must be None"
+    );
 }
 
 #[test]
@@ -930,193 +907,4 @@ fn pair_aware_escape_emits_both_in_same_direction() {
         "both halves must share the same escape direction (P={:?}, N={:?})",
         p_dir, n_dir
     );
-}
-
-// ============================================================================
-// Ring-based layer-staggered fanout — unit tests for compute_ball_ring helper
-// and integration tests for the ring-based escape-strategy selection.
-// ============================================================================
-
-#[test]
-fn ring_zero_at_center() {
-    use pcb_router::router::compute_ball_ring;
-    assert_eq!(compute_ball_ring((10.0, 10.0), (10.0, 10.0), 0.5), 0);
-}
-
-#[test]
-fn ring_one_for_immediate_neighbors() {
-    use pcb_router::router::compute_ball_ring;
-    let center = (10.0, 10.0);
-    // All 8 compass-adjacent positions should be ring 1
-    for &(dx, dy) in &[(0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5),
-                       (0.5, 0.5), (-0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)] {
-        assert_eq!(
-            compute_ball_ring((center.0 + dx, center.1 + dy), center, 0.5), 1,
-            "offset ({}, {}) should be ring 1", dx, dy
-        );
-    }
-}
-
-#[test]
-fn ring_uses_chebyshev_not_euclidean() {
-    use pcb_router::router::compute_ball_ring;
-    // (2, 0) and (2, 2) should both be ring 2 (Chebyshev = max, not Euclidean).
-    // Under Euclidean, (2,2) would be distance ~2.83 ≈ ring 3.
-    let center = (0.0, 0.0);
-    assert_eq!(compute_ball_ring((1.0, 0.0), center, 0.5), 2);
-    assert_eq!(compute_ball_ring((1.0, 1.0), center, 0.5), 2);
-    assert_eq!(compute_ball_ring((1.0, 0.5), center, 0.5), 2);
-}
-
-#[test]
-fn ring_increases_with_distance() {
-    use pcb_router::router::compute_ball_ring;
-    let center = (0.0, 0.0);
-    // Increasing x at y=0, pitch 0.5
-    assert_eq!(compute_ball_ring((0.25, 0.0), center, 0.5), 1); // .5 rounds up
-    assert_eq!(compute_ball_ring((0.5, 0.0), center, 0.5), 1);
-    assert_eq!(compute_ball_ring((1.0, 0.0), center, 0.5), 2);
-    assert_eq!(compute_ball_ring((1.5, 0.0), center, 0.5), 3);
-    assert_eq!(compute_ball_ring((2.0, 0.0), center, 0.5), 4);
-}
-
-#[test]
-fn ring_handles_negative_offsets() {
-    use pcb_router::router::compute_ball_ring;
-    let center = (10.0, 10.0);
-    assert_eq!(compute_ball_ring((10.0 - 1.0, 10.0), center, 0.5), 2);
-    assert_eq!(compute_ball_ring((10.0, 10.0 - 1.5), center, 0.5), 3);
-    assert_eq!(compute_ball_ring((10.0 - 1.0, 10.0 - 1.0), center, 0.5), 2);
-}
-
-#[test]
-fn ring_scales_with_pitch() {
-    use pcb_router::router::compute_ball_ring;
-    let center = (0.0, 0.0);
-    // 1mm offset at 0.5mm pitch = ring 2
-    assert_eq!(compute_ball_ring((1.0, 0.0), center, 0.5), 2);
-    // 1mm offset at 1.0mm pitch = ring 1
-    assert_eq!(compute_ball_ring((1.0, 0.0), center, 1.0), 1);
-    // 1mm offset at 0.8mm pitch = ring 1 (1.25 rounds down to 1)
-    assert_eq!(compute_ball_ring((1.0, 0.0), center, 0.8), 1);
-}
-
-/// Integration test: with a 5×5 BGA grid where the center ball is ring 0
-/// and outer corner balls are ring 2, verify that:
-///   - Inner balls escape via POFV (escape_position == pad_position)
-///   - Outer balls escape LATERALLY (escape_position != pad_position)
-#[test]
-fn ring_based_fanout_inner_pofv_outer_lateral() {
-    use pcb_router::geometry::Stackup;
-    use pcb_router::obstacles::{LayeredObstacles, ViaPadstack};
-    use pcb_router::router::bga_fanout_pass;
-    use std::collections::{HashMap, HashSet};
-
-    let stackup = Stackup {
-        num_layers: 3,
-        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
-        padstacks: vec![
-            ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
-        ],
-    };
-
-    // 5×5 BGA at 0.5mm pitch centered at (10, 10). Balls span (9.0,9.0)-(11.0,11.0).
-    // Each ball has a destination far away so escape has a direction to aim at.
-    let mut pad_positions = HashMap::new();
-    let mut bga_pad_nets = HashSet::new();
-    for row in 0..5 {
-        for col in 0..5 {
-            let bx = 9.0 + col as f64 * 0.5;
-            let by = 9.0 + row as f64 * 0.5;
-            let net = format!("N_{}_{}", row, col);
-            pad_positions.insert(net.clone(), vec![
-                (bx, by, 0.15, 0.15, 0u8, 0u8, 0.0),
-                (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0),  // common destination (NE)
-            ]);
-            bga_pad_nets.insert(net);
-        }
-    }
-
-    let mut obstacles = LayeredObstacles::new(Vec::new());
-    let plane_map = HashMap::new();
-    let result = bga_fanout_pass(
-        &pad_positions, &bga_pad_nets, &mut obstacles, &stackup,
-        &plane_map, &[], 0.10, 0.09,
-    );
-
-    assert!(result.escapes.len() >= 20, "most of 25 balls should escape, got {}", result.escapes.len());
-
-    // The center ball (10, 10) is ring 0 — should be POFV (escape at ball pos)
-    let center_esc = result.escapes.iter().find(|e| e.pad_position == (10.0, 10.0));
-    if let Some(e) = center_esc {
-        let dx = (e.escape_position.0 - e.pad_position.0).abs();
-        let dy = (e.escape_position.1 - e.pad_position.1).abs();
-        assert!(dx < 1e-6 && dy < 1e-6, "ring-0 center should be POFV, got escape=({}, {}) for pad ({}, {})",
-            e.escape_position.0, e.escape_position.1, e.pad_position.0, e.pad_position.1);
-    }
-
-    // Outer corner (9.0, 9.0) is ring 2 — should escape LATERAL (nonzero offset)
-    let corner_esc = result.escapes.iter().find(|e| e.pad_position == (9.0, 9.0));
-    if let Some(e) = corner_esc {
-        let dx = e.escape_position.0 - e.pad_position.0;
-        let dy = e.escape_position.1 - e.pad_position.1;
-        let offset = (dx * dx + dy * dy).sqrt();
-        assert!(offset > 0.3,
-            "ring-2 corner should escape laterally (offset > 0.3mm), got offset={:.3}mm", offset);
-    }
-}
-
-/// Integration test: with ring-based staggering, the escape vias are NOT
-/// all clustered at ball positions. The spread of via X positions should
-/// be > the pure-POFV spread (which is exactly the BGA X-span).
-#[test]
-fn ring_based_fanout_spreads_escape_via_positions() {
-    use pcb_router::geometry::Stackup;
-    use pcb_router::obstacles::{LayeredObstacles, ViaPadstack};
-    use pcb_router::router::bga_fanout_pass;
-    use std::collections::{HashMap, HashSet};
-
-    let stackup = Stackup {
-        num_layers: 3,
-        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
-        padstacks: vec![
-            ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
-        ],
-    };
-
-    // 5×5 BGA at 0.5mm pitch. BGA footprint X-span = 2.0mm. With ring-based
-    // staggering, outer-ring balls escape LATERALLY, placing escape vias
-    // outside the BGA footprint — so escape X-span > 2.0mm.
-    let mut pad_positions = HashMap::new();
-    let mut bga_pad_nets = HashSet::new();
-    for row in 0..5 {
-        for col in 0..5 {
-            let bx = 10.0 + col as f64 * 0.5;
-            let by = 10.0 + row as f64 * 0.5;
-            let net = format!("N_{}_{}", row, col);
-            pad_positions.insert(net.clone(), vec![
-                (bx, by, 0.15, 0.15, 0u8, 0u8, 0.0),
-                (50.0, 50.0, 0.5, 0.5, 0u8, 0u8, 0.0),
-            ]);
-            bga_pad_nets.insert(net);
-        }
-    }
-
-    let mut obstacles = LayeredObstacles::new(Vec::new());
-    let plane_map = HashMap::new();
-    let result = bga_fanout_pass(
-        &pad_positions, &bga_pad_nets, &mut obstacles, &stackup,
-        &plane_map, &[], 0.10, 0.09,
-    );
-
-    // Compute escape-position X-span (max - min)
-    let x_positions: Vec<f64> = result.escapes.iter().map(|e| e.escape_position.0).collect();
-    let min_x = x_positions.iter().cloned().fold(f64::INFINITY, f64::min);
-    let max_x = x_positions.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-    let span_x = max_x - min_x;
-
-    // Pure-POFV would give exactly 2.0mm span (5×5 BGA X extent).
-    // Ring-based staggering with lateral escapes should exceed that.
-    assert!(span_x > 2.0,
-        "ring-based fanout should spread escape positions beyond BGA X-span; got span={:.3}mm", span_x);
 }

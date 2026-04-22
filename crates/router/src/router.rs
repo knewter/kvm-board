@@ -231,34 +231,15 @@ fn compute_bga_center(
     pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     bga_pad_nets: &std::collections::HashSet<String>,
 ) -> (f64, f64) {
-    // Strict BGA-ball filter: top layer, small square pad (hw == hh, both
-    // <= 0.20). The same filter is used in bga_fanout_pass's per-ball
-    // loop. Using a loose filter here (e.g. just `hw <= 0.20`) pulled in
-    // small SMD pads from elsewhere on the board and skewed the centroid,
-    // which in turn made every BGA ball look like it was in ring 10+.
     let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
     for net in bga_pad_nets {
         if let Some(pads) = pad_positions.get(net.as_str()) {
-            for &(x, y, hw, hh, layer, _, _) in pads {
-                if layer == 0 && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05 {
-                    sx += x;
-                    sy += y;
-                    n += 1.0;
-                }
+            for &(x, y, hw, _, layer, _, _) in pads {
+                if layer == 0 && hw <= 0.20 { sx += x; sy += y; n += 1.0; }
             }
         }
     }
     if n > 0.0 { (sx / n, sy / n) } else { (0.0, 0.0) }
-}
-
-/// Compute a BGA ball's "ring" (Chebyshev distance from BGA center,
-/// in BGA pitch units). Ring 0 = center ball; ring 1 = immediate
-/// neighbors; ring N = N pitches out. Used to assign escape strategy
-/// by ring (SOTA: Pfeil, Ozdal-Wong — "one signal layer per 2 rings").
-pub fn compute_ball_ring(ball: (f64, f64), bga_center: (f64, f64), bga_pitch: f64) -> usize {
-    let dx = ((ball.0 - bga_center.0) / bga_pitch).abs();
-    let dy = ((ball.1 - bga_center.1) / bga_pitch).abs();
-    dx.max(dy).round() as usize
 }
 
 /// Distance of the closest BGA pad of a net from the BGA center.
@@ -415,7 +396,6 @@ fn try_pair_escape(
     target_layers: &[(u8, usize)],
     trace_width: f64,
     f_cu: u8,
-    bga_center: (f64, f64),
     result: &mut BgaFanoutResult,
 ) -> bool {
     use crate::obstacles::Obstacle;
@@ -435,19 +415,8 @@ fn try_pair_escape(
         Some((sx / dest_pads.len() as f64, sy / dest_pads.len() as f64))
     };
 
-    // 2. Pair midpoint + ring.
+    // 2. Pair midpoint.
     let mid = ((p_ball.0 + n_ball.0) / 2.0, (p_ball.1 + n_ball.1) / 2.0);
-    let ring = compute_ball_ring(mid, bga_center, 0.5);
-
-    // Ring-based escape strategy (SOTA layer-staggered fanout):
-    //   ring == 0: POFV-first (lateral is geometrically impossible for
-    //     interior balls surrounded by neighbors).
-    //   ring >= 1: LATERAL first with ring-specific distances; POFV fallback.
-    let (preferred_distances, try_pofv_first): (Vec<f64>, bool) = match ring {
-        0 => (vec![], true),
-        1 | 2 => (vec![0.4, 0.7, 1.0, 1.3, 1.6], false),
-        _ => (vec![1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0], false),
-    };
 
     // 3. Escape direction priority: sort 8 compass dirs by projection onto
     // (dest - mid). We try them in descending order; if the best direction
@@ -474,154 +443,140 @@ fn try_pair_escape(
         None => all_dirs.to_vec(),
     };
 
+    // 5. POFV-at-each-ball first: if both vias fit at the ball centers,
+    // emit a pair of zero-length stubs. This is the cheapest escape for
+    // interior BGA balls where lateral escape is geometrically impossible
+    // (neighboring balls' keepouts surround each ball). Because both
+    // halves land at their own ball centers, parallel diff-pair geometry
+    // is preserved by construction (ball pitch ≡ pair spacing).
+    for &(target_layer, padstack_idx) in target_layers {
+        let via_ps = &stackup.padstacks[padstack_idx];
+        let p_fits = obstacles.via_fits_at(p_ball.0, p_ball.1, via_ps, Some(p_net));
+        let n_fits = obstacles.via_fits_at(n_ball.0, n_ball.1, via_ps, Some(n_net));
+        if p_fits && n_fits {
+            eprintln!(
+                "  pair-escape POFV: {} / {} L{} (via-in-pad at both balls)",
+                p_net, n_net, target_layer
+            );
+            result.escapes.push(BgaEscape {
+                net_name: p_net.to_string(),
+                pad_position: *p_ball,
+                escape_position: *p_ball,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+            result.escapes.push(BgaEscape {
+                net_name: n_net.to_string(),
+                pad_position: *n_ball,
+                escape_position: *n_ball,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+            let via_half = via_ps.pad_diameter / 2.0;
+            for l in [f_cu, target_layer] {
+                obstacles.push(Obstacle::from_pad(
+                    p_ball.0, p_ball.1, via_half, via_half, via_ps.clearance, p_net, l,
+                ));
+                obstacles.push(Obstacle::from_pad(
+                    n_ball.0, n_ball.1, via_half, via_half, via_ps.clearance, n_net, l,
+                ));
+            }
+            return true;
+        }
+    }
+
+    // 6. Lateral pair-escape: each ball emits a straight stub in a
+    // shared direction, so the two escape points stay ball_sep apart
+    // along the perpendicular — preserving parallel, pitch-matched
+    // diff-pair geometry. We iterate compass directions in priority
+    // order (best first) and fall back when neighboring-ball keepouts
+    // block one half.
     let _ = gap;
+    const FANOUT_DISTANCES: [f64; 9] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0];
 
-    // Helper: try POFV at both ball centers across target_layers. Returns
-    // true on commit.
-    let try_pofv = |obstacles: &mut LayeredObstacles, result: &mut BgaFanoutResult| -> bool {
-        for &(target_layer, padstack_idx) in target_layers {
-            let via_ps = &stackup.padstacks[padstack_idx];
-            let p_fits = obstacles.via_fits_at(p_ball.0, p_ball.1, via_ps, Some(p_net));
-            let n_fits = obstacles.via_fits_at(n_ball.0, n_ball.1, via_ps, Some(n_net));
-            if p_fits && n_fits {
-                eprintln!(
-                    "  pair-escape POFV: {} / {} L{} ring={} (via-in-pad at both balls)",
-                    p_net, n_net, target_layer, ring
-                );
-                result.escapes.push(BgaEscape {
-                    net_name: p_net.to_string(),
-                    pad_position: *p_ball,
-                    escape_position: *p_ball,
-                    fanout_layer: f_cu,
-                    inner_layer: target_layer,
-                    via_padstack_idx: padstack_idx as u32,
-                    mid_point: None,
-                    stacked_to_layer: None,
-                    stacked_via_padstack_idx: None,
-                });
-                result.escapes.push(BgaEscape {
-                    net_name: n_net.to_string(),
-                    pad_position: *n_ball,
-                    escape_position: *n_ball,
-                    fanout_layer: f_cu,
-                    inner_layer: target_layer,
-                    via_padstack_idx: padstack_idx as u32,
-                    mid_point: None,
-                    stacked_to_layer: None,
-                    stacked_via_padstack_idx: None,
-                });
-                let via_half = via_ps.pad_diameter / 2.0;
-                for l in [f_cu, target_layer] {
-                    obstacles.push(Obstacle::from_pad(
-                        p_ball.0, p_ball.1, via_half, via_half, via_ps.clearance, p_net, l,
-                    ));
-                    obstacles.push(Obstacle::from_pad(
-                        n_ball.0, n_ball.1, via_half, via_half, via_ps.clearance, n_net, l,
-                    ));
-                }
-                return true;
+    for &(target_layer, padstack_idx) in target_layers {
+        let via_ps = &stackup.padstacks[padstack_idx];
+
+        for &dir in &dir_priority {
+        for &dist in &FANOUT_DISTANCES {
+            let p_esc = (p_ball.0 + dir.0 * dist, p_ball.1 + dir.1 * dist);
+            let n_esc = (n_ball.0 + dir.0 * dist, n_ball.1 + dir.1 * dist);
+
+            // Both vias must fit at their escape points.
+            if !obstacles.via_fits_at(p_esc.0, p_esc.1, via_ps, Some(p_net)) {
+                continue;
             }
-        }
-        false
-    };
-
-    // Helper: try lateral escape across target_layers × directions × ring distances.
-    let try_lateral = |obstacles: &mut LayeredObstacles, result: &mut BgaFanoutResult| -> bool {
-        if preferred_distances.is_empty() {
-            return false;
-        }
-        for &(target_layer, padstack_idx) in target_layers {
-            let via_ps = &stackup.padstacks[padstack_idx];
-
-            for &dir in &dir_priority {
-                for &dist in &preferred_distances {
-                    let p_esc = (p_ball.0 + dir.0 * dist, p_ball.1 + dir.1 * dist);
-                    let n_esc = (n_ball.0 + dir.0 * dist, n_ball.1 + dir.1 * dist);
-
-                    if !obstacles.via_fits_at(p_esc.0, p_esc.1, via_ps, Some(p_net)) {
-                        continue;
-                    }
-                    if !obstacles.via_fits_at(n_esc.0, n_esc.1, via_ps, Some(n_net)) {
-                        continue;
-                    }
-                    if obstacles.blocks_segment_on_layer(
-                        p_ball.0, p_ball.1, p_esc.0, p_esc.1, f_cu, Some(p_net),
-                    ) {
-                        continue;
-                    }
-                    if obstacles.blocks_segment_on_layer(
-                        n_ball.0, n_ball.1, n_esc.0, n_esc.1, f_cu, Some(n_net),
-                    ) {
-                        continue;
-                    }
-
-                    eprintln!(
-                        "  pair-escape: {} / {} ring={} direction=({:.2},{:.2}) dist={:.2} L{}",
-                        p_net, n_net, ring, dir.0, dir.1, dist, target_layer
-                    );
-
-                    result.escapes.push(BgaEscape {
-                        net_name: p_net.to_string(),
-                        pad_position: *p_ball,
-                        escape_position: p_esc,
-                        fanout_layer: f_cu,
-                        inner_layer: target_layer,
-                        via_padstack_idx: padstack_idx as u32,
-                        mid_point: None,
-                        stacked_to_layer: None,
-                        stacked_via_padstack_idx: None,
-                    });
-                    result.escapes.push(BgaEscape {
-                        net_name: n_net.to_string(),
-                        pad_position: *n_ball,
-                        escape_position: n_esc,
-                        fanout_layer: f_cu,
-                        inner_layer: target_layer,
-                        via_padstack_idx: padstack_idx as u32,
-                        mid_point: None,
-                        stacked_to_layer: None,
-                        stacked_via_padstack_idx: None,
-                    });
-
-                    let stub_half = trace_width / 2.0;
-                    obstacles.push(Obstacle::from_segment(
-                        p_ball.0, p_ball.1, p_esc.0, p_esc.1, stub_half, p_net, f_cu,
-                    ));
-                    obstacles.push(Obstacle::from_segment(
-                        n_ball.0, n_ball.1, n_esc.0, n_esc.1, stub_half, n_net, f_cu,
-                    ));
-                    let via_half = via_ps.pad_diameter / 2.0;
-                    for l in [f_cu, target_layer] {
-                        obstacles.push(Obstacle::from_pad(
-                            p_esc.0, p_esc.1, via_half, via_half, via_ps.clearance, p_net, l,
-                        ));
-                        obstacles.push(Obstacle::from_pad(
-                            n_esc.0, n_esc.1, via_half, via_half, via_ps.clearance, n_net, l,
-                        ));
-                    }
-                    return true;
-                }
+            if !obstacles.via_fits_at(n_esc.0, n_esc.1, via_ps, Some(n_net)) {
+                continue;
             }
-        }
-        false
-    };
+            // Both stubs must clear.
+            if obstacles.blocks_segment_on_layer(
+                p_ball.0, p_ball.1, p_esc.0, p_esc.1, f_cu, Some(p_net),
+            ) {
+                continue;
+            }
+            if obstacles.blocks_segment_on_layer(
+                n_ball.0, n_ball.1, n_esc.0, n_esc.1, f_cu, Some(n_net),
+            ) {
+                continue;
+            }
 
-    if try_pofv_first {
-        if try_pofv(obstacles, result) {
+            // SUCCESS — commit both escapes atomically.
+            eprintln!(
+                "  pair-escape: {} / {} direction=({:.2},{:.2}) dist={:.2} L{}",
+                p_net, n_net, dir.0, dir.1, dist, target_layer
+            );
+
+            result.escapes.push(BgaEscape {
+                net_name: p_net.to_string(),
+                pad_position: *p_ball,
+                escape_position: p_esc,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+            result.escapes.push(BgaEscape {
+                net_name: n_net.to_string(),
+                pad_position: *n_ball,
+                escape_position: n_esc,
+                fanout_layer: f_cu,
+                inner_layer: target_layer,
+                via_padstack_idx: padstack_idx as u32,
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            });
+
+            let stub_half = trace_width / 2.0;
+            obstacles.push(Obstacle::from_segment(
+                p_ball.0, p_ball.1, p_esc.0, p_esc.1, stub_half, p_net, f_cu,
+            ));
+            obstacles.push(Obstacle::from_segment(
+                n_ball.0, n_ball.1, n_esc.0, n_esc.1, stub_half, n_net, f_cu,
+            ));
+            let via_half = via_ps.pad_diameter / 2.0;
+            for l in [f_cu, target_layer] {
+                obstacles.push(Obstacle::from_pad(
+                    p_esc.0, p_esc.1, via_half, via_half, via_ps.clearance, p_net, l,
+                ));
+                obstacles.push(Obstacle::from_pad(
+                    n_esc.0, n_esc.1, via_half, via_half, via_ps.clearance, n_net, l,
+                ));
+            }
             return true;
-        }
-        // Edge case: inner-ring POFV failed — fall through to lateral
-        // (may also fail because preferred_distances is empty for ring 0).
-        if try_lateral(obstacles, result) {
-            return true;
-        }
-    } else {
-        if try_lateral(obstacles, result) {
-            return true;
-        }
-        if try_pofv(obstacles, result) {
-            return true;
-        }
+        } // end distance loop
+        } // end direction loop
     }
     false
 }
@@ -717,30 +672,6 @@ pub fn bga_fanout_pass(
         da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
     });
 
-    eprintln!("  BGA center: ({:.3}, {:.3})", bga_center.0, bga_center.1);
-
-    // Global ring distribution summary across all BGA balls (SOTA
-    // diagnostic: if all balls are in 1-2 rings the layer-staggering won't
-    // help; if spread across 3+ rings, ring-based strategy kicks in).
-    {
-        let mut counts = [0usize; 4];
-        for net in bga_pad_nets {
-            if plane_map.contains_key(net.as_str()) { continue; }
-            if let Some(pads) = pad_positions.get(net.as_str()) {
-                for &(cx, cy, hw, hh, layer, _, _) in pads {
-                    if layer == f_cu && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05 {
-                        let r = compute_ball_ring((cx, cy), bga_center, 0.5);
-                        counts[r.min(3)] += 1;
-                    }
-                }
-            }
-        }
-        eprintln!(
-            "  BGA ball ring distribution: ring0={}, ring1={}, ring2={}, ring3+={}",
-            counts[0], counts[1], counts[2], counts[3]
-        );
-    }
-
     for net_name in nets_sorted {
         // Skip power/plane nets — they connect via power plane drops, not traces.
         if plane_map.contains_key(net_name.as_str()) {
@@ -797,7 +728,7 @@ pub fn bga_fanout_pass(
                                     &p_ball, &n_ball,
                                     pads, partner_pads,
                                     obstacles, stackup, &target_layers,
-                                    trace_width, f_cu, bga_center, &mut result,
+                                    trace_width, f_cu, &mut result,
                                 ) {
                                     processed.insert(net_name.clone());
                                     processed.insert(partner_name.to_string());
@@ -847,88 +778,24 @@ pub fn bga_fanout_pass(
         // fallback below. emitted_any stays false only if no ball succeeded.
         let mut emitted_any = false;
 
-        // Per-ball escape loop. For each BGA ball, compute ring and pick
-        // escape strategy by ring:
-        //   - Ring 0 (innermost): POFV-first (lateral impossible).
-        //   - Rings 1-2: short/medium lateral, POFV fallback.
-        //   - Rings 3+: long lateral (landing via OUTSIDE the BGA footprint).
+        // Per-ball escape loop. For each BGA ball, try POFV then lateral
+        // escape across target_layers, then break to the next ball.
         for &(cx, cy) in &bga_balls {
-            let ring = compute_ball_ring((cx, cy), bga_center, 0.5);
-
-            let (preferred_distances, try_pofv_first): (Vec<f64>, bool) = match ring {
-                0 => (vec![], true),
-                1 | 2 => (vec![0.4, 0.7, 1.0, 1.3, 1.6], false),
-                _ => (vec![1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0], false),
-            };
-
-            // Build direction priority once per ball — destination-aware
-            // with parity tiebreak (unchanged from previous logic).
-            let gx = (cx / 0.5).round() as i64;
-            let gy = (cy / 0.5).round() as i64;
-            let parity = (gx + gy).rem_euclid(2);
-            let diag: f64 = std::f64::consts::FRAC_1_SQRT_2;
-            let all_dirs: [(f64, f64); 8] = [
-                (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
-                (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag),
-            ];
-            let candidates: Vec<(f64, f64)> = {
-                let mut scored: Vec<(f64, usize, (f64, f64))> = all_dirs.iter().enumerate()
-                    .map(|(i, &d)| {
-                        let proj = match dest_centroid {
-                            Some((dx, dy)) => {
-                                let vx = dx - cx;
-                                let vy = dy - cy;
-                                let mag = (vx * vx + vy * vy).sqrt();
-                                if mag > 1e-9 {
-                                    d.0 * (vx / mag) + d.1 * (vy / mag)
-                                } else {
-                                    0.0
-                                }
-                            }
-                            None => 0.0,
-                        };
-                        let parity_rank: usize = if parity == 0 {
-                            i
-                        } else {
-                            match i { 0 => 1, 1 => 0, 2 => 3, 3 => 2, k => k }
-                        };
-                        (-proj, parity_rank, d)
-                    })
-                    .collect();
-                scored.sort_by(|a, b| {
-                    a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
-                        .then_with(|| a.1.cmp(&b.1))
-                });
-                scored.into_iter().map(|(_, _, d)| d).collect()
-            };
-
             let mut ball_emitted = false;
+            'layer_loop: for &(target_layer, padstack_idx) in &target_layers {
+                let via_ps = &stackup.padstacks[padstack_idx];
 
-            // POFV commit helper for inner ring. Also attempts stacked
-            // microvia (In1→B) detection so A* has B.Cu as an alternate
-            // start layer — RE-ENABLED only for inner-ring POFV since
-            // that's the only context that genuinely needs the extra
-            // channel (interior balls, no lateral option).
-            let try_pofv_commit = |obstacles: &mut LayeredObstacles,
-                                   result: &mut BgaFanoutResult,
-                                   enable_stacked: bool| -> bool {
-                for &(target_layer, padstack_idx) in &target_layers {
-                    let via_ps = &stackup.padstacks[padstack_idx];
-                    if !obstacles.via_fits_at(cx, cy, via_ps, Some(net_name.as_str())) {
-                        continue;
-                    }
-
-                    // Detect a stacked microvia (target_layer -> deeper) ONLY
-                    // for inner-ring POFV. Gives A* B.Cu as an alt escape
-                    // layer when In1.Cu is congested near the BGA center.
-                    let (stacked_to, stacked_idx) = if enable_stacked {
-                        detect_stacked_microvia(
-                            stackup, obstacles, target_layer, cx, cy, net_name.as_str(),
-                        )
-                    } else {
-                        (None, None)
-                    };
-
+                // F3: POFV (via-in-pad) attempt first. Interior BGA balls at
+                // 0.5mm pitch have neighbors in every cardinal direction
+                // within the microvia keepout ring, so lateral escape is
+                // geometrically impossible. Try dropping the via directly at
+                // the pad center; if it fits, emit a zero-length-stub escape.
+                if obstacles.via_fits_at(cx, cy, via_ps, Some(net_name.as_str())) {
+                    // SOTA: do NOT emit a speculative stacked microvia here.
+                    // Stacked vias are committed on-demand during A* when
+                    // they're actually needed; speculative emission forces
+                    // hard obstacles across the layer span that only ~30% of
+                    // routes use, regressing DRC score ~20 points.
                     result.escapes.push(BgaEscape {
                         net_name: net_name.clone(),
                         pad_position: (cx, cy),
@@ -937,112 +804,125 @@ pub fn bga_fanout_pass(
                         inner_layer: target_layer,
                         via_padstack_idx: padstack_idx as u32,
                         mid_point: None,
-                        stacked_to_layer: stacked_to,
-                        stacked_via_padstack_idx: stacked_idx,
+                        stacked_to_layer: None,
+                        stacked_via_padstack_idx: None,
                     });
-
                     let via_half = via_ps.pad_diameter / 2.0;
                     for l in [f_cu, target_layer] {
                         obstacles.push(Obstacle::from_pad(
                             cx, cy, via_half, via_half, via_ps.clearance, net_name, l,
                         ));
                     }
-
-                    // Commit stacked-via obstacle at ball position on its
-                    // deeper layer so downstream routing sees it as blocked.
-                    if let (Some(stl), Some(spi)) = (stacked_to, stacked_idx) {
-                        let sps = &stackup.padstacks[spi as usize];
-                        let s_half = sps.pad_diameter / 2.0;
-                        obstacles.push(Obstacle::from_pad(
-                            cx, cy, s_half, s_half, sps.clearance, net_name, stl,
-                        ));
-                        eprintln!(
-                            "  [bga-fanout] ring0 stacked microvia {} L{}->L{}",
-                            net_name, target_layer, stl
-                        );
-                    }
-                    return true;
+                    ball_emitted = true;
+                    emitted_any = true;
+                    break 'layer_loop;
                 }
-                false
-            };
 
-            // Lateral commit helper using this ball's preferred distances.
-            let try_lateral_commit = |obstacles: &mut LayeredObstacles,
-                                      result: &mut BgaFanoutResult| -> bool {
-                if preferred_distances.is_empty() {
-                    return false;
-                }
-                for &(target_layer, padstack_idx) in &target_layers {
-                    let via_ps = &stackup.padstacks[padstack_idx];
-                    for (dx, dy) in candidates.iter() {
-                        for &dist in preferred_distances.iter() {
-                            let ex = cx + dx * dist;
-                            let ey = cy + dy * dist;
-                            if !obstacles.via_fits_at(ex, ey, via_ps, Some(net_name.as_str())) {
-                                continue;
-                            }
-                            if obstacles.blocks_segment_on_layer(
-                                cx, cy, ex, ey, f_cu, Some(net_name.as_str()),
-                            ) {
-                                continue;
-                            }
-                            result.escapes.push(BgaEscape {
-                                net_name: net_name.clone(),
-                                pad_position: (cx, cy),
-                                escape_position: (ex, ey),
-                                fanout_layer: f_cu,
-                                inner_layer: target_layer,
-                                via_padstack_idx: padstack_idx as u32,
-                                mid_point: None,
-                                stacked_to_layer: None,
-                                stacked_via_padstack_idx: None,
-                            });
-                            let stub_half = trace_width / 2.0;
-                            obstacles.push(Obstacle::from_segment(
-                                cx, cy, ex, ey, stub_half, net_name, f_cu,
-                            ));
-                            let via_half = via_ps.pad_diameter / 2.0;
-                            for l in [f_cu, target_layer] {
-                                obstacles.push(Obstacle::from_pad(
-                                    ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
-                                ));
-                            }
-                            return true;
+                // 2-coloring parity from BGA grid cell (0.5mm pitch assumed).
+                // Used as tiebreak among directions with equal destination
+                // projection, preserving the dog-bone property when two
+                // compass directions project equally onto the destination
+                // vector.
+                let gx = (cx / 0.5).round() as i64;
+                let gy = (cy / 0.5).round() as i64;
+                let parity = (gx + gy).rem_euclid(2);
+
+                let diag: f64 = std::f64::consts::FRAC_1_SQRT_2;
+                let all_dirs: [(f64, f64); 8] = [
+                    (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
+                    (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag),
+                ];
+
+                // Destination-aware direction priority (SOTA: Allegro /
+                // Yan-Wong median-line). Sort 8 compass directions by dot
+                // product with normalized (dest_centroid - ball_position).
+                // Parity-based dog-bone is preserved as a tiebreak among
+                // directions with equal projection — this kills the 45-97
+                // variance that came from random net-ordering × parity
+                // coin-flips while still breaking symmetry locally.
+                let candidates: Vec<(f64, f64)> = {
+                    let mut scored: Vec<(f64, usize, (f64, f64))> = all_dirs.iter().enumerate()
+                        .map(|(i, &d)| {
+                            let proj = match dest_centroid {
+                                Some((dx, dy)) => {
+                                    let vx = dx - cx;
+                                    let vy = dy - cy;
+                                    let mag = (vx * vx + vy * vy).sqrt();
+                                    if mag > 1e-9 {
+                                        d.0 * (vx / mag) + d.1 * (vy / mag)
+                                    } else {
+                                        0.0
+                                    }
+                                }
+                                None => 0.0,
+                            };
+                            // Parity tiebreak: parity-0 prefers cardinals in
+                            // the X,Y,-X,-Y order (index 0-3); parity-1
+                            // swaps so Y comes before X. Diagonals (4-7)
+                            // keep a fixed preference.
+                            let parity_rank: usize = if parity == 0 {
+                                i
+                            } else {
+                                match i { 0 => 1, 1 => 0, 2 => 3, 3 => 2, k => k }
+                            };
+                            (-proj, parity_rank, d)  // negative: higher proj sorts first
+                        })
+                        .collect();
+                    scored.sort_by(|a, b| {
+                        a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                            .then_with(|| a.1.cmp(&b.1))
+                    });
+                    scored.into_iter().map(|(_, _, d)| d).collect()
+                };
+
+                'dir_loop: for (dx, dy) in candidates.iter() {
+                    for &dist in FANOUT_DISTANCES.iter() {
+                        let ex = cx + dx * dist;
+                        let ey = cy + dy * dist;
+
+                        if !obstacles.via_fits_at(ex, ey, via_ps, Some(net_name.as_str())) {
+                            continue;
                         }
+                        if obstacles.blocks_segment_on_layer(
+                            cx, cy, ex, ey, f_cu, Some(net_name.as_str()),
+                        ) {
+                            continue;
+                        }
+
+                        // SOTA: do NOT speculatively emit a stacked microvia
+                        // here. See detect_stacked_microvia() for rationale.
+                        result.escapes.push(BgaEscape {
+                            net_name: net_name.clone(),
+                            pad_position: (cx, cy),
+                            escape_position: (ex, ey),
+                            fanout_layer: f_cu,
+                            inner_layer: target_layer,
+                            via_padstack_idx: padstack_idx as u32,
+                            mid_point: None,
+                            stacked_to_layer: None,
+                            stacked_via_padstack_idx: None,
+                        });
+
+                        let stub_half = trace_width / 2.0;
+                        obstacles.push(Obstacle::from_segment(
+                            cx, cy, ex, ey, stub_half, net_name, f_cu,
+                        ));
+                        let via_half = via_ps.pad_diameter / 2.0;
+                        for l in [f_cu, target_layer] {
+                            obstacles.push(Obstacle::from_pad(
+                                ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
+                            ));
+                        }
+                        ball_emitted = true;
+                        emitted_any = true;
+                        break 'dir_loop;
                     }
                 }
-                false
-            };
-
-            if try_pofv_first {
-                // Inner ring: POFV first, with stacked microvia enabled.
-                if try_pofv_commit(obstacles, &mut result, true) {
-                    ball_emitted = true;
-                    emitted_any = true;
-                } else if try_lateral_commit(obstacles, &mut result) {
-                    // Edge case: ring-0 POFV failed; try lateral (empty
-                    // preferred_distances will just return false).
-                    ball_emitted = true;
-                    emitted_any = true;
-                }
-            } else {
-                // Rings 1+: lateral first, POFV fallback (without stacked).
-                if try_lateral_commit(obstacles, &mut result) {
-                    ball_emitted = true;
-                    emitted_any = true;
-                } else if try_pofv_commit(obstacles, &mut result, false) {
-                    ball_emitted = true;
-                    emitted_any = true;
+                if ball_emitted {
+                    break 'layer_loop;
                 }
             }
-
-            if !ball_emitted {
-                eprintln!(
-                    "  [bga-fanout] ring {} ball {} ({:.2},{:.2}) could not escape",
-                    ring, net_name, cx, cy
-                );
-            }
-            let _ = FANOUT_DISTANCES; // retain binding (still referenced in L-shape fallback)
+            let _ = ball_emitted; // per-ball success state used within the loop
         }
 
         // Legacy variable used by the L-shape fallback block below. Mutable
