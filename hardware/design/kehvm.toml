@@ -234,3 +234,27 @@ to = "B.Cu"
 pad_diameter = 0.25
 drill = 0.15
 clearance = 0.09
+
+# ── KiCad net classes — tighter DRC for coupled routing ────────────────────
+# Diff-pair members route at 0.05mm edge-to-edge (half the default 0.10mm
+# clearance). Without a per-class clearance override, KiCad's DRC flags
+# every pair-adjacent segment as a violation. This class lowers DRC to
+# 0.05mm for both intra-pair (P ↔ N) and inter-pair (e.g. CSI_D0P ↔
+# CSI_D1N) spacing among the listed nets.
+
+[[net_classes]]
+name = "DIFF"
+description = "Differential pair members"
+clearance = 0.05
+trace_width = 0.09
+via_dia = 0.25
+via_drill = 0.15
+nets = [
+  "CSI_D0P", "CSI_D0N",
+  "CSI_D1P", "CSI_D1N",
+  "CSI_CKP", "CSI_CKN",
+  "HDMID0P", "HDMID0N",
+  "HDMID1P", "HDMID1N",
+  "HDMID2P", "HDMID2N",
+  "HDMICP", "HDMICN",
+]

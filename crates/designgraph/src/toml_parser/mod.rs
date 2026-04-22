@@ -46,7 +46,20 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         height: board_toml.board.height,
         layers: board_toml.board.layers,
         stackup: board_toml.board.stackup,
-        net_classes: Vec::new(),
+        net_classes: board_toml.net_classes.iter().map(|nc| {
+            use crate::model::board::NetClass;
+            NetClass {
+                name: nc.name.clone(),
+                description: nc.description.clone(),
+                clearance: nc.clearance,
+                trace_width: nc.trace_width,
+                via_dia: nc.via_dia,
+                via_drill: nc.via_drill,
+                uvia_dia: nc.uvia_dia,
+                uvia_drill: nc.uvia_drill,
+                nets: nc.nets.clone(),
+            }
+        }).collect(),
         stackup_vias: board_toml.stackup_vias.iter().map(|v| ViaPadstackSpec {
             from: v.from.clone(),
             to: v.to.clone(),

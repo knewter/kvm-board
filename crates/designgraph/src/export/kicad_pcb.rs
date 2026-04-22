@@ -118,8 +118,11 @@ impl DesignGraph {
         writeln!(s, "(version 1)").unwrap();
         writeln!(s).unwrap();
         writeln!(s, "(rule \"pipeline_minimums\"").unwrap();
-        writeln!(s, "  (constraint clearance (min 0.1mm))").unwrap();
-        writeln!(s, "  (constraint track_width (min 0.1mm))").unwrap();
+        // Clearance min 0.05mm allows net classes like DIFF to enforce
+        // tighter spacing for coupled routing. Default class still
+        // enforces 0.10mm for unclassified nets.
+        writeln!(s, "  (constraint clearance (min 0.05mm))").unwrap();
+        writeln!(s, "  (constraint track_width (min 0.09mm))").unwrap();
         writeln!(s, "  (constraint via_diameter (min 0.2mm))").unwrap();
         writeln!(s, "  (constraint hole_size (min 0.1mm))").unwrap();
         writeln!(s, "  (constraint annular_width (min 0.05mm))").unwrap();

@@ -13,6 +13,24 @@ pub struct ViaPadstackDef {
     pub name: Option<String>,
 }
 
+/// Raw TOML structure for a `[[net_classes]]` entry.
+#[derive(Debug, Clone, Deserialize)]
+pub struct NetClassDef {
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub clearance: f64,
+    pub trace_width: f64,
+    pub via_dia: f64,
+    pub via_drill: f64,
+    #[serde(default)]
+    pub uvia_dia: Option<f64>,
+    #[serde(default)]
+    pub uvia_drill: Option<f64>,
+    #[serde(default)]
+    pub nets: Vec<String>,
+}
+
 /// Raw TOML structure for a top-level board file.
 #[derive(Debug, Deserialize)]
 pub struct BoardToml {
@@ -25,6 +43,9 @@ pub struct BoardToml {
     /// physical via type by referencing layer names from board.stackup.
     #[serde(rename = "stackup_vias", default)]
     pub stackup_vias: Vec<ViaPadstackDef>,
+    /// KiCad net classes emitted into the PCB for DRC overrides.
+    #[serde(rename = "net_classes", default)]
+    pub net_classes: Vec<NetClassDef>,
 }
 
 #[derive(Debug, Deserialize)]
