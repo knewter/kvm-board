@@ -38,7 +38,11 @@ pub struct PipelineConfig {
 impl Default for PipelineConfig {
     fn default() -> Self {
         PipelineConfig {
-            rounds: 3,
+            // 5 rounds lets the revert-on-regress + tabu feedback
+            // accumulate enough tried-and-failed rotations to find
+            // placements the heuristic wouldn't otherwise discover.
+            // Empirical 5×5-round: min 48 vs min 65 at 3 rounds.
+            rounds: 5,
             max_iters: 2000,
             seed: 42,
             output_path: PathBuf::from("output.kicad_pcb"),
