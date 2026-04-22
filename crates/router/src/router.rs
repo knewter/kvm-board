@@ -86,6 +86,10 @@ pub struct RoutingConfig {
     /// away from likely congested corridors. Bridges placer-side
     /// routability estimates into router-side cost surface.
     pub initial_l_shape_demand: Option<Vec<((i16, i16), f64)>>,
+    /// Per-net preferred-layer map derived from net_classes.preferred_layers.
+    /// Key = net name, value = Vec<layer_idx> in stackup. A* discounts cost
+    /// for routing on these layers; other layers are slightly penalized.
+    pub net_preferred_layers: std::collections::HashMap<String, Vec<u8>>,
 }
 
 impl Default for RoutingConfig {
@@ -117,6 +121,7 @@ impl Default for RoutingConfig {
             diff_pairs: Vec::new(),
             bga_escape_clearance: Some(0.09),
             initial_l_shape_demand: None,
+            net_preferred_layers: std::collections::HashMap::new(),
         }
     }
 }
@@ -1787,6 +1792,21 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         m
     };
 
+    // Helper: given a base cost model and a net name, return an owned
+    // CostModel with per-net-class preferred-layer bias applied (50% discount
+    // on preferred layers, 50% penalty on non-preferred) if the net's class
+    // declared `preferred_layers`. Returns None if no preferences apply.
+    let apply_layer_preference = |base: &CostModel, net_name: &str| -> Option<CostModel> {
+        let prefs = config.net_preferred_layers.get(net_name)?;
+        if prefs.is_empty() { return None; }
+        let mut m = base.clone();
+        for (li, c) in m.layer_trace_cost.iter_mut().enumerate() {
+            let adjust = if prefs.contains(&(li as u8)) { 0.5 } else { 1.5 };
+            *c *= adjust;
+        }
+        Some(m)
+    };
+
     // Helper: convert a Route3D into RouteResult polylines (one per
     // same-layer run). Extracted so the offset-twin path can reuse it.
     fn route3d_to_results(
@@ -2107,11 +2127,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             let src_layer = pad_layer(src);
             let tgt_layer = pad_layer(tgt);
 
-            let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
+            let base_cost_model = if config.bga_pad_nets.contains(net_name) {
                 &bga_cost_model
             } else {
                 &config.cost_model
             };
+            let per_net_cost_model = apply_layer_preference(base_cost_model, net_name);
+            let effective_cost_model: &CostModel =
+                per_net_cost_model.as_ref().unwrap_or(base_cost_model);
             // Escape override fires only on the FIRST MST edge that touches
             // pin 0 (the BGA escape pin). Once fired, it is never re-armed
             // for subsequent edges of the same net.
@@ -2845,6 +2868,20 @@ fn targeted_ripup_phase(
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::io::Write as _;
 
+    // Helper: given a base cost model + net name, build an owned model with
+    // per-net-class preferred-layer bias applied. Mirrors the helper inside
+    // the main routing loop so ripup phase honours net class preferences.
+    let apply_layer_preference = |base: &CostModel, net_name: &str| -> Option<CostModel> {
+        let prefs = config.net_preferred_layers.get(net_name)?;
+        if prefs.is_empty() { return None; }
+        let mut m = base.clone();
+        for (li, c) in m.layer_trace_cost.iter_mut().enumerate() {
+            let adjust = if prefs.contains(&(li as u8)) { 0.5 } else { 1.5 };
+            *c *= adjust;
+        }
+        Some(m)
+    };
+
     // --- Structured logging setup ---
     static RIPUP_CALL_COUNTER: AtomicUsize = AtomicUsize::new(0);
     let iter = RIPUP_CALL_COUNTER.fetch_add(1, Ordering::SeqCst);
@@ -3048,11 +3085,13 @@ fn targeted_ripup_phase(
             // 3. Try routing the failed net (all pin pairs)
             let failed_tw = effective_trace_width(failed_net);
             let failed_inflate = effective_trace_inflate(failed_net);
-            let effective_cost = if config.bga_pad_nets.contains(failed_net.as_str()) {
+            let failed_base_cost = if config.bga_pad_nets.contains(failed_net.as_str()) {
                 bga_cost_model
             } else {
                 &config.cost_model
             };
+            let failed_cost_owned = apply_layer_preference(failed_base_cost, failed_net);
+            let effective_cost: &CostModel = failed_cost_owned.as_ref().unwrap_or(failed_base_cost);
 
             // Build committed_routes_snapshot for via collision check
             let committed_snapshot: Vec<Route3D> = committed_routes
@@ -3211,11 +3250,13 @@ fn targeted_ripup_phase(
 
             let blocker_tw = effective_trace_width(blocker_name);
             let blocker_inflate = effective_trace_inflate(blocker_name);
-            let blocker_cost = if config.bga_pad_nets.contains(blocker_name.as_str()) {
+            let blocker_base_cost = if config.bga_pad_nets.contains(blocker_name.as_str()) {
                 bga_cost_model
             } else {
                 &config.cost_model
             };
+            let blocker_cost_owned = apply_layer_preference(blocker_base_cost, blocker_name);
+            let blocker_cost: &CostModel = blocker_cost_owned.as_ref().unwrap_or(blocker_base_cost);
 
             // Include the failed net in the snapshot for blocker via collision check
             let blocker_snapshot: Vec<Route3D> = {
@@ -3551,11 +3592,13 @@ fn targeted_ripup_phase(
                     // Try routing the failed net
                     let failed_tw = effective_trace_width(failed_net);
                     let failed_inflate = effective_trace_inflate(failed_net);
-                    let effective_cost = if config.bga_pad_nets.contains(failed_net.as_str()) {
+                    let failed_base_cost = if config.bga_pad_nets.contains(failed_net.as_str()) {
                         bga_cost_model
                     } else {
                         &config.cost_model
                     };
+                    let failed_cost_owned = apply_layer_preference(failed_base_cost, failed_net);
+                    let effective_cost: &CostModel = failed_cost_owned.as_ref().unwrap_or(failed_base_cost);
                     let committed_snapshot: Vec<Route3D> = committed_routes
                         .values().filter(|r| r.net_name != *failed_net).cloned().collect();
                     let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
@@ -3649,7 +3692,9 @@ fn targeted_ripup_phase(
                             victim_pins_orig
                         };
                         let vtw = effective_trace_width(victim_name);
-                        let vcost = if config.bga_pad_nets.contains(victim_name) { bga_cost_model } else { &config.cost_model };
+                        let vcost_base = if config.bga_pad_nets.contains(victim_name) { bga_cost_model } else { &config.cost_model };
+                        let vcost_owned = apply_layer_preference(vcost_base, victim_name);
+                        let vcost: &CostModel = vcost_owned.as_ref().unwrap_or(vcost_base);
                         let vsnap: Vec<Route3D> = committed_routes.values()
                             .filter(|r| r.net_name != victim_name).cloned().collect();
                         let mut segs: Vec<Segment3D> = Vec::new();

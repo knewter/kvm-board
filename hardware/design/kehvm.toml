@@ -190,6 +190,32 @@ pins = []
 name = "HDD_LED_SENSE"
 pins = []
 
+# ── Net classes with preferred routing layers ───────────────────────────────
+# Pin CSI diff pairs to B.Cu and HDMI diff pairs to In1.Cu. Router applies
+# a cost discount for routing on preferred layers and a small penalty for
+# non-preferred layers, spreading BGA escape traffic across multiple layers
+# instead of jamming all diff pairs on one layer.
+
+[[net_classes]]
+name = "CSI_DIFF"
+description = "Milk-V Duo CSI-2 lanes — preferred on B.Cu"
+clearance = 0.09
+trace_width = 0.09
+via_dia = 0.25
+via_drill = 0.15
+preferred_layers = ["B.Cu"]
+nets = ["CSI_D0P", "CSI_D0N", "CSI_D1P", "CSI_D1N", "CSI_CKP", "CSI_CKN"]
+
+[[net_classes]]
+name = "HDMI_DIFF"
+description = "HDMI TMDS lanes — preferred on In1.Cu"
+clearance = 0.09
+trace_width = 0.09
+via_dia = 0.25
+via_drill = 0.15
+preferred_layers = ["In1.Cu"]
+nets = ["HDMID0P", "HDMID0N", "HDMID1P", "HDMID1N", "HDMID2P", "HDMID2N", "HDMICP", "HDMICN"]
+
 # ── Via padstack catalog ──────────────────────────────────────────────────────
 # Signal layers only: F.Cu (idx 0), In1.Cu (idx 1), B.Cu (idx 5).
 # Plane layers (In2.Cu:GND, In3.Cu:+3V3, In4.Cu:+1V2) are NOT valid endpoints.

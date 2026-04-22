@@ -296,6 +296,7 @@ fn main() {
             uvia_dia: Some(0.25),
             uvia_drill: Some(0.15),
             nets: bga_nets,
+            preferred_layers: Vec::new(),
         });
         eprintln!(
             "  Emitting BGA_ESCAPE net class with {} nets (clearance {} mm)",

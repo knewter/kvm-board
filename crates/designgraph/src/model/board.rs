@@ -49,4 +49,9 @@ pub struct NetClass {
     pub uvia_drill: Option<f64>,
     #[serde(default)]
     pub nets: Vec<String>,
+    /// Preferred routing layers for this net class. Router discounts cost for
+    /// routing on these layers and slightly penalizes others. Empty = no
+    /// preference (uniform layer cost).
+    #[serde(default)]
+    pub preferred_layers: Vec<String>,
 }
