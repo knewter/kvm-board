@@ -974,7 +974,11 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 .map(|n| n.name.clone())
                 .collect();
 
-            let weights = compute_net_weights(&net_names, &failed_nets, 1.0, 2.0);
+            // Failed nets get 6× placer weight (vs 3× previously).
+            // Stronger signal → placer prioritizes clustering components
+            // along failed-net paths. Empirical: experiment to see if
+            // higher boost translates to better routing outcomes.
+            let weights = compute_net_weights(&net_names, &failed_nets, 1.0, 5.0);
             placer_input.net_weights = Some(weights);
 
             // Rotation feedback: for each component with ≥2 failed-net pins,
