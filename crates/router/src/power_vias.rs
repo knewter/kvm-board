@@ -610,13 +610,34 @@ pub fn place_power_vias_bounded(
             // a top-side stub layer derived above). Bottom-side pads are
             // outside this fast path; legacy logic still handles them.
             if pad_inside_bga && copper_layer == outer_top {
-                // Stage 1: microvia outer_top→inner_top at the pad
-                let ok1 = fits(
-                    px, py, micro_pad_d / 2.0, micro_clear, &real_net,
-                    &outer_top, &inner_top,
-                    &rect_obs, &seg_obs, &circle_obs,
-                );
+                // Stage 1: microvia outer_top→inner_top at (or near) the pad.
+                // Try pad center first, then small radial offsets within the
+                // pad copper. BGA pads at 0.5mm pitch are ~0.35mm across; a
+                // 0.23mm microvia has 0.06mm of slop to shift within the pad
+                // before the pad edge is exposed. This recovers pads where a
+                // foreign trace on inner_top clips the pad center but leaves
+                // the perimeter clear.
+                const STAGE1_OFFSETS: &[(f64, f64)] = &[
+                    (0.0, 0.0),
+                    (0.05, 0.0), (-0.05, 0.0), (0.0, 0.05), (0.0, -0.05),
+                    (0.04, 0.04), (-0.04, 0.04), (0.04, -0.04), (-0.04, -0.04),
+                ];
+                let mut stage1_via_pos: Option<(f64, f64)> = None;
+                for &(dx, dy) in STAGE1_OFFSETS {
+                    let sx = px + dx;
+                    let sy = py + dy;
+                    if fits(
+                        sx, sy, micro_pad_d / 2.0, micro_clear, &real_net,
+                        &outer_top, &inner_top,
+                        &rect_obs, &seg_obs, &circle_obs,
+                    ) {
+                        stage1_via_pos = Some((sx, sy));
+                        break;
+                    }
+                }
+                let ok1 = stage1_via_pos.is_some();
                 if ok1 {
+                    let (vpx, vpy) = stage1_via_pos.unwrap();
                     // Find an escape point outside the BGA bbox in the
                     // shortest cardinal direction. Prefer exits that keep
                     // the trace octilinear.
@@ -655,7 +676,7 @@ pub fn place_power_vias_bounded(
                         let stub_hw = micro_pad_d / 2.0;
                         let empty_rect: Vec<Obs> = Vec::new();
                         if stub_crosses_foreign_on_layer(
-                            px, py, ex, ey, stub_hw, &real_net, &inner_top,
+                            vpx, vpy, ex, ey, stub_hw, &real_net, &inner_top,
                             &empty_rect, &seg_obs, &circle_obs,
                         ) {
                             continue;
@@ -675,23 +696,37 @@ pub fn place_power_vias_bounded(
                     }
 
                     if let Some((ex, ey)) = escape {
-                        // Emit microvia at pad (outer_top→inner_top)
+                        // Emit microvia at (vpx, vpy) — pad center if possible,
+                        // or a small offset within the pad if the center was
+                        // blocked by a trace clipping the pad area.
                         result_vias.push(ViaResult {
                             net_name: real_net.clone(),
-                            x: px,
-                            y: py,
+                            x: vpx,
+                            y: vpy,
                             diameter: micro_pad_d,
                             drill: micro_drill,
                             layers: (outer_top.clone(), inner_top.clone()),
                         });
                         circle_obs.push(Keepout {
-                            x: px, y: py, r: micro_pad_d / 2.0,
+                            x: vpx, y: vpy, r: micro_pad_d / 2.0,
                             net: real_net.clone(),
                         });
-                        // Emit stub on inner_top from pad to escape point
+                        // Stub on outer_top anchors the microvia to the pad
+                        // copper (vpx,vpy might not be exactly pad center).
+                        // Both endpoints stay inside the pad since vpx,vpy
+                        // offset is ≤ 0.05mm and pad_r ≥ 0.15mm.
+                        if (vpx - px).abs() > 1e-6 || (vpy - py).abs() > 1e-6 {
+                            result_stubs.push(RouteResult {
+                                net_name: real_net.clone(),
+                                points: vec![(px, py), (vpx, vpy)],
+                                layer: outer_top.clone(),
+                                width: micro_pad_d,
+                            });
+                        }
+                        // Emit stub on inner_top from microvia to escape point
                         result_stubs.push(RouteResult {
                             net_name: real_net.clone(),
-                            points: vec![(px, py), (ex, ey)],
+                            points: vec![(vpx, vpy), (ex, ey)],
                             layer: inner_top.clone(),
                             width: micro_pad_d,
                         });

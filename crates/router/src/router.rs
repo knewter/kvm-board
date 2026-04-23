@@ -3899,6 +3899,139 @@ fn targeted_ripup_phase(
     }
 }
 
+/// Drop vias that physically overlap foreign traces on layers they span.
+/// Returns the names of nets whose vias were dropped.
+fn sweep_via_track_collisions(
+    result: &mut RoutingResult,
+    all_layers: &[String],
+    label: &str,
+) {
+    let layer_idx = |name: &str| -> Option<u8> {
+        all_layers.iter().position(|l| l == name).map(|i| i as u8)
+    };
+    let mut drops: Vec<usize> = Vec::new();
+    for (vi, via) in result.vias.iter().enumerate() {
+        let top = match layer_idx(&via.layers.0) { Some(i) => i, None => continue };
+        let bot = match layer_idx(&via.layers.1) { Some(i) => i, None => continue };
+        let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+        let via_clearance = via.diameter * 0.5;
+        for route in &result.routes {
+            if route.net_name == via.net_name { continue; }
+            let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
+            if route_layer < via_lo || route_layer > via_hi { continue; }
+            let threshold = via_clearance + route.width * 0.5;
+            let threshold_sq = threshold * threshold;
+            for w in route.points.windows(2) {
+                let (ax, ay) = w[0];
+                let (bx, by) = w[1];
+                let dx = bx - ax;
+                let dy = by - ay;
+                let len_sq = dx * dx + dy * dy;
+                let dist_sq = if len_sq < 1e-20 {
+                    (via.x - ax).powi(2) + (via.y - ay).powi(2)
+                } else {
+                    let t = (((via.x - ax) * dx + (via.y - ay) * dy) / len_sq).clamp(0.0, 1.0);
+                    let qx = ax + t * dx;
+                    let qy = ay + t * dy;
+                    (via.x - qx).powi(2) + (via.y - qy).powi(2)
+                };
+                if dist_sq < threshold_sq {
+                    eprintln!(
+                        "  via-sweep[{}]: drop {} via ({:.3},{:.3}) {}↔{} — hits {} track on {}",
+                        label, via.net_name, via.x, via.y, via.layers.0, via.layers.1,
+                        route.net_name, route.layer,
+                    );
+                    drops.push(vi);
+                    break;
+                }
+            }
+            if drops.last() == Some(&vi) { break; }
+        }
+    }
+    if !drops.is_empty() {
+        eprintln!("  via-sweep[{}]: dropped {} vias", label, drops.len());
+        drops.sort();
+        drops.dedup();
+        for vi in drops.into_iter().rev() {
+            let dropped = result.vias.remove(vi);
+            if !result.failed.contains(&dropped.net_name) {
+                result.failed.push(dropped.net_name);
+            }
+        }
+    }
+}
+
+/// Drop traces that sit too close to foreign pads (physical short risk).
+fn sweep_trace_pad_collisions(
+    result: &mut RoutingResult,
+    all_layers: &[String],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    label: &str,
+) {
+    let layer_idx = |name: &str| -> Option<u8> {
+        all_layers.iter().position(|l| l == name).map(|i| i as u8)
+    };
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
+    let mut route_drops: Vec<usize> = Vec::new();
+    'routes: for (ri, route) in result.routes.iter().enumerate() {
+        let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
+        let half_w = route.width * 0.5;
+        let own_real = route.net_name.as_str();
+        for (pad_net_raw, pads) in pad_pos.iter() {
+            let pad_real = pad_net_raw
+                .strip_prefix("__pad_obstacle__")
+                .unwrap_or(pad_net_raw.as_str());
+            if pad_real == own_real { continue; }
+            if pad_net_raw.starts_with("__pth_obstacle__") { continue; }
+            if pad_real.starts_with("nonet_")
+                || pad_real.starts_with("unconnected-(")
+                || pad_real.starts_with("Net-(")
+            {
+                continue;
+            }
+            for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
+                if phw < 0.05 && phh < 0.05 { continue; }
+                if pad_layer != route_layer { continue; }
+                let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
+                let threshold_y = phh + half_w + DRU_MIN_CLEARANCE;
+                for w in route.points.windows(2) {
+                    let (ax, ay) = w[0];
+                    let (bx, by) = w[1];
+                    let dx = bx - ax;
+                    let dy = by - ay;
+                    let len_sq = dx * dx + dy * dy;
+                    let (qx, qy) = if len_sq < 1e-20 {
+                        (ax, ay)
+                    } else {
+                        let t = (((px - ax) * dx + (py - ay) * dy) / len_sq).clamp(0.0, 1.0);
+                        (ax + t * dx, ay + t * dy)
+                    };
+                    if (qx - px).abs() < threshold_x && (qy - py).abs() < threshold_y {
+                        eprintln!(
+                            "  trace-sweep[{}]: drop {} trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) — hits {} pad ({:.3},{:.3})",
+                            label, route.net_name, route.layer,
+                            ax, ay, bx, by, pad_real, px, py,
+                        );
+                        route_drops.push(ri);
+                        continue 'routes;
+                    }
+                }
+            }
+        }
+    }
+    if !route_drops.is_empty() {
+        eprintln!("  trace-sweep[{}]: dropped {} traces", label, route_drops.len());
+        route_drops.sort();
+        route_drops.dedup();
+        for ri in route_drops.into_iter().rev() {
+            let dropped = result.routes.remove(ri);
+            if !result.failed.contains(&dropped.net_name) {
+                result.failed.push(dropped.net_name);
+            }
+        }
+    }
+}
+
 /// Overall routing result.
 #[derive(Debug, Clone)]
 pub struct RoutingResult {
@@ -4323,6 +4456,15 @@ pub fn route_design_v2_with_debug(
         })
         .unwrap_or_else(|| config.stackup.layer_names.clone());
 
+    // 3b. Pre-power_vias sweep: clean the obstacle view before power_vias
+    // runs. Without this, foreign routes that are about to be dropped as
+    // shorts still act as obstacles for power_vias::fits(), causing
+    // plane-drop vias to give up and leaving power pads orphaned.
+    if let Some(ref pad_pos) = config.pad_positions {
+        sweep_via_track_collisions(&mut result, &all_layers, "pre-pv");
+        sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "pre-pv");
+    }
+
     // 4. Power vias — drop plane-drop vias for any net whose name appears as
     // a suffix of a stackup entry like "In2.Cu:GND". Nets without a plane
     // entry (e.g. +5V, +1V2, +1V8, +2V5 on this board) get no power via.
@@ -4335,8 +4477,33 @@ pub fn route_design_v2_with_debug(
             x_max: design.board.width,
             y_max: design.board.height,
         };
+        // Filter routes/vias of failed nets out of the obstacle view —
+        // these will be dropped anyway (they're either shorts the sweep
+        // already removed, or partial routes that'll be re-tried). Leaving
+        // them as obstacles unnecessarily blocks plane-drop via placement.
+        let failed_set: std::collections::HashSet<&str> =
+            result.failed.iter().map(|s| s.as_str()).collect();
+        let clean_routes: Vec<RouteResult> = result
+            .routes
+            .iter()
+            .filter(|r| !failed_set.contains(r.net_name.as_str()))
+            .cloned()
+            .collect();
+        let clean_vias: Vec<ViaResult> = result
+            .vias
+            .iter()
+            .filter(|v| !failed_set.contains(v.net_name.as_str()))
+            .cloned()
+            .collect();
+        if clean_routes.len() < result.routes.len() || clean_vias.len() < result.vias.len() {
+            eprintln!(
+                "  power_vias: filtered out {} routes + {} vias from failed nets",
+                result.routes.len() - clean_routes.len(),
+                result.vias.len() - clean_vias.len(),
+            );
+        }
         let pv = crate::power_vias::place_power_vias_bounded(
-            &result.routes, &result.vias, pad_pos, &plane_map, &config.stackup,
+            &clean_routes, &clean_vias, pad_pos, &plane_map, &config.stackup,
             Some(&bb), Some(&all_layers));
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);
@@ -4351,160 +4518,14 @@ pub fn route_design_v2_with_debug(
     // spot when signal routing continues to evolve after a plane-drop
     // via is committed.
     //
-    // As a safety net: scan every via against every foreign trace
-    // segment on the layers it spans. If a collision is found, drop
-    // the via. The net then registers as unconnected — which scores
-    // far better than a short (1 vs 10 in our DRC metric) and lets
-    // the user see a clean "missing via" diagnostic instead of a
-    // mystery short.
-    {
-        let layer_idx = |name: &str| -> Option<u8> {
-            all_layers.iter().position(|l| l == name).map(|i| i as u8)
-        };
-        let mut drops: Vec<usize> = Vec::new();
-        for (vi, via) in result.vias.iter().enumerate() {
-            let top = match layer_idx(&via.layers.0) { Some(i) => i, None => continue };
-            let bot = match layer_idx(&via.layers.1) { Some(i) => i, None => continue };
-            let (via_lo, via_hi) = (top.min(bot), top.max(bot));
-            // Flag only physical copper overlap (no clearance buffer). DRC
-            // rules like net-class clearance and zone thermal relief vary,
-            // so using the DRU min clearance as threshold catches cases
-            // KiCad treats as legal. Sticking to raw pad-on-track overlap
-            // matches what a real short is (copper physically touching).
-            let via_clearance = via.diameter * 0.5;
-            for route in &result.routes {
-                if route.net_name == via.net_name { continue; }
-                let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
-                if route_layer < via_lo || route_layer > via_hi { continue; }
-                let threshold = via_clearance + route.width * 0.5;
-                let threshold_sq = threshold * threshold;
-                for w in route.points.windows(2) {
-                    let (ax, ay) = w[0];
-                    let (bx, by) = w[1];
-                    let dx = bx - ax;
-                    let dy = by - ay;
-                    let len_sq = dx * dx + dy * dy;
-                    let dist_sq = if len_sq < 1e-20 {
-                        (via.x - ax).powi(2) + (via.y - ay).powi(2)
-                    } else {
-                        let t = (((via.x - ax) * dx + (via.y - ay) * dy) / len_sq).clamp(0.0, 1.0);
-                        let qx = ax + t * dx;
-                        let qy = ay + t * dy;
-                        (via.x - qx).powi(2) + (via.y - qy).powi(2)
-                    };
-                    if dist_sq < threshold_sq {
-                        eprintln!(
-                            "  via-sweep: drop {} via ({:.3},{:.3}) {}↔{} — hits {} track on {}",
-                            via.net_name, via.x, via.y, via.layers.0, via.layers.1,
-                            route.net_name, route.layer,
-                        );
-                        drops.push(vi);
-                        break;
-                    }
-                }
-                if drops.last() == Some(&vi) { break; }
-            }
-        }
-        if !drops.is_empty() {
-            eprintln!("  via-sweep: dropped {} vias colliding with foreign tracks", drops.len());
-            // Remove from highest index to lowest so earlier indices stay valid.
-            drops.sort();
-            drops.dedup();
-            for vi in drops.into_iter().rev() {
-                let dropped = result.vias.remove(vi);
-                // Record as failed so the caller sees the net degraded.
-                if !result.failed.contains(&dropped.net_name) {
-                    result.failed.push(dropped.net_name);
-                }
-            }
-        }
-    }
-
-    // ----- 6. Post-routing global trace-on-pad collision sweep -----
-    // Same idea as the via sweep, but for traces crossing foreign pads
-    // (e.g. a long +5V power trace on F.Cu whose path passes directly
-    // over R2's GND pad). The initial_obs check blocks this at route
-    // time, but nets routed in soft-obstacle mode can cross foreign
-    // pads if the negotiation cost doesn't outweigh the detour. Drop
-    // the offending trace segment — net becomes unconnected (1 pt)
-    // rather than a KiCad short (10 pts).
+    // As a safety net: scan every via and trace against every foreign
+    // obstacle on the layers they span. Catches issues introduced by
+    // power_vias post-pass (plane-drop vias landing on foreign traces,
+    // anchor stubs crossing foreign pads) and any routing collisions
+    // that slipped past the per-net checks.
+    sweep_via_track_collisions(&mut result, &all_layers, "post-pv");
     if let Some(ref pad_pos) = config.pad_positions {
-        let layer_idx = |name: &str| -> Option<u8> {
-            all_layers.iter().position(|l| l == name).map(|i| i as u8)
-        };
-        let mut route_drops: Vec<usize> = Vec::new();
-        'routes: for (ri, route) in result.routes.iter().enumerate() {
-            let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
-            let half_w = route.width * 0.5;
-            // Strip __pad_obstacle__ prefix for own-net comparison.
-            let own_real = route.net_name.as_str();
-            for (pad_net_raw, pads) in pad_pos.iter() {
-                // Own-net: skip. Consider __pad_obstacle__<X> as net X.
-                let pad_real = pad_net_raw
-                    .strip_prefix("__pad_obstacle__")
-                    .unwrap_or(pad_net_raw.as_str());
-                if pad_real == own_real { continue; }
-                // Skip synthetic PTH and unconnected/Net-() obstacles — these
-                // are not real electrical pads to short against.
-                if pad_net_raw.starts_with("__pth_obstacle__") { continue; }
-                if pad_real.starts_with("nonet_")
-                    || pad_real.starts_with("unconnected-(")
-                    || pad_real.starts_with("Net-(")
-                {
-                    continue;
-                }
-                for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
-                    if phw < 0.05 && phh < 0.05 { continue; }
-                    // Pads live on a single signal layer; only same-layer
-                    // traces can physically short against them.
-                    if pad_layer != route_layer { continue; }
-                    // Treat pad as a rectangle of (phw, phh) half-extents.
-                    // A trace within half_w + DRU_MIN_CLEARANCE of the pad
-                    // edge is a short under KiCad's DRC (pours around the
-                    // pad can still bridge to the trace even when the raw
-                    // pad copper doesn't overlap).
-                    const DRU_MIN_CLEARANCE: f64 = 0.05;
-                    let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
-                    let threshold_y = phh + half_w + DRU_MIN_CLEARANCE;
-                    for w in route.points.windows(2) {
-                        let (ax, ay) = w[0];
-                        let (bx, by) = w[1];
-                        // Closest point on segment to pad center, then
-                        // check against rectangular pad + clearance.
-                        let dx = bx - ax;
-                        let dy = by - ay;
-                        let len_sq = dx * dx + dy * dy;
-                        let (qx, qy) = if len_sq < 1e-20 {
-                            (ax, ay)
-                        } else {
-                            let t = (((px - ax) * dx + (py - ay) * dy) / len_sq).clamp(0.0, 1.0);
-                            (ax + t * dx, ay + t * dy)
-                        };
-                        if (qx - px).abs() < threshold_x && (qy - py).abs() < threshold_y {
-                            eprintln!(
-                                "  trace-sweep: drop {} trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) — hits {} pad ({:.3},{:.3})",
-                                route.net_name, route.layer,
-                                ax, ay, bx, by,
-                                pad_real, px, py,
-                            );
-                            route_drops.push(ri);
-                            continue 'routes;
-                        }
-                    }
-                }
-            }
-        }
-        if !route_drops.is_empty() {
-            eprintln!("  trace-sweep: dropped {} traces colliding with foreign pads", route_drops.len());
-            route_drops.sort();
-            route_drops.dedup();
-            for ri in route_drops.into_iter().rev() {
-                let dropped = result.routes.remove(ri);
-                if !result.failed.contains(&dropped.net_name) {
-                    result.failed.push(dropped.net_name);
-                }
-            }
-        }
+        sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-pv");
     }
 
     result
