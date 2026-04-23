@@ -3164,6 +3164,51 @@ fn targeted_ripup_phase(
 
                 match result {
                     Some((route3d, route_vias)) => {
+                        // Fix #3: Ripup must honor via-on-track clearance
+                        // just like the primary phase. Without this, a ripup
+                        // can land a via on top of a committed foreign track
+                        // (e.g. CSI_CKN↔PWR_LED_P short). The A* already
+                        // checks phantom vias at endpoints, but intermediate
+                        // vias are not validated — this post-route scan is
+                        // the safety net.
+                        let via_track_r_rip = config.via_diameter * 0.5 + config.clearance;
+                        let via_collides = route_vias.iter().any(|via| {
+                            committed_snapshot.iter().any(|croute| {
+                                let threshold = via_track_r_rip + croute.width * 0.5;
+                                let threshold_sq = threshold * threshold;
+                                croute.segments.iter().any(|seg| {
+                                    let via_lo = via.from_layer.min(via.to_layer);
+                                    let via_hi = via.from_layer.max(via.to_layer);
+                                    if seg.layer < via_lo || seg.layer > via_hi {
+                                        return false;
+                                    }
+                                    let dx = seg.b.0 - seg.a.0;
+                                    let dy = seg.b.1 - seg.a.1;
+                                    let len_sq = dx * dx + dy * dy;
+                                    let dist_sq = if len_sq < 1e-20 {
+                                        (via.x - seg.a.0).powi(2) + (via.y - seg.a.1).powi(2)
+                                    } else {
+                                        let t = (((via.x - seg.a.0) * dx
+                                            + (via.y - seg.a.1) * dy)
+                                            / len_sq)
+                                            .clamp(0.0, 1.0);
+                                        let qx = seg.a.0 + t * dx;
+                                        let qy = seg.a.1 + t * dy;
+                                        (via.x - qx).powi(2) + (via.y - qy).powi(2)
+                                    };
+                                    dist_sq < threshold_sq
+                                })
+                            })
+                        });
+                        if via_collides {
+                            eprintln!(
+                                "    ripup: rejecting {} reroute — via-on-track collision with committed foreign route",
+                                failed_net
+                            );
+                            all_pairs_ok = false;
+                            break;
+                        }
+
                         // Add segments as obstacles for subsequent pairs
                         for seg in &route3d.segments {
                             failed_obs.push(Obstacle::from_segment(
