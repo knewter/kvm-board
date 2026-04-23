@@ -4221,6 +4221,126 @@ pub fn route_design_v2_with_debug(
         }
     }
 
+    // 2a. Microvia keepout reservation (#1 placer-feedback rec).
+    // For every plane-backed pad, the post-routing power_vias pass will
+    // drop a stacked microvia from the pad layer to the plane layer.
+    // Each intermediate signal layer the stack passes through needs the
+    // via footprint clear of foreign traces, or power_vias::fits() will
+    // reject the only sensible drop position and orphan the pad.
+    //
+    // This reservation is narrow (microvia pad radius + 0.05mm DRU
+    // clearance — about 0.165mm) and only applied on signal layers
+    // STRICTLY BETWEEN the pad's outer layer and the plane layer, so
+    // it doesn't block signals in dense BGA escape corridors.
+    //
+    // Earlier attempts reserved full pad copper on LAYER_ALL and
+    // regressed score by ~3x; this version is narrowly scoped.
+    {
+        // Use just drill radius — the actual hole barrel that physically
+        // can't share a (x,y) with a foreign trace. Pad+clearance was too
+        // aggressive and pushed BGA escape routes off In1.Cu.
+        let micro_drill = config.stackup.padstacks.get(0)
+            .map(|p| p.drill).unwrap_or(0.10);
+        let reserve_r = micro_drill * 0.5 + 0.02;  // tiny halo
+        // Map plane-net → full-stack index of the plane layer.
+        let plane_full_idx: std::collections::HashMap<&str, usize> = design
+            .board.stackup.as_ref()
+            .map(|s| {
+                s.iter().enumerate()
+                    .filter_map(|(i, e)| e.split_once(':').map(|(_, n)| (n, i)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        // Build lookup: full-stack layer name → signal-stack index.
+        let signal_full_to_signal: std::collections::HashMap<usize, u8> = design
+            .board.stackup.as_ref()
+            .map(|s| {
+                s.iter().enumerate()
+                    .filter(|(_, e)| !e.contains(':'))
+                    .enumerate()
+                    .map(|(sig_i, (full_i, _))| (full_i, sig_i as u8))
+                    .collect()
+            })
+            .unwrap_or_default();
+        // Compute BGA bbox so we only reserve for BGA-interior pads.
+        // Outside the BGA, the GND/+3V3/+1V2 pour can usually reach the
+        // pad via copper fill on the pad's own layer, so blocking inner
+        // signal layers there hurts more than it helps.
+        let bga_bbox: Option<(f64, f64, f64, f64)> = {
+            let mut bga_pads: Vec<(f64, f64)> = Vec::new();
+            if let Some(ref pad_pos) = config.pad_positions {
+                for net in &config.bga_pad_nets {
+                    let key = format!("__pad_obstacle__{}", net);
+                    for src in [net.as_str(), key.as_str()] {
+                        if let Some(pads) = pad_pos.get(src) {
+                            for &(x, y, hw, _, _, _, _) in pads {
+                                if hw <= 0.20 { bga_pads.push((x, y)); }
+                            }
+                        }
+                    }
+                }
+            }
+            if bga_pads.len() >= 4 {
+                let xs: Vec<f64> = bga_pads.iter().map(|p| p.0).collect();
+                let ys: Vec<f64> = bga_pads.iter().map(|p| p.1).collect();
+                Some((
+                    xs.iter().cloned().fold(f64::INFINITY, f64::min),
+                    ys.iter().cloned().fold(f64::INFINITY, f64::min),
+                    xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+                    ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+                ))
+            } else { None }
+        };
+
+        let mut reserved = 0usize;
+        if let Some(ref pad_pos) = config.pad_positions {
+            let mut sorted: Vec<_> = pad_pos.iter().collect();
+            sorted.sort_by(|a, b| a.0.cmp(b.0));
+            for (raw_net, pads) in sorted {
+                let real_net = raw_net.strip_prefix("__pad_obstacle__").unwrap_or(raw_net.as_str());
+                let plane_idx = match plane_full_idx.get(real_net) {
+                    Some(&i) => i,
+                    None => continue,
+                };
+                for &(px, py, hw, hh, pad_signal_layer, _shape, _rratio) in pads {
+                    if hw < 0.05 && hh < 0.05 { continue; }
+                    if pad_signal_layer == 255 { continue; }  // PTH already spans
+                    // Restrict to BGA-interior pads.
+                    if let Some((xmin, ymin, xmax, ymax)) = bga_bbox {
+                        let inside = px >= xmin - 0.1 && px <= xmax + 0.1
+                            && py >= ymin - 0.1 && py <= ymax + 0.1;
+                        if !inside { continue; }
+                    } else {
+                        continue;  // no BGA detected → don't reserve anywhere
+                    }
+                    // Map pad's signal-layer index back to full-stack index.
+                    let pad_full_idx = signal_full_to_signal.iter()
+                        .find(|(_, &sig)| sig == pad_signal_layer)
+                        .map(|(&full, _)| full);
+                    let pad_full_idx = match pad_full_idx {
+                        Some(i) => i,
+                        None => continue,
+                    };
+                    let (lo, hi) = if pad_full_idx <= plane_idx {
+                        (pad_full_idx, plane_idx)
+                    } else {
+                        (plane_idx, pad_full_idx)
+                    };
+                    // Reserve on each SIGNAL layer strictly between (exclusive
+                    // of pad layer and plane layer themselves).
+                    for full_i in (lo+1)..hi {
+                        if let Some(&sig_i) = signal_full_to_signal.get(&full_i) {
+                            initial_obs.push(crate::obstacles::Obstacle::from_pad(
+                                px, py, reserve_r, reserve_r, 0.0, real_net, sig_i));
+                            reserved += 1;
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("  microvia reservations: {} on inner signal layers", reserved);
+    }
+
     eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
 
     // 2b. Phase 1 Task 1.5: BGA fanout pre-pass. For every BGA-sourced
