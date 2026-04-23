@@ -2761,6 +2761,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             &effective_trace_inflate,
             &layer_name,
             &via_conflicts,
+            ripup_iter,
         );
 
         if ripup_result.recovered == 0 {
@@ -2866,6 +2867,7 @@ fn targeted_ripup_phase(
     effective_trace_inflate: &dyn Fn(&str) -> f64,
     layer_name: &dyn Fn(u8) -> String,
     via_conflicts: &std::collections::HashMap<String, Vec<String>>,
+    ripup_iter: usize,
 ) -> RipupResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2912,8 +2914,25 @@ fn targeted_ripup_phase(
         .map(|(name, pins)| (name.as_str(), pins))
         .collect();
 
-    // Max blocker candidates to try per failed net (avoid O(n^2) explosion)
-    const MAX_CANDIDATES: usize = 8;
+    // Max blocker candidates to try per failed net (avoid O(n^2) explosion).
+    // Escalate per iteration: later iters cast wider nets because tight
+    // iter-0 candidates already failed. Without escalation, iter 1+ reuses
+    // the same inputs and produces the same zero-recovery result.
+    let max_candidates: usize = match ripup_iter {
+        0 => 8,
+        1 => 16,
+        2 => 32,
+        _ => 64,
+    };
+    // Bbox margin for blocker candidate search, scaled per iter. Iter 0 keeps
+    // the original tight 5mm corridor; later iters widen so blockers further
+    // from the failed net's bbox become eligible.
+    let bbox_margin: f64 = match ripup_iter {
+        0 => 5.0,
+        1 => 12.0,
+        2 => 25.0,
+        _ => 50.0,
+    };
 
     for failed_net in failed_nets {
         // Look up the failed net's pins (with escape override applied)
@@ -2948,7 +2967,7 @@ fn targeted_ripup_phase(
             fx_max = fx_max.max(p.x);
             fy_max = fy_max.max(p.y);
         }
-        let margin = 5.0; // mm margin around the corridor
+        let margin = bbox_margin;
 
         // Find candidate blockers: committed nets whose routes pass through
         // the failed net's bounding box (expanded by margin).
@@ -2987,7 +3006,7 @@ fn targeted_ripup_phase(
 
         // Sort by proximity (closest blocker first), limit candidates
         candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-        candidates.truncate(MAX_CANDIDATES);
+        candidates.truncate(max_candidates);
 
         // Fix 4: PREPEND via-collision blockers for this failed net. These are
         // the nets whose tracks/pads caused via-on-track/via-on-pad collisions
@@ -3013,7 +3032,7 @@ fn targeted_ripup_phase(
                 let mut new_cands = priority;
                 new_cands.extend(candidates.into_iter());
                 candidates = new_cands;
-                candidates.truncate(MAX_CANDIDATES);
+                candidates.truncate(max_candidates);
             }
         }
 
@@ -3475,7 +3494,7 @@ fn targeted_ripup_phase(
                 fx_min = fx_min.min(p.x); fy_min = fy_min.min(p.y);
                 fx_max = fx_max.max(p.x); fy_max = fy_max.max(p.y);
             }
-            let margin = 5.0;
+            let margin = bbox_margin;
 
             let mut candidates: Vec<(String, f64)> = committed_routes
                 .iter()
@@ -3502,7 +3521,7 @@ fn targeted_ripup_phase(
                 })
                 .collect();
             candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-            candidates.truncate(MAX_CANDIDATES);
+            candidates.truncate(max_candidates);
 
             // Fix 4: PREPEND via-collision blockers for the multi-blocker pass too.
             if let Some(vc_nets) = via_conflicts.get(failed_net) {
@@ -3519,7 +3538,7 @@ fn targeted_ripup_phase(
                     let mut new_cands = priority;
                     new_cands.extend(candidates.into_iter());
                     candidates = new_cands;
-                    candidates.truncate(MAX_CANDIDATES);
+                    candidates.truncate(max_candidates);
                 }
             }
 
