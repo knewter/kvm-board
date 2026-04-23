@@ -700,6 +700,18 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             parent.join(format!("{}_r{}.kicad_pcb", stem, round))
         };
 
+        // Clean-slate: drop any routing left over from a prior round so the
+        // placement-only export is truly placement-only. Without this, round
+        // N inherits round N-1's traces+vias in the exported PCB (even though
+        // the router itself computes from scratch), which can bias downstream
+        // extraction and finalization.
+        design.routing = None;
+        // Also remove any pre-existing routed file so a stale routed PCB
+        // from a prior invocation cannot influence finalize/extract steps.
+        if round_pcb.exists() {
+            let _ = std::fs::remove_file(&round_pcb);
+        }
+
         eprintln!("  exporting placement to {}...", round_pcb.display());
         let pcb_text = design.to_kicad_pcb();
         if let Err(e) = std::fs::write(&round_pcb, &pcb_text) {

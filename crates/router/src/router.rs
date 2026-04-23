@@ -232,7 +232,11 @@ fn compute_bga_center(
     bga_pad_nets: &std::collections::HashSet<String>,
 ) -> (f64, f64) {
     let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
-    for net in bga_pad_nets {
+    // Sort HashSet iteration: f64 addition is not associative, so BGA-center
+    // depends on iteration order. HashSet order is randomized per process.
+    let mut bga_sorted: Vec<&String> = bga_pad_nets.iter().collect();
+    bga_sorted.sort();
+    for net in bga_sorted {
         if let Some(pads) = pad_positions.get(net.as_str()) {
             for &(x, y, hw, _, layer, _, _) in pads {
                 if layer == 0 && hw <= 0.20 { sx += x; sy += y; n += 1.0; }
@@ -2093,8 +2097,15 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         // self) so `inject_endpoint_pad_escape` can reject phantom vias
         // that would overlap a foreign track. Rebuilt per net so it
         // reflects whatever's been committed so far this pass.
-        let committed_routes_snapshot: Vec<Route3D> = pass_committed_routes
-            .values()
+        // Sort by key before collecting: HashMap::values() iterates in
+        // randomized order per process, which changes which committed route
+        // is reported as the via-collision "first hit" — that cascades into
+        // different blacklist positions and retry outcomes, causing identical
+        // inputs to produce different final routing.
+        let mut pcr_sorted: Vec<&Route3D> = pass_committed_routes.values().collect();
+        pcr_sorted.sort_by(|a, b| a.net_name.cmp(&b.net_name));
+        let committed_routes_snapshot: Vec<Route3D> = pcr_sorted
+            .into_iter()
             .filter(|r| r.net_name != *net_name)
             .cloned()
             .collect();
@@ -2296,7 +2307,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 let check_via_collisions = |vias: &[Via], pad_positions: &Option<std::collections::HashMap<String, Vec<(f64,f64,f64,f64,u8,u8,f64)>>>, committed: &[Route3D], net: &str| -> Option<(f64, f64, String)> {
                     for via in vias {
                         if let Some(ref pad_pos) = pad_positions {
-                            for (pnet, pads) in pad_pos.iter() {
+                            // Sort pad-net iteration so HashMap order (randomized
+                            // per process) doesn't decide which collider wins
+                            // ties — otherwise identical router output reports
+                            // different colliders across runs, which cascades
+                            // into different ripup/retry behavior.
+                            let mut pnet_sorted: Vec<_> = pad_pos.iter().collect();
+                            pnet_sorted.sort_by(|a, b| a.0.cmp(b.0));
+                            for (pnet, pads) in pnet_sorted.iter().map(|(k, v)| (*k, *v)) {
                                 if pnet == net { continue; }
                                 // Skip synthetic obstacle-only nets (PTH, etc.)
                                 // but NOT __pad_obstacle__ which are real pads
