@@ -173,7 +173,7 @@ def sync_pad_nets(pcb_path: Path, pin_to_net: dict) -> int:
 
 
 def add_zones(pcb_path: Path, cfg: "BoardConfig") -> None:
-    """Add GND/+3V3 copper pour zones to the PCB."""
+    """Add copper pour zones for GND + every plane-backed net in the stackup."""
     with open(pcb_path) as f:
         content = f.read()
 
@@ -185,8 +185,6 @@ def add_zones(pcb_path: Path, cfg: "BoardConfig") -> None:
     net_nums = {}
     for m in re.finditer(r'^\s+\(net (\d+) "([^"]+)"\)', content, re.MULTILINE):
         net_nums[m.group(2)] = int(m.group(1))
-    gnd_net = net_nums.get("GND", 0)
-    v33_net = net_nums.get("+3V3", 0)
 
     # Derive zone boundaries from the actual Edge.Cuts board outline in the PCB
     # rather than the BoardConfig origin, which may not match the placement
@@ -210,32 +208,27 @@ def add_zones(pcb_path: Path, cfg: "BoardConfig") -> None:
     margin = 0.3
 
     zones = []
-    # Determine plane layers from stackup
-    gnd_layers = ["F.Cu", "B.Cu"]  # Always pour GND on signal layers
-    v33_layers = []
-
+    # Pour GND on both outer signal layers unconditionally (ground fill).
+    # Every other plane-backed net gets a pour on exactly the stackup layer
+    # it was declared on — so +1V2 on In4.Cu gets poured, not just GND/+3V3.
+    # Without this, microvia drops into a bare layer and KiCad sees anchor
+    # stubs as unconnected from the rest of the net.
+    plane_by_net: dict[str, list[str]] = {"GND": ["F.Cu", "B.Cu"]}
     for layer_name, layer_info in cfg.stackup.items():
         if isinstance(layer_info, dict):
             net = layer_info.get("net")
-            if net == "GND":
-                gnd_layers.append(layer_name)
-            elif net == "+3V3":
-                v33_layers.append(layer_name)
+            if net:
+                plane_by_net.setdefault(net, []).append(layer_name)
 
-    for layer in gnd_layers:
-        zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "{layer}") (hatch edge 0.5)
-    (connect_pads (clearance 0.15))
-    (min_thickness 0.1)
-    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
-    (polygon (pts
-      (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
-      (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
-    ))
-  )''')
-
-    for layer in v33_layers:
-        zones.append(f'''  (zone (net {v33_net}) (net_name "+3V3") (layer "{layer}") (hatch edge 0.5)
-    (priority 1)
+    for net_name, layers in sorted(plane_by_net.items()):
+        net_num = net_nums.get(net_name, 0)
+        if net_num == 0 and net_name != "GND":
+            print(f"  warning: zone net {net_name} not found in PCB — skipping pour")
+            continue
+        priority = 0 if net_name == "GND" else 1
+        for layer in layers:
+            zones.append(f'''  (zone (net {net_num}) (net_name "{net_name}") (layer "{layer}") (hatch edge 0.5)
+    (priority {priority})
     (connect_pads (clearance 0.15))
     (min_thickness 0.1)
     (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
