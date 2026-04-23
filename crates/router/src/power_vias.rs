@@ -779,15 +779,20 @@ pub fn place_power_vias_bounded(
                 }
                 // Anchor stub on outer copper so KiCad DRC sees the
                 // via stack as connected on the outer copper layer.
-                // Length must be meaningful (≥ pad radius) or KiCad's
-                // connectivity engine treats the near-zero segment as
-                // unconnected to the component pad it sits on, producing
-                // spurious "Track [NET] length 0.0010mm | Pad [NET]"
-                // unconnected_items violations.
-                let anchor_len = micro_pad_d * 0.5;
+                // The stub must be long enough that KiCad's connectivity
+                // engine doesn't flag it as a near-zero dangling segment,
+                // but short enough to stay entirely within the BGA pad's
+                // copper shape — BGA pads at 0.5mm pitch can be as small
+                // as 0.20mm (radius 0.10mm). Emit it as a short diagonal
+                // crossing the pad center so both endpoints are clearly
+                // inside the pad regardless of the pad's exact radius.
+                let anchor_half = micro_pad_d * 0.15;
                 result_stubs.push(RouteResult {
                     net_name: real_net.clone(),
-                    points: vec![(px, py), (px + anchor_len, py)],
+                    points: vec![
+                        (px - anchor_half, py - anchor_half),
+                        (px + anchor_half, py + anchor_half),
+                    ],
                     layer: copper_layer.to_string(),
                     width: micro_pad_d,
                 });

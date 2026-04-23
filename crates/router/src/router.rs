@@ -4420,6 +4420,93 @@ pub fn route_design_v2_with_debug(
         }
     }
 
+    // ----- 6. Post-routing global trace-on-pad collision sweep -----
+    // Same idea as the via sweep, but for traces crossing foreign pads
+    // (e.g. a long +5V power trace on F.Cu whose path passes directly
+    // over R2's GND pad). The initial_obs check blocks this at route
+    // time, but nets routed in soft-obstacle mode can cross foreign
+    // pads if the negotiation cost doesn't outweigh the detour. Drop
+    // the offending trace segment — net becomes unconnected (1 pt)
+    // rather than a KiCad short (10 pts).
+    if let Some(ref pad_pos) = config.pad_positions {
+        let layer_idx = |name: &str| -> Option<u8> {
+            all_layers.iter().position(|l| l == name).map(|i| i as u8)
+        };
+        let mut route_drops: Vec<usize> = Vec::new();
+        'routes: for (ri, route) in result.routes.iter().enumerate() {
+            let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
+            let half_w = route.width * 0.5;
+            // Strip __pad_obstacle__ prefix for own-net comparison.
+            let own_real = route.net_name.as_str();
+            for (pad_net_raw, pads) in pad_pos.iter() {
+                // Own-net: skip. Consider __pad_obstacle__<X> as net X.
+                let pad_real = pad_net_raw
+                    .strip_prefix("__pad_obstacle__")
+                    .unwrap_or(pad_net_raw.as_str());
+                if pad_real == own_real { continue; }
+                // Skip synthetic PTH and unconnected/Net-() obstacles — these
+                // are not real electrical pads to short against.
+                if pad_net_raw.starts_with("__pth_obstacle__") { continue; }
+                if pad_real.starts_with("nonet_")
+                    || pad_real.starts_with("unconnected-(")
+                    || pad_real.starts_with("Net-(")
+                {
+                    continue;
+                }
+                for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
+                    if phw < 0.05 && phh < 0.05 { continue; }
+                    // Pads live on a single signal layer; only same-layer
+                    // traces can physically short against them.
+                    if pad_layer != route_layer { continue; }
+                    // Treat pad as a rectangle of (phw, phh) half-extents.
+                    // A trace within half_w + DRU_MIN_CLEARANCE of the pad
+                    // edge is a short under KiCad's DRC (pours around the
+                    // pad can still bridge to the trace even when the raw
+                    // pad copper doesn't overlap).
+                    const DRU_MIN_CLEARANCE: f64 = 0.05;
+                    let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
+                    let threshold_y = phh + half_w + DRU_MIN_CLEARANCE;
+                    for w in route.points.windows(2) {
+                        let (ax, ay) = w[0];
+                        let (bx, by) = w[1];
+                        // Closest point on segment to pad center, then
+                        // check against rectangular pad + clearance.
+                        let dx = bx - ax;
+                        let dy = by - ay;
+                        let len_sq = dx * dx + dy * dy;
+                        let (qx, qy) = if len_sq < 1e-20 {
+                            (ax, ay)
+                        } else {
+                            let t = (((px - ax) * dx + (py - ay) * dy) / len_sq).clamp(0.0, 1.0);
+                            (ax + t * dx, ay + t * dy)
+                        };
+                        if (qx - px).abs() < threshold_x && (qy - py).abs() < threshold_y {
+                            eprintln!(
+                                "  trace-sweep: drop {} trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) — hits {} pad ({:.3},{:.3})",
+                                route.net_name, route.layer,
+                                ax, ay, bx, by,
+                                pad_real, px, py,
+                            );
+                            route_drops.push(ri);
+                            continue 'routes;
+                        }
+                    }
+                }
+            }
+        }
+        if !route_drops.is_empty() {
+            eprintln!("  trace-sweep: dropped {} traces colliding with foreign pads", route_drops.len());
+            route_drops.sort();
+            route_drops.dedup();
+            for ri in route_drops.into_iter().rev() {
+                let dropped = result.routes.remove(ri);
+                if !result.failed.contains(&dropped.net_name) {
+                    result.failed.push(dropped.net_name);
+                }
+            }
+        }
+    }
+
     result
 }
 
