@@ -3910,11 +3910,12 @@ fn sweep_via_track_collisions(
         all_layers.iter().position(|l| l == name).map(|i| i as u8)
     };
     let mut drops: Vec<usize> = Vec::new();
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
     for (vi, via) in result.vias.iter().enumerate() {
         let top = match layer_idx(&via.layers.0) { Some(i) => i, None => continue };
         let bot = match layer_idx(&via.layers.1) { Some(i) => i, None => continue };
         let (via_lo, via_hi) = (top.min(bot), top.max(bot));
-        let via_clearance = via.diameter * 0.5;
+        let via_clearance = via.diameter * 0.5 + DRU_MIN_CLEARANCE;
         for route in &result.routes {
             if route.net_name == via.net_name { continue; }
             let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
@@ -4526,6 +4527,204 @@ pub fn route_design_v2_with_debug(
     sweep_via_track_collisions(&mut result, &all_layers, "post-pv");
     if let Some(ref pad_pos) = config.pad_positions {
         sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-pv");
+    }
+
+    // ----- 7. Rescue pass for dropped nets -----
+    // Sweeps have removed any trace/via that physically shorted a foreign
+    // pad or track. The nets they served are now in result.failed. Try a
+    // single-net A* on each, with the final committed routes + vias + all
+    // pads as obstacles — this gives the router a chance to find a
+    // non-shorting path it missed during the main negotiation phase.
+    //
+    // If the rescue introduces new collisions that drop more existing
+    // routes/vias than it recovers, revert to the pre-rescue state.
+    let pre_rescue = result.clone();
+    if let Some(ref pad_pos) = config.pad_positions {
+        // Snapshot failed nets (result.failed will be mutated during rescue).
+        let mut to_rescue: Vec<String> = result
+            .failed
+            .iter()
+            .filter(|n| pad_pos.contains_key(n.as_str()))
+            .cloned()
+            .collect();
+        to_rescue.sort();
+        to_rescue.dedup();
+
+        let mut rescued_count = 0usize;
+        let via_r = config.via_diameter * 0.5 + config.clearance;
+        for net_name in &to_rescue {
+            // Need at least 2 pins (pad positions).
+            let pins = match pad_pos.get(net_name.as_str()) {
+                Some(p) if p.len() >= 2 => p,
+                _ => continue,
+            };
+            // Build a fresh obstacle set: all current traces, vias, and
+            // foreign pads, but NOT this net's own pads/traces.
+            // Use the default netclass clearance (0.15mm) not just the DRU
+            // floor (0.05mm), so rescued routes don't end up within net-class
+            // clearance of foreign items and re-introduce shorts.
+            let mut obs_vec: Vec<crate::obstacles::Obstacle> = Vec::new();
+            const RESCUE_CLEARANCE: f64 = 0.15;
+            let inflate = config.trace_width / 2.0 + RESCUE_CLEARANCE;
+            // Foreign pads
+            for (obs_net, pads) in pad_pos.iter() {
+                let real = obs_net
+                    .strip_prefix("__pad_obstacle__")
+                    .unwrap_or(obs_net.as_str());
+                if real == net_name.as_str() { continue; }
+                if obs_net.starts_with("__pth_obstacle__") {
+                    // Through-hole — all layers.
+                    for &(x, y, hw, hh, _, _, _) in pads {
+                        if hw < 0.05 && hh < 0.05 { continue; }
+                        obs_vec.push(crate::obstacles::Obstacle::from_pad(
+                            x, y, hw, hh, inflate, real, crate::obstacles::LAYER_ALL));
+                    }
+                    continue;
+                }
+                for &(x, y, hw, hh, layer, _, _) in pads {
+                    if hw < 0.05 && hh < 0.05 { continue; }
+                    obs_vec.push(crate::obstacles::Obstacle::from_pad(
+                        x, y, hw, hh, inflate, real, layer));
+                }
+            }
+            // Committed traces. Obstacles must be indexed by SIGNAL-layer
+            // position (the LayeredObstacles space the A* uses), not the
+            // full stackup (which includes planes). A B.Cu obstacle at
+            // full-stack index 5 would be silently dropped when the
+            // LayeredObstacles has only 4 signal layers.
+            for route in &result.routes {
+                if route.net_name == *net_name { continue; }
+                let rlayer = match config.stackup.layer_names.iter().position(|l| l == &route.layer) {
+                    Some(i) => i as u8,
+                    None => continue,
+                };
+                for w in route.points.windows(2) {
+                    obs_vec.push(crate::obstacles::Obstacle::from_segment(
+                        w[0].0, w[0].1, w[1].0, w[1].1,
+                        route.width * 0.5 + RESCUE_CLEARANCE,
+                        &route.net_name, rlayer,
+                    ));
+                }
+            }
+            // Committed vias (all-layer obstacle)
+            for via in &result.vias {
+                if via.net_name == *net_name { continue; }
+                let vr = via.diameter * 0.5 + RESCUE_CLEARANCE;
+                obs_vec.push(crate::obstacles::Obstacle {
+                    x_min: via.x - vr, y_min: via.y - vr,
+                    x_max: via.x + vr, y_max: via.y + vr,
+                    net: via.net_name.clone(),
+                    layer: crate::obstacles::LAYER_ALL,
+                });
+            }
+            let obstacles = crate::obstacles::LayeredObstacles::with_num_layers(
+                config.stackup.num_layers, obs_vec,
+            );
+            // Try to route consecutive pin pairs (simple chain). A real MST
+            // would be better, but consecutive works for 2-pin nets (the
+            // common case for dropped signals like +5V P1->C2).
+            let mut net_routes: Vec<RouteResult> = Vec::new();
+            let mut net_vias: Vec<ViaResult> = Vec::new();
+            let mut all_ok = true;
+            for w in pins.windows(2) {
+                let (sx, sy, _, _, sl, _, _) = w[0];
+                let (tx, ty, _, _, tl, _, _) = w[1];
+                let r = route_one_net_3d(
+                    net_name.as_str(),
+                    (sx, sy, sl), (tx, ty, tl),
+                    &obstacles, &config.stackup, &config.cost_model,
+                    config.trace_width, 0.05,
+                );
+                match r {
+                    Some((route3d, vias)) => {
+                        // A* emits layer indices in signal-layer space
+                        // (F.Cu, In1.Cu, In4.Cu, B.Cu for our board), not
+                        // full-stack. Use config.stackup.layer_names to
+                        // convert to KiCad layer names.
+                        let sig_layers = &config.stackup.layer_names;
+                        // Convert Route3D → per-layer RouteResult polylines.
+                        let mut current_layer: Option<u8> = None;
+                        let mut current_pts: Vec<(f64, f64)> = Vec::new();
+                        for seg in &route3d.segments {
+                            if Some(seg.layer) != current_layer {
+                                if current_pts.len() >= 2 {
+                                    let l = current_layer.unwrap_or(0);
+                                    let lname = sig_layers.get(l as usize)
+                                        .cloned().unwrap_or_default();
+                                    net_routes.push(RouteResult {
+                                        net_name: net_name.clone(),
+                                        points: std::mem::take(&mut current_pts),
+                                        layer: lname,
+                                        width: route3d.width,
+                                    });
+                                }
+                                current_layer = Some(seg.layer);
+                                current_pts.clear();
+                                current_pts.push(seg.a);
+                                current_pts.push(seg.b);
+                            } else {
+                                let last = current_pts.last().copied();
+                                if last.map_or(true, |p| (p.0-seg.a.0).abs()>1e-9 || (p.1-seg.a.1).abs()>1e-9) {
+                                    current_pts.push(seg.a);
+                                }
+                                current_pts.push(seg.b);
+                            }
+                        }
+                        if current_pts.len() >= 2 {
+                            let l = current_layer.unwrap_or(0);
+                            let lname = sig_layers.get(l as usize)
+                                .cloned().unwrap_or_default();
+                            net_routes.push(RouteResult {
+                                net_name: net_name.clone(),
+                                points: current_pts,
+                                layer: lname,
+                                width: route3d.width,
+                            });
+                        }
+                        for v in vias {
+                            let from_name = sig_layers.get(v.from_layer as usize)
+                                .cloned().unwrap_or_default();
+                            let to_name = sig_layers.get(v.to_layer as usize)
+                                .cloned().unwrap_or_default();
+                            let (l1, l2) = if v.from_layer <= v.to_layer {
+                                (from_name, to_name)
+                            } else { (to_name, from_name) };
+                            net_vias.push(ViaResult {
+                                net_name: net_name.clone(),
+                                x: v.x, y: v.y,
+                                diameter: config.via_diameter,
+                                drill: config.via_drill,
+                                layers: (l1, l2),
+                            });
+                        }
+                    }
+                    None => { all_ok = false; break; }
+                }
+            }
+            let _ = via_r;
+            if all_ok && !net_routes.is_empty() {
+                eprintln!("  rescue: {} re-routed ({} segs, {} vias)",
+                    net_name, net_routes.len(), net_vias.len());
+                result.routes.extend(net_routes);
+                result.vias.extend(net_vias);
+                result.failed.retain(|n| n != net_name);
+                rescued_count += 1;
+            }
+        }
+        if rescued_count > 0 {
+            eprintln!("  rescue: {} nets recovered (before validation)", rescued_count);
+            sweep_via_track_collisions(&mut result, &all_layers, "post-rescue");
+            sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-rescue");
+            // Compare: did rescue help? pre_rescue has full failed list;
+            // post-rescue+sweep has rescued nets removed + any new shorts.
+            if result.failed.len() >= pre_rescue.failed.len() {
+                eprintln!(
+                    "  rescue: post-sweep failed {} >= pre-rescue {} — reverting",
+                    result.failed.len(), pre_rescue.failed.len(),
+                );
+                result = pre_rescue;
+            }
+        }
     }
 
     result
