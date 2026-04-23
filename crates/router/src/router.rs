@@ -4309,6 +4309,20 @@ pub fn route_design_v2_with_debug(
     result.routes.splice(0..0, fanout_route_results);
     result.vias.splice(0..0, fanout_via_results);
 
+    // Full physical stack (signal + plane layers) — used both by power_vias
+    // for layer-aware via spans and by the post-routing collision sweep
+    // below.
+    let all_layers: Vec<String> = design
+        .board
+        .stackup
+        .as_ref()
+        .map(|su| {
+            su.iter()
+                .map(|s| s.split(':').next().unwrap_or(s).to_string())
+                .collect()
+        })
+        .unwrap_or_else(|| config.stackup.layer_names.clone());
+
     // 4. Power vias — drop plane-drop vias for any net whose name appears as
     // a suffix of a stackup entry like "In2.Cu:GND". Nets without a plane
     // entry (e.g. +5V, +1V2, +1V8, +2V5 on this board) get no power via.
@@ -4321,22 +4335,89 @@ pub fn route_design_v2_with_debug(
             x_max: design.board.width,
             y_max: design.board.height,
         };
-        let all_layers: Vec<String> = design
-            .board
-            .stackup
-            .as_ref()
-            .map(|su| {
-                su.iter()
-                    .map(|s| s.split(':').next().unwrap_or(s).to_string())
-                    .collect()
-            })
-            .unwrap_or_else(|| config.stackup.layer_names.clone());
         let pv = crate::power_vias::place_power_vias_bounded(
             &result.routes, &result.vias, pad_pos, &plane_map, &config.stackup,
             Some(&bb), Some(&all_layers));
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);
         eprintln!("  Power vias: {} added ({} total)", result.vias.len() - before, result.vias.len());
+    }
+
+    // ----- 5. Post-routing global via-vs-track collision sweep -----
+    // The per-net primary-phase check catches via-on-track shorts at the
+    // moment the via is placed, but it only sees routes committed at
+    // that moment. Later nets can route tracks close enough to an
+    // existing via to short it. Power-via fits() has the same blind
+    // spot when signal routing continues to evolve after a plane-drop
+    // via is committed.
+    //
+    // As a safety net: scan every via against every foreign trace
+    // segment on the layers it spans. If a collision is found, drop
+    // the via. The net then registers as unconnected — which scores
+    // far better than a short (1 vs 10 in our DRC metric) and lets
+    // the user see a clean "missing via" diagnostic instead of a
+    // mystery short.
+    {
+        let layer_idx = |name: &str| -> Option<u8> {
+            all_layers.iter().position(|l| l == name).map(|i| i as u8)
+        };
+        let mut drops: Vec<usize> = Vec::new();
+        for (vi, via) in result.vias.iter().enumerate() {
+            let top = match layer_idx(&via.layers.0) { Some(i) => i, None => continue };
+            let bot = match layer_idx(&via.layers.1) { Some(i) => i, None => continue };
+            let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+            // Flag only physical copper overlap (no clearance buffer). DRC
+            // rules like net-class clearance and zone thermal relief vary,
+            // so using the DRU min clearance as threshold catches cases
+            // KiCad treats as legal. Sticking to raw pad-on-track overlap
+            // matches what a real short is (copper physically touching).
+            let via_clearance = via.diameter * 0.5;
+            for route in &result.routes {
+                if route.net_name == via.net_name { continue; }
+                let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
+                if route_layer < via_lo || route_layer > via_hi { continue; }
+                let threshold = via_clearance + route.width * 0.5;
+                let threshold_sq = threshold * threshold;
+                for w in route.points.windows(2) {
+                    let (ax, ay) = w[0];
+                    let (bx, by) = w[1];
+                    let dx = bx - ax;
+                    let dy = by - ay;
+                    let len_sq = dx * dx + dy * dy;
+                    let dist_sq = if len_sq < 1e-20 {
+                        (via.x - ax).powi(2) + (via.y - ay).powi(2)
+                    } else {
+                        let t = (((via.x - ax) * dx + (via.y - ay) * dy) / len_sq).clamp(0.0, 1.0);
+                        let qx = ax + t * dx;
+                        let qy = ay + t * dy;
+                        (via.x - qx).powi(2) + (via.y - qy).powi(2)
+                    };
+                    if dist_sq < threshold_sq {
+                        eprintln!(
+                            "  via-sweep: drop {} via ({:.3},{:.3}) {}↔{} — hits {} track on {}",
+                            via.net_name, via.x, via.y, via.layers.0, via.layers.1,
+                            route.net_name, route.layer,
+                        );
+                        drops.push(vi);
+                        break;
+                    }
+                }
+                if drops.last() == Some(&vi) { break; }
+            }
+        }
+        if !drops.is_empty() {
+            eprintln!("  via-sweep: dropped {} vias colliding with foreign tracks", drops.len());
+            // Remove from highest index to lowest so earlier indices stay valid.
+            drops.sort();
+            drops.dedup();
+            for vi in drops.into_iter().rev() {
+                let dropped = result.vias.remove(vi);
+                // Record as failed so the caller sees the net degraded.
+                if !result.failed.contains(&dropped.net_name) {
+                    result.failed.push(dropped.net_name);
+                }
+            }
+        }
     }
 
     result
