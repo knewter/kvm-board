@@ -3949,11 +3949,33 @@ fn sweep_via_track_collisions(
             if drops.last() == Some(&vi) { break; }
         }
     }
-    if !drops.is_empty() {
-        eprintln!("  via-sweep[{}]: dropped {} vias", label, drops.len());
-        drops.sort();
-        drops.dedup();
-        for vi in drops.into_iter().rev() {
+    // Expand drops to cover the whole stacked-microvia group: if one via in
+    // a stack at (x, y) for net N shorts, drop ALL vias at the same (x, y)
+    // on the same net. Stacked microvias (F-In1 + In1-In2 + In2-In3) are
+    // semantically one connection; keeping a partial stack leaves the
+    // target pad unconnected anyway but also contributes stray drill holes.
+    drops.sort();
+    drops.dedup();
+    let initial_drops = drops.len();
+    let mut expanded: std::collections::HashSet<usize> = drops.iter().copied().collect();
+    for &vi in &drops {
+        let anchor = &result.vias[vi];
+        for (vj, other) in result.vias.iter().enumerate() {
+            if vj == vi { continue; }
+            if other.net_name != anchor.net_name { continue; }
+            if (other.x - anchor.x).abs() < 1e-4 && (other.y - anchor.y).abs() < 1e-4 {
+                expanded.insert(vj);
+            }
+        }
+    }
+    let mut drops_vec: Vec<usize> = expanded.into_iter().collect();
+    drops_vec.sort();
+    if !drops_vec.is_empty() {
+        eprintln!(
+            "  via-sweep[{}]: dropped {} vias (incl. {} stack members)",
+            label, drops_vec.len(), drops_vec.len() - initial_drops,
+        );
+        for vi in drops_vec.into_iter().rev() {
             let dropped = result.vias.remove(vi);
             if !result.failed.contains(&dropped.net_name) {
                 result.failed.push(dropped.net_name);
@@ -4552,7 +4574,26 @@ pub fn route_design_v2_with_debug(
 
         let mut rescued_count = 0usize;
         let via_r = config.via_diameter * 0.5 + config.clearance;
-        for net_name in &to_rescue {
+        eprintln!("  rescue: attempting {} nets: {:?}", to_rescue.len(), to_rescue);
+        // Two passes: first at full netclass clearance (0.15mm), then any
+        // still-failing nets get a second attempt at DRU-floor clearance
+        // (0.05mm). Post-rescue sweep catches any shorts the looser pass
+        // creates, so downside is bounded.
+        let clearance_passes: [f64; 2] = [0.15, 0.05];
+        for pass_idx in 0..2 {
+          let rescue_clearance = clearance_passes[pass_idx];
+          if pass_idx > 0 {
+              eprintln!("  rescue: retry pass with clearance={}", rescue_clearance);
+          }
+          let remaining: Vec<String> = if pass_idx == 0 {
+              to_rescue.clone()
+          } else {
+              result.failed.iter()
+                  .filter(|n| pad_pos.contains_key(n.as_str()) && to_rescue.contains(n))
+                  .cloned()
+                  .collect()
+          };
+          for net_name in &remaining {
             // Need at least 2 pins (pad positions).
             let pins = match pad_pos.get(net_name.as_str()) {
                 Some(p) if p.len() >= 2 => p,
@@ -4560,14 +4601,13 @@ pub fn route_design_v2_with_debug(
             };
             // Build a fresh obstacle set: all current traces, vias, and
             // foreign pads, but NOT this net's own pads/traces.
-            // Use the default netclass clearance (0.15mm) not just the DRU
-            // floor (0.05mm), so rescued routes don't end up within net-class
-            // clearance of foreign items and re-introduce shorts.
+            // Use the per-pass clearance.
             let mut obs_vec: Vec<crate::obstacles::Obstacle> = Vec::new();
-            const RESCUE_CLEARANCE: f64 = 0.15;
-            let inflate = config.trace_width / 2.0 + RESCUE_CLEARANCE;
-            // Foreign pads
-            for (obs_net, pads) in pad_pos.iter() {
+            let inflate = config.trace_width / 2.0 + rescue_clearance;
+            // Foreign pads (sorted iteration for determinism)
+            let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+            pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+            for (obs_net, pads) in pad_pos_sorted {
                 let real = obs_net
                     .strip_prefix("__pad_obstacle__")
                     .unwrap_or(obs_net.as_str());
@@ -4601,7 +4641,7 @@ pub fn route_design_v2_with_debug(
                 for w in route.points.windows(2) {
                     obs_vec.push(crate::obstacles::Obstacle::from_segment(
                         w[0].0, w[0].1, w[1].0, w[1].1,
-                        route.width * 0.5 + RESCUE_CLEARANCE,
+                        route.width * 0.5 + rescue_clearance,
                         &route.net_name, rlayer,
                     ));
                 }
@@ -4609,7 +4649,7 @@ pub fn route_design_v2_with_debug(
             // Committed vias (all-layer obstacle)
             for via in &result.vias {
                 if via.net_name == *net_name { continue; }
-                let vr = via.diameter * 0.5 + RESCUE_CLEARANCE;
+                let vr = via.diameter * 0.5 + rescue_clearance;
                 obs_vec.push(crate::obstacles::Obstacle {
                     x_min: via.x - vr, y_min: via.y - vr,
                     x_max: via.x + vr, y_max: via.y + vr,
@@ -4709,7 +4749,11 @@ pub fn route_design_v2_with_debug(
                 result.vias.extend(net_vias);
                 result.failed.retain(|n| n != net_name);
                 rescued_count += 1;
+            } else {
+                eprintln!("  rescue[pass{}]: {} FAILED (all_ok={}, routes={})",
+                    pass_idx, net_name, all_ok, net_routes.len());
             }
+          }
         }
         if rescued_count > 0 {
             eprintln!("  rescue: {} nets recovered (before validation)", rescued_count);
