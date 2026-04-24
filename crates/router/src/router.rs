@@ -5915,7 +5915,7 @@ fn push_guided_bridge_candidate(
     max_target_error_mm: f64,
 ) {
     let anchor_distance = guided_dist_2d((point.0, point.1), (hint.anchor.0, hint.anchor.1));
-    if anchor_distance < 1e-6 || anchor_distance > hint.max_distance_mm {
+    if anchor_distance < 1e-6 {
         return;
     }
     let target_error = hint
@@ -5928,7 +5928,15 @@ fn push_guided_bridge_candidate(
     } else {
         max_target_error_mm + 1.5
     };
-    if hint.target.is_some() && target_error > allowed_target_error {
+    let target_match = hint.target.is_some() && target_error <= allowed_target_error;
+    if hint.target.is_some() && !target_match {
+        return;
+    }
+    // Two repair modes:
+    // 1. local stitch/bridge: candidate must stay near the failed anchor pad.
+    // 2. exact endpoint reconnect: if a fragment matches the DRC target closely,
+    //    allow it even when the anchor is far away (e.g. connector pad → BGA escape via).
+    if !target_match && anchor_distance > hint.max_distance_mm {
         return;
     }
     candidates.push(GuidedBridgeCandidate {
@@ -8847,6 +8855,47 @@ mod tests {
             candidates
                 .iter()
                 .map(|candidate| (candidate.label, candidate.target))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn guided_bridge_candidates_allow_far_target_match() {
+        let config = RoutingConfig::default();
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N3".to_string(),
+                points: vec![(90.0, 90.0), (92.0, 90.0)],
+                layer: "F.Cu".to_string(),
+                width: config.trace_width,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+        };
+        let hint = GuidedRescueHint {
+            net_name: "N3".to_string(),
+            anchor_ref: "J1".to_string(),
+            anchor_pad: "7".to_string(),
+            anchor: (10.0, 10.0, 0),
+            target_kind: GuidedRescueTargetKind::Track,
+            target: Some((91.0, 90.0)),
+            max_distance_mm: 4.0,
+        };
+
+        let candidates = collect_guided_bridge_candidates("N3", &hint, &result, &config);
+        assert!(
+            !candidates.is_empty(),
+            "expected exact target match to survive anchor-distance filter"
+        );
+        assert!(
+            candidates
+                .iter()
+                .all(|candidate| candidate.target_error <= 2.5),
+            "expected only close target matches, got {:?}",
+            candidates
+                .iter()
+                .map(|candidate| (candidate.label, candidate.target_error, candidate.anchor_distance))
                 .collect::<Vec<_>>()
         );
     }
