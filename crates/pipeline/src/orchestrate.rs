@@ -16,6 +16,7 @@ use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
     route_design_v2_with_debug, GuidedRescueHint, GuidedRescueTargetKind, RoutingConfig,
+    RoutingFailureKind, RoutingFailureRecord,
 };
 
 use crate::feedback::{
@@ -498,6 +499,51 @@ fn now_unix() -> f64 {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs_f64()
+}
+
+fn routing_failure_kind_name(kind: RoutingFailureKind) -> &'static str {
+    match kind {
+        RoutingFailureKind::MainRouteFailed => "main_route_failed",
+        RoutingFailureKind::PartialRouteFailed => "partial_route_failed",
+        RoutingFailureKind::RipupExhausted => "ripup_exhausted",
+        RoutingFailureKind::RescueFailed => "rescue_failed",
+        RoutingFailureKind::ViaTrackCollisionDrop => "via_track_collision_drop",
+        RoutingFailureKind::TracePadCollisionDrop => "trace_pad_collision_drop",
+    }
+}
+
+fn routing_failures_json(
+    failed_nets: &[String],
+    fragment_nets: usize,
+    failure_records: &[RoutingFailureRecord],
+) -> serde_json::Value {
+    let mut counts: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
+    for record in failure_records {
+        let key = routing_failure_kind_name(record.kind).to_string();
+        let next = counts.get(&key).and_then(|v| v.as_u64()).unwrap_or(0) + 1;
+        counts.insert(key, serde_json::json!(next));
+    }
+
+    serde_json::json!({
+        "failed_nets": failed_nets,
+        "fragment_nets": fragment_nets,
+        "failure_record_count": failure_records.len(),
+        "counts_by_kind": counts,
+        "records": failure_records.iter().map(|record| {
+            serde_json::json!({
+                "net_name": record.net_name,
+                "kind": routing_failure_kind_name(record.kind),
+                "stage": record.stage,
+                "detail": record.detail,
+                "location": record.location.map(|(x, y, layer)| serde_json::json!({
+                    "x": x,
+                    "y": y,
+                    "layer": layer,
+                })),
+                "blockers": record.blockers,
+            })
+        }).collect::<Vec<_>>(),
+    })
 }
 
 fn write_progress(
@@ -1143,6 +1189,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let routes_ok = routing_result.routes.len();
         let routes_failed = routing_result.failed.len();
         let vias_count = routing_result.vias.len();
+        let fragment_nets = routing_result.fragment_index.by_net.len();
+        let failure_record_count = routing_result.failure_records.len();
 
         let route_end = now_unix();
         eprintln!(
@@ -1156,9 +1204,28 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             "status": "done",
             "started_at": route_start,
             "completed_at": route_end,
-            "details": { "traces": routes_ok, "vias": vias_count, "failed": routes_failed }
+            "details": {
+                "traces": routes_ok,
+                "vias": vias_count,
+                "failed": routes_failed,
+                "fragment_nets": fragment_nets,
+                "failure_records": failure_record_count
+            }
         }));
         write_progress(&site_pcb, &progress_steps, "running", None, None, None);
+
+        let router_failures = routing_failures_json(
+            &routing_result.failed,
+            fragment_nets,
+            &routing_result.failure_records,
+        );
+        let router_failures_src = round_pcb.with_extension("router_failures.json");
+        if let Err(e) = std::fs::write(
+            &router_failures_src,
+            serde_json::to_string_pretty(&router_failures).unwrap(),
+        ) {
+            eprintln!("  warning: failed to write router failure JSON: {e}");
+        }
 
         // 7b. Apply routing result to DesignGraph so to_kicad_pcb() includes traces+vias
         design.routing = Some(designgraph::model::routing::Routing {
@@ -1267,6 +1334,13 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 if let Err(e) = std::fs::copy(&drc_src, &drc_dst) {
                     eprintln!("  warn: failed to copy DRC results: {e}");
                 }
+            }
+            let router_failures_dst = site_pcb.join("router-failures.json");
+            if let Err(e) = std::fs::write(
+                &router_failures_dst,
+                serde_json::to_string_pretty(&router_failures).unwrap(),
+            ) {
+                eprintln!("  warn: failed to write router failures: {e}");
             }
 
             // Generate board renders for the dev site
