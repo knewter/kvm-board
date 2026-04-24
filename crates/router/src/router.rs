@@ -1642,9 +1642,7 @@ fn coarse_guide_score(
     let mut score = 0.0;
     let mut prev = (src_pad.0, src_pad.1);
     for &pt in waypoints {
-        score += coarse_segment_score(
-            net_name, prev, pt, obstacles, stackup, congestion, p_fac,
-        );
+        score += coarse_segment_score(net_name, prev, pt, obstacles, stackup, congestion, p_fac);
         prev = pt;
     }
     score
@@ -1717,7 +1715,9 @@ fn coarse_grid_search(
 
     g_score[start_idx] = 0.0;
     open.push(Reverse(CoarseHeapEntry {
-        f: scale_coarse_cost(((tgt_pad.0 - src_pad.0).powi(2) + (tgt_pad.1 - src_pad.1).powi(2)).sqrt()),
+        f: scale_coarse_cost(
+            ((tgt_pad.0 - src_pad.0).powi(2) + (tgt_pad.1 - src_pad.1).powi(2)).sqrt(),
+        ),
         idx: start_idx,
     }));
 
@@ -1765,8 +1765,9 @@ fn coarse_grid_search(
                 continue;
             }
 
-            let seg_eval =
-                coarse_segment_eval(net_name, cur_pos, nb_pos, obstacles, stackup, congestion, p_fac);
+            let seg_eval = coarse_segment_eval(
+                net_name, cur_pos, nb_pos, obstacles, stackup, congestion, p_fac,
+            );
             if seg_eval.clear_layers == 0 {
                 continue;
             }
@@ -1833,13 +1834,7 @@ fn simplify_coarse_guide_points(
             );
             chain_score += step_eval.score;
             let direct_eval = coarse_segment_eval(
-                net_name,
-                deduped[i],
-                deduped[j],
-                obstacles,
-                stackup,
-                None,
-                0.0,
+                net_name, deduped[i], deduped[j], obstacles, stackup, None, 0.0,
             );
             if direct_eval.clear_layers > 0 && direct_eval.score <= chain_score * 1.1 + 0.5 {
                 best = j;
@@ -1910,8 +1905,8 @@ fn sampled_staged_guide_points(points: &[(f64, f64)], max_waypoints: usize) -> V
     let desired = interior.min(max_waypoints.min(3)).max(1);
     let mut keep = std::collections::BTreeSet::new();
     for step in 1..=desired {
-        let idx = (((points.len() - 1) as f64) * step as f64 / (desired + 1) as f64).round()
-            as usize;
+        let idx =
+            (((points.len() - 1) as f64) * step as f64 / (desired + 1) as f64).round() as usize;
         keep.insert(idx.clamp(1, points.len() - 2));
     }
 
@@ -1971,14 +1966,7 @@ fn coarse_cells_to_guide(
     Some(BranchGuide {
         score: base_score
             + coarse_guide_score(
-                net_name,
-                src_pad,
-                tgt_pad,
-                &waypoints,
-                obstacles,
-                stackup,
-                None,
-                0.0,
+                net_name, src_pad, tgt_pad, &waypoints, obstacles, stackup, None, 0.0,
             ) * 0.1,
         waypoints,
         mode,
@@ -2034,15 +2022,7 @@ fn build_coarse_branch_guides(
     let banned = alternate_banned_cells(&cells);
     if !banned.is_empty() {
         if let Some((alt_cells, alt_score)) = coarse_grid_search(
-            net_name,
-            src_pad,
-            tgt_pad,
-            bounds,
-            obstacles,
-            stackup,
-            congestion,
-            p_fac,
-            &banned,
+            net_name, src_pad, tgt_pad, bounds, obstacles, stackup, congestion, p_fac, &banned,
         ) {
             if alt_cells != cells {
                 if let Some(guide) = coarse_cells_to_guide(
@@ -3978,7 +3958,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         kind: RoutingFailureKind::MainRouteFailed,
                         stage: format!("pathfinder.order{}.pass{}", ordering_attempt, pass),
                         detail: format!("all {} branch(es) failed to route", branches_failed),
-                        location: pins.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                        location: pins
+                            .first()
+                            .map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
                         blockers: via_conflicts.get(net_name).cloned().unwrap_or_default(),
                     });
                     continue;
@@ -3993,7 +3975,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             "{} branch(es) routed, {} branch(es) failed",
                             branches_routed, branches_failed
                         ),
-                        location: pins.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                        location: pins
+                            .first()
+                            .map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
                         blockers: via_conflicts.get(net_name).cloned().unwrap_or_default(),
                     });
                 }
@@ -4449,7 +4433,9 @@ fn targeted_ripup_phase(
                 kind: RoutingFailureKind::RipupExhausted,
                 stage: format!("ripup.iter{}", ripup_iter),
                 detail: "not enough pins for reroute".to_string(),
-                location: pins_orig.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                location: pins_orig
+                    .first()
+                    .map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
                 blockers: Vec::new(),
             });
             continue;
@@ -5639,7 +5625,9 @@ fn targeted_ripup_phase(
                     kind: RoutingFailureKind::RipupExhausted,
                     stage: format!("ripup.iter{}", ripup_iter),
                     detail: format!("single+multi blocker search {}", outcome),
-                    location: pins.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                    location: pins
+                        .first()
+                        .map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
                     blockers: multi_blockers_tried
                         .iter()
                         .flat_map(|pair| pair.split('+').map(|name| name.to_string()))
@@ -6004,6 +5992,297 @@ fn build_rescue_obstacles(
     LayeredObstacles::with_num_layers(config.stackup.num_layers, obs_vec)
 }
 
+fn routed_pin_count(
+    net_name: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> usize {
+    pad_pos.get(net_name).map(|pins| pins.len()).unwrap_or(0)
+}
+
+fn normalized_failure_blockers(record: &RoutingFailureRecord) -> Vec<String> {
+    let mut blockers = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for blocker in &record.blockers {
+        if blocker == &record.net_name {
+            continue;
+        }
+        if seen.insert(blocker.clone()) {
+            blockers.push(blocker.clone());
+        }
+    }
+    blockers
+}
+
+fn select_blocker_repair_records(
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Vec<RoutingFailureRecord> {
+    const MAX_BLOCKER_REPAIR_RECORDS: usize = 6;
+    const MAX_TRANSACTION_PINS: usize = 4;
+
+    let failed: std::collections::HashSet<&str> =
+        result.failed.iter().map(|net| net.as_str()).collect();
+    let mut selected = Vec::new();
+    let mut seen_nets = std::collections::HashSet::new();
+
+    for record in result.failure_records.iter().rev() {
+        if !matches!(
+            record.kind,
+            RoutingFailureKind::ViaTrackCollisionDrop | RoutingFailureKind::TracePadCollisionDrop
+        ) {
+            continue;
+        }
+        if !failed.contains(record.net_name.as_str()) {
+            continue;
+        }
+        if !seen_nets.insert(record.net_name.clone()) {
+            continue;
+        }
+        let target_pins = routed_pin_count(&record.net_name, pad_pos);
+        if !(2..=MAX_TRANSACTION_PINS).contains(&target_pins) {
+            continue;
+        }
+        let blockers = normalized_failure_blockers(record);
+        if blockers.is_empty() || blockers.len() > 2 {
+            continue;
+        }
+        if blockers.iter().any(|blocker| {
+            let blocker_pins = routed_pin_count(blocker, pad_pos);
+            !(2..=MAX_TRANSACTION_PINS).contains(&blocker_pins)
+        }) {
+            continue;
+        }
+
+        let mut cloned = record.clone();
+        cloned.blockers = blockers;
+        selected.push(cloned);
+        if selected.len() >= MAX_BLOCKER_REPAIR_RECORDS {
+            break;
+        }
+    }
+
+    selected.reverse();
+    selected
+}
+
+fn remove_net_geometry(result: &mut RoutingResult, net_name: &str) {
+    result.routes.retain(|route| route.net_name != net_name);
+    result.vias.retain(|via| via.net_name != net_name);
+    result.failed.retain(|failed| failed != net_name);
+}
+
+fn attempt_repair_route(
+    net_name: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    rescue_clearance: f64,
+) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
+    let pins = pad_pos.get(net_name).filter(|pins| pins.len() >= 2)?;
+    let obstacles = build_rescue_obstacles(net_name, result, pad_pos, config, rescue_clearance);
+
+    let guided_hints: Vec<GuidedRescueHint> = config
+        .guided_rescue_hints
+        .iter()
+        .filter(|hint| hint.net_name == net_name && guided_hint_eligible_for_rescue(hint))
+        .cloned()
+        .collect();
+    if let Some(routed) = attempt_guided_rescue(net_name, &guided_hints, result, &obstacles, config)
+    {
+        return Some(routed);
+    }
+
+    let mut net_routes: Vec<RouteResult> = Vec::new();
+    let mut net_vias: Vec<ViaResult> = Vec::new();
+    for window in pins.windows(2) {
+        let (sx, sy, _, _, sl, _, _) = window[0];
+        let (tx, ty, _, _, tl, _, _) = window[1];
+        let routed = route_one_net_3d(
+            net_name,
+            (sx, sy, sl),
+            (tx, ty, tl),
+            &obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            0.05,
+        )?;
+        extend_route_results_from_route3d(
+            net_name,
+            &routed.0,
+            &routed.1,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+    }
+
+    if net_routes.is_empty() {
+        None
+    } else {
+        Some((net_routes, net_vias))
+    }
+}
+
+fn routing_proxy_conflicts(result: &RoutingResult, config: &RoutingConfig) -> usize {
+    let routes: Vec<Route3D> = result
+        .routes
+        .iter()
+        .filter_map(|route| {
+            let layer = signal_layer_index(&config.stackup, &route.layer)?;
+            let segments: Vec<Segment3D> = route
+                .points
+                .windows(2)
+                .map(|window| Segment3D {
+                    a: window[0],
+                    b: window[1],
+                    layer,
+                })
+                .collect();
+            if segments.is_empty() {
+                None
+            } else {
+                Some(Route3D {
+                    net_name: route.net_name.clone(),
+                    segments,
+                    width: route.width,
+                })
+            }
+        })
+        .collect();
+    let vias: Vec<crate::congestion::ConflictVia> = result
+        .vias
+        .iter()
+        .filter_map(|via| {
+            let from_layer = signal_layer_index(&config.stackup, &via.layers.0)?;
+            let to_layer = signal_layer_index(&config.stackup, &via.layers.1)?;
+            Some(crate::congestion::ConflictVia {
+                net_name: via.net_name.clone(),
+                x: via.x,
+                y: via.y,
+                pad_radius: via.diameter * 0.5,
+                from_layer,
+                to_layer,
+            })
+        })
+        .collect();
+    crate::congestion::count_drc_conflicts(&routes, &vias, config.clearance)
+}
+
+fn routing_proxy_score(result: &RoutingResult, config: &RoutingConfig) -> usize {
+    result.failed.len() * 10 + routing_proxy_conflicts(result, config)
+}
+
+fn failure_record_repair_enabled() -> bool {
+    std::env::var("ROUTER_FAILURE_REPAIR")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
+fn run_failure_record_repair_pass(
+    result: &mut RoutingResult,
+    all_layers: &[String],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) {
+    let candidates = select_blocker_repair_records(result, pad_pos);
+    if candidates.is_empty() {
+        return;
+    }
+
+    let mut applied = 0usize;
+    for record in candidates {
+        let mut nets = vec![record.net_name.clone()];
+        nets.extend(record.blockers.iter().cloned());
+        let pre = result.clone();
+        let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+        let pre_score = routing_proxy_score(&pre, config);
+
+        if let Some((x, y, layer)) = record.location {
+            eprintln!(
+                "  failure-repair: {} attempting txn with blockers {:?} at ({:.3},{:.3}) L{}",
+                record.net_name, record.blockers, x, y, layer
+            );
+        } else {
+            eprintln!(
+                "  failure-repair: {} attempting txn with blockers {:?}",
+                record.net_name, record.blockers
+            );
+        }
+
+        for net_name in &nets {
+            remove_net_geometry(result, net_name);
+        }
+        result.refresh_fragment_index(config);
+
+        let mut repaired_all = true;
+        for net_name in &nets {
+            match attempt_repair_route(net_name, result, pad_pos, config, 0.05) {
+                Some((net_routes, net_vias)) => {
+                    result.routes.extend(net_routes);
+                    result.vias.extend(net_vias);
+                    result.failed.retain(|failed| failed != net_name);
+                    result.refresh_fragment_index(config);
+                }
+                None => {
+                    repaired_all = false;
+                    eprintln!(
+                        "  failure-repair: {} txn reroute failed while rebuilding {}",
+                        record.net_name, net_name
+                    );
+                    break;
+                }
+            }
+        }
+
+        if !repaired_all {
+            *result = pre;
+            continue;
+        }
+
+        sweep_via_track_collisions(result, all_layers, "failure-repair");
+        sweep_trace_pad_collisions(result, all_layers, pad_pos, "failure-repair");
+
+        let new_failures: Vec<String> = result
+            .failed
+            .iter()
+            .filter(|failed| !pre_failed.contains(failed.as_str()))
+            .cloned()
+            .collect();
+        let unresolved: Vec<String> = nets
+            .iter()
+            .filter(|net_name| result.failed.contains(*net_name))
+            .cloned()
+            .collect();
+        let post_score = routing_proxy_score(result, config);
+
+        if !new_failures.is_empty() || !unresolved.is_empty() || post_score >= pre_score {
+            eprintln!(
+                "  failure-repair: {} reverted (unresolved={:?}, new_failures={:?}, score {} -> {})",
+                record.net_name,
+                unresolved,
+                new_failures,
+                pre_score,
+                post_score,
+            );
+            *result = pre;
+            continue;
+        }
+
+        result.refresh_fragment_index(config);
+        applied += 1;
+        eprintln!(
+            "  failure-repair: {} committed by rerouting {}",
+            record.net_name,
+            nets.join(" + ")
+        );
+    }
+
+    if applied > 0 {
+        eprintln!("  failure-repair: committed {} transaction(s)", applied);
+    }
+}
+
 fn extend_route_results_from_route3d(
     net_name: &str,
     route3d: &Route3D,
@@ -6145,7 +6424,11 @@ fn push_guided_bridge_candidate(
         .target
         .map(|target| guided_dist_2d((point.0, point.1), target))
         .unwrap_or(anchor_distance);
-    let kind_penalty = if candidate_kind == hint.target_kind { 0 } else { 1 };
+    let kind_penalty = if candidate_kind == hint.target_kind {
+        0
+    } else {
+        1
+    };
     let allowed_target_error = if kind_penalty == 0 {
         max_target_error_mm
     } else {
@@ -6386,20 +6669,21 @@ fn run_guided_patch_pass(
             .cmp(&b.net_name)
             .then(a.anchor_ref.cmp(&b.anchor_ref))
             .then(a.anchor_pad.cmp(&b.anchor_pad))
-            .then_with(|| {
-                match (a.target_kind, b.target_kind) {
-                    (GuidedRescueTargetKind::Via, GuidedRescueTargetKind::Track) => {
-                        std::cmp::Ordering::Less
-                    }
-                    (GuidedRescueTargetKind::Track, GuidedRescueTargetKind::Via) => {
-                        std::cmp::Ordering::Greater
-                    }
-                    _ => std::cmp::Ordering::Equal,
+            .then_with(|| match (a.target_kind, b.target_kind) {
+                (GuidedRescueTargetKind::Via, GuidedRescueTargetKind::Track) => {
+                    std::cmp::Ordering::Less
                 }
+                (GuidedRescueTargetKind::Track, GuidedRescueTargetKind::Via) => {
+                    std::cmp::Ordering::Greater
+                }
+                _ => std::cmp::Ordering::Equal,
             })
     });
     if debug {
-        eprintln!("  guided-debug: patch pass starting with {} hint(s)", hints.len());
+        eprintln!(
+            "  guided-debug: patch pass starting with {} hint(s)",
+            hints.len()
+        );
     }
 
     let mut applied = 0usize;
@@ -6466,7 +6750,10 @@ fn run_guided_patch_pass(
         return;
     }
 
-    eprintln!("  patch: {} guided local bridge(s) added before validation", applied);
+    eprintln!(
+        "  patch: {} guided local bridge(s) added before validation",
+        applied
+    );
     sweep_via_track_collisions(result, all_layers, "post-patch");
     sweep_trace_pad_collisions(result, all_layers, pad_pos, "post-patch");
     if result.failed.len() > pre_patch.failed.len() {
@@ -7336,7 +7623,11 @@ pub fn route_design_v2_with_debug(
                         net_name.clone(),
                         RoutingFailureKind::RescueFailed,
                         format!("rescue.pass{}", pass_idx),
-                        format!("pair reroute failed (all_ok={}, routes={})", all_ok, net_routes.len()),
+                        format!(
+                            "pair reroute failed (all_ok={}, routes={})",
+                            all_ok,
+                            net_routes.len()
+                        ),
                         pins.first().map(|point| (point.0, point.1, point.4)),
                         Vec::new(),
                     );
@@ -7362,6 +7653,18 @@ pub fn route_design_v2_with_debug(
             }
             result.refresh_fragment_index(config);
         }
+    }
+
+    // ----- 7b. Structured-failure transactional repair -----
+    // The sweeps and rescue pass now emit exact blocker/location records.
+    // Use those records to attempt a narrow transaction: temporarily remove
+    // the failed net plus one or two blocker nets, reroute that tiny set,
+    // and only keep it if the board's failed-net count strictly improves.
+    if failure_record_repair_enabled() {
+        if let Some(ref pad_pos) = config.pad_positions {
+            run_failure_record_repair_pass(&mut result, &all_layers, pad_pos, config);
+        }
+        result.refresh_fragment_index(config);
     }
 
     // ----- 8. DRC-guided local patch pass -----
@@ -7535,7 +7838,10 @@ mod tests {
             None,
             0.0,
         );
-        assert!(!guides.is_empty(), "expected at least one coarse detour guide");
+        assert!(
+            !guides.is_empty(),
+            "expected at least one coarse detour guide"
+        );
         assert!(
             guides
                 .iter()
@@ -9138,7 +9444,11 @@ mod tests {
             "expected only close target matches, got {:?}",
             candidates
                 .iter()
-                .map(|candidate| (candidate.label, candidate.target_error, candidate.anchor_distance))
+                .map(|candidate| (
+                    candidate.label,
+                    candidate.target_error,
+                    candidate.anchor_distance
+                ))
                 .collect::<Vec<_>>()
         );
     }
@@ -9175,8 +9485,73 @@ mod tests {
             "expected synthetic anchors to stay local, got {:?}",
             candidates
                 .iter()
-                .map(|candidate| (candidate.label, candidate.target_error, candidate.anchor_distance))
+                .map(|candidate| (
+                    candidate.label,
+                    candidate.target_error,
+                    candidate.anchor_distance
+                ))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn select_blocker_repair_records_uses_latest_failed_collision() {
+        let pad_pos = std::collections::HashMap::from([
+            (
+                "N5".to_string(),
+                vec![
+                    (1.0, 1.0, 0.1, 0.1, 0, 0, 0.0),
+                    (2.0, 2.0, 0.1, 0.1, 0, 0, 0.0),
+                ],
+            ),
+            (
+                "B1".to_string(),
+                vec![
+                    (3.0, 3.0, 0.1, 0.1, 0, 0, 0.0),
+                    (4.0, 4.0, 0.1, 0.1, 0, 0, 0.0),
+                ],
+            ),
+            (
+                "B2".to_string(),
+                vec![
+                    (5.0, 5.0, 0.1, 0.1, 0, 0, 0.0),
+                    (6.0, 6.0, 0.1, 0.1, 0, 0, 0.0),
+                ],
+            ),
+        ]);
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: vec!["N5".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: vec![
+                RoutingFailureRecord {
+                    net_name: "N5".to_string(),
+                    kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                    stage: "via-sweep[post-pv]".to_string(),
+                    detail: "older".to_string(),
+                    location: Some((10.0, 10.0, 0)),
+                    blockers: vec!["B1".to_string()],
+                },
+                RoutingFailureRecord {
+                    net_name: "N5".to_string(),
+                    kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                    stage: "via-sweep[post-rescue]".to_string(),
+                    detail: "latest".to_string(),
+                    location: Some((11.0, 11.0, 0)),
+                    blockers: vec!["B1".to_string(), "B2".to_string(), "B1".to_string()],
+                },
+            ],
+        };
+
+        let selected = select_blocker_repair_records(&result, &pad_pos);
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].net_name, "N5");
+        assert_eq!(selected[0].detail, "latest");
+        assert_eq!(
+            selected[0].blockers,
+            vec!["B1".to_string(), "B2".to_string()]
         );
     }
 
