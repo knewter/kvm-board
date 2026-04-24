@@ -69,11 +69,7 @@ fn effective_dims(w: f64, h: f64, rot: f64) -> (f64, f64) {
 
 /// HPWL for a single net given current states, returning weighted half-perimeter.
 /// net_pins: list of (comp_idx, pin_offset_x, pin_offset_y)
-fn hpwl_for_net(
-    net_pins: &[(usize, f64, f64)],
-    states: &[State],
-    weight: f64,
-) -> f64 {
+fn hpwl_for_net(net_pins: &[(usize, f64, f64)], states: &[State], weight: f64) -> f64 {
     if net_pins.len() < 2 {
         return 0.0;
     }
@@ -84,21 +80,32 @@ fn hpwl_for_net(
     for &(ci, ox, oy) in net_pins {
         let px = states[ci].x + ox;
         let py = states[ci].y + oy;
-        if px < min_x { min_x = px; }
-        if px > max_x { max_x = px; }
-        if py < min_y { min_y = py; }
-        if py > max_y { max_y = py; }
+        if px < min_x {
+            min_x = px;
+        }
+        if px > max_x {
+            max_x = px;
+        }
+        if py < min_y {
+            min_y = py;
+        }
+        if py > max_y {
+            max_y = py;
+        }
     }
     weight * ((max_x - min_x) + (max_y - min_y))
 }
 
 /// Area of overlap between two axis-aligned rectangles.
 /// Each rect is (x_center, y_center, w, h) — but we use bottom-left here.
-fn overlap_area(ax: f64, ay: f64, aw: f64, ah: f64,
-                bx: f64, by: f64, bw: f64, bh: f64) -> f64 {
+fn overlap_area(ax: f64, ay: f64, aw: f64, ah: f64, bx: f64, by: f64, bw: f64, bh: f64) -> f64 {
     let ox = (ax + aw).min(bx + bw) - ax.max(bx);
     let oy = (ay + ah).min(by + bh) - ay.max(by);
-    if ox > 0.0 && oy > 0.0 { ox * oy } else { 0.0 }
+    if ox > 0.0 && oy > 0.0 {
+        ox * oy
+    } else {
+        0.0
+    }
 }
 
 /// Total cost: HPWL (weighted) + 1000 * total overlap area.
@@ -120,13 +127,27 @@ fn total_cost(
     let clearance = 1.0; // mm gap between components
     let n = components.len();
     for i in 0..n {
-        let (wi, hi) = effective_dims(components[i].width, components[i].height, states[i].rotation);
+        let (wi, hi) = effective_dims(
+            components[i].width,
+            components[i].height,
+            states[i].rotation,
+        );
         for j in (i + 1)..n {
-            let (wj, hj) = effective_dims(components[j].width, components[j].height, states[j].rotation);
+            let (wj, hj) = effective_dims(
+                components[j].width,
+                components[j].height,
+                states[j].rotation,
+            );
             // Add clearance to dimensions for overlap check
             let ov = overlap_area(
-                states[i].x - clearance / 2.0, states[i].y - clearance / 2.0, wi + clearance, hi + clearance,
-                states[j].x - clearance / 2.0, states[j].y - clearance / 2.0, wj + clearance, hj + clearance,
+                states[i].x - clearance / 2.0,
+                states[i].y - clearance / 2.0,
+                wi + clearance,
+                hi + clearance,
+                states[j].x - clearance / 2.0,
+                states[j].y - clearance / 2.0,
+                wj + clearance,
+                hj + clearance,
             );
             if ov > 0.0 {
                 // Overlap penalty must DOMINATE wirelength so the optimizer
@@ -243,7 +264,9 @@ pub fn place_sa_impl(
             if movable.len() > 1 {
                 let mj = loop {
                     let candidate = movable[rng.gen_range(0..movable.len())];
-                    if candidate != mi { break candidate; }
+                    if candidate != mi {
+                        break candidate;
+                    }
                 };
                 let old_j = states[mj].clone();
                 states[mi].x = old_j.x;
@@ -296,10 +319,20 @@ pub fn place_sa_impl(
     for _pass in 0..500 {
         let mut any_overlap = false;
         for i in 0..n {
-            if components[i].fixed { continue; }
-            let (wi, hi) = effective_dims(components[i].width, components[i].height, best_states[i].rotation);
-            for j in (i+1)..n {
-                let (wj, hj) = effective_dims(components[j].width, components[j].height, best_states[j].rotation);
+            if components[i].fixed {
+                continue;
+            }
+            let (wi, hi) = effective_dims(
+                components[i].width,
+                components[i].height,
+                best_states[i].rotation,
+            );
+            for j in (i + 1)..n {
+                let (wj, hj) = effective_dims(
+                    components[j].width,
+                    components[j].height,
+                    best_states[j].rotation,
+                );
                 // Check overlap with clearance
                 let gap_x = if best_states[i].x < best_states[j].x {
                     best_states[j].x - (best_states[i].x + wi)
@@ -320,26 +353,52 @@ pub fn place_sa_impl(
                     if push_x < push_y {
                         let dx = push_x + 0.1; // extra margin
                         if best_states[i].x < best_states[j].x {
-                            if !components[i].fixed { best_states[i].x = (best_states[i].x - dx/2.0).clamp(0.0, board_w - wi); }
-                            if !components[j].fixed { best_states[j].x = (best_states[j].x + dx/2.0).clamp(0.0, board_w - wj); }
+                            if !components[i].fixed {
+                                best_states[i].x =
+                                    (best_states[i].x - dx / 2.0).clamp(0.0, board_w - wi);
+                            }
+                            if !components[j].fixed {
+                                best_states[j].x =
+                                    (best_states[j].x + dx / 2.0).clamp(0.0, board_w - wj);
+                            }
                         } else {
-                            if !components[j].fixed { best_states[j].x = (best_states[j].x - dx/2.0).clamp(0.0, board_w - wj); }
-                            if !components[i].fixed { best_states[i].x = (best_states[i].x + dx/2.0).clamp(0.0, board_w - wi); }
+                            if !components[j].fixed {
+                                best_states[j].x =
+                                    (best_states[j].x - dx / 2.0).clamp(0.0, board_w - wj);
+                            }
+                            if !components[i].fixed {
+                                best_states[i].x =
+                                    (best_states[i].x + dx / 2.0).clamp(0.0, board_w - wi);
+                            }
                         }
                     } else {
                         let dy = push_y + 0.1;
                         if best_states[i].y < best_states[j].y {
-                            if !components[i].fixed { best_states[i].y = (best_states[i].y - dy/2.0).clamp(0.0, board_h - hi); }
-                            if !components[j].fixed { best_states[j].y = (best_states[j].y + dy/2.0).clamp(0.0, board_h - hj); }
+                            if !components[i].fixed {
+                                best_states[i].y =
+                                    (best_states[i].y - dy / 2.0).clamp(0.0, board_h - hi);
+                            }
+                            if !components[j].fixed {
+                                best_states[j].y =
+                                    (best_states[j].y + dy / 2.0).clamp(0.0, board_h - hj);
+                            }
                         } else {
-                            if !components[j].fixed { best_states[j].y = (best_states[j].y - dy/2.0).clamp(0.0, board_h - hj); }
-                            if !components[i].fixed { best_states[i].y = (best_states[i].y + dy/2.0).clamp(0.0, board_h - hi); }
+                            if !components[j].fixed {
+                                best_states[j].y =
+                                    (best_states[j].y - dy / 2.0).clamp(0.0, board_h - hj);
+                            }
+                            if !components[i].fixed {
+                                best_states[i].y =
+                                    (best_states[i].y + dy / 2.0).clamp(0.0, board_h - hi);
+                            }
                         }
                     }
                 }
             }
         }
-        if !any_overlap { break; }
+        if !any_overlap {
+            break;
+        }
     }
 
     // Return best found placement
@@ -374,8 +433,18 @@ mod tests {
                 fixed_x: None,
                 fixed_y: None,
                 pins: vec![
-                    Pin { name: "1".into(), net: "net_a".into(), offset_x: 0.0, offset_y: 0.0 },
-                    Pin { name: "2".into(), net: "net_b".into(), offset_x: 5.0, offset_y: 0.0 },
+                    Pin {
+                        name: "1".into(),
+                        net: "net_a".into(),
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "net_b".into(),
+                        offset_x: 5.0,
+                        offset_y: 0.0,
+                    },
                 ],
             },
             Component {
@@ -386,8 +455,18 @@ mod tests {
                 fixed_x: None,
                 fixed_y: None,
                 pins: vec![
-                    Pin { name: "1".into(), net: "net_b".into(), offset_x: 0.0, offset_y: 0.0 },
-                    Pin { name: "2".into(), net: "net_c".into(), offset_x: 5.0, offset_y: 0.0 },
+                    Pin {
+                        name: "1".into(),
+                        net: "net_b".into(),
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "net_c".into(),
+                        offset_x: 5.0,
+                        offset_y: 0.0,
+                    },
                 ],
             },
             Component {
@@ -398,8 +477,18 @@ mod tests {
                 fixed_x: None,
                 fixed_y: None,
                 pins: vec![
-                    Pin { name: "1".into(), net: "net_a".into(), offset_x: 0.0, offset_y: 0.5 },
-                    Pin { name: "2".into(), net: "net_c".into(), offset_x: 2.0, offset_y: 0.5 },
+                    Pin {
+                        name: "1".into(),
+                        net: "net_a".into(),
+                        offset_x: 0.0,
+                        offset_y: 0.5,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "net_c".into(),
+                        offset_x: 2.0,
+                        offset_y: 0.5,
+                    },
                 ],
             },
         ];
@@ -407,8 +496,18 @@ mod tests {
         assert_eq!(result.len(), 3);
         // All components should be within board bounds
         for p in &result {
-            assert!(p.x >= 0.0 && p.x <= 100.0, "{} x={} out of bounds", p.ref_, p.x);
-            assert!(p.y >= 0.0 && p.y <= 100.0, "{} y={} out of bounds", p.ref_, p.y);
+            assert!(
+                p.x >= 0.0 && p.x <= 100.0,
+                "{} x={} out of bounds",
+                p.ref_,
+                p.x
+            );
+            assert!(
+                p.y >= 0.0 && p.y <= 100.0,
+                "{} y={} out of bounds",
+                p.ref_,
+                p.y
+            );
         }
     }
 
@@ -437,47 +536,264 @@ mod tests {
         let result = place_sa_impl(&components, 100.0, 100.0, &Default::default(), 1000);
         let j1 = result.iter().find(|p| p.ref_ == "J1").unwrap();
         assert!((j1.x - 0.0).abs() < 0.01, "fixed component should not move");
-        assert!((j1.y - 50.0).abs() < 0.01, "fixed component should not move");
+        assert!(
+            (j1.y - 50.0).abs() < 0.01,
+            "fixed component should not move"
+        );
     }
 
     #[test]
     fn sa_produces_zero_overlaps() {
         // 12 components matching the pipeline demo — must have zero overlaps after placement
         let components = vec![
-            Component { ref_: "U1".into(), width: 12.0, height: 10.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n1".into(), offset_x: 0.0, offset_y: 5.0 },
-                           Pin { name: "2".into(), net: "n2".into(), offset_x: 12.0, offset_y: 5.0 }] },
-            Component { ref_: "U2".into(), width: 10.0, height: 8.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n2".into(), offset_x: 0.0, offset_y: 4.0 },
-                           Pin { name: "2".into(), net: "n3".into(), offset_x: 10.0, offset_y: 4.0 }] },
-            Component { ref_: "U3".into(), width: 14.0, height: 12.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n3".into(), offset_x: 0.0, offset_y: 6.0 },
-                           Pin { name: "2".into(), net: "n4".into(), offset_x: 14.0, offset_y: 6.0 }] },
-            Component { ref_: "C1".into(), width: 4.0, height: 3.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n1".into(), offset_x: 0.0, offset_y: 1.5 },
-                           Pin { name: "2".into(), net: "n5".into(), offset_x: 4.0, offset_y: 1.5 }] },
-            Component { ref_: "C2".into(), width: 4.0, height: 3.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n5".into(), offset_x: 0.0, offset_y: 1.5 },
-                           Pin { name: "2".into(), net: "n6".into(), offset_x: 4.0, offset_y: 1.5 }] },
-            Component { ref_: "C3".into(), width: 4.0, height: 3.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n6".into(), offset_x: 0.0, offset_y: 1.5 },
-                           Pin { name: "2".into(), net: "n4".into(), offset_x: 4.0, offset_y: 1.5 }] },
-            Component { ref_: "R1".into(), width: 5.0, height: 2.5, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n7".into(), offset_x: 0.0, offset_y: 1.25 },
-                           Pin { name: "2".into(), net: "n4".into(), offset_x: 5.0, offset_y: 1.25 }] },
-            Component { ref_: "R2".into(), width: 5.0, height: 2.5, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n7".into(), offset_x: 0.0, offset_y: 1.25 },
-                           Pin { name: "2".into(), net: "n8".into(), offset_x: 5.0, offset_y: 1.25 }] },
-            Component { ref_: "R3".into(), width: 5.0, height: 2.5, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n8".into(), offset_x: 0.0, offset_y: 1.25 },
-                           Pin { name: "2".into(), net: "n2".into(), offset_x: 5.0, offset_y: 1.25 }] },
-            Component { ref_: "J1".into(), width: 8.0, height: 18.0, fixed: true, fixed_x: Some(0.0), fixed_y: Some(37.0),
-                pins: vec![Pin { name: "1".into(), net: "n1".into(), offset_x: 8.0, offset_y: 9.0 }] },
-            Component { ref_: "J2".into(), width: 8.0, height: 18.0, fixed: true, fixed_x: Some(112.0), fixed_y: Some(37.0),
-                pins: vec![Pin { name: "1".into(), net: "n4".into(), offset_x: 0.0, offset_y: 9.0 }] },
-            Component { ref_: "L1".into(), width: 6.0, height: 4.0, fixed: false, fixed_x: None, fixed_y: None,
-                pins: vec![Pin { name: "1".into(), net: "n3".into(), offset_x: 0.0, offset_y: 2.0 },
-                           Pin { name: "2".into(), net: "n7".into(), offset_x: 6.0, offset_y: 2.0 }] },
+            Component {
+                ref_: "U1".into(),
+                width: 12.0,
+                height: 10.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n1".into(),
+                        offset_x: 0.0,
+                        offset_y: 5.0,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n2".into(),
+                        offset_x: 12.0,
+                        offset_y: 5.0,
+                    },
+                ],
+            },
+            Component {
+                ref_: "U2".into(),
+                width: 10.0,
+                height: 8.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n2".into(),
+                        offset_x: 0.0,
+                        offset_y: 4.0,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n3".into(),
+                        offset_x: 10.0,
+                        offset_y: 4.0,
+                    },
+                ],
+            },
+            Component {
+                ref_: "U3".into(),
+                width: 14.0,
+                height: 12.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n3".into(),
+                        offset_x: 0.0,
+                        offset_y: 6.0,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n4".into(),
+                        offset_x: 14.0,
+                        offset_y: 6.0,
+                    },
+                ],
+            },
+            Component {
+                ref_: "C1".into(),
+                width: 4.0,
+                height: 3.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n1".into(),
+                        offset_x: 0.0,
+                        offset_y: 1.5,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n5".into(),
+                        offset_x: 4.0,
+                        offset_y: 1.5,
+                    },
+                ],
+            },
+            Component {
+                ref_: "C2".into(),
+                width: 4.0,
+                height: 3.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n5".into(),
+                        offset_x: 0.0,
+                        offset_y: 1.5,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n6".into(),
+                        offset_x: 4.0,
+                        offset_y: 1.5,
+                    },
+                ],
+            },
+            Component {
+                ref_: "C3".into(),
+                width: 4.0,
+                height: 3.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n6".into(),
+                        offset_x: 0.0,
+                        offset_y: 1.5,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n4".into(),
+                        offset_x: 4.0,
+                        offset_y: 1.5,
+                    },
+                ],
+            },
+            Component {
+                ref_: "R1".into(),
+                width: 5.0,
+                height: 2.5,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n7".into(),
+                        offset_x: 0.0,
+                        offset_y: 1.25,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n4".into(),
+                        offset_x: 5.0,
+                        offset_y: 1.25,
+                    },
+                ],
+            },
+            Component {
+                ref_: "R2".into(),
+                width: 5.0,
+                height: 2.5,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n7".into(),
+                        offset_x: 0.0,
+                        offset_y: 1.25,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n8".into(),
+                        offset_x: 5.0,
+                        offset_y: 1.25,
+                    },
+                ],
+            },
+            Component {
+                ref_: "R3".into(),
+                width: 5.0,
+                height: 2.5,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n8".into(),
+                        offset_x: 0.0,
+                        offset_y: 1.25,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n2".into(),
+                        offset_x: 5.0,
+                        offset_y: 1.25,
+                    },
+                ],
+            },
+            Component {
+                ref_: "J1".into(),
+                width: 8.0,
+                height: 18.0,
+                fixed: true,
+                fixed_x: Some(0.0),
+                fixed_y: Some(37.0),
+                pins: vec![Pin {
+                    name: "1".into(),
+                    net: "n1".into(),
+                    offset_x: 8.0,
+                    offset_y: 9.0,
+                }],
+            },
+            Component {
+                ref_: "J2".into(),
+                width: 8.0,
+                height: 18.0,
+                fixed: true,
+                fixed_x: Some(112.0),
+                fixed_y: Some(37.0),
+                pins: vec![Pin {
+                    name: "1".into(),
+                    net: "n4".into(),
+                    offset_x: 0.0,
+                    offset_y: 9.0,
+                }],
+            },
+            Component {
+                ref_: "L1".into(),
+                width: 6.0,
+                height: 4.0,
+                fixed: false,
+                fixed_x: None,
+                fixed_y: None,
+                pins: vec![
+                    Pin {
+                        name: "1".into(),
+                        net: "n3".into(),
+                        offset_x: 0.0,
+                        offset_y: 2.0,
+                    },
+                    Pin {
+                        name: "2".into(),
+                        net: "n7".into(),
+                        offset_x: 6.0,
+                        offset_y: 2.0,
+                    },
+                ],
+            },
         ];
         let result = place_sa_impl(&components, 120.0, 92.0, &Default::default(), 50000);
 
@@ -485,21 +801,49 @@ mod tests {
         let clearance = 0.0;
         let mut overlaps = 0;
         for i in 0..result.len() {
-            let (wi, hi) = effective_dims(components[i].width, components[i].height, result[i].rotation);
+            let (wi, hi) = effective_dims(
+                components[i].width,
+                components[i].height,
+                result[i].rotation,
+            );
             for j in (i + 1)..result.len() {
-                let (wj, hj) = effective_dims(components[j].width, components[j].height, result[j].rotation);
+                let (wj, hj) = effective_dims(
+                    components[j].width,
+                    components[j].height,
+                    result[j].rotation,
+                );
                 let ov = overlap_area(
-                    result[i].x - clearance / 2.0, result[i].y - clearance / 2.0, wi + clearance, hi + clearance,
-                    result[j].x - clearance / 2.0, result[j].y - clearance / 2.0, wj + clearance, hj + clearance,
+                    result[i].x - clearance / 2.0,
+                    result[i].y - clearance / 2.0,
+                    wi + clearance,
+                    hi + clearance,
+                    result[j].x - clearance / 2.0,
+                    result[j].y - clearance / 2.0,
+                    wj + clearance,
+                    hj + clearance,
                 );
                 if ov > 0.01 {
-                    eprintln!("OVERLAP: {} ({:.1},{:.1} {}x{}) vs {} ({:.1},{:.1} {}x{}) area={:.2}",
-                        components[i].ref_, result[i].x, result[i].y, wi, hi,
-                        components[j].ref_, result[j].x, result[j].y, wj, hj, ov);
+                    eprintln!(
+                        "OVERLAP: {} ({:.1},{:.1} {}x{}) vs {} ({:.1},{:.1} {}x{}) area={:.2}",
+                        components[i].ref_,
+                        result[i].x,
+                        result[i].y,
+                        wi,
+                        hi,
+                        components[j].ref_,
+                        result[j].x,
+                        result[j].y,
+                        wj,
+                        hj,
+                        ov
+                    );
                     overlaps += 1;
                 }
             }
         }
-        assert_eq!(overlaps, 0, "SA + legalization should produce zero overlaps");
+        assert_eq!(
+            overlaps, 0,
+            "SA + legalization should produce zero overlaps"
+        );
     }
 }

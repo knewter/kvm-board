@@ -55,7 +55,9 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
 
     // Initialize positions (µm)
     let mut pos: Vec<(f64, f64)> = if let Some(ref init) = input.initial_positions {
-        init.iter().map(|&(x, y)| (x * 1000.0, y * 1000.0)).collect()
+        init.iter()
+            .map(|&(x, y)| (x * 1000.0, y * 1000.0))
+            .collect()
     } else {
         // Uniform grid initialization
         let cols = (n as f64).sqrt().ceil() as usize;
@@ -82,7 +84,13 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
     let mut pin_count = vec![1.0f64; n];
     for net in &arrays.pin_comp_idx {
         for (j, &ci) in net.iter().enumerate() {
-            if j < arrays.max_pins && arrays.pin_mask[arrays.pin_comp_idx.iter().position(|r| std::ptr::eq(r, net)).unwrap()][j] {
+            if j < arrays.max_pins
+                && arrays.pin_mask[arrays
+                    .pin_comp_idx
+                    .iter()
+                    .position(|r| std::ptr::eq(r, net))
+                    .unwrap()][j]
+            {
                 pin_count[ci] += 1.0;
             }
         }
@@ -94,7 +102,8 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
 
     // Density grid
     let bin_size_um = config.density_bin_size * 1000.0;
-    let mut density_grid = DensityGrid::new(board_w_um, board_h_um, bin_size_um, config.target_density);
+    let mut density_grid =
+        DensityGrid::new(board_w_um, board_h_um, bin_size_um, config.target_density);
 
     // Gamma schedule for WL-LSE
     let mut gamma = 0.01; // Start with smooth approximation
@@ -236,10 +245,8 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
     }
 
     // Convert back to mm
-    let positions_mm: Vec<(f64, f64)> = pos
-        .iter()
-        .map(|&(x, y)| (x / 1000.0, y / 1000.0))
-        .collect();
+    let positions_mm: Vec<(f64, f64)> =
+        pos.iter().map(|&(x, y)| (x / 1000.0, y / 1000.0)).collect();
 
     let rotations = vec![0.0f64; n];
 
@@ -266,22 +273,32 @@ fn compute_rudy_congestion(output: &PlacerOutput, input: &PlacerInput) -> Vec<Ve
     let mut demand = vec![vec![0.0f64; bins_x]; bins_y];
 
     for net in &input.netlist.nets {
-        if net.pins.len() < 2 { continue; }
+        if net.pins.len() < 2 {
+            continue;
+        }
         let (mut x_min, mut x_max) = (f64::INFINITY, f64::NEG_INFINITY);
         let (mut y_min, mut y_max) = (f64::INFINITY, f64::NEG_INFINITY);
         for pin in &net.pins {
             let (px, py) = crate::types::pin_world(input, &output.positions, pin);
-            x_min = x_min.min(px); x_max = x_max.max(px);
-            y_min = y_min.min(py); y_max = y_max.max(py);
+            x_min = x_min.min(px);
+            x_max = x_max.max(px);
+            y_min = y_min.min(py);
+            y_max = y_max.max(py);
         }
         let bbox_area = (x_max - x_min + bin_size) * (y_max - y_min + bin_size);
-        if bbox_area < 1e-6 { continue; }
+        if bbox_area < 1e-6 {
+            continue;
+        }
         let dpc = (net.pins.len() as f64) * (bin_size * bin_size) / bbox_area;
         let bx0 = (x_min / bin_size).floor().max(0.0) as usize;
         let bx1 = ((x_max / bin_size).ceil() as usize).min(bins_x);
         let by0 = (y_min / bin_size).floor().max(0.0) as usize;
         let by1 = ((y_max / bin_size).ceil() as usize).min(bins_y);
-        for j in by0..by1 { for k in bx0..bx1 { demand[j][k] += dpc; } }
+        for j in by0..by1 {
+            for k in bx0..bx1 {
+                demand[j][k] += dpc;
+            }
+        }
     }
     demand
 }
@@ -311,23 +328,34 @@ pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> Place
             let lshape = compute_l_shape_congestion(&output, input);
             eprintln!(
                 "  inflation: converged at iter {} (rudy={:.2}, l-shape={:.2})",
-                iter, max_c, lshape.max_demand() / 10.0
+                iter,
+                max_c,
+                lshape.max_demand() / 10.0
             );
             break;
         }
         let mut any = false;
         for (i, comp) in inflated.components.iter_mut().enumerate() {
-            if comp.fixed { continue; }
+            if comp.fixed {
+                continue;
+            }
             let (cx, cy) = output.positions[i];
             let (bx, by) = ((cx / 1.0).floor() as usize, (cy / 1.0).floor() as usize);
             let c = cong.get(by).and_then(|r| r.get(bx)).copied().unwrap_or(0.0);
             if c > 0.2 {
                 let f = 1.0 + 0.15 * (c - 0.2).min(2.0);
-                comp.width *= f; comp.height *= f; any = true;
+                comp.width *= f;
+                comp.height *= f;
+                any = true;
             }
         }
-        if !any { break; }
-        eprintln!("  inflation iter {}: max_cong={:.2}, re-placing...", iter, max_c);
+        if !any {
+            break;
+        }
+        eprintln!(
+            "  inflation iter {}: max_cong={:.2}, re-placing...",
+            iter, max_c
+        );
         inflated.initial_positions = Some(output.positions.clone());
         output = place(&inflated, config);
     }

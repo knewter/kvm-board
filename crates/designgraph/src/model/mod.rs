@@ -1,15 +1,15 @@
 pub mod board;
 pub mod component;
-pub mod net;
 pub mod constraint;
+pub mod net;
 pub mod placement;
 pub mod routing;
 pub mod violation;
 
 pub use board::{Board, NetClass};
 pub use component::Component;
-pub use net::Net;
 pub use constraint::Constraints;
+pub use net::Net;
 pub use placement::Placement;
 pub use routing::Routing;
 pub use violation::Violation;

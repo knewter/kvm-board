@@ -198,9 +198,12 @@ mod tests {
 
     #[test]
     fn edge_snap_top() {
-        let input = make_input(vec![
-            Component { ref_name: "J1".into(), width: 20.0, height: 5.0, fixed: false },
-        ]);
+        let input = make_input(vec![Component {
+            ref_name: "J1".into(),
+            width: 20.0,
+            height: 5.0,
+            fixed: false,
+        }]);
         let mut output = make_output(vec![(60.0, 46.0)]);
 
         let cs = ConstraintSet {
@@ -220,9 +223,12 @@ mod tests {
 
     #[test]
     fn edge_snap_right() {
-        let input = make_input(vec![
-            Component { ref_name: "J2".into(), width: 8.0, height: 6.0, fixed: false },
-        ]);
+        let input = make_input(vec![Component {
+            ref_name: "J2".into(),
+            width: 8.0,
+            height: 6.0,
+            fixed: false,
+        }]);
         let mut output = make_output(vec![(50.0, 50.0)]);
 
         let cs = ConstraintSet {
@@ -255,8 +261,18 @@ mod tests {
     #[test]
     fn module_pair_pulls_together() {
         let input = make_input(vec![
-            Component { ref_name: "U1".into(), width: 10.0, height: 10.0, fixed: false },
-            Component { ref_name: "U2".into(), width: 10.0, height: 10.0, fixed: false },
+            Component {
+                ref_name: "U1".into(),
+                width: 10.0,
+                height: 10.0,
+                fixed: false,
+            },
+            Component {
+                ref_name: "U2".into(),
+                width: 10.0,
+                height: 10.0,
+                fixed: false,
+            },
         ]);
         // Place 60mm apart on X
         let mut output = make_output(vec![(30.0, 46.0), (90.0, 46.0)]);

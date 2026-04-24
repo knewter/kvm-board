@@ -172,9 +172,9 @@ pub fn density_tent_grad(
         kmax: usize,
         jmin: usize,
         jmax: usize,
-        ox: Vec<f64>,   // tent weights for x bins [kmin..kmax]
-        oy: Vec<f64>,   // tent weights for y bins [jmin..jmax]
-        weight: f64,    // area / bin_area (position-independent)
+        ox: Vec<f64>, // tent weights for x bins [kmin..kmax]
+        oy: Vec<f64>, // tent weights for y bins [jmin..jmax]
+        weight: f64,  // area / bin_area (position-independent)
         spread_x: f64,
         spread_y: f64,
     }
@@ -339,16 +339,36 @@ mod tests {
                 NetPins {
                     name: "N1".into(),
                     pins: vec![
-                        PinInfo { comp_idx: 0, offset_x: 0.0, offset_y: 0.0 },
-                        PinInfo { comp_idx: 1, offset_x: 0.0, offset_y: 0.0 },
-                        PinInfo { comp_idx: 2, offset_x: 0.0, offset_y: 0.0 },
+                        PinInfo {
+                            comp_idx: 0,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                        PinInfo {
+                            comp_idx: 1,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                        PinInfo {
+                            comp_idx: 2,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
                     ],
                 },
                 NetPins {
                     name: "N2".into(),
                     pins: vec![
-                        PinInfo { comp_idx: 1, offset_x: 0.0, offset_y: 0.0 },
-                        PinInfo { comp_idx: 3, offset_x: 0.0, offset_y: 0.0 },
+                        PinInfo {
+                            comp_idx: 1,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                        PinInfo {
+                            comp_idx: 3,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
                     ],
                 },
             ],
@@ -387,7 +407,10 @@ mod tests {
             assert!(
                 (fd_x - gx[i]).abs() < 0.01,
                 "comp {} grad_x: fd={:.6} analytic={:.6} diff={:.6}",
-                i, fd_x, gx[i], (fd_x - gx[i]).abs()
+                i,
+                fd_x,
+                gx[i],
+                (fd_x - gx[i]).abs()
             );
 
             // Finite difference for y
@@ -402,17 +425,17 @@ mod tests {
             assert!(
                 (fd_y - gy[i]).abs() < 0.01,
                 "comp {} grad_y: fd={:.6} analytic={:.6} diff={:.6}",
-                i, fd_y, gy[i], (fd_y - gy[i]).abs()
+                i,
+                fd_y,
+                gy[i],
+                (fd_y - gy[i]).abs()
             );
         }
     }
 
     #[test]
     fn test_near_constraint_grad_finite_difference() {
-        let positions = vec![
-            (0.0, 0.0),
-            (5000.0, 0.0),
-        ];
+        let positions = vec![(0.0, 0.0), (5000.0, 0.0)];
         let pairs = vec![(0, 1, 3000.0)]; // max_dist = 3000 µm, actual = 5000
 
         let (gx, gy, _loss) = near_constraint_grad(&positions, &pairs);
@@ -437,7 +460,10 @@ mod tests {
                 assert!(
                     (fd - analytic).abs() < 0.01,
                     "comp {} dim {} near_constraint: fd={:.6} analytic={:.6}",
-                    i, dim, fd, analytic
+                    i,
+                    dim,
+                    fd,
+                    analytic
                 );
             }
         }

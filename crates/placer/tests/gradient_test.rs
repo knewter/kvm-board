@@ -1,5 +1,7 @@
 use pcb_placer::density::DensityGrid;
-use pcb_placer::gradient::{density_tent_grad, module_pair_grad, near_constraint_grad, wl_lse_grad};
+use pcb_placer::gradient::{
+    density_tent_grad, module_pair_grad, near_constraint_grad, wl_lse_grad,
+};
 use pcb_placer::netlist::PinArrays;
 use pcb_placer::types::{NetPins, Netlist, PinInfo};
 
@@ -10,16 +12,36 @@ fn make_toy_netlist() -> (PinArrays, Vec<(f64, f64)>) {
             NetPins {
                 name: "CLK".into(),
                 pins: vec![
-                    PinInfo { comp_idx: 0, offset_x: 0.5, offset_y: 0.0 },
-                    PinInfo { comp_idx: 1, offset_x: -0.5, offset_y: 0.0 },
-                    PinInfo { comp_idx: 2, offset_x: 0.0, offset_y: -0.3 },
+                    PinInfo {
+                        comp_idx: 0,
+                        offset_x: 0.5,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 1,
+                        offset_x: -0.5,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 2,
+                        offset_x: 0.0,
+                        offset_y: -0.3,
+                    },
                 ],
             },
             NetPins {
                 name: "DATA".into(),
                 pins: vec![
-                    PinInfo { comp_idx: 1, offset_x: 0.5, offset_y: 0.0 },
-                    PinInfo { comp_idx: 3, offset_x: -0.5, offset_y: 0.0 },
+                    PinInfo {
+                        comp_idx: 1,
+                        offset_x: 0.5,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 3,
+                        offset_x: -0.5,
+                        offset_y: 0.0,
+                    },
                 ],
             },
         ],
@@ -56,7 +78,10 @@ fn wl_lse_gradient_matches_finite_difference() {
         assert!(
             (fd_x - gx[i]).abs() < 0.01,
             "comp {} grad_x: fd={:.6} analytic={:.6} diff={:.9}",
-            i, fd_x, gx[i], (fd_x - gx[i]).abs()
+            i,
+            fd_x,
+            gx[i],
+            (fd_x - gx[i]).abs()
         );
 
         // Y dimension
@@ -70,7 +95,10 @@ fn wl_lse_gradient_matches_finite_difference() {
         assert!(
             (fd_y - gy[i]).abs() < 0.01,
             "comp {} grad_y: fd={:.6} analytic={:.6} diff={:.9}",
-            i, fd_y, gy[i], (fd_y - gy[i]).abs()
+            i,
+            fd_y,
+            gy[i],
+            (fd_y - gy[i]).abs()
         );
     }
 }
@@ -85,8 +113,8 @@ fn near_constraint_gradient_matches_finite_difference() {
     ];
     // Two pairs with violations
     let pairs = vec![
-        (0, 1, 2000.0),  // actual ~4123 µm, violation
-        (2, 3, 5000.0),  // actual ~8602 µm, violation
+        (0, 1, 2000.0), // actual ~4123 µm, violation
+        (2, 3, 5000.0), // actual ~8602 µm, violation
     ];
     let eps = 1.0;
 
@@ -110,7 +138,11 @@ fn near_constraint_gradient_matches_finite_difference() {
             assert!(
                 (fd - analytic).abs() < 0.01,
                 "comp {} dim {} near_constraint: fd={:.6} analytic={:.6} diff={:.9}",
-                i, dim, fd, analytic, (fd - analytic).abs()
+                i,
+                dim,
+                fd,
+                analytic,
+                (fd - analytic).abs()
             );
         }
     }
@@ -119,14 +151,14 @@ fn near_constraint_gradient_matches_finite_difference() {
 #[test]
 fn single_pin_net_no_gradient() {
     let netlist = Netlist {
-        nets: vec![
-            NetPins {
-                name: "SOLO".into(),
-                pins: vec![
-                    PinInfo { comp_idx: 0, offset_x: 0.0, offset_y: 0.0 },
-                ],
-            },
-        ],
+        nets: vec![NetPins {
+            name: "SOLO".into(),
+            pins: vec![PinInfo {
+                comp_idx: 0,
+                offset_x: 0.0,
+                offset_y: 0.0,
+            }],
+        }],
     };
     let arrays = PinArrays::build(&netlist, None);
     let positions = vec![(1000.0, 2000.0), (5000.0, 3000.0)];
@@ -149,11 +181,7 @@ fn density_tent_gradient_matches_finite_difference() {
 
     // 3 components at positions offset from bin centers to avoid tent kinks.
     // Bin centers are at 1000, 3000, 5000, ... so we use 1500-offsets.
-    let positions = vec![
-        (4700.0, 3700.0),
-        (11300.0, 7300.0),
-        (7700.0, 11700.0),
-    ];
+    let positions = vec![(4700.0, 3700.0), (11300.0, 7300.0), (7700.0, 11700.0)];
     let widths = vec![3000.0, 4000.0, 2000.0];
     let heights = vec![2000.0, 3000.0, 3000.0];
     let exclusions = vec![];
@@ -162,7 +190,8 @@ fn density_tent_gradient_matches_finite_difference() {
     let tol = 0.05; // relative tolerance on gradient direction
 
     let mut grid = DensityGrid::new(board_w, board_h, bin_size, target);
-    let (gx, gy, _overflow) = density_tent_grad(&positions, &widths, &heights, &mut grid, &exclusions);
+    let (gx, gy, _overflow) =
+        density_tent_grad(&positions, &widths, &heights, &mut grid, &exclusions);
 
     for i in 0..positions.len() {
         for dim in 0..2 {
@@ -205,7 +234,11 @@ fn density_tent_gradient_matches_finite_difference() {
                 assert!(
                     rel_err < tol,
                     "comp {} dim {}: fd={:.6} analytic={:.6} rel_err={:.4}",
-                    i, dim, fd, analytic, rel_err
+                    i,
+                    dim,
+                    fd,
+                    analytic,
+                    rel_err
                 );
             }
             // If both are near zero, that's fine
@@ -244,7 +277,11 @@ fn module_pair_gradient_matches_finite_difference() {
             assert!(
                 (fd - analytic).abs() < 0.1,
                 "comp {} dim {} module_pair: fd={:.6} analytic={:.6} diff={:.9}",
-                i, dim, fd, analytic, (fd - analytic).abs()
+                i,
+                dim,
+                fd,
+                analytic,
+                (fd - analytic).abs()
             );
         }
     }

@@ -7,7 +7,14 @@ use pcb_router::router::{offset_twin, route_one_net_3d, Route3D, Segment3D};
 const F_CU: u8 = 0;
 
 fn rect(x_min: f64, y_min: f64, x_max: f64, y_max: f64, net: &str, layer: u8) -> Obstacle {
-    Obstacle { x_min, y_min, x_max, y_max, net: net.to_string(), layer }
+    Obstacle {
+        x_min,
+        y_min,
+        x_max,
+        y_max,
+        net: net.to_string(),
+        layer,
+    }
 }
 
 #[test]
@@ -22,7 +29,11 @@ fn route_one_net_3d_basic_two_pin() {
         "MY",
         (0.5, 0.5, F_CU),
         (9.5, 0.5, F_CU),
-        &obstacles, &stackup, &cm, 0.20, 0.05,
+        &obstacles,
+        &stackup,
+        &cm,
+        0.20,
+        0.05,
     );
     let (route, vias) = result.expect("route should succeed");
     assert_eq!(route.net_name, "MY");
@@ -42,12 +53,19 @@ fn route_one_net_3d_uses_via_for_blocked_layer() {
         "MY",
         (0.0, 0.0, F_CU),
         (10.0, 0.0, F_CU),
-        &obstacles, &stackup, &cm, 0.20, 0.05,
+        &obstacles,
+        &stackup,
+        &cm,
+        0.20,
+        0.05,
     );
     let (route, vias) = result.expect("route should succeed");
     assert_eq!(route.net_name, "MY");
     assert!(!route.segments.is_empty());
-    assert!(vias.len() >= 2, "must dip down and back up: at least 2 vias");
+    assert!(
+        vias.len() >= 2,
+        "must dip down and back up: at least 2 vias"
+    );
 }
 
 #[test]
@@ -55,18 +73,30 @@ fn offset_twin_parallel_to_p_in_open_area() {
     let obstacles = LayeredObstacles::new(vec![]);
     let p = Route3D {
         net_name: "P".to_string(),
-        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: F_CU }],
+        segments: vec![Segment3D {
+            a: (0.0, 0.0),
+            b: (10.0, 0.0),
+            layer: F_CU,
+        }],
         width: 0.20,
     };
     // N pads are at y=+0.25, matching the +90° CCW offset direction.
-    let n = offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25))
-        .expect("twin should fit");
+    let n =
+        offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25)).expect("twin should fit");
     assert_eq!(n.net_name, "N");
     assert_eq!(n.segments.len(), 1);
     let seg = &n.segments[0];
     // Offset perpendicular +90° CCW: P along +X → N shifts +Y by 0.25
-    assert!((seg.a.1 - 0.25).abs() < 1e-9, "expected y=0.25, got {}", seg.a.1);
-    assert!((seg.b.1 - 0.25).abs() < 1e-9, "expected y=0.25, got {}", seg.b.1);
+    assert!(
+        (seg.a.1 - 0.25).abs() < 1e-9,
+        "expected y=0.25, got {}",
+        seg.a.1
+    );
+    assert!(
+        (seg.b.1 - 0.25).abs() < 1e-9,
+        "expected y=0.25, got {}",
+        seg.b.1
+    );
     assert!((seg.a.0 - 0.0).abs() < 1e-9);
     assert!((seg.b.0 - 10.0).abs() < 1e-9);
     assert_eq!(seg.layer, F_CU);
@@ -78,17 +108,29 @@ fn offset_twin_blocked_by_obstacle() {
     // candidate direction can be used.
     let obstacles = LayeredObstacles::new(vec![
         Obstacle {
-            x_min: 4.0, y_min: 0.20, x_max: 6.0, y_max: 0.30,
-            net: "X".to_string(), layer: F_CU,
+            x_min: 4.0,
+            y_min: 0.20,
+            x_max: 6.0,
+            y_max: 0.30,
+            net: "X".to_string(),
+            layer: F_CU,
         },
         Obstacle {
-            x_min: 4.0, y_min: -0.30, x_max: 6.0, y_max: -0.20,
-            net: "X".to_string(), layer: F_CU,
+            x_min: 4.0,
+            y_min: -0.30,
+            x_max: 6.0,
+            y_max: -0.20,
+            net: "X".to_string(),
+            layer: F_CU,
         },
     ]);
     let p = Route3D {
         net_name: "P".to_string(),
-        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: F_CU }],
+        segments: vec![Segment3D {
+            a: (0.0, 0.0),
+            b: (10.0, 0.0),
+            layer: F_CU,
+        }],
         width: 0.20,
     };
     assert!(offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25)).is_none());
@@ -102,7 +144,11 @@ fn offset_twin_picks_correct_direction() {
     let obstacles = LayeredObstacles::new(vec![]);
     let p = Route3D {
         net_name: "P".to_string(),
-        segments: vec![Segment3D { a: (0.0, 0.0), b: (10.0, 0.0), layer: F_CU }],
+        segments: vec![Segment3D {
+            a: (0.0, 0.0),
+            b: (10.0, 0.0),
+            layer: F_CU,
+        }],
         width: 0.20,
     };
     let n = offset_twin(&p, 0.25, &obstacles, "N", (0.0, -0.25), (10.0, -0.25))
@@ -128,24 +174,39 @@ fn bga_fanout_pass_emits_escape_for_bga_pad() {
     use std::collections::{HashMap, HashSet};
 
     let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
-    pad_positions.insert("SIG1".into(), vec![
-        (10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0),
-        (50.0, 10.0, 0.50, 0.50, F_CU, 0, 0.0),
-    ]);
+    pad_positions.insert(
+        "SIG1".into(),
+        vec![
+            (10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0),
+            (50.0, 10.0, 0.50, 0.50, F_CU, 0, 0.0),
+        ],
+    );
     let mut bga_pad_nets = HashSet::new();
     bga_pad_nets.insert("SIG1".to_string());
     let mut obstacles = LayeredObstacles::new(vec![]);
     let stackup = common::synthetic_4layer_stackup();
     let plane_map: HashMap<String, String> = HashMap::new();
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &[], 0.10, 0.09);
+    let result = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &[],
+        0.10,
+        0.09,
+    );
     assert_eq!(result.escapes.len(), 1);
     let escape = &result.escapes[0];
     // F3: with no blocking neighbors, POFV is chosen first (zero-length stub).
     let dx = escape.escape_position.0 - escape.pad_position.0;
     let dy = escape.escape_position.1 - escape.pad_position.1;
-    let dist = (dx*dx + dy*dy).sqrt();
-    assert!(dist < 1e-6, "expected POFV (zero-length stub), got dist={dist}");
+    let dist = (dx * dx + dy * dy).sqrt();
+    assert!(
+        dist < 1e-6,
+        "expected POFV (zero-length stub), got dist={dist}"
+    );
 }
 
 #[test]
@@ -163,7 +224,16 @@ fn bga_fanout_pass_skips_plane_nets() {
     let mut plane_map = HashMap::new();
     plane_map.insert("GND".to_string(), "In2.Cu".to_string());
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &[], 0.10, 0.09);
+    let result = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &[],
+        0.10,
+        0.09,
+    );
     assert_eq!(result.escapes.len(), 0);
 }
 
@@ -178,8 +248,10 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
     let mut obstacles_vec = Vec::new();
     for (nx, ny) in [(10.5, 10.0), (9.5, 10.0), (10.0, 10.5), (10.0, 9.5)] {
         obstacles_vec.push(Obstacle {
-            x_min: nx - 0.24, y_min: ny - 0.24,
-            x_max: nx + 0.24, y_max: ny + 0.24,
+            x_min: nx - 0.24,
+            y_min: ny - 0.24,
+            x_max: nx + 0.24,
+            y_max: ny + 0.24,
             net: "NEIGHBOR".to_string(),
             layer: F_CU,
         });
@@ -187,24 +259,44 @@ fn bga_fanout_pass_pofv_at_interior_ball() {
     let mut obstacles = LayeredObstacles::new(obstacles_vec);
 
     let mut pad_positions: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
-    pad_positions.insert("INTERIOR_SIG".into(), vec![
-        (10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0),  // interior BGA ball
-        (20.0, 10.0, 0.50, 0.50, F_CU, 0, 0.0),  // destination
-    ]);
+    pad_positions.insert(
+        "INTERIOR_SIG".into(),
+        vec![
+            (10.0, 10.0, 0.15, 0.15, F_CU, 0, 0.0), // interior BGA ball
+            (20.0, 10.0, 0.50, 0.50, F_CU, 0, 0.0), // destination
+        ],
+    );
     let mut bga_pad_nets = HashSet::new();
     bga_pad_nets.insert("INTERIOR_SIG".to_string());
     let stackup = common::synthetic_4layer_stackup();
     let plane_map: HashMap<String, String> = HashMap::new();
 
-    let result = bga_fanout_pass(&pad_positions, &bga_pad_nets, &mut obstacles, &stackup, &plane_map, &[], 0.10, 0.09);
+    let result = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &[],
+        0.10,
+        0.09,
+    );
 
-    assert_eq!(result.escapes.len(), 1, "interior BGA should still get an escape (via POFV)");
+    assert_eq!(
+        result.escapes.len(),
+        1,
+        "interior BGA should still get an escape (via POFV)"
+    );
     let escape = &result.escapes[0];
     // POFV: escape position == pad position (zero lateral offset).
-    assert!((escape.escape_position.0 - escape.pad_position.0).abs() < 1e-9,
-        "POFV escape x should match pad x");
-    assert!((escape.escape_position.1 - escape.pad_position.1).abs() < 1e-9,
-        "POFV escape y should match pad y");
+    assert!(
+        (escape.escape_position.0 - escape.pad_position.0).abs() < 1e-9,
+        "POFV escape x should match pad x"
+    );
+    assert!(
+        (escape.escape_position.1 - escape.pad_position.1).abs() < 1e-9,
+        "POFV escape y should match pad y"
+    );
 }
 
 /// Reproduces the observed bug where HDMICN routes from its BGA pad
@@ -237,7 +329,11 @@ fn route_does_not_cross_foreign_power_pad() {
         "HDMICN",
         (38.5448, 47.3113, F_CU),
         (24.75, 10.795, F_CU),
-        &obstacles, &stackup, &cm, 0.10, 0.05,
+        &obstacles,
+        &stackup,
+        &cm,
+        0.10,
+        0.05,
     );
     let (route, _vias) = match result {
         Some(r) => r,

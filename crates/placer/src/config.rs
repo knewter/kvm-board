@@ -3,7 +3,7 @@ pub struct PlacerConfig {
     pub max_iterations: usize,
     pub gamma_step: usize,
     pub target_density: f64,
-    pub density_bin_size: f64,  // mm
+    pub density_bin_size: f64, // mm
     pub density_weight: f64,
     pub near_weight: f64,
     pub lr_scale: f64,

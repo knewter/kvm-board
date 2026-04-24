@@ -68,12 +68,18 @@ fn main() {
         .map(|hw| hw.join("constraints.toml"))
         .unwrap_or_else(|| PathBuf::from("constraints.toml"));
     if constraints_path.exists() {
-        eprintln!("pipeline: loading constraints from {}", constraints_path.display());
+        eprintln!(
+            "pipeline: loading constraints from {}",
+            constraints_path.display()
+        );
         if let Err(e) = designgraph::toml_parser::load_constraints(&mut design, &constraints_path) {
             eprintln!("warning: failed to load constraints: {e}");
         }
     } else {
-        eprintln!("pipeline: no constraints.toml found at {}", constraints_path.display());
+        eprintln!(
+            "pipeline: no constraints.toml found at {}",
+            constraints_path.display()
+        );
     }
 
     let config = PipelineConfig {

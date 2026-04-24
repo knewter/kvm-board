@@ -8,7 +8,10 @@ const B_CU: u8 = 3;
 
 fn rect(x_min: f64, y_min: f64, x_max: f64, y_max: f64, net: &str, layer: u8) -> Obstacle {
     Obstacle {
-        x_min, y_min, x_max, y_max,
+        x_min,
+        y_min,
+        x_max,
+        y_max,
         net: net.to_string(),
         layer,
     }
@@ -58,9 +61,15 @@ fn obstacles_on_layer_includes_all_layer_obstacles() {
         rect(4.0, 4.0, 5.0, 5.0, "C", LAYER_ALL),
     ]);
     let f_cu_count = lo.obstacles_on_layer(F_CU).count();
-    assert_eq!(f_cu_count, 2, "should include the F.Cu obstacle and the all-layer obstacle");
+    assert_eq!(
+        f_cu_count, 2,
+        "should include the F.Cu obstacle and the all-layer obstacle"
+    );
     let b_cu_count = lo.obstacles_on_layer(B_CU).count();
-    assert_eq!(b_cu_count, 2, "should include the B.Cu obstacle and the all-layer obstacle");
+    assert_eq!(
+        b_cu_count, 2,
+        "should include the B.Cu obstacle and the all-layer obstacle"
+    );
 }
 
 #[test]
@@ -128,14 +137,17 @@ fn via_ignores_self_net() {
 #[test]
 fn filtered_to_bbox_keeps_only_overlapping_obstacles() {
     let lo = LayeredObstacles::new(vec![
-        rect(0.0, 0.0, 1.0, 1.0, "near", F_CU),       // inside bbox
-        rect(50.0, 50.0, 51.0, 51.0, "far", F_CU),     // way outside
-        rect(9.0, 9.0, 11.0, 11.0, "edge", F_CU),      // straddles
+        rect(0.0, 0.0, 1.0, 1.0, "near", F_CU),    // inside bbox
+        rect(50.0, 50.0, 51.0, 51.0, "far", F_CU), // way outside
+        rect(9.0, 9.0, 11.0, 11.0, "edge", F_CU),  // straddles
     ]);
     // bbox = (0,0)..(10,10), margin = 0.5
     let filtered = lo.filtered_to_bbox(0.0, 0.0, 10.0, 10.0, 0.5);
-    let nets: std::collections::HashSet<&str> = filtered.all_obstacles()
-        .iter().map(|o| o.net.as_str()).collect();
+    let nets: std::collections::HashSet<&str> = filtered
+        .all_obstacles()
+        .iter()
+        .map(|o| o.net.as_str())
+        .collect();
     assert!(nets.contains("near"));
     assert!(nets.contains("edge"));
     assert!(!nets.contains("far"));

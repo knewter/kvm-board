@@ -56,6 +56,60 @@ struct Seg {
     layer: String,
 }
 
+/// Small in-pad candidate offsets for microvia placement. This lets the
+/// placer recover pads whose center is clipped by a foreign trace while still
+/// keeping the via wholly inside the pad copper.
+const IN_PAD_OFFSETS: &[(f64, f64)] = &[
+    (0.0, 0.0),
+    (0.05, 0.0),
+    (-0.05, 0.0),
+    (0.0, 0.05),
+    (0.0, -0.05),
+    (0.04, 0.04),
+    (-0.04, 0.04),
+    (0.04, -0.04),
+    (-0.04, -0.04),
+];
+
+fn offset_fits_inside_pad(dx: f64, dy: f64, hw: f64, hh: f64, pad_diameter: f64) -> bool {
+    let pad_r = pad_diameter * 0.5;
+    dx.abs() + pad_r <= hw + 1e-6 && dy.abs() + pad_r <= hh + 1e-6
+}
+
+fn emit_vias_for_layers(
+    result_vias: &mut Vec<ViaResult>,
+    net_name: &str,
+    x: f64,
+    y: f64,
+    diameter: f64,
+    drill: f64,
+    layers: &[(String, String)],
+) {
+    for (top, bot) in layers {
+        result_vias.push(ViaResult {
+            net_name: net_name.to_string(),
+            x,
+            y,
+            diameter,
+            drill,
+            layers: (top.clone(), bot.clone()),
+        });
+    }
+}
+
+fn stacked_or_single_via_layers(
+    top: &str,
+    bot: &str,
+    all_layers: &[String],
+) -> Vec<(String, String)> {
+    let stack = stacked_via_layers(top, bot, all_layers);
+    if stack.is_empty() {
+        vec![(top.to_string(), bot.to_string())]
+    } else {
+        stack
+    }
+}
+
 /// True iff the circle `(cx, cy, r)` overlaps the rectangle.
 fn circle_vs_rect(cx: f64, cy: f64, r: f64, o: &Obs) -> bool {
     let nx = cx.clamp(o.x_min, o.x_max);
@@ -89,17 +143,25 @@ fn segment_vs_rect(x1: f64, y1: f64, x2: f64, y2: f64, hw: f64, o: &Obs) -> bool
 
     // Helper: does segment cross a horizontal line y=yv between x=xa..xb?
     let crosses_h = |yv: f64, xa: f64, xb: f64| -> bool {
-        if dy.abs() < 1e-12 { return false; }
+        if dy.abs() < 1e-12 {
+            return false;
+        }
         let t = (yv - y1) / dy;
-        if t < 0.0 || t > 1.0 { return false; }
+        if t < 0.0 || t > 1.0 {
+            return false;
+        }
         let xi = x1 + t * dx;
         xi >= xa && xi <= xb
     };
     // Helper: does segment cross a vertical line x=xv between y=ya..yb?
     let crosses_v = |xv: f64, ya: f64, yb: f64| -> bool {
-        if dx.abs() < 1e-12 { return false; }
+        if dx.abs() < 1e-12 {
+            return false;
+        }
         let t = (xv - x1) / dx;
-        if t < 0.0 || t > 1.0 { return false; }
+        if t < 0.0 || t > 1.0 {
+            return false;
+        }
         let yi = y1 + t * dy;
         yi >= ya && yi <= yb
     };
@@ -113,13 +175,19 @@ fn segment_vs_rect(x1: f64, y1: f64, x2: f64, y2: f64, hw: f64, o: &Obs) -> bool
 /// Check if a stub trace (capsule) from (sx,sy) to (ex,ey) with half-width `hw`
 /// crosses any foreign obstacle (rect, segment, or circular via).
 fn stub_crosses_foreign(
-    sx: f64, sy: f64, ex: f64, ey: f64, hw: f64,
+    sx: f64,
+    sy: f64,
+    ex: f64,
+    ey: f64,
+    hw: f64,
     own_net: &str,
     rect_obs: &[Obs],
     seg_obs: &[Seg],
     circle_obs: &[Keepout],
 ) -> bool {
-    stub_crosses_foreign_on_layer(sx, sy, ex, ey, hw, own_net, "", rect_obs, seg_obs, circle_obs)
+    stub_crosses_foreign_on_layer(
+        sx, sy, ex, ey, hw, own_net, "", rect_obs, seg_obs, circle_obs,
+    )
 }
 
 /// Layer-aware stub check. Pass `stub_layer` (e.g. "In1.Cu") to filter
@@ -127,7 +195,11 @@ fn stub_crosses_foreign(
 /// with a stub on a different copper layer. Empty `stub_layer` falls
 /// back to checking all segments (legacy behavior).
 fn stub_crosses_foreign_on_layer(
-    sx: f64, sy: f64, ex: f64, ey: f64, hw: f64,
+    sx: f64,
+    sy: f64,
+    ex: f64,
+    ey: f64,
+    hw: f64,
     own_net: &str,
     stub_layer: &str,
     rect_obs: &[Obs],
@@ -136,7 +208,9 @@ fn stub_crosses_foreign_on_layer(
 ) -> bool {
     // Check vs rectangular pad obstacles
     for o in rect_obs {
-        if o.net == own_net { continue; }
+        if o.net == own_net {
+            continue;
+        }
         if segment_vs_rect(sx, sy, ex, ey, hw, o) {
             return true;
         }
@@ -146,7 +220,9 @@ fn stub_crosses_foreign_on_layer(
     // by a trace on a different layer Y. When stub_layer is empty, fall
     // back to checking all segments (legacy behavior).
     for s in seg_obs {
-        if s.net == own_net { continue; }
+        if s.net == own_net {
+            continue;
+        }
         if !stub_layer.is_empty() && !s.layer.is_empty() && s.layer != stub_layer {
             continue;
         }
@@ -156,9 +232,19 @@ fn stub_crosses_foreign_on_layer(
         }
     }
     // Check vs circular via keepouts
-    let stub_seg = Seg { x1: sx, y1: sy, x2: ex, y2: ey, half_w: hw, net: String::new(), layer: String::new() };
+    let stub_seg = Seg {
+        x1: sx,
+        y1: sy,
+        x2: ex,
+        y2: ey,
+        half_w: hw,
+        net: String::new(),
+        layer: String::new(),
+    };
     for v in circle_obs {
-        if v.net == own_net { continue; }
+        if v.net == own_net {
+            continue;
+        }
         let min_d = hw + v.r;
         if point_seg_dist2(v.x, v.y, &stub_seg) < min_d * min_d {
             return true;
@@ -169,16 +255,38 @@ fn stub_crosses_foreign_on_layer(
 
 /// Squared minimum distance between two line segments.
 fn segments_min_dist2(
-    ax1: f64, ay1: f64, ax2: f64, ay2: f64,
-    bx1: f64, by1: f64, bx2: f64, by2: f64,
+    ax1: f64,
+    ay1: f64,
+    ax2: f64,
+    ay2: f64,
+    bx1: f64,
+    by1: f64,
+    bx2: f64,
+    by2: f64,
 ) -> f64 {
     // Check if segments intersect (distance = 0)
     if segments_intersect(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) {
         return 0.0;
     }
     // Min of point-to-segment distances for all 4 endpoint combinations
-    let sa = Seg { x1: ax1, y1: ay1, x2: ax2, y2: ay2, half_w: 0.0, net: String::new(), layer: String::new() };
-    let sb = Seg { x1: bx1, y1: by1, x2: bx2, y2: by2, half_w: 0.0, net: String::new(), layer: String::new() };
+    let sa = Seg {
+        x1: ax1,
+        y1: ay1,
+        x2: ax2,
+        y2: ay2,
+        half_w: 0.0,
+        net: String::new(),
+        layer: String::new(),
+    };
+    let sb = Seg {
+        x1: bx1,
+        y1: by1,
+        x2: bx2,
+        y2: by2,
+        half_w: 0.0,
+        net: String::new(),
+        layer: String::new(),
+    };
     let d1 = point_seg_dist2(ax1, ay1, &sb);
     let d2 = point_seg_dist2(ax2, ay2, &sb);
     let d3 = point_seg_dist2(bx1, by1, &sa);
@@ -188,8 +296,14 @@ fn segments_min_dist2(
 
 /// Do two line segments intersect?
 fn segments_intersect(
-    ax1: f64, ay1: f64, ax2: f64, ay2: f64,
-    bx1: f64, by1: f64, bx2: f64, by2: f64,
+    ax1: f64,
+    ay1: f64,
+    ax2: f64,
+    ay2: f64,
+    bx1: f64,
+    by1: f64,
+    bx2: f64,
+    by2: f64,
 ) -> bool {
     let cross = |ox: f64, oy: f64, dx: f64, dy: f64, px: f64, py: f64| -> f64 {
         dx * (py - oy) - dy * (px - ox)
@@ -267,7 +381,15 @@ pub fn place_power_vias(
     plane_map: &HashMap<String, String>,
     stackup: &Stackup,
 ) -> PowerViaResult {
-    place_power_vias_bounded(routes, existing_vias, pad_positions, plane_map, stackup, None, None)
+    place_power_vias_bounded(
+        routes,
+        existing_vias,
+        pad_positions,
+        plane_map,
+        stackup,
+        None,
+        None,
+    )
 }
 
 /// Detect the axis-aligned bounding box of the BGA footprint region by
@@ -284,11 +406,7 @@ fn compute_bga_bbox(
     let mut bga_pts: Vec<(f64, f64)> = Vec::new();
     for pads in pad_positions.values() {
         for &(x, y, hw, hh, layer, _, _) in pads {
-            if layer == 0u8
-                && hw <= 0.20
-                && hh <= 0.20
-                && (hw - hh).abs() < 0.05
-            {
+            if layer == 0u8 && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05 {
                 bga_pts.push((x, y));
             }
         }
@@ -331,14 +449,30 @@ pub fn place_power_vias_bounded(
     // Phase 1 puts the BGA microvia at index 0 of the default stackup.
     // For robustness we still fall back to hard-coded defaults if the
     // caller passed a stackup without any padstacks.
-    let micro_pad_d = stackup.padstacks.get(0).map(|p| p.pad_diameter).unwrap_or(0.25);
+    let micro_pad_d = stackup
+        .padstacks
+        .get(0)
+        .map(|p| p.pad_diameter)
+        .unwrap_or(0.25);
     let micro_drill = stackup.padstacks.get(0).map(|p| p.drill).unwrap_or(0.15);
-    let micro_clear = stackup.padstacks.get(0).map(|p| p.clearance).unwrap_or(0.09);
+    let micro_clear = stackup
+        .padstacks
+        .get(0)
+        .map(|p| p.clearance)
+        .unwrap_or(0.09);
 
     // Standard (through) via — index 1 in the default catalog.
-    let std_pad_d = stackup.padstacks.get(1).map(|p| p.pad_diameter).unwrap_or(0.45);
+    let std_pad_d = stackup
+        .padstacks
+        .get(1)
+        .map(|p| p.pad_diameter)
+        .unwrap_or(0.45);
     let std_drill = stackup.padstacks.get(1).map(|p| p.drill).unwrap_or(0.20);
-    let std_clear = stackup.padstacks.get(1).map(|p| p.clearance).unwrap_or(0.15);
+    let std_clear = stackup
+        .padstacks
+        .get(1)
+        .map(|p| p.clearance)
+        .unwrap_or(0.15);
 
     // Resolve layer names from the stackup so we don't hardcode "F.Cu",
     // "In1.Cu", etc. The router's `stackup.layer_names` holds the signal
@@ -347,11 +481,20 @@ pub fn place_power_vias_bounded(
     // `all_layers` (when provided) holds the full physical layer order
     // including plane layers — used for accurate via-span calculations.
     let signal_layers = &stackup.layer_names;
-    let outer_top = signal_layers.first().cloned().unwrap_or_else(|| "F.Cu".into());
-    let outer_bot = signal_layers.last().cloned().unwrap_or_else(|| "B.Cu".into());
+    let outer_top = signal_layers
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "F.Cu".into());
+    let outer_bot = signal_layers
+        .last()
+        .cloned()
+        .unwrap_or_else(|| "B.Cu".into());
     // First inner signal layer adjacent to F.Cu — the "shallowest" target
     // for a true blind microvia from the top side.
-    let inner_top = signal_layers.get(1).cloned().unwrap_or_else(|| outer_bot.clone());
+    let inner_top = signal_layers
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| outer_bot.clone());
 
     // Determinism: HashMap iteration order is unstable. Sort by net name so
     // obstacle placement (and thus subsequent via positions) is reproducible.
@@ -447,10 +590,8 @@ pub fn place_power_vias_bounded(
         Some(layers) => layers.to_vec(),
         None => signal_layer_names,
     };
-    let layer_idx = |name: &str| -> Option<usize> {
-        layer_order.iter().position(|l| l == name)
-    };
-    let via_spans_layer = |top: &str, bot: &str, seg_layer: &str| -> bool {
+    let layer_idx = |name: &str| -> Option<usize> { layer_order.iter().position(|l| l == name) };
+    let via_pair_spans_layer = |top: &str, bot: &str, seg_layer: &str| -> bool {
         let (t, b) = match (layer_idx(top), layer_idx(bot)) {
             (Some(a), Some(b)) => (a.min(b), a.max(b)),
             _ => return true, // unknown layer — be conservative
@@ -469,16 +610,20 @@ pub fn place_power_vias_bounded(
             None => true,
         }
     };
-    let fits_debug = |cx: f64,
-                      cy: f64,
-                      pad_r: f64,
-                      clear: f64,
-                      own_net: &str,
-                      via_top: &str,
-                      via_bot: &str,
-                      rect_obs: &[Obs],
-                      seg_obs: &[Seg],
-                      circle_obs: &[Keepout]|
+    let via_layers_span = |layers: &[(String, String)], seg_layer: &str| -> bool {
+        layers
+            .iter()
+            .any(|(top, bot)| via_pair_spans_layer(top, bot, seg_layer))
+    };
+    let fits_layers_debug = |cx: f64,
+                             cy: f64,
+                             pad_r: f64,
+                             clear: f64,
+                             own_net: &str,
+                             via_layers: &[(String, String)],
+                             rect_obs: &[Obs],
+                             seg_obs: &[Seg],
+                             circle_obs: &[Keepout]|
      -> Result<(), String> {
         let keep_r = pad_r + clear;
         // Rectangular pad obstacles
@@ -499,7 +644,7 @@ pub fn place_power_vias_bounded(
                 continue;
             }
             // Skip traces on layers that don't intersect the via's span.
-            if !via_spans_layer(via_top, via_bot, &s.layer) {
+            if !via_layers_span(via_layers, &s.layer) {
                 continue;
             }
             let min_d = keep_r + s.half_w;
@@ -526,6 +671,37 @@ pub fn place_power_vias_bounded(
         }
         Ok(())
     };
+    let fits_debug = |cx: f64,
+                      cy: f64,
+                      pad_r: f64,
+                      clear: f64,
+                      own_net: &str,
+                      via_top: &str,
+                      via_bot: &str,
+                      rect_obs: &[Obs],
+                      seg_obs: &[Seg],
+                      circle_obs: &[Keepout]|
+     -> Result<(), String> {
+        let single = vec![(via_top.to_string(), via_bot.to_string())];
+        fits_layers_debug(
+            cx, cy, pad_r, clear, own_net, &single, rect_obs, seg_obs, circle_obs,
+        )
+    };
+    let fits_layers = |cx: f64,
+                       cy: f64,
+                       pad_r: f64,
+                       clear: f64,
+                       own_net: &str,
+                       via_layers: &[(String, String)],
+                       rect_obs: &[Obs],
+                       seg_obs: &[Seg],
+                       circle_obs: &[Keepout]|
+     -> bool {
+        fits_layers_debug(
+            cx, cy, pad_r, clear, own_net, via_layers, rect_obs, seg_obs, circle_obs,
+        )
+        .is_ok()
+    };
     let fits = |cx: f64,
                 cy: f64,
                 pad_r: f64,
@@ -537,7 +713,10 @@ pub fn place_power_vias_bounded(
                 seg_obs: &[Seg],
                 circle_obs: &[Keepout]|
      -> bool {
-        fits_debug(cx, cy, pad_r, clear, own_net, via_top, via_bot, rect_obs, seg_obs, circle_obs).is_ok()
+        fits_debug(
+            cx, cy, pad_r, clear, own_net, via_top, via_bot, rect_obs, seg_obs, circle_obs,
+        )
+        .is_ok()
     };
 
     // Expanded radial fallback: 8 radii × 8 octilinear angles (0°/45°/90°/etc).
@@ -558,9 +737,7 @@ pub fn place_power_vias_bounded(
         // treats those pads as obstacles rather than routing them. Strip the
         // prefix before consulting plane_map, and emit the resulting via on
         // the ORIGINAL net name so it shows up in the correct KiCad net.
-        let real_net: String = if let Some(stripped) =
-            net_name.strip_prefix("__pad_obstacle__")
-        {
+        let real_net: String = if let Some(stripped) = net_name.strip_prefix("__pad_obstacle__") {
             stripped.to_string()
         } else {
             (*net_name).clone()
@@ -570,7 +747,7 @@ pub fn place_power_vias_bounded(
             None => continue, // not a plane-connected net
         };
 
-        for &(px, py, _, _, layer, _, _) in *pads {
+        for &(px, py, hw, hh, layer, _, _) in *pads {
             // PTH pads already connect F.Cu ↔ B.Cu through the plane layers.
             if layer == 255 {
                 continue;
@@ -592,6 +769,8 @@ pub fn place_power_vias_bounded(
             } else {
                 &outer_top
             };
+            let micro_layers =
+                stacked_or_single_via_layers(copper_layer, plane_layer, &layer_order);
 
             // --- 0. Escape-then-plane for BGA-interior pads --------------
             // If this pad is inside the BGA footprint, use a two-stage
@@ -601,10 +780,11 @@ pub fn place_power_vias_bounded(
             // reach the plane layer. This sidesteps the 0.5mm-pitch
             // through-via clearance problem. All layer names come from
             // the stackup.
-            let pad_inside_bga = bga_bbox.map(|(xmin, ymin, xmax, ymax)| {
-                px >= xmin - 0.1 && px <= xmax + 0.1
-                    && py >= ymin - 0.1 && py <= ymax + 0.1
-            }).unwrap_or(false);
+            let pad_inside_bga = bga_bbox
+                .map(|(xmin, ymin, xmax, ymax)| {
+                    px >= xmin - 0.1 && px <= xmax + 0.1 && py >= ymin - 0.1 && py <= ymax + 0.1
+                })
+                .unwrap_or(false);
 
             // Only run escape-then-plane for top-side pads (we only have
             // a top-side stub layer derived above). Bottom-side pads are
@@ -617,19 +797,25 @@ pub fn place_power_vias_bounded(
                 // before the pad edge is exposed. This recovers pads where a
                 // foreign trace on inner_top clips the pad center but leaves
                 // the perimeter clear.
-                const STAGE1_OFFSETS: &[(f64, f64)] = &[
-                    (0.0, 0.0),
-                    (0.05, 0.0), (-0.05, 0.0), (0.0, 0.05), (0.0, -0.05),
-                    (0.04, 0.04), (-0.04, 0.04), (0.04, -0.04), (-0.04, -0.04),
-                ];
+                let stage1_layers =
+                    stacked_or_single_via_layers(&outer_top, &inner_top, &layer_order);
                 let mut stage1_via_pos: Option<(f64, f64)> = None;
-                for &(dx, dy) in STAGE1_OFFSETS {
+                for &(dx, dy) in IN_PAD_OFFSETS {
+                    if !offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d) {
+                        continue;
+                    }
                     let sx = px + dx;
                     let sy = py + dy;
-                    if fits(
-                        sx, sy, micro_pad_d / 2.0, micro_clear, &real_net,
-                        &outer_top, &inner_top,
-                        &rect_obs, &seg_obs, &circle_obs,
+                    if fits_layers(
+                        sx,
+                        sy,
+                        micro_pad_d / 2.0,
+                        micro_clear,
+                        &real_net,
+                        &stage1_layers,
+                        &rect_obs,
+                        &seg_obs,
+                        &circle_obs,
                     ) {
                         stage1_via_pos = Some((sx, sy));
                         break;
@@ -654,7 +840,7 @@ pub fn place_power_vias_bounded(
                         (px, ymax + exit_margin), // south
                         (px, ymin - exit_margin), // north
                     ];
-                    let mut escape: Option<(f64, f64)> = None;
+                    let mut escape: Option<(f64, f64, f64, f64, Vec<(String, String)>)> = None;
                     // Try each exit in order of distance
                     let mut candidates_sorted: Vec<(f64, (f64, f64))> = exit_candidates
                         .iter()
@@ -676,39 +862,86 @@ pub fn place_power_vias_bounded(
                         let stub_hw = micro_pad_d / 2.0;
                         let empty_rect: Vec<Obs> = Vec::new();
                         if stub_crosses_foreign_on_layer(
-                            vpx, vpy, ex, ey, stub_hw, &real_net, &inner_top,
-                            &empty_rect, &seg_obs, &circle_obs,
+                            vpx,
+                            vpy,
+                            ex,
+                            ey,
+                            stub_hw,
+                            &real_net,
+                            &inner_top,
+                            &empty_rect,
+                            &seg_obs,
+                            &circle_obs,
                         ) {
                             continue;
                         }
-                        // Plane via at escape point spans outer_top→outer_bot
-                        // (a true through-via, blocking every layer). Use
-                        // full obstacle set including rect_obs.
-                        if !fits(
-                            ex, ey, std_pad_d / 2.0, std_clear, &real_net,
-                            &outer_top, &outer_bot,
-                            &rect_obs, &seg_obs, &circle_obs,
-                        ) {
-                            continue;
+                        // Try a stacked microvia to the plane first; if that
+                        // doesn't fit, fall back to the larger standard via.
+                        let escape_via_candidates = [
+                            (micro_pad_d, micro_drill, micro_clear, micro_layers.clone()),
+                            (
+                                std_pad_d,
+                                std_drill,
+                                std_clear,
+                                vec![(outer_top.clone(), plane_layer.clone())],
+                            ),
+                        ];
+                        let mut placed_here = None;
+                        for (pad_d, drill, clear, layers) in escape_via_candidates {
+                            let ok = if layers.len() == 1 {
+                                fits(
+                                    ex,
+                                    ey,
+                                    pad_d / 2.0,
+                                    clear,
+                                    &real_net,
+                                    &layers[0].0,
+                                    &layers[0].1,
+                                    &rect_obs,
+                                    &seg_obs,
+                                    &circle_obs,
+                                )
+                            } else {
+                                fits_layers(
+                                    ex,
+                                    ey,
+                                    pad_d / 2.0,
+                                    clear,
+                                    &real_net,
+                                    &layers,
+                                    &rect_obs,
+                                    &seg_obs,
+                                    &circle_obs,
+                                )
+                            };
+                            if ok {
+                                placed_here = Some((pad_d, drill, layers));
+                                break;
+                            }
                         }
-                        escape = Some((ex, ey));
-                        break;
+                        if let Some((pad_d, drill, layers)) = placed_here {
+                            escape = Some((ex, ey, pad_d, drill, layers));
+                            break;
+                        }
                     }
 
-                    if let Some((ex, ey)) = escape {
+                    if let Some((ex, ey, plane_pad_d, plane_drill, plane_layers)) = escape {
                         // Emit microvia at (vpx, vpy) — pad center if possible,
                         // or a small offset within the pad if the center was
                         // blocked by a trace clipping the pad area.
-                        result_vias.push(ViaResult {
-                            net_name: real_net.clone(),
+                        emit_vias_for_layers(
+                            &mut result_vias,
+                            &real_net,
+                            vpx,
+                            vpy,
+                            micro_pad_d,
+                            micro_drill,
+                            &stage1_layers,
+                        );
+                        circle_obs.push(Keepout {
                             x: vpx,
                             y: vpy,
-                            diameter: micro_pad_d,
-                            drill: micro_drill,
-                            layers: (outer_top.clone(), inner_top.clone()),
-                        });
-                        circle_obs.push(Keepout {
-                            x: vpx, y: vpy, r: micro_pad_d / 2.0,
+                            r: micro_pad_d / 2.0,
                             net: real_net.clone(),
                         });
                         // Stub on outer_top anchors the microvia to the pad
@@ -730,17 +963,20 @@ pub fn place_power_vias_bounded(
                             layer: inner_top.clone(),
                             width: micro_pad_d,
                         });
-                        // Emit plane via at escape point (outer_top→plane_layer)
-                        result_vias.push(ViaResult {
-                            net_name: real_net.clone(),
+                        // Emit plane via stack at the escape point.
+                        emit_vias_for_layers(
+                            &mut result_vias,
+                            &real_net,
+                            ex,
+                            ey,
+                            plane_pad_d,
+                            plane_drill,
+                            &plane_layers,
+                        );
+                        circle_obs.push(Keepout {
                             x: ex,
                             y: ey,
-                            diameter: std_pad_d,
-                            drill: std_drill,
-                            layers: (outer_top.clone(), plane_layer.clone()),
-                        });
-                        circle_obs.push(Keepout {
-                            x: ex, y: ey, r: std_pad_d / 2.0,
+                            r: plane_pad_d / 2.0,
                             net: real_net.clone(),
                         });
                         escape_then_plane_hits += 1;
@@ -756,62 +992,38 @@ pub fn place_power_vias_bounded(
             // clearance) fits where the standard via cannot.
             // The legacy in-pad via spans copper_layer → plane_layer
             // (e.g. F.Cu→In2.Cu) — pass those for layer-aware checks.
-            if fits(
-                px,
-                py,
-                micro_pad_d / 2.0,
-                micro_clear,
-                &real_net,
-                copper_layer,
-                plane_layer,
-                &rect_obs,
-                &seg_obs,
-                &circle_obs,
-            ) {
-                // Stacked microvia path. Determine the layers between
-                // copper_layer and plane_layer in the all_layers
-                // sequence; emit one via per adjacent layer pair so the
-                // KiCad export emits real `via blind` (each microvia
-                // spans only one dielectric) instead of one fake "via"
-                // covering F→In2.Cu (which gets exported as a through-
-                // via because the layers aren't adjacent — the bug we
-                // discovered earlier in this conversation).
-                //
-                // For GND (F.Cu→In2.Cu): emits 2 microvias at the same
-                // (x, y) — F.Cu→In1.Cu + In1.Cu→In2.Cu. Each is a true
-                // blind microvia, neither blocks In3/In4/B.Cu routing.
-                //
-                // For +3V3 (F.Cu→In3.Cu): emits 3 microvias — adds
-                // In2.Cu→In3.Cu. Going through GND plane (In2.Cu)
-                // requires an antipad which KiCad zone-fill handles
-                // automatically since the via's net (+3V3) ≠ plane net
-                // (GND).
-                let stack = stacked_via_layers(copper_layer, plane_layer, &layer_order);
-                if stack.is_empty() {
-                    // Either same layer (no via needed — shouldn't
-                    // happen in practice) or full-stack through-via.
-                    // Fall back to a single via with the requested
-                    // layer pair; KiCad export will treat it correctly.
-                    result_vias.push(ViaResult {
-                        net_name: real_net.clone(),
-                        x: px,
-                        y: py,
-                        diameter: micro_pad_d,
-                        drill: micro_drill,
-                        layers: (copper_layer.to_string(), plane_layer.clone()),
-                    });
-                } else {
-                    for (top, bot) in &stack {
-                        result_vias.push(ViaResult {
-                            net_name: real_net.clone(),
-                            x: px,
-                            y: py,
-                            diameter: micro_pad_d,
-                            drill: micro_drill,
-                            layers: (top.clone(), bot.clone()),
-                        });
-                    }
+            let mut in_pad_microvia_pos: Option<(f64, f64)> = None;
+            for &(dx, dy) in IN_PAD_OFFSETS {
+                if !offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d) {
+                    continue;
                 }
+                let vx = px + dx;
+                let vy = py + dy;
+                if fits_layers(
+                    vx,
+                    vy,
+                    micro_pad_d / 2.0,
+                    micro_clear,
+                    &real_net,
+                    &micro_layers,
+                    &rect_obs,
+                    &seg_obs,
+                    &circle_obs,
+                ) {
+                    in_pad_microvia_pos = Some((vx, vy));
+                    break;
+                }
+            }
+            if let Some((vpx, vpy)) = in_pad_microvia_pos {
+                emit_vias_for_layers(
+                    &mut result_vias,
+                    &real_net,
+                    vpx,
+                    vpy,
+                    micro_pad_d,
+                    micro_drill,
+                    &micro_layers,
+                );
                 // Anchor stub on outer copper so KiCad DRC sees the
                 // via stack as connected on the outer copper layer.
                 // The stub must be long enough that KiCad's connectivity
@@ -821,19 +1033,28 @@ pub fn place_power_vias_bounded(
                 // as 0.20mm (radius 0.10mm). Emit it as a short diagonal
                 // crossing the pad center so both endpoints are clearly
                 // inside the pad regardless of the pad's exact radius.
-                let anchor_half = micro_pad_d * 0.15;
-                result_stubs.push(RouteResult {
-                    net_name: real_net.clone(),
-                    points: vec![
-                        (px - anchor_half, py - anchor_half),
-                        (px + anchor_half, py + anchor_half),
-                    ],
-                    layer: copper_layer.to_string(),
-                    width: micro_pad_d,
-                });
+                if (vpx - px).abs() > 1e-6 || (vpy - py).abs() > 1e-6 {
+                    result_stubs.push(RouteResult {
+                        net_name: real_net.clone(),
+                        points: vec![(px, py), (vpx, vpy)],
+                        layer: copper_layer.to_string(),
+                        width: micro_pad_d,
+                    });
+                } else {
+                    let anchor_half = micro_pad_d * 0.15;
+                    result_stubs.push(RouteResult {
+                        net_name: real_net.clone(),
+                        points: vec![
+                            (px - anchor_half, py - anchor_half),
+                            (px + anchor_half, py + anchor_half),
+                        ],
+                        layer: copper_layer.to_string(),
+                        width: micro_pad_d,
+                    });
+                }
                 circle_obs.push(Keepout {
-                    x: px,
-                    y: py,
+                    x: vpx,
+                    y: vpy,
                     r: micro_pad_d / 2.0,
                     net: real_net.clone(),
                 });
@@ -855,34 +1076,79 @@ pub fn place_power_vias_bounded(
                     let vx = px + radius * rad.cos();
                     let vy = py + radius * rad.sin();
                     for &(pad_d, drill, clear) in &candidates {
-                        if fits(vx, vy, pad_d / 2.0, clear, &real_net,
-                                copper_layer, plane_layer,
-                                &rect_obs, &seg_obs, &circle_obs) {
+                        let use_micro_stack =
+                            (pad_d - micro_pad_d).abs() < 1e-9 && micro_layers.len() > 1;
+                        let fits_here = if use_micro_stack {
+                            fits_layers(
+                                vx,
+                                vy,
+                                pad_d / 2.0,
+                                clear,
+                                &real_net,
+                                &micro_layers,
+                                &rect_obs,
+                                &seg_obs,
+                                &circle_obs,
+                            )
+                        } else {
+                            fits(
+                                vx,
+                                vy,
+                                pad_d / 2.0,
+                                clear,
+                                &real_net,
+                                copper_layer,
+                                plane_layer,
+                                &rect_obs,
+                                &seg_obs,
+                                &circle_obs,
+                            )
+                        };
+                        if fits_here {
                             // Check the stub trace from pad to via doesn't cross
                             // any foreign obstacle — this prevents power via stubs
                             // from shorting across BGA pads of a different net.
                             let stub_hw = micro_pad_d / 2.0;
                             if stub_crosses_foreign(
-                                px, py, vx, vy, stub_hw,
-                                &real_net, &rect_obs, &seg_obs, &circle_obs,
+                                px,
+                                py,
+                                vx,
+                                vy,
+                                stub_hw,
+                                &real_net,
+                                &rect_obs,
+                                &seg_obs,
+                                &circle_obs,
                             ) {
                                 continue; // try next candidate padstack or angle
                             }
-                            result_vias.push(ViaResult {
-                                net_name: real_net.clone(),
-                                x: vx,
-                                y: vy,
-                                diameter: pad_d,
-                                drill,
-                                layers: (copper_layer.to_string(), plane_layer.clone()),
-                            });
+                            if use_micro_stack {
+                                emit_vias_for_layers(
+                                    &mut result_vias,
+                                    &real_net,
+                                    vx,
+                                    vy,
+                                    pad_d,
+                                    drill,
+                                    &micro_layers,
+                                );
+                            } else {
+                                result_vias.push(ViaResult {
+                                    net_name: real_net.clone(),
+                                    x: vx,
+                                    y: vy,
+                                    diameter: pad_d,
+                                    drill,
+                                    layers: (copper_layer.to_string(), plane_layer.clone()),
+                                });
+                            }
                             // Stub trace from pad center to radial via on the
                             // outer copper layer so the via isn't "dangling".
                             result_stubs.push(RouteResult {
                                 net_name: real_net.clone(),
                                 points: vec![(px, py), (vx, vy)],
                                 layer: copper_layer.to_string(),
-                                width: micro_pad_d,  // match microvia pad diameter
+                                width: micro_pad_d, // match microvia pad diameter
                             });
                             circle_obs.push(Keepout {
                                 x: vx,
@@ -904,14 +1170,13 @@ pub fn place_power_vias_bounded(
                 // in-pad attempt so we can see whether it was a neighbour
                 // pad, a trace, or a previously placed via.
                 if failed_pads <= 5 {
-                    let in_pad_reason = fits_debug(
+                    let in_pad_reason = fits_layers_debug(
                         px,
                         py,
                         micro_pad_d / 2.0,
                         micro_clear,
                         &real_net,
-                        copper_layer,
-                        plane_layer,
+                        &micro_layers,
                         &rect_obs,
                         &seg_obs,
                         &circle_obs,
@@ -934,7 +1199,11 @@ pub fn place_power_vias_bounded(
 
     eprintln!(
         "  power_vias: {} in-pad, {} escape-then-plane, {} radial ({} stubs), {} failed",
-        microvia_in_pad_hits, escape_then_plane_hits, radial_hits, result_stubs.len(), failed_pads
+        microvia_in_pad_hits,
+        escape_then_plane_hits,
+        radial_hits,
+        result_stubs.len(),
+        failed_pads
     );
 
     PowerViaResult {
@@ -1010,24 +1279,40 @@ mod tests {
         // F.Cu→In1.Cu and In1.Cu→In2.Cu — instead of one F.Cu→In2.Cu via
         // that KiCad would (incorrectly) export as a through-via.
         let mut pad_positions = HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
+        pad_positions.insert(
+            "GND".to_string(),
+            vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)],
+        );
         let stackup = Stackup::synthetic_4layer();
         let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
-        assert_eq!(pv.vias.len(), 2, "GND F.Cu→In2.Cu should emit 2 stacked microvias");
+        assert_eq!(
+            pv.vias.len(),
+            2,
+            "GND F.Cu→In2.Cu should emit 2 stacked microvias"
+        );
         // All vias share the same (x, y)
         for v in &pv.vias {
             let dist = ((v.x - 10.0).powi(2) + (v.y - 10.0).powi(2)).sqrt();
             assert!(dist < 2.0, "via should be near the GND pad");
         }
         // Verify the stack: (F.Cu, In1.Cu) + (In1.Cu, In2.Cu)
-        assert_eq!(pv.vias[0].layers, ("F.Cu".to_string(), "In1.Cu".to_string()));
-        assert_eq!(pv.vias[1].layers, ("In1.Cu".to_string(), "In2.Cu".to_string()));
+        assert_eq!(
+            pv.vias[0].layers,
+            ("F.Cu".to_string(), "In1.Cu".to_string())
+        );
+        assert_eq!(
+            pv.vias[1].layers,
+            ("In1.Cu".to_string(), "In2.Cu".to_string())
+        );
     }
 
     #[test]
     fn places_3v3_via_near_smd_pad() {
         let mut pad_positions = HashMap::new();
-        pad_positions.insert("+3V3".to_string(), vec![(5.0, 5.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
+        pad_positions.insert(
+            "+3V3".to_string(),
+            vec![(5.0, 5.0, 0.3, 0.3, 0u8, 0u8, 0.0)],
+        );
         let stackup = Stackup::synthetic_4layer();
         let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
         assert!(!pv.vias.is_empty(), "should place at least one +3V3 via");
@@ -1042,11 +1327,17 @@ mod tests {
         // (F.Cu/In1.Cu/In2.Cu/B.Cu) this spans In2.Cu→B.Cu (one step).
         // Stacked decomposition emits one microvia.
         let mut pad_positions = HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 3u8, 0u8, 0.0)]);
+        pad_positions.insert(
+            "GND".to_string(),
+            vec![(10.0, 10.0, 0.3, 0.3, 3u8, 0u8, 0.0)],
+        );
         let stackup = Stackup::synthetic_4layer();
         let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
         assert_eq!(pv.vias.len(), 1, "B.Cu→In2.Cu is one step");
-        assert_eq!(pv.vias[0].layers, ("In2.Cu".to_string(), "B.Cu".to_string()));
+        assert_eq!(
+            pv.vias[0].layers,
+            ("In2.Cu".to_string(), "B.Cu".to_string())
+        );
     }
 
     #[test]
@@ -1070,15 +1361,23 @@ mod tests {
         }];
         let stackup = Stackup::synthetic_4layer();
         let all_layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "In3.Cu".to_string(),
-            "In4.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let mut plane_map = HashMap::new();
         plane_map.insert("GND".to_string(), "In1.Cu".to_string()); // adjacent
         let pv = place_power_vias_bounded(
-            &routes, &[], &pad_positions, &plane_map,
-            &stackup, None, Some(&all_layers),
+            &routes,
+            &[],
+            &pad_positions,
+            &plane_map,
+            &stackup,
+            None,
+            Some(&all_layers),
         );
         let gnd_via = pv.vias.iter().find(|v| v.net_name == "GND");
         assert!(
@@ -1088,10 +1387,10 @@ mod tests {
     }
 
     #[test]
-    fn non_adjacent_blind_via_treated_as_through() {
-        // A F.Cu→In2.Cu via is non-adjacent — KiCad export emits it as a
-        // through-via that physically spans every layer. The fits check
-        // must therefore treat In4.Cu / B.Cu traces as blocking it.
+    fn stacked_microvia_ignores_non_spanned_outer_layers() {
+        // A F.Cu→In2.Cu plane drop is emitted as a stack of adjacent
+        // microvias. A trace on In4.Cu therefore must NOT block the
+        // in-pad stack at (10, 10).
         let mut pad_positions = HashMap::new();
         pad_positions.insert(
             "GND".to_string(),
@@ -1105,24 +1404,33 @@ mod tests {
         }];
         let stackup = Stackup::synthetic_4layer();
         let all_layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "In3.Cu".to_string(),
-            "In4.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let pv = place_power_vias_bounded(
-            &routes, &[], &pad_positions, &gnd_plane_map(),
-            &stackup, None, Some(&all_layers),
+            &routes,
+            &[],
+            &pad_positions,
+            &gnd_plane_map(),
+            &stackup,
+            None,
+            Some(&all_layers),
         );
-        // The via spans In4.Cu (through-via behavior) → HDMICN trace AT
-        // (10, 10) blocks it. No via should be placed at (10, 10).
-        for v in pv.vias.iter().filter(|v| v.net_name == "GND") {
-            let dist = ((v.x - 10.0).powi(2) + (v.y - 10.0).powi(2)).sqrt();
-            assert!(
-                dist > 0.1,
-                "GND through-via placed too close to In4.Cu trace: ({}, {})",
-                v.x, v.y
-            );
-        }
+        let gnd_vias: Vec<_> = pv.vias.iter().filter(|v| v.net_name == "GND").collect();
+        assert!(
+            !gnd_vias.is_empty(),
+            "stacked microvia should still be placed despite an In4.Cu trace"
+        );
+        assert!(
+            gnd_vias
+                .iter()
+                .any(|v| (v.x - 10.0).abs() < 1e-6 && (v.y - 10.0).abs() < 1e-6),
+            "expected at least one stacked-via member at the pad center"
+        );
     }
 
     #[test]
@@ -1148,17 +1456,25 @@ mod tests {
         }];
         let stackup = Stackup::synthetic_4layer();
         let all_layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "In3.Cu".to_string(),
-            "In4.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         // Use a plane_map that forces GND→B.Cu so any via spans all
         // layers (through-via), and the In4.Cu trace does block it.
         let mut plane_map = HashMap::new();
         plane_map.insert("GND".to_string(), "B.Cu".to_string());
         let pv = place_power_vias_bounded(
-            &routes, &[], &pad_positions, &plane_map,
-            &stackup, None, Some(&all_layers),
+            &routes,
+            &[],
+            &pad_positions,
+            &plane_map,
+            &stackup,
+            None,
+            Some(&all_layers),
         );
         // The via SPANS In4.Cu so the trace at x=10.5 means the via
         // cannot land at x=10.5. It may still place elsewhere, but it
@@ -1175,7 +1491,10 @@ mod tests {
     #[test]
     fn skips_pth_pads() {
         let mut pad_positions = HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 255u8, 0u8, 0.0)]);
+        pad_positions.insert(
+            "GND".to_string(),
+            vec![(10.0, 10.0, 0.3, 0.3, 255u8, 0u8, 0.0)],
+        );
         let stackup = Stackup::synthetic_4layer();
         let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
         assert!(pv.vias.is_empty(), "PTH pads already connect all layers");
@@ -1185,7 +1504,10 @@ mod tests {
     fn skips_nets_without_plane() {
         // +5V has no plane entry → should get no power vias.
         let mut pad_positions = HashMap::new();
-        pad_positions.insert("+5V".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
+        pad_positions.insert(
+            "+5V".to_string(),
+            vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)],
+        );
         let stackup = Stackup::synthetic_4layer();
         let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
         assert!(pv.vias.is_empty(), "+5V has no plane, should not place via");
@@ -1194,7 +1516,10 @@ mod tests {
     #[test]
     fn respects_clearance_from_traces() {
         let mut pad_positions = HashMap::new();
-        pad_positions.insert("GND".to_string(), vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)]);
+        pad_positions.insert(
+            "GND".to_string(),
+            vec![(10.0, 10.0, 0.3, 0.3, 0u8, 0u8, 0.0)],
+        );
         let routes = vec![crate::router::RouteResult {
             net_name: "SIG".to_string(),
             points: vec![(10.3, 8.0), (10.3, 12.0)],
@@ -1252,8 +1577,8 @@ mod tests {
 
         assert_eq!(
             gnd_vias.len(),
-            2,
-            "BGA-interior GND pad should emit 2 vias (escape + plane), got {}",
+            3,
+            "BGA-interior GND pad should emit 3 vias (escape + stacked plane drop), got {}",
             gnd_vias.len()
         );
 
@@ -1269,9 +1594,7 @@ mod tests {
         );
 
         // The other via should land on the plane layer (In2.Cu) or a deeper layer.
-        let plane_via = gnd_vias
-            .iter()
-            .find(|v| v.layers.1 == "In2.Cu" || v.layers.1 == "B.Cu");
+        let plane_via = gnd_vias.iter().find(|v| v.layers.1 == "In2.Cu");
         assert!(
             plane_via.is_some(),
             "one via should reach the plane layer, got layers: {:?}",
@@ -1287,10 +1610,63 @@ mod tests {
     }
 
     #[test]
+    fn offset_in_pad_microvia_can_avoid_center_blocker() {
+        let mut pad_positions = HashMap::new();
+        pad_positions.insert(
+            "GND".to_string(),
+            vec![(10.0, 10.0, 0.175, 0.175, 0u8, 0u8, 0.0)],
+        );
+        let routes = vec![crate::router::RouteResult {
+            net_name: "SIG".to_string(),
+            points: vec![(10.22, 9.0), (10.22, 11.0)],
+            layer: "In1.Cu".to_string(),
+            width: 0.1,
+        }];
+        let stackup = Stackup::synthetic_4layer();
+        let all_layers = vec![
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
+        ];
+        let pv = place_power_vias_bounded(
+            &routes,
+            &[],
+            &pad_positions,
+            &gnd_plane_map(),
+            &stackup,
+            None,
+            Some(&all_layers),
+        );
+        let gnd_vias: Vec<_> = pv.vias.iter().filter(|v| v.net_name == "GND").collect();
+        assert!(
+            !gnd_vias.is_empty(),
+            "expected a shifted in-pad microvia stack"
+        );
+        assert!(
+            gnd_vias.iter().any(|v| (v.x - 10.0).abs() > 1e-6),
+            "expected at least one stacked-via member to shift off center"
+        );
+        assert!(
+            pv.stubs.iter().any(|s| {
+                s.net_name == "GND"
+                    && s.points.len() == 2
+                    && ((s.points[0].0 - s.points[1].0).abs() > 1e-6
+                        || (s.points[0].1 - s.points[1].1).abs() > 1e-6)
+            }),
+            "shifted in-pad stack should add a center-to-offset anchor stub"
+        );
+    }
+
+    #[test]
     fn stacked_via_layers_adjacent_returns_one() {
         let layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let stack = stacked_via_layers("F.Cu", "In1.Cu", &layers);
         assert_eq!(stack, vec![("F.Cu".to_string(), "In1.Cu".to_string())]);
@@ -1299,14 +1675,19 @@ mod tests {
     #[test]
     fn stacked_via_layers_two_steps_emits_two_microvias() {
         let layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let stack = stacked_via_layers("F.Cu", "In2.Cu", &layers);
-        assert_eq!(stack, vec![
-            ("F.Cu".to_string(), "In1.Cu".to_string()),
-            ("In1.Cu".to_string(), "In2.Cu".to_string()),
-        ]);
+        assert_eq!(
+            stack,
+            vec![
+                ("F.Cu".to_string(), "In1.Cu".to_string()),
+                ("In1.Cu".to_string(), "In2.Cu".to_string()),
+            ]
+        );
     }
 
     #[test]
@@ -1314,9 +1695,12 @@ mod tests {
         // Realistic 6-layer board: F.Cu → In3.Cu (the +3V3 plane) needs
         // 3 stacked microvias.
         let layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "In3.Cu".to_string(),
-            "In4.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let stack = stacked_via_layers("F.Cu", "In3.Cu", &layers);
         assert_eq!(stack.len(), 3);
@@ -1330,8 +1714,10 @@ mod tests {
         // F.Cu → B.Cu spans the full stack — caller should emit a
         // single physical through-via, not a microvia stack.
         let layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let stack = stacked_via_layers("F.Cu", "B.Cu", &layers);
         assert!(stack.is_empty());
@@ -1349,9 +1735,12 @@ mod tests {
         // B.Cu pad → In2.Cu plane (going UP through the stack from
         // bottom). Should still return adjacent-pair stack.
         let layers = vec![
-            "F.Cu".to_string(), "In1.Cu".to_string(),
-            "In2.Cu".to_string(), "In3.Cu".to_string(),
-            "In4.Cu".to_string(), "B.Cu".to_string(),
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
         ];
         let stack = stacked_via_layers("B.Cu", "In2.Cu", &layers);
         assert_eq!(stack.len(), 3);

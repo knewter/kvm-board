@@ -24,8 +24,8 @@ fn full_pipeline_on_kehvm() {
 
     let output_path = PathBuf::from("/tmp/pipeline_test_kehvm.kicad_pcb");
 
-    let mut design = designgraph::toml_parser::load_design(&design_path)
-        .expect("failed to load design");
+    let mut design =
+        designgraph::toml_parser::load_design(&design_path).expect("failed to load design");
 
     let config = pcb_pipeline::orchestrate::PipelineConfig {
         rounds: 1,
@@ -54,11 +54,16 @@ fn full_pipeline_on_kehvm() {
     assert_eq!(result.rounds.len(), 1);
 
     let round = &result.rounds[0];
-    eprintln!("pipeline test result: {} traces, {} vias, {} failed routes",
-        round.routes_ok, round.vias, round.routes_failed);
+    eprintln!(
+        "pipeline test result: {} traces, {} vias, {} failed routes",
+        round.routes_ok, round.vias, round.routes_failed
+    );
 
     if let Some(ref drc) = round.drc {
-        eprintln!("DRC: {} shorts, {} unconnected", drc.shorts, drc.unconnected);
+        eprintln!(
+            "DRC: {} shorts, {} unconnected",
+            drc.shorts, drc.unconnected
+        );
         // Sanity: shorts should be < 200 for a partially-working placement
         assert!(
             drc.shorts < 200,

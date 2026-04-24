@@ -39,12 +39,7 @@ impl PinArrays {
         rotation_hints: Option<&std::collections::HashMap<usize, f64>>,
     ) -> Self {
         let num_nets = netlist.nets.len();
-        let max_pins = netlist
-            .nets
-            .iter()
-            .map(|n| n.pins.len())
-            .max()
-            .unwrap_or(0);
+        let max_pins = netlist.nets.iter().map(|n| n.pins.len()).max().unwrap_or(0);
 
         let mut pin_comp_idx = Vec::with_capacity(num_nets);
         let mut pin_offset_x = Vec::with_capacity(num_nets);
@@ -114,15 +109,25 @@ mod tests {
                 NetPins {
                     name: "N1".into(),
                     pins: vec![
-                        PinInfo { comp_idx: 0, offset_x: 1.0, offset_y: 2.0 },
-                        PinInfo { comp_idx: 1, offset_x: -0.5, offset_y: 0.3 },
+                        PinInfo {
+                            comp_idx: 0,
+                            offset_x: 1.0,
+                            offset_y: 2.0,
+                        },
+                        PinInfo {
+                            comp_idx: 1,
+                            offset_x: -0.5,
+                            offset_y: 0.3,
+                        },
                     ],
                 },
                 NetPins {
                     name: "N2".into(),
-                    pins: vec![
-                        PinInfo { comp_idx: 2, offset_x: 0.0, offset_y: 0.0 },
-                    ],
+                    pins: vec![PinInfo {
+                        comp_idx: 2,
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    }],
                 },
             ],
         };
@@ -149,8 +154,14 @@ mod tests {
     fn test_pin_arrays_custom_weights() {
         let netlist = Netlist {
             nets: vec![
-                NetPins { name: "A".into(), pins: vec![] },
-                NetPins { name: "B".into(), pins: vec![] },
+                NetPins {
+                    name: "A".into(),
+                    pins: vec![],
+                },
+                NetPins {
+                    name: "B".into(),
+                    pins: vec![],
+                },
             ],
         };
         let w = [2.0, 0.5];

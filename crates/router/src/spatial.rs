@@ -1,4 +1,4 @@
-use rstar::{AABB, RTree, RTreeObject};
+use rstar::{RTree, RTreeObject, AABB};
 use std::collections::HashMap;
 
 /// What kind of physical object we're tracking. Tracks have width;
@@ -37,7 +37,9 @@ struct OracleEntry {
 
 impl RTreeObject for OracleEntry {
     type Envelope = AABB<[f64; 2]>;
-    fn envelope(&self) -> Self::Envelope { self.aabb }
+    fn envelope(&self) -> Self::Envelope {
+        self.aabb
+    }
 }
 
 /// Layer-indexed spatial oracle: per-layer R-trees + a global object
@@ -70,7 +72,9 @@ impl SpatialOracle {
         let id = obj.id;
         let aabb = obj.aabb();
         for &layer in &obj.layers {
-            self.per_layer.entry(layer).or_insert_with(RTree::new)
+            self.per_layer
+                .entry(layer)
+                .or_insert_with(RTree::new)
                 .insert(OracleEntry { aabb, obj_id: id });
         }
         // Store the as-inserted AABB so `remove` always uses the exact same key.
@@ -94,21 +98,47 @@ impl SpatialOracle {
         Some(obj)
     }
 
-    pub fn query_bbox(&self, layer: u8, bbox: (f64, f64, f64, f64), ignore_net: Option<&str>) -> Vec<&LayerObject> {
+    pub fn query_bbox(
+        &self,
+        layer: u8,
+        bbox: (f64, f64, f64, f64),
+        ignore_net: Option<&str>,
+    ) -> Vec<&LayerObject> {
         let env = AABB::from_corners([bbox.0, bbox.1], [bbox.2, bbox.3]);
-        let tree = match self.per_layer.get(&layer) { Some(t) => t, None => return vec![] };
+        let tree = match self.per_layer.get(&layer) {
+            Some(t) => t,
+            None => return vec![],
+        };
         tree.locate_in_envelope_intersecting(&env)
             .filter_map(|e| self.objects.get(&e.obj_id).map(|(_, o)| o))
             .filter(|o| ignore_net.map_or(true, |n| o.net != n))
             .collect()
     }
 
-    pub fn query_circle(&self, layer: u8, center: (f64, f64), radius: f64, ignore_net: Option<&str>) -> Vec<&LayerObject> {
-        let bbox = (center.0 - radius, center.1 - radius, center.0 + radius, center.1 + radius);
+    pub fn query_circle(
+        &self,
+        layer: u8,
+        center: (f64, f64),
+        radius: f64,
+        ignore_net: Option<&str>,
+    ) -> Vec<&LayerObject> {
+        let bbox = (
+            center.0 - radius,
+            center.1 - radius,
+            center.0 + radius,
+            center.1 + radius,
+        );
         self.query_bbox(layer, bbox, ignore_net)
     }
 
-    pub fn query_segment(&self, layer: u8, a: (f64, f64), b: (f64, f64), half_w: f64, ignore_net: Option<&str>) -> Vec<&LayerObject> {
+    pub fn query_segment(
+        &self,
+        layer: u8,
+        a: (f64, f64),
+        b: (f64, f64),
+        half_w: f64,
+        ignore_net: Option<&str>,
+    ) -> Vec<&LayerObject> {
         let bbox = (
             a.0.min(b.0) - half_w,
             a.1.min(b.1) - half_w,
@@ -120,5 +150,7 @@ impl SpatialOracle {
 }
 
 impl Default for SpatialOracle {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

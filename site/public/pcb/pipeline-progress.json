@@ -1,57 +1,70 @@
 {
-  "best_round": 0,
-  "best_score": 18.0,
-  "drc": {
-    "shorts": 0,
-    "unconnected": 18,
-    "violations": 18
-  },
-  "started_at": 1775850753.1997967,
-  "status": "done",
+  "started_at": 1777061699.4682353,
+  "status": "running",
   "steps": [
     {
-      "completed_at": 1775850753.9582503,
+      "completed_at": 1777061700.2880912,
       "details": {
         "components": 53
       },
       "name": "R0 Placement",
-      "started_at": 1775850753.1997967,
+      "started_at": 1777061699.4682353,
       "status": "done",
       "tool": "placer"
     },
     {
-      "completed_at": 1775850753.977362,
+      "completed_at": 1777061700.2883687,
       "details": {
-        "displacement_mm": 64.33592839653028
+        "displacement_mm": 59.93987243292231
       },
       "name": "R0 Legalization",
-      "started_at": 1775850753.9773407,
+      "started_at": 1777061700.288349,
       "status": "done",
       "tool": "legalize"
     },
     {
-      "completed_at": 1775850768.0385652,
+      "completed_at": 1777062020.7172062,
       "details": {
-        "failed": 13,
-        "traces": 187,
-        "vias": 157
+        "failed": 4,
+        "traces": 185,
+        "vias": 337
       },
       "name": "R0 Routing",
-      "started_at": 1775850754.3178298,
+      "started_at": 1777061700.5758822,
       "status": "done",
       "tool": "router"
     },
     {
-      "completed_at": 1775850770.8423715,
+      "completed_at": 1777062024.0971937,
       "details": {
-        "shorts": 0,
-        "unconnected": 18,
-        "violations": 18
+        "shorts": 11,
+        "unconnected": 16,
+        "violations": 27
       },
       "name": "R0 DRC",
-      "started_at": 1775850770.8423707,
+      "started_at": 1777062024.0971925,
       "status": "done",
       "tool": "drc"
+    },
+    {
+      "completed_at": 1777062044.7234242,
+      "details": {
+        "components": 53
+      },
+      "name": "R1 Placement",
+      "started_at": 1777062043.9338315,
+      "status": "done",
+      "tool": "placer"
+    },
+    {
+      "completed_at": 1777062044.723666,
+      "details": {
+        "displacement_mm": 74.1849869127507
+      },
+      "name": "R1 Legalization",
+      "started_at": 1777062044.723646,
+      "status": "done",
+      "tool": "legalize"
     }
   ]
 }

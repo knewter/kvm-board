@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::process;
 
-use designgraph::toml_parser::load_design;
 use designgraph::model::routing::{Routing, Trace, Via};
+use designgraph::toml_parser::load_design;
 use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
 
 fn main() {
@@ -17,19 +17,22 @@ fn main() {
     let output_path = args.get(2).map(|s| s.as_str());
 
     // Optional: --positions <pcb_file> to seed component positions
-    let positions_path = args.iter()
+    let positions_path = args
+        .iter()
         .position(|a| a == "--positions")
         .and_then(|i| args.get(i + 1))
         .map(|s| Path::new(s.as_str()));
 
     // Optional: --pad-positions <json_file> for actual pad coordinates
-    let pad_positions_path = args.iter()
+    let pad_positions_path = args
+        .iter()
         .position(|a| a == "--pad-positions")
         .and_then(|i| args.get(i + 1))
         .map(|s| s.as_str());
 
     // Optional: --debug-dir <path> for debug SVG output
-    let debug_dir = args.iter()
+    let debug_dir = args
+        .iter()
         .position(|a| a == "--debug-dir")
         .and_then(|i| args.get(i + 1))
         .map(|s| std::path::PathBuf::from(s));
@@ -68,13 +71,17 @@ fn main() {
         // Determine signal layer count from design stackup.
         // Signal layers = total layers - plane layers.
         let total_layers = design.board.layers;
-        let plane_count = design.board.stackup.as_ref()
+        let plane_count = design
+            .board
+            .stackup
+            .as_ref()
             .map(|st| st.iter().filter(|s| s.contains(':')).count())
             .unwrap_or(if total_layers > 2 { 2 } else { 0 });
         config.num_signal_layers = (total_layers as usize).saturating_sub(plane_count).max(2);
         // Extract signal layer names from stackup (layers without ":" are signal layers).
         if let Some(ref stackup) = design.board.stackup {
-            config.signal_layers = stackup.iter()
+            config.signal_layers = stackup
+                .iter()
                 .filter(|s| !s.contains(':'))
                 .cloned()
                 .collect();
@@ -88,24 +95,44 @@ fn main() {
                 config.stackup.num_layers = config.signal_layers.len();
             }
         }
-        eprintln!("  {} layers, {} signal, {} planes, signal: {:?}",
-            total_layers, config.num_signal_layers, plane_count, config.signal_layers);
+        eprintln!(
+            "  {} layers, {} signal, {} planes, signal: {:?}",
+            total_layers, config.num_signal_layers, plane_count, config.signal_layers
+        );
     }
 
     // Optional CLI overrides for routing parameters
     let parse_arg = |name: &str| -> Option<f64> {
-        args.iter().position(|a| a == name)
+        args.iter()
+            .position(|a| a == name)
             .and_then(|i| args.get(i + 1))
             .and_then(|s| s.parse::<f64>().ok())
     };
-    if let Some(v) = parse_arg("--grid-step") { config.grid_step = v; }
-    if let Some(v) = parse_arg("--via-size") { config.via_diameter = v; config.via_drill = (v / 2.0).max(0.1); }
-    if let Some(v) = parse_arg("--via-drill") { config.via_drill = v; }
-    if let Some(v) = parse_arg("--clearance") { config.clearance = v; }
-    if let Some(v) = parse_arg("--trace-width") { config.trace_width = v; }
-    if let Some(v) = parse_arg("--power-trace-width") { config.power_trace_width = v; }
-    if let Some(v) = parse_arg("--bga-vip-size") { config.bga_vip_diameter = v; }
-    if let Some(v) = parse_arg("--bga-vip-drill") { config.bga_vip_drill = v; }
+    if let Some(v) = parse_arg("--grid-step") {
+        config.grid_step = v;
+    }
+    if let Some(v) = parse_arg("--via-size") {
+        config.via_diameter = v;
+        config.via_drill = (v / 2.0).max(0.1);
+    }
+    if let Some(v) = parse_arg("--via-drill") {
+        config.via_drill = v;
+    }
+    if let Some(v) = parse_arg("--clearance") {
+        config.clearance = v;
+    }
+    if let Some(v) = parse_arg("--trace-width") {
+        config.trace_width = v;
+    }
+    if let Some(v) = parse_arg("--power-trace-width") {
+        config.power_trace_width = v;
+    }
+    if let Some(v) = parse_arg("--bga-vip-size") {
+        config.bga_vip_diameter = v;
+    }
+    if let Some(v) = parse_arg("--bga-vip-drill") {
+        config.bga_vip_drill = v;
+    }
 
     // Load pad positions if provided
     if let Some(pad_path) = pad_positions_path {
@@ -116,7 +143,10 @@ fn main() {
                 // - __sibling_nets__: {"net": ["sibling1", "sibling2", ...]}
                 let parsed: std::collections::HashMap<String, serde_json::Value> =
                     serde_json::from_str(&json_str).unwrap_or_default();
-                let mut pad_map: std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = std::collections::HashMap::new();
+                let mut pad_map: std::collections::HashMap<
+                    String,
+                    Vec<(f64, f64, f64, f64, u8, u8, f64)>,
+                > = std::collections::HashMap::new();
                 let mut sibling_nets = std::collections::HashMap::new();
                 let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
                 for (net, value) in &parsed {
@@ -158,7 +188,8 @@ fn main() {
                         if let Some(obj) = value.as_object() {
                             for (snet, siblings) in obj {
                                 if let Some(arr) = siblings.as_array() {
-                                    let sibs: Vec<String> = arr.iter()
+                                    let sibs: Vec<String> = arr
+                                        .iter()
                                         .filter_map(|v| v.as_str().map(String::from))
                                         .collect();
                                     if !sibs.is_empty() {
@@ -176,11 +207,24 @@ fn main() {
                         Ok(v) => v,
                         Err(_) => continue,
                     };
-                    let pts: Vec<(f64, f64, f64, f64, u8, u8, f64)> = positions.iter()
+                    let pts: Vec<(f64, f64, f64, f64, u8, u8, f64)> = positions
+                        .iter()
                         .filter(|p| p.len() >= 2)
                         .map(|p| {
-                            let hw = if p.len() >= 4 { p[2] } else if p.len() >= 3 { p[2] } else { 0.15 };
-                            let hh = if p.len() >= 4 { p[3] } else if p.len() >= 3 { p[2] } else { 0.15 };
+                            let hw = if p.len() >= 4 {
+                                p[2]
+                            } else if p.len() >= 3 {
+                                p[2]
+                            } else {
+                                0.15
+                            };
+                            let hh = if p.len() >= 4 {
+                                p[3]
+                            } else if p.len() >= 3 {
+                                p[2]
+                            } else {
+                                0.15
+                            };
                             let layer = if p.len() >= 5 { p[4] as u8 } else { 255u8 };
                             let shape = if p.len() >= 6 { p[5] as u8 } else { 0u8 };
                             let rratio = if p.len() >= 7 { p[6] } else { 0.0 };
@@ -199,7 +243,11 @@ fn main() {
                     eprintln!("  Loaded {} diff pair constraints", diff_pairs.len());
                     config.diff_pairs = diff_pairs;
                 }
-                eprintln!("  Loaded {} nets with pad positions from {:?}", pad_map.len(), pad_path);
+                eprintln!(
+                    "  Loaded {} nets with pad positions from {:?}",
+                    pad_map.len(),
+                    pad_path
+                );
                 config.pad_positions = Some(pad_map);
             }
             Err(e) => eprintln!("  Warning: could not read pad positions: {e}"),
@@ -211,7 +259,9 @@ fn main() {
     // BGA footprint. The hierarchical TOML loader populates nets[].pins
     // (Vec<String> of "comp.pin" refs) rather than component.pins, so we
     // must walk nets instead of components.
-    let bga_refs: std::collections::HashSet<String> = design.components.iter()
+    let bga_refs: std::collections::HashSet<String> = design
+        .components
+        .iter()
         .filter(|c| c.footprint.to_lowercase().contains("bga"))
         .map(|c| c.ref_.clone())
         .collect();
@@ -232,16 +282,17 @@ fn main() {
             }
         }
     }
-    eprintln!("  Detected {} BGA pad nets (from {} BGA components)",
-        bga_pad_nets.len(), bga_refs.len());
+    eprintln!(
+        "  Detected {} BGA pad nets (from {} BGA components)",
+        bga_pad_nets.len(),
+        bga_refs.len()
+    );
     config.bga_pad_nets = bga_pad_nets;
 
     eprintln!("Routing with clearance={} mm, trace_width={} mm, max_iterations={}, multilayer={}, grid_step={}...",
         config.clearance, config.trace_width, config.max_iterations, config.multilayer, config.grid_step);
 
-    let result = route_design_v2_with_debug(
-        &design, &config, debug_dir.as_deref(),
-    );
+    let result = route_design_v2_with_debug(&design, &config, debug_dir.as_deref());
 
     // Summary
     eprintln!("\n--- Routing Summary ---");
@@ -258,26 +309,31 @@ fn main() {
     }
 
     // Write routes back to the design graph
-    let traces: Vec<Trace> = result.routes.iter().map(|r| Trace {
-        net: r.net_name.clone(),
-        layer: r.layer.clone(),
-        width: r.width,
-        points: r.points.clone(),
-    }).collect();
+    let traces: Vec<Trace> = result
+        .routes
+        .iter()
+        .map(|r| Trace {
+            net: r.net_name.clone(),
+            layer: r.layer.clone(),
+            width: r.width,
+            points: r.points.clone(),
+        })
+        .collect();
 
-    let vias: Vec<Via> = result.vias.iter().map(|v| Via {
-        net: v.net_name.clone(),
-        x: v.x,
-        y: v.y,
-        diameter: v.diameter,
-        drill: v.drill,
-        layers: (v.layers.0.clone(), v.layers.1.clone()),
-    }).collect();
+    let vias: Vec<Via> = result
+        .vias
+        .iter()
+        .map(|v| Via {
+            net: v.net_name.clone(),
+            x: v.x,
+            y: v.y,
+            diameter: v.diameter,
+            drill: v.drill,
+            layers: (v.layers.0.clone(), v.layers.1.clone()),
+        })
+        .collect();
 
-    design.routing = Some(Routing {
-        traces,
-        vias,
-    });
+    design.routing = Some(Routing { traces, vias });
 
     // F2: Emit a BGA_ESCAPE net class so KiCad DRC respects the tight
     // microvia clearance used by the router's BGA fanout. Without this,

@@ -102,6 +102,11 @@ fn via_to_obj(net: &str, v: &RouteVia) -> LayerObject {
         net: net.into(),
         kind: ObjectKind::Via { radius: v.radius },
         layers: (lo..=hi).collect(),
-        bbox: (v.x - v.radius, v.y - v.radius, v.x + v.radius, v.y + v.radius),
+        bbox: (
+            v.x - v.radius,
+            v.y - v.radius,
+            v.x + v.radius,
+            v.y + v.radius,
+        ),
     }
 }

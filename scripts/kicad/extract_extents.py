@@ -60,7 +60,10 @@ def extract_extents(pcb_path: str) -> dict:
 
         # Collect all pad local positions and sizes
         pad_extents = []  # list of (min_x, max_x, min_y, max_y) per pad
-        for pm in re.finditer(r'\(pad\s+"[^"]+"\s+\w+\s+\w+', block):
+        pad_locals = {}   # pad_name -> [local_x, local_y]
+        pad_pattern = re.compile(r'\(pad\s+"([^"]+)"\s+\w+\s+\w+')
+        for pm in pad_pattern.finditer(block):
+            pad_name = pm.group(1)
             after = block[pm.start():pm.start() + 500]
             at_m = re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
             size_m = re.search(r'\(size\s+([\d.]+)\s+([\d.]+)\)', after)
@@ -68,6 +71,12 @@ def extract_extents(pcb_path: str) -> dict:
                 continue
 
             lx, ly = float(at_m.group(1)), float(at_m.group(2))
+            # Record per-pad local position. KiCad pad (at x y) is
+            # relative to the footprint origin, BEFORE footprint rotation.
+            # Multiple pads may share a pad_name (multi-shape thermal pads
+            # or duplicate pin-1 markers); first occurrence wins.
+            if pad_name not in pad_locals:
+                pad_locals[pad_name] = [round(lx, 4), round(ly, 4)]
 
             # Pad size (local, before footprint rotation)
             if size_m:
@@ -107,6 +116,11 @@ def extract_extents(pcb_path: str) -> dict:
             "height": round(height, 2),
             "origin_offset_x": round(center_x, 2),
             "origin_offset_y": round(center_y, 2),
+            # Per-pad local positions (relative to footprint origin,
+            # before footprint rotation). Used by the placer to compute
+            # rotation-aware HPWL and to rotate the pin cluster around
+            # the component center when a rotation hint is applied.
+            "pads": pad_locals,
         }
 
     return result

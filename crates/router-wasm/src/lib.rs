@@ -13,7 +13,7 @@ use wasm_bindgen::prelude::*;
 // Re-use the actual router engine types
 use pcb_router::geometry::{CostModel, Stackup};
 use pcb_router::obstacles::{LayeredObstacles, Obstacle};
-use pcb_router::placer::{Component, Pin, place_sa_impl};
+use pcb_router::placer::{place_sa_impl, Component, Pin};
 use pcb_router::router::route_one_net_3d;
 
 // ---------------------------------------------------------------------------
@@ -58,14 +58,27 @@ pub struct WasmRouter {
 impl WasmRouter {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
-        Self { obstacles: Vec::new() }
+        Self {
+            obstacles: Vec::new(),
+        }
     }
 
     /// Add an axis-aligned rectangle obstacle.
     #[wasm_bindgen]
-    pub fn add_obstacle(&mut self, x_min: f64, y_min: f64, x_max: f64, y_max: f64, net: &str, layer: u8) {
+    pub fn add_obstacle(
+        &mut self,
+        x_min: f64,
+        y_min: f64,
+        x_max: f64,
+        y_max: f64,
+        net: &str,
+        layer: u8,
+    ) {
         self.obstacles.push(Obstacle {
-            x_min, y_min, x_max, y_max,
+            x_min,
+            y_min,
+            x_max,
+            y_max,
             net: net.to_string(),
             layer,
         });
@@ -91,7 +104,15 @@ impl WasmRouter {
     /// backward-compatible 2D polyline (layer 0 only) for older demos; new
     /// code should consume `segments_3d` + `vias`.
     #[wasm_bindgen]
-    pub fn route(&self, src_x: f64, src_y: f64, tgt_x: f64, tgt_y: f64, net: &str, layer: u8) -> String {
+    pub fn route(
+        &self,
+        src_x: f64,
+        src_y: f64,
+        tgt_x: f64,
+        tgt_y: f64,
+        net: &str,
+        layer: u8,
+    ) -> String {
         // Build a per-call LayeredObstacles (cheap for demo-scale inputs).
         let layered = LayeredObstacles::new(self.obstacles.clone());
         let stackup = Stackup::synthetic_4layer();
@@ -114,13 +135,17 @@ impl WasmRouter {
 
         let response = match result {
             Some((route, vias)) => {
-                let segments_3d: Vec<RouteSegmentJson> = route.segments.iter().map(|s| {
-                    RouteSegmentJson {
-                        ax: s.a.0, ay: s.a.1,
-                        bx: s.b.0, by: s.b.1,
+                let segments_3d: Vec<RouteSegmentJson> = route
+                    .segments
+                    .iter()
+                    .map(|s| RouteSegmentJson {
+                        ax: s.a.0,
+                        ay: s.a.1,
+                        bx: s.b.0,
+                        by: s.b.1,
                         layer: s.layer,
-                    }
-                }).collect();
+                    })
+                    .collect();
 
                 // Build a 2D polyline from F.Cu (layer 0) segments only, for
                 // backward-compatible clients that don't know about layers.
@@ -132,13 +157,23 @@ impl WasmRouter {
                     polyline.push([s.b.0, s.b.1]);
                 }
 
-                let vias_json: Vec<RouteViaJson> = vias.iter().map(|v| {
-                    RouteViaJson { x: v.x, y: v.y, from_layer: v.from_layer, to_layer: v.to_layer }
-                }).collect();
+                let vias_json: Vec<RouteViaJson> = vias
+                    .iter()
+                    .map(|v| RouteViaJson {
+                        x: v.x,
+                        y: v.y,
+                        from_layer: v.from_layer,
+                        to_layer: v.to_layer,
+                    })
+                    .collect();
 
                 RouteResponse {
                     segments: segments_3d.len(),
-                    path: if polyline.len() >= 2 { Some(polyline) } else { None },
+                    path: if polyline.len() >= 2 {
+                        Some(polyline)
+                    } else {
+                        None
+                    },
                     segments_3d,
                     vias: vias_json,
                 }
@@ -157,13 +192,17 @@ impl WasmRouter {
     /// Get obstacles as JSON for visualization.
     #[wasm_bindgen]
     pub fn obstacles_json(&self) -> String {
-        let obs: Vec<serde_json::Value> = self.obstacles.iter().map(|o| {
-            serde_json::json!({
-                "x_min": o.x_min, "y_min": o.y_min,
-                "x_max": o.x_max, "y_max": o.y_max,
-                "net": o.net
+        let obs: Vec<serde_json::Value> = self
+            .obstacles
+            .iter()
+            .map(|o| {
+                serde_json::json!({
+                    "x_min": o.x_min, "y_min": o.y_min,
+                    "x_max": o.x_max, "y_max": o.y_max,
+                    "net": o.net
+                })
             })
-        }).collect();
+            .collect();
         serde_json::to_string(&obs).unwrap_or_else(|_| "[]".to_string())
     }
 }
@@ -231,28 +270,39 @@ impl WasmPlacer {
     ///
     /// Returns JSON: {"placements": [...], "wirelength": f64}
     #[wasm_bindgen]
-    pub fn place(&self, components_json: &str, board_w: f64, board_h: f64, max_iters: usize) -> String {
+    pub fn place(
+        &self,
+        components_json: &str,
+        board_w: f64,
+        board_h: f64,
+        max_iters: usize,
+    ) -> String {
         let js_comps: Vec<JsComponent> = match serde_json::from_str(components_json) {
             Ok(c) => c,
             Err(e) => return format!("{{\"error\":\"{}\"}}", e),
         };
 
-        let components: Vec<Component> = js_comps.iter().map(|jc| {
-            Component {
+        let components: Vec<Component> = js_comps
+            .iter()
+            .map(|jc| Component {
                 ref_: jc.ref_.clone(),
                 width: jc.width,
                 height: jc.height,
                 fixed: jc.fixed,
                 fixed_x: jc.fixed_x,
                 fixed_y: jc.fixed_y,
-                pins: jc.pins.iter().map(|jp| Pin {
-                    name: jp.name.clone(),
-                    net: jp.net.clone(),
-                    offset_x: jp.offset_x,
-                    offset_y: jp.offset_y,
-                }).collect(),
-            }
-        }).collect();
+                pins: jc
+                    .pins
+                    .iter()
+                    .map(|jp| Pin {
+                        name: jp.name.clone(),
+                        net: jp.net.clone(),
+                        offset_x: jp.offset_x,
+                        offset_y: jp.offset_y,
+                    })
+                    .collect(),
+            })
+            .collect();
 
         let net_weights = std::collections::HashMap::new();
         let result = place_sa_impl(&components, board_w, board_h, &net_weights, max_iters);
@@ -270,28 +320,42 @@ impl WasmPlacer {
         }
         let mut wirelength = 0.0;
         for (_net, pins) in &net_map {
-            if pins.len() < 2 { continue; }
+            if pins.len() < 2 {
+                continue;
+            }
             let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
             let (mut min_y, mut max_y) = (f64::MAX, f64::MIN);
             for &(px, py) in pins {
-                if px < min_x { min_x = px; }
-                if px > max_x { max_x = px; }
-                if py < min_y { min_y = py; }
-                if py > max_y { max_y = py; }
+                if px < min_x {
+                    min_x = px;
+                }
+                if px > max_x {
+                    max_x = px;
+                }
+                if py < min_y {
+                    min_y = py;
+                }
+                if py > max_y {
+                    max_y = py;
+                }
             }
             wirelength += (max_x - min_x) + (max_y - min_y);
         }
 
-        let placements: Vec<JsPlacedComponent> = result.into_iter().map(|p| {
-            JsPlacedComponent {
+        let placements: Vec<JsPlacedComponent> = result
+            .into_iter()
+            .map(|p| JsPlacedComponent {
                 ref_: p.ref_,
                 x: p.x,
                 y: p.y,
                 rotation: p.rotation,
-            }
-        }).collect();
+            })
+            .collect();
 
-        let response = PlacerResponse { placements, wirelength };
+        let response = PlacerResponse {
+            placements,
+            wirelength,
+        };
         serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string())
     }
 }

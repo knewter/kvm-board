@@ -1,17 +1,15 @@
-pub mod schema;
 pub mod resolve;
+pub mod schema;
 
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::model::{Board, Component, Constraints, DesignGraph, Net};
 use crate::model::board::ViaPadstackSpec;
-use crate::model::constraint::{
-    EdgeConstraint, GroupConstraint, ModuleConstraint, NearConstraint,
-};
+use crate::model::constraint::{EdgeConstraint, GroupConstraint, ModuleConstraint, NearConstraint};
+use crate::model::{Board, Component, Constraints, DesignGraph, Net};
 
-use schema::{BoardToml, ConstraintsToml};
 use resolve::resolve_subcircuit;
+use schema::{BoardToml, ConstraintsToml};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -46,28 +44,36 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         height: board_toml.board.height,
         layers: board_toml.board.layers,
         stackup: board_toml.board.stackup,
-        net_classes: board_toml.net_classes.iter().map(|nc| {
-            use crate::model::board::NetClass;
-            NetClass {
-                name: nc.name.clone(),
-                description: nc.description.clone(),
-                clearance: nc.clearance,
-                trace_width: nc.trace_width,
-                via_dia: nc.via_dia,
-                via_drill: nc.via_drill,
-                uvia_dia: nc.uvia_dia,
-                uvia_drill: nc.uvia_drill,
-                nets: nc.nets.clone(),
-            }
-        }).collect(),
-        stackup_vias: board_toml.stackup_vias.iter().map(|v| ViaPadstackSpec {
-            from: v.from.clone(),
-            to: v.to.clone(),
-            pad_diameter: v.pad_diameter,
-            drill: v.drill,
-            clearance: v.clearance,
-            name: v.name.clone(),
-        }).collect(),
+        net_classes: board_toml
+            .net_classes
+            .iter()
+            .map(|nc| {
+                use crate::model::board::NetClass;
+                NetClass {
+                    name: nc.name.clone(),
+                    description: nc.description.clone(),
+                    clearance: nc.clearance,
+                    trace_width: nc.trace_width,
+                    via_dia: nc.via_dia,
+                    via_drill: nc.via_drill,
+                    uvia_dia: nc.uvia_dia,
+                    uvia_drill: nc.uvia_drill,
+                    nets: nc.nets.clone(),
+                }
+            })
+            .collect(),
+        stackup_vias: board_toml
+            .stackup_vias
+            .iter()
+            .map(|v| ViaPadstackSpec {
+                from: v.from.clone(),
+                to: v.to.clone(),
+                pad_diameter: v.pad_diameter,
+                drill: v.drill,
+                clearance: v.clearance,
+                name: v.name.clone(),
+            })
+            .collect(),
     };
 
     let mut components: Vec<Component> = Vec::new();
@@ -382,8 +388,7 @@ max_distance = 5.0
 
     #[test]
     fn test_load_real_constraints() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../hardware/constraints.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hardware/constraints.toml");
         if !path.exists() {
             eprintln!("Skipping: constraints.toml not found at {:?}", path);
             return;
@@ -412,9 +417,15 @@ max_distance = 5.0
 
         load_constraints(&mut design, &path).unwrap();
 
-        let constraints = design.constraints.as_ref().expect("constraints should be set");
+        let constraints = design
+            .constraints
+            .as_ref()
+            .expect("constraints should be set");
 
-        let modules = constraints.module.as_ref().expect("modules should be present");
+        let modules = constraints
+            .module
+            .as_ref()
+            .expect("modules should be present");
         assert!(
             modules.len() >= 1,
             "Expected at least 1 module, got {}",
@@ -428,7 +439,10 @@ max_distance = 5.0
             edges.len()
         );
 
-        let groups = constraints.group.as_ref().expect("groups should be present");
+        let groups = constraints
+            .group
+            .as_ref()
+            .expect("groups should be present");
         assert!(
             groups.len() >= 5,
             "Expected at least 5 groups, got {}",
@@ -453,7 +467,10 @@ max_distance = 5.0
         assert_eq!(pwr_edge.side, "top");
         assert_eq!(pwr_edge.label.as_deref(), Some("KV-02 PWR"));
 
-        let duo_module = modules.iter().find(|m| m.name == "DuoS").expect("DuoS module");
+        let duo_module = modules
+            .iter()
+            .find(|m| m.name == "DuoS")
+            .expect("DuoS module");
         assert_eq!(duo_module.headers, vec!["J1", "J2"]);
         assert_eq!(duo_module.spacing, Some(38.0));
         assert_eq!(duo_module.edge.as_deref(), Some("right"));
@@ -461,8 +478,7 @@ max_distance = 5.0
 
     #[test]
     fn test_load_full_board() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../hardware/design/kehvm.toml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hardware/design/kehvm.toml");
         if !path.exists() {
             eprintln!("Skipping: kehvm.toml not found at {:?}", path);
             return;

@@ -24,12 +24,7 @@ pub struct ConflictVia {
 }
 
 /// Squared distance from a point to a 2D line segment.
-fn point_to_segment_distance_sq(
-    px: f64,
-    py: f64,
-    a: (f64, f64),
-    b: (f64, f64),
-) -> f64 {
+fn point_to_segment_distance_sq(px: f64, py: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
     let dx = b.0 - a.0;
     let dy = b.1 - a.1;
     let len_sq = dx * dx + dy * dy;
@@ -50,12 +45,7 @@ fn point_to_segment_distance_sq(
 /// True iff closed segments `(p1→p2)` and `(p3→p4)` cross strictly.
 /// Collinear overlaps return false (they're handled by track-vs-track
 /// capsule checks elsewhere if needed).
-fn segments_cross(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    p3: (f64, f64),
-    p4: (f64, f64),
-) -> bool {
+fn segments_cross(p1: (f64, f64), p2: (f64, f64), p3: (f64, f64), p4: (f64, f64)) -> bool {
     fn orient(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
         (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
     }
@@ -80,11 +70,7 @@ fn segments_cross(
 /// This is a proxy for DRC shorts used by the Pathfinder "best pass"
 /// selector. It tracks actual near-miss geometry, unlike the coarse
 /// congestion-cell `overuse_cells` count.
-pub fn count_drc_conflicts(
-    routes: &[Route3D],
-    vias: &[ConflictVia],
-    clearance: f64,
-) -> usize {
+pub fn count_drc_conflicts(routes: &[Route3D], vias: &[ConflictVia], clearance: f64) -> usize {
     let mut conflicts = 0usize;
 
     // Track-vs-via
@@ -243,7 +229,11 @@ impl Congestion {
     }
 
     pub fn overuse(&self, cell: CellKey) -> u16 {
-        self.occupancy.get(&cell).copied().unwrap_or(0).saturating_sub(1)
+        self.occupancy
+            .get(&cell)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(1)
     }
 
     pub fn cost_at(&self, x: f64, y: f64, layer: u8, p_fac: f64) -> f64 {
@@ -469,11 +459,20 @@ mod tests {
         let mut c = Congestion::new();
         let mut nr = NetRoute::new("X");
         nr.add_branch(RouteBranch {
-            segments: vec![RouteSegment { a: (0.0, 0.0), b: (1.0, 0.0), layer: 0, half_w: 0.05 }],
+            segments: vec![RouteSegment {
+                a: (0.0, 0.0),
+                b: (1.0, 0.0),
+                layer: 0,
+                half_w: 0.05,
+            }],
             vias: vec![],
         });
         c.charge_net_route(&nr);
         let cost = c.cost_at(0.5, 0.0, 0, 1.0);
-        assert!(cost > 0.0, "charged cell must have non-zero cost, got {}", cost);
+        assert!(
+            cost > 0.0,
+            "charged cell must have non-zero cost, got {}",
+            cost
+        );
     }
 }

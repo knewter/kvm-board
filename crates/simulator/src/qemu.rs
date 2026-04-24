@@ -264,10 +264,6 @@ pub async fn accept_pipe_client(
             Ok(stream)
         }
         Ok(Err(e)) => Err(format!("Accept failed on {}: {}", socket_path.display(), e).into()),
-        Err(_) => Err(format!(
-            "Timeout waiting for client on {}",
-            socket_path.display()
-        )
-        .into()),
+        Err(_) => Err(format!("Timeout waiting for client on {}", socket_path.display()).into()),
     }
 }

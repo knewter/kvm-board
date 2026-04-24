@@ -202,8 +202,7 @@ mod tests {
         write_stopped_state(&state_file, "1234567890Z", 42);
 
         let content = std::fs::read_to_string(&state_file).expect("should read state file");
-        let parsed: serde_json::Value =
-            serde_json::from_str(&content).expect("should parse JSON");
+        let parsed: serde_json::Value = serde_json::from_str(&content).expect("should parse JSON");
 
         assert_eq!(parsed["status"], "stopped");
         assert_eq!(parsed["started_at"], "1234567890Z");

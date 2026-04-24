@@ -31,23 +31,41 @@ pub struct Obstacle {
 impl Obstacle {
     pub fn from_pad(x: f64, y: f64, hw: f64, hh: f64, inflate: f64, net: &str, layer: u8) -> Self {
         Self {
-            x_min: x - hw - inflate, y_min: y - hh - inflate,
-            x_max: x + hw + inflate, y_max: y + hh + inflate,
-            net: net.to_string(), layer,
+            x_min: x - hw - inflate,
+            y_min: y - hh - inflate,
+            x_max: x + hw + inflate,
+            y_max: y + hh + inflate,
+            net: net.to_string(),
+            layer,
         }
     }
 
-    pub fn from_segment(x1: f64, y1: f64, x2: f64, y2: f64, half_w: f64, net: &str, layer: u8) -> Self {
+    pub fn from_segment(
+        x1: f64,
+        y1: f64,
+        x2: f64,
+        y2: f64,
+        half_w: f64,
+        net: &str,
+        layer: u8,
+    ) -> Self {
         Self {
-            x_min: x1.min(x2) - half_w, y_min: y1.min(y2) - half_w,
-            x_max: x1.max(x2) + half_w, y_max: y1.max(y2) + half_w,
-            net: net.to_string(), layer,
+            x_min: x1.min(x2) - half_w,
+            y_min: y1.min(y2) - half_w,
+            x_max: x1.max(x2) + half_w,
+            y_max: y1.max(y2) + half_w,
+            net: net.to_string(),
+            layer,
         }
     }
 
     pub fn corners(&self) -> [(f64, f64); 4] {
-        [(self.x_min, self.y_min), (self.x_max, self.y_min),
-         (self.x_max, self.y_max), (self.x_min, self.y_max)]
+        [
+            (self.x_min, self.y_min),
+            (self.x_max, self.y_min),
+            (self.x_max, self.y_max),
+            (self.x_min, self.y_max),
+        ]
     }
 
     pub fn contains(&self, x: f64, y: f64) -> bool {
@@ -70,32 +88,65 @@ impl RTreeObject for Obstacle {
 impl Obstacle {
     /// Cohen-Sutherland segment-vs-rectangle intersection test.
     pub fn blocks_segment(&self, ax: f64, ay: f64, bx: f64, by: f64) -> bool {
-        let mut x0 = ax; let mut y0 = ay;
-        let mut x1 = bx; let mut y1 = by;
+        let mut x0 = ax;
+        let mut y0 = ay;
+        let mut x1 = bx;
+        let mut y1 = by;
         for _ in 0..4 {
             let c0 = self.outcode(x0, y0);
             let c1 = self.outcode(x1, y1);
-            if c0 & c1 != 0 { return false; }
-            if c0 == 0 && c1 == 0 { return true; }
+            if c0 & c1 != 0 {
+                return false;
+            }
+            if c0 == 0 && c1 == 0 {
+                return true;
+            }
             let c = if c0 != 0 { c0 } else { c1 };
-            let dx = x1 - x0; let dy = y1 - y0;
+            let dx = x1 - x0;
+            let dy = y1 - y0;
             let (nx, ny);
-            if c & 1 != 0 { let t = (self.x_min - x0) / dx; nx = self.x_min; ny = y0 + t * dy; }
-            else if c & 2 != 0 { let t = (self.x_max - x0) / dx; nx = self.x_max; ny = y0 + t * dy; }
-            else if c & 4 != 0 { let t = (self.y_min - y0) / dy; nx = x0 + t * dx; ny = self.y_min; }
-            else { let t = (self.y_max - y0) / dy; nx = x0 + t * dx; ny = self.y_max; }
-            if c == self.outcode(x0, y0) { x0 = nx; y0 = ny; }
-            else { x1 = nx; y1 = ny; }
+            if c & 1 != 0 {
+                let t = (self.x_min - x0) / dx;
+                nx = self.x_min;
+                ny = y0 + t * dy;
+            } else if c & 2 != 0 {
+                let t = (self.x_max - x0) / dx;
+                nx = self.x_max;
+                ny = y0 + t * dy;
+            } else if c & 4 != 0 {
+                let t = (self.y_min - y0) / dy;
+                nx = x0 + t * dx;
+                ny = self.y_min;
+            } else {
+                let t = (self.y_max - y0) / dy;
+                nx = x0 + t * dx;
+                ny = self.y_max;
+            }
+            if c == self.outcode(x0, y0) {
+                x0 = nx;
+                y0 = ny;
+            } else {
+                x1 = nx;
+                y1 = ny;
+            }
         }
         true
     }
 
     fn outcode(&self, x: f64, y: f64) -> u8 {
         let mut c = 0u8;
-        if x < self.x_min { c |= 1; }
-        if x > self.x_max { c |= 2; }
-        if y < self.y_min { c |= 4; }
-        if y > self.y_max { c |= 8; }
+        if x < self.x_min {
+            c |= 1;
+        }
+        if x > self.x_max {
+            c |= 2;
+        }
+        if y < self.y_min {
+            c |= 4;
+        }
+        if y > self.y_max {
+            c |= 8;
+        }
         c
     }
 
@@ -127,7 +178,9 @@ pub struct ObstacleEntry {
 
 impl RTreeObject for ObstacleEntry {
     type Envelope = AABB<[f64; 2]>;
-    fn envelope(&self) -> Self::Envelope { self.aabb }
+    fn envelope(&self) -> Self::Envelope {
+        self.aabb
+    }
 }
 
 /// Per-layer R-tree wrapper around `Vec<Obstacle>`.
@@ -233,25 +286,37 @@ impl LayeredObstacles {
     /// `ignore_net` hides obstacles with matching net name.
     pub fn blocks_segment_on_layer(
         &self,
-        ax: f64, ay: f64, bx: f64, by: f64,
+        ax: f64,
+        ay: f64,
+        bx: f64,
+        by: f64,
         layer: u8,
         ignore_net: Option<&str>,
     ) -> bool {
-        let env = AABB::from_corners(
-            [ax.min(bx), ay.min(by)],
-            [ax.max(bx), ay.max(by)],
-        );
+        let env = AABB::from_corners([ax.min(bx), ay.min(by)], [ax.max(bx), ay.max(by)]);
         if (layer as usize) < self.per_layer.len() {
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net { if o.net == n { continue; } }
-                if o.blocks_segment(ax, ay, bx, by) { return true; }
+                if let Some(n) = ignore_net {
+                    if o.net == n {
+                        continue;
+                    }
+                }
+                if o.blocks_segment(ax, ay, bx, by) {
+                    return true;
+                }
             }
         }
         for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
             let o = &self.obstacles[entry.idx];
-            if let Some(n) = ignore_net { if o.net == n { continue; } }
-            if o.blocks_segment(ax, ay, bx, by) { return true; }
+            if let Some(n) = ignore_net {
+                if o.net == n {
+                    continue;
+                }
+            }
+            if o.blocks_segment(ax, ay, bx, by) {
+                return true;
+            }
         }
         false
     }
@@ -263,19 +328,25 @@ impl LayeredObstacles {
     /// which is not visible in the 2D signal-layer check.
     pub fn blocks_segment_on_layer_ignoring_pth(
         &self,
-        ax: f64, ay: f64, bx: f64, by: f64,
+        ax: f64,
+        ay: f64,
+        bx: f64,
+        by: f64,
         layer: u8,
         ignore_net: Option<&str>,
     ) -> bool {
-        let env = AABB::from_corners(
-            [ax.min(bx), ay.min(by)],
-            [ax.max(bx), ay.max(by)],
-        );
+        let env = AABB::from_corners([ax.min(bx), ay.min(by)], [ax.max(bx), ay.max(by)]);
         if (layer as usize) < self.per_layer.len() {
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net { if o.net == n { continue; } }
-                if o.blocks_segment(ax, ay, bx, by) { return true; }
+                if let Some(n) = ignore_net {
+                    if o.net == n {
+                        continue;
+                    }
+                }
+                if o.blocks_segment(ax, ay, bx, by) {
+                    return true;
+                }
             }
         }
         false
@@ -284,7 +355,9 @@ impl LayeredObstacles {
     /// Iterate obstacles on the given layer (or all-layer obstacles).
     /// Used by VG construction to enumerate corners.
     pub fn obstacles_on_layer(&self, layer: u8) -> impl Iterator<Item = &Obstacle> {
-        self.obstacles.iter().filter(move |o| o.layer == layer || o.layer == LAYER_ALL)
+        self.obstacles
+            .iter()
+            .filter(move |o| o.layer == layer || o.layer == LAYER_ALL)
     }
 
     /// All obstacles across all layers (for union-of-corners VG construction).
@@ -300,18 +373,22 @@ impl LayeredObstacles {
     /// construction from being O(N^2) over the entire board.
     pub fn filtered_to_bbox(
         &self,
-        x_min: f64, y_min: f64, x_max: f64, y_max: f64,
+        x_min: f64,
+        y_min: f64,
+        x_max: f64,
+        y_max: f64,
         margin: f64,
     ) -> LayeredObstacles {
         let qx_min = x_min - margin;
         let qy_min = y_min - margin;
         let qx_max = x_max + margin;
         let qy_max = y_max + margin;
-        let kept: Vec<Obstacle> = self.obstacles.iter()
+        let kept: Vec<Obstacle> = self
+            .obstacles
+            .iter()
             .filter(|o| {
                 // AABB-vs-AABB overlap test
-                o.x_max >= qx_min && o.x_min <= qx_max &&
-                o.y_max >= qy_min && o.y_min <= qy_max
+                o.x_max >= qx_min && o.x_min <= qx_max && o.y_max >= qy_min && o.y_min <= qy_max
             })
             .cloned()
             .collect();
@@ -320,22 +397,42 @@ impl LayeredObstacles {
 
     /// True iff a via with this padstack fits at (cx, cy) without colliding with
     /// any obstacle on any layer the padstack spans (excluding own-net obstacles).
-    pub fn via_fits_at(&self, cx: f64, cy: f64, padstack: &ViaPadstack, ignore_net: Option<&str>) -> bool {
+    pub fn via_fits_at(
+        &self,
+        cx: f64,
+        cy: f64,
+        padstack: &ViaPadstack,
+        ignore_net: Option<&str>,
+    ) -> bool {
         let r = padstack.keepout_radius();
         let env = rstar::AABB::from_corners([cx - r, cy - r], [cx + r, cy + r]);
         let lo_layer = padstack.from_layer.min(padstack.to_layer);
         let hi_layer = padstack.from_layer.max(padstack.to_layer);
         for layer in lo_layer..=hi_layer {
-            if (layer as usize) >= self.per_layer.len() { continue; }
+            if (layer as usize) >= self.per_layer.len() {
+                continue;
+            }
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net { if o.net == n { continue; } }
-                if obstacle_overlaps_circle(o, cx, cy, r) { return false; }
+                if let Some(n) = ignore_net {
+                    if o.net == n {
+                        continue;
+                    }
+                }
+                if obstacle_overlaps_circle(o, cx, cy, r) {
+                    return false;
+                }
             }
             for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net { if o.net == n { continue; } }
-                if obstacle_overlaps_circle(o, cx, cy, r) { return false; }
+                if let Some(n) = ignore_net {
+                    if o.net == n {
+                        continue;
+                    }
+                }
+                if obstacle_overlaps_circle(o, cx, cy, r) {
+                    return false;
+                }
             }
         }
         true
@@ -408,10 +505,7 @@ impl LayeredObstacles {
 impl LayeredObstacles {
     /// Build from a slice of (cx, cy, hw, hh, layer, net) tuples.
     /// Convenience for tests; production uses `new` with pre-built obstacles.
-    pub fn from_pads(
-        pads: &[(f64, f64, f64, f64, u8, String)],
-        inflate: f64,
-    ) -> Self {
+    pub fn from_pads(pads: &[(f64, f64, f64, f64, u8, String)], inflate: f64) -> Self {
         let obstacles: Vec<Obstacle> = pads
             .iter()
             .map(|(cx, cy, hw, hh, layer, net)| {

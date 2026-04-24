@@ -77,7 +77,9 @@ impl DesignGraph {
             if let Some(dot_pos) = comp.ref_.rfind('.') {
                 let suffix = &comp.ref_[dot_pos + 1..];
                 // Only map if not already taken (first match wins)
-                kicad_to_dg.entry(suffix.to_string()).or_insert_with(|| comp.ref_.clone());
+                kicad_to_dg
+                    .entry(suffix.to_string())
+                    .or_insert_with(|| comp.ref_.clone());
             }
         }
 
@@ -296,9 +298,7 @@ impl DesignGraph {
                 if let Some(ref r) = ref_name {
                     if let Some(&idx) = kicad_to_idx.get(r.as_str()) {
                         for (pad_num, net_name) in pad_nets {
-                            self.components[idx]
-                                .pins
-                                .insert(pad_num, net_name);
+                            self.components[idx].pins.insert(pad_num, net_name);
                             count += 1;
                         }
                     }

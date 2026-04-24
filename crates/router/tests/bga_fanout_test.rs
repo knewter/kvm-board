@@ -30,7 +30,15 @@ fn synthetic_bga_4x4() -> (
                 net_name.clone(),
                 vec![
                     (cx, cy, ball_hw, ball_hw, 0u8, 0u8, 0.0), // BGA ball
-                    (30.0 + col as f64, 30.0 + row as f64, 0.5, 0.5, 0u8, 0u8, 0.0), // destination
+                    (
+                        30.0 + col as f64,
+                        30.0 + row as f64,
+                        0.5,
+                        0.5,
+                        0u8,
+                        0u8,
+                        0.0,
+                    ), // destination
                 ],
             );
             bga_pad_nets.insert(net_name.clone());
@@ -95,11 +103,7 @@ fn bga_fanout_4x4_escapes_all_signal_nets() {
                 && (e.escape_position.1 - e.pad_position.1).abs() < 1e-6
         })
         .count();
-    eprintln!(
-        "  POFV: {}, lateral: {}",
-        pofv_count,
-        escaped - pofv_count
-    );
+    eprintln!("  POFV: {}, lateral: {}", pofv_count, escaped - pofv_count);
     // At least some should be POFV (interior balls)
     assert!(
         pofv_count > 0 || escaped == 0,
@@ -178,11 +182,7 @@ fn single_ball_with_dest(
 /// Build BGA obstacles representing N-1 neighbor balls surrounding a center
 /// ball at `center` with given `pitch`, excluding `skip` cells (specified as
 /// grid offsets from center).
-fn neighbors_around(
-    center: (f64, f64),
-    pitch: f64,
-    skip: &[(i32, i32)],
-) -> Vec<Obstacle> {
+fn neighbors_around(center: (f64, f64), pitch: f64, skip: &[(i32, i32)]) -> Vec<Obstacle> {
     let mut v = Vec::new();
     for dy in -1i32..=1 {
         for dx in -1i32..=1 {
@@ -303,8 +303,7 @@ fn bga_fanout_interior_ball_uses_pofv() {
     // Interior ball with all 8 neighbors present: lateral escape impossible,
     // must use POFV (via-in-pad) at the pad center itself.
     let center = (10.0, 10.0);
-    let (pad_positions, bga_pad_nets) =
-        single_ball_with_dest("SIG", center, (30.0, 30.0));
+    let (pad_positions, bga_pad_nets) = single_ball_with_dest("SIG", center, (30.0, 30.0));
     let obstacles_vec = neighbors_around(center, 0.5, &[]);
     let mut obstacles = LayeredObstacles::new(obstacles_vec);
     let stackup = common::synthetic_4layer_stackup();
@@ -342,8 +341,7 @@ fn bga_fanout_edge_ball_uses_lateral() {
     // documents that behavior. If we ever change to prefer lateral when
     // available, update the assertion.
     let center = (10.0, 10.0);
-    let (pad_positions, bga_pad_nets) =
-        single_ball_with_dest("EDGE", center, (30.0, 10.0));
+    let (pad_positions, bga_pad_nets) = single_ball_with_dest("EDGE", center, (30.0, 10.0));
     // Neighbors on W, N, S but NOT E (edge ball on east side)
     let obstacles_vec = neighbors_around(center, 0.5, &[(1, 0)]);
     let mut obstacles = LayeredObstacles::new(obstacles_vec);
@@ -381,8 +379,7 @@ fn bga_fanout_pofv_blocked_falls_back_to_lateral() {
     // The fanout should fall back to LATERAL escape on layer 1 instead of
     // POFV. We verify the escape is lateral (not pad-center).
     let center = (10.0, 10.0);
-    let (pad_positions, bga_pad_nets) =
-        single_ball_with_dest("SIG", center, (30.0, 30.0));
+    let (pad_positions, bga_pad_nets) = single_ball_with_dest("SIG", center, (30.0, 30.0));
     let mut obstacle_vec: Vec<Obstacle> = Vec::new();
     // Small disc on layer 1 centered on the ball — blocks POFV (via keepout
     // 0.215mm overlaps) but leaves room for lateral escape past the disc.
@@ -416,10 +413,7 @@ fn bga_fanout_pofv_blocked_falls_back_to_lateral() {
     assert!(
         !is_pofv,
         "POFV is blocked — must use lateral escape, got escape=({:.3},{:.3}) == pad=({:.3},{:.3})",
-        esc.escape_position.0,
-        esc.escape_position.1,
-        esc.pad_position.0,
-        esc.pad_position.1
+        esc.escape_position.0, esc.escape_position.1, esc.pad_position.0, esc.pad_position.1
     );
 }
 
@@ -432,8 +426,7 @@ fn bga_fanout_fails_when_all_layers_blocked() {
     // (F.Cu→In1.Cu then In1.Cu→In2.Cu as separate vias), deeper-layer
     // fallback requires layer 1 to have room at the ball center.
     let center = (10.0, 10.0);
-    let (pad_positions, bga_pad_nets) =
-        single_ball_with_dest("STRESS", center, (30.0, 30.0));
+    let (pad_positions, bga_pad_nets) = single_ball_with_dest("STRESS", center, (30.0, 30.0));
     let mut obstacle_vec = neighbors_around(center, 0.5, &[]);
     // Wide blocker on layer 1: every padstack that spans F.Cu→any-inner
     // must traverse layer 1, so via_fits_at fails on every target
@@ -528,7 +521,6 @@ fn bga_fanout_inside_out_order() {
     );
 }
 
-
 #[test]
 fn bga_fanout_l_shape_used_when_straight_blocked() {
     // Set up a ball that can POFV on no layer (block all via layers) AND
@@ -538,8 +530,7 @@ fn bga_fanout_l_shape_used_when_straight_blocked() {
     // This exercises the L-shape fallback path. If POFV is impossible and
     // straight escape is impossible, L-shape is the last resort.
     let center = (10.0, 10.0);
-    let (pad_positions, bga_pad_nets) =
-        single_ball_with_dest("L_SHAPE", center, (30.0, 30.0));
+    let (pad_positions, bga_pad_nets) = single_ball_with_dest("L_SHAPE", center, (30.0, 30.0));
 
     // Walls on E/W/N at 0.3mm from center (block cardinal straight), but
     // leave room at 0.5mm for a turn. Also block POFV on all target layers
@@ -600,10 +591,7 @@ fn bga_fanout_l_shape_used_when_straight_blocked() {
                 // Axis-aligned segments: at least one of d1x/d1y is ~0, same for d2
                 let d1_axis = d1x.abs() < 1e-6 || d1y.abs() < 1e-6;
                 let d2_axis = d2x.abs() < 1e-6 || d2y.abs() < 1e-6;
-                assert!(
-                    d1_axis && d2_axis,
-                    "L-shape segments must be axis-aligned"
-                );
+                assert!(d1_axis && d2_axis, "L-shape segments must be axis-aligned");
             }
         }
     }
@@ -633,10 +621,10 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     // B2, D2, C1, C3 are foreign signal balls blocking lateral escape
     // on F.Cu.
     let foreign_balls: [(f64, f64); 4] = [
-        (38.5448, 46.8113),    // B2 (0.5mm north of C2)
-        (38.5448, 47.8113),    // D2 (0.5mm south)
-        (38.0448, 47.3113),    // C1 (0.5mm west)
-        (39.0448, 47.3113),    // C3 (0.5mm east)
+        (38.5448, 46.8113), // B2 (0.5mm north of C2)
+        (38.5448, 47.8113), // D2 (0.5mm south)
+        (38.0448, 47.3113), // C1 (0.5mm west)
+        (39.0448, 47.3113), // C3 (0.5mm east)
     ];
     for (i, &(x, y)) in foreign_balls.iter().enumerate() {
         pad_positions.insert(
@@ -668,17 +656,24 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     let plane_map = HashMap::new();
 
     let result = bga_fanout_pass(
-        &pad_positions, &bga_pad_nets, &mut obstacles,
-        &stackup, &plane_map, &[], 0.10, 0.09,
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &[],
+        0.10,
+        0.09,
     );
 
     // HDMICN should escape — either via POFV (if it fits at C2) or
     // via lateral/L-shape to a position that is NOT the GND pad.
-    assert!(
-        !result.escapes.is_empty(),
-        "HDMICN should emit an escape"
-    );
-    let escape = result.escapes.iter().find(|e| e.net_name == "HDMICN").expect("HDMICN escape");
+    assert!(!result.escapes.is_empty(), "HDMICN should emit an escape");
+    let escape = result
+        .escapes
+        .iter()
+        .find(|e| e.net_name == "HDMICN")
+        .expect("HDMICN escape");
 
     // The escape position must NOT be the GND pad position.
     let at_gnd = (escape.escape_position.0 - 38.5448).abs() < 1e-6
@@ -706,7 +701,10 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
         assert!(
             !pad_obs.blocks_segment(sx, sy, ex, ey),
             "HDMICN stub from ({:.3},{:.3}) → ({:.3},{:.3}) crosses GND pad body",
-            sx, sy, ex, ey,
+            sx,
+            sy,
+            ex,
+            ey,
         );
         // Also check the L-shape mid point if present
         if let Some(mid) = escape.mid_point {
@@ -745,8 +743,20 @@ fn bga_fanout_never_emits_speculative_stacked_microvia() {
         num_layers: 3,
         layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
         padstacks: vec![
-            ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
-            ViaPadstack { from_layer: 1, to_layer: 2, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
+            ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+            },
+            ViaPadstack {
+                from_layer: 1,
+                to_layer: 2,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+            },
         ],
     };
 
@@ -775,7 +785,10 @@ fn bga_fanout_never_emits_speculative_stacked_microvia() {
         0.09,
     );
 
-    assert!(!result.escapes.is_empty(), "should emit at least one escape");
+    assert!(
+        !result.escapes.is_empty(),
+        "should emit at least one escape"
+    );
     let esc = &result.escapes[0];
     assert_eq!(esc.inner_layer, 1, "primary microvia drops to In1.Cu");
     assert_eq!(
@@ -794,8 +807,7 @@ fn bga_fanout_obstacles_registered_after_escape() {
     // contain geometry for both so subsequent escapes treat it as committed.
     // This prevents adjacent balls from emitting vias that collide.
     let center = (10.0, 10.0);
-    let (pad_positions, bga_pad_nets) =
-        single_ball_with_dest("A", center, (30.0, 30.0));
+    let (pad_positions, bga_pad_nets) = single_ball_with_dest("A", center, (30.0, 30.0));
     let mut obstacles = LayeredObstacles::new(Vec::new());
     let initial_count = obstacles.all_obstacles().len();
     let stackup = common::synthetic_4layer_stackup();
@@ -905,6 +917,7 @@ fn pair_aware_escape_emits_both_in_same_direction() {
     assert!(
         (p_dir.0 - n_dir.0).abs() < 1e-6 && (p_dir.1 - n_dir.1).abs() < 1e-6,
         "both halves must share the same escape direction (P={:?}, N={:?})",
-        p_dir, n_dir
+        p_dir,
+        n_dir
     );
 }

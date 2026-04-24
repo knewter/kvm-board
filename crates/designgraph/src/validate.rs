@@ -83,11 +83,7 @@ impl DesignGraph {
     ///
     /// Pin refs have the form `"COMP.pin"` — we extract the component part
     /// and verify it exists in the component list.
-    fn check_net_pin_refs(
-        &self,
-        valid_refs: &HashSet<String>,
-        errors: &mut Vec<ValidationError>,
-    ) {
+    fn check_net_pin_refs(&self, valid_refs: &HashSet<String>, errors: &mut Vec<ValidationError>) {
         for net in &self.nets {
             for pin_ref in &net.pins {
                 let comp_ref = extract_component_ref(pin_ref);
@@ -205,8 +201,8 @@ fn extract_component_ref(pin_ref: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Board, Component, Constraints, Net};
     use crate::model::constraint::{EdgeConstraint, GroupConstraint, NearConstraint};
+    use crate::model::{Board, Component, Constraints, Net};
     use indexmap::IndexMap;
 
     fn minimal_board() -> Board {
@@ -295,8 +291,7 @@ mod tests {
 
         let errors = graph.validate().unwrap_err();
         assert!(errors.iter().any(|e| {
-            e.kind == ValidationErrorKind::UnknownRefInNet
-                && e.message.contains("MISSING")
+            e.kind == ValidationErrorKind::UnknownRefInNet && e.message.contains("MISSING")
         }));
     }
 
@@ -306,10 +301,9 @@ mod tests {
         graph.components.push(make_component("U1")); // duplicate
 
         let errors = graph.validate().unwrap_err();
-        assert!(errors.iter().any(|e| {
-            e.kind == ValidationErrorKind::DuplicateRef
-                && e.message.contains("U1")
-        }));
+        assert!(errors
+            .iter()
+            .any(|e| { e.kind == ValidationErrorKind::DuplicateRef && e.message.contains("U1") }));
     }
 
     #[test]
@@ -342,8 +336,7 @@ mod tests {
 
         let errors = graph.validate().unwrap_err();
         assert!(errors.iter().any(|e| {
-            e.kind == ValidationErrorKind::UnknownRefInConstraint
-                && e.message.contains("GHOST")
+            e.kind == ValidationErrorKind::UnknownRefInConstraint && e.message.contains("GHOST")
         }));
     }
 
@@ -360,8 +353,7 @@ mod tests {
 
         let errors = graph.validate().unwrap_err();
         assert!(errors.iter().any(|e| {
-            e.kind == ValidationErrorKind::UnknownRefInConstraint
-                && e.message.contains("PHANTOM")
+            e.kind == ValidationErrorKind::UnknownRefInConstraint && e.message.contains("PHANTOM")
         }));
     }
 
@@ -380,8 +372,7 @@ mod tests {
 
         let errors = graph.validate().unwrap_err();
         assert!(errors.iter().any(|e| {
-            e.kind == ValidationErrorKind::UnknownRefInConstraint
-                && e.message.contains("NOPE")
+            e.kind == ValidationErrorKind::UnknownRefInConstraint && e.message.contains("NOPE")
         }));
     }
 
@@ -408,16 +399,14 @@ mod tests {
     fn test_subcircuit_prefixed_pin_refs() {
         let graph = DesignGraph {
             board: minimal_board(),
-            components: vec![
-                Component {
-                    ref_: "psu.U1".into(),
-                    value: "LDO".into(),
-                    footprint: "SOT-223".into(),
-                    mpn: None,
-                    subcircuit: Some("psu".into()),
-                    pins: IndexMap::new(),
-                },
-            ],
+            components: vec![Component {
+                ref_: "psu.U1".into(),
+                value: "LDO".into(),
+                footprint: "SOT-223".into(),
+                mpn: None,
+                subcircuit: Some("psu".into()),
+                pins: IndexMap::new(),
+            }],
             nets: vec![Net {
                 name: "VCC".into(),
                 pins: vec!["psu.U1.VIN".into()],

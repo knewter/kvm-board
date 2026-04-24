@@ -7,8 +7,8 @@
 //! Coordinate system: KiCad and SVG both use Y-down, so no flip is needed.
 //! Scale: 10px per mm.
 
-use crate::router::{RouteResult, ViaResult};
 use crate::obstacles::Obstacle;
+use crate::router::{RouteResult, ViaResult};
 use std::fmt::Write;
 
 const PX_PER_MM: f64 = 10.0;
@@ -19,9 +19,7 @@ fn net_color(net: &str) -> (&'static str, &'static str) {
     // Returns (fill, stroke)
     if net == "GND" || net == "AGND" {
         ("rgba(0,180,0,0.15)", "#00b000")
-    } else if net.starts_with('+') || net.starts_with('V') && net.len() <= 5
-        || net == "VBUS"
-    {
+    } else if net.starts_with('+') || net.starts_with('V') && net.len() <= 5 || net == "VBUS" {
         ("rgba(220,0,0,0.15)", "#dc0000")
     } else if net.starts_with("__pth_obstacle__") || net.starts_with("__pad_obstacle__") {
         ("rgba(255,165,0,0.12)", "#ffa500")
@@ -85,7 +83,8 @@ pub fn svg_obstacles(
         let y = obs.y_min * PX_PER_MM;
         let w = (obs.x_max - obs.x_min) * PX_PER_MM;
         let h = (obs.y_max - obs.y_min) * PX_PER_MM;
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" \
              fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"0.5\" opacity=\"0.7\"/>\n"
         );
@@ -96,7 +95,8 @@ pub fn svg_obstacles(
     let ly = (board_y + board_h - 4.0) * PX_PER_MM;
     let count = obstacles.len();
     let tc = "#cccccc";
-    let _ = write!(svg,
+    let _ = write!(
+        svg,
         "<text x=\"{lx:.0}\" y=\"{ly:.0}\" fill=\"{tc}\" font-size=\"10\" \
          font-family=\"monospace\">{count} obstacles</text>\n"
     );
@@ -131,7 +131,8 @@ pub fn svg_net_route(
         let y = obs.y_min * PX_PER_MM;
         let w = (obs.x_max - obs.x_min) * PX_PER_MM;
         let h = (obs.y_max - obs.y_min) * PX_PER_MM;
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" \
              fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"0.3\"/>\n"
         );
@@ -141,7 +142,8 @@ pub fn svg_net_route(
     for &(nx, ny) in vg_nodes {
         let cx = nx * PX_PER_MM;
         let cy = ny * PX_PER_MM;
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<circle cx=\"{cx:.1}\" cy=\"{cy:.1}\" r=\"1.2\" \
              fill=\"rgba(150,150,255,0.5)\" stroke=\"none\"/>\n"
         );
@@ -160,7 +162,8 @@ pub fn svg_net_route(
                 let _ = write!(d, " L{sx:.1},{sy:.1}");
             }
         }
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<path d=\"{d}\" fill=\"none\" stroke=\"hsl({hue},80%,60%)\" \
              stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n"
         );
@@ -169,15 +172,19 @@ pub fn svg_net_route(
         let pin_stroke = "#ffffff";
         let (sx, sy) = path[0];
         let (ex, ey) = path[path.len() - 1];
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"3\" fill=\"hsl({hue},80%,60%)\" \
              stroke=\"{pin_stroke}\" stroke-width=\"0.5\"/>\n",
-            sx * PX_PER_MM, sy * PX_PER_MM
+            sx * PX_PER_MM,
+            sy * PX_PER_MM
         );
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"3\" fill=\"hsl({hue},80%,60%)\" \
              stroke=\"{pin_stroke}\" stroke-width=\"0.5\"/>\n",
-            ex * PX_PER_MM, ey * PX_PER_MM
+            ex * PX_PER_MM,
+            ey * PX_PER_MM
         );
     }
 
@@ -187,7 +194,8 @@ pub fn svg_net_route(
     let plen = path.len();
     let vlen = vg_nodes.len();
     let tc = "#eeeeee";
-    let _ = write!(svg,
+    let _ = write!(
+        svg,
         "<text x=\"{lx:.0}\" y=\"{ly:.0}\" fill=\"{tc}\" font-size=\"12\" \
          font-family=\"monospace\">{net_name} ({plen} pts, {vlen} VG nodes)</text>\n"
     );
@@ -229,7 +237,8 @@ pub fn svg_violations(
         let y = obs.y_min * PX_PER_MM;
         let w = (obs.x_max - obs.x_min) * PX_PER_MM;
         let h = (obs.y_max - obs.y_min) * PX_PER_MM;
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" \
              fill=\"rgba(60,60,80,0.15)\" stroke=\"{obs_stroke}\" stroke-width=\"0.3\"/>\n"
         );
@@ -251,7 +260,8 @@ pub fn svg_violations(
                 let _ = write!(d, " L{sx:.1},{sy:.1}");
             }
         }
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<path d=\"{d}\" fill=\"none\" stroke=\"hsl({hue},60%,50%)\" \
              stroke-width=\"1\" stroke-linecap=\"round\" opacity=\"0.6\"/>\n"
         );
@@ -263,7 +273,8 @@ pub fn svg_violations(
         let cx = via.x * PX_PER_MM;
         let cy = via.y * PX_PER_MM;
         let r = (via.diameter / 2.0) * PX_PER_MM;
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<circle cx=\"{cx:.1}\" cy=\"{cy:.1}\" r=\"{r:.1}\" \
              fill=\"rgba(200,200,0,0.4)\" stroke=\"{via_stroke}\" stroke-width=\"0.5\"/>\n"
         );
@@ -277,7 +288,8 @@ pub fn svg_violations(
         let x2 = bx * PX_PER_MM;
         let y2 = by * PX_PER_MM;
         // Background thick red line
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<line x1=\"{x1:.1}\" y1=\"{y1:.1}\" x2=\"{x2:.1}\" y2=\"{y2:.1}\" \
              stroke=\"red\" stroke-width=\"3\" stroke-linecap=\"round\" opacity=\"0.8\"/>\n"
         );
@@ -289,7 +301,8 @@ pub fn svg_violations(
         // Label at midpoint
         let mx = (x1 + x2) / 2.0;
         let my = (y1 + y2) / 2.0 - 3.0;
-        let _ = write!(svg,
+        let _ = write!(
+            svg,
             "<text x=\"{mx:.0}\" y=\"{my:.0}\" fill=\"{viol_label_color}\" font-size=\"6\" \
              font-family=\"monospace\" text-anchor=\"middle\">{net} x {obs_net}</text>\n"
         );
@@ -301,7 +314,8 @@ pub fn svg_violations(
     let vcount = violations.len();
     let rcount = routes.len();
     let tc = "#ff4444";
-    let _ = write!(svg,
+    let _ = write!(
+        svg,
         "<text x=\"{lx:.0}\" y=\"{ly:.0}\" fill=\"{tc}\" font-size=\"12\" \
          font-family=\"monospace\">{vcount} violations across {rcount} routes</text>\n"
     );
@@ -338,19 +352,12 @@ pub fn find_violations(
                     let obs_cx = (obs.x_min + obs.x_max) / 2.0;
                     let obs_cy = (obs.y_min + obs.y_max) / 2.0;
                     let eps = 0.2;
-                    let a_is_pin =
-                        (ax - obs_cx).abs() < eps && (ay - obs_cy).abs() < eps;
-                    let b_is_pin =
-                        (bx - obs_cx).abs() < eps && (by - obs_cy).abs() < eps;
+                    let a_is_pin = (ax - obs_cx).abs() < eps && (ay - obs_cy).abs() < eps;
+                    let b_is_pin = (bx - obs_cx).abs() < eps && (by - obs_cy).abs() < eps;
                     if a_is_pin || b_is_pin {
                         continue;
                     }
-                    violations.push((
-                        route.net_name.clone(),
-                        (ax, ay),
-                        (bx, by),
-                        obs.net.clone(),
-                    ));
+                    violations.push((route.net_name.clone(), (ax, ay), (bx, by), obs.net.clone()));
                 }
             }
         }
@@ -453,7 +460,11 @@ pub fn write_debug_svgs(
     if let Err(e) = fs::write(&obs_path, &obs_svg) {
         eprintln!("  debug_viz: write {:?}: {}", obs_path, e);
     } else {
-        eprintln!("  debug_viz: wrote {:?} ({} bytes)", obs_path, obs_svg.len());
+        eprintln!(
+            "  debug_viz: wrote {:?} ({} bytes)",
+            obs_path,
+            obs_svg.len()
+        );
     }
 
     // 2. Violations SVG
@@ -490,10 +501,7 @@ pub fn write_debug_svgs(
             .iter()
             .flat_map(|r| r.points.iter().copied())
             .collect();
-        let vg_nodes = vg_nodes_per_net
-            .get(net_name)
-            .cloned()
-            .unwrap_or_default();
+        let vg_nodes = vg_nodes_per_net.get(net_name).cloned().unwrap_or_default();
 
         let net_svg = svg_net_route(
             net_name,
@@ -508,7 +516,13 @@ pub fn write_debug_svgs(
         // Sanitize net name for filename
         let safe_name: String = net_name
             .chars()
-            .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .map(|c| {
+                if c.is_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let fname = format!("route_{:03}_{}.svg", idx + 1, safe_name);
         let fpath = debug_dir.join(&fname);
@@ -583,9 +597,7 @@ mod tests {
 
     #[test]
     fn find_violations_detects_crossing() {
-        let obs = vec![
-            Obstacle::from_pad(10.0, 5.0, 1.0, 1.0, 0.1, "blocker", 0),
-        ];
+        let obs = vec![Obstacle::from_pad(10.0, 5.0, 1.0, 1.0, 0.1, "blocker", 0)];
         let routes = vec![RouteResult {
             net_name: "crosser".to_string(),
             points: vec![(0.0, 5.0), (20.0, 5.0)],
@@ -600,9 +612,7 @@ mod tests {
 
     #[test]
     fn find_violations_ignores_same_net() {
-        let obs = vec![
-            Obstacle::from_pad(10.0, 5.0, 1.0, 1.0, 0.1, "my_net", 0),
-        ];
+        let obs = vec![Obstacle::from_pad(10.0, 5.0, 1.0, 1.0, 0.1, "my_net", 0)];
         let routes = vec![RouteResult {
             net_name: "my_net".to_string(),
             points: vec![(0.0, 5.0), (20.0, 5.0)],

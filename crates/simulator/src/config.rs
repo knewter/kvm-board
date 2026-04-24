@@ -96,8 +96,14 @@ UART0_RX = "RX"
 "#;
         let config: SimConfig = toml::from_str(toml_str).expect("Failed to parse sim config");
 
-        assert_eq!(config.pcb_file, PathBuf::from("hardware/kvm-carrier.kicad_pcb"));
-        assert_eq!(config.state_file, PathBuf::from("site/public/pcb/sim-state.json"));
+        assert_eq!(
+            config.pcb_file,
+            PathBuf::from("hardware/kvm-carrier.kicad_pcb")
+        );
+        assert_eq!(
+            config.state_file,
+            PathBuf::from("site/public/pcb/sim-state.json")
+        );
         assert_eq!(config.socket_dir, PathBuf::from("/tmp/kvm-sim"));
         assert_eq!(config.device.len(), 2);
 

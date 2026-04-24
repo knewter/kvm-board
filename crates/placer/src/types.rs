@@ -1,15 +1,15 @@
 #[derive(Debug, Clone)]
 pub struct Component {
     pub ref_name: String,
-    pub width: f64,   // mm
-    pub height: f64,  // mm
+    pub width: f64,  // mm
+    pub height: f64, // mm
     pub fixed: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct PinInfo {
     pub comp_idx: usize,
-    pub offset_x: f64,  // mm from comp center
+    pub offset_x: f64, // mm from comp center
     pub offset_y: f64,
 }
 
@@ -75,11 +75,7 @@ pub struct PlacerOutput {
 /// HPWL, and (via PinArrays::build_with_rotations) the analytical
 /// placer's gradient. Mirrors the post-placement geometry that the
 /// finalize step bakes into the PCB.
-pub fn pin_world(
-    input: &PlacerInput,
-    positions: &[(f64, f64)],
-    pin: &PinInfo,
-) -> (f64, f64) {
+pub fn pin_world(input: &PlacerInput, positions: &[(f64, f64)], pin: &PinInfo) -> (f64, f64) {
     let (cx, cy) = positions[pin.comp_idx];
     let rot_deg = input
         .rotation_hints

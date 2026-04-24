@@ -16,7 +16,11 @@ impl Point {
     }
 
     pub fn with_layer(x: f64, y: f64, layer: u8) -> Self {
-        Self { x, y, layer: if layer == 255 { None } else { Some(layer) } }
+        Self {
+            x,
+            y,
+            layer: if layer == 255 { None } else { Some(layer) },
+        }
     }
 
     /// Euclidean distance to another point.
@@ -69,8 +73,7 @@ impl Segment {
         let d3 = cross_sign(self.p1, self.p2, other.p1);
         let d4 = cross_sign(self.p1, self.p2, other.p2);
 
-        if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
-            && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+        if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
         {
             return true;
         }
@@ -234,19 +237,61 @@ impl Stackup {
             padstacks: vec![
                 // BGA microvia (Phase 1 Task 1.1) — fits at 0.5mm BGA pitch
                 // Math: keepout 0.125+0.09=0.215, neighbor 0.15+0.09=0.24, pitch 0.5 → gap +0.045mm ✓
-                ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.25, drill: 0.15, clearance: 0.09 },
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.25,
+                    drill: 0.15,
+                    clearance: 0.09,
+                },
                 // Through via
-                ViaPadstack { from_layer: 0, to_layer: 3, pad_diameter: 0.45, drill: 0.20, clearance: 0.15 },
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 3,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
                 // Blind F-In1 (preferred for fanout)
-                ViaPadstack { from_layer: 0, to_layer: 1, pad_diameter: 0.30, drill: 0.15, clearance: 0.15 },
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.30,
+                    drill: 0.15,
+                    clearance: 0.15,
+                },
                 // Blind F-In2 (skip layer)
-                ViaPadstack { from_layer: 0, to_layer: 2, pad_diameter: 0.40, drill: 0.20, clearance: 0.15 },
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 2,
+                    pad_diameter: 0.40,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
                 // Blind In1-B
-                ViaPadstack { from_layer: 1, to_layer: 3, pad_diameter: 0.40, drill: 0.20, clearance: 0.15 },
+                ViaPadstack {
+                    from_layer: 1,
+                    to_layer: 3,
+                    pad_diameter: 0.40,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
                 // Blind In2-B (preferred for B-side fanout)
-                ViaPadstack { from_layer: 2, to_layer: 3, pad_diameter: 0.30, drill: 0.15, clearance: 0.15 },
+                ViaPadstack {
+                    from_layer: 2,
+                    to_layer: 3,
+                    pad_diameter: 0.30,
+                    drill: 0.15,
+                    clearance: 0.15,
+                },
                 // Buried In1-In2
-                ViaPadstack { from_layer: 1, to_layer: 2, pad_diameter: 0.40, drill: 0.20, clearance: 0.15 },
+                ViaPadstack {
+                    from_layer: 1,
+                    to_layer: 2,
+                    pad_diameter: 0.40,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
             ],
         }
     }
@@ -260,10 +305,13 @@ impl Stackup {
     /// `from`/`to` layer NAMES resolved to signal-only indices.
     /// Padstacks referencing plane layers are silently skipped.
     pub fn from_design(design: &designgraph::model::DesignGraph) -> Self {
-        let layer_names: Vec<String> = design.board.stackup
+        let layer_names: Vec<String> = design
+            .board
+            .stackup
             .as_ref()
             .map(|entries| {
-                entries.iter()
+                entries
+                    .iter()
                     .filter(|e| !e.contains(':'))
                     .cloned()
                     .collect()
@@ -301,17 +349,26 @@ impl Stackup {
             .collect();
 
         if skipped_count > 0 {
-            eprintln!("  Stackup::from_design: {} padstacks skipped (unresolved layer names)",
-                skipped_count);
+            eprintln!(
+                "  Stackup::from_design: {} padstacks skipped (unresolved layer names)",
+                skipped_count
+            );
         }
 
-        Stackup { num_layers, layer_names, padstacks }
+        Stackup {
+            num_layers,
+            layer_names,
+            padstacks,
+        }
     }
 
     /// Look up a signal-layer index by name (case-sensitive exact match).
     /// Returns None if the name isn't in this stackup.
     pub fn index_of(&self, name: &str) -> Option<u8> {
-        self.layer_names.iter().position(|n| n == name).map(|i| i as u8)
+        self.layer_names
+            .iter()
+            .position(|n| n == name)
+            .map(|i| i as u8)
     }
 
     /// Inverse of `index_of`: get the layer name at a given index.
@@ -365,7 +422,9 @@ impl CostModel {
         for i in 0..n {
             via_cost[i][i] = 0.0;
             for j in 0..n {
-                if i == j { continue; }
+                if i == j {
+                    continue;
+                }
                 let span = (i as f64 - j as f64).abs();
                 via_cost[i][j] = (1.5 * span).max(1.5);
             }
@@ -380,7 +439,6 @@ impl CostModel {
             negotiation_multiplier: 1.5,
         }
     }
-
 }
 
 #[cfg(test)]
@@ -539,8 +597,14 @@ mod cost_model_runtime_tests {
     fn cost_model_from_stackup_diagonal_is_zero() {
         let s = Stackup {
             num_layers: 6,
-            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu".into(),
-                              "In3.Cu".into(), "In4.Cu".into(), "B.Cu".into()],
+            layer_names: vec![
+                "F.Cu".into(),
+                "In1.Cu".into(),
+                "In2.Cu".into(),
+                "In3.Cu".into(),
+                "In4.Cu".into(),
+                "B.Cu".into(),
+            ],
             padstacks: Vec::new(),
         };
         let cm = CostModel::from_stackup(&s);
@@ -556,7 +620,10 @@ mod from_design_tests {
     use designgraph::model::board::{Board, ViaPadstackSpec};
     use designgraph::model::DesignGraph;
 
-    fn minimal_design_with_stackup(stackup: Vec<String>, vias: Vec<ViaPadstackSpec>) -> DesignGraph {
+    fn minimal_design_with_stackup(
+        stackup: Vec<String>,
+        vias: Vec<ViaPadstackSpec>,
+    ) -> DesignGraph {
         DesignGraph {
             board: Board {
                 name: "test".into(),
@@ -581,7 +648,12 @@ mod from_design_tests {
     #[test]
     fn from_design_strips_plane_annotations_from_layer_names() {
         let design = minimal_design_with_stackup(
-            vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu:GND".into(), "B.Cu".into()],
+            vec![
+                "F.Cu".into(),
+                "In1.Cu".into(),
+                "In2.Cu:GND".into(),
+                "B.Cu".into(),
+            ],
             Vec::new(),
         );
         let stackup = Stackup::from_design(&design);
@@ -594,17 +666,29 @@ mod from_design_tests {
     #[test]
     fn from_design_resolves_padstack_layer_names_to_signal_indices() {
         let design = minimal_design_with_stackup(
-            vec!["F.Cu".into(), "In1.Cu".into(), "In2.Cu:GND".into(),
-                 "In3.Cu:+3V3".into(), "In4.Cu:+1V2".into(), "B.Cu".into()],
+            vec![
+                "F.Cu".into(),
+                "In1.Cu".into(),
+                "In2.Cu:GND".into(),
+                "In3.Cu:+3V3".into(),
+                "In4.Cu:+1V2".into(),
+                "B.Cu".into(),
+            ],
             vec![
                 ViaPadstackSpec {
-                    from: "F.Cu".into(), to: "In1.Cu".into(),
-                    pad_diameter: 0.25, drill: 0.15, clearance: 0.09,
+                    from: "F.Cu".into(),
+                    to: "In1.Cu".into(),
+                    pad_diameter: 0.25,
+                    drill: 0.15,
+                    clearance: 0.09,
                     name: Some("microvia".into()),
                 },
                 ViaPadstackSpec {
-                    from: "F.Cu".into(), to: "B.Cu".into(),
-                    pad_diameter: 0.45, drill: 0.20, clearance: 0.15,
+                    from: "F.Cu".into(),
+                    to: "B.Cu".into(),
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
                     name: Some("through".into()),
                 },
             ],
@@ -632,13 +716,19 @@ mod from_design_tests {
             vec!["F.Cu".into(), "In2.Cu:GND".into(), "B.Cu".into()],
             vec![
                 ViaPadstackSpec {
-                    from: "F.Cu".into(), to: "In2.Cu".into(),
-                    pad_diameter: 0.30, drill: 0.15, clearance: 0.15,
+                    from: "F.Cu".into(),
+                    to: "In2.Cu".into(),
+                    pad_diameter: 0.30,
+                    drill: 0.15,
+                    clearance: 0.15,
                     name: None,
                 },
                 ViaPadstackSpec {
-                    from: "F.Cu".into(), to: "B.Cu".into(),
-                    pad_diameter: 0.45, drill: 0.20, clearance: 0.15,
+                    from: "F.Cu".into(),
+                    to: "B.Cu".into(),
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
                     name: None,
                 },
             ],

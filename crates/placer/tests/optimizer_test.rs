@@ -36,16 +36,36 @@ fn make_4_component_input() -> PlacerInput {
             NetPins {
                 name: "CLK".into(),
                 pins: vec![
-                    PinInfo { comp_idx: 0, offset_x: 2.0, offset_y: 0.0 },
-                    PinInfo { comp_idx: 1, offset_x: -1.5, offset_y: 0.0 },
-                    PinInfo { comp_idx: 2, offset_x: 0.0, offset_y: 0.0 },
+                    PinInfo {
+                        comp_idx: 0,
+                        offset_x: 2.0,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 1,
+                        offset_x: -1.5,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 2,
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
                 ],
             },
             NetPins {
                 name: "DATA".into(),
                 pins: vec![
-                    PinInfo { comp_idx: 1, offset_x: 1.5, offset_y: 0.0 },
-                    PinInfo { comp_idx: 3, offset_x: 0.0, offset_y: 0.0 },
+                    PinInfo {
+                        comp_idx: 1,
+                        offset_x: 1.5,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 3,
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
                 ],
             },
         ],
@@ -84,12 +104,18 @@ fn optimizer_converges_on_4_component_board() {
         assert!(
             x >= half_w && x <= input.board_width - half_w,
             "comp {} x={:.2} out of bounds [{:.2}, {:.2}]",
-            i, x, half_w, input.board_width - half_w
+            i,
+            x,
+            half_w,
+            input.board_width - half_w
         );
         assert!(
             y >= half_h && y <= input.board_height - half_h,
             "comp {} y={:.2} out of bounds [{:.2}, {:.2}]",
-            i, y, half_h, input.board_height - half_h
+            i,
+            y,
+            half_h,
+            input.board_height - half_h
         );
     }
 
@@ -106,12 +132,14 @@ fn optimizer_converges_on_4_component_board() {
     assert!(
         dist_01 < diag * 0.8,
         "CLK net components 0,1 too far: {:.2} vs diag {:.2}",
-        dist_01, diag
+        dist_01,
+        diag
     );
     assert!(
         dist_02 < diag * 0.8,
         "CLK net components 0,2 too far: {:.2} vs diag {:.2}",
-        dist_02, diag
+        dist_02,
+        diag
     );
 
     // Net DATA connects 1, 3
@@ -120,7 +148,8 @@ fn optimizer_converges_on_4_component_board() {
     assert!(
         dist_13 < diag * 0.8,
         "DATA net components 1,3 too far: {:.2} vs diag {:.2}",
-        dist_13, diag
+        dist_13,
+        diag
     );
 
     // Verify diagnostics are populated
@@ -164,12 +193,14 @@ fn optimizer_respects_fixed_components() {
     assert!(
         (x0 - fixed_x).abs() < 1e-6,
         "Fixed J1 x moved: {:.6} vs {:.6}",
-        x0, fixed_x
+        x0,
+        fixed_x
     );
     assert!(
         (y0 - fixed_y).abs() < 1e-6,
         "Fixed J1 y moved: {:.6} vs {:.6}",
-        y0, fixed_y
+        y0,
+        fixed_y
     );
 
     // Unfixed U2 (comp 1) should have moved from its initial position

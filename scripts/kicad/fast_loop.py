@@ -84,6 +84,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
     # Track component→net and net→component for sibling detection.
     net_to_refs: dict[str, set[str]] = defaultdict(set)
     ref_to_nets: dict[str, set[str]] = defaultdict(set)
+    pad_refs: list[list[object]] = []
 
     for ref, fp_x, fp_y, fp_rot, start, end in footprints:
         block = content[start:end]
@@ -146,6 +147,18 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
                 # Track component↔net relationship for sibling detection.
                 net_to_refs[net].add(ref)
                 ref_to_nets[ref].add(net)
+                pad_refs.append([
+                    net,
+                    ref,
+                    pm.group(1),
+                    round(gx, 4),
+                    round(gy, 4),
+                    round(pad_hw, 3),
+                    round(pad_hh, 3),
+                    pad_layer,
+                    shape_code,
+                    round(pad_rratio, 3),
+                ])
                 # Deduplicate (same position for same net)
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
@@ -243,6 +256,8 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
             sibling_map[net] = sorted(siblings)
     if sibling_map:
         result["__sibling_nets__"] = sibling_map  # type: ignore[assignment]
+    if pad_refs:
+        result["__pad_refs__"] = pad_refs  # type: ignore[assignment]
 
     return result
 

@@ -30,7 +30,11 @@ impl DesignGraph {
         let mut s = String::with_capacity(8192);
 
         // Header
-        writeln!(s, "(kicad_pcb (version 20240108) (generator \"designgraph\") (generator_version \"0.1\")").unwrap();
+        writeln!(
+            s,
+            "(kicad_pcb (version 20240108) (generator \"designgraph\") (generator_version \"0.1\")"
+        )
+        .unwrap();
         writeln!(s).unwrap();
 
         // General section
@@ -138,20 +142,29 @@ impl DesignGraph {
 
         // Generate copper layers from stackup if available, otherwise from layer count.
         // KiCad layer IDs: 0=F.Cu, 1-30=inner, 31=B.Cu
-        let copper_layers: Vec<(u8, String, String)> = if let Some(ref stackup) = self.board.stackup {
-            stackup.iter().enumerate().map(|(i, layer_def)| {
-                // Parse "In2.Cu:GND" → name="In2.Cu", type="power"
-                let (name, layer_type) = if layer_def.contains(':') {
-                    let parts: Vec<&str> = layer_def.splitn(2, ':').collect();
-                    (parts[0].to_string(), "power".to_string())
-                } else {
-                    (layer_def.clone(), "signal".to_string())
-                };
-                let id = if name == "F.Cu" { 0u8 }
-                    else if name == "B.Cu" { 31u8 }
-                    else { i as u8 }; // inner layers use sequential IDs 1,2,3,...
-                (id, name, layer_type)
-            }).collect()
+        let copper_layers: Vec<(u8, String, String)> = if let Some(ref stackup) = self.board.stackup
+        {
+            stackup
+                .iter()
+                .enumerate()
+                .map(|(i, layer_def)| {
+                    // Parse "In2.Cu:GND" → name="In2.Cu", type="power"
+                    let (name, layer_type) = if layer_def.contains(':') {
+                        let parts: Vec<&str> = layer_def.splitn(2, ':').collect();
+                        (parts[0].to_string(), "power".to_string())
+                    } else {
+                        (layer_def.clone(), "signal".to_string())
+                    };
+                    let id = if name == "F.Cu" {
+                        0u8
+                    } else if name == "B.Cu" {
+                        31u8
+                    } else {
+                        i as u8
+                    }; // inner layers use sequential IDs 1,2,3,...
+                    (id, name, layer_type)
+                })
+                .collect()
         } else {
             if self.board.layers > 2 {
                 panic!(
@@ -208,7 +221,8 @@ impl DesignGraph {
                 "  (net_class \"{}\" \"{}\"",
                 nc.name,
                 nc.description.as_deref().unwrap_or("")
-            ).unwrap();
+            )
+            .unwrap();
             writeln!(s, "    (clearance {})", nc.clearance).unwrap();
             writeln!(s, "    (trace_width {})", nc.trace_width).unwrap();
             writeln!(s, "    (via_dia {})", nc.via_dia).unwrap();
@@ -236,12 +250,7 @@ impl DesignGraph {
         let ox = 0.0;
         let oy = 0.0;
 
-        let corners = [
-            (ox, oy),
-            (ox + w, oy),
-            (ox + w, oy + h),
-            (ox, oy + h),
-        ];
+        let corners = [(ox, oy), (ox + w, oy), (ox + w, oy + h), (ox, oy + h)];
 
         for i in 0..4 {
             let (x1, y1) = corners[i];
@@ -282,10 +291,7 @@ impl DesignGraph {
                 writeln!(s, "    (at {x:.4} {y:.4})").unwrap();
             }
             writeln!(s, "    (layer \"F.Cu\")").unwrap();
-            writeln!(
-                s,
-                "    (property \"Reference\" \"{}\"", ref_name
-            ).unwrap();
+            writeln!(s, "    (property \"Reference\" \"{}\"", ref_name).unwrap();
             writeln!(s, "      (at 0 -2)").unwrap();
             writeln!(s, "      (layer \"F.SilkS\")").unwrap();
             writeln!(s, "      (effects (font (size 1 1) (thickness 0.15)))").unwrap();
@@ -307,7 +313,11 @@ impl DesignGraph {
 
         // Find net index by name
         let net_index = |name: &str| -> usize {
-            self.nets.iter().position(|n| n.name == name).map(|i| i + 1).unwrap_or(0)
+            self.nets
+                .iter()
+                .position(|n| n.name == name)
+                .map(|i| i + 1)
+                .unwrap_or(0)
         };
 
         for trace in &routing.traces {
@@ -331,7 +341,11 @@ impl DesignGraph {
         };
 
         let net_index = |name: &str| -> usize {
-            self.nets.iter().position(|n| n.name == name).map(|i| i + 1).unwrap_or(0)
+            self.nets
+                .iter()
+                .position(|n| n.name == name)
+                .map(|i| i + 1)
+                .unwrap_or(0)
         };
 
         // Build ordered stackup for adjacency checks.
@@ -389,17 +403,31 @@ impl DesignGraph {
 #[cfg(test)]
 mod tests {
     use crate::model::{
-        Board, Component, DesignGraph, Net,
         placement::{Placement, Position},
         routing::{Routing, Trace, Via},
+        Board, Component, DesignGraph, Net,
     };
     use indexmap::IndexMap;
     use std::collections::HashMap;
 
     fn minimal_graph() -> DesignGraph {
         let mut positions = HashMap::new();
-        positions.insert("U1".into(), Position { x: 100.0, y: 80.0, rotation: 0.0 });
-        positions.insert("R1".into(), Position { x: 110.0, y: 85.0, rotation: 90.0 });
+        positions.insert(
+            "U1".into(),
+            Position {
+                x: 100.0,
+                y: 80.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R1".into(),
+            Position {
+                x: 110.0,
+                y: 85.0,
+                rotation: 90.0,
+            },
+        );
 
         DesignGraph {
             board: Board {
@@ -437,8 +465,18 @@ mod tests {
                 },
             ],
             nets: vec![
-                Net { name: "VCC".into(), pins: vec![], port: None, class: None },
-                Net { name: "GND".into(), pins: vec![], port: None, class: None },
+                Net {
+                    name: "VCC".into(),
+                    pins: vec![],
+                    port: None,
+                    class: None,
+                },
+                Net {
+                    name: "GND".into(),
+                    pins: vec![],
+                    port: None,
+                    class: None,
+                },
             ],
             constraints: None,
             placement: Some(Placement { positions }),

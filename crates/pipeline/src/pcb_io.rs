@@ -6,7 +6,9 @@ use std::process::Command;
 
 use designgraph::DesignGraph;
 use pcb_placer::constraints::{ConstraintSet, EdgeConstraint, ModulePairConstraint, Side};
-use pcb_placer::types::{Component as PlacerComponent, Netlist, NetPins, PinInfo, PlacerInput, Rect};
+use pcb_placer::types::{
+    Component as PlacerComponent, NetPins, Netlist, PinInfo, PlacerInput, Rect,
+};
 
 /// Real footprint bounding box extracted from a finalized PCB.
 #[derive(Debug, Clone)]
@@ -83,7 +85,10 @@ pub fn extract_footprint_extents(
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
         Ok(o) => {
             let stderr = String::from_utf8_lossy(&o.stderr);
-            eprintln!("  warning: extract_extents.py failed: {}", stderr.lines().next().unwrap_or("unknown"));
+            eprintln!(
+                "  warning: extract_extents.py failed: {}",
+                stderr.lines().next().unwrap_or("unknown")
+            );
             return HashMap::new();
         }
         Err(e) => {
@@ -104,8 +109,14 @@ pub fn extract_footprint_extents(
     for (ref_name, val) in parsed {
         let w = val.get("width").and_then(|v| v.as_f64()).unwrap_or(3.0);
         let h = val.get("height").and_then(|v| v.as_f64()).unwrap_or(3.0);
-        let ox = val.get("origin_offset_x").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let oy = val.get("origin_offset_y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let ox = val
+            .get("origin_offset_x")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
+        let oy = val
+            .get("origin_offset_y")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
         let mut pads: HashMap<String, (f64, f64)> = HashMap::new();
         if let Some(pads_obj) = val.get("pads").and_then(|v| v.as_object()) {
             for (pad_name, pad_pos) in pads_obj {
@@ -389,8 +400,7 @@ pub fn build_placer_input(
                     // ref first, then bare ref. Default to (0, 0) if
                     // not found (legacy behavior — pin lives at center).
                     let (ox, oy) = if let Some(extents) = real_extents {
-                        let bare_ref =
-                            comp_ref.rfind('.').map(|p| &comp_ref[p + 1..]);
+                        let bare_ref = comp_ref.rfind('.').map(|p| &comp_ref[p + 1..]);
                         let pads_map = extents
                             .get(comp_ref)
                             .or_else(|| bare_ref.and_then(|br| extents.get(br)))
@@ -446,7 +456,8 @@ pub fn build_placer_input(
         // --- Near constraints: soft force pulling ref toward target ---
         if let Some(nears) = &constraints.near {
             for nc in nears {
-                if let (Some(&a), Some(&b)) = (ref_to_idx.get(&nc.ref_), ref_to_idx.get(&nc.target)) {
+                if let (Some(&a), Some(&b)) = (ref_to_idx.get(&nc.ref_), ref_to_idx.get(&nc.target))
+                {
                     let dist = nc.max_distance.unwrap_or(10.0);
                     near_pairs.push((a, b, dist));
                 }
@@ -474,7 +485,9 @@ pub fn build_placer_input(
                 let spacing = mc.spacing.unwrap_or(2.0);
                 // Pair each header with the next (optimizer soft force)
                 for pair in mc.headers.windows(2) {
-                    if let (Some(&a), Some(&b)) = (ref_to_idx.get(&pair[0]), ref_to_idx.get(&pair[1])) {
+                    if let (Some(&a), Some(&b)) =
+                        (ref_to_idx.get(&pair[0]), ref_to_idx.get(&pair[1]))
+                    {
                         module_pairs.push((a, b, spacing));
                         module_pair_constraints.push(ModulePairConstraint {
                             ref_a: components[a].ref_name.clone(),
@@ -516,10 +529,14 @@ pub fn build_placer_input(
                             // Along X axis
                             let first_neg = if let Some(h) = header_info.first() {
                                 h.1 / 2.0 - h.3 // half_w - origin_offset_x = extent toward negative X
-                            } else { 0.0 };
+                            } else {
+                                0.0
+                            };
                             let last_pos = if let Some(h) = header_info.last() {
                                 h.1 / 2.0 + h.3 // half_w + origin_offset_x = extent toward positive X
-                            } else { 0.0 };
+                            } else {
+                                0.0
+                            };
                             (board_w, first_neg, last_pos)
                         }
                         Side::Left | Side::Right => {
@@ -528,10 +545,14 @@ pub fn build_placer_input(
                             // so pads extend more in +Y direction from origin.
                             let first_neg = if let Some(h) = header_info.first() {
                                 h.2 / 2.0 - h.4 // half_h - origin_offset_y
-                            } else { 0.0 };
+                            } else {
+                                0.0
+                            };
                             let last_pos = if let Some(h) = header_info.last() {
                                 h.2 / 2.0 + h.4 // half_h + origin_offset_y
-                            } else { 0.0 };
+                            } else {
+                                0.0
+                            };
                             (board_h, first_neg, last_pos)
                         }
                     };
@@ -558,7 +579,7 @@ pub fn build_placer_input(
                     // Both headers are centered along the edge at `center`.
                     for (hi, &(idx, ew, eh, eox, eoy, rot)) in header_info.iter().enumerate() {
                         let along_edge = center; // same position along the edge for all headers
-                        // Perpendicular: first header at edge, subsequent headers offset inward
+                                                 // Perpendicular: first header at edge, subsequent headers offset inward
                         let inward_extra = (hi as f64) * spacing;
                         let pos = match side {
                             Side::Right => {
@@ -600,7 +621,10 @@ pub fn build_placer_input(
                         let last = &header_info[header_info.len() - 1];
                         let (first_idx, _, _, _, _, _) = *first;
                         let (last_idx, _, _, _, _, _) = *last;
-                        if let (Some(&pos_a), Some(&pos_b)) = (fixed_positions.get(&first_idx), fixed_positions.get(&last_idx)) {
+                        if let (Some(&pos_a), Some(&pos_b)) = (
+                            fixed_positions.get(&first_idx),
+                            fixed_positions.get(&last_idx),
+                        ) {
                             // Exclusion zone: covers the entire module socket area
                             // with generous margins so no component overlaps
                             // header pads (fixes C7/R4 vs J2 overlap).
@@ -615,8 +639,13 @@ pub fn build_placer_input(
                                     w: x_max - x_min,
                                     h: y_max - y_min,
                                 });
-                                eprintln!("  module exclusion zone: ({:.1},{:.1}) {:.1}x{:.1}mm",
-                                    x_min, y_min, x_max - x_min, y_max - y_min);
+                                eprintln!(
+                                    "  module exclusion zone: ({:.1},{:.1}) {:.1}x{:.1}mm",
+                                    x_min,
+                                    y_min,
+                                    x_max - x_min,
+                                    y_max - y_min
+                                );
                             }
                         }
                     }
@@ -640,10 +669,22 @@ pub fn build_placer_input(
 
                     // Compute offset: spread connectors along the edge
                     let slot = match side {
-                        Side::Top => { top_count += 1; top_count }
-                        Side::Bottom => { bottom_count += 1; bottom_count }
-                        Side::Left => { left_count += 1; left_count }
-                        Side::Right => { right_count += 1; right_count }
+                        Side::Top => {
+                            top_count += 1;
+                            top_count
+                        }
+                        Side::Bottom => {
+                            bottom_count += 1;
+                            bottom_count
+                        }
+                        Side::Left => {
+                            left_count += 1;
+                            left_count
+                        }
+                        Side::Right => {
+                            right_count += 1;
+                            right_count
+                        }
                     };
                     let offset = match side {
                         Side::Top | Side::Bottom => {
@@ -658,11 +699,12 @@ pub fn build_placer_input(
                     // Rotated connectors swap width/height for positioning
                     let rot = ec.rotation.unwrap_or(0.0);
                     let (oox, ooy) = lookup_origin_offset(&components[idx].ref_name);
-                    let (ew, eh, eox, eoy) = if (rot % 180.0).abs() > 45.0 && (rot % 180.0).abs() < 135.0 {
-                        (h, w, ooy, oox) // 90°/270°: swap w/h and offsets
-                    } else {
-                        (w, h, oox, ooy)
-                    };
+                    let (ew, eh, eox, eoy) =
+                        if (rot % 180.0).abs() > 45.0 && (rot % 180.0).abs() < 135.0 {
+                            (h, w, ooy, oox) // 90°/270°: swap w/h and offsets
+                        } else {
+                            (w, h, oox, ooy)
+                        };
                     // For 180° rotation, negate origin offsets (origin flips)
                     let (eox, eoy) = if (rot % 360.0).abs() > 135.0 && (rot % 360.0).abs() < 225.0 {
                         (-eox, -eoy)
@@ -672,7 +714,15 @@ pub fn build_placer_input(
                     // Read pcb_edge_offset from constraint if available
                     let extra_offset = ec.pcb_edge_offset.unwrap_or(0.0);
                     let pos = edge_position_with_offset(
-                        side, offset, ew, eh, board_w, board_h, extra_offset, eox, eoy,
+                        side,
+                        offset,
+                        ew,
+                        eh,
+                        board_w,
+                        board_h,
+                        extra_offset,
+                        eox,
+                        eoy,
                     );
                     fixed_positions.insert(idx, pos);
                     if rot.abs() > 0.1 {
@@ -755,8 +805,9 @@ pub fn build_placer_input(
         let w = components[bga_idx].width;
         let h = components[bga_idx].height;
         let halo = 3.0; // mm clearance on each side
-        // Use initial position if available, otherwise estimate center of board
-        let (cx, cy) = initial_positions.as_ref()
+                        // Use initial position if available, otherwise estimate center of board
+        let (cx, cy) = initial_positions
+            .as_ref()
             .and_then(|pos| pos.get(bga_idx).copied())
             .unwrap_or((board_w / 3.0, board_h / 3.0));
         exclusion_zones.push(Rect {
@@ -765,9 +816,16 @@ pub fn build_placer_input(
             w: w + 2.0 * halo,
             h: h + 2.0 * halo,
         });
-        eprintln!("  BGA halo: ({:.1},{:.1}) {:.1}x{:.1}mm around {} at ({:.1},{:.1})",
-            cx - w/2.0 - halo, cy - h/2.0 - halo, w + 2.0*halo, h + 2.0*halo,
-            components[bga_idx].ref_name, cx, cy);
+        eprintln!(
+            "  BGA halo: ({:.1},{:.1}) {:.1}x{:.1}mm around {} at ({:.1},{:.1})",
+            cx - w / 2.0 - halo,
+            cy - h / 2.0 - halo,
+            w + 2.0 * halo,
+            h + 2.0 * halo,
+            components[bga_idx].ref_name,
+            cx,
+            cy
+        );
     }
 
     let n_edge = edge_constraints.len();
@@ -811,9 +869,15 @@ pub fn build_placer_input(
 /// the bbox center. This is used to compute how far the farthest pad extends
 /// from the origin in the perpendicular-to-edge direction.
 fn edge_position_with_offset(
-    side: Side, offset: f64, w: f64, h: f64,
-    board_w: f64, board_h: f64, extra_inward: f64,
-    origin_offset_x: f64, origin_offset_y: f64,
+    side: Side,
+    offset: f64,
+    w: f64,
+    h: f64,
+    board_w: f64,
+    board_h: f64,
+    extra_inward: f64,
+    origin_offset_x: f64,
+    origin_offset_y: f64,
 ) -> (f64, f64) {
     // For each edge, the critical dimension is how far the farthest pad extends
     // from the origin TOWARD the board interior (the "inward" direction).

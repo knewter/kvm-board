@@ -64,9 +64,7 @@ pub fn finalize_pcb(pcb_path: &Path, design_path: &Path) {
     cmd_args.push(pcb_path.to_str().unwrap_or_default());
     cmd_args.push(design_path.to_str().unwrap_or_default());
 
-    let output = Command::new(program)
-        .args(&cmd_args)
-        .output();
+    let output = Command::new(program).args(&cmd_args).output();
 
     match output {
         Ok(o) => {

@@ -7,7 +7,7 @@
 //! VG nodes = union of obstacle corners across all layers + src + tgt.
 //! This guarantees a via can land on any node (FreeRouting trick).
 
-use crate::geometry::{Point, CostModel, Stackup};
+use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
 use std::collections::HashMap;
 
@@ -48,8 +48,12 @@ impl ProductGraph {
         }
     }
 
-    pub fn num_nodes(&self) -> usize { self.nodes.len() }
-    pub fn num_layers(&self) -> usize { self.layer_adj.len() }
+    pub fn num_nodes(&self) -> usize {
+        self.nodes.len()
+    }
+    pub fn num_layers(&self) -> usize {
+        self.layer_adj.len()
+    }
 }
 
 /// Build the shared VG node set from the union of all-layer obstacle corners.
@@ -58,7 +62,8 @@ impl ProductGraph {
 /// Corners are perturbed outward by `corner_inflate` (~50 µm) so they don't sit
 /// exactly on the obstacle edge.
 pub fn build_vg_nodes(
-    src: Point, tgt: Point,
+    src: Point,
+    tgt: Point,
     obstacles: &LayeredObstacles,
     corner_inflate: f64,
 ) -> Vec<Point> {
@@ -67,9 +72,8 @@ pub fn build_vg_nodes(
     nodes.push(tgt);
 
     let mut seen: std::collections::HashSet<(i64, i64)> = std::collections::HashSet::new();
-    let q = |p: Point| -> (i64, i64) {
-        ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64)
-    };
+    let q =
+        |p: Point| -> (i64, i64) { ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64) };
     seen.insert(q(src));
     seen.insert(q(tgt));
 
@@ -133,10 +137,26 @@ pub fn build_vg_nodes(
     // and between each endpoint and every existing obstacle corner.
     // This creates stepping-stone nodes that are reachable via octilinear edges.
     let octi_dirs: [(f64, f64); 8] = [
-        (1.0, 0.0), (std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
-        (0.0, 1.0), (-std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2),
-        (-1.0, 0.0), (-std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2),
-        (0.0, -1.0), (std::f64::consts::FRAC_1_SQRT_2, -std::f64::consts::FRAC_1_SQRT_2),
+        (1.0, 0.0),
+        (
+            std::f64::consts::FRAC_1_SQRT_2,
+            std::f64::consts::FRAC_1_SQRT_2,
+        ),
+        (0.0, 1.0),
+        (
+            -std::f64::consts::FRAC_1_SQRT_2,
+            std::f64::consts::FRAC_1_SQRT_2,
+        ),
+        (-1.0, 0.0),
+        (
+            -std::f64::consts::FRAC_1_SQRT_2,
+            -std::f64::consts::FRAC_1_SQRT_2,
+        ),
+        (0.0, -1.0),
+        (
+            std::f64::consts::FRAC_1_SQRT_2,
+            -std::f64::consts::FRAC_1_SQRT_2,
+        ),
     ];
     let octi_step_sizes = [1.0_f64, 2.0, 5.0, 10.0, 20.0];
     for &origin in &[src, tgt] {
@@ -201,12 +221,16 @@ pub fn build_vg_nodes(
         ];
         for c in corners {
             let key = q(c);
-            if !seen.insert(key) { continue; }
+            if !seen.insert(key) {
+                continue;
+            }
             // Phase 4: drop corners that fall inside any foreign obstacle.
             // At 0.5mm BGA pitch, corners at ±0.40mm intrude into neighbor pads
             // (neighbor extends 0.15mm from its center → 0.05mm overlap). These
             // are invalid anchors — any edge through them crosses neighbor copper.
-            if point_inside_any_obstacle(c, obstacles) { continue; }
+            if point_inside_any_obstacle(c, obstacles) {
+                continue;
+            }
             nodes.push(c);
         }
     }
@@ -326,13 +350,19 @@ pub fn build_via_edges(
             // that case emitting via edges to layer 3 would push A* into a
             // nonexistent layer_adj index.
             let nl = stackup.num_layers as u8;
-            if lo >= nl { continue; }
+            if lo >= nl {
+                continue;
+            }
             let hi = hi.min(nl.saturating_sub(1));
             for from in lo..=hi {
                 for to in lo..=hi {
-                    if from == to { continue; }
+                    if from == to {
+                        continue;
+                    }
                     let cost = cost_model.via_cost[from as usize][to as usize];
-                    if !cost.is_finite() { continue; }
+                    if !cost.is_finite() {
+                        continue;
+                    }
                     out.entry((node_idx, from)).or_default().push(ViaEdge {
                         to_layer: to,
                         padstack_idx: ps_idx as u32,
@@ -348,7 +378,8 @@ pub fn build_via_edges(
 impl ProductGraph {
     /// Build the full product graph for routing one net from src to tgt.
     pub fn build(
-        src: Point, tgt: Point,
+        src: Point,
+        tgt: Point,
         obstacles: &LayeredObstacles,
         stackup: &Stackup,
         own_net: Option<&str>,
@@ -361,6 +392,10 @@ impl ProductGraph {
             .map(|layer| build_layer_edges(&nodes, obstacles, layer as u8, own_net, cost_model))
             .collect();
         let via_edges = build_via_edges(&nodes, obstacles, stackup, own_net, cost_model);
-        ProductGraph { nodes, layer_adj, via_edges }
+        ProductGraph {
+            nodes,
+            layer_adj,
+            via_edges,
+        }
     }
 }

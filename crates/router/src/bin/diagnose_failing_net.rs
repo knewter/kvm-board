@@ -112,8 +112,7 @@ fn main() {
     let bbox_y_min = src.y.min(tgt.y);
     let bbox_x_max = src.x.max(tgt.x);
     let bbox_y_max = src.y.max(tgt.y);
-    let bbox_diag =
-        ((bbox_x_max - bbox_x_min).powi(2) + (bbox_y_max - bbox_y_min).powi(2)).sqrt();
+    let bbox_diag = ((bbox_x_max - bbox_x_min).powi(2) + (bbox_y_max - bbox_y_min).powi(2)).sqrt();
     let margin = (bbox_diag * 0.5).max(5.0);
     eprintln!(
         "bbox: ({:.3}, {:.3})..({:.3}, {:.3})",
@@ -121,8 +120,7 @@ fn main() {
     );
     eprintln!("margin: {:.3} mm (diag={:.3})", margin, bbox_diag);
 
-    let local =
-        global_lo.filtered_to_bbox(bbox_x_min, bbox_y_min, bbox_x_max, bbox_y_max, margin);
+    let local = global_lo.filtered_to_bbox(bbox_x_min, bbox_y_min, bbox_x_max, bbox_y_max, margin);
     eprintln!("obstacles after filter: {}", local.all_obstacles().len());
     let mut per_layer_counts = [0usize; NUM_LAYERS];
     let mut all_layer_count = 0usize;

@@ -1,4 +1,4 @@
-use pcb_router::net_route::{NetRoute, RouteSegment, RouteVia, RouteBranch};
+use pcb_router::net_route::{NetRoute, RouteBranch, RouteSegment, RouteVia};
 use pcb_router::spatial::SpatialOracle;
 
 #[test]
@@ -14,7 +14,12 @@ fn commit_then_rollback_leaves_oracle_empty() {
     let mut oracle = SpatialOracle::new();
     let mut nr = NetRoute::new("TEST");
     nr.add_branch(RouteBranch {
-        segments: vec![RouteSegment { a: (0.0, 0.0), b: (10.0, 0.0), layer: 0, half_w: 0.05 }],
+        segments: vec![RouteSegment {
+            a: (0.0, 0.0),
+            b: (10.0, 0.0),
+            layer: 0,
+            half_w: 0.05,
+        }],
         vias: vec![],
     });
     let ids = nr.commit(&mut oracle);
@@ -36,17 +41,29 @@ fn fanout_artifact_rolled_back_with_net() {
     // when the net's routing fails.
     let mut oracle = SpatialOracle::new();
     let mut nr = NetRoute::new("AVDD33_FILT");
-    nr.add_fanout_artifact(RouteVia { x: 38.5, y: 47.3, top_layer: 0, bot_layer: 1, radius: 0.125 });
+    nr.add_fanout_artifact(RouteVia {
+        x: 38.5,
+        y: 47.3,
+        top_layer: 0,
+        bot_layer: 1,
+        radius: 0.125,
+    });
     let ids = nr.commit(&mut oracle);
-    assert_eq!(oracle.query_bbox(0, (38.0, 47.0, 39.0, 47.5), None).len(), 1,
-               "fanout via committed");
+    assert_eq!(
+        oracle.query_bbox(0, (38.0, 47.0, 39.0, 47.5), None).len(),
+        1,
+        "fanout via committed"
+    );
     nr.rollback(&mut oracle, &ids);
-    assert_eq!(oracle.query_bbox(0, (38.0, 47.0, 39.0, 47.5), None).len(), 0,
-               "fanout via gone after rollback");
+    assert_eq!(
+        oracle.query_bbox(0, (38.0, 47.0, 39.0, 47.5), None).len(),
+        0,
+        "fanout via gone after rollback"
+    );
 }
 
-use pcb_router::router::rectilinear_mst_edges;
 use pcb_router::geometry::Point;
+use pcb_router::router::rectilinear_mst_edges;
 
 #[test]
 fn mst_chain_independence_across_branches() {

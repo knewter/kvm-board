@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use pyo3::prelude::*;
 use pyo3::exceptions::{PyIOError, PyValueError};
+use pyo3::prelude::*;
 
 use crate::model::placement::{Placement, Position};
 use crate::toml_parser;
@@ -48,7 +48,11 @@ impl PyDesignGraph {
 
     /// Return a list of all component reference designators.
     fn component_refs(&self) -> Vec<String> {
-        self.inner.components.iter().map(|c| c.ref_.clone()).collect()
+        self.inner
+            .components
+            .iter()
+            .map(|c| c.ref_.clone())
+            .collect()
     }
 
     /// Return a list of all net names.
@@ -93,8 +97,7 @@ impl PyDesignGraph {
     /// Export the design to a KiCad PCB file.
     fn to_kicad_pcb(&self, path: &str) -> PyResult<()> {
         let pcb = self.inner.to_kicad_pcb();
-        std::fs::write(path, pcb)
-            .map_err(|e| PyIOError::new_err(format!("{e}")))
+        std::fs::write(path, pcb).map_err(|e| PyIOError::new_err(format!("{e}")))
     }
 
     /// Load component positions from an existing `.kicad_pcb` file.
@@ -114,7 +117,6 @@ impl PyDesignGraph {
     fn board_dimensions(&self) -> (f64, f64) {
         (self.inner.board.width, self.inner.board.height)
     }
-
 }
 
 /// The designgraph Python module.

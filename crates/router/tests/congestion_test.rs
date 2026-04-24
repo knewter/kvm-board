@@ -7,11 +7,7 @@ const F_CU: u8 = 0;
 fn simple_route(a: (f64, f64), b: (f64, f64)) -> Route3D {
     Route3D {
         net_name: "TEST".into(),
-        segments: vec![Segment3D {
-            a,
-            b,
-            layer: F_CU,
-        }],
+        segments: vec![Segment3D { a, b, layer: F_CU }],
         width: 0.2,
     }
 }

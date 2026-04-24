@@ -5,12 +5,21 @@ use pcb_router::geometry::{CostModel, Stackup};
 fn default_costs_satisfy_ordering_invariant() {
     let m = common::synthetic_4layer_cost_model();
     // bend < min via cost
-    let min_via = m.via_cost.iter().flatten()
+    let min_via = m
+        .via_cost
+        .iter()
+        .flatten()
         .filter(|&&c| c > 0.0 && c.is_finite())
         .cloned()
         .fold(f64::INFINITY, f64::min);
-    assert!(m.bend_cost_45 < min_via, "45-deg bend should be cheaper than cheapest via");
-    assert!(m.bend_cost_90 < min_via, "90-deg bend should be cheaper than cheapest via");
+    assert!(
+        m.bend_cost_45 < min_via,
+        "45-deg bend should be cheaper than cheapest via"
+    );
+    assert!(
+        m.bend_cost_90 < min_via,
+        "90-deg bend should be cheaper than cheapest via"
+    );
     // bend > 0
     assert!(m.bend_cost_45 > 0.0);
     assert!(m.bend_cost_90 > m.bend_cost_45);
@@ -24,8 +33,11 @@ fn cost_matrix_is_symmetric() {
     let m = common::synthetic_4layer_cost_model();
     for i in 0..4 {
         for j in 0..4 {
-            assert_eq!(m.via_cost[i][j], m.via_cost[j][i],
-                "cost matrix asymmetric at ({},{})", i, j);
+            assert_eq!(
+                m.via_cost[i][j], m.via_cost[j][i],
+                "cost matrix asymmetric at ({},{})",
+                i, j
+            );
         }
     }
 }
@@ -57,5 +69,9 @@ fn bga_microvia_fits_at_0_5mm_pitch() {
     let keepout = microvia.pad_diameter / 2.0 + microvia.clearance;
     let neighbor_keepout = 0.15 + microvia.clearance; // 0.30mm pad
     let gap = 0.5 - keepout - neighbor_keepout;
-    assert!(gap > 0.0, "microvia does not fit at 0.5mm BGA pitch: gap={}", gap);
+    assert!(
+        gap > 0.0,
+        "microvia does not fit at 0.5mm BGA pitch: gap={}",
+        gap
+    );
 }

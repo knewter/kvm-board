@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 
 use crate::model::{Component, Net};
 
-use super::schema::{SubcircuitToml, NetDef};
+use super::schema::{NetDef, SubcircuitToml};
 use super::LoadError;
 
 /// Resolved components and nets from a single subcircuit import.
@@ -63,11 +63,7 @@ fn resolve_components(sub: &SubcircuitToml, alias: &str) -> Vec<Component> {
 /// - Nets with a `port` field keep their port name (for cross-subcircuit wiring).
 /// - Internal nets (no port) get prefixed with `"/alias/net_name"`.
 /// - Pin references in all nets get prefixed with the alias: `"R1.pin1"` → `"alias.R1.pin1"`.
-fn resolve_nets(
-    nets: &[NetDef],
-    ports: &IndexMap<String, String>,
-    alias: &str,
-) -> Vec<Net> {
+fn resolve_nets(nets: &[NetDef], ports: &IndexMap<String, String>, alias: &str) -> Vec<Net> {
     nets.iter()
         .map(|n| {
             // Determine the resolved net name

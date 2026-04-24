@@ -3,11 +3,11 @@
 //! State packing: node_idx (u29) << 3 | layer (u3). Up to 2^29 nodes per route
 //! and up to 8 layers. Stored as u32 for cheap heap entries.
 
-use crate::vg_3d::ProductGraph;
-use crate::geometry::{Point, CostModel};
+use crate::geometry::{CostModel, Point};
 use crate::router::{Route3D, Segment3D, Via};
-use std::collections::{BinaryHeap, HashMap};
+use crate::vg_3d::ProductGraph;
 use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 
 const LAYER_BITS: u32 = 3;
 const LAYER_MASK: u32 = (1 << LAYER_BITS) - 1;
@@ -26,10 +26,14 @@ pub fn unpack(s: State) -> (u32, u8) {
 }
 
 #[inline]
-pub fn state_node(s: State) -> u32 { s >> LAYER_BITS }
+pub fn state_node(s: State) -> u32 {
+    s >> LAYER_BITS
+}
 
 #[inline]
-pub fn state_layer(s: State) -> u8 { (s & LAYER_MASK) as u8 }
+pub fn state_layer(s: State) -> u8 {
+    (s & LAYER_MASK) as u8
+}
 
 /// Octilinear distance (true minimum on a 45° / 90° grid).
 pub fn octilinear_distance(a: Point, b: Point) -> f64 {
@@ -50,7 +54,8 @@ pub fn heuristic(
 ) -> f64 {
     let (node, layer) = unpack(state);
     let geo = octilinear_distance(nodes[node as usize], nodes[goal_node as usize]);
-    let min_layer_mult = cost_model.layer_trace_cost
+    let min_layer_mult = cost_model
+        .layer_trace_cost
         .iter()
         .cloned()
         .fold(f64::INFINITY, f64::min);
@@ -104,7 +109,10 @@ pub fn search(
     let start = pack(start_node, start_layer);
     let goal = pack(goal_node, goal_layer);
     if start == goal {
-        return Some(Path { states: vec![start], g_cost: 0.0 });
+        return Some(Path {
+            states: vec![start],
+            g_cost: 0.0,
+        });
     }
 
     let mut g_score: HashMap<State, f64> = HashMap::new();
@@ -115,7 +123,10 @@ pub fn search(
     g_score.insert(start, 0.0);
     prev_dir.insert(start, None);
     let h_start = heuristic(start, goal_node, goal_layer, &graph.nodes, cost_model);
-    open.push(Reverse(HeapEntry { f: scale_cost(h_start), state: start }));
+    open.push(Reverse(HeapEntry {
+        f: scale_cost(h_start),
+        state: start,
+    }));
 
     while let Some(Reverse(HeapEntry { f: _, state: cur })) = open.pop() {
         if cur == goal {
@@ -136,9 +147,8 @@ pub fn search(
             let soft = if let Some(cong) = congestion {
                 let mid_x = (cur_pos.x + nb_pos.x) * 0.5;
                 let mid_y = (cur_pos.y + nb_pos.y) * 0.5;
-                let edge_len = ((nb_pos.x - cur_pos.x).powi(2)
-                    + (nb_pos.y - cur_pos.y).powi(2))
-                .sqrt();
+                let edge_len =
+                    ((nb_pos.x - cur_pos.x).powi(2) + (nb_pos.y - cur_pos.y).powi(2)).sqrt();
                 cong.cost_at(mid_x, mid_y, cur_layer, p_fac) * edge_len
             } else {
                 0.0
@@ -151,7 +161,10 @@ pub fn search(
                 came_from.insert(nb_state, cur);
                 prev_dir.insert(nb_state, Some(new_dir));
                 let h = heuristic(nb_state, goal_node, goal_layer, &graph.nodes, cost_model);
-                open.push(Reverse(HeapEntry { f: scale_cost(tentative + h), state: nb_state }));
+                open.push(Reverse(HeapEntry {
+                    f: scale_cost(tentative + h),
+                    state: nb_state,
+                }));
             }
         }
 
@@ -165,7 +178,10 @@ pub fn search(
                     came_from.insert(nb_state, cur);
                     prev_dir.insert(nb_state, cur_dir);
                     let h = heuristic(nb_state, goal_node, goal_layer, &graph.nodes, cost_model);
-                    open.push(Reverse(HeapEntry { f: scale_cost(tentative + h), state: nb_state }));
+                    open.push(Reverse(HeapEntry {
+                        f: scale_cost(tentative + h),
+                        state: nb_state,
+                    }));
                 }
             }
         }
@@ -193,18 +209,34 @@ fn reconstruct_path(
 fn direction_octant(a: Point, b: Point) -> (i8, i8) {
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    let sx = if dx.abs() < 1e-9 { 0 } else if dx > 0.0 { 1 } else { -1 };
-    let sy = if dy.abs() < 1e-9 { 0 } else if dy > 0.0 { 1 } else { -1 };
+    let sx = if dx.abs() < 1e-9 {
+        0
+    } else if dx > 0.0 {
+        1
+    } else {
+        -1
+    };
+    let sy = if dy.abs() < 1e-9 {
+        0
+    } else if dy > 0.0 {
+        1
+    } else {
+        -1
+    };
     (sx, sy)
 }
 
 fn bend_penalty(prev: Option<(i8, i8)>, new: (i8, i8), cost_model: &CostModel) -> f64 {
     let Some(prev) = prev else { return 0.0 };
-    if prev == new { return 0.0; }
+    if prev == new {
+        return 0.0;
+    }
     let dot = (prev.0 * new.0 + prev.1 * new.1) as f64;
     let mag_prev = ((prev.0.pow(2) + prev.1.pow(2)) as f64).sqrt();
     let mag_new = ((new.0.pow(2) + new.1.pow(2)) as f64).sqrt();
-    if mag_prev < 1e-9 || mag_new < 1e-9 { return 0.0; }
+    if mag_prev < 1e-9 || mag_new < 1e-9 {
+        return 0.0;
+    }
     let cos = dot / (mag_prev * mag_new);
     if cos > 0.7 {
         cost_model.bend_cost_45
@@ -230,13 +262,18 @@ pub fn path_to_route(
         if l0 == l1 {
             let p0 = graph.nodes[n0 as usize];
             let p1 = graph.nodes[n1 as usize];
-            segments.push(Segment3D { a: (p0.x, p0.y), b: (p1.x, p1.y), layer: l0 });
+            segments.push(Segment3D {
+                a: (p0.x, p0.y),
+                b: (p1.x, p1.y),
+                layer: l0,
+            });
         } else {
             debug_assert_eq!(n0, n1, "via edge must keep node fixed");
             let p = graph.nodes[n0 as usize];
             vias.push(Via {
                 net_name: net_name.to_string(),
-                x: p.x, y: p.y,
+                x: p.x,
+                y: p.y,
                 from_layer: l0,
                 to_layer: l1,
                 padstack_idx: 0,
@@ -265,14 +302,18 @@ pub fn coupling_reservoir(
     for w in path.states.windows(2) {
         let (n0, l0) = unpack(w[0]);
         let (n1, l1) = unpack(w[1]);
-        if l0 != l1 { continue; }
+        if l0 != l1 {
+            continue;
+        }
         let a = graph.nodes[n0 as usize];
         let b = graph.nodes[n1 as usize];
         let seg_len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
         let midx = (a.x + b.x) * 0.5;
         let midy = (a.y + b.y) * 0.5;
         for ps in &p_route.segments {
-            if ps.layer != l0 { continue; }
+            if ps.layer != l0 {
+                continue;
+            }
             if point_to_segment_distance(midx, midy, ps.a, ps.b) <= proximity {
                 reservoir += seg_len * 0.5 * cost_model.layer_trace_cost[l0 as usize];
                 break;

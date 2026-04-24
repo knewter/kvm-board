@@ -103,58 +103,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for device in &config.device {
         match device.device_type {
-            DeviceType::Qemu => {
-                match qemu::spawn(device, &config.socket_dir).await {
-                    Ok(mut instance) => {
-                        tokio::time::sleep(Duration::from_millis(200)).await;
-                        match instance.child.try_wait() {
-                            Ok(Some(status)) => {
-                                tracing::error!(
-                                    refdes = %instance.refdes,
-                                    exit_code = ?status.code(),
-                                    "QEMU exited immediately, skipping"
-                                );
-                            }
-                            _ => {
-                                device_states.push(state::DeviceState {
-                                    refdes: instance.refdes.clone(),
-                                    name: instance.name.clone(),
-                                    pid: instance.child.id().unwrap_or(0),
-                                    status: "running".into(),
-                                });
-                                all_chardev_paths.insert(
-                                    instance.refdes.clone(),
-                                    instance.chardev_socket_paths.clone(),
-                                );
-                                instances.push(instance);
-                            }
+            DeviceType::Qemu => match qemu::spawn(device, &config.socket_dir).await {
+                Ok(mut instance) => {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    match instance.child.try_wait() {
+                        Ok(Some(status)) => {
+                            tracing::error!(
+                                refdes = %instance.refdes,
+                                exit_code = ?status.code(),
+                                "QEMU exited immediately, skipping"
+                            );
+                        }
+                        _ => {
+                            device_states.push(state::DeviceState {
+                                refdes: instance.refdes.clone(),
+                                name: instance.name.clone(),
+                                pid: instance.child.id().unwrap_or(0),
+                                status: "running".into(),
+                            });
+                            all_chardev_paths.insert(
+                                instance.refdes.clone(),
+                                instance.chardev_socket_paths.clone(),
+                            );
+                            instances.push(instance);
                         }
                     }
-                    Err(e) => {
-                        tracing::error!(refdes = %device.refdes, error = %e, "Failed to spawn QEMU");
-                    }
                 }
-            }
-            DeviceType::Pipe => {
-                match qemu::create_pipe_device(device, &config.socket_dir).await {
-                    Ok(pipe) => {
-                        device_states.push(state::DeviceState {
-                            refdes: pipe.refdes.clone(),
-                            name: pipe.name.clone(),
-                            pid: 0,
-                            status: "pipe".into(),
-                        });
-                        all_chardev_paths.insert(
-                            pipe.refdes.clone(),
-                            pipe.chardev_socket_paths.clone(),
-                        );
-                        pipe_devices.push(pipe);
-                    }
-                    Err(e) => {
-                        tracing::error!(refdes = %device.refdes, error = %e, "Failed to create pipe");
-                    }
+                Err(e) => {
+                    tracing::error!(refdes = %device.refdes, error = %e, "Failed to spawn QEMU");
                 }
-            }
+            },
+            DeviceType::Pipe => match qemu::create_pipe_device(device, &config.socket_dir).await {
+                Ok(pipe) => {
+                    device_states.push(state::DeviceState {
+                        refdes: pipe.refdes.clone(),
+                        name: pipe.name.clone(),
+                        pid: 0,
+                        status: "pipe".into(),
+                    });
+                    all_chardev_paths
+                        .insert(pipe.refdes.clone(), pipe.chardev_socket_paths.clone());
+                    pipe_devices.push(pipe);
+                }
+                Err(e) => {
+                    tracing::error!(refdes = %device.refdes, error = %e, "Failed to create pipe");
+                }
+            },
         }
     }
 
@@ -313,7 +307,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    state::write_stopped_state(&config.state_file, &started_at, start_time.elapsed().as_secs());
+    state::write_stopped_state(
+        &config.state_file,
+        &started_at,
+        start_time.elapsed().as_secs(),
+    );
     tracing::info!("Stopped");
 
     Ok(())

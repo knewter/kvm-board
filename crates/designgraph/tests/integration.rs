@@ -1,13 +1,12 @@
-use std::path::Path;
-use designgraph::toml_parser::{load_design, load_constraints};
 use designgraph::model::placement::{Placement, Position};
+use designgraph::toml_parser::{load_constraints, load_design};
+use std::path::Path;
 
 #[test]
 fn test_full_pipeline() {
-    let toml_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../hardware/design/kehvm.toml");
-    let constraints_path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../hardware/constraints.toml");
+    let toml_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hardware/design/kehvm.toml");
+    let constraints_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hardware/constraints.toml");
 
     if !toml_path.exists() || !constraints_path.exists() {
         eprintln!("Skipping: design files not found");
@@ -34,7 +33,10 @@ fn test_full_pipeline() {
 
     // 2. Load constraints
     load_constraints(&mut design, &constraints_path).unwrap();
-    let constraints = design.constraints.as_ref().expect("constraints should be set");
+    let constraints = design
+        .constraints
+        .as_ref()
+        .expect("constraints should be set");
     println!(
         "Loaded {} edge, {} module, {} group, {} near constraints",
         constraints.edge.as_ref().map_or(0, |v| v.len()),
@@ -97,7 +99,10 @@ fn test_full_pipeline() {
     // Verify round-trip: positions read back should match what we wrote
     let pl = design2.placement.as_ref().unwrap();
     let first_comp = &design.components[0];
-    let pos = pl.positions.get(&first_comp.ref_).expect("first component position should round-trip");
+    let pos = pl
+        .positions
+        .get(&first_comp.ref_)
+        .expect("first component position should round-trip");
     assert!(
         (pos.x - origin_x).abs() < 0.01,
         "X position mismatch: expected {}, got {}",

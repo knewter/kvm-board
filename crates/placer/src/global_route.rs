@@ -68,10 +68,7 @@ impl CongestionGrid {
 ///
 /// Per-net weight comes from `input.net_weights` if present (defaults
 /// to 1.0). This lets failed-routing feedback amplify specific nets.
-pub fn compute_l_shape_congestion(
-    output: &PlacerOutput,
-    input: &PlacerInput,
-) -> CongestionGrid {
+pub fn compute_l_shape_congestion(output: &PlacerOutput, input: &PlacerInput) -> CongestionGrid {
     let bin_size = 1.0;
     let bins_x = (input.board_width / bin_size).ceil() as usize;
     let bins_y = (input.board_height / bin_size).ceil() as usize;
@@ -85,10 +82,7 @@ pub fn compute_l_shape_congestion(
         if net.pins.len() < 2 {
             continue;
         }
-        let weight = weights
-            .and_then(|w| w.get(net_idx))
-            .copied()
-            .unwrap_or(1.0);
+        let weight = weights.and_then(|w| w.get(net_idx)).copied().unwrap_or(1.0);
 
         // Compute pin world coordinates once via the shared helper that
         // applies rotation hints consistently across the placer
@@ -106,7 +100,17 @@ pub fn compute_l_shape_congestion(
         for w in pin_xy.windows(2) {
             let (ax, ay) = w[0];
             let (bx, by) = w[1];
-            add_l_path_demand(&mut demand, ax, ay, bx, by, weight, bin_size, bins_x, bins_y);
+            add_l_path_demand(
+                &mut demand,
+                ax,
+                ay,
+                bx,
+                by,
+                weight,
+                bin_size,
+                bins_x,
+                bins_y,
+            );
         }
     }
 
@@ -260,18 +264,32 @@ mod tests {
 
     #[test]
     fn single_net_horizontal_l_path_loads_corridor() {
-        let input = make_input(&[(5.0, 5.0, 1.0, 1.0), (15.0, 5.0, 1.0, 1.0)], &[vec![0, 1]]);
+        let input = make_input(
+            &[(5.0, 5.0, 1.0, 1.0), (15.0, 5.0, 1.0, 1.0)],
+            &[vec![0, 1]],
+        );
         let output = make_output(&[(5.0, 5.0), (15.0, 5.0)]);
         let grid = compute_l_shape_congestion(&output, &input);
         for x in 5..=15 {
-            assert!(grid.demand[5][x] > 0.0, "expected demand at ({}, 5), got {}", x, grid.demand[5][x]);
+            assert!(
+                grid.demand[5][x] > 0.0,
+                "expected demand at ({}, 5), got {}",
+                x,
+                grid.demand[5][x]
+            );
         }
-        assert_eq!(grid.demand[6][10], 0.0, "L-path should not load off-corridor cells");
+        assert_eq!(
+            grid.demand[6][10], 0.0,
+            "L-path should not load off-corridor cells"
+        );
     }
 
     #[test]
     fn diagonal_2pin_picks_one_l_orientation() {
-        let input = make_input(&[(5.0, 5.0, 1.0, 1.0), (15.0, 15.0, 1.0, 1.0)], &[vec![0, 1]]);
+        let input = make_input(
+            &[(5.0, 5.0, 1.0, 1.0), (15.0, 15.0, 1.0, 1.0)],
+            &[vec![0, 1]],
+        );
         let output = make_output(&[(5.0, 5.0), (15.0, 15.0)]);
         let grid = compute_l_shape_congestion(&output, &input);
         let h_first_load = grid.demand[5][10];
@@ -297,24 +315,39 @@ mod tests {
         );
         let output = make_output(&[(5.0, 5.0), (15.0, 5.0), (10.0, 3.0), (10.0, 15.0)]);
         let grid = compute_l_shape_congestion(&output, &input);
-        assert!(grid.demand[5][10] >= 2.0, "crossing cell should have demand from both nets");
+        assert!(
+            grid.demand[5][10] >= 2.0,
+            "crossing cell should have demand from both nets"
+        );
     }
 
     #[test]
     fn weighted_failed_net_concentrates_demand() {
         let mut input = make_input(
-            &[(5.0, 5.0, 1.0, 1.0), (15.0, 5.0, 1.0, 1.0), (5.0, 5.0, 1.0, 1.0), (15.0, 5.0, 1.0, 1.0)],
+            &[
+                (5.0, 5.0, 1.0, 1.0),
+                (15.0, 5.0, 1.0, 1.0),
+                (5.0, 5.0, 1.0, 1.0),
+                (15.0, 5.0, 1.0, 1.0),
+            ],
             &[vec![0, 1], vec![2, 3]],
         );
         input.net_weights = Some(vec![1.0, 5.0]);
         let output = make_output(&[(5.0, 5.0), (15.0, 5.0), (5.0, 5.0), (15.0, 5.0)]);
         let grid = compute_l_shape_congestion(&output, &input);
-        assert!((grid.demand[5][10] - 6.0).abs() < 1e-6, "got {}", grid.demand[5][10]);
+        assert!(
+            (grid.demand[5][10] - 6.0).abs() < 1e-6,
+            "got {}",
+            grid.demand[5][10]
+        );
     }
 
     #[test]
     fn demand_at_returns_correct_cell() {
-        let input = make_input(&[(5.0, 5.0, 1.0, 1.0), (15.0, 5.0, 1.0, 1.0)], &[vec![0, 1]]);
+        let input = make_input(
+            &[(5.0, 5.0, 1.0, 1.0), (15.0, 5.0, 1.0, 1.0)],
+            &[vec![0, 1]],
+        );
         let output = make_output(&[(5.0, 5.0), (15.0, 5.0)]);
         let grid = compute_l_shape_congestion(&output, &input);
         assert!(grid.demand_at(10.5, 5.5) > 0.0);

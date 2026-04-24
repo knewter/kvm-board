@@ -1,7 +1,5 @@
-use pcb_router::router::{
-    route_all_nets_3d_with_overrides_and_suppression, RoutingConfig,
-};
 use pcb_router::geometry::Point;
+use pcb_router::router::{route_all_nets_3d_with_overrides_and_suppression, RoutingConfig};
 
 #[test]
 fn two_overlapping_nets_both_route_in_soft_mode() {

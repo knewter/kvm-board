@@ -101,9 +101,15 @@ fn push_apart(
         } else {
             let half = total_shift / 2.0;
             let (new_ax, new_bx) = if ax < bx {
-                (clamp_x(ax - half, aw, board_w), clamp_x(bx + half, bw, board_w))
+                (
+                    clamp_x(ax - half, aw, board_w),
+                    clamp_x(bx + half, bw, board_w),
+                )
             } else {
-                (clamp_x(ax + half, aw, board_w), clamp_x(bx - half, bw, board_w))
+                (
+                    clamp_x(ax + half, aw, board_w),
+                    clamp_x(bx - half, bw, board_w),
+                )
             };
             displacement = (new_ax - ax).abs() + (new_bx - bx).abs();
             positions[i].0 = new_ax;
@@ -124,9 +130,15 @@ fn push_apart(
         } else {
             let half = total_shift / 2.0;
             let (new_ay, new_by) = if ay < by {
-                (clamp_y(ay - half, ah, board_h), clamp_y(by + half, bh, board_h))
+                (
+                    clamp_y(ay - half, ah, board_h),
+                    clamp_y(by + half, bh, board_h),
+                )
             } else {
-                (clamp_y(ay + half, ah, board_h), clamp_y(by - half, bh, board_h))
+                (
+                    clamp_y(ay + half, ah, board_h),
+                    clamp_y(by - half, bh, board_h),
+                )
             };
             displacement = (new_ay - ay).abs() + (new_by - by).abs();
             positions[i].1 = new_ay;
@@ -156,28 +168,31 @@ fn has_exclusion_zone_violation(
     exclusion_zones: &[crate::types::Rect],
 ) -> bool {
     for (i, comp) in components.iter().enumerate() {
-        if comp.fixed { continue; }
+        if comp.fixed {
+            continue;
+        }
         let (cx, cy) = positions[i];
         let hw = comp.width / 2.0;
         let hh = comp.height / 2.0;
         for zone in exclusion_zones {
             let ox = ((cx + hw).min(zone.x + zone.w) - (cx - hw).max(zone.x)).max(0.0);
             let oy = ((cy + hh).min(zone.y + zone.h) - (cy - hh).max(zone.y)).max(0.0);
-            if ox > 0.0 && oy > 0.0 { return true; }
+            if ox > 0.0 && oy > 0.0 {
+                return true;
+            }
         }
     }
     false
 }
 
 /// Push movable components out of exclusion zones. Returns displacement.
-fn enforce_exclusion_zones(
-    output: &mut PlacerOutput,
-    input: &PlacerInput,
-) -> f64 {
+fn enforce_exclusion_zones(output: &mut PlacerOutput, input: &PlacerInput) -> f64 {
     let mut disp = 0.0;
     let n = input.components.len();
     for i in 0..n {
-        if input.components[i].fixed { continue; }
+        if input.components[i].fixed {
+            continue;
+        }
         let (cx, cy) = output.positions[i];
         let hw = input.components[i].width / 2.0;
         let hh = input.components[i].height / 2.0;
@@ -231,7 +246,8 @@ pub fn legalize(
 
     // Fast path: no overlaps AND no exclusion zone violations
     let overlaps = find_overlaps(&output.positions, &input.components);
-    let has_ez = has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+    let has_ez =
+        has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
     if overlaps.is_empty() && !has_ez {
         return LegalizeResult {
             ok: true,
@@ -242,7 +258,11 @@ pub fn legalize(
 
     for iteration in 1..=max_iterations {
         let overlaps = find_overlaps(&output.positions, &input.components);
-        let has_ez = has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+        let has_ez = has_exclusion_zone_violation(
+            &output.positions,
+            &input.components,
+            &input.exclusion_zones,
+        );
         if overlaps.is_empty() && !has_ez {
             return LegalizeResult {
                 ok: true,
@@ -268,7 +288,8 @@ pub fn legalize(
 
     // Check final state
     let overlaps = find_overlaps(&output.positions, &input.components);
-    let has_ez = has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+    let has_ez =
+        has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
     LegalizeResult {
         ok: overlaps.is_empty() && !has_ez,
         iterations: max_iterations,
@@ -374,15 +395,13 @@ pub fn clearance_nudge(
 /// with similar footprint sizes. Swap-based SA preserves placement structure
 /// (no new overlaps) while allowing HPWL reduction. Only strict improvements
 /// or Boltzmann-accepted small regressions are kept.
-pub fn sa_refine(
-    output: &mut PlacerOutput,
-    input: &PlacerInput,
-    iterations: usize,
-) -> f64 {
+pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usize) -> f64 {
     use std::collections::HashSet;
 
     let n = input.components.len();
-    if n < 2 { return 0.0; }
+    if n < 2 {
+        return 0.0;
+    }
 
     let mut rng_state: u64 = input.board_width.to_bits() ^ input.board_height.to_bits();
     let mut rng = || -> f64 {
@@ -392,24 +411,40 @@ pub fn sa_refine(
         (rng_state >> 33) as f64 / (1u64 << 31) as f64
     };
 
-    let fixed: HashSet<usize> = input.components.iter().enumerate()
-        .filter(|(_, c)| c.fixed).map(|(i, _)| i).collect();
+    let fixed: HashSet<usize> = input
+        .components
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.fixed)
+        .map(|(i, _)| i)
+        .collect();
 
     // Build list of movable component indices
     let movable: Vec<usize> = (0..n).filter(|i| !fixed.contains(i)).collect();
-    if movable.len() < 2 { return 0.0; }
+    if movable.len() < 2 {
+        return 0.0;
+    }
 
     // HPWL cost function
     let hpwl = |positions: &[(f64, f64)]| -> f64 {
         let mut total = 0.0;
         for net in &input.netlist.nets {
-            if net.pins.len() < 2 { continue; }
-            let (mut xn, mut xx, mut yn, mut yx) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+            if net.pins.len() < 2 {
+                continue;
+            }
+            let (mut xn, mut xx, mut yn, mut yx) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            );
             for pin in &net.pins {
                 let (cx, cy) = positions[pin.comp_idx];
                 let (px, py) = (cx + pin.offset_x, cy + pin.offset_y);
-                xn = xn.min(px); xx = xx.max(px);
-                yn = yn.min(py); yx = yx.max(py);
+                xn = xn.min(px);
+                xx = xx.max(px);
+                yn = yn.min(py);
+                yx = yx.max(py);
             }
             total += (xx - xn) + (yx - yn);
         }
@@ -428,7 +463,9 @@ pub fn sa_refine(
         // Pick two random movable components
         let ai = (rng() * nm as f64) as usize % nm;
         let mut bi = (rng() * (nm - 1) as f64) as usize % (nm - 1);
-        if bi >= ai { bi += 1; }
+        if bi >= ai {
+            bi += 1;
+        }
         let a = movable[ai];
         let b = movable[bi];
 
@@ -447,19 +484,24 @@ pub fn sa_refine(
         // Check that the swapped components don't overlap with neighbors
         // (since sizes may differ slightly, overlap is possible after swap)
         let overlap_a = input.components.iter().enumerate().any(|(j, cj)| {
-            if j == a { return false; }
+            if j == a {
+                return false;
+            }
             let (xj, yj) = output.positions[j];
             let (xa, ya) = output.positions[a];
             (xa - xj).abs() < (wa + cj.width) / 2.0 + 0.3
                 && (ya - yj).abs() < (ha + cj.height) / 2.0 + 0.3
         });
-        let overlap_b = !overlap_a && input.components.iter().enumerate().any(|(j, cj)| {
-            if j == b || j == a { return false; }
-            let (xj, yj) = output.positions[j];
-            let (xb, yb) = output.positions[b];
-            (xb - xj).abs() < (wb + cj.width) / 2.0 + 0.3
-                && (yb - yj).abs() < (hb + cj.height) / 2.0 + 0.3
-        });
+        let overlap_b = !overlap_a
+            && input.components.iter().enumerate().any(|(j, cj)| {
+                if j == b || j == a {
+                    return false;
+                }
+                let (xj, yj) = output.positions[j];
+                let (xb, yb) = output.positions[b];
+                (xb - xj).abs() < (wb + cj.width) / 2.0 + 0.3
+                    && (yb - yj).abs() < (hb + cj.height) / 2.0 + 0.3
+            });
 
         if overlap_a || overlap_b {
             output.positions.swap(a, b); // undo
@@ -494,8 +536,18 @@ mod tests {
             board_width: 100.0,
             board_height: 100.0,
             components: vec![
-                Component { ref_name: "U1".into(), width: 10.0, height: 10.0, fixed: false },
-                Component { ref_name: "U2".into(), width: 10.0, height: 10.0, fixed: false },
+                Component {
+                    ref_name: "U1".into(),
+                    width: 10.0,
+                    height: 10.0,
+                    fixed: false,
+                },
+                Component {
+                    ref_name: "U2".into(),
+                    width: 10.0,
+                    height: 10.0,
+                    fixed: false,
+                },
             ],
             netlist: Default::default(),
             near_pairs: vec![],
@@ -511,7 +563,10 @@ mod tests {
             positions: vec![(20.0, 50.0), (80.0, 50.0)],
             rotations: vec![0.0; 2],
             diagnostics: crate::types::PlacerDiagnostics {
-                iterations: 0, final_wl: 0.0, final_overflow: 0.0, final_loss: 0.0,
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
             },
         };
         let result = legalize(&mut output, &input, 100);
@@ -525,15 +580,21 @@ mod tests {
         let input = PlacerInput {
             board_width: 100.0,
             board_height: 100.0,
-            components: vec![
-                Component { ref_name: "R1".into(), width: 4.0, height: 2.0, fixed: false },
-            ],
+            components: vec![Component {
+                ref_name: "R1".into(),
+                width: 4.0,
+                height: 2.0,
+                fixed: false,
+            }],
             netlist: Default::default(),
             near_pairs: vec![],
             module_pairs: vec![],
-            exclusion_zones: vec![
-                Rect { x: 40.0, y: 40.0, w: 20.0, h: 20.0 },
-            ],
+            exclusion_zones: vec![Rect {
+                x: 40.0,
+                y: 40.0,
+                w: 20.0,
+                h: 20.0,
+            }],
             bga_indices: vec![],
             bga_radii: vec![],
             initial_positions: None,
@@ -545,7 +606,10 @@ mod tests {
             positions: vec![(50.0, 50.0)],
             rotations: vec![0.0],
             diagnostics: crate::types::PlacerDiagnostics {
-                iterations: 0, final_wl: 0.0, final_overflow: 0.0, final_loss: 0.0,
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
             },
         };
         let result = legalize(&mut output, &input, 100);
@@ -556,6 +620,9 @@ mod tests {
         let hh = 1.0;
         let inside_x = cx - hw < 60.0 && cx + hw > 40.0;
         let inside_y = cy - hh < 60.0 && cy + hh > 40.0;
-        assert!(!(inside_x && inside_y), "Component should be pushed out of exclusion zone, but at ({cx}, {cy})");
+        assert!(
+            !(inside_x && inside_y),
+            "Component should be pushed out of exclusion zone, but at ({cx}, {cy})"
+        );
     }
 }

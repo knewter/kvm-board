@@ -37,8 +37,18 @@ fn make_output(positions: Vec<(f64, f64)>) -> PlacerOutput {
 fn legalize_resolves_overlapping_pair() {
     let input = make_input(
         vec![
-            Component { ref_name: "U1".into(), width: 10.0, height: 10.0, fixed: false },
-            Component { ref_name: "U2".into(), width: 10.0, height: 10.0, fixed: false },
+            Component {
+                ref_name: "U1".into(),
+                width: 10.0,
+                height: 10.0,
+                fixed: false,
+            },
+            Component {
+                ref_name: "U2".into(),
+                width: 10.0,
+                height: 10.0,
+                fixed: false,
+            },
         ],
         120.0,
         92.0,
@@ -49,7 +59,10 @@ fn legalize_resolves_overlapping_pair() {
     let result = legalize(&mut output, &input, 200);
 
     assert!(result.ok, "legalization should resolve overlap");
-    assert!(result.iterations > 0, "should have taken at least 1 iteration");
+    assert!(
+        result.iterations > 0,
+        "should have taken at least 1 iteration"
+    );
     assert!(result.total_displacement > 0.0);
 
     // After legalization, AABBs must not overlap
@@ -71,8 +84,18 @@ fn legalize_resolves_overlapping_pair() {
 fn legalize_respects_fixed() {
     let input = make_input(
         vec![
-            Component { ref_name: "J1".into(), width: 10.0, height: 10.0, fixed: true },
-            Component { ref_name: "U1".into(), width: 10.0, height: 10.0, fixed: false },
+            Component {
+                ref_name: "J1".into(),
+                width: 10.0,
+                height: 10.0,
+                fixed: true,
+            },
+            Component {
+                ref_name: "U1".into(),
+                width: 10.0,
+                height: 10.0,
+                fixed: false,
+            },
         ],
         120.0,
         92.0,
@@ -93,8 +116,7 @@ fn legalize_respects_fixed() {
     );
     // U1 must have moved
     assert!(
-        (output.positions[1].0 - 32.0).abs() > 0.1
-            || (output.positions[1].1 - 46.0).abs() > 0.1,
+        (output.positions[1].0 - 32.0).abs() > 0.1 || (output.positions[1].1 - 46.0).abs() > 0.1,
         "unfixed U1 should have moved: {:?}",
         output.positions[1]
     );

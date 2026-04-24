@@ -44,17 +44,11 @@ pub fn resolve_connections(dg: &DesignGraph, devices: &[DeviceConfig]) -> Vec<Ne
                 continue;
             }
             // Store with full ref
-            pin_to_net.insert(
-                (comp.ref_.clone(), pad_name.clone()),
-                net_name.clone(),
-            );
+            pin_to_net.insert((comp.ref_.clone(), pad_name.clone()), net_name.clone());
             // Also store with suffix (part after last '.')
             if let Some(suffix) = comp.ref_.rsplit('.').next() {
                 if suffix != comp.ref_ {
-                    pin_to_net.insert(
-                        (suffix.to_string(), pad_name.clone()),
-                        net_name.clone(),
-                    );
+                    pin_to_net.insert((suffix.to_string(), pad_name.clone()), net_name.clone());
                 }
             }
         }
@@ -85,10 +79,7 @@ pub fn resolve_connections(dg: &DesignGraph, devices: &[DeviceConfig]) -> Vec<Ne
                     pin_name: pin_name.clone(),
                 };
 
-                net_endpoints
-                    .entry(net_name)
-                    .or_default()
-                    .push(endpoint);
+                net_endpoints.entry(net_name).or_default().push(endpoint);
             }
         }
     }
@@ -186,12 +177,20 @@ mod tests {
         ]);
 
         let devices = vec![
-            make_device("U1", "ESP32-S3", vec![("UART1_TX", "GPIO17"), ("UART1_RX", "GPIO18")]),
+            make_device(
+                "U1",
+                "ESP32-S3",
+                vec![("UART1_TX", "GPIO17"), ("UART1_RX", "GPIO18")],
+            ),
             make_device("U2", "Duo S", vec![("UART0_TX", "RX"), ("UART0_RX", "TX")]),
         ];
 
         let connections = resolve_connections(&dg, &devices);
-        assert_eq!(connections.len(), 2, "Expected 2 connections (UART_TX and UART_RX nets)");
+        assert_eq!(
+            connections.len(),
+            2,
+            "Expected 2 connections (UART_TX and UART_RX nets)"
+        );
 
         for conn in &connections {
             assert_eq!(conn.endpoints.len(), 2, "Each net should have 2 endpoints");
@@ -242,9 +241,7 @@ mod tests {
         ]);
 
         // Only U1 is a device; R1 is passive, not in devices list
-        let devices = vec![
-            make_device("U1", "ESP32-S3", vec![("UART1_TX", "GPIO17")]),
-        ];
+        let devices = vec![make_device("U1", "ESP32-S3", vec![("UART1_TX", "GPIO17")])];
 
         let connections = resolve_connections(&dg, &devices);
 

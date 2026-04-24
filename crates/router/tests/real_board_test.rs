@@ -34,7 +34,10 @@ fn real_board_routes_at_least_half_of_nets() {
 
     let pads_obj = v["pad_positions"].as_object().expect("pad_positions");
 
-    let routing_defaults = v["routing_defaults"].as_object().cloned().unwrap_or_default();
+    let routing_defaults = v["routing_defaults"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
     let clearance = routing_defaults
         .get("clearance")
         .and_then(|x| x.as_f64())
@@ -47,11 +50,7 @@ fn real_board_routes_at_least_half_of_nets() {
 
     // Build obstacles from EVERY pad in the fixture (signal + power + PTH).
     // Skip non-pad metadata keys like __sibling_nets__ and __layer_prefs__.
-    let metadata_keys: HashSet<&str> = [
-        "__sibling_nets__",
-        "__layer_prefs__",
-        "__diff_pairs__",
-    ]
+    let metadata_keys: HashSet<&str> = ["__sibling_nets__", "__layer_prefs__", "__diff_pairs__"]
         .iter()
         .copied()
         .collect();

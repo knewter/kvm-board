@@ -1,9 +1,9 @@
 pub mod config;
-pub mod types;
-pub mod netlist;
-pub mod gradient;
-pub mod density;
-pub mod optimizer;
-pub mod legalize;
 pub mod constraints;
+pub mod density;
 pub mod global_route;
+pub mod gradient;
+pub mod legalize;
+pub mod netlist;
+pub mod optimizer;
+pub mod types;

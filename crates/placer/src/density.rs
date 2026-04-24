@@ -8,7 +8,7 @@ use crate::types::Rect;
 pub struct DensityGrid {
     pub bins_x: usize,
     pub bins_y: usize,
-    pub bin_size: f64, // µm
+    pub bin_size: f64,       // µm
     pub grid: Vec<Vec<f64>>, // [bins_y][bins_x] — density in [0, 1+]
     pub target: f64,
 }
