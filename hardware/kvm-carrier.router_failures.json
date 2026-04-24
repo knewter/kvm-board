@@ -1,21 +1,21 @@
 {
   "counts_by_kind": {
-    "main_route_failed": 39,
-    "partial_route_failed": 9,
-    "rescue_failed": 5,
-    "ripup_exhausted": 17,
-    "via_track_collision_drop": 22
+    "main_route_failed": 33,
+    "partial_route_failed": 3,
+    "rescue_failed": 11,
+    "ripup_exhausted": 10,
+    "trace_pad_collision_drop": 1,
+    "via_track_collision_drop": 4
   },
   "failed_nets": [
-    "CSI_D0P",
-    "DDC_SDA",
-    "GND",
-    "+1V2",
-    "TC358743_RESETN",
+    "CSI_D1N",
+    "HDMID0N",
+    "HDMID2P",
     "I2C_SDA",
-    "HDMID1P"
+    "TC358743_RESETN",
+    "USB_CC2"
   ],
-  "failure_record_count": 92,
+  "failure_record_count": 62,
   "fragment_nets": 46,
   "records": [
     {
@@ -24,11 +24,25 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 1,
-        "x": 40.9885,
-        "y": 47.8197
+        "x": 38.4885,
+        "y": 48.8197
       },
-      "net_name": "CSI_D1N",
+      "net_name": "HDMID2N",
       "stage": "pathfinder.order0.pass0"
+    },
+    {
+      "blockers": [
+        "HDMICN"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1N",
+      "stage": "pathfinder.order0.pass1"
     },
     {
       "blockers": [],
@@ -40,19 +54,51 @@
         "y": 48.8197
       },
       "net_name": "HDMID2N",
-      "stage": "pathfinder.order0.pass0"
+      "stage": "pathfinder.order0.pass1"
     },
     {
-      "blockers": [],
+      "blockers": [
+        "HDMICN"
+      ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
       "location": {
         "layer": 1,
-        "x": 40.9885,
+        "x": 38.4885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1N",
+      "stage": "pathfinder.order0.pass2"
+    },
+    {
+      "blockers": [
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/AVDD33_FILT"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 41.4885,
         "y": 47.3197
       },
-      "net_name": "CSI_CKN",
-      "stage": "pathfinder.order0.pass1"
+      "net_name": "CSI_CKP",
+      "stage": "pathfinder.order0.pass2"
+    },
+    {
+      "blockers": [
+        "CSI_CKN",
+        "__pad_obstacle__unconnected-(U5-PadG7)"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 40.9885,
+        "y": 48.3197
+      },
+      "net_name": "CSI_D0N",
+      "stage": "pathfinder.order0.pass2"
     },
     {
       "blockers": [],
@@ -64,114 +110,13 @@
         "y": 47.8197
       },
       "net_name": "CSI_D1N",
-      "stage": "pathfinder.order0.pass1"
-    },
-    {
-      "blockers": [
-        "HDMICN"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "pathfinder.order0.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order0.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "7 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 0,
-        "x": 48.7578,
-        "y": 21.7974
-      },
-      "net_name": "+5V",
-      "stage": "pathfinder.order0.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order0.pass2"
-    },
-    {
-      "blockers": [
-        "HDMICN"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "pathfinder.order0.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "pathfinder.order0.pass2"
-    },
-    {
-      "blockers": [
-        "CSI_D0N"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 47.8197
-      },
-      "net_name": "CSI_D1P",
-      "stage": "pathfinder.order0.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.9885,
-        "y": 49.3197
-      },
-      "net_name": "DDC_SDA",
       "stage": "pathfinder.order0.pass2"
     },
     {
       "blockers": [
         "HDMICP",
-        "HDMICN"
+        "HDMICN",
+        "CEC"
       ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
@@ -184,8 +129,20 @@
       "stage": "pathfinder.order0.pass2"
     },
     {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 37.9885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1P",
+      "stage": "pathfinder.order0.pass2"
+    },
+    {
       "blockers": [
-        "CEC"
+        "HDMID1P"
       ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
@@ -195,18 +152,6 @@
         "y": 48.8197
       },
       "net_name": "HDMID2P",
-      "stage": "pathfinder.order0.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 39.4885,
-        "y": 49.8197
-      },
-      "net_name": "I2C_SCL",
       "stage": "pathfinder.order0.pass2"
     },
     {
@@ -227,11 +172,11 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 1,
-        "x": 40.9885,
-        "y": 47.8197
+        "x": 39.9885,
+        "y": 49.3197
       },
-      "net_name": "CSI_D1N",
-      "stage": "pathfinder.order1.pass0"
+      "net_name": "TC358743_RESETN",
+      "stage": "pathfinder.order0.pass2"
     },
     {
       "blockers": [],
@@ -246,16 +191,74 @@
       "stage": "pathfinder.order1.pass0"
     },
     {
+      "blockers": [
+        "HDMICN"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1N",
+      "stage": "pathfinder.order1.pass1"
+    },
+    {
       "blockers": [],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
       "location": {
         "layer": 1,
-        "x": 40.9885,
+        "x": 38.4885,
+        "y": 48.8197
+      },
+      "net_name": "HDMID2N",
+      "stage": "pathfinder.order1.pass1"
+    },
+    {
+      "blockers": [
+        "HDMICN"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1N",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
+      "blockers": [
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/AVDD33_FILT"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 41.4885,
         "y": 47.3197
       },
-      "net_name": "CSI_CKN",
-      "stage": "pathfinder.order1.pass1"
+      "net_name": "CSI_CKP",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
+      "blockers": [
+        "CSI_CKN",
+        "__pad_obstacle__unconnected-(U5-PadG7)"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 40.9885,
+        "y": 48.3197
+      },
+      "net_name": "CSI_D0N",
+      "stage": "pathfinder.order1.pass2"
     },
     {
       "blockers": [],
@@ -267,116 +270,13 @@
         "y": 47.8197
       },
       "net_name": "CSI_D1N",
-      "stage": "pathfinder.order1.pass1"
-    },
-    {
-      "blockers": [
-        "HDMICN"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "pathfinder.order1.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order1.pass1"
-    },
-    {
-      "blockers": [
-        "HDMID0N"
-      ],
-      "detail": "7 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 0,
-        "x": 48.7578,
-        "y": 21.7974
-      },
-      "net_name": "+5V",
-      "stage": "pathfinder.order1.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order1.pass2"
-    },
-    {
-      "blockers": [
-        "HDMICN"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "pathfinder.order1.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "pathfinder.order1.pass2"
-    },
-    {
-      "blockers": [
-        "CSI_D0N"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 47.8197
-      },
-      "net_name": "CSI_D1P",
-      "stage": "pathfinder.order1.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.9885,
-        "y": 49.3197
-      },
-      "net_name": "DDC_SDA",
       "stage": "pathfinder.order1.pass2"
     },
     {
       "blockers": [
         "HDMICP",
-        "HDMICN"
+        "HDMICN",
+        "CEC"
       ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
@@ -389,8 +289,20 @@
       "stage": "pathfinder.order1.pass2"
     },
     {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 37.9885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1P",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
       "blockers": [
-        "CEC"
+        "HDMID1P"
       ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
@@ -400,18 +312,6 @@
         "y": 48.8197
       },
       "net_name": "HDMID2P",
-      "stage": "pathfinder.order1.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 39.4885,
-        "y": 49.8197
-      },
-      "net_name": "I2C_SCL",
       "stage": "pathfinder.order1.pass2"
     },
     {
@@ -432,156 +332,111 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 1,
-        "x": 40.9885,
-        "y": 47.8197
-      },
-      "net_name": "CSI_D1N",
-      "stage": "pathfinder.order2.pass0"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order2.pass0"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 40.9885,
-        "y": 47.3197
-      },
-      "net_name": "CSI_CKN",
-      "stage": "pathfinder.order2.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 40.9885,
-        "y": 47.8197
-      },
-      "net_name": "CSI_D1N",
-      "stage": "pathfinder.order2.pass1"
-    },
-    {
-      "blockers": [
-        "HDMICN"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "pathfinder.order2.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order2.pass1"
-    },
-    {
-      "blockers": [
-        "HDMID0N"
-      ],
-      "detail": "7 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 0,
-        "x": 48.7578,
-        "y": 21.7974
-      },
-      "net_name": "+5V",
-      "stage": "pathfinder.order2.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
-      },
-      "net_name": "HDMID2N",
-      "stage": "pathfinder.order2.pass2"
-    },
-    {
-      "blockers": [
-        "HDMICN"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "pathfinder.order2.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "pathfinder.order2.pass2"
-    },
-    {
-      "blockers": [
-        "CSI_D0N"
-      ],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 47.8197
-      },
-      "net_name": "CSI_D1P",
-      "stage": "pathfinder.order2.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 38.9885,
+        "x": 39.9885,
         "y": 49.3197
       },
-      "net_name": "DDC_SDA",
+      "net_name": "TC358743_RESETN",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.8197
+      },
+      "net_name": "HDMID2N",
+      "stage": "pathfinder.order2.pass0"
+    },
+    {
+      "blockers": [
+        "HDMICN"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1N",
+      "stage": "pathfinder.order2.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.8197
+      },
+      "net_name": "HDMID2N",
+      "stage": "pathfinder.order2.pass1"
+    },
+    {
+      "blockers": [
+        "HDMICN"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1N",
+      "stage": "pathfinder.order2.pass2"
+    },
+    {
+      "blockers": [
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/AVDD33_FILT"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 41.4885,
+        "y": 47.3197
+      },
+      "net_name": "CSI_CKP",
+      "stage": "pathfinder.order2.pass2"
+    },
+    {
+      "blockers": [
+        "CSI_CKN",
+        "__pad_obstacle__unconnected-(U5-PadG7)"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 40.9885,
+        "y": 48.3197
+      },
+      "net_name": "CSI_D0N",
+      "stage": "pathfinder.order2.pass2"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 40.9885,
+        "y": 47.8197
+      },
+      "net_name": "CSI_D1N",
       "stage": "pathfinder.order2.pass2"
     },
     {
       "blockers": [
         "HDMICP",
-        "HDMICN"
+        "HDMICN",
+        "CEC"
       ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
@@ -594,8 +449,20 @@
       "stage": "pathfinder.order2.pass2"
     },
     {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 1,
+        "x": 37.9885,
+        "y": 48.3197
+      },
+      "net_name": "HDMID1P",
+      "stage": "pathfinder.order2.pass2"
+    },
+    {
       "blockers": [
-        "CEC"
+        "HDMID1P"
       ],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
@@ -614,242 +481,98 @@
       "location": {
         "layer": 1,
         "x": 39.4885,
-        "y": 49.8197
-      },
-      "net_name": "I2C_SCL",
-      "stage": "pathfinder.order2.pass2"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 1,
-        "x": 39.4885,
         "y": 49.3197
       },
       "net_name": "I2C_SDA",
       "stage": "pathfinder.order2.pass2"
     },
     {
-      "blockers": [
-        "DDC_SCL",
-        "CEC",
-        "DDC_SCL",
-        "HDMID0P",
-        "DDC_SCL",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMICP",
-        "DDC_SCL",
-        "HDMI_HPD",
-        "CEC",
-        "HDMID0P",
-        "CEC",
-        "HDMICN",
-        "CEC",
-        "HDMICP",
-        "CEC",
-        "HDMI_HPD",
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMICP",
-        "HDMID0P",
-        "HDMI_HPD",
-        "HDMICN",
-        "HDMICP",
-        "HDMICN",
-        "HDMI_HPD",
-        "HDMICP",
-        "HDMI_HPD"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
       "location": {
         "layer": 1,
-        "x": 38.4885,
-        "y": 48.8197
+        "x": 39.9885,
+        "y": 49.3197
       },
-      "net_name": "HDMID2N",
-      "stage": "ripup.iter0"
+      "net_name": "TC358743_RESETN",
+      "stage": "pathfinder.order2.pass2"
     },
     {
       "blockers": [
-        "DDC_SCL",
-        "CEC",
-        "DDC_SCL",
-        "HDMID0P",
-        "DDC_SCL",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMICP",
-        "DDC_SCL",
-        "",
-        "1V8",
-        "CEC",
-        "HDMID0P",
-        "CEC",
-        "HDMICN",
-        "CEC",
-        "HDMICP",
-        "CEC",
-        "",
-        "1V8",
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMICP",
-        "HDMID0P",
-        "",
-        "1V8",
-        "HDMICN",
-        "HDMICP",
-        "HDMICN",
-        "",
-        "1V8",
-        "HDMICP",
-        "",
-        "1V8"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "ripup.iter0"
-    },
-    {
-      "blockers": [
-        "HDMI_HPD",
-        "CSI_CKP",
-        "HDMI_HPD",
         "CSI_D0N",
-        "HDMI_HPD",
-        "CSI_CKN",
-        "HDMI_HPD",
-        "CSI_D1N",
-        "HDMI_HPD",
-        "DDC_SCL",
-        "CSI_CKP",
-        "CSI_D0N",
-        "CSI_CKP",
-        "CSI_CKN",
-        "CSI_CKP",
-        "CSI_D1N",
-        "CSI_CKP",
-        "DDC_SCL",
+        "CSI_D0P",
         "CSI_D0N",
         "CSI_CKN",
         "CSI_D0N",
-        "CSI_D1N",
+        "CSI_D1P",
+        "CSI_D0N",
+        "CSI_CKP",
         "CSI_D0N",
         "DDC_SCL",
+        "CSI_D0P",
         "CSI_CKN",
-        "CSI_D1N",
+        "CSI_D0P",
+        "CSI_D1P",
+        "CSI_D0P",
+        "CSI_CKP",
+        "CSI_D0P",
+        "DDC_SCL",
+        "CSI_CKN",
+        "CSI_D1P",
+        "CSI_CKN",
+        "CSI_CKP",
         "CSI_CKN",
         "DDC_SCL",
-        "CSI_D1N",
+        "CSI_D1P",
+        "CSI_CKP",
+        "CSI_D1P",
+        "DDC_SCL",
+        "CSI_CKP",
         "DDC_SCL"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
       "location": {
         "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
+        "x": 40.9885,
+        "y": 47.8197
       },
-      "net_name": "CSI_D0P",
+      "net_name": "CSI_D1N",
       "stage": "ripup.iter0"
     },
     {
       "blockers": [
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "CEC",
-        "HDMID0P",
-        "DDC_SCL",
-        "HDMID0P",
-        "",
-        "1V8",
-        "HDMID0P",
-        "/hdmi/AVDD33_FILT",
-        "HDMICN",
-        "CEC",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMICN",
-        "",
-        "1V8",
-        "HDMICN",
-        "/hdmi/AVDD33_FILT",
-        "CEC",
-        "DDC_SCL",
-        "CEC",
-        "",
-        "1V8",
-        "CEC",
-        "/hdmi/AVDD33_FILT",
-        "DDC_SCL",
-        "",
-        "1V8",
-        "DDC_SCL",
-        "/hdmi/AVDD33_FILT",
-        "",
-        "1V8",
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 38.9885,
-        "y": 49.3197
-      },
-      "net_name": "DDC_SDA",
-      "stage": "ripup.iter0"
-    },
-    {
-      "blockers": [
-        "CEC",
-        "DDC_SCL",
-        "CEC",
-        "HDMID0P",
-        "CEC",
-        "HDMICN",
-        "CEC",
+        "HDMICP",
         "HDMI_HPD",
-        "CEC",
-        "",
-        "1V8",
-        "DDC_SCL",
+        "HDMICP",
         "HDMID0P",
+        "HDMICP",
+        "DDC_SDA",
+        "HDMICP",
         "DDC_SCL",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMI_HPD",
-        "DDC_SCL",
-        "",
-        "1V8",
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
+        "HDMICP",
+        "HDMID1P",
         "HDMI_HPD",
         "HDMID0P",
-        "",
-        "1V8",
-        "HDMICN",
         "HDMI_HPD",
-        "HDMICN",
-        "",
-        "1V8",
+        "DDC_SDA",
         "HDMI_HPD",
-        "",
-        "1V8"
+        "DDC_SCL",
+        "HDMI_HPD",
+        "HDMID1P",
+        "HDMID0P",
+        "DDC_SDA",
+        "HDMID0P",
+        "DDC_SCL",
+        "HDMID0P",
+        "HDMID1P",
+        "DDC_SDA",
+        "DDC_SCL",
+        "DDC_SDA",
+        "HDMID1P",
+        "DDC_SCL",
+        "HDMID1P"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
@@ -863,274 +586,92 @@
     },
     {
       "blockers": [
-        "",
-        "5V",
-        "",
-        "2V5",
-        "",
-        "5V",
-        "I2C_SDA",
-        "",
-        "5V",
-        "USB_CC2",
-        "",
-        "5V",
-        "TC358743_RESETN",
-        "",
-        "5V",
-        "/hdmi/AVDD12_FILT",
-        "",
-        "2V5",
-        "I2C_SDA",
-        "",
-        "2V5",
-        "USB_CC2",
-        "",
-        "2V5",
-        "TC358743_RESETN",
-        "",
-        "2V5",
-        "/hdmi/AVDD12_FILT",
-        "I2C_SDA",
-        "USB_CC2",
-        "I2C_SDA",
-        "TC358743_RESETN",
-        "I2C_SDA",
-        "/hdmi/AVDD12_FILT",
-        "USB_CC2",
-        "TC358743_RESETN",
-        "USB_CC2",
-        "/hdmi/AVDD12_FILT",
-        "TC358743_RESETN",
-        "/hdmi/AVDD12_FILT"
+        "HDMI_HPD",
+        "HDMID0P",
+        "HDMI_HPD",
+        "DDC_SDA",
+        "HDMI_HPD",
+        "DDC_SCL",
+        "HDMI_HPD",
+        "HDMICP",
+        "HDMI_HPD",
+        "HDMID1N",
+        "HDMID0P",
+        "DDC_SDA",
+        "HDMID0P",
+        "DDC_SCL",
+        "HDMID0P",
+        "HDMICP",
+        "HDMID0P",
+        "HDMID1N",
+        "DDC_SDA",
+        "DDC_SCL",
+        "DDC_SDA",
+        "HDMICP",
+        "DDC_SDA",
+        "HDMID1N",
+        "DDC_SCL",
+        "HDMICP",
+        "DDC_SCL",
+        "HDMID1N",
+        "HDMICP",
+        "HDMID1N"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
       "location": {
         "layer": 1,
-        "x": 39.4885,
-        "y": 49.8197
-      },
-      "net_name": "I2C_SCL",
-      "stage": "ripup.iter0"
-    },
-    {
-      "blockers": [
-        "I2C_SCL",
-        "",
-        "5V",
-        "I2C_SCL",
-        "",
-        "2V5",
-        "I2C_SCL",
-        "USB_CC2",
-        "I2C_SCL",
-        "/hdmi/AVDD12_FILT",
-        "I2C_SCL",
-        "TC358743_RESETN",
-        "",
-        "5V",
-        "",
-        "2V5",
-        "",
-        "5V",
-        "USB_CC2",
-        "",
-        "5V",
-        "/hdmi/AVDD12_FILT",
-        "",
-        "5V",
-        "TC358743_RESETN",
-        "",
-        "2V5",
-        "USB_CC2",
-        "",
-        "2V5",
-        "/hdmi/AVDD12_FILT",
-        "",
-        "2V5",
-        "TC358743_RESETN",
-        "USB_CC2",
-        "/hdmi/AVDD12_FILT",
-        "USB_CC2",
-        "TC358743_RESETN",
-        "/hdmi/AVDD12_FILT",
-        "TC358743_RESETN"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 39.4885,
-        "y": 49.3197
-      },
-      "net_name": "I2C_SDA",
-      "stage": "ripup.iter0"
-    },
-    {
-      "blockers": [
-        "DDC_SCL",
-        "HDMI_HPD",
-        "DDC_SCL",
-        "CEC",
-        "DDC_SCL",
-        "HDMID0P",
-        "DDC_SCL",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMID0N",
-        "HDMI_HPD",
-        "CEC",
-        "HDMI_HPD",
-        "HDMID0P",
-        "HDMI_HPD",
-        "HDMICN",
-        "HDMI_HPD",
-        "HDMID0N",
-        "CEC",
-        "HDMID0P",
-        "CEC",
-        "HDMICN",
-        "CEC",
-        "HDMID0N",
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMID0N",
-        "HDMICN",
-        "HDMID0N"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
+        "x": 37.9885,
         "y": 48.8197
       },
-      "net_name": "HDMID2N",
-      "stage": "ripup.iter1"
+      "net_name": "HDMID2P",
+      "stage": "ripup.iter0"
     },
     {
       "blockers": [
-        "DDC_SCL",
-        "HDMI_HPD",
-        "DDC_SCL",
-        "CEC",
-        "DDC_SCL",
-        "HDMID0P",
-        "DDC_SCL",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMID0N",
-        "HDMI_HPD",
-        "CEC",
-        "HDMI_HPD",
-        "HDMID0P",
-        "HDMI_HPD",
-        "HDMICN",
-        "HDMI_HPD",
-        "HDMID0N",
-        "CEC",
-        "HDMID0P",
-        "CEC",
-        "HDMICN",
-        "CEC",
-        "HDMID0N",
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMID0N",
-        "HDMICN",
-        "HDMID0N"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1N",
-      "stage": "ripup.iter1"
-    },
-    {
-      "blockers": [
-        "CSI_CKP",
-        "CSI_D0N",
-        "CSI_CKP",
-        "HDMI_HPD",
-        "CSI_CKP",
-        "CSI_D1N",
-        "CSI_CKP",
-        "CSI_CKN",
-        "CSI_CKP",
-        "CSI_D1P",
-        "CSI_D0N",
-        "HDMI_HPD",
-        "CSI_D0N",
-        "CSI_D1N",
-        "CSI_D0N",
-        "CSI_CKN",
-        "CSI_D0N",
-        "CSI_D1P",
-        "HDMI_HPD",
-        "CSI_D1N",
-        "HDMI_HPD",
-        "CSI_CKN",
-        "HDMI_HPD",
-        "CSI_D1P",
-        "CSI_D1N",
-        "CSI_CKN",
-        "CSI_D1N",
-        "CSI_D1P",
-        "CSI_CKN",
-        "CSI_D1P"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "ripup.iter1"
-    },
-    {
-      "blockers": [
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMID0N",
-        "HDMID0P",
-        "HDMI_HPD",
-        "HDMID0P",
-        "DDC_SCL",
-        "HDMID0P",
+        "I2C_SCL",
+        "",
+        "5V",
+        "I2C_SCL",
+        "",
+        "2V5",
+        "I2C_SCL",
+        "USB_CC2",
+        "I2C_SCL",
+        "/hdmi/AVDD12_FILT",
+        "I2C_SCL",
         "",
         "1V8",
-        "HDMICN",
-        "HDMID0N",
-        "HDMICN",
-        "HDMI_HPD",
-        "HDMICN",
-        "DDC_SCL",
-        "HDMICN",
+        "",
+        "5V",
+        "",
+        "2V5",
+        "",
+        "5V",
+        "USB_CC2",
+        "",
+        "5V",
+        "/hdmi/AVDD12_FILT",
+        "",
+        "5V",
         "",
         "1V8",
-        "HDMID0N",
-        "HDMI_HPD",
-        "HDMID0N",
-        "DDC_SCL",
-        "HDMID0N",
+        "",
+        "2V5",
+        "USB_CC2",
+        "",
+        "2V5",
+        "/hdmi/AVDD12_FILT",
+        "",
+        "2V5",
         "",
         "1V8",
-        "HDMI_HPD",
-        "DDC_SCL",
-        "HDMI_HPD",
+        "USB_CC2",
+        "/hdmi/AVDD12_FILT",
+        "USB_CC2",
         "",
         "1V8",
-        "DDC_SCL",
+        "/hdmi/AVDD12_FILT",
         "",
         "1V8"
       ],
@@ -1138,63 +679,182 @@
       "kind": "ripup_exhausted",
       "location": {
         "layer": 1,
-        "x": 38.9885,
+        "x": 39.4885,
         "y": 49.3197
       },
-      "net_name": "DDC_SDA",
-      "stage": "ripup.iter1"
+      "net_name": "I2C_SDA",
+      "stage": "ripup.iter0"
     },
     {
       "blockers": [
-        "",
-        "5V",
-        "",
-        "2V5",
-        "",
-        "5V",
-        "I2C_SDA",
-        "",
-        "5V",
-        "USB_CC2",
-        "",
-        "5V",
-        "TC358743_RESETN",
-        "",
-        "5V",
+        "/hdmi/XTAL_IN",
+        "I2C_SCL",
+        "/hdmi/XTAL_IN",
+        "CSI_D0N",
+        "/hdmi/XTAL_IN",
+        "/hdmi/AVDD33_FILT",
+        "/hdmi/XTAL_IN",
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/XTAL_IN",
         "/hdmi/AVDD12_FILT",
-        "",
-        "2V5",
-        "I2C_SDA",
-        "",
-        "2V5",
-        "USB_CC2",
-        "",
-        "2V5",
-        "TC358743_RESETN",
-        "",
-        "2V5",
+        "I2C_SCL",
+        "CSI_D0N",
+        "I2C_SCL",
+        "/hdmi/AVDD33_FILT",
+        "I2C_SCL",
+        "/hdmi/PCKIN_FILT",
+        "I2C_SCL",
         "/hdmi/AVDD12_FILT",
-        "I2C_SDA",
-        "USB_CC2",
-        "I2C_SDA",
-        "TC358743_RESETN",
-        "I2C_SDA",
+        "CSI_D0N",
+        "/hdmi/AVDD33_FILT",
+        "CSI_D0N",
+        "/hdmi/PCKIN_FILT",
+        "CSI_D0N",
         "/hdmi/AVDD12_FILT",
-        "USB_CC2",
-        "TC358743_RESETN",
-        "USB_CC2",
+        "/hdmi/AVDD33_FILT",
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/AVDD33_FILT",
         "/hdmi/AVDD12_FILT",
-        "TC358743_RESETN",
+        "/hdmi/PCKIN_FILT",
         "/hdmi/AVDD12_FILT"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
       "location": {
         "layer": 1,
-        "x": 39.4885,
-        "y": 49.8197
+        "x": 39.9885,
+        "y": 49.3197
       },
-      "net_name": "I2C_SCL",
+      "net_name": "TC358743_RESETN",
+      "stage": "ripup.iter0"
+    },
+    {
+      "blockers": [
+        "CSI_D0N",
+        "CSI_D0P",
+        "CSI_D0N",
+        "CSI_CKN",
+        "CSI_D0N",
+        "CSI_D1P",
+        "CSI_D0N",
+        "/atx/PWR_BTN_DRIVE",
+        "CSI_D0N",
+        "CSI_CKP",
+        "CSI_D0P",
+        "CSI_CKN",
+        "CSI_D0P",
+        "CSI_D1P",
+        "CSI_D0P",
+        "/atx/PWR_BTN_DRIVE",
+        "CSI_D0P",
+        "CSI_CKP",
+        "CSI_CKN",
+        "CSI_D1P",
+        "CSI_CKN",
+        "/atx/PWR_BTN_DRIVE",
+        "CSI_CKN",
+        "CSI_CKP",
+        "CSI_D1P",
+        "/atx/PWR_BTN_DRIVE",
+        "CSI_D1P",
+        "CSI_CKP",
+        "/atx/PWR_BTN_DRIVE",
+        "CSI_CKP"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 1,
+        "x": 40.9885,
+        "y": 47.8197
+      },
+      "net_name": "CSI_D1N",
+      "stage": "ripup.iter1"
+    },
+    {
+      "blockers": [
+        "HDMICP",
+        "HDMI_HPD",
+        "HDMICP",
+        "HDMID0P",
+        "HDMICP",
+        "DDC_SDA",
+        "HDMICP",
+        "DDC_SCL",
+        "HDMICP",
+        "HDMID1P",
+        "HDMI_HPD",
+        "HDMID0P",
+        "HDMI_HPD",
+        "DDC_SDA",
+        "HDMI_HPD",
+        "DDC_SCL",
+        "HDMI_HPD",
+        "HDMID1P",
+        "HDMID0P",
+        "DDC_SDA",
+        "HDMID0P",
+        "DDC_SCL",
+        "HDMID0P",
+        "HDMID1P",
+        "DDC_SDA",
+        "DDC_SCL",
+        "DDC_SDA",
+        "HDMID1P",
+        "DDC_SCL",
+        "HDMID1P"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 1,
+        "x": 38.4885,
+        "y": 47.8197
+      },
+      "net_name": "HDMID0N",
+      "stage": "ripup.iter1"
+    },
+    {
+      "blockers": [
+        "HDMI_HPD",
+        "HDMID0P",
+        "HDMI_HPD",
+        "DDC_SDA",
+        "HDMI_HPD",
+        "DDC_SCL",
+        "HDMI_HPD",
+        "HDMICP",
+        "HDMI_HPD",
+        "HDMID1N",
+        "HDMID0P",
+        "DDC_SDA",
+        "HDMID0P",
+        "DDC_SCL",
+        "HDMID0P",
+        "HDMICP",
+        "HDMID0P",
+        "HDMID1N",
+        "DDC_SDA",
+        "DDC_SCL",
+        "DDC_SDA",
+        "HDMICP",
+        "DDC_SDA",
+        "HDMID1N",
+        "DDC_SCL",
+        "HDMICP",
+        "DDC_SCL",
+        "HDMID1N",
+        "HDMICP",
+        "HDMID1N"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 1,
+        "x": 37.9885,
+        "y": 48.8197
+      },
+      "net_name": "HDMID2P",
       "stage": "ripup.iter1"
     },
     {
@@ -1210,7 +870,8 @@
         "I2C_SCL",
         "/hdmi/AVDD12_FILT",
         "I2C_SCL",
-        "TC358743_RESETN",
+        "",
+        "1V8",
         "",
         "5V",
         "",
@@ -1223,7 +884,8 @@
         "/hdmi/AVDD12_FILT",
         "",
         "5V",
-        "TC358743_RESETN",
+        "",
+        "1V8",
         "",
         "2V5",
         "USB_CC2",
@@ -1232,13 +894,16 @@
         "/hdmi/AVDD12_FILT",
         "",
         "2V5",
-        "TC358743_RESETN",
+        "",
+        "1V8",
         "USB_CC2",
         "/hdmi/AVDD12_FILT",
         "USB_CC2",
-        "TC358743_RESETN",
+        "",
+        "1V8",
         "/hdmi/AVDD12_FILT",
-        "TC358743_RESETN"
+        "",
+        "1V8"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
@@ -1252,562 +917,247 @@
     },
     {
       "blockers": [
-        "CSI_D1N",
-        "CSI_CKP",
-        "CSI_D1N",
+        "/hdmi/XTAL_IN",
         "I2C_SCL",
-        "CSI_D1N",
+        "/hdmi/XTAL_IN",
         "CSI_D0N",
-        "CSI_D1N",
-        "HDMI_HPD",
-        "CSI_D1N",
-        "CSI_CKN",
-        "CSI_CKP",
-        "I2C_SCL",
-        "CSI_CKP",
-        "CSI_D0N",
-        "CSI_CKP",
-        "HDMI_HPD",
-        "CSI_CKP",
-        "CSI_CKN",
+        "/hdmi/XTAL_IN",
+        "/hdmi/AVDD33_FILT",
+        "/hdmi/XTAL_IN",
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/XTAL_IN",
+        "/hdmi/AVDD12_FILT",
         "I2C_SCL",
         "CSI_D0N",
         "I2C_SCL",
-        "HDMI_HPD",
+        "/hdmi/AVDD33_FILT",
         "I2C_SCL",
-        "CSI_CKN",
+        "/hdmi/PCKIN_FILT",
+        "I2C_SCL",
+        "/hdmi/AVDD12_FILT",
         "CSI_D0N",
-        "HDMI_HPD",
+        "/hdmi/AVDD33_FILT",
         "CSI_D0N",
-        "CSI_CKN",
-        "HDMI_HPD",
-        "CSI_CKN"
+        "/hdmi/PCKIN_FILT",
+        "CSI_D0N",
+        "/hdmi/AVDD12_FILT",
+        "/hdmi/AVDD33_FILT",
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/AVDD33_FILT",
+        "/hdmi/AVDD12_FILT",
+        "/hdmi/PCKIN_FILT",
+        "/hdmi/AVDD12_FILT"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
       "location": {
         "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "ripup.iter2"
-    },
-    {
-      "blockers": [
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMID0N",
-        "HDMID0P",
-        "HDMI_HPD",
-        "HDMID0P",
-        "",
-        "1V8",
-        "HDMID0P",
-        "",
-        "5V",
-        "HDMICN",
-        "HDMID0N",
-        "HDMICN",
-        "HDMI_HPD",
-        "HDMICN",
-        "",
-        "1V8",
-        "HDMICN",
-        "",
-        "5V",
-        "HDMID0N",
-        "HDMI_HPD",
-        "HDMID0N",
-        "",
-        "1V8",
-        "HDMID0N",
-        "",
-        "5V",
-        "HDMI_HPD",
-        "",
-        "1V8",
-        "HDMI_HPD",
-        "",
-        "5V",
-        "",
-        "1V8",
-        "",
-        "5V"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 38.9885,
+        "x": 39.9885,
         "y": 49.3197
       },
-      "net_name": "DDC_SDA",
-      "stage": "ripup.iter2"
+      "net_name": "TC358743_RESETN",
+      "stage": "ripup.iter1"
     },
     {
       "blockers": [
-        "CSI_D1N",
-        "CSI_CKP",
-        "CSI_D1N",
-        "I2C_SCL",
-        "CSI_D1N",
-        "CSI_D0N",
-        "CSI_D1N",
-        "HDMI_HPD",
-        "CSI_D1N",
-        "CSI_CKN",
-        "CSI_CKP",
-        "I2C_SCL",
-        "CSI_CKP",
-        "CSI_D0N",
-        "CSI_CKP",
-        "HDMI_HPD",
-        "CSI_CKP",
-        "CSI_CKN",
-        "I2C_SCL",
-        "CSI_D0N",
-        "I2C_SCL",
-        "HDMI_HPD",
-        "I2C_SCL",
-        "CSI_CKN",
-        "CSI_D0N",
-        "HDMI_HPD",
-        "CSI_D0N",
-        "CSI_CKN",
-        "HDMI_HPD",
-        "CSI_CKN"
+        "CSI_D0N"
       ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "ripup.iter3"
-    },
-    {
-      "blockers": [
-        "HDMID0P",
-        "HDMICN",
-        "HDMID0P",
-        "HDMID0N",
-        "HDMID0P",
-        "HDMI_HPD",
-        "HDMID0P",
-        "",
-        "1V8",
-        "HDMID0P",
-        "",
-        "5V",
-        "HDMICN",
-        "HDMID0N",
-        "HDMICN",
-        "HDMI_HPD",
-        "HDMICN",
-        "",
-        "1V8",
-        "HDMICN",
-        "",
-        "5V",
-        "HDMID0N",
-        "HDMI_HPD",
-        "HDMID0N",
-        "",
-        "1V8",
-        "HDMID0N",
-        "",
-        "5V",
-        "HDMI_HPD",
-        "",
-        "1V8",
-        "HDMI_HPD",
-        "",
-        "5V",
-        "",
-        "1V8",
-        "",
-        "5V"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 1,
-        "x": 38.9885,
-        "y": 49.3197
-      },
-      "net_name": "DDC_SDA",
-      "stage": "ripup.iter3"
-    },
-    {
-      "blockers": [
-        "+2V5"
-      ],
-      "detail": "via (57.783,45.341) F.Cu↔In1.Cu hits +2V5 track on In1.Cu",
+      "detail": "via (41.489,48.320) In1.Cu↔B.Cu hits CSI_D0N track on B.Cu",
       "kind": "via_track_collision_drop",
       "location": {
-        "layer": 1,
-        "x": 57.78266609406727,
-        "y": 45.34096609406727
+        "layer": 5,
+        "x": 41.4885,
+        "y": 48.3197
       },
-      "net_name": "/hdmi/AVDD33_FILT",
+      "net_name": "CSI_D0P",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "CSI_D0N"
+      ],
+      "detail": "via (41.489,48.320) F.Cu↔B.Cu hits CSI_D0N track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 5,
+        "x": 41.4885,
+        "y": 48.3197
+      },
+      "net_name": "CSI_D0P",
       "stage": "via-sweep[pre-pv]"
     },
     {
       "blockers": [
         "+5V"
       ],
-      "detail": "via (58.250,18.710) F.Cu↔In1.Cu hits +5V track on F.Cu",
+      "detail": "via (58.250,25.841) F.Cu↔In1.Cu hits +5V track on F.Cu",
       "kind": "via_track_collision_drop",
       "location": {
         "layer": 0,
         "x": 58.25,
-        "y": 18.71
+        "y": 25.8408
       },
       "net_name": "USB_CC2",
       "stage": "via-sweep[pre-pv]"
     },
     {
       "blockers": [
-        "HDMID2N"
+        "GND"
       ],
-      "detail": "via (37.989,49.820) In1.Cu↔B.Cu hits HDMID2N track on B.Cu",
-      "kind": "via_track_collision_drop",
+      "detail": "trace on F.Cu seg (68.165,29.182)→(52.517,23.998) hits GND pad",
+      "kind": "trace_pad_collision_drop",
       "location": {
-        "layer": 5,
-        "x": 37.9885,
-        "y": 49.8197
+        "layer": 0,
+        "x": 60.67965024572706,
+        "y": 26.702206699715607
       },
-      "net_name": "HDMI_HPD",
-      "stage": "via-sweep[pre-pv]"
+      "net_name": "+5V",
+      "stage": "trace-sweep[pre-pv]"
     },
     {
-      "blockers": [
-        "HDMID2N"
-      ],
-      "detail": "via (37.989,49.820) F.Cu↔B.Cu hits HDMID2N track on B.Cu",
-      "kind": "via_track_collision_drop",
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
       "location": {
-        "layer": 5,
-        "x": 37.9885,
-        "y": 49.8197
+        "layer": 0,
+        "x": 41.4885,
+        "y": 48.3197
       },
-      "net_name": "HDMI_HPD",
-      "stage": "via-sweep[pre-pv]"
+      "net_name": "CSI_D0P",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 40.9885,
+        "y": 47.8197
+      },
+      "net_name": "CSI_D1N",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 38.4885,
+        "y": 47.8197
+      },
+      "net_name": "HDMID0N",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 37.9885,
+        "y": 48.8197
+      },
+      "net_name": "HDMID2P",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 39.4885,
+        "y": 49.3197
+      },
+      "net_name": "I2C_SDA",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 39.9885,
+        "y": 49.3197
+      },
+      "net_name": "TC358743_RESETN",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 40.9885,
+        "y": 47.8197
+      },
+      "net_name": "CSI_D1N",
+      "stage": "rescue.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 38.4885,
+        "y": 47.8197
+      },
+      "net_name": "HDMID0N",
+      "stage": "rescue.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 37.9885,
+        "y": 48.8197
+      },
+      "net_name": "HDMID2P",
+      "stage": "rescue.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 39.4885,
+        "y": 49.3197
+      },
+      "net_name": "I2C_SDA",
+      "stage": "rescue.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 39.9885,
+        "y": 49.3197
+      },
+      "net_name": "TC358743_RESETN",
+      "stage": "rescue.pass1"
     },
     {
       "blockers": [
         "+5V"
       ],
-      "detail": "via (28.957,10.088) F.Cu↔In1.Cu hits +5V track on In1.Cu",
+      "detail": "via (58.250,6.395) F.Cu↔B.Cu hits +5V track on In1.Cu",
       "kind": "via_track_collision_drop",
       "location": {
         "layer": 1,
-        "x": 28.957106781186546,
-        "y": 10.087893218813452
+        "x": 58.25,
+        "y": 6.395
       },
-      "net_name": "HDMI_HPD",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "HDMID2N"
-      ],
-      "detail": "via (37.989,49.320) In1.Cu↔B.Cu hits HDMID2N track on B.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 5,
-        "x": 37.9885,
-        "y": 49.3197
-      },
-      "net_name": "CEC",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "HDMID2N"
-      ],
-      "detail": "via (37.989,49.320) F.Cu↔B.Cu hits HDMID2N track on B.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 5,
-        "x": 37.9885,
-        "y": 49.3197
-      },
-      "net_name": "CEC",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "HDMID2N"
-      ],
-      "detail": "via (37.989,49.820) In1.Cu↔B.Cu hits HDMID2N track on B.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 5,
-        "x": 37.9885,
-        "y": 49.8197
-      },
-      "net_name": "HDMI_HPD",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "HDMID2N"
-      ],
-      "detail": "via (37.989,49.820) F.Cu↔B.Cu hits HDMID2N track on B.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 5,
-        "x": 37.9885,
-        "y": 49.8197
-      },
-      "net_name": "HDMI_HPD",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "I2C_SCL"
-      ],
-      "detail": "via (38.489,51.125) In1.Cu↔B.Cu hits I2C_SCL track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 51.12499999999999
-      },
-      "net_name": "HDMID1N",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "TC358743_RESETN"
-      ],
-      "detail": "via (39.989,43.727) F.Cu↔In1.Cu hits TC358743_RESETN track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 39.9885,
-        "y": 43.72730000000001
-      },
-      "net_name": "+2V5",
-      "stage": "via-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "CEC"
-      ],
-      "detail": "via (35.989,49.320) F.Cu↔In1.Cu hits CEC track on F.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 0,
-        "x": 35.9885,
-        "y": 49.3197
-      },
-      "net_name": "+1V2",
-      "stage": "via-sweep[post-pv]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (47.296,30.494) F.Cu↔In1.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 47.2958,
-        "y": 30.4935
-      },
-      "net_name": "GND",
-      "stage": "via-sweep[post-pv]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (47.296,30.494) In1.Cu↔In2.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 47.2958,
-        "y": 30.4935
-      },
-      "net_name": "GND",
-      "stage": "via-sweep[post-pv]"
-    },
-    {
-      "blockers": [],
-      "detail": "pair reroute failed (all_ok=false, routes=1)",
-      "kind": "rescue_failed",
-      "location": {
-        "layer": 0,
-        "x": 37.9885,
-        "y": 46.8197
-      },
-      "net_name": "/hdmi/AVDD33_FILT",
-      "stage": "rescue.pass0"
-    },
-    {
-      "blockers": [],
-      "detail": "pair reroute failed (all_ok=false, routes=0)",
-      "kind": "rescue_failed",
-      "location": {
-        "layer": 0,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "rescue.pass0"
-    },
-    {
-      "blockers": [],
-      "detail": "pair reroute failed (all_ok=false, routes=0)",
-      "kind": "rescue_failed",
-      "location": {
-        "layer": 0,
-        "x": 38.9885,
-        "y": 49.3197
-      },
-      "net_name": "DDC_SDA",
-      "stage": "rescue.pass0"
-    },
-    {
-      "blockers": [],
-      "detail": "pair reroute failed (all_ok=false, routes=0)",
-      "kind": "rescue_failed",
-      "location": {
-        "layer": 0,
-        "x": 41.4885,
-        "y": 48.3197
-      },
-      "net_name": "CSI_D0P",
-      "stage": "rescue.pass1"
-    },
-    {
-      "blockers": [],
-      "detail": "pair reroute failed (all_ok=false, routes=0)",
-      "kind": "rescue_failed",
-      "location": {
-        "layer": 0,
-        "x": 38.9885,
-        "y": 49.3197
-      },
-      "net_name": "DDC_SDA",
-      "stage": "rescue.pass1"
-    },
-    {
-      "blockers": [
-        "HDMID1N"
-      ],
-      "detail": "via (37.989,48.320) F.Cu↔In1.Cu hits HDMID1N track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 37.9885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1P",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "HDMID1N"
-      ],
-      "detail": "via (37.989,48.320) In1.Cu↔B.Cu hits HDMID1N track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 37.9885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1P",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "HDMID1N"
-      ],
-      "detail": "via (37.989,48.320) F.Cu↔B.Cu hits HDMID1N track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 37.9885,
-        "y": 48.3197
-      },
-      "net_name": "HDMID1P",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (46.021,34.069) In1.Cu↔B.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 46.0208,
-        "y": 34.0685
-      },
-      "net_name": "I2C_SDA",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (68.055,50.330) F.Cu↔In1.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 68.05499999999999,
-        "y": 50.33
-      },
-      "net_name": "I2C_SDA",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (39.714,37.076) In1.Cu↔B.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 39.7135,
-        "y": 37.0758
-      },
-      "net_name": "TC358743_RESETN",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (38.489,46.320) F.Cu↔In1.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 46.3197
-      },
-      "net_name": "GND",
-      "stage": "via-sweep[post-rescue]"
-    },
-    {
-      "blockers": [
-        "/hdmi/AVDD33_FILT"
-      ],
-      "detail": "via (38.489,46.320) In1.Cu↔In2.Cu hits /hdmi/AVDD33_FILT track on In1.Cu",
-      "kind": "via_track_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 38.4885,
-        "y": 46.3197
-      },
-      "net_name": "GND",
+      "net_name": "USB_CC2",
       "stage": "via-sweep[post-rescue]"
     }
   ]

@@ -6863,6 +6863,19 @@ pub fn route_design_v2_with_debug(
         })
         .unwrap_or_default();
 
+    // Full physical stack (signal + plane layers) in top→bottom order.
+    // Used by shared access-site planning and by post-route validation.
+    let all_layers: Vec<String> = design
+        .board
+        .stackup
+        .as_ref()
+        .map(|su| {
+            su.iter()
+                .map(|s| s.split(':').next().unwrap_or(s).to_string())
+                .collect()
+        })
+        .unwrap_or_else(|| config.stackup.layer_names.clone());
+
     // 1. Build net_pins from pad positions when provided, otherwise fall back
     // to placement centers. BGA escape is now handled natively by the 3D
     // router via config.bga_pad_nets + bga_via_discount (Phase 7.2).
@@ -6942,143 +6955,64 @@ pub fn route_design_v2_with_debug(
         }
     }
 
-    // 2a. Microvia keepout reservation (#1 placer-feedback rec).
-    // For every plane-backed pad, the post-routing power_vias pass will
-    // drop a stacked microvia from the pad layer to the plane layer.
-    // Each intermediate signal layer the stack passes through needs the
-    // via footprint clear of foreign traces, or power_vias::fits() will
-    // reject the only sensible drop position and orphan the pad.
-    //
-    // This reservation is narrow (microvia pad radius + 0.05mm DRU
-    // clearance — about 0.165mm) and only applied on signal layers
-    // STRICTLY BETWEEN the pad's outer layer and the plane layer, so
-    // it doesn't block signals in dense BGA escape corridors.
-    //
-    // Earlier attempts reserved full pad copper on LAYER_ALL and
-    // regressed score by ~3x; this version is narrowly scoped.
+    // 2a. Shared access-site planning for plane-backed pads. The router
+    // reserves the same microvia sites that `power_vias` will later try,
+    // instead of guessing a narrower special-case keepout.
+    let power_access_plan = if let Some(ref pad_pos) = config.pad_positions {
+        crate::power_vias::plan_power_access_sites(
+            pad_pos,
+            &plane_map,
+            &config.stackup,
+            Some(&all_layers),
+        )
+    } else {
+        crate::power_vias::PowerAccessPlan::default()
+    };
     {
-        // Use just drill radius — the actual hole barrel that physically
-        // can't share a (x,y) with a foreign trace. Pad+clearance was too
-        // aggressive and pushed BGA escape routes off In1.Cu.
-        let micro_drill = config
+        let outer_top = config
             .stackup
-            .padstacks
-            .get(0)
-            .map(|p| p.drill)
-            .unwrap_or(0.10);
-        let reserve_r = micro_drill * 0.5 + 0.02;
-        let plane_full_idx: std::collections::HashMap<&str, usize> = design
-            .board
+            .layer_names
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "F.Cu".to_string());
+        let outer_bot = config
             .stackup
-            .as_ref()
-            .map(|s| {
-                s.iter()
-                    .enumerate()
-                    .filter_map(|(i, e)| e.split_once(':').map(|(_, n)| (n, i)))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let signal_full_to_signal: std::collections::HashMap<usize, u8> = design
-            .board
-            .stackup
-            .as_ref()
-            .map(|s| {
-                s.iter()
-                    .enumerate()
-                    .filter(|(_, e)| !e.contains(':'))
-                    .enumerate()
-                    .map(|(sig_i, (full_i, _))| (full_i, sig_i as u8))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let bga_bbox: Option<(f64, f64, f64, f64)> = {
-            let mut bga_pads: Vec<(f64, f64)> = Vec::new();
-            if let Some(ref pad_pos) = config.pad_positions {
-                for net in &config.bga_pad_nets {
-                    let key = format!("__pad_obstacle__{}", net);
-                    for src in [net.as_str(), key.as_str()] {
-                        if let Some(pads) = pad_pos.get(src) {
-                            for &(x, y, hw, _, _, _, _) in pads {
-                                if hw <= 0.20 {
-                                    bga_pads.push((x, y));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if bga_pads.len() >= 4 {
-                let xs: Vec<f64> = bga_pads.iter().map(|p| p.0).collect();
-                let ys: Vec<f64> = bga_pads.iter().map(|p| p.1).collect();
-                Some((
-                    xs.iter().cloned().fold(f64::INFINITY, f64::min),
-                    ys.iter().cloned().fold(f64::INFINITY, f64::min),
-                    xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
-                    ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
-                ))
-            } else {
-                None
-            }
-        };
-
+            .layer_names
+            .last()
+            .cloned()
+            .unwrap_or_else(|| "B.Cu".to_string());
+        let mut seen = std::collections::HashSet::new();
         let mut reserved = 0usize;
-        if let Some(ref pad_pos) = config.pad_positions {
-            let mut sorted: Vec<_> = pad_pos.iter().collect();
-            sorted.sort_by(|a, b| a.0.cmp(b.0));
-            for (raw_net, pads) in &sorted {
-                let real_net = raw_net
-                    .strip_prefix("__pad_obstacle__")
-                    .unwrap_or(raw_net.as_str());
-                let plane_idx = match plane_full_idx.get(real_net) {
-                    Some(&i) => i,
-                    None => continue,
-                };
-                for &(px, py, hw, hh, pad_signal_layer, _shape, _rratio) in *pads {
-                    if hw < 0.05 && hh < 0.05 {
+        for (pad_key, sites) in &power_access_plan.by_pad {
+            let Some(net_name) = pad_key.split(':').next() else {
+                continue;
+            };
+            for site in sites {
+                for layer_name in site.via_layers.iter().flat_map(|(top, bot)| [top, bot]) {
+                    if layer_name == &outer_top || layer_name == &outer_bot {
                         continue;
                     }
-                    if pad_signal_layer == 255 {
+                    let Some(layer_idx) = signal_layer_index(&config.stackup, layer_name) else {
                         continue;
-                    }
-                    if let Some((xmin, ymin, xmax, ymax)) = bga_bbox {
-                        let inside = px >= xmin - 0.1
-                            && px <= xmax + 0.1
-                            && py >= ymin - 0.1
-                            && py <= ymax + 0.1;
-                        if !inside {
-                            continue;
-                        }
-                    } else {
-                        continue;
-                    }
-                    let pad_full_idx = signal_full_to_signal
-                        .iter()
-                        .find(|(_, &sig)| sig == pad_signal_layer)
-                        .map(|(&full, _)| full);
-                    let pad_full_idx = match pad_full_idx {
-                        Some(i) => i,
-                        None => continue,
                     };
-                    let (lo, hi) = if pad_full_idx <= plane_idx {
-                        (pad_full_idx, plane_idx)
-                    } else {
-                        (plane_idx, pad_full_idx)
-                    };
-                    for full_i in (lo + 1)..hi {
-                        if let Some(&sig_i) = signal_full_to_signal.get(&full_i) {
-                            initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                                px, py, reserve_r, reserve_r, 0.0, real_net, sig_i,
-                            ));
-                            reserved += 1;
-                        }
+                    let key = (
+                        net_name.to_string(),
+                        (site.x * 10_000.0).round() as i64,
+                        (site.y * 10_000.0).round() as i64,
+                        layer_idx,
+                    );
+                    if !seen.insert(key) {
+                        continue;
                     }
+                    let reserve_r = site.drill * 0.5 + 0.02;
+                    initial_obs.push(crate::obstacles::Obstacle::from_pad(
+                        site.x, site.y, reserve_r, reserve_r, 0.0, net_name, layer_idx,
+                    ));
+                    reserved += 1;
                 }
             }
         }
-        eprintln!(
-            "  microvia reservations: {} on inner signal layers",
-            reserved
-        );
+        eprintln!("  access-site reservations: {} on signal layers", reserved);
     }
 
     eprintln!(
@@ -7376,20 +7310,6 @@ pub fn route_design_v2_with_debug(
     result.vias.splice(0..0, fanout_via_results);
     result.refresh_fragment_index(config);
 
-    // Full physical stack (signal + plane layers) — used both by power_vias
-    // for layer-aware via spans and by the post-routing collision sweep
-    // below.
-    let all_layers: Vec<String> = design
-        .board
-        .stackup
-        .as_ref()
-        .map(|su| {
-            su.iter()
-                .map(|s| s.split(':').next().unwrap_or(s).to_string())
-                .collect()
-        })
-        .unwrap_or_else(|| config.stackup.layer_names.clone());
-
     // 3b. Pre-power_vias sweep: clean the obstacle view before power_vias
     // runs. Without this, foreign routes that are about to be dropped as
     // shorts still act as obstacles for power_vias::fits(), causing
@@ -7437,7 +7357,7 @@ pub fn route_design_v2_with_debug(
                 result.vias.len() - clean_vias.len(),
             );
         }
-        let pv = crate::power_vias::place_power_vias_bounded(
+        let pv = crate::power_vias::place_power_vias_bounded_with_access_plan(
             &clean_routes,
             &clean_vias,
             pad_pos,
@@ -7445,6 +7365,7 @@ pub fn route_design_v2_with_debug(
             &config.stackup,
             Some(&bb),
             Some(&all_layers),
+            Some(&power_access_plan),
         );
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);

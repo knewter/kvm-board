@@ -71,6 +71,32 @@ const IN_PAD_OFFSETS: &[(f64, f64)] = &[
     (-0.04, -0.04),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PowerAccessSiteMode {
+    FullPlaneDrop,
+    EscapeStage1,
+}
+
+#[derive(Debug, Clone)]
+pub struct PowerAccessSite {
+    pub x: f64,
+    pub y: f64,
+    pub pad_diameter: f64,
+    pub drill: f64,
+    pub clearance: f64,
+    pub via_layers: Vec<(String, String)>,
+    pub mode: PowerAccessSiteMode,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PowerAccessPlan {
+    pub by_pad: HashMap<String, Vec<PowerAccessSite>>,
+}
+
+pub fn power_access_pad_key(net_name: &str, px: f64, py: f64) -> String {
+    format!("{net_name}:{px:.4}:{py:.4}")
+}
+
 fn offset_fits_inside_pad(dx: f64, dy: f64, hw: f64, hh: f64, pad_diameter: f64) -> bool {
     let pad_r = pad_diameter * 0.5;
     dx.abs() + pad_r <= hw + 1e-6 && dy.abs() + pad_r <= hh + 1e-6
@@ -381,7 +407,7 @@ pub fn place_power_vias(
     plane_map: &HashMap<String, String>,
     stackup: &Stackup,
 ) -> PowerViaResult {
-    place_power_vias_bounded(
+    place_power_vias_bounded_with_access_plan(
         routes,
         existing_vias,
         pad_positions,
@@ -389,7 +415,111 @@ pub fn place_power_vias(
         stackup,
         None,
         None,
+        None,
     )
+}
+
+pub fn plan_power_access_sites(
+    pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    plane_map: &HashMap<String, String>,
+    stackup: &Stackup,
+    all_layers: Option<&[String]>,
+) -> PowerAccessPlan {
+    let bga_bbox = compute_bga_bbox(pad_positions);
+    let micro_pad_d = stackup
+        .padstacks
+        .first()
+        .map(|p| p.pad_diameter)
+        .unwrap_or(0.25);
+    let micro_drill = stackup.padstacks.first().map(|p| p.drill).unwrap_or(0.15);
+    let micro_clear = stackup
+        .padstacks
+        .first()
+        .map(|p| p.clearance)
+        .unwrap_or(0.09);
+
+    let signal_layers = &stackup.layer_names;
+    let outer_top = signal_layers
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "F.Cu".into());
+    let outer_bot = signal_layers
+        .last()
+        .cloned()
+        .unwrap_or_else(|| "B.Cu".into());
+    let inner_top = signal_layers
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| outer_bot.clone());
+    let layer_order: Vec<String> = match all_layers {
+        Some(layers) => layers.to_vec(),
+        None => signal_layers.clone(),
+    };
+
+    let mut pad_positions_sorted: Vec<_> = pad_positions.iter().collect();
+    pad_positions_sorted.sort_by(|a, b| a.0.cmp(b.0));
+
+    let mut plan = PowerAccessPlan::default();
+    for (net_name, pads) in pad_positions_sorted {
+        let real_net: String = if let Some(stripped) = net_name.strip_prefix("__pad_obstacle__") {
+            stripped.to_string()
+        } else {
+            net_name.clone()
+        };
+        let Some(plane_layer) = plane_map.get(&real_net) else {
+            continue;
+        };
+
+        for &(px, py, hw, hh, layer, _, _) in pads {
+            if layer == 255 {
+                continue;
+            }
+            let copper_layer: &str = if (layer as usize) == signal_layers.len().saturating_sub(1) {
+                &outer_bot
+            } else {
+                &outer_top
+            };
+            let pad_inside_bga = bga_bbox
+                .map(|(xmin, ymin, xmax, ymax)| {
+                    px >= xmin - 0.1 && px <= xmax + 0.1 && py >= ymin - 0.1 && py <= ymax + 0.1
+                })
+                .unwrap_or(false);
+
+            let (via_layers, mode) = if pad_inside_bga && copper_layer == outer_top {
+                (
+                    stacked_or_single_via_layers(&outer_top, &inner_top, &layer_order),
+                    PowerAccessSiteMode::EscapeStage1,
+                )
+            } else {
+                (
+                    stacked_or_single_via_layers(copper_layer, plane_layer, &layer_order),
+                    PowerAccessSiteMode::FullPlaneDrop,
+                )
+            };
+            if via_layers.is_empty() {
+                continue;
+            }
+
+            let key = power_access_pad_key(&real_net, px, py);
+            let entry = plan.by_pad.entry(key).or_default();
+            for &(dx, dy) in IN_PAD_OFFSETS {
+                if !offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d) {
+                    continue;
+                }
+                entry.push(PowerAccessSite {
+                    x: px + dx,
+                    y: py + dy,
+                    pad_diameter: micro_pad_d,
+                    drill: micro_drill,
+                    clearance: micro_clear,
+                    via_layers: via_layers.clone(),
+                    mode,
+                });
+            }
+        }
+    }
+
+    plan
 }
 
 /// Detect the axis-aligned bounding box of the BGA footprint region by
@@ -438,6 +568,28 @@ pub fn place_power_vias_bounded(
     // falls back to the signal-only stackup.layer_names (approximate —
     // plane layers won't be recognised).
     all_layers: Option<&[String]>,
+) -> PowerViaResult {
+    place_power_vias_bounded_with_access_plan(
+        routes,
+        existing_vias,
+        pad_positions,
+        plane_map,
+        stackup,
+        board_bounds,
+        all_layers,
+        None,
+    )
+}
+
+pub fn place_power_vias_bounded_with_access_plan(
+    routes: &[RouteResult],
+    existing_vias: &[ViaResult],
+    pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    plane_map: &HashMap<String, String>,
+    stackup: &Stackup,
+    board_bounds: Option<&BoardBounds>,
+    all_layers: Option<&[String]>,
+    access_plan: Option<&PowerAccessPlan>,
 ) -> PowerViaResult {
     // BGA footprint bounding box. When a GND/+3V3 pad falls inside this
     // region we use escape-then-plane instead of a single via so the
@@ -769,6 +921,8 @@ pub fn place_power_vias_bounded(
             } else {
                 &outer_top
             };
+            let access_sites = access_plan
+                .and_then(|plan| plan.by_pad.get(&power_access_pad_key(&real_net, px, py)));
             let micro_layers =
                 stacked_or_single_via_layers(copper_layer, plane_layer, &layer_order);
 
@@ -800,12 +954,20 @@ pub fn place_power_vias_bounded(
                 let stage1_layers =
                     stacked_or_single_via_layers(&outer_top, &inner_top, &layer_order);
                 let mut stage1_via_pos: Option<(f64, f64)> = None;
-                for &(dx, dy) in IN_PAD_OFFSETS {
-                    if !offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d) {
-                        continue;
-                    }
-                    let sx = px + dx;
-                    let sy = py + dy;
+                let mut stage1_candidates: Vec<(f64, f64)> = access_sites
+                    .into_iter()
+                    .flatten()
+                    .filter(|site| site.mode == PowerAccessSiteMode::EscapeStage1)
+                    .map(|site| (site.x, site.y))
+                    .collect();
+                if stage1_candidates.is_empty() {
+                    stage1_candidates = IN_PAD_OFFSETS
+                        .iter()
+                        .filter(|&&(dx, dy)| offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d))
+                        .map(|&(dx, dy)| (px + dx, py + dy))
+                        .collect();
+                }
+                for (sx, sy) in stage1_candidates {
                     if fits_layers(
                         sx,
                         sy,
@@ -993,12 +1155,20 @@ pub fn place_power_vias_bounded(
             // The legacy in-pad via spans copper_layer → plane_layer
             // (e.g. F.Cu→In2.Cu) — pass those for layer-aware checks.
             let mut in_pad_microvia_pos: Option<(f64, f64)> = None;
-            for &(dx, dy) in IN_PAD_OFFSETS {
-                if !offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d) {
-                    continue;
-                }
-                let vx = px + dx;
-                let vy = py + dy;
+            let mut full_drop_candidates: Vec<(f64, f64)> = access_sites
+                .into_iter()
+                .flatten()
+                .filter(|site| site.mode == PowerAccessSiteMode::FullPlaneDrop)
+                .map(|site| (site.x, site.y))
+                .collect();
+            if full_drop_candidates.is_empty() {
+                full_drop_candidates = IN_PAD_OFFSETS
+                    .iter()
+                    .filter(|&&(dx, dy)| offset_fits_inside_pad(dx, dy, hw, hh, micro_pad_d))
+                    .map(|&(dx, dy)| (px + dx, py + dy))
+                    .collect();
+            }
+            for (vx, vy) in full_drop_candidates {
                 if fits_layers(
                     vx,
                     vy,
@@ -1270,6 +1440,43 @@ mod tests {
         m.insert("GND".to_string(), "In2.Cu".to_string());
         m.insert("+3V3".to_string(), "In3.Cu".to_string());
         m
+    }
+
+    #[test]
+    fn access_plan_includes_non_bga_plane_pad_sites() {
+        let mut pad_positions = HashMap::new();
+        pad_positions.insert(
+            "GND".to_string(),
+            vec![(10.0, 10.0, 0.175, 0.175, 0u8, 0u8, 0.0)],
+        );
+        let stackup = Stackup::synthetic_4layer();
+        let all_layers = vec![
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
+        ];
+
+        let plan = plan_power_access_sites(
+            &pad_positions,
+            &gnd_plane_map(),
+            &stackup,
+            Some(&all_layers),
+        );
+        let key = power_access_pad_key("GND", 10.0, 10.0);
+        let sites = plan
+            .by_pad
+            .get(&key)
+            .expect("expected planned access sites");
+
+        assert!(
+            sites
+                .iter()
+                .any(|site| site.mode == PowerAccessSiteMode::FullPlaneDrop),
+            "expected a full plane-drop access site for a non-BGA pad"
+        );
     }
 
     #[test]
