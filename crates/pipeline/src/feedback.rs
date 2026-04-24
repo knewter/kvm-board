@@ -10,6 +10,40 @@ pub struct DrcResult {
     pub unconnected: usize,
     /// Net names involved in violations.
     pub failed_nets: Vec<String>,
+    /// Endpoint component refs extracted from unconnected pad↔pad DRC items.
+    pub failed_ref_pairs: Vec<FailedRefPair>,
+    /// Typed unconnected items used for next-round rescue hints.
+    pub failed_connections: Vec<FailedConnection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailedRefPair {
+    pub a_ref: String,
+    pub b_ref: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FailedEndpointKind {
+    Pad,
+    Track,
+    Via,
+    Zone,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FailedConnection {
+    pub net_name: Option<String>,
+    pub endpoints: Vec<FailedConnectionEndpoint>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FailedConnectionEndpoint {
+    pub kind: FailedEndpointKind,
+    pub net_name: Option<String>,
+    pub ref_name: Option<String>,
+    pub pad_name: Option<String>,
+    pub pos: Option<(f64, f64)>,
 }
 
 /// Run kicad-cli DRC on a PCB file and parse the JSON report.
@@ -60,6 +94,8 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
     let mut shorts = 0usize;
     let mut unconnected = 0usize;
     let mut failed_nets = Vec::new();
+    let mut failed_ref_pairs = Vec::new();
+    let mut failed_connections = Vec::new();
 
     if let Some(violations) = doc.get("violations").and_then(|v| v.as_array()) {
         for v in violations {
@@ -92,7 +128,6 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
         unconnected += items.len();
         for item in items {
             if let Some(desc) = item.get("description").and_then(|s| s.as_str()) {
-                // Try to extract net name from description
                 if let Some(net_start) = desc.find("Net: ") {
                     let rest = &desc[net_start + 5..];
                     if let Some(end) = rest.find(|c: char| c == ')' || c == ';' || c == ',') {
@@ -103,6 +138,47 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
                     }
                 }
             }
+            if let Some(entries) = item.get("items").and_then(|v| v.as_array()) {
+                let mut refs = Vec::new();
+                let mut endpoints = Vec::new();
+                for entry in entries {
+                    let Some(desc) = entry.get("description").and_then(|s| s.as_str()) else {
+                        continue;
+                    };
+                    let endpoint = parse_failed_endpoint(entry, desc);
+                    if let Some(net) = endpoint.net_name.clone() {
+                        if !failed_nets.contains(&net) {
+                            failed_nets.push(net);
+                        }
+                    }
+                    if let Some(reference) = endpoint.ref_name.clone() {
+                        refs.push(reference);
+                    }
+                    endpoints.push(endpoint);
+                }
+                refs.sort();
+                refs.dedup();
+                if refs.len() == 2 {
+                    let pair = FailedRefPair {
+                        a_ref: refs[0].clone(),
+                        b_ref: refs[1].clone(),
+                    };
+                    if !failed_ref_pairs.contains(&pair) {
+                        failed_ref_pairs.push(pair);
+                    }
+                }
+                let item_net = item
+                    .get("description")
+                    .and_then(|s| s.as_str())
+                    .and_then(extract_net_from_item_desc)
+                    .or_else(|| endpoints.iter().find_map(|ep| ep.net_name.clone()));
+                if !endpoints.is_empty() {
+                    failed_connections.push(FailedConnection {
+                        net_name: item_net,
+                        endpoints,
+                    });
+                }
+            }
         }
     }
 
@@ -110,7 +186,70 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
         shorts,
         unconnected,
         failed_nets,
+        failed_ref_pairs,
+        failed_connections,
     })
+}
+
+fn extract_net_from_item_desc(desc: &str) -> Option<String> {
+    let start = desc.find('[')?;
+    let rest = &desc[start + 1..];
+    let end = rest.find(']')?;
+    let net = rest[..end].trim();
+    if net.is_empty() {
+        None
+    } else {
+        Some(net.to_string())
+    }
+}
+
+fn extract_ref_from_item_desc(desc: &str) -> Option<String> {
+    let (_, rest) = desc.split_once(" of ")?;
+    let (reference, _) = rest.split_once(" on ")?;
+    let reference = reference.trim();
+    if reference.is_empty() {
+        None
+    } else {
+        Some(reference.to_string())
+    }
+}
+
+fn extract_pad_name_from_item_desc(desc: &str) -> Option<String> {
+    let rest = desc.strip_prefix("Pad ")?;
+    let end = rest
+        .find(" [")
+        .or_else(|| rest.find(" of "))
+        .unwrap_or(rest.len());
+    let pad = rest[..end].trim();
+    if pad.is_empty() {
+        None
+    } else {
+        Some(pad.to_string())
+    }
+}
+
+fn parse_failed_endpoint(entry: &serde_json::Value, desc: &str) -> FailedConnectionEndpoint {
+    let desc_lower = desc.to_ascii_lowercase();
+    let kind = if desc.starts_with("Pad ") {
+        FailedEndpointKind::Pad
+    } else if desc.starts_with("Track ") {
+        FailedEndpointKind::Track
+    } else if desc.starts_with("Zone ") {
+        FailedEndpointKind::Zone
+    } else if desc_lower.contains("via [") {
+        FailedEndpointKind::Via
+    } else {
+        FailedEndpointKind::Unknown
+    };
+    FailedConnectionEndpoint {
+        kind,
+        net_name: extract_net_from_item_desc(desc),
+        ref_name: extract_ref_from_item_desc(desc),
+        pad_name: extract_pad_name_from_item_desc(desc),
+        pos: entry
+            .get("pos")
+            .and_then(|pos| Some((pos.get("x")?.as_f64()?, pos.get("y")?.as_f64()?))),
+    }
 }
 
 /// Compute per-net weight vector from DRC failures.
@@ -133,6 +272,83 @@ pub fn compute_net_weights(
             }
         })
         .collect()
+}
+
+/// Convert failed pad↔pad DRC items into dynamic near-pair constraints for
+/// the next placement round.
+pub fn compute_dynamic_near_pairs(
+    drc: &DrcResult,
+    placer_input: &pcb_placer::types::PlacerInput,
+    placer_output: &pcb_placer::types::PlacerOutput,
+) -> Vec<(usize, usize, f64)> {
+    let mut ref_to_idx = std::collections::HashMap::<String, usize>::new();
+    for (idx, comp) in placer_input.components.iter().enumerate() {
+        ref_to_idx.insert(comp.ref_name.clone(), idx);
+        if let Some(bare) = comp.ref_name.rsplit('.').next() {
+            ref_to_idx.entry(bare.to_string()).or_insert(idx);
+        }
+    }
+
+    let mut pair_counts = std::collections::HashMap::<(usize, usize), usize>::new();
+    let mut record_pair = |a_idx: usize, b_idx: usize| {
+        if a_idx == b_idx {
+            return;
+        }
+        let key = if a_idx < b_idx {
+            (a_idx, b_idx)
+        } else {
+            (b_idx, a_idx)
+        };
+        *pair_counts.entry(key).or_insert(0) += 1;
+    };
+
+    for net_name in &drc.failed_nets {
+        let Some(net) = placer_input
+            .netlist
+            .nets
+            .iter()
+            .find(|net| net.name == *net_name)
+        else {
+            continue;
+        };
+        let mut comp_indices: Vec<usize> = net.pins.iter().map(|pin| pin.comp_idx).collect();
+        comp_indices.sort_unstable();
+        comp_indices.dedup();
+        if comp_indices.len() == 2 {
+            record_pair(comp_indices[0], comp_indices[1]);
+        }
+    }
+
+    for pair in &drc.failed_ref_pairs {
+        let Some(&a_idx) = ref_to_idx.get(&pair.a_ref) else {
+            continue;
+        };
+        let Some(&b_idx) = ref_to_idx.get(&pair.b_ref) else {
+            continue;
+        };
+        record_pair(a_idx, b_idx);
+    }
+
+    let mut out = Vec::new();
+    for ((a_idx, b_idx), count) in pair_counts {
+        let (ax, ay) = placer_output.positions[a_idx];
+        let (bx, by) = placer_output.positions[b_idx];
+        let dist = ((ax - bx).powi(2) + (ay - by).powi(2)).sqrt();
+        if dist < 4.0 {
+            continue;
+        }
+
+        let a_fixed = placer_input.components[a_idx].fixed;
+        let b_fixed = placer_input.components[b_idx].fixed;
+        if !(a_fixed || b_fixed) && dist < 20.0 {
+            continue;
+        }
+
+        let pull_factor = (0.9 - 0.05 * ((count.saturating_sub(1)) as f64)).max(0.75);
+        out.push((a_idx, b_idx, (dist * pull_factor).max(4.0)));
+    }
+    out.sort_by_key(|(a, b, _)| (*a, *b));
+    out
 }
 
 /// Score a DRC result: lower is better. Shorts are penalized 10x vs unconnected.
@@ -202,13 +418,11 @@ pub fn suggest_rotation_by_congestion(
     }
 
     // Pick rotation with lowest overuse (primary), max demand (tiebreak)
-    let best = scores
-        .iter()
-        .min_by(|a, b| {
-            a.2.partial_cmp(&b.2)
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-        })?;
+    let best = scores.iter().min_by(|a, b| {
+        a.2.partial_cmp(&b.2)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+    })?;
     if best.0.abs() < 1.0 {
         return None;
     }
@@ -222,7 +436,11 @@ pub fn suggest_rotation_by_congestion(
     // Require a meaningful improvement vs 0° — if 0° is within 5% of
     // the winner, don't rotate. Avoids flapping when rotations are
     // basically equivalent.
-    let no_rot = scores.iter().find(|s| s.0.abs() < 1e-9).copied().unwrap_or((0.0, 0.0, 0.0));
+    let no_rot = scores
+        .iter()
+        .find(|s| s.0.abs() < 1e-9)
+        .copied()
+        .unwrap_or((0.0, 0.0, 0.0));
     let no_rot_overuse = no_rot.2;
     let best_overuse = best.2;
     if no_rot_overuse > 0.0 && (no_rot_overuse - best_overuse) < 0.05 * no_rot_overuse {
@@ -343,21 +561,46 @@ mod tests {
         // comp0 ±90° puts its pin at (5, 6) or (5, 4) — adds a small
         // L-jog but doesn't dramatically change demand. 0° should win.
         let components = vec![
-            Component { ref_name: "U1".into(), width: 4.0, height: 4.0, fixed: false },
-            Component { ref_name: "U2".into(), width: 1.0, height: 1.0, fixed: false },
-            Component { ref_name: "U3".into(), width: 1.0, height: 1.0, fixed: false },
+            Component {
+                ref_name: "U1".into(),
+                width: 4.0,
+                height: 4.0,
+                fixed: false,
+            },
+            Component {
+                ref_name: "U2".into(),
+                width: 1.0,
+                height: 1.0,
+                fixed: false,
+            },
+            Component {
+                ref_name: "U3".into(),
+                width: 1.0,
+                height: 1.0,
+                fixed: false,
+            },
         ];
         let netlist = Netlist {
-            nets: vec![
-                NetPins {
-                    name: "N1".into(),
-                    pins: vec![
-                        PinInfo { comp_idx: 0, offset_x: 1.0, offset_y: 0.0 },
-                        PinInfo { comp_idx: 1, offset_x: 0.0, offset_y: 0.0 },
-                        PinInfo { comp_idx: 2, offset_x: 0.0, offset_y: 0.0 },
-                    ],
-                },
-            ],
+            nets: vec![NetPins {
+                name: "N1".into(),
+                pins: vec![
+                    PinInfo {
+                        comp_idx: 0,
+                        offset_x: 1.0,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 1,
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 2,
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
+                ],
+            }],
         };
         let input = PlacerInput {
             board_width: 50.0,
@@ -377,7 +620,10 @@ mod tests {
             positions: vec![(5.0, 5.0), (15.0, 5.0), (25.0, 5.0)],
             rotations: vec![0.0; 3],
             diagnostics: PlacerDiagnostics {
-                iterations: 0, final_wl: 0.0, final_overflow: 0.0, final_loss: 0.0,
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
             },
         };
         // Should return None (0° is best, or rotations don't meaningfully differ).
@@ -392,19 +638,35 @@ mod tests {
         // the right answer depends on geometry); we just verify the
         // function returns a valid 90°-snapped value or None.
         let components = vec![
-            Component { ref_name: "U1".into(), width: 4.0, height: 4.0, fixed: false },
-            Component { ref_name: "U2".into(), width: 1.0, height: 1.0, fixed: false },
+            Component {
+                ref_name: "U1".into(),
+                width: 4.0,
+                height: 4.0,
+                fixed: false,
+            },
+            Component {
+                ref_name: "U2".into(),
+                width: 1.0,
+                height: 1.0,
+                fixed: false,
+            },
         ];
         let netlist = Netlist {
-            nets: vec![
-                NetPins {
-                    name: "N1".into(),
-                    pins: vec![
-                        PinInfo { comp_idx: 0, offset_x: 1.5, offset_y: 0.0 },
-                        PinInfo { comp_idx: 1, offset_x: 0.0, offset_y: 0.0 },
-                    ],
-                },
-            ],
+            nets: vec![NetPins {
+                name: "N1".into(),
+                pins: vec![
+                    PinInfo {
+                        comp_idx: 0,
+                        offset_x: 1.5,
+                        offset_y: 0.0,
+                    },
+                    PinInfo {
+                        comp_idx: 1,
+                        offset_x: 0.0,
+                        offset_y: 0.0,
+                    },
+                ],
+            }],
         };
         let input = PlacerInput {
             board_width: 50.0,
@@ -424,7 +686,10 @@ mod tests {
             positions: vec![(5.0, 5.0), (25.0, 25.0)],
             rotations: vec![0.0; 2],
             diagnostics: PlacerDiagnostics {
-                iterations: 0, final_wl: 0.0, final_overflow: 0.0, final_loss: 0.0,
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
             },
         };
         let result = suggest_rotation_by_congestion(0, &input, &output);
@@ -438,7 +703,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn rotation_hint_east_pins_southwest_target_suggests_ccw() {
         // BGA at world (40, 48). Failed pins on east column (offset +2 mm).
@@ -448,9 +712,18 @@ mod tests {
         // Delta = 112° - 0° = 112° → snapped to 90° (CCW quarter-turn).
         let comp = (40.0, 48.0);
         let pins = vec![
-            FailedNetEndpoint { pin_offset: (2.0, -1.0), target_world: (24.0, 87.0) },
-            FailedNetEndpoint { pin_offset: (2.0,  0.0), target_world: (24.0, 87.0) },
-            FailedNetEndpoint { pin_offset: (2.0,  1.0), target_world: (24.0, 87.0) },
+            FailedNetEndpoint {
+                pin_offset: (2.0, -1.0),
+                target_world: (24.0, 87.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.0),
+                target_world: (24.0, 87.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 1.0),
+                target_world: (24.0, 87.0),
+            },
         ];
         let hint = suggest_rotation_delta(comp, &pins).expect("should suggest");
         assert!(
@@ -465,8 +738,14 @@ mod tests {
         // Pins on east, target on east — already aligned, no rotation needed.
         let comp = (40.0, 48.0);
         let pins = vec![
-            FailedNetEndpoint { pin_offset: (2.0, 0.0), target_world: (60.0, 48.0) },
-            FailedNetEndpoint { pin_offset: (2.0, 0.5), target_world: (60.0, 48.5) },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.0),
+                target_world: (60.0, 48.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.5),
+                target_world: (60.0, 48.5),
+            },
         ];
         assert!(suggest_rotation_delta(comp, &pins).is_none());
     }
@@ -476,8 +755,14 @@ mod tests {
         // Pins on east, target on west — needs 180° flip.
         let comp = (40.0, 48.0);
         let pins = vec![
-            FailedNetEndpoint { pin_offset: (2.0, 0.0), target_world: (10.0, 48.0) },
-            FailedNetEndpoint { pin_offset: (2.5, 0.0), target_world: (10.0, 48.5) },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.0),
+                target_world: (10.0, 48.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (2.5, 0.0),
+                target_world: (10.0, 48.5),
+            },
         ];
         let hint = suggest_rotation_delta(comp, &pins).expect("should suggest");
         assert!(
@@ -504,8 +789,14 @@ mod tests {
         // angle undefined.
         let comp = (40.0, 48.0);
         let pins = vec![
-            FailedNetEndpoint { pin_offset: (0.1, 0.0), target_world: (10.0, 48.0) },
-            FailedNetEndpoint { pin_offset: (0.0, 0.1), target_world: (10.0, 48.0) },
+            FailedNetEndpoint {
+                pin_offset: (0.1, 0.0),
+                target_world: (10.0, 48.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (0.0, 0.1),
+                target_world: (10.0, 48.0),
+            },
         ];
         assert!(suggest_rotation_delta(comp, &pins).is_none());
     }
@@ -519,14 +810,32 @@ mod tests {
         let comp = (40.0, 48.0);
         let pins = vec![
             // 4 CSI pins on east edge, target south-west — each votes +90°
-            FailedNetEndpoint { pin_offset: (2.0, -1.0), target_world: (24.0, 87.0) },
-            FailedNetEndpoint { pin_offset: (2.0,  0.0), target_world: (24.0, 87.0) },
-            FailedNetEndpoint { pin_offset: (2.0,  1.0), target_world: (24.0, 87.0) },
-            FailedNetEndpoint { pin_offset: (1.5,  1.5), target_world: (24.0, 87.0) },
+            FailedNetEndpoint {
+                pin_offset: (2.0, -1.0),
+                target_world: (24.0, 87.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.0),
+                target_world: (24.0, 87.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 1.0),
+                target_world: (24.0, 87.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (1.5, 1.5),
+                target_world: (24.0, 87.0),
+            },
             // 1 HDMI pin on west, target north-west — votes 0° (already ok)
-            FailedNetEndpoint { pin_offset: (-2.0, 0.0), target_world: (20.0, 11.0) },
+            FailedNetEndpoint {
+                pin_offset: (-2.0, 0.0),
+                target_world: (20.0, 11.0),
+            },
             // 1 I2C pin on south, target east — votes -90° (CW)
-            FailedNetEndpoint { pin_offset: (0.0, 2.0), target_world: (76.0, 50.0) },
+            FailedNetEndpoint {
+                pin_offset: (0.0, 2.0),
+                target_world: (76.0, 50.0),
+            },
         ];
         let hint = suggest_rotation_delta(comp, &pins).expect("plurality should win");
         assert!(
@@ -541,16 +850,34 @@ mod tests {
         // 2 pins voting +90°, 2 pins voting -90° — split, no plurality.
         let comp = (40.0, 48.0);
         let pins = vec![
-            FailedNetEndpoint { pin_offset: ( 2.0, 0.0), target_world: (40.0, 87.0) }, // east → south = +90
-            FailedNetEndpoint { pin_offset: ( 2.0, 0.5), target_world: (40.0, 87.0) },
-            FailedNetEndpoint { pin_offset: (-2.0, 0.0), target_world: (40.0, 11.0) }, // west → north = +90 too actually
-            FailedNetEndpoint { pin_offset: (-2.0, 0.5), target_world: (40.0, 11.0) },
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.0),
+                target_world: (40.0, 87.0),
+            }, // east → south = +90
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.5),
+                target_world: (40.0, 87.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (-2.0, 0.0),
+                target_world: (40.0, 11.0),
+            }, // west → north = +90 too actually
+            FailedNetEndpoint {
+                pin_offset: (-2.0, 0.5),
+                target_world: (40.0, 11.0),
+            },
         ];
         // Actually all 4 vote +90° in the above setup, so it's a clear
         // plurality. Let me redo with truly conflicting votes.
         let pins = vec![
-            FailedNetEndpoint { pin_offset: ( 2.0, 0.0), target_world: (40.0, 87.0) }, // east→south = +90
-            FailedNetEndpoint { pin_offset: ( 0.0, 2.0), target_world: (76.0, 48.0) }, // south→east = -90
+            FailedNetEndpoint {
+                pin_offset: (2.0, 0.0),
+                target_world: (40.0, 87.0),
+            }, // east→south = +90
+            FailedNetEndpoint {
+                pin_offset: (0.0, 2.0),
+                target_world: (76.0, 48.0),
+            }, // south→east = -90
         ];
         // 1 vote +90, 1 vote -90 → tied → max picks the first (+90),
         // but winner_count (1) is NOT > total_voters/4 (2/4 = 0). Hmm.
@@ -566,9 +893,18 @@ mod tests {
         // Pin angle = +90°. Target angle = 0°. Delta = -90° (snap).
         let comp = (40.0, 48.0);
         let pins = vec![
-            FailedNetEndpoint { pin_offset: (-0.5, 2.0), target_world: (80.0, 48.0) },
-            FailedNetEndpoint { pin_offset: ( 0.0, 2.0), target_world: (80.0, 49.0) },
-            FailedNetEndpoint { pin_offset: ( 0.5, 2.0), target_world: (80.0, 47.0) },
+            FailedNetEndpoint {
+                pin_offset: (-0.5, 2.0),
+                target_world: (80.0, 48.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (0.0, 2.0),
+                target_world: (80.0, 49.0),
+            },
+            FailedNetEndpoint {
+                pin_offset: (0.5, 2.0),
+                target_world: (80.0, 47.0),
+            },
         ];
         let hint = suggest_rotation_delta(comp, &pins).expect("should suggest");
         assert!(
@@ -576,5 +912,388 @@ mod tests {
             "expected -90° (CW), got {}",
             hint
         );
+    }
+
+    #[test]
+    fn parse_drc_json_extracts_failed_ref_pairs() {
+        let path = std::env::temp_dir().join(format!(
+            "kvm-feedback-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let json = r#"{
+          "violations": [],
+          "unconnected_items": [
+            {
+              "description": "Missing connection between items",
+              "items": [
+                { "description": "Pad 6 [HDMID1N] of J6 on F.Cu" },
+                { "description": "Pad E2 [HDMID1N] of U5 on F.Cu" }
+              ]
+            }
+          ]
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let drc = parse_drc_json(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(drc.unconnected, 1);
+        assert!(drc.failed_nets.contains(&"HDMID1N".to_string()));
+        assert_eq!(
+            drc.failed_ref_pairs,
+            vec![FailedRefPair {
+                a_ref: "J6".to_string(),
+                b_ref: "U5".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn parse_drc_json_extracts_typed_failed_connections() {
+        let path = std::env::temp_dir().join(format!(
+            "kvm-feedback-typed-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let json = r#"{
+          "violations": [],
+          "unconnected_items": [
+            {
+              "description": "Missing connection between items [HDMID1N]",
+              "items": [
+                {
+                  "description": "Pad 6 [HDMID1N] of J6 on F.Cu",
+                  "pos": { "x": 21.75, "y": 10.795 }
+                },
+                {
+                  "description": "Blind via [HDMID1N] on F.Cu - In1.Cu",
+                  "pos": { "x": 38.4885, "y": 48.3197 }
+                }
+              ]
+            }
+          ]
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let drc = parse_drc_json(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(drc.failed_connections.len(), 1);
+        let connection = &drc.failed_connections[0];
+        assert_eq!(connection.net_name.as_deref(), Some("HDMID1N"));
+        assert_eq!(connection.endpoints.len(), 2);
+        assert_eq!(connection.endpoints[0].kind, FailedEndpointKind::Pad);
+        assert_eq!(connection.endpoints[0].ref_name.as_deref(), Some("J6"));
+        assert_eq!(connection.endpoints[0].pad_name.as_deref(), Some("6"));
+        assert_eq!(connection.endpoints[0].pos, Some((21.75, 10.795)));
+        assert_eq!(connection.endpoints[1].kind, FailedEndpointKind::Via);
+        assert_eq!(connection.endpoints[1].net_name.as_deref(), Some("HDMID1N"));
+        assert_eq!(connection.endpoints[1].pos, Some((38.4885, 48.3197)));
+    }
+
+    #[test]
+    fn dynamic_near_pairs_resolve_bare_ref_names() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            failed_nets: vec!["HDMID1N".to_string()],
+            failed_ref_pairs: vec![FailedRefPair {
+                a_ref: "J6".to_string(),
+                b_ref: "U5".to_string(),
+            }],
+            failed_connections: vec![],
+        };
+        let input = PlacerInput {
+            board_width: 120.0,
+            board_height: 92.0,
+            components: vec![
+                Component {
+                    ref_name: "conn.J6".into(),
+                    width: 10.0,
+                    height: 4.0,
+                    fixed: true,
+                },
+                Component {
+                    ref_name: "hdmi.U5".into(),
+                    width: 4.0,
+                    height: 4.0,
+                    fixed: false,
+                },
+            ],
+            netlist: Netlist { nets: vec![] },
+            near_pairs: vec![],
+            module_pairs: vec![],
+            exclusion_zones: vec![],
+            bga_indices: vec![],
+            bga_radii: vec![],
+            initial_positions: None,
+            net_weights: None,
+            rotation_hints: HashMap::new(),
+        };
+        let output = PlacerOutput {
+            positions: vec![(24.0, 5.8), (38.5, 48.3)],
+            rotations: vec![0.0, 0.0],
+            diagnostics: PlacerDiagnostics {
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
+            },
+        };
+
+        let pairs = compute_dynamic_near_pairs(&drc, &input, &output);
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].0, 0);
+        assert_eq!(pairs[0].1, 1);
+        assert!(pairs[0].2 > 20.0);
+    }
+
+    #[test]
+    fn dynamic_near_pairs_from_failed_two_pin_net() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            failed_nets: vec!["HDMID2N".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![],
+        };
+        let input = PlacerInput {
+            board_width: 120.0,
+            board_height: 92.0,
+            components: vec![
+                Component {
+                    ref_name: "conn.J6".into(),
+                    width: 10.0,
+                    height: 4.0,
+                    fixed: true,
+                },
+                Component {
+                    ref_name: "hdmi.U5".into(),
+                    width: 4.0,
+                    height: 4.0,
+                    fixed: false,
+                },
+            ],
+            netlist: Netlist {
+                nets: vec![NetPins {
+                    name: "HDMID2N".into(),
+                    pins: vec![
+                        PinInfo {
+                            comp_idx: 0,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                        PinInfo {
+                            comp_idx: 1,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                    ],
+                }],
+            },
+            near_pairs: vec![],
+            module_pairs: vec![],
+            exclusion_zones: vec![],
+            bga_indices: vec![],
+            bga_radii: vec![],
+            initial_positions: None,
+            net_weights: None,
+            rotation_hints: HashMap::new(),
+        };
+        let output = PlacerOutput {
+            positions: vec![(24.0, 5.8), (38.5, 48.3)],
+            rotations: vec![0.0, 0.0],
+            diagnostics: PlacerDiagnostics {
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
+            },
+        };
+
+        let pairs = compute_dynamic_near_pairs(&drc, &input, &output);
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].0, 0);
+        assert_eq!(pairs[0].1, 1);
+        assert!(pairs[0].2 > 20.0);
+    }
+
+    #[test]
+    fn dynamic_near_pairs_tighten_repeated_failures_on_same_pair() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 3,
+            failed_nets: vec![
+                "HDMID1N".to_string(),
+                "HDMID2N".to_string(),
+                "DDC_SDA".to_string(),
+            ],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![],
+        };
+        let input = PlacerInput {
+            board_width: 120.0,
+            board_height: 92.0,
+            components: vec![
+                Component {
+                    ref_name: "conn.J6".into(),
+                    width: 10.0,
+                    height: 4.0,
+                    fixed: true,
+                },
+                Component {
+                    ref_name: "hdmi.U5".into(),
+                    width: 4.0,
+                    height: 4.0,
+                    fixed: false,
+                },
+            ],
+            netlist: Netlist {
+                nets: vec![
+                    NetPins {
+                        name: "HDMID1N".into(),
+                        pins: vec![
+                            PinInfo {
+                                comp_idx: 0,
+                                offset_x: 0.0,
+                                offset_y: 0.0,
+                            },
+                            PinInfo {
+                                comp_idx: 1,
+                                offset_x: 0.0,
+                                offset_y: 0.0,
+                            },
+                        ],
+                    },
+                    NetPins {
+                        name: "HDMID2N".into(),
+                        pins: vec![
+                            PinInfo {
+                                comp_idx: 0,
+                                offset_x: 0.0,
+                                offset_y: 0.0,
+                            },
+                            PinInfo {
+                                comp_idx: 1,
+                                offset_x: 0.0,
+                                offset_y: 0.0,
+                            },
+                        ],
+                    },
+                    NetPins {
+                        name: "DDC_SDA".into(),
+                        pins: vec![
+                            PinInfo {
+                                comp_idx: 0,
+                                offset_x: 0.0,
+                                offset_y: 0.0,
+                            },
+                            PinInfo {
+                                comp_idx: 1,
+                                offset_x: 0.0,
+                                offset_y: 0.0,
+                            },
+                        ],
+                    },
+                ],
+            },
+            near_pairs: vec![],
+            module_pairs: vec![],
+            exclusion_zones: vec![],
+            bga_indices: vec![],
+            bga_radii: vec![],
+            initial_positions: None,
+            net_weights: None,
+            rotation_hints: HashMap::new(),
+        };
+        let output = PlacerOutput {
+            positions: vec![(24.0, 5.8), (38.5, 48.3)],
+            rotations: vec![0.0, 0.0],
+            diagnostics: PlacerDiagnostics {
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
+            },
+        };
+
+        let pairs = compute_dynamic_near_pairs(&drc, &input, &output);
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].0, 0);
+        assert_eq!(pairs[0].1, 1);
+        assert!(pairs[0].2 > 30.0);
+        assert!(pairs[0].2 < 40.0);
+    }
+
+    #[test]
+    fn dynamic_near_pairs_skip_short_non_fixed_pairs() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            failed_nets: vec!["/hdmi/AVDD33_FILT".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![],
+        };
+        let input = PlacerInput {
+            board_width: 120.0,
+            board_height: 92.0,
+            components: vec![
+                Component {
+                    ref_name: "hdmi.U5".into(),
+                    width: 4.0,
+                    height: 4.0,
+                    fixed: false,
+                },
+                Component {
+                    ref_name: "hdmi.R4".into(),
+                    width: 2.0,
+                    height: 1.0,
+                    fixed: false,
+                },
+            ],
+            netlist: Netlist {
+                nets: vec![NetPins {
+                    name: "/hdmi/AVDD33_FILT".into(),
+                    pins: vec![
+                        PinInfo {
+                            comp_idx: 0,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                        PinInfo {
+                            comp_idx: 1,
+                            offset_x: 0.0,
+                            offset_y: 0.0,
+                        },
+                    ],
+                }],
+            },
+            near_pairs: vec![],
+            module_pairs: vec![],
+            exclusion_zones: vec![],
+            bga_indices: vec![],
+            bga_radii: vec![],
+            initial_positions: None,
+            net_weights: None,
+            rotation_hints: HashMap::new(),
+        };
+        let output = PlacerOutput {
+            positions: vec![(38.5, 48.3), (43.0, 50.0)],
+            rotations: vec![0.0, 0.0],
+            diagnostics: PlacerDiagnostics {
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
+            },
+        };
+
+        let pairs = compute_dynamic_near_pairs(&drc, &input, &output);
+        assert!(pairs.is_empty());
     }
 }

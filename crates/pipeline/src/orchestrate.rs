@@ -14,11 +14,13 @@ use pcb_placer::config::PlacerConfig;
 use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
-use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
+use pcb_router::router::{
+    route_design_v2_with_debug, GuidedRescueHint, GuidedRescueTargetKind, RoutingConfig,
+};
 
 use crate::feedback::{
     compute_net_weights, run_drc, score_drc, suggest_rotation_by_congestion,
-    suggest_rotation_delta, DrcResult, FailedNetEndpoint,
+    suggest_rotation_delta, DrcResult, FailedEndpointKind, FailedNetEndpoint,
 };
 use crate::finalize::finalize_pcb;
 use crate::pcb_io::{apply_placement, build_placer_input, extract_footprint_extents};
@@ -96,14 +98,6 @@ fn find_extract_pads_script(design_path: &Path) -> Option<PathBuf> {
     None
 }
 
-fn which_exists(name: &str) -> bool {
-    Command::new("which")
-        .arg(name)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
-}
-
 /// Extract pad positions from a finalized PCB by calling the Python helper.
 /// Returns the parsed pad position map, or None on failure.
 fn extract_pad_positions(
@@ -113,12 +107,10 @@ fn extract_pad_positions(
     let script = find_extract_pads_script(design_path)?;
 
     let json_path = pcb_path.with_extension("pad_positions.json");
-
-    let (program, mut args) = if which_exists("uv") {
-        ("uv", vec!["run".to_string(), script.to_str().unwrap_or_default().to_string()])
-    } else {
-        ("python3", vec![script.to_str().unwrap_or_default().to_string()])
-    };
+    let mut args = vec![
+        "run".to_string(),
+        script.to_str().unwrap_or_default().to_string(),
+    ];
 
     args.push(pcb_path.to_str().unwrap_or_default().to_string());
     args.push(json_path.to_str().unwrap_or_default().to_string());
@@ -134,7 +126,7 @@ fn extract_pad_positions(
         .unwrap_or_else(|| PathBuf::from("constraints.toml"));
     args.push(constraints_toml.to_str().unwrap_or_default().to_string());
 
-    let output = Command::new(program).args(&args).output();
+    let output = Command::new("uv").args(&args).output();
 
     match output {
         Ok(o) => {
@@ -206,6 +198,9 @@ fn parse_pad_positions(
         if net == "__bga_escape_clearance__" || net == "__layer_prefs__" {
             continue;
         }
+        if net == "__pad_refs__" {
+            continue;
+        }
 
         if net == "__sibling_nets__" {
             if let Some(obj) = value.as_object() {
@@ -254,6 +249,168 @@ fn parse_pad_positions(
     }
 
     (pad_map, sibling_nets, diff_pairs)
+}
+
+#[derive(Debug, Clone)]
+struct PadRefPosition {
+    net_name: String,
+    ref_name: String,
+    pad_name: String,
+    x: f64,
+    y: f64,
+    layer: u8,
+}
+
+fn bare_ref_name(reference: &str) -> &str {
+    reference.rsplit('.').next().unwrap_or(reference)
+}
+
+fn parse_pad_ref_positions(parsed: &HashMap<String, serde_json::Value>) -> Vec<PadRefPosition> {
+    let Some(entries) = parsed
+        .get("__pad_refs__")
+        .and_then(|value| value.as_array())
+    else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    for entry in entries {
+        let Some(fields) = entry.as_array() else {
+            continue;
+        };
+        if fields.len() < 8 {
+            continue;
+        }
+        let (Some(net_name), Some(ref_name), Some(pad_name)) = (
+            fields.first().and_then(|value| value.as_str()),
+            fields.get(1).and_then(|value| value.as_str()),
+            fields.get(2).and_then(|value| value.as_str()),
+        ) else {
+            continue;
+        };
+        let (Some(x), Some(y)) = (
+            fields.get(3).and_then(|value| value.as_f64()),
+            fields.get(4).and_then(|value| value.as_f64()),
+        ) else {
+            continue;
+        };
+        let layer = fields
+            .get(7)
+            .and_then(|value| value.as_u64())
+            .map(|value| value as u8)
+            .unwrap_or(255);
+        out.push(PadRefPosition {
+            net_name: net_name.to_string(),
+            ref_name: ref_name.to_string(),
+            pad_name: pad_name.to_string(),
+            x,
+            y,
+            layer,
+        });
+    }
+    out
+}
+
+fn build_guided_rescue_hints(
+    drc: &DrcResult,
+    pad_refs: &[PadRefPosition],
+) -> Vec<GuidedRescueHint> {
+    const MAX_GUIDED_VIA_BRIDGE_MM: f64 = 4.0;
+    const MAX_GUIDED_TRACK_BRIDGE_MM: f64 = 6.0;
+    const TARGET_QUANT: f64 = 10_000.0;
+
+    let mut pad_lookup: HashMap<(String, String, String), &PadRefPosition> = HashMap::new();
+    for pad in pad_refs {
+        pad_lookup
+            .entry((
+                pad.net_name.clone(),
+                bare_ref_name(&pad.ref_name).to_string(),
+                pad.pad_name.clone(),
+            ))
+            .or_insert(pad);
+    }
+
+    let mut seen = HashSet::<(String, String, String, GuidedRescueTargetKind, i64, i64)>::new();
+    let mut hints = Vec::new();
+    for connection in &drc.failed_connections {
+        let net_name = connection.net_name.clone().or_else(|| {
+            connection
+                .endpoints
+                .iter()
+                .find_map(|endpoint| endpoint.net_name.clone())
+        });
+        let Some(net_name) = net_name else {
+            continue;
+        };
+
+        for target_endpoint in &connection.endpoints {
+            let target_kind = match target_endpoint.kind {
+                FailedEndpointKind::Via => GuidedRescueTargetKind::Via,
+                FailedEndpointKind::Track => GuidedRescueTargetKind::Track,
+                _ => continue,
+            };
+            let Some(target) = target_endpoint.pos else {
+                continue;
+            };
+            let target_qx = (target.0 * TARGET_QUANT).round() as i64;
+            let target_qy = (target.1 * TARGET_QUANT).round() as i64;
+
+            for endpoint in &connection.endpoints {
+                if endpoint.kind != FailedEndpointKind::Pad {
+                    continue;
+                }
+                let (Some(ref_name), Some(pad_name)) =
+                    (endpoint.ref_name.as_deref(), endpoint.pad_name.as_deref())
+                else {
+                    continue;
+                };
+                let bare_ref = bare_ref_name(ref_name).to_string();
+                let Some(pad) =
+                    pad_lookup.get(&(net_name.clone(), bare_ref.clone(), pad_name.to_string()))
+                else {
+                    continue;
+                };
+                if !seen.insert((
+                    net_name.clone(),
+                    bare_ref,
+                    pad_name.to_string(),
+                    target_kind,
+                    target_qx,
+                    target_qy,
+                )) {
+                    continue;
+                }
+                hints.push(GuidedRescueHint {
+                    net_name: net_name.clone(),
+                    anchor_ref: pad.ref_name.clone(),
+                    anchor_pad: pad.pad_name.clone(),
+                    anchor: (pad.x, pad.y, pad.layer),
+                    target_kind,
+                    target: Some(target),
+                    max_distance_mm: match target_kind {
+                        GuidedRescueTargetKind::Via => MAX_GUIDED_VIA_BRIDGE_MM,
+                        GuidedRescueTargetKind::Track => MAX_GUIDED_TRACK_BRIDGE_MM,
+                    },
+                });
+            }
+        }
+    }
+    hints.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then(a.anchor_ref.cmp(&b.anchor_ref))
+            .then(a.anchor_pad.cmp(&b.anchor_pad))
+            .then(match (a.target_kind, b.target_kind) {
+                (GuidedRescueTargetKind::Via, GuidedRescueTargetKind::Track) => {
+                    std::cmp::Ordering::Less
+                }
+                (GuidedRescueTargetKind::Track, GuidedRescueTargetKind::Via) => {
+                    std::cmp::Ordering::Greater
+                }
+                _ => std::cmp::Ordering::Equal,
+            })
+    });
+    hints
 }
 
 fn now_unix() -> f64 {
@@ -336,18 +493,63 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
 
     // Render configs: (layers, output_name, extra_args)
     let renders: Vec<(String, &str, &[&str])> = vec![
-        ("F.Cu,B.Cu,Edge.Cuts".to_string(), "pipeline-render.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"].as_slice()),
-        ("F.Cu,F.SilkS,Edge.Cuts".to_string(), "pcb-top.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"].as_slice()),
-        ("B.Cu,B.SilkS,Edge.Cuts".to_string(), "pcb-bottom.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2", "--mirror"].as_slice()),
-        (all_layers_str, "pcb-all-layers.svg", ["--mode-single", "--exclude-drawing-sheet", "--page-size-mode", "2"].as_slice()),
+        (
+            "F.Cu,B.Cu,Edge.Cuts".to_string(),
+            "pipeline-render.svg",
+            [
+                "--mode-single",
+                "--exclude-drawing-sheet",
+                "--page-size-mode",
+                "2",
+            ]
+            .as_slice(),
+        ),
+        (
+            "F.Cu,F.SilkS,Edge.Cuts".to_string(),
+            "pcb-top.svg",
+            [
+                "--mode-single",
+                "--exclude-drawing-sheet",
+                "--page-size-mode",
+                "2",
+            ]
+            .as_slice(),
+        ),
+        (
+            "B.Cu,B.SilkS,Edge.Cuts".to_string(),
+            "pcb-bottom.svg",
+            [
+                "--mode-single",
+                "--exclude-drawing-sheet",
+                "--page-size-mode",
+                "2",
+                "--mirror",
+            ]
+            .as_slice(),
+        ),
+        (
+            all_layers_str,
+            "pcb-all-layers.svg",
+            [
+                "--mode-single",
+                "--exclude-drawing-sheet",
+                "--page-size-mode",
+                "2",
+            ]
+            .as_slice(),
+        ),
     ];
 
     for (layers, name, extra) in &renders {
         let out = site_pcb_dir.join(name);
         let mut args = vec![
-            "pcb", "export", "svg",
-            "--layers", layers.as_str(),
-            "--output", out.to_str().unwrap_or_default(),
+            "pcb",
+            "export",
+            "svg",
+            "--layers",
+            layers.as_str(),
+            "--output",
+            out.to_str().unwrap_or_default(),
         ];
         args.extend_from_slice(extra);
         args.push(pcb);
@@ -367,18 +569,18 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
     // For inner layers, render each plane layer using a filename derived from
     // the stackup position (layer-in1.svg, layer-in2.svg, ...) so the viewer
     // can index them without knowing the exact names in advance.
-    let mut individual_layers: Vec<(String, String)> = vec![
-        ("F.Cu".to_string(), "layer-fcu.svg".to_string()),
-    ];
+    let mut individual_layers: Vec<(String, String)> =
+        vec![("F.Cu".to_string(), "layer-fcu.svg".to_string())];
     // Add inner copper layers derived from stackup
     for name in &all_copper_layers {
         if name != "F.Cu" && name != "B.Cu" {
             // Extract numeric index from "InN.Cu"
-            let filename = if let Some(num) = name.strip_prefix("In").and_then(|s| s.strip_suffix(".Cu")) {
-                format!("layer-in{}.svg", num)
-            } else {
-                format!("layer-{}.svg", name.replace('.', "-").to_lowercase())
-            };
+            let filename =
+                if let Some(num) = name.strip_prefix("In").and_then(|s| s.strip_suffix(".Cu")) {
+                    format!("layer-in{}.svg", num)
+                } else {
+                    format!("layer-{}.svg", name.replace('.', "-").to_lowercase())
+                };
             individual_layers.push((name.clone(), filename));
         }
     }
@@ -391,12 +593,17 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
         let out = site_pcb_dir.join(filename.as_str());
         match Command::new("kicad-cli")
             .args([
-                "pcb", "export", "svg",
-                "--layers", layer.as_str(),
+                "pcb",
+                "export",
+                "svg",
+                "--layers",
+                layer.as_str(),
                 "--mode-single",
                 "--exclude-drawing-sheet",
-                "--page-size-mode", "2",
-                "--output", out.to_str().unwrap_or_default(),
+                "--page-size-mode",
+                "2",
+                "--output",
+                out.to_str().unwrap_or_default(),
                 pcb,
             ])
             .output()
@@ -415,13 +622,20 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
         let out = site_pcb_dir.join(output_name);
         match Command::new("kicad-cli")
             .args([
-                "pcb", "render",
-                "--side", side_name,
-                "--width", "1600",
-                "--height", "900",
-                "--quality", "basic",
-                "--background", "opaque",
-                "--output", out.to_str().unwrap_or_default(),
+                "pcb",
+                "render",
+                "--side",
+                side_name,
+                "--width",
+                "1600",
+                "--height",
+                "900",
+                "--quality",
+                "basic",
+                "--background",
+                "opaque",
+                "--output",
+                out.to_str().unwrap_or_default(),
                 pcb_path.to_str().unwrap_or_default(),
             ])
             .output()
@@ -439,8 +653,11 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
     let glb_out = site_pcb_dir.join("kvm-board.glb");
     match Command::new("kicad-cli")
         .args([
-            "pcb", "export", "glb",
-            "--output", glb_out.to_str().unwrap_or_default(),
+            "pcb",
+            "export",
+            "glb",
+            "--output",
+            glb_out.to_str().unwrap_or_default(),
             pcb_path.to_str().unwrap_or_default(),
         ])
         .output()
@@ -473,10 +690,13 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
     if main_sch.exists() {
         match Command::new("kicad-cli")
             .args([
-                "sch", "export", "svg",
+                "sch",
+                "export",
+                "svg",
                 "--exclude-drawing-sheet",
                 "--no-background-color",
-                "--output", sch_out.to_str().unwrap_or_default(),
+                "--output",
+                sch_out.to_str().unwrap_or_default(),
                 main_sch.to_str().unwrap_or_default(),
             ])
             .output()
@@ -486,7 +706,10 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
             }
             Ok(o) => {
                 let stderr = String::from_utf8_lossy(&o.stderr);
-                eprintln!("  warn: schematic export failed: {}", stderr.lines().next().unwrap_or("unknown"));
+                eprintln!(
+                    "  warn: schematic export failed: {}",
+                    stderr.lines().next().unwrap_or("unknown")
+                );
             }
             Err(e) => {
                 eprintln!("  warn: failed to run kicad-cli for schematics: {e}");
@@ -499,17 +722,24 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().map(|e| e == "kicad_sch").unwrap_or(false) {
-                let fname = path.file_name().unwrap_or_default().to_str().unwrap_or_default();
+                let fname = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_str()
+                    .unwrap_or_default();
                 // Skip the main project schematic (already exported above) and backup files
                 if fname == "kvm-carrier.kicad_sch" || fname.contains("backup") {
                     continue;
                 }
                 let _ = Command::new("kicad-cli")
                     .args([
-                        "sch", "export", "svg",
+                        "sch",
+                        "export",
+                        "svg",
                         "--exclude-drawing-sheet",
                         "--no-background-color",
-                        "--output", sch_out.to_str().unwrap_or_default(),
+                        "--output",
+                        sch_out.to_str().unwrap_or_default(),
                         path.to_str().unwrap_or_default(),
                     ])
                     .output();
@@ -549,6 +779,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         build_placer_input(design, extents_ref);
     let mut best_score = f64::MAX;
     let mut best_round = 0;
+    let mut best_drc: Option<DrcResult> = None;
     // Best-so-far rotation state from the best-scoring round. Used to
     // revert rotation_hints when a round regresses — rotation hints are
     // predictions; the feedback loop must not compound bad predictions.
@@ -629,9 +860,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         write_progress(&site_pcb, &progress_steps, "running", None, None, None);
 
         // 1b. Apply post-placement constraints (edge snapping, module pairs)
-        if !constraint_set.edge_constraints.is_empty()
-            || !constraint_set.module_pairs.is_empty()
-        {
+        if !constraint_set.edge_constraints.is_empty() || !constraint_set.module_pairs.is_empty() {
             eprintln!(
                 "  applying constraints ({} edge, {} module-pair)...",
                 constraint_set.edge_constraints.len(),
@@ -679,12 +908,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 rotations[idx] = rot;
             }
         }
-        apply_placement(
-            design,
-            &placer_input,
-            &placer_output.positions,
-            &rotations,
-        );
+        apply_placement(design, &placer_input, &placer_output.positions, &rotations);
 
         // 4. Export .kicad_pcb (placement only, NO routes yet)
         let round_pcb = if config.rounds == 1 {
@@ -731,6 +955,10 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         // 6. Extract real pad positions from the finalized PCB
         eprintln!("  extracting pad positions from finalized PCB...");
         let pad_positions_raw = extract_pad_positions(&round_pcb, &config.design_path);
+        let pad_ref_positions = pad_positions_raw
+            .as_ref()
+            .map(parse_pad_ref_positions)
+            .unwrap_or_default();
 
         // 7. Route using real pad positions
         let route_start = now_unix();
@@ -757,7 +985,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // CostModel sized to the new stackup (per-layer and per-via-pair costs
         // default to uniform values; tuning will come from TOML in a later phase).
-        routing_config.cost_model = pcb_router::geometry::CostModel::from_stackup(&routing_config.stackup);
+        routing_config.cost_model =
+            pcb_router::geometry::CostModel::from_stackup(&routing_config.stackup);
 
         routing_config.via_cost = 10.0;
         routing_config.bga_pad_nets = bga_pad_nets.clone();
@@ -780,6 +1009,13 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 eprintln!("  diff pair constraints: {}", diff_pairs.len());
                 routing_config.diff_pairs = diff_pairs;
             }
+            if let Some(feedback_drc) = &best_drc {
+                let guided_hints = build_guided_rescue_hints(feedback_drc, &pad_ref_positions);
+                if !guided_hints.is_empty() {
+                    eprintln!("  guided rescue hints: {}", guided_hints.len());
+                    routing_config.guided_rescue_hints = guided_hints;
+                }
+            }
         } else {
             eprintln!("  warning: no pad positions extracted, routing with component centers");
         }
@@ -792,9 +1028,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         // L-shape predicts as less-contested, avoiding them from pass 0.
         // Previously: `initial_l_shape_demand` was defined in RoutingConfig
         // but never set by the pipeline (dead code).
-        let l_shape_grid = pcb_placer::global_route::compute_l_shape_congestion(
-            &placer_output, &placer_input,
-        );
+        let l_shape_grid =
+            pcb_placer::global_route::compute_l_shape_congestion(&placer_output, &placer_input);
         if l_shape_grid.bins_x > 0 {
             let mut demand_list: Vec<((i16, i16), f64)> = Vec::new();
             for (by, row) in l_shape_grid.demand.iter().enumerate() {
@@ -806,7 +1041,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             }
             eprintln!(
                 "  L-shape demand seeded: {} bins, max={:.1}",
-                demand_list.len(), l_shape_grid.max_demand()
+                demand_list.len(),
+                l_shape_grid.max_demand()
             );
             routing_config.initial_l_shape_demand = Some(demand_list);
         }
@@ -842,24 +1078,28 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // 7b. Apply routing result to DesignGraph so to_kicad_pcb() includes traces+vias
         design.routing = Some(designgraph::model::routing::Routing {
-            traces: routing_result.routes.iter().map(|r| {
-                designgraph::model::routing::Trace {
+            traces: routing_result
+                .routes
+                .iter()
+                .map(|r| designgraph::model::routing::Trace {
                     net: r.net_name.clone(),
                     layer: r.layer.clone(),
                     width: r.width,
                     points: r.points.clone(),
-                }
-            }).collect(),
-            vias: routing_result.vias.iter().map(|v| {
-                designgraph::model::routing::Via {
+                })
+                .collect(),
+            vias: routing_result
+                .vias
+                .iter()
+                .map(|v| designgraph::model::routing::Via {
                     net: v.net_name.clone(),
                     x: v.x,
                     y: v.y,
                     diameter: v.diameter,
                     drill: v.drill,
                     layers: v.layers.clone(),
-                }
-            }).collect(),
+                })
+                .collect(),
         });
 
         // 8. Export .kicad_pcb again (now WITH routes)
@@ -918,14 +1158,22 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 "completed_at": now_unix(),
                 "details": drc_val.clone()
             }));
-            let final_status = if round + 1 >= config.rounds { "done" } else { "running" };
+            let final_status = if round + 1 >= config.rounds {
+                "done"
+            } else {
+                "running"
+            };
             write_progress(
                 &site_pcb,
                 &progress_steps,
                 final_status,
                 Some(&drc_val),
                 Some(best_round),
-                Some(if best_score < f64::MAX { best_score } else { score }),
+                Some(if best_score < f64::MAX {
+                    best_score
+                } else {
+                    score
+                }),
             );
 
             // Copy DRC JSON to site
@@ -950,6 +1198,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         if score < best_score {
             best_score = score;
             best_round = round;
+            best_drc = drc.clone();
 
             // Save the current rotation state as best-so-far. Future
             // rounds that regress will revert to this state before
@@ -977,7 +1226,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             // proposing the same failed rotation every round.
             for (comp_idx, rot) in &pending_rotations {
                 let tabu_deg = (*rot as i32).rem_euclid(360);
-                tabu_rotations.entry(*comp_idx)
+                tabu_rotations
+                    .entry(*comp_idx)
                     .or_insert_with(std::collections::HashSet::new)
                     .insert(tabu_deg);
             }
@@ -1080,7 +1330,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     // Tabu check: skip rotations already tried and failed
                     // from the best state. Prevents the heuristic from
                     // infinitely re-suggesting a rotation that didn't work.
-                    let is_tabu = tabu_rotations.get(comp_idx)
+                    let is_tabu = tabu_rotations
+                        .get(comp_idx)
                         .map(|s| s.contains(&new_rot_deg))
                         .unwrap_or(false);
                     let suffix = if is_tabu {
@@ -1170,7 +1421,12 @@ fn compute_component_rotation_hints(
 
     for net_name in failed_nets {
         // Find the placer's view of this net (gives candidate components).
-        let net_pins = match placer_input.netlist.nets.iter().find(|n| &n.name == net_name) {
+        let net_pins = match placer_input
+            .netlist
+            .nets
+            .iter()
+            .find(|n| &n.name == net_name)
+        {
             Some(n) => &n.pins,
             None => continue,
         };
@@ -1263,4 +1519,119 @@ fn compute_component_rotation_hints(
         }
     }
     hints
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::feedback::{FailedConnection, FailedConnectionEndpoint};
+
+    #[test]
+    fn guided_rescue_hints_preserve_exact_target_positions() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            failed_nets: vec!["HDMID1N".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![FailedConnection {
+                net_name: Some("HDMID1N".to_string()),
+                endpoints: vec![
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("HDMID1N".to_string()),
+                        ref_name: Some("J6".to_string()),
+                        pad_name: Some("6".to_string()),
+                        pos: Some((21.75, 10.795)),
+                    },
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Via,
+                        net_name: Some("HDMID1N".to_string()),
+                        ref_name: None,
+                        pad_name: None,
+                        pos: Some((38.4885, 48.3197)),
+                    },
+                ],
+            }],
+        };
+        let pad_refs = vec![PadRefPosition {
+            net_name: "HDMID1N".to_string(),
+            ref_name: "io.J6".to_string(),
+            pad_name: "6".to_string(),
+            x: 21.75,
+            y: 10.795,
+            layer: 0,
+        }];
+
+        let hints = build_guided_rescue_hints(&drc, &pad_refs);
+        assert_eq!(hints.len(), 1);
+        assert_eq!(hints[0].net_name, "HDMID1N");
+        assert_eq!(hints[0].anchor_ref, "io.J6");
+        assert_eq!(hints[0].anchor_pad, "6");
+        assert_eq!(hints[0].target_kind, GuidedRescueTargetKind::Via);
+        assert_eq!(hints[0].target, Some((38.4885, 48.3197)));
+    }
+
+    #[test]
+    fn guided_rescue_hints_do_not_dedupe_distinct_targets() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 2,
+            failed_nets: vec!["HDMID1N".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![
+                FailedConnection {
+                    net_name: Some("HDMID1N".to_string()),
+                    endpoints: vec![
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Pad,
+                            net_name: Some("HDMID1N".to_string()),
+                            ref_name: Some("J6".to_string()),
+                            pad_name: Some("6".to_string()),
+                            pos: Some((21.75, 10.795)),
+                        },
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Via,
+                            net_name: Some("HDMID1N".to_string()),
+                            ref_name: None,
+                            pad_name: None,
+                            pos: Some((38.4885, 48.3197)),
+                        },
+                    ],
+                },
+                FailedConnection {
+                    net_name: Some("HDMID1N".to_string()),
+                    endpoints: vec![
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Pad,
+                            net_name: Some("HDMID1N".to_string()),
+                            ref_name: Some("J6".to_string()),
+                            pad_name: Some("6".to_string()),
+                            pos: Some((21.75, 10.795)),
+                        },
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Via,
+                            net_name: Some("HDMID1N".to_string()),
+                            ref_name: None,
+                            pad_name: None,
+                            pos: Some((38.9885, 48.3197)),
+                        },
+                    ],
+                },
+            ],
+        };
+        let pad_refs = vec![PadRefPosition {
+            net_name: "HDMID1N".to_string(),
+            ref_name: "io.J6".to_string(),
+            pad_name: "6".to_string(),
+            x: 21.75,
+            y: 10.795,
+            layer: 0,
+        }];
+
+        let hints = build_guided_rescue_hints(&drc, &pad_refs);
+        assert_eq!(hints.len(), 2);
+        assert_eq!(hints[0].target_kind, GuidedRescueTargetKind::Via);
+        assert_eq!(hints[1].target_kind, GuidedRescueTargetKind::Via);
+        assert_ne!(hints[0].target, hints[1].target);
+    }
 }

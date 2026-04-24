@@ -11,7 +11,11 @@ use crate::vg_3d::ProductGraph;
 pub fn is_power_net(name: &str) -> bool {
     name.starts_with('+')
         && name.len() > 1
-        && name.chars().nth(1).map(|c| c.is_ascii_digit()).unwrap_or(false)
+        && name
+            .chars()
+            .nth(1)
+            .map(|c| c.is_ascii_digit())
+            .unwrap_or(false)
 }
 
 /// Configuration for the sequential router.
@@ -49,7 +53,8 @@ pub struct RoutingConfig {
     /// Override pin positions with actual pad coordinates + dimensions + layer from footprints.
     /// Map of net_name -> [(x, y, half_w, half_h, layer), ...] in page coordinates.
     /// layer: 0=F.Cu, 3=B.Cu, 255=all layers (PTH). SMD pads are single-layer.
-    pub pad_positions: Option<std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>>,
+    pub pad_positions:
+        Option<std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>>,
     /// Sibling nets: nets sharing a component with the given net.
     /// When routing net A through component C's body, all of C's pads are traversable.
     pub sibling_nets: Option<std::collections::HashMap<String, Vec<String>>>,
@@ -86,13 +91,34 @@ pub struct RoutingConfig {
     /// away from likely congested corridors. Bridges placer-side
     /// routability estimates into router-side cost surface.
     pub initial_l_shape_demand: Option<Vec<((i16, i16), f64)>>,
+    /// DRC-guided rescue hints from the previous best round. These anchor
+    /// rescue to a specific failed pad and only allow a short bridge to
+    /// the exact same-net via or track endpoint reported by DRC.
+    pub guided_rescue_hints: Vec<GuidedRescueHint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GuidedRescueTargetKind {
+    Via,
+    Track,
+}
+
+#[derive(Debug, Clone)]
+pub struct GuidedRescueHint {
+    pub net_name: String,
+    pub anchor_ref: String,
+    pub anchor_pad: String,
+    pub anchor: (f64, f64, u8),
+    pub target_kind: GuidedRescueTargetKind,
+    pub target: Option<(f64, f64)>,
+    pub max_distance_mm: f64,
 }
 
 impl Default for RoutingConfig {
     fn default() -> Self {
         RoutingConfig {
-            clearance: 0.1, // JLCPCB 6-layer minimum (0.09mm), 0.1mm for safety
-            trace_width: 0.1, // JLCPCB 6-layer safe minimum
+            clearance: 0.1,          // JLCPCB 6-layer minimum (0.09mm), 0.1mm for safety
+            trace_width: 0.1,        // JLCPCB 6-layer safe minimum
             power_trace_width: 0.25, // wider for non-plane power rails
             via_cost: 5.0,
             max_iterations: 10,
@@ -117,6 +143,7 @@ impl Default for RoutingConfig {
             diff_pairs: Vec::new(),
             bga_escape_clearance: Some(0.09),
             initial_l_shape_demand: None,
+            guided_rescue_hints: Vec::new(),
         }
     }
 }
@@ -239,11 +266,19 @@ fn compute_bga_center(
     for net in bga_sorted {
         if let Some(pads) = pad_positions.get(net.as_str()) {
             for &(x, y, hw, _, layer, _, _) in pads {
-                if layer == 0 && hw <= 0.20 { sx += x; sy += y; n += 1.0; }
+                if layer == 0 && hw <= 0.20 {
+                    sx += x;
+                    sy += y;
+                    n += 1.0;
+                }
             }
         }
     }
-    if n > 0.0 { (sx / n, sy / n) } else { (0.0, 0.0) }
+    if n > 0.0 {
+        (sx / n, sy / n)
+    } else {
+        (0.0, 0.0)
+    }
 }
 
 /// Distance of the closest BGA pad of a net from the BGA center.
@@ -252,12 +287,20 @@ fn bga_net_distance_from_center(
     pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     center: (f64, f64),
 ) -> f64 {
-    pad_positions.get(net).map(|pads| {
-        pads.iter().map(|&(x, y, hw, _, _, _, _)| {
-            if hw > 0.20 { f64::INFINITY }
-            else { ((x - center.0).powi(2) + (y - center.1).powi(2)).sqrt() }
-        }).fold(f64::INFINITY, f64::min)
-    }).unwrap_or(f64::INFINITY)
+    pad_positions
+        .get(net)
+        .map(|pads| {
+            pads.iter()
+                .map(|&(x, y, hw, _, _, _, _)| {
+                    if hw > 0.20 {
+                        f64::INFINITY
+                    } else {
+                        ((x - center.0).powi(2) + (y - center.1).powi(2)).sqrt()
+                    }
+                })
+                .fold(f64::INFINITY, f64::min)
+        })
+        .unwrap_or(f64::INFINITY)
 }
 
 /// Compute the Rectilinear Minimum Spanning Tree (RMST) edge list for a
@@ -428,8 +471,14 @@ fn try_pair_escape(
     // keepout on one side only), we fall back to the next-best direction.
     let diag = std::f64::consts::FRAC_1_SQRT_2;
     let all_dirs: [(f64, f64); 8] = [
-        (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
-        (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag),
+        (1.0, 0.0),
+        (0.0, 1.0),
+        (-1.0, 0.0),
+        (0.0, -1.0),
+        (diag, diag),
+        (diag, -diag),
+        (-diag, diag),
+        (-diag, -diag),
     ];
     let dir_priority: Vec<(f64, f64)> = match dest_centroid {
         Some((dx, dy)) => {
@@ -487,10 +536,22 @@ fn try_pair_escape(
             let via_half = via_ps.pad_diameter / 2.0;
             for l in [f_cu, target_layer] {
                 obstacles.push(Obstacle::from_pad(
-                    p_ball.0, p_ball.1, via_half, via_half, via_ps.clearance, p_net, l,
+                    p_ball.0,
+                    p_ball.1,
+                    via_half,
+                    via_half,
+                    via_ps.clearance,
+                    p_net,
+                    l,
                 ));
                 obstacles.push(Obstacle::from_pad(
-                    n_ball.0, n_ball.1, via_half, via_half, via_ps.clearance, n_net, l,
+                    n_ball.0,
+                    n_ball.1,
+                    via_half,
+                    via_half,
+                    via_ps.clearance,
+                    n_net,
+                    l,
                 ));
             }
             return true;
@@ -510,76 +571,98 @@ fn try_pair_escape(
         let via_ps = &stackup.padstacks[padstack_idx];
 
         for &dir in &dir_priority {
-        for &dist in &FANOUT_DISTANCES {
-            let p_esc = (p_ball.0 + dir.0 * dist, p_ball.1 + dir.1 * dist);
-            let n_esc = (n_ball.0 + dir.0 * dist, n_ball.1 + dir.1 * dist);
+            for &dist in &FANOUT_DISTANCES {
+                let p_esc = (p_ball.0 + dir.0 * dist, p_ball.1 + dir.1 * dist);
+                let n_esc = (n_ball.0 + dir.0 * dist, n_ball.1 + dir.1 * dist);
 
-            // Both vias must fit at their escape points.
-            if !obstacles.via_fits_at(p_esc.0, p_esc.1, via_ps, Some(p_net)) {
-                continue;
-            }
-            if !obstacles.via_fits_at(n_esc.0, n_esc.1, via_ps, Some(n_net)) {
-                continue;
-            }
-            // Both stubs must clear.
-            if obstacles.blocks_segment_on_layer(
-                p_ball.0, p_ball.1, p_esc.0, p_esc.1, f_cu, Some(p_net),
-            ) {
-                continue;
-            }
-            if obstacles.blocks_segment_on_layer(
-                n_ball.0, n_ball.1, n_esc.0, n_esc.1, f_cu, Some(n_net),
-            ) {
-                continue;
-            }
+                // Both vias must fit at their escape points.
+                if !obstacles.via_fits_at(p_esc.0, p_esc.1, via_ps, Some(p_net)) {
+                    continue;
+                }
+                if !obstacles.via_fits_at(n_esc.0, n_esc.1, via_ps, Some(n_net)) {
+                    continue;
+                }
+                // Both stubs must clear.
+                if obstacles.blocks_segment_on_layer(
+                    p_ball.0,
+                    p_ball.1,
+                    p_esc.0,
+                    p_esc.1,
+                    f_cu,
+                    Some(p_net),
+                ) {
+                    continue;
+                }
+                if obstacles.blocks_segment_on_layer(
+                    n_ball.0,
+                    n_ball.1,
+                    n_esc.0,
+                    n_esc.1,
+                    f_cu,
+                    Some(n_net),
+                ) {
+                    continue;
+                }
 
-            // SUCCESS — commit both escapes atomically.
-            eprintln!(
-                "  pair-escape: {} / {} direction=({:.2},{:.2}) dist={:.2} L{}",
-                p_net, n_net, dir.0, dir.1, dist, target_layer
-            );
+                // SUCCESS — commit both escapes atomically.
+                eprintln!(
+                    "  pair-escape: {} / {} direction=({:.2},{:.2}) dist={:.2} L{}",
+                    p_net, n_net, dir.0, dir.1, dist, target_layer
+                );
 
-            result.escapes.push(BgaEscape {
-                net_name: p_net.to_string(),
-                pad_position: *p_ball,
-                escape_position: p_esc,
-                fanout_layer: f_cu,
-                inner_layer: target_layer,
-                via_padstack_idx: padstack_idx as u32,
-                mid_point: None,
-                stacked_to_layer: None,
-                stacked_via_padstack_idx: None,
-            });
-            result.escapes.push(BgaEscape {
-                net_name: n_net.to_string(),
-                pad_position: *n_ball,
-                escape_position: n_esc,
-                fanout_layer: f_cu,
-                inner_layer: target_layer,
-                via_padstack_idx: padstack_idx as u32,
-                mid_point: None,
-                stacked_to_layer: None,
-                stacked_via_padstack_idx: None,
-            });
+                result.escapes.push(BgaEscape {
+                    net_name: p_net.to_string(),
+                    pad_position: *p_ball,
+                    escape_position: p_esc,
+                    fanout_layer: f_cu,
+                    inner_layer: target_layer,
+                    via_padstack_idx: padstack_idx as u32,
+                    mid_point: None,
+                    stacked_to_layer: None,
+                    stacked_via_padstack_idx: None,
+                });
+                result.escapes.push(BgaEscape {
+                    net_name: n_net.to_string(),
+                    pad_position: *n_ball,
+                    escape_position: n_esc,
+                    fanout_layer: f_cu,
+                    inner_layer: target_layer,
+                    via_padstack_idx: padstack_idx as u32,
+                    mid_point: None,
+                    stacked_to_layer: None,
+                    stacked_via_padstack_idx: None,
+                });
 
-            let stub_half = trace_width / 2.0;
-            obstacles.push(Obstacle::from_segment(
-                p_ball.0, p_ball.1, p_esc.0, p_esc.1, stub_half, p_net, f_cu,
-            ));
-            obstacles.push(Obstacle::from_segment(
-                n_ball.0, n_ball.1, n_esc.0, n_esc.1, stub_half, n_net, f_cu,
-            ));
-            let via_half = via_ps.pad_diameter / 2.0;
-            for l in [f_cu, target_layer] {
-                obstacles.push(Obstacle::from_pad(
-                    p_esc.0, p_esc.1, via_half, via_half, via_ps.clearance, p_net, l,
+                let stub_half = trace_width / 2.0;
+                obstacles.push(Obstacle::from_segment(
+                    p_ball.0, p_ball.1, p_esc.0, p_esc.1, stub_half, p_net, f_cu,
                 ));
-                obstacles.push(Obstacle::from_pad(
-                    n_esc.0, n_esc.1, via_half, via_half, via_ps.clearance, n_net, l,
+                obstacles.push(Obstacle::from_segment(
+                    n_ball.0, n_ball.1, n_esc.0, n_esc.1, stub_half, n_net, f_cu,
                 ));
-            }
-            return true;
-        } // end distance loop
+                let via_half = via_ps.pad_diameter / 2.0;
+                for l in [f_cu, target_layer] {
+                    obstacles.push(Obstacle::from_pad(
+                        p_esc.0,
+                        p_esc.1,
+                        via_half,
+                        via_half,
+                        via_ps.clearance,
+                        p_net,
+                        l,
+                    ));
+                    obstacles.push(Obstacle::from_pad(
+                        n_esc.0,
+                        n_esc.1,
+                        via_half,
+                        via_half,
+                        via_ps.clearance,
+                        n_net,
+                        l,
+                    ));
+                }
+                return true;
+            } // end distance loop
         } // end direction loop
     }
     false
@@ -637,16 +720,17 @@ pub fn bga_fanout_pass(
     // Resolve F.Cu once from the stackup — the BGA fanout pass always
     // operates on the top signal layer regardless of the stackup's
     // specific layer ordering.
-    let f_cu = stackup
-        .index_of("F.Cu")
-        .expect("stackup must contain F.Cu");
+    let f_cu = stackup.index_of("F.Cu").expect("stackup must contain F.Cu");
 
     // Build target layers: find all padstacks that span from F.Cu (layer 0)
     // to an inner/back layer.  Try them in order of ascending target layer
     // (In1.Cu first = shortest via, then In4.Cu, then B.Cu).
     let mut target_layers: Vec<(u8, usize)> = Vec::new();
     for (idx, ps) in stackup.padstacks.iter().enumerate() {
-        let (lo, hi) = (ps.from_layer.min(ps.to_layer), ps.from_layer.max(ps.to_layer));
+        let (lo, hi) = (
+            ps.from_layer.min(ps.to_layer),
+            ps.from_layer.max(ps.to_layer),
+        );
         if lo == 0 && hi > 0 {
             // Avoid duplicates — keep the padstack with the smallest via
             // (pad_diameter) for each target layer.
@@ -702,14 +786,18 @@ pub fn bga_fanout_pass(
                 && !plane_map.contains_key(partner_name)
             {
                 if let Some(partner_pads) = pad_positions.get(partner_name) {
-                    let my_balls: Vec<(f64, f64)> = pads.iter()
-                        .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
-                                    && (p.2 - p.3).abs() < 0.05)
+                    let my_balls: Vec<(f64, f64)> = pads
+                        .iter()
+                        .filter(|p| {
+                            p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
+                        })
                         .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
                         .collect();
-                    let partner_balls: Vec<(f64, f64)> = partner_pads.iter()
-                        .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
-                                    && (p.2 - p.3).abs() < 0.05)
+                    let partner_balls: Vec<(f64, f64)> = partner_pads
+                        .iter()
+                        .filter(|p| {
+                            p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
+                        })
                         .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
                         .collect();
 
@@ -728,11 +816,19 @@ pub fn bga_fanout_pass(
                         if let Some((p_ball, n_ball, sep)) = best_pair {
                             if sep <= 1.5 {
                                 if try_pair_escape(
-                                    net_name.as_str(), partner_name, gap,
-                                    &p_ball, &n_ball,
-                                    pads, partner_pads,
-                                    obstacles, stackup, &target_layers,
-                                    trace_width, f_cu, &mut result,
+                                    net_name.as_str(),
+                                    partner_name,
+                                    gap,
+                                    &p_ball,
+                                    &n_ball,
+                                    pads,
+                                    partner_pads,
+                                    obstacles,
+                                    stackup,
+                                    &target_layers,
+                                    trace_width,
+                                    f_cu,
+                                    &mut result,
                                 ) {
                                     processed.insert(net_name.clone());
                                     processed.insert(partner_name.to_string());
@@ -751,9 +847,9 @@ pub fn bga_fanout_pass(
         // downstream A* can route between them on an inner layer with
         // microvias, rather than falling back to through-vias (which
         // violate 0.5mm BGA pitch clearance).
-        let bga_balls: Vec<(f64, f64)> = pads.iter()
-            .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
-                    && (p.2 - p.3).abs() < 0.05)
+        let bga_balls: Vec<(f64, f64)> = pads
+            .iter()
+            .filter(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05)
             .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
             .collect();
 
@@ -763,9 +859,11 @@ pub fn bga_fanout_pass(
         // BGA-ball pads, in which case the compass_proj term is zero and
         // parity alone determines order.
         let dest_centroid: Option<(f64, f64)> = {
-            let non_bga_pads: Vec<(f64, f64)> = pads.iter()
-                .filter(|p| !(p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
-                              && (p.2 - p.3).abs() < 0.05))
+            let non_bga_pads: Vec<(f64, f64)> = pads
+                .iter()
+                .filter(|p| {
+                    !(p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05)
+                })
                 .map(|&(cx, cy, _, _, _, _, _)| (cx, cy))
                 .collect();
             if non_bga_pads.is_empty() {
@@ -814,7 +912,13 @@ pub fn bga_fanout_pass(
                     let via_half = via_ps.pad_diameter / 2.0;
                     for l in [f_cu, target_layer] {
                         obstacles.push(Obstacle::from_pad(
-                            cx, cy, via_half, via_half, via_ps.clearance, net_name, l,
+                            cx,
+                            cy,
+                            via_half,
+                            via_half,
+                            via_ps.clearance,
+                            net_name,
+                            l,
                         ));
                     }
                     ball_emitted = true;
@@ -833,8 +937,14 @@ pub fn bga_fanout_pass(
 
                 let diag: f64 = std::f64::consts::FRAC_1_SQRT_2;
                 let all_dirs: [(f64, f64); 8] = [
-                    (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0),
-                    (diag, diag), (diag, -diag), (-diag, diag), (-diag, -diag),
+                    (1.0, 0.0),
+                    (0.0, 1.0),
+                    (-1.0, 0.0),
+                    (0.0, -1.0),
+                    (diag, diag),
+                    (diag, -diag),
+                    (-diag, diag),
+                    (-diag, -diag),
                 ];
 
                 // Destination-aware direction priority (SOTA: Allegro /
@@ -845,7 +955,9 @@ pub fn bga_fanout_pass(
                 // variance that came from random net-ordering × parity
                 // coin-flips while still breaking symmetry locally.
                 let candidates: Vec<(f64, f64)> = {
-                    let mut scored: Vec<(f64, usize, (f64, f64))> = all_dirs.iter().enumerate()
+                    let mut scored: Vec<(f64, usize, (f64, f64))> = all_dirs
+                        .iter()
+                        .enumerate()
                         .map(|(i, &d)| {
                             let proj = match dest_centroid {
                                 Some((dx, dy)) => {
@@ -867,13 +979,20 @@ pub fn bga_fanout_pass(
                             let parity_rank: usize = if parity == 0 {
                                 i
                             } else {
-                                match i { 0 => 1, 1 => 0, 2 => 3, 3 => 2, k => k }
+                                match i {
+                                    0 => 1,
+                                    1 => 0,
+                                    2 => 3,
+                                    3 => 2,
+                                    k => k,
+                                }
                             };
-                            (-proj, parity_rank, d)  // negative: higher proj sorts first
+                            (-proj, parity_rank, d) // negative: higher proj sorts first
                         })
                         .collect();
                     scored.sort_by(|a, b| {
-                        a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+                        a.0.partial_cmp(&b.0)
+                            .unwrap_or(std::cmp::Ordering::Equal)
                             .then_with(|| a.1.cmp(&b.1))
                     });
                     scored.into_iter().map(|(_, _, d)| d).collect()
@@ -888,7 +1007,12 @@ pub fn bga_fanout_pass(
                             continue;
                         }
                         if obstacles.blocks_segment_on_layer(
-                            cx, cy, ex, ey, f_cu, Some(net_name.as_str()),
+                            cx,
+                            cy,
+                            ex,
+                            ey,
+                            f_cu,
+                            Some(net_name.as_str()),
                         ) {
                             continue;
                         }
@@ -914,7 +1038,13 @@ pub fn bga_fanout_pass(
                         let via_half = via_ps.pad_diameter / 2.0;
                         for l in [f_cu, target_layer] {
                             obstacles.push(Obstacle::from_pad(
-                                ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
+                                ex,
+                                ey,
+                                via_half,
+                                via_half,
+                                via_ps.clearance,
+                                net_name,
+                                l,
                             ));
                         }
                         ball_emitted = true;
@@ -939,17 +1069,14 @@ pub fn bga_fanout_pass(
             let clearance = _bga_escape_clearance;
             let turn_distances: [f64; 6] = [0.2, 0.3, 0.4, 0.5, 0.7, 1.0];
             let escape_distances: [f64; 7] = [0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0];
-            let cardinal_dirs: [(f64, f64); 4] = [
-                (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
-            ];
+            let cardinal_dirs: [(f64, f64); 4] = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
 
             'l_outer: for &(target_layer, padstack_idx) in &target_layers {
                 let via_ps = &stackup.padstacks[padstack_idx];
                 for &(dx1, dy1) in &cardinal_dirs {
                     for &turn_d in &turn_distances {
                         let (cx, cy) = match pads.iter().find(|p| {
-                            p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20
-                                && (p.2 - p.3).abs() < 0.05
+                            p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
                         }) {
                             Some(&(x, y, _, _, _, _, _)) => (x, y),
                             None => break 'l_outer,
@@ -959,7 +1086,12 @@ pub fn bga_fanout_pass(
                         let mid_y = cy + dy1 * turn_d;
 
                         if obstacles.blocks_segment_on_layer(
-                            cx, cy, mid_x, mid_y, f_cu, Some(net_name.as_str()),
+                            cx,
+                            cy,
+                            mid_x,
+                            mid_y,
+                            f_cu,
+                            Some(net_name.as_str()),
                         ) {
                             continue;
                         }
@@ -976,7 +1108,12 @@ pub fn bga_fanout_pass(
                                 let ey = mid_y + dy2 * esc_d;
 
                                 if obstacles.blocks_segment_on_layer(
-                                    mid_x, mid_y, ex, ey, f_cu, Some(net_name.as_str()),
+                                    mid_x,
+                                    mid_y,
+                                    ex,
+                                    ey,
+                                    f_cu,
+                                    Some(net_name.as_str()),
                                 ) {
                                     continue;
                                 }
@@ -1010,7 +1147,13 @@ pub fn bga_fanout_pass(
                                 let via_half = via_ps.pad_diameter / 2.0;
                                 for l in [f_cu, target_layer] {
                                     obstacles.push(Obstacle::from_pad(
-                                        ex, ey, via_half, via_half, via_ps.clearance, net_name, l,
+                                        ex,
+                                        ey,
+                                        via_half,
+                                        via_half,
+                                        via_ps.clearance,
+                                        net_name,
+                                        l,
                                     ));
                                 }
 
@@ -1024,9 +1167,10 @@ pub fn bga_fanout_pass(
         }
         if !emitted {
             // Detailed failure diagnostic: why can't this ball escape?
-            if let Some(&(cx, cy, hw, _, _, _, _)) = pads.iter().find(|p| {
-                p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05
-            }) {
+            if let Some(&(cx, cy, hw, _, _, _, _)) = pads
+                .iter()
+                .find(|p| p.4 == f_cu && p.2 <= 0.20 && p.3 <= 0.20 && (p.2 - p.3).abs() < 0.05)
+            {
                 // Check POFV on each layer
                 let mut pofv_diag = Vec::new();
                 for &(tl, pi) in &target_layers {
@@ -1039,10 +1183,25 @@ pub fn bga_fanout_pass(
                 for &(dx, dy) in &[(1.0f64, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
                     let ex = cx + dx * 0.4;
                     let ey = cy + dy * 0.4;
-                    let seg_ok = !obstacles.blocks_segment_on_layer(cx, cy, ex, ey, f_cu, Some(net_name.as_str()));
-                    dir_diag.push(format!("({:.0},{:.0}):{}", dx, dy, if seg_ok { "clear" } else { "BLOCKED" }));
+                    let seg_ok = !obstacles.blocks_segment_on_layer(
+                        cx,
+                        cy,
+                        ex,
+                        ey,
+                        f_cu,
+                        Some(net_name.as_str()),
+                    );
+                    dir_diag.push(format!(
+                        "({:.0},{:.0}):{}",
+                        dx,
+                        dy,
+                        if seg_ok { "clear" } else { "BLOCKED" }
+                    ));
                 }
-                eprintln!("  BGA escape FAILED for {} at ({:.3}, {:.3}) hw={:.2}", net_name, cx, cy, hw);
+                eprintln!(
+                    "  BGA escape FAILED for {} at ({:.3}, {:.3}) hw={:.2}",
+                    net_name, cx, cy, hw
+                );
                 eprintln!("    POFV: {}", pofv_diag.join(", "));
                 eprintln!("    dirs@0.4mm: {}", dir_diag.join(", "));
             }
@@ -1074,10 +1233,1113 @@ pub fn route_one_net_3d(
     width: f64,
     corner_inflate: f64,
 ) -> Option<(Route3D, Vec<Via>)> {
-    route_one_net_3d_with_locks(
-        net_name, src_pad, tgt_pad, obstacles, stackup, cost_model,
-        width, corner_inflate, false, false, None, 0.0, &[], 0.0,
+    route_one_net_3d_with_locks_internal(
+        net_name,
+        src_pad,
+        tgt_pad,
+        obstacles,
+        stackup,
+        cost_model,
+        width,
+        corner_inflate,
+        false,
+        false,
+        None,
+        0.0,
+        &[],
+        0.0,
+        true,
+        true,
     )
+}
+
+#[derive(Debug, Clone)]
+struct BranchGuide {
+    waypoints: Vec<(f64, f64)>,
+    score: f64,
+    mode: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct BranchGuideKey {
+    src_x: i32,
+    src_y: i32,
+    src_layer: u8,
+    tgt_x: i32,
+    tgt_y: i32,
+    tgt_layer: u8,
+    src_locked: bool,
+    tgt_locked: bool,
+}
+
+fn quantize_guide_coord_mm(value: f64) -> i32 {
+    (value * 100.0).round() as i32
+}
+
+fn branch_guide_key(
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    src_locked: bool,
+    tgt_locked: bool,
+) -> BranchGuideKey {
+    BranchGuideKey {
+        src_x: quantize_guide_coord_mm(src_pad.0),
+        src_y: quantize_guide_coord_mm(src_pad.1),
+        src_layer: src_pad.2,
+        tgt_x: quantize_guide_coord_mm(tgt_pad.0),
+        tgt_y: quantize_guide_coord_mm(tgt_pad.1),
+        tgt_layer: tgt_pad.2,
+        src_locked,
+        tgt_locked,
+    }
+}
+
+fn default_route_layer(pad_layer: u8, stackup: &Stackup) -> u8 {
+    if (pad_layer as usize) < stackup.num_layers {
+        pad_layer
+    } else {
+        0
+    }
+}
+
+fn branch_needs_guides(
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    _src_locked: bool,
+    _tgt_locked: bool,
+) -> bool {
+    let dx = tgt_pad.0 - src_pad.0;
+    let dy = tgt_pad.1 - src_pad.1;
+    let endpoint_distance = (dx * dx + dy * dy).sqrt();
+    endpoint_distance >= 25.0
+}
+
+#[derive(Debug, Clone, Copy)]
+struct CoarseSegmentEval {
+    score: f64,
+    clear_layers: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct CoarseGridBounds {
+    x_min: f64,
+    y_min: f64,
+    bin_size: f64,
+    bins_x: usize,
+    bins_y: usize,
+}
+
+impl CoarseGridBounds {
+    fn index(&self, x: i32, y: i32) -> usize {
+        y as usize * self.bins_x + x as usize
+    }
+
+    fn coords(&self, idx: usize) -> (i32, i32) {
+        ((idx % self.bins_x) as i32, (idx / self.bins_x) as i32)
+    }
+
+    fn cell_center(&self, x: i32, y: i32) -> (f64, f64) {
+        (
+            self.x_min + (x as f64 + 0.5) * self.bin_size,
+            self.y_min + (y as f64 + 0.5) * self.bin_size,
+        )
+    }
+
+    fn center_for_index(&self, idx: usize) -> (f64, f64) {
+        let (x, y) = self.coords(idx);
+        self.cell_center(x, y)
+    }
+
+    fn point_to_cell(&self, x: f64, y: f64) -> (i32, i32) {
+        let max_x = self.bins_x.saturating_sub(1) as i32;
+        let max_y = self.bins_y.saturating_sub(1) as i32;
+        let cell_x = ((x - self.x_min) / self.bin_size).floor() as i32;
+        let cell_y = ((y - self.y_min) / self.bin_size).floor() as i32;
+        (cell_x.clamp(0, max_x), cell_y.clamp(0, max_y))
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct CoarseHeapEntry {
+    f: u64,
+    idx: usize,
+}
+
+impl Ord for CoarseHeapEntry {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.f.cmp(&other.f)
+    }
+}
+
+impl PartialOrd for CoarseHeapEntry {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[inline]
+fn scale_coarse_cost(cost: f64) -> u64 {
+    if !cost.is_finite() {
+        return u64::MAX / 2;
+    }
+    (cost * 1000.0).round().min(u64::MAX as f64) as u64
+}
+
+fn coarse_grid_bounds(src_pad: (f64, f64, u8), tgt_pad: (f64, f64, u8)) -> CoarseGridBounds {
+    const COARSE_GUIDE_BIN_MM: f64 = 1.0;
+
+    let dx = tgt_pad.0 - src_pad.0;
+    let dy = tgt_pad.1 - src_pad.1;
+    let endpoint_distance = (dx * dx + dy * dy).sqrt();
+    let margin = (endpoint_distance * 0.35).clamp(6.0, 14.0);
+    let x_min = src_pad.0.min(tgt_pad.0) - margin;
+    let x_max = src_pad.0.max(tgt_pad.0) + margin;
+    let y_min = src_pad.1.min(tgt_pad.1) - margin;
+    let y_max = src_pad.1.max(tgt_pad.1) + margin;
+    let bins_x = (((x_max - x_min) / COARSE_GUIDE_BIN_MM).ceil() as usize).max(3);
+    let bins_y = (((y_max - y_min) / COARSE_GUIDE_BIN_MM).ceil() as usize).max(3);
+    CoarseGridBounds {
+        x_min,
+        y_min,
+        bin_size: COARSE_GUIDE_BIN_MM,
+        bins_x,
+        bins_y,
+    }
+}
+
+fn point_clear_layer_count(
+    net_name: &str,
+    x: f64,
+    y: f64,
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+) -> usize {
+    (0..stackup.num_layers as u8)
+        .filter(|&layer| {
+            !obstacles
+                .iter_on_layer(layer)
+                .any(|obs| obs.net != net_name && obs.contains(x, y))
+        })
+        .count()
+}
+
+fn cached_branch_guides(
+    cache: &mut std::collections::HashMap<BranchGuideKey, Vec<BranchGuide>>,
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    src_locked: bool,
+    tgt_locked: bool,
+    guide_obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+) -> Vec<BranchGuide> {
+    if !branch_needs_guides(src_pad, tgt_pad, src_locked, tgt_locked) {
+        return Vec::new();
+    }
+    let key = branch_guide_key(src_pad, tgt_pad, src_locked, tgt_locked);
+    cache
+        .entry(key)
+        .or_insert_with(|| {
+            build_coarse_branch_guides(
+                net_name,
+                src_pad,
+                tgt_pad,
+                guide_obstacles,
+                stackup,
+                None,
+                0.0,
+            )
+        })
+        .clone()
+}
+
+fn coarse_segment_score(
+    net_name: &str,
+    a: (f64, f64),
+    b: (f64, f64),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+) -> f64 {
+    coarse_segment_eval(net_name, a, b, obstacles, stackup, congestion, p_fac).score
+}
+
+fn coarse_segment_eval(
+    net_name: &str,
+    a: (f64, f64),
+    b: (f64, f64),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+) -> CoarseSegmentEval {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-6 {
+        return CoarseSegmentEval {
+            score: 0.0,
+            clear_layers: stackup.num_layers,
+        };
+    }
+
+    let mut score = len;
+    let clear_layers = (0..stackup.num_layers as u8)
+        .filter(|&layer| {
+            !obstacles.blocks_segment_on_layer(a.0, a.1, b.0, b.1, layer, Some(net_name))
+        })
+        .count();
+    if clear_layers == 0 {
+        score += 10_000.0;
+    } else {
+        score += (stackup.num_layers.saturating_sub(clear_layers)) as f64 * 25.0;
+    }
+
+    if let Some(cong) = congestion {
+        let steps = ((len / 1.0).ceil() as usize).max(1);
+        let mut cong_score = 0.0;
+        for i in 0..steps {
+            let t = (i as f64 + 0.5) / steps as f64;
+            let x = a.0 + dx * t;
+            let y = a.1 + dy * t;
+            let layer_sum: f64 = (0..stackup.num_layers as u8)
+                .map(|layer| cong.cost_at(x, y, layer, p_fac))
+                .sum();
+            cong_score += layer_sum / stackup.num_layers.max(1) as f64;
+        }
+        score += cong_score * 0.5;
+    }
+
+    CoarseSegmentEval {
+        score,
+        clear_layers,
+    }
+}
+
+fn coarse_guide_score(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    waypoints: &[(f64, f64)],
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+) -> f64 {
+    let mut score = 0.0;
+    let mut prev = (src_pad.0, src_pad.1);
+    for &pt in waypoints {
+        score += coarse_segment_score(
+            net_name, prev, pt, obstacles, stackup, congestion, p_fac,
+        );
+        prev = pt;
+    }
+    score
+        + coarse_segment_score(
+            net_name,
+            prev,
+            (tgt_pad.0, tgt_pad.1),
+            obstacles,
+            stackup,
+            congestion,
+            p_fac,
+        )
+}
+
+fn guide_node_position(
+    bounds: CoarseGridBounds,
+    idx: usize,
+    start_idx: usize,
+    goal_idx: usize,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+) -> (f64, f64) {
+    if idx == start_idx {
+        (src_pad.0, src_pad.1)
+    } else if idx == goal_idx {
+        (tgt_pad.0, tgt_pad.1)
+    } else {
+        bounds.center_for_index(idx)
+    }
+}
+
+fn coarse_grid_search(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    bounds: CoarseGridBounds,
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+    banned_cells: &std::collections::HashSet<usize>,
+) -> Option<(Vec<usize>, f64)> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+
+    const DIRS: &[(i32, i32, f64)] = &[
+        (1, 0, 1.0),
+        (-1, 0, 1.0),
+        (0, 1, 1.0),
+        (0, -1, 1.0),
+        (1, 1, std::f64::consts::SQRT_2),
+        (1, -1, std::f64::consts::SQRT_2),
+        (-1, 1, std::f64::consts::SQRT_2),
+        (-1, -1, std::f64::consts::SQRT_2),
+    ];
+
+    let (start_x, start_y) = bounds.point_to_cell(src_pad.0, src_pad.1);
+    let (goal_x, goal_y) = bounds.point_to_cell(tgt_pad.0, tgt_pad.1);
+    let start_idx = bounds.index(start_x, start_y);
+    let goal_idx = bounds.index(goal_x, goal_y);
+    if start_idx == goal_idx {
+        return None;
+    }
+
+    let cell_count = bounds.bins_x * bounds.bins_y;
+    let mut g_score = vec![f64::INFINITY; cell_count];
+    let mut came_from = vec![usize::MAX; cell_count];
+    let mut prev_dir = vec![None; cell_count];
+    let mut open: BinaryHeap<Reverse<CoarseHeapEntry>> = BinaryHeap::new();
+
+    g_score[start_idx] = 0.0;
+    open.push(Reverse(CoarseHeapEntry {
+        f: scale_coarse_cost(((tgt_pad.0 - src_pad.0).powi(2) + (tgt_pad.1 - src_pad.1).powi(2)).sqrt()),
+        idx: start_idx,
+    }));
+
+    while let Some(Reverse(CoarseHeapEntry { idx: cur, .. })) = open.pop() {
+        if cur == goal_idx {
+            let mut path = vec![cur];
+            let mut at = cur;
+            while at != start_idx {
+                at = came_from[at];
+                if at == usize::MAX {
+                    return None;
+                }
+                path.push(at);
+            }
+            path.reverse();
+            return Some((path, g_score[cur]));
+        }
+
+        let cur_g = g_score[cur];
+        if !cur_g.is_finite() {
+            continue;
+        }
+        let (cx, cy) = bounds.coords(cur);
+        let cur_pos = guide_node_position(bounds, cur, start_idx, goal_idx, src_pad, tgt_pad);
+        let cur_dir = prev_dir[cur];
+
+        for &(dx, dy, step_len) in DIRS {
+            let nx = cx + dx;
+            let ny = cy + dy;
+            if nx < 0 || ny < 0 || nx >= bounds.bins_x as i32 || ny >= bounds.bins_y as i32 {
+                continue;
+            }
+            let nb = bounds.index(nx, ny);
+            if nb != start_idx && nb != goal_idx && banned_cells.contains(&nb) {
+                continue;
+            }
+
+            let nb_pos = guide_node_position(bounds, nb, start_idx, goal_idx, src_pad, tgt_pad);
+            let clear_here = if nb == goal_idx {
+                stackup.num_layers
+            } else {
+                point_clear_layer_count(net_name, nb_pos.0, nb_pos.1, obstacles, stackup)
+            };
+            if nb != start_idx && nb != goal_idx && clear_here == 0 {
+                continue;
+            }
+
+            let seg_eval =
+                coarse_segment_eval(net_name, cur_pos, nb_pos, obstacles, stackup, congestion, p_fac);
+            if seg_eval.clear_layers == 0 {
+                continue;
+            }
+
+            let bend_penalty = match cur_dir {
+                Some(prev) if prev != (dx as i8, dy as i8) => 0.35,
+                _ => 0.0,
+            };
+            let layer_penalty = (stackup.num_layers.saturating_sub(clear_here)) as f64 * 3.0;
+            let tentative = cur_g + seg_eval.score + layer_penalty + bend_penalty + step_len * 0.05;
+            if tentative >= g_score[nb] {
+                continue;
+            }
+
+            g_score[nb] = tentative;
+            came_from[nb] = cur;
+            prev_dir[nb] = Some((dx as i8, dy as i8));
+            let h = ((tgt_pad.0 - nb_pos.0).powi(2) + (tgt_pad.1 - nb_pos.1).powi(2)).sqrt();
+            open.push(Reverse(CoarseHeapEntry {
+                f: scale_coarse_cost(tentative + h),
+                idx: nb,
+            }));
+        }
+    }
+
+    None
+}
+
+fn simplify_coarse_guide_points(
+    net_name: &str,
+    points: &[(f64, f64)],
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+) -> Vec<(f64, f64)> {
+    let mut deduped: Vec<(f64, f64)> = Vec::with_capacity(points.len());
+    for &pt in points {
+        let should_push = deduped.last().map_or(true, |prev| {
+            let dx = pt.0 - prev.0;
+            let dy = pt.1 - prev.1;
+            (dx * dx + dy * dy).sqrt() >= 0.35
+        });
+        if should_push {
+            deduped.push(pt);
+        }
+    }
+    if deduped.len() <= 2 {
+        return deduped;
+    }
+
+    let mut simplified = vec![deduped[0]];
+    let mut i = 0;
+    while i < deduped.len() - 1 {
+        let mut best = i + 1;
+        let mut chain_score = 0.0;
+        for j in (i + 1)..deduped.len() {
+            let step_eval = coarse_segment_eval(
+                net_name,
+                deduped[j - 1],
+                deduped[j],
+                obstacles,
+                stackup,
+                None,
+                0.0,
+            );
+            chain_score += step_eval.score;
+            let direct_eval = coarse_segment_eval(
+                net_name,
+                deduped[i],
+                deduped[j],
+                obstacles,
+                stackup,
+                None,
+                0.0,
+            );
+            if direct_eval.clear_layers > 0 && direct_eval.score <= chain_score * 1.1 + 0.5 {
+                best = j;
+            }
+        }
+        simplified.push(deduped[best]);
+        i = best;
+    }
+    simplified
+}
+
+fn reduce_coarse_guide_points(points: &[(f64, f64)], max_waypoints: usize) -> Vec<(f64, f64)> {
+    if points.len() <= max_waypoints + 2 {
+        return points.to_vec();
+    }
+
+    let mut ranked: Vec<(f64, usize)> = (1..points.len() - 1)
+        .map(|idx| {
+            let prev = points[idx - 1];
+            let cur = points[idx];
+            let next = points[idx + 1];
+            let v1 = (cur.0 - prev.0, cur.1 - prev.1);
+            let v2 = (next.0 - cur.0, next.1 - cur.1);
+            let len1 = (v1.0 * v1.0 + v1.1 * v1.1).sqrt();
+            let len2 = (v2.0 * v2.0 + v2.1 * v2.1).sqrt();
+            let bend = if len1 < 1e-6 || len2 < 1e-6 {
+                0.0
+            } else {
+                (v1.0 * v2.1 - v1.1 * v2.0).abs() / (len1 * len2)
+            };
+            let span = len1.min(len2);
+            (bend * 10.0 + span, idx)
+        })
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.1.cmp(&b.1))
+    });
+
+    let keep: std::collections::HashSet<usize> = ranked
+        .into_iter()
+        .take(max_waypoints)
+        .map(|(_, idx)| idx)
+        .collect();
+    points
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, pt)| {
+            if idx == 0 || idx + 1 == points.len() || keep.contains(&idx) {
+                Some(*pt)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn sampled_staged_guide_points(points: &[(f64, f64)], max_waypoints: usize) -> Vec<(f64, f64)> {
+    if points.len() <= 2 {
+        return points.to_vec();
+    }
+
+    let interior = points.len().saturating_sub(2);
+    if interior == 0 {
+        return points.to_vec();
+    }
+    let desired = interior.min(max_waypoints.min(3)).max(1);
+    let mut keep = std::collections::BTreeSet::new();
+    for step in 1..=desired {
+        let idx = (((points.len() - 1) as f64) * step as f64 / (desired + 1) as f64).round()
+            as usize;
+        keep.insert(idx.clamp(1, points.len() - 2));
+    }
+
+    points
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, pt)| {
+            if idx == 0 || idx + 1 == points.len() || keep.contains(&idx) {
+                Some(*pt)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn coarse_cells_to_guide(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    bounds: CoarseGridBounds,
+    cells: &[usize],
+    base_score: f64,
+    mode: &'static str,
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+) -> Option<BranchGuide> {
+    const MAX_GUIDE_WAYPOINTS: usize = 4;
+
+    if cells.len() < 3 {
+        return None;
+    }
+    let mut points = Vec::with_capacity(cells.len());
+    points.push((src_pad.0, src_pad.1));
+    for &cell in cells.iter().skip(1).take(cells.len().saturating_sub(2)) {
+        points.push(bounds.center_for_index(cell));
+    }
+    points.push((tgt_pad.0, tgt_pad.1));
+
+    let simplified = simplify_coarse_guide_points(net_name, &points, obstacles, stackup);
+    let reduced = {
+        let reduced = reduce_coarse_guide_points(&simplified, MAX_GUIDE_WAYPOINTS);
+        if reduced.len() <= 2 {
+            sampled_staged_guide_points(&points, MAX_GUIDE_WAYPOINTS)
+        } else {
+            reduced
+        }
+    };
+    if reduced.len() <= 2 {
+        return None;
+    }
+    let waypoints = reduced[1..reduced.len() - 1].to_vec();
+    if waypoints.is_empty() {
+        return None;
+    }
+
+    Some(BranchGuide {
+        score: base_score
+            + coarse_guide_score(
+                net_name,
+                src_pad,
+                tgt_pad,
+                &waypoints,
+                obstacles,
+                stackup,
+                None,
+                0.0,
+            ) * 0.1,
+        waypoints,
+        mode,
+    })
+}
+
+fn alternate_banned_cells(cells: &[usize]) -> std::collections::HashSet<usize> {
+    let mut banned = std::collections::HashSet::new();
+    let interior = cells.len().saturating_sub(2);
+    if interior < 4 {
+        return banned;
+    }
+    for frac in [1usize, 2usize] {
+        let idx = 1 + interior * frac / 3;
+        if idx < cells.len() - 1 {
+            banned.insert(cells[idx]);
+        }
+    }
+    banned
+}
+
+fn build_coarse_branch_guides(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+) -> Vec<BranchGuide> {
+    let bounds = coarse_grid_bounds(src_pad, tgt_pad);
+    let mut guides = Vec::new();
+    let empty = std::collections::HashSet::new();
+    let Some((cells, base_score)) = coarse_grid_search(
+        net_name, src_pad, tgt_pad, bounds, obstacles, stackup, congestion, p_fac, &empty,
+    ) else {
+        return guides;
+    };
+    if let Some(guide) = coarse_cells_to_guide(
+        net_name,
+        src_pad,
+        tgt_pad,
+        bounds,
+        &cells,
+        base_score,
+        "coarse-a*",
+        obstacles,
+        stackup,
+    ) {
+        guides.push(guide);
+    }
+
+    let banned = alternate_banned_cells(&cells);
+    if !banned.is_empty() {
+        if let Some((alt_cells, alt_score)) = coarse_grid_search(
+            net_name,
+            src_pad,
+            tgt_pad,
+            bounds,
+            obstacles,
+            stackup,
+            congestion,
+            p_fac,
+            &banned,
+        ) {
+            if alt_cells != cells {
+                if let Some(guide) = coarse_cells_to_guide(
+                    net_name,
+                    src_pad,
+                    tgt_pad,
+                    bounds,
+                    &alt_cells,
+                    alt_score,
+                    "coarse-alt",
+                    obstacles,
+                    stackup,
+                ) {
+                    guides.push(guide);
+                }
+            }
+        }
+    }
+
+    guides.sort_by(|a, b| {
+        a.score
+            .partial_cmp(&b.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.mode.cmp(b.mode))
+    });
+    guides
+}
+
+fn push_same_net_route_obstacles(
+    obstacles: &mut LayeredObstacles,
+    net_name: &str,
+    route3d: &Route3D,
+    vias: &[Via],
+    width: f64,
+    clearance: f64,
+    via_diameter: f64,
+    num_layers: usize,
+) {
+    use crate::obstacles::{Obstacle, LAYER_ALL};
+
+    let inflate = width * 0.5 + clearance;
+    for seg in &route3d.segments {
+        obstacles.push(Obstacle::from_segment(
+            seg.a.0,
+            seg.a.1,
+            seg.b.0,
+            seg.b.1,
+            inflate,
+            net_name,
+            if (seg.layer as usize) < num_layers {
+                seg.layer
+            } else {
+                LAYER_ALL
+            },
+        ));
+    }
+    let via_r = via_diameter * 0.5 + clearance;
+    for via in vias {
+        obstacles.push(Obstacle {
+            x_min: via.x - via_r,
+            y_min: via.y - via_r,
+            x_max: via.x + via_r,
+            y_max: via.y + via_r,
+            net: net_name.to_string(),
+            layer: LAYER_ALL,
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attempt_branch_guided_route(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    guide_candidates: &[BranchGuide],
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    cost_model: &CostModel,
+    width: f64,
+    corner_inflate: f64,
+    src_layer_locked: bool,
+    tgt_layer_locked: bool,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+    committed_routes: &[Route3D],
+    via_keepout_radius: f64,
+) -> Option<(Route3D, Vec<Via>)> {
+    if guide_candidates.is_empty() {
+        return None;
+    }
+
+    let mut ranked: Vec<(f64, &BranchGuide)> = guide_candidates
+        .iter()
+        .map(|candidate| {
+            let live_score = coarse_guide_score(
+                net_name,
+                src_pad,
+                tgt_pad,
+                &candidate.waypoints,
+                obstacles,
+                stackup,
+                congestion,
+                p_fac,
+            );
+            (live_score + candidate.score * 0.1, candidate)
+        })
+        .collect();
+    ranked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+
+    let guide_via_diameter = stackup
+        .padstacks
+        .get(1)
+        .map(|ps| ps.pad_diameter)
+        .unwrap_or(0.45);
+    for (_score, candidate) in ranked.into_iter().take(2) {
+        let mut staged_obstacles = LayeredObstacles::with_num_layers(
+            stackup.num_layers,
+            obstacles.all_obstacles().to_vec(),
+        );
+        let mut current = src_pad;
+        let mut all_segments = Vec::new();
+        let mut all_vias = Vec::new();
+        let mut failed = false;
+        let leg_count = candidate.waypoints.len() + 1;
+
+        for leg_idx in 0..leg_count {
+            let is_first = leg_idx == 0;
+            let is_last = leg_idx + 1 == leg_count;
+            let target = if is_last {
+                tgt_pad
+            } else {
+                let waypoint = candidate.waypoints[leg_idx];
+                (waypoint.0, waypoint.1, 255)
+            };
+            let leg = route_one_net_3d_with_locks_internal(
+                net_name,
+                current,
+                target,
+                &staged_obstacles,
+                stackup,
+                cost_model,
+                width,
+                corner_inflate,
+                if is_first { src_layer_locked } else { false },
+                if is_last { tgt_layer_locked } else { false },
+                congestion,
+                p_fac,
+                committed_routes,
+                via_keepout_radius,
+                is_first,
+                is_last,
+            );
+            let Some((route_leg, vias_leg)) = leg else {
+                failed = true;
+                break;
+            };
+            let end_layer = route_leg
+                .segments
+                .last()
+                .map(|seg| seg.layer)
+                .unwrap_or_else(|| default_route_layer(current.2, stackup));
+            push_same_net_route_obstacles(
+                &mut staged_obstacles,
+                net_name,
+                &route_leg,
+                &vias_leg,
+                width,
+                corner_inflate,
+                guide_via_diameter,
+                stackup.num_layers,
+            );
+            all_segments.extend(route_leg.segments);
+            all_vias.extend(vias_leg);
+            if !is_last {
+                let waypoint = candidate.waypoints[leg_idx];
+                current = (waypoint.0, waypoint.1, end_layer);
+            }
+        }
+
+        if failed {
+            continue;
+        }
+
+        eprintln!(
+            "    [guide] {} staged {} with {} waypoints",
+            net_name,
+            candidate.mode,
+            candidate.waypoints.len()
+        );
+        return Some((
+            Route3D {
+                net_name: net_name.to_string(),
+                segments: all_segments,
+                width,
+            },
+            all_vias,
+        ));
+    }
+
+    None
+}
+
+fn route_one_net_3d_with_locks_internal(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    cost_model: &CostModel,
+    width: f64,
+    corner_inflate: f64,
+    src_layer_locked: bool,
+    tgt_layer_locked: bool,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+    committed_routes: &[Route3D],
+    via_keepout_radius: f64,
+    src_endpoint_escape: bool,
+    tgt_endpoint_escape: bool,
+) -> Option<(Route3D, Vec<Via>)> {
+    let direct = {
+        let src = Point::new(src_pad.0, src_pad.1);
+        let tgt = Point::new(tgt_pad.0, tgt_pad.1);
+
+        // No spatial pre-filter — use the full obstacle set for correctness.
+        // The R-tree in LayeredObstacles makes segment checks fast regardless.
+
+        // Build graph once — independent of src/tgt entry layer.
+        let mut graph = ProductGraph::build(
+            src,
+            tgt,
+            obstacles,
+            stackup,
+            Some(net_name),
+            cost_model,
+            corner_inflate,
+        );
+
+        // Endpoint pads (BGA balls, PTH holes) physically provide built-in
+        // connectivity that the generic VG visibility/via-fit checks can't see.
+        // Grant the src and tgt nodes special escape edges.
+        inject_endpoint_pad_escape(
+            &mut graph,
+            cost_model,
+            obstacles,
+            net_name,
+            committed_routes,
+            via_keepout_radius,
+            stackup,
+            src_endpoint_escape,
+            tgt_endpoint_escape,
+        );
+
+        // BGA fanout layer lock: prevent A* from immediately hopping back to
+        // F.Cu at the escape node, which would orphan the fanout microvia.
+        // Only remove the via edge back to F.Cu at the endpoint —
+        // transitions to other inner layers (In4.Cu, B.Cu) remain available
+        // as escape routes when In1.Cu is congested. The old approach of
+        // removing ALL via edges at the endpoint isolated the node when
+        // committed routes blocked In1.Cu visibility, causing suppression.
+        //
+        // F.Cu layer comes from padstack[0] (microvia) from_layer — same
+        // padstack that defines the BGA escape span, so no hardcoded 0.
+        let f_cu_layer = stackup
+            .padstacks
+            .first()
+            .map(|ps| ps.from_layer)
+            .unwrap_or(0);
+        if src_layer_locked {
+            if let Some(edges) = graph.via_edges.get_mut(&(0, src_pad.2)) {
+                edges.retain(|e| e.to_layer != f_cu_layer); // keep all except back-to-F.Cu
+            }
+        }
+        if tgt_layer_locked {
+            if let Some(edges) = graph.via_edges.get_mut(&(1, tgt_pad.2)) {
+                edges.retain(|e| e.to_layer != f_cu_layer);
+            }
+        }
+
+        // BGA escape forced connectivity: when the src is on an inner layer
+        // (whether layer-locked or not), committed routes from earlier nets in
+        // the same pathfinder pass may block ALL visibility edges from node 0
+        // on the escape layer. This leaves A* with nowhere to go.
+        //
+        // Fix: if node 0 has fewer than 3 in-plane edges on the escape layer,
+        // force-inject edges to the nearest K nodes (by distance, regardless
+        // of obstacle visibility). These model the physical reality that the
+        // microvia landing pad has a small clearance zone on the inner layer
+        // where a trace can start. Limit the forced radius to 3mm to prevent
+        // unrealistically long phantom edges.
+        //
+        // This applies regardless of src_layer_locked — the unlocked fallback
+        // path still starts A* on the inner layer and needs connectivity there.
+        // Also applies when src is on F.Cu (layer 0) for BGA pads surrounded by
+        // foreign pad obstacles that block all visibility/escape edges.
+        {
+            use crate::vg_3d::LayerEdge;
+            // Inject forced connectivity on EVERY layer where node 0 is starved.
+            // This handles: (a) inner-layer escape points with blocked visibility,
+            // (b) BGA pads on F.Cu surrounded by foreign pads, and (c) phantom-via
+            // landing on a layer with no edges (A* hops via phantom via but then
+            // finds zero neighbours on the destination layer).
+            let ep = graph.nodes[0];
+            for sl in 0..graph.layer_adj.len() {
+                let n0_edges = graph.layer_adj[sl][0].len();
+                if n0_edges >= 3 {
+                    continue;
+                }
+                let layer_mult = cost_model.layer_trace_cost[sl];
+                let mut candidates: Vec<(u32, f64)> = Vec::new();
+                for (idx, pos) in graph.nodes.iter().enumerate() {
+                    if idx == 0 {
+                        continue;
+                    }
+                    let dx = pos.x - ep.x;
+                    let dy = pos.y - ep.y;
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    if dist > 5.0 || dist < 1e-6 {
+                        continue;
+                    }
+                    let already = graph.layer_adj[sl][0].iter().any(|e| e.to == idx as u32);
+                    if already {
+                        continue;
+                    }
+                    candidates.push((idx as u32, dist));
+                }
+                candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+                let inject_count = (6_usize).saturating_sub(n0_edges).min(candidates.len());
+                for &(nidx, dist) in &candidates[..inject_count] {
+                    let cost = dist * layer_mult;
+                    graph.layer_adj[sl][0].push(LayerEdge { to: nidx, cost });
+                    graph.layer_adj[sl][nidx as usize].push(LayerEdge { to: 0, cost });
+                }
+            }
+        }
+
+        let graph_num_layers = graph.num_layers();
+        let pad_layers = |pad_layer: u8| -> Vec<u8> {
+            if (pad_layer as usize) < graph_num_layers {
+                vec![pad_layer]
+            } else {
+                (0..graph_num_layers as u8).collect()
+            }
+        };
+        let src_layers = pad_layers(src_pad.2);
+        let tgt_layers = pad_layers(tgt_pad.2);
+
+        {
+            let n0_total_layer_edges: usize = (0..graph.layer_adj.len())
+                .map(|l| graph.layer_adj[l][0].len())
+                .sum();
+            let n0_via_edges: usize = (0..graph_num_layers as u8)
+                .map(|l| graph.via_edges.get(&(0, l)).map_or(0, |v| v.len()))
+                .sum();
+            if n0_total_layer_edges < 6 {
+                let ep = graph.nodes[0];
+                let mut dists: Vec<f64> = graph
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != 0)
+                    .map(|(_, p)| ((p.x - ep.x).powi(2) + (p.y - ep.y).powi(2)).sqrt())
+                    .collect();
+                dists.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let nearest_3: Vec<String> =
+                    dists.iter().take(3).map(|d| format!("{:.3}", d)).collect();
+                eprintln!("    [diag] {} src node: {} layer_edges, {} via_edges, {} graph_nodes, src_layer={}, locked={}, pos=({:.3},{:.3}), nearest=[{}]",
+                    net_name, n0_total_layer_edges, n0_via_edges, graph.nodes.len(),
+                    src_pad.2, src_layer_locked, ep.x, ep.y, nearest_3.join(", "));
+                for l in 0..graph.layer_adj.len() {
+                    let count = graph.layer_adj[l][0].len();
+                    if count > 0 {
+                        eprintln!("      layer {}: {} edges", l, count);
+                    }
+                }
+            }
+        }
+        if graph.nodes.len() > 1 {
+            let n1_total: usize = (0..graph.layer_adj.len())
+                .map(|l| graph.layer_adj[l][1].len())
+                .sum();
+            let n1_via: usize = (0..graph_num_layers as u8)
+                .map(|l| graph.via_edges.get(&(1, l)).map_or(0, |v| v.len()))
+                .sum();
+            if n1_total < 6 {
+                let tp = graph.nodes[1];
+                eprintln!(
+                    "    [diag] {} tgt node: {} layer_edges, {} via_edges, pos=({:.3},{:.3})",
+                    net_name, n1_total, n1_via, tp.x, tp.y
+                );
+            }
+        }
+        let mut best: Option<(f64, crate::astar_3d::Path)> = None;
+        for &sl in &src_layers {
+            for &tl in &tgt_layers {
+                if let Some(path) =
+                    astar_search(&graph, 0, sl, 1, tl, cost_model, congestion, p_fac)
+                {
+                    let cost = path.g_cost;
+                    if best.as_ref().map_or(true, |(c, _)| cost < *c) {
+                        best = Some((cost, path));
+                    }
+                }
+            }
+        }
+
+        best.map(|(_, path)| path_to_route(&path, &graph, net_name, width))
+    };
+    direct
 }
 
 /// Variant of `route_one_net_3d` that can lock src/tgt start layers so A*
@@ -1100,178 +2362,24 @@ pub fn route_one_net_3d_with_locks(
     committed_routes: &[Route3D],
     via_keepout_radius: f64,
 ) -> Option<(Route3D, Vec<Via>)> {
-    let src = Point::new(src_pad.0, src_pad.1);
-    let tgt = Point::new(tgt_pad.0, tgt_pad.1);
-
-    // No spatial pre-filter — use the full obstacle set for correctness.
-    // The R-tree in LayeredObstacles makes segment checks fast regardless.
-
-    // Build graph once — independent of src/tgt entry layer.
-    let mut graph = ProductGraph::build(
-        src, tgt, obstacles, stackup, Some(net_name), cost_model, corner_inflate,
-    );
-
-    // Endpoint pads (BGA balls, PTH holes) physically provide built-in
-    // connectivity that the generic VG visibility/via-fit checks can't see.
-    // Grant the src and tgt nodes special escape edges.
-    inject_endpoint_pad_escape(
-        &mut graph,
-        cost_model,
-        obstacles,
+    route_one_net_3d_with_locks_internal(
         net_name,
+        src_pad,
+        tgt_pad,
+        obstacles,
+        stackup,
+        cost_model,
+        width,
+        corner_inflate,
+        src_layer_locked,
+        tgt_layer_locked,
+        congestion,
+        p_fac,
         committed_routes,
         via_keepout_radius,
-        stackup,
-    );
-
-    // BGA fanout layer lock: prevent A* from immediately hopping back to
-    // F.Cu at the escape node, which would orphan the fanout microvia.
-    // Only remove the via edge back to F.Cu at the endpoint —
-    // transitions to other inner layers (In4.Cu, B.Cu) remain available
-    // as escape routes when In1.Cu is congested. The old approach of
-    // removing ALL via edges at the endpoint isolated the node when
-    // committed routes blocked In1.Cu visibility, causing suppression.
-    //
-    // F.Cu layer comes from padstack[0] (microvia) from_layer — same
-    // padstack that defines the BGA escape span, so no hardcoded 0.
-    let f_cu_layer = stackup.padstacks.first()
-        .map(|ps| ps.from_layer)
-        .unwrap_or(0);
-    if src_layer_locked {
-        if let Some(edges) = graph.via_edges.get_mut(&(0, src_pad.2)) {
-            edges.retain(|e| e.to_layer != f_cu_layer); // keep all except back-to-F.Cu
-        }
-    }
-    if tgt_layer_locked {
-        if let Some(edges) = graph.via_edges.get_mut(&(1, tgt_pad.2)) {
-            edges.retain(|e| e.to_layer != f_cu_layer);
-        }
-    }
-
-    // BGA escape forced connectivity: when the src is on an inner layer
-    // (whether layer-locked or not), committed routes from earlier nets in
-    // the same pathfinder pass may block ALL visibility edges from node 0
-    // on the escape layer. This leaves A* with nowhere to go.
-    //
-    // Fix: if node 0 has fewer than 3 in-plane edges on the escape layer,
-    // force-inject edges to the nearest K nodes (by distance, regardless
-    // of obstacle visibility). These model the physical reality that the
-    // microvia landing pad has a small clearance zone on the inner layer
-    // where a trace can start. Limit the forced radius to 3mm to prevent
-    // unrealistically long phantom edges.
-    //
-    // This applies regardless of src_layer_locked — the unlocked fallback
-    // path still starts A* on the inner layer and needs connectivity there.
-    // Also applies when src is on F.Cu (layer 0) for BGA pads surrounded by
-    // foreign pad obstacles that block all visibility/escape edges.
-    {
-        use crate::vg_3d::LayerEdge;
-        // Inject forced connectivity on EVERY layer where node 0 is starved.
-        // This handles: (a) inner-layer escape points with blocked visibility,
-        // (b) BGA pads on F.Cu surrounded by foreign pads, and (c) phantom-via
-        // landing on a layer with no edges (A* hops via phantom via but then
-        // finds zero neighbours on the destination layer).
-        let ep = graph.nodes[0];
-        for sl in 0..graph.layer_adj.len() {
-            let n0_edges = graph.layer_adj[sl][0].len();
-            if n0_edges >= 3 { continue; }
-            let layer_mult = cost_model.layer_trace_cost[sl];
-            // Collect (node_idx, distance) pairs sorted by distance.
-            let mut candidates: Vec<(u32, f64)> = Vec::new();
-            for (idx, pos) in graph.nodes.iter().enumerate() {
-                if idx == 0 { continue; }
-                let dx = pos.x - ep.x;
-                let dy = pos.y - ep.y;
-                let dist = (dx * dx + dy * dy).sqrt();
-                if dist > 5.0 || dist < 1e-6 { continue; }
-                // Skip if already connected.
-                let already = graph.layer_adj[sl][0].iter().any(|e| e.to == idx as u32);
-                if already { continue; }
-                candidates.push((idx as u32, dist));
-            }
-            candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-            let inject_count = (6_usize).saturating_sub(n0_edges).min(candidates.len());
-            for &(nidx, dist) in &candidates[..inject_count] {
-                let cost = dist * layer_mult;
-                graph.layer_adj[sl][0].push(LayerEdge { to: nidx, cost });
-                graph.layer_adj[sl][nidx as usize].push(LayerEdge { to: 0, cost });
-            }
-        }
-    }
-
-    // Determine candidate entry layers for src and tgt:
-    // - If pad has a specific copper layer in [0, num_layers), use only that.
-    // - If pad is PTH (layer ≥ num_layers), try all layers — A* picks cheapest.
-    let graph_num_layers = graph.num_layers();
-    let pad_layers = |pad_layer: u8| -> Vec<u8> {
-        if (pad_layer as usize) < graph_num_layers {
-            vec![pad_layer]
-        } else {
-            (0..graph_num_layers as u8).collect()
-        }
-    };
-    let src_layers = pad_layers(src_pad.2);
-    let tgt_layers = pad_layers(tgt_pad.2);
-
-    // VG node 0 = src, VG node 1 = tgt by construction in build_vg_nodes.
-    // Diagnostic: log connectivity at src node for suppressed-net debugging.
-    {
-        let n0_total_layer_edges: usize = (0..graph.layer_adj.len())
-            .map(|l| graph.layer_adj[l][0].len())
-            .sum();
-        let n0_via_edges: usize = (0..graph_num_layers as u8)
-            .map(|l| graph.via_edges.get(&(0, l)).map_or(0, |v| v.len()))
-            .sum();
-        if n0_total_layer_edges < 6 {
-            // Count nearest node distances for diagnostics
-            let ep = graph.nodes[0];
-            let mut dists: Vec<f64> = graph.nodes.iter().enumerate()
-                .filter(|(i, _)| *i != 0)
-                .map(|(_, p)| ((p.x - ep.x).powi(2) + (p.y - ep.y).powi(2)).sqrt())
-                .collect();
-            dists.sort_by(|a, b| a.partial_cmp(b).unwrap());
-            let nearest_3: Vec<String> = dists.iter().take(3).map(|d| format!("{:.3}", d)).collect();
-            eprintln!("    [diag] {} src node: {} layer_edges, {} via_edges, {} graph_nodes, src_layer={}, locked={}, pos=({:.3},{:.3}), nearest=[{}]",
-                net_name, n0_total_layer_edges, n0_via_edges, graph.nodes.len(),
-                src_pad.2, src_layer_locked, ep.x, ep.y, nearest_3.join(", "));
-            // Per-layer breakdown
-            for l in 0..graph.layer_adj.len() {
-                let count = graph.layer_adj[l][0].len();
-                if count > 0 {
-                    eprintln!("      layer {}: {} edges", l, count);
-                }
-            }
-        }
-    }
-    // Same diagnostic for target node (node 1)
-    if graph.nodes.len() > 1 {
-        let n1_total: usize = (0..graph.layer_adj.len())
-            .map(|l| graph.layer_adj[l][1].len())
-            .sum();
-        let n1_via: usize = (0..graph_num_layers as u8)
-            .map(|l| graph.via_edges.get(&(1, l)).map_or(0, |v| v.len()))
-            .sum();
-        if n1_total < 6 {
-            let tp = graph.nodes[1];
-            eprintln!("    [diag] {} tgt node: {} layer_edges, {} via_edges, pos=({:.3},{:.3})",
-                net_name, n1_total, n1_via, tp.x, tp.y);
-        }
-    }
-    let mut best: Option<(f64, crate::astar_3d::Path)> = None;
-    for &sl in &src_layers {
-        for &tl in &tgt_layers {
-            if let Some(path) = astar_search(&graph, 0, sl, 1, tl, cost_model, congestion, p_fac) {
-                let cost = path.g_cost;
-                if best.as_ref().map_or(true, |(c, _)| cost < *c) {
-                    best = Some((cost, path));
-                }
-            }
-        }
-    }
-
-    let (_, path) = best?;
-    let (route, vias) = path_to_route(&path, &graph, net_name, width);
-    Some((route, vias))
+        true,
+        true,
+    )
 }
 
 /// Give the src (node 0) and tgt (node 1) special privileges to escape from
@@ -1294,20 +2402,27 @@ fn inject_endpoint_pad_escape(
     committed_routes: &[Route3D],
     via_keepout_radius: f64,
     stackup: &Stackup,
+    src_endpoint_escape: bool,
+    tgt_endpoint_escape: bool,
 ) {
     use crate::vg_3d::{LayerEdge, ViaEdge};
 
     let num_layers = graph.num_layers();
 
     // Read microvia span from padstack[0] instead of hardcoding (0,1).
-    let micro = stackup.padstacks.first()
+    let micro = stackup
+        .padstacks
+        .first()
         .expect("stackup must have at least one padstack (microvia)");
     let (micro_f, micro_t) = (micro.from_layer, micro.to_layer);
     let micro_max_layer = micro_f.max(micro_t);
 
     const ESCAPE_RADIUS_MM: f64 = 2.0;
 
-    for endpoint in [0u32, 1u32] {
+    for (endpoint, allow_escape) in [(0u32, src_endpoint_escape), (1u32, tgt_endpoint_escape)] {
+        if !allow_escape {
+            continue;
+        }
         if (endpoint as usize) >= graph.nodes.len() {
             continue;
         }
@@ -1349,9 +2464,7 @@ fn inject_endpoint_pad_escape(
                     let dist_sq = if len_sq < 1e-20 {
                         (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
                     } else {
-                        let t = (((ep_pos.x - seg.a.0) * dx
-                            + (ep_pos.y - seg.a.1) * dy)
-                            / len_sq)
+                        let t = (((ep_pos.x - seg.a.0) * dx + (ep_pos.y - seg.a.1) * dy) / len_sq)
                             .clamp(0.0, 1.0);
                         let qx = seg.a.0 + t * dx;
                         let qy = seg.a.1 + t * dy;
@@ -1406,26 +2519,36 @@ fn inject_endpoint_pad_escape(
             let micro_clear = {
                 let mut hits = false;
                 'micro_outer: for route in committed_routes {
-                    if route.net_name == net_name { continue; }
+                    if route.net_name == net_name {
+                        continue;
+                    }
                     let threshold = microvia_keepout + route.width * 0.5;
                     let threshold_sq = threshold * threshold;
                     for seg in &route.segments {
-                        if (seg.layer as usize) >= num_layers { continue; }
+                        if (seg.layer as usize) >= num_layers {
+                            continue;
+                        }
                         // Microvia only spans from_layer..to_layer of padstack[0].
-                        if seg.layer > micro_max_layer { continue; }
+                        if seg.layer > micro_max_layer {
+                            continue;
+                        }
                         let dx = seg.b.0 - seg.a.0;
                         let dy = seg.b.1 - seg.a.1;
                         let len_sq = dx * dx + dy * dy;
                         let dist_sq = if len_sq < 1e-20 {
                             (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
                         } else {
-                            let t = (((ep_pos.x - seg.a.0) * dx
-                                + (ep_pos.y - seg.a.1) * dy) / len_sq).clamp(0.0, 1.0);
+                            let t = (((ep_pos.x - seg.a.0) * dx + (ep_pos.y - seg.a.1) * dy)
+                                / len_sq)
+                                .clamp(0.0, 1.0);
                             let qx = seg.a.0 + t * dx;
                             let qy = seg.a.1 + t * dy;
                             (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
                         };
-                        if dist_sq < threshold_sq { hits = true; break 'micro_outer; }
+                        if dist_sq < threshold_sq {
+                            hits = true;
+                            break 'micro_outer;
+                        }
                     }
                 }
                 !hits
@@ -1434,9 +2557,13 @@ fn inject_endpoint_pad_escape(
                 // Inject microvia edges: padstack[0] layer pair only.
                 for &(from_layer, to_layer) in &[(micro_f, micro_t), (micro_t, micro_f)] {
                     let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
-                    if entry.iter().any(|e| e.to_layer == to_layer) { continue; }
+                    if entry.iter().any(|e| e.to_layer == to_layer) {
+                        continue;
+                    }
                     let cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
-                    if !cost.is_finite() { continue; }
+                    if !cost.is_finite() {
+                        continue;
+                    }
                     entry.push(ViaEdge {
                         to_layer,
                         padstack_idx: 0, // microvia
@@ -1453,10 +2580,16 @@ fn inject_endpoint_pad_escape(
                 for from_layer in 0..num_layers as u8 {
                     let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
                     for to_layer in 0..num_layers as u8 {
-                        if from_layer == to_layer { continue; }
-                        if entry.iter().any(|e| e.to_layer == to_layer) { continue; }
+                        if from_layer == to_layer {
+                            continue;
+                        }
+                        if entry.iter().any(|e| e.to_layer == to_layer) {
+                            continue;
+                        }
                         let base_cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
-                        if !base_cost.is_finite() { continue; }
+                        if !base_cost.is_finite() {
+                            continue;
+                        }
                         // 3x penalty for using a phantom via at a congested endpoint
                         entry.push(ViaEdge {
                             to_layer,
@@ -1501,8 +2634,12 @@ fn inject_endpoint_pad_escape(
                 // foreign signal traces in the BGA area while still
                 // allowing short stubs from surrounded PTH pads.
                 if obstacles.blocks_segment_on_layer_ignoring_pth(
-                    ep_pos.x, ep_pos.y, other_pos.x, other_pos.y,
-                    layer as u8, Some(net_name),
+                    ep_pos.x,
+                    ep_pos.y,
+                    other_pos.x,
+                    other_pos.y,
+                    layer as u8,
+                    Some(net_name),
                 ) {
                     continue;
                 }
@@ -1511,10 +2648,11 @@ fn inject_endpoint_pad_escape(
                 escape_edges.push((other_idx, cost));
             }
             for (other_idx, cost) in escape_edges {
-                graph.layer_adj[layer][endpoint as usize]
-                    .push(LayerEdge { to: other_idx, cost });
-                graph.layer_adj[layer][other_idx as usize]
-                    .push(LayerEdge { to: endpoint, cost });
+                graph.layer_adj[layer][endpoint as usize].push(LayerEdge {
+                    to: other_idx,
+                    cost,
+                });
+                graph.layer_adj[layer][other_idx as usize].push(LayerEdge { to: endpoint, cost });
             }
         }
     }
@@ -1570,7 +2708,11 @@ pub fn offset_twin(
                 collided = true;
                 break;
             }
-            segments.push(Segment3D { a: oa, b: ob, layer: seg.layer });
+            segments.push(Segment3D {
+                a: oa,
+                b: ob,
+                layer: seg.layer,
+            });
         }
         if collided || segments.is_empty() {
             continue;
@@ -1627,7 +2769,13 @@ pub fn route_all_nets_3d(
     config: &RoutingConfig,
     _debug_dir: Option<&std::path::Path>,
 ) -> RoutingResult {
-    route_all_nets_3d_with_overrides(net_pins, initial_obstacles, config, _debug_dir, &Default::default())
+    route_all_nets_3d_with_overrides(
+        net_pins,
+        initial_obstacles,
+        config,
+        _debug_dir,
+        &Default::default(),
+    )
 }
 
 /// Variant of `route_all_nets_3d` that accepts per-net endpoint overrides,
@@ -1641,7 +2789,12 @@ pub fn route_all_nets_3d_with_overrides(
     escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
 ) -> RoutingResult {
     route_all_nets_3d_with_overrides_and_suppression(
-        net_pins, initial_obstacles, config, _debug_dir, escape_overrides, None,
+        net_pins,
+        initial_obstacles,
+        config,
+        _debug_dir,
+        escape_overrides,
+        None,
     )
 }
 
@@ -1713,9 +2866,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             config.trace_width
         }
     };
-    let effective_trace_inflate = |net_name: &str| -> f64 {
-        effective_trace_width(net_name) / 2.0 + config.clearance
-    };
+    let effective_trace_inflate =
+        |net_name: &str| -> f64 { effective_trace_width(net_name) / 2.0 + config.clearance };
 
     // Phase 8: diff pair lookup. Map "N net name" → ("P net name", gap_mm).
     // Used to (a) force the sort order so P routes first, and (b) trigger the
@@ -1725,7 +2877,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     for (p, n, gap) in &config.diff_pairs {
         diff_pair_gap.insert(n.clone(), (p.clone(), *gap));
     }
-    let diff_pair_p_nets: std::collections::HashSet<String> = config.diff_pairs
+    let diff_pair_p_nets: std::collections::HashSet<String> = config
+        .diff_pairs
         .iter()
         .map(|(p, _, _)| p.clone())
         .collect();
@@ -1818,7 +2971,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 current_points.push(seg.b);
             } else {
                 let last = current_points.last().copied();
-                if last.map_or(true, |p| (p.0 - seg.a.0).abs() > 1e-9 || (p.1 - seg.a.1).abs() > 1e-9) {
+                if last.map_or(true, |p| {
+                    (p.0 - seg.a.0).abs() > 1e-9 || (p.1 - seg.a.1).abs() > 1e-9
+                }) {
                     current_points.push(seg.a);
                 }
                 current_points.push(seg.b);
@@ -1868,10 +3023,17 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         std::collections::HashSet::new();
 
     // Count BGA nets at the front — these stay fixed in priority order.
-    let escape_count = ordered_pins.iter()
+    let escape_count = ordered_pins
+        .iter()
         .take_while(|(name, _)| config.bga_pad_nets.contains(name))
         .count();
     let base_ordered_pins = ordered_pins.clone();
+    let guide_base_obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
+    let staged_guides_enabled = std::env::var("ROUTER_COARSE_PATCH")
+        .map(|value| value != "0")
+        .unwrap_or(false);
+    let mut branch_guide_cache: std::collections::HashMap<BranchGuideKey, Vec<BranchGuide>> =
+        std::collections::HashMap::new();
 
     for ordering_attempt in 0..ORDERING_ATTEMPTS {
         // Restore ordering for each attempt
@@ -1890,510 +3052,370 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             }
         }
 
-    // Pathfinder-style negotiated congestion loop. Each pass rips up all
-    // routes (by rebuilding `obstacles` from the snapshot) and re-routes every
-    // net with the congestion-aware soft penalty. History accumulates on
-    // over-used cells; `p_fac` grows each pass to push convergence.
-    //
-    // We track the single BEST pass (lowest `failed + overuse`) and restore
-    // its state at the end, since later passes' high congestion penalty can
-    // actually break previously-routing nets.
-    let mut congestion = crate::congestion::Congestion::new();
-    // Seed Pathfinder history from L-shape global router demand (when
-    // provided by the caller). Each L-shape cell is 1mm; congestion
-    // cells are 0.2mm — broadcast each L-shape demand value across
-    // 5×5 = 25 congestion cells AND across all signal layers (the
-    // L-shape estimate is layer-agnostic). The history bias makes
-    // pass 0 already prefer corridors that L-shape predicts as
-    // less-contested, instead of learning from scratch.
-    if let Some(ref l_shape) = config.initial_l_shape_demand {
-        let cell_size = congestion.cell_size; // typically 0.2
-        let l_bin_size = 1.0; // L-shape uses 1mm bins
-        let scale = l_bin_size / cell_size; // 5
-        // Strength multiplier: L-shape demand is a relative signal;
-        // scaling it amplifies A*'s avoidance of predicted hotspots.
-        // Default 1.0 (no scaling). Empirical: LSHAPE_STRENGTH=2.0 gave
-        // marginal best-case improvement (52→49) but introduced
-        // catastrophic outliers in 1/3 runs. 1.0 is the reliable sweet
-        // spot. Advanced users can override via LSHAPE_STRENGTH=N.
-        let strength: f64 = std::env::var("LSHAPE_STRENGTH")
-            .ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
-        let mut seeded = std::collections::HashMap::new();
-        for &((lx, ly), demand) in l_shape {
-            // Distribute demand across the 25 fine cells, scaled by strength
-            let per_cell = strength * demand / (scale * scale);
-            for dy in 0..scale as i16 {
-                for dx in 0..scale as i16 {
-                    let cx = lx * scale as i16 + dx;
-                    let cy = ly * scale as i16 + dy;
-                    for layer in 0..config.stackup.num_layers as u8 {
-                        seeded.insert((layer, cx, cy), per_cell);
-                    }
-                }
-            }
-        }
-        eprintln!(
-            "  pathfinder: seeded {} congestion history cells from L-shape demand",
-            seeded.len()
-        );
-        congestion = crate::congestion::Congestion::new_with_history(cell_size, seeded);
-    }
-    let mut p_fac: f64 = 0.5;
-    const HIST_FAC: f64 = 0.5;
-    // Soft-obstacle Pathfinder default ON (post-rewrite). Override with
-    // SOFT_OBSTACLES=0 for legacy hard-obstacle single-pass mode.
-    // Routes contribute a COST (p_fac × overuse), not hard blockage;
-    // later passes converge contention. Final "hardening" pass re-routes
-    // with hard obstacles to resolve remaining overlaps.
-    let soft_obstacles = std::env::var("SOFT_OBSTACLES")
-        .map(|v| v != "0")
-        .unwrap_or(true);
-    let max_passes: usize = std::env::var("PATHFINDER_PASSES")
-        .ok().and_then(|s| s.parse().ok())
-        .unwrap_or(if soft_obstacles { 5 } else { 1 });
-    if soft_obstacles {
-        eprintln!("  pathfinder: soft obstacles enabled, MAX_PASSES={}", max_passes);
-    }
-    const NO_IMPROVEMENT_LIMIT: usize = 4;
-    let negotiation_multiplier = config.cost_model.negotiation_multiplier;
-
-    let mut prev_score: Option<usize> = None;
-    let mut no_improvement_count: usize = 0;
-    let mut pass_local_suppressed: std::collections::HashSet<String> =
-        std::collections::HashSet::new();
-    let mut pathfinder_converged = false;
-    #[allow(unused_assignments, unused_variables)]
-    let mut last_pass_index: usize = 0;
-
-    // "Best-so-far" snapshot of routes/vias/failed across all passes. Used
-    // to recover from a late pass whose high p_fac broke a previously-working
-    // route.
-    let mut best_routes: Vec<RouteResult> = Vec::new();
-    let mut best_vias: Vec<ViaResult> = Vec::new();
-    let mut best_failed: Vec<String> = Vec::new();
-    let mut best_suppressed: std::collections::HashSet<String> =
-        std::collections::HashSet::new();
-    let mut best_committed_routes: std::collections::HashMap<String, Route3D> =
-        std::collections::HashMap::new();
-    let mut best_score: usize = usize::MAX;
-    let mut best_pass_index: usize = 0;
-
-    // Track per-net difficulty across soft passes. Nets that succeed
-    // in many soft passes get priority (route first) in the hardening
-    // pass; nets that fail often get deferred (so the hard pass tries
-    // them after easier nets have claimed their natural corridors).
-    let mut net_soft_successes: std::collections::HashMap<String, usize> =
-        std::collections::HashMap::new();
-
-    for pass in 0..max_passes {
-        last_pass_index = pass;
-        // Hardening pass: when SOFT_OBSTACLES=1, the FINAL pass uses
-        // hard obstacles to enforce no-overlap (routes in soft mode
-        // can physically overlap). The hardening pass benefits from
-        // the history accumulated across soft passes (high-cost cells
-        // are avoided) AND uses an ordering derived from soft
-        // difficulty (easy nets first, hard nets last).
-        let is_hardening_pass = soft_obstacles && pass == max_passes - 1;
-        let pass_uses_soft_obstacles = soft_obstacles && !is_hardening_pass;
-
-        // Rip up: rebuild obstacles from initial snapshot. All per-net
-        // accumulators from the previous pass are discarded.
-        obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
-        routes.clear();
-        vias.clear();
-        failed.clear();
-        routed_p_nets.clear();
-        diff_pair_twin_count = 0;
-        diff_pair_fallback_count = 0;
-        pass_local_suppressed.clear();
-        let mut pass_committed_routes: std::collections::HashMap<String, Route3D> =
-            std::collections::HashMap::new();
-
-        congestion = crate::congestion::Congestion::new_with_history(
-            congestion.cell_size,
-            congestion.take_history(),
-        );
-
-        // For the hardening pass, sort ordered_pins by soft difficulty:
-        // nets that FAILED most often in soft passes go FIRST (they're
-        // hard — give them the empty board to claim their tight
-        // corridors). Nets that succeeded in soft go LAST (they're
-        // flexible and can fit around the hard nets). This matches
-        // SOTA ordering (FreeRouting, OpenROAD: hard nets first).
-        if is_hardening_pass {
-            ordered_pins.sort_by(|a, b| {
-                let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
-                let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
-                a_succ.cmp(&b_succ).then_with(|| a.0.cmp(&b.0))
-            });
-            eprintln!(
-                "  pathfinder HARDENING pass {} (hard obstacles, hardest nets first)",
-                pass,
-            );
-        } else {
-            eprintln!(
-                "  pathfinder pass {}: p_fac={:.3}{}",
-                pass, p_fac,
-                if pass_uses_soft_obstacles { " (soft)" } else { "" },
-            );
-        }
-
-    for (net_name, pins_orig) in ordered_pins.iter() {
-        if pins_orig.len() < 2 {
-            continue;
-        }
-        // Phase 1 Task 1.5: BGA fanout pre-pass override.
-        // If this net has an escape override, substitute pin[0] (the BGA
-        // pad) with the escape position on the inner layer. The microvia
-        // + stub trace from the pad to the escape point were already
-        // emitted into the result + obstacle set by the fanout pre-pass.
-        let pins_owned: Vec<Point>;
-        let escape_stacked_to: Option<u8>;
-        let pins: &Vec<Point> = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer }) = escape_overrides.get(net_name) {
-            let mut v: Vec<Point> = pins_orig.clone();
-            if !v.is_empty() {
-                v[0] = Point::with_layer(ex, ey, il);
-            }
-            pins_owned = v;
-            escape_stacked_to = stacked_to_layer;
-            &pins_owned
-        } else {
-            escape_stacked_to = None;
-            pins_orig
-        };
-
-        // Phase 8 original: diff pair offset-twin shortcut. The geometric
-        // mirror (offset_twin) generated an N route by perpendicular offset
-        // from P. However it only validated zero-width centerline vs AABB
-        // obstacles, missing trace-width clearance violations that caused
-        // DRC shorts (especially near BGA vias).
+        // Pathfinder-style negotiated congestion loop. Each pass rips up all
+        // routes (by rebuilding `obstacles` from the snapshot) and re-routes every
+        // net with the congestion-aware soft penalty. History accumulates on
+        // over-used cells; `p_fac` grows each pass to push convergence.
         //
-        // Phase B: diff pair N nets fall through to standard A* routing
-        // which respects full capsule clearance on every segment. The A*
-        // path won't be geometrically parallel but it will be DRC-clean.
-        // offset_twin is retained in the codebase (git history) for
-        // reference and possible future coupling-biased A* enhancement.
-        if let Some((_p_name, _gap)) = diff_pair_gap.get(net_name).cloned() {
-            diff_pair_fallback_count += 1;
-            // Fall through to standard routing below.
-        }
-
-        // Per-net accumulators so we can throw everything away on failure.
-        let mut net_routes: Vec<RouteResult> = Vec::new();
-        let mut net_vias: Vec<ViaResult> = Vec::new();
-        let mut net_obstacles: Vec<Obstacle> = Vec::new();
-        // Fix 4: accumulate collider-net names across all branches of this net
-        // so we can seed `targeted_ripup_phase`'s blocker candidates with the
-        // real nets whose tracks/pads blocked our vias.
-        let mut net_via_collision_nets: Vec<String> = Vec::new();
-        // Per-net trace width: power rails get the wider width.
-        let net_trace_width = effective_trace_width(net_name);
-        let net_trace_inflate = effective_trace_inflate(net_name);
-        // Phase 8: accumulate all segments for this net so P-net diff pair
-        // partners can reference the full polyline when running offset_twin.
-        let mut net_route3d_segments: Vec<Segment3D> = Vec::new();
-        let mut net_route3d_width: f64 = net_trace_width;
-        // Phase B: snapshot committed routes from THIS pass (excluding
-        // self) so `inject_endpoint_pad_escape` can reject phantom vias
-        // that would overlap a foreign track. Rebuilt per net so it
-        // reflects whatever's been committed so far this pass.
-        // Sort by key before collecting: HashMap::values() iterates in
-        // randomized order per process, which changes which committed route
-        // is reported as the via-collision "first hit" — that cascades into
-        // different blacklist positions and retry outcomes, causing identical
-        // inputs to produce different final routing.
-        let mut pcr_sorted: Vec<&Route3D> = pass_committed_routes.values().collect();
-        pcr_sorted.sort_by(|a, b| a.net_name.cmp(&b.net_name));
-        let committed_routes_snapshot: Vec<Route3D> = pcr_sorted
-            .into_iter()
-            .filter(|r| r.net_name != *net_name)
-            .cloned()
-            .collect();
-        let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
-
-        // Phase 4: iterate MST edges rather than consecutive pin pairs so
-        // individual branches are independent. A failed branch no longer
-        // dooms the whole net; we commit partial results and flag the net
-        // for feedback in later passes.
-        let mst_edges = rectilinear_mst_edges(pins);
-        let mut branches_routed: usize = 0;
-        let mut branches_failed: usize = 0;
-        let mut escape_override_consumed = false;
-
-        for &(src_idx, tgt_idx) in mst_edges.iter() {
-            let src = &pins[src_idx];
-            let tgt = &pins[tgt_idx];
-            let src_layer = pad_layer(src);
-            let tgt_layer = pad_layer(tgt);
-
-            let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
-                &bga_cost_model
-            } else {
-                &config.cost_model
-            };
-            // Escape override fires only on the FIRST MST edge that touches
-            // pin 0 (the BGA escape pin). Once fired, it is never re-armed
-            // for subsequent edges of the same net.
-            //
-            // If this edge carries the escape override, try routing with
-            // the src layer locked so A* can't immediately hop back to F.Cu
-            // via a phantom via at the escape node. The fanout pre-pass
-            // already emitted a real microvia there; we need the route to
-            // actually leave the escape point on the inner layer.
-            //
-            // If the locked route fails (no In1.Cu neighbours reachable from
-            // the escape node), fall back to an unlocked route AND mark the
-            // net for fanout-via suppression so the caller can strip the
-            // now-dangling fanout microvia + stub from the output.
-            let edge_touches_pin0 = src_idx == 0 || tgt_idx == 0;
-            let has_escape_override = !escape_override_consumed
-                && edge_touches_pin0
-                && escape_overrides.contains_key(net_name);
-            if has_escape_override {
-                escape_override_consumed = true;
-            }
-            // Dual-layer escape selection: when this edge carries the escape
-            // override AND the fanout pre-pass committed a stacked microvia
-            // (In1→B), the locked A* can start from EITHER inner_layer or
-            // stacked_to_layer. Try both, keep the cheaper — this uses the
-            // B.Cu escape channel capacity committed by the stacked via.
-            let mut result: Option<(Route3D, Vec<Via>)> = None;
-            if has_escape_override {
-                let starting_layers: Vec<u8> = if let Some(stacked) = escape_stacked_to {
-                    vec![src_layer, stacked]
-                } else {
-                    vec![src_layer]
-                };
-                let mut best_cost = f64::INFINITY;
-                let mut best_layer: u8 = src_layer;
-                for &start_layer in &starting_layers {
-                    let r = route_one_net_3d_with_locks(
-                        net_name,
-                        (src.x, src.y, start_layer),
-                        (tgt.x, tgt.y, tgt_layer),
-                        &obstacles,
-                        &config.stackup,
-                        effective_cost_model,
-                        net_trace_width,
-                        corner_inflate,
-                        true, // src_layer_locked
-                        false,
-                        Some(&congestion),
-                        p_fac,
-                        &committed_routes_snapshot,
-                        via_keepout_r,
-                    );
-                    if let Some((route, vias)) = r {
-                        let cost: f64 = route.segments.iter()
-                            .map(|s| ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt())
-                            .sum();
-                        if cost < best_cost {
-                            best_cost = cost;
-                            best_layer = start_layer;
-                            result = Some((route, vias));
+        // We track the single BEST pass (lowest `failed + overuse`) and restore
+        // its state at the end, since later passes' high congestion penalty can
+        // actually break previously-routing nets.
+        let mut congestion = crate::congestion::Congestion::new();
+        // Seed Pathfinder history from L-shape global router demand (when
+        // provided by the caller). Each L-shape cell is 1mm; congestion
+        // cells are 0.2mm — broadcast each L-shape demand value across
+        // 5×5 = 25 congestion cells AND across all signal layers (the
+        // L-shape estimate is layer-agnostic). The history bias makes
+        // pass 0 already prefer corridors that L-shape predicts as
+        // less-contested, instead of learning from scratch.
+        if let Some(ref l_shape) = config.initial_l_shape_demand {
+            let cell_size = congestion.cell_size; // typically 0.2
+            let l_bin_size = 1.0; // L-shape uses 1mm bins
+            let scale = l_bin_size / cell_size; // 5
+                                                // Strength multiplier: L-shape demand is a relative signal;
+                                                // scaling it amplifies A*'s avoidance of predicted hotspots.
+                                                // Default 1.0 (no scaling). Empirical: LSHAPE_STRENGTH=2.0 gave
+                                                // marginal best-case improvement (52→49) but introduced
+                                                // catastrophic outliers in 1/3 runs. 1.0 is the reliable sweet
+                                                // spot. Advanced users can override via LSHAPE_STRENGTH=N.
+            let strength: f64 = std::env::var("LSHAPE_STRENGTH")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(1.0);
+            let mut seeded = std::collections::HashMap::new();
+            for &((lx, ly), demand) in l_shape {
+                // Distribute demand across the 25 fine cells, scaled by strength
+                let per_cell = strength * demand / (scale * scale);
+                for dy in 0..scale as i16 {
+                    for dx in 0..scale as i16 {
+                        let cx = lx * scale as i16 + dx;
+                        let cy = ly * scale as i16 + dy;
+                        for layer in 0..config.stackup.num_layers as u8 {
+                            seeded.insert((layer, cx, cy), per_cell);
                         }
                     }
                 }
-                if starting_layers.len() > 1 && result.is_some() {
-                    eprintln!(
+            }
+            eprintln!(
+                "  pathfinder: seeded {} congestion history cells from L-shape demand",
+                seeded.len()
+            );
+            congestion = crate::congestion::Congestion::new_with_history(cell_size, seeded);
+        }
+        let mut p_fac: f64 = 0.5;
+        const HIST_FAC: f64 = 0.5;
+        // Soft-obstacle Pathfinder default ON (post-rewrite). Override with
+        // SOFT_OBSTACLES=0 for legacy hard-obstacle single-pass mode.
+        // Routes contribute a COST (p_fac × overuse), not hard blockage;
+        // later passes converge contention. Final "hardening" pass re-routes
+        // with hard obstacles to resolve remaining overlaps.
+        let soft_obstacles = std::env::var("SOFT_OBSTACLES")
+            .map(|v| v != "0")
+            .unwrap_or(true);
+        let max_passes: usize = std::env::var("PATHFINDER_PASSES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(if soft_obstacles { 5 } else { 1 });
+        if soft_obstacles {
+            eprintln!(
+                "  pathfinder: soft obstacles enabled, MAX_PASSES={}",
+                max_passes
+            );
+        }
+        const NO_IMPROVEMENT_LIMIT: usize = 4;
+        let negotiation_multiplier = config.cost_model.negotiation_multiplier;
+
+        let mut prev_score: Option<usize> = None;
+        let mut no_improvement_count: usize = 0;
+        let mut pass_local_suppressed: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        let mut pathfinder_converged = false;
+        #[allow(unused_assignments, unused_variables)]
+        let mut last_pass_index: usize = 0;
+
+        // "Best-so-far" snapshot of routes/vias/failed across all passes. Used
+        // to recover from a late pass whose high p_fac broke a previously-working
+        // route.
+        let mut best_routes: Vec<RouteResult> = Vec::new();
+        let mut best_vias: Vec<ViaResult> = Vec::new();
+        let mut best_failed: Vec<String> = Vec::new();
+        let mut best_suppressed: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        let mut best_committed_routes: std::collections::HashMap<String, Route3D> =
+            std::collections::HashMap::new();
+        let mut best_score: usize = usize::MAX;
+        let mut best_pass_index: usize = 0;
+
+        // Track per-net difficulty across soft passes. Nets that succeed
+        // in many soft passes get priority (route first) in the hardening
+        // pass; nets that fail often get deferred (so the hard pass tries
+        // them after easier nets have claimed their natural corridors).
+        let mut net_soft_successes: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+
+        for pass in 0..max_passes {
+            last_pass_index = pass;
+            // Hardening pass: when SOFT_OBSTACLES=1, the FINAL pass uses
+            // hard obstacles to enforce no-overlap (routes in soft mode
+            // can physically overlap). The hardening pass benefits from
+            // the history accumulated across soft passes (high-cost cells
+            // are avoided) AND uses an ordering derived from soft
+            // difficulty (easy nets first, hard nets last).
+            let is_hardening_pass = soft_obstacles && pass == max_passes - 1;
+            let pass_uses_soft_obstacles = soft_obstacles && !is_hardening_pass;
+
+            // Rip up: rebuild obstacles from initial snapshot. All per-net
+            // accumulators from the previous pass are discarded.
+            obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
+            routes.clear();
+            vias.clear();
+            failed.clear();
+            routed_p_nets.clear();
+            diff_pair_twin_count = 0;
+            diff_pair_fallback_count = 0;
+            pass_local_suppressed.clear();
+            let mut pass_committed_routes: std::collections::HashMap<String, Route3D> =
+                std::collections::HashMap::new();
+
+            congestion = crate::congestion::Congestion::new_with_history(
+                congestion.cell_size,
+                congestion.take_history(),
+            );
+
+            // For the hardening pass, sort ordered_pins by soft difficulty:
+            // nets that FAILED most often in soft passes go FIRST (they're
+            // hard — give them the empty board to claim their tight
+            // corridors). Nets that succeeded in soft go LAST (they're
+            // flexible and can fit around the hard nets). This matches
+            // SOTA ordering (FreeRouting, OpenROAD: hard nets first).
+            if is_hardening_pass {
+                ordered_pins.sort_by(|a, b| {
+                    let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
+                    let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
+                    a_succ.cmp(&b_succ).then_with(|| a.0.cmp(&b.0))
+                });
+                eprintln!(
+                    "  pathfinder HARDENING pass {} (hard obstacles, hardest nets first)",
+                    pass,
+                );
+            } else {
+                eprintln!(
+                    "  pathfinder pass {}: p_fac={:.3}{}",
+                    pass,
+                    p_fac,
+                    if pass_uses_soft_obstacles {
+                        " (soft)"
+                    } else {
+                        ""
+                    },
+                );
+            }
+
+            for (net_name, pins_orig) in ordered_pins.iter() {
+                if pins_orig.len() < 2 {
+                    continue;
+                }
+                // Phase 1 Task 1.5: BGA fanout pre-pass override.
+                // If this net has an escape override, substitute pin[0] (the BGA
+                // pad) with the escape position on the inner layer. The microvia
+                // + stub trace from the pad to the escape point were already
+                // emitted into the result + obstacle set by the fanout pre-pass.
+                let pins_owned: Vec<Point>;
+                let escape_stacked_to: Option<u8>;
+                let pins: &Vec<Point> = if let Some(&EscapeOverride {
+                    x: ex,
+                    y: ey,
+                    inner_layer: il,
+                    stacked_to_layer,
+                }) = escape_overrides.get(net_name)
+                {
+                    let mut v: Vec<Point> = pins_orig.clone();
+                    if !v.is_empty() {
+                        v[0] = Point::with_layer(ex, ey, il);
+                    }
+                    pins_owned = v;
+                    escape_stacked_to = stacked_to_layer;
+                    &pins_owned
+                } else {
+                    escape_stacked_to = None;
+                    pins_orig
+                };
+
+                // Phase 8 original: diff pair offset-twin shortcut. The geometric
+                // mirror (offset_twin) generated an N route by perpendicular offset
+                // from P. However it only validated zero-width centerline vs AABB
+                // obstacles, missing trace-width clearance violations that caused
+                // DRC shorts (especially near BGA vias).
+                //
+                // Phase B: diff pair N nets fall through to standard A* routing
+                // which respects full capsule clearance on every segment. The A*
+                // path won't be geometrically parallel but it will be DRC-clean.
+                // offset_twin is retained in the codebase (git history) for
+                // reference and possible future coupling-biased A* enhancement.
+                if let Some((_p_name, _gap)) = diff_pair_gap.get(net_name).cloned() {
+                    diff_pair_fallback_count += 1;
+                    // Fall through to standard routing below.
+                }
+
+                // Per-net accumulators so we can throw everything away on failure.
+                let mut net_routes: Vec<RouteResult> = Vec::new();
+                let mut net_vias: Vec<ViaResult> = Vec::new();
+                let mut net_obstacles: Vec<Obstacle> = Vec::new();
+                // Fix 4: accumulate collider-net names across all branches of this net
+                // so we can seed `targeted_ripup_phase`'s blocker candidates with the
+                // real nets whose tracks/pads blocked our vias.
+                let mut net_via_collision_nets: Vec<String> = Vec::new();
+                // Per-net trace width: power rails get the wider width.
+                let net_trace_width = effective_trace_width(net_name);
+                let net_trace_inflate = effective_trace_inflate(net_name);
+                // Phase 8: accumulate all segments for this net so P-net diff pair
+                // partners can reference the full polyline when running offset_twin.
+                let mut net_route3d_segments: Vec<Segment3D> = Vec::new();
+                let mut net_route3d_width: f64 = net_trace_width;
+                // Phase B: snapshot committed routes from THIS pass (excluding
+                // self) so `inject_endpoint_pad_escape` can reject phantom vias
+                // that would overlap a foreign track. Rebuilt per net so it
+                // reflects whatever's been committed so far this pass.
+                // Sort by key before collecting: HashMap::values() iterates in
+                // randomized order per process, which changes which committed route
+                // is reported as the via-collision "first hit" — that cascades into
+                // different blacklist positions and retry outcomes, causing identical
+                // inputs to produce different final routing.
+                let mut pcr_sorted: Vec<&Route3D> = pass_committed_routes.values().collect();
+                pcr_sorted.sort_by(|a, b| a.net_name.cmp(&b.net_name));
+                let committed_routes_snapshot: Vec<Route3D> = pcr_sorted
+                    .into_iter()
+                    .filter(|r| r.net_name != *net_name)
+                    .cloned()
+                    .collect();
+                let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
+
+                // Phase 4: iterate MST edges rather than consecutive pin pairs so
+                // individual branches are independent. A failed branch no longer
+                // dooms the whole net; we commit partial results and flag the net
+                // for feedback in later passes.
+                let mst_edges = rectilinear_mst_edges(pins);
+                let mut branches_routed: usize = 0;
+                let mut branches_failed: usize = 0;
+                let mut escape_override_consumed = false;
+
+                for &(src_idx, tgt_idx) in mst_edges.iter() {
+                    let src = &pins[src_idx];
+                    let tgt = &pins[tgt_idx];
+                    let src_layer = pad_layer(src);
+                    let tgt_layer = pad_layer(tgt);
+
+                    let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
+                        &bga_cost_model
+                    } else {
+                        &config.cost_model
+                    };
+                    // Escape override fires only on the FIRST MST edge that touches
+                    // pin 0 (the BGA escape pin). Once fired, it is never re-armed
+                    // for subsequent edges of the same net.
+                    //
+                    // If this edge carries the escape override, try routing with
+                    // the src layer locked so A* can't immediately hop back to F.Cu
+                    // via a phantom via at the escape node. The fanout pre-pass
+                    // already emitted a real microvia there; we need the route to
+                    // actually leave the escape point on the inner layer.
+                    //
+                    // If the locked route fails (no In1.Cu neighbours reachable from
+                    // the escape node), fall back to an unlocked route AND mark the
+                    // net for fanout-via suppression so the caller can strip the
+                    // now-dangling fanout microvia + stub from the output.
+                    let edge_touches_pin0 = src_idx == 0 || tgt_idx == 0;
+                    let has_escape_override = !escape_override_consumed
+                        && edge_touches_pin0
+                        && escape_overrides.contains_key(net_name);
+                    if has_escape_override {
+                        escape_override_consumed = true;
+                    }
+                    // Dual-layer escape selection: when this edge carries the escape
+                    // override AND the fanout pre-pass committed a stacked microvia
+                    // (In1→B), the locked A* can start from EITHER inner_layer or
+                    // stacked_to_layer. Try both, keep the cheaper — this uses the
+                    // B.Cu escape channel capacity committed by the stacked via.
+                    let mut result: Option<(Route3D, Vec<Via>)> = None;
+                    if has_escape_override {
+                        let starting_layers: Vec<u8> = if let Some(stacked) = escape_stacked_to {
+                            vec![src_layer, stacked]
+                        } else {
+                            vec![src_layer]
+                        };
+                        let mut best_cost = f64::INFINITY;
+                        let mut best_layer: u8 = src_layer;
+                        for &start_layer in &starting_layers {
+                            let r = route_one_net_3d_with_locks(
+                                net_name,
+                                (src.x, src.y, start_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                true, // src_layer_locked
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                            );
+                            let r = if r.is_none() && staged_guides_enabled {
+                                let guide_candidates = cached_branch_guides(
+                                    &mut branch_guide_cache,
+                                    net_name,
+                                    (src.x, src.y, start_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    true,
+                                    false,
+                                    &guide_base_obstacles,
+                                    &config.stackup,
+                                );
+                                attempt_branch_guided_route(
+                                    net_name,
+                                    (src.x, src.y, start_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &guide_candidates,
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    true,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                )
+                            } else {
+                                r
+                            };
+                            if let Some((route, vias)) = r {
+                                let cost: f64 = route
+                                    .segments
+                                    .iter()
+                                    .map(|s| {
+                                        ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt()
+                                    })
+                                    .sum();
+                                if cost < best_cost {
+                                    best_cost = cost;
+                                    best_layer = start_layer;
+                                    result = Some((route, vias));
+                                }
+                            }
+                        }
+                        if starting_layers.len() > 1 && result.is_some() {
+                            eprintln!(
                         "    [dual-layer] {} picked start_layer={} (cost={:.3}, candidates={:?})",
                         net_name, best_layer, best_cost, starting_layers,
                     );
-                }
-            } else {
-                result = route_one_net_3d_with_locks(
-                    net_name,
-                    (src.x, src.y, src_layer),
-                    (tgt.x, tgt.y, tgt_layer),
-                    &obstacles,
-                    &config.stackup,
-                    effective_cost_model,
-                    net_trace_width,
-                    corner_inflate,
-                    false, // src_layer_locked
-                    false,
-                    Some(&congestion),
-                    p_fac,
-                    &committed_routes_snapshot,
-                    via_keepout_r,
-                );
-            }
-            if result.is_none() && has_escape_override {
-                eprintln!("    [diag] {} locked A* failed from ({:.3},{:.3}) layer={} → trying unlocked",
-                    net_name, src.x, src.y, src_layer);
-                // Fallback 1: try unlocked from the escape point. The
-                // route can hop to any layer at the escape node. If A*
-                // chooses to stay on the inner layer, the fanout is used.
-                // If it hops to another layer (including F.Cu), the
-                // microvia landing pad still has the via barrel connecting
-                // it, so it's not truly orphaned — the via IS the trace
-                // endpoint on In1.Cu. Only suppress if this also fails.
-                result = route_one_net_3d_with_locks(
-                    net_name,
-                    (src.x, src.y, src_layer),
-                    (tgt.x, tgt.y, tgt_layer),
-                    &obstacles,
-                    &config.stackup,
-                    effective_cost_model,
-                    net_trace_width,
-                    corner_inflate,
-                    false, // unlocked
-                    false,
-                    Some(&congestion),
-                    p_fac,
-                    &committed_routes_snapshot,
-                    via_keepout_r,
-                );
-            }
-            if result.is_none() && has_escape_override {
-                let bga_diag = &pins_orig[0];
-                eprintln!("    [diag] {} unlocked A* also failed → trying from BGA pad ({:.3},{:.3}) layer={} to tgt ({:.3},{:.3}) layer={}",
-                    net_name, bga_diag.x, bga_diag.y, pad_layer(bga_diag), tgt.x, tgt.y, tgt_layer);
-                // Fallback 2: route from the BGA pad's native layer
-                // (F.Cu) instead of the fanout escape layer. The fanout
-                // microvia will be orphaned and must be suppressed.
-                pass_local_suppressed.insert(net_name.clone());
-                let bga_src = &pins_orig[0];
-                let bga_src_layer = pad_layer(bga_src);
-                result = route_one_net_3d_with_locks(
-                    net_name,
-                    (bga_src.x, bga_src.y, bga_src_layer),
-                    (tgt.x, tgt.y, tgt_layer),
-                    &obstacles,
-                    &config.stackup,
-                    effective_cost_model,
-                    net_trace_width,
-                    corner_inflate,
-                    false,
-                    false,
-                    Some(&congestion),
-                    p_fac,
-                    &committed_routes_snapshot,
-                    via_keepout_r,
-                );
-            }
-
-            let (mut route3d, mut new_vias) = match result {
-                Some(pair) => pair,
-                None => {
-                    // If all fallbacks failed and this was a suppressed escape,
-                    // un-suppress: keep the fanout stub+via as a partial route
-                    // rather than removing it (the stub connects the BGA pad to
-                    // the escape point on the inner layer, which is useful).
-                    if has_escape_override {
-                        pass_local_suppressed.remove(net_name);
-                    }
-                    branches_failed += 1;
-                    continue;
-                }
-            };
-
-            // Post-route safety check: reject the route if any via lands
-            // on a foreign pad position (via-on-pad short) or within
-            // clearance of a committed foreign track (via-on-track short).
-            // The VG can route through foreign-pad nodes as waypoints but
-            // placing a physical via there would short two nets.
-            //
-            // If a collision is detected, blacklist the offending via
-            // position(s) and retry routing once before giving up.
-            {
-                let via_pad_r_sq = (config.via_diameter * 0.5 + config.clearance).powi(2);
-                let via_track_r = config.via_diameter * 0.5 + config.clearance;
-
-                // Closure: check all vias for collisions, return first colliding
-                // (x, y, collider_net_name) or None. The collider name is used by
-                // Fix 4 to seed `targeted_ripup_phase`'s blocker-candidate list
-                // with the actual nets that blocked this net's vias.
-                let check_via_collisions = |vias: &[Via], pad_positions: &Option<std::collections::HashMap<String, Vec<(f64,f64,f64,f64,u8,u8,f64)>>>, committed: &[Route3D], net: &str| -> Option<(f64, f64, String)> {
-                    for via in vias {
-                        if let Some(ref pad_pos) = pad_positions {
-                            // Sort pad-net iteration so HashMap order (randomized
-                            // per process) doesn't decide which collider wins
-                            // ties — otherwise identical router output reports
-                            // different colliders across runs, which cascades
-                            // into different ripup/retry behavior.
-                            let mut pnet_sorted: Vec<_> = pad_pos.iter().collect();
-                            pnet_sorted.sort_by(|a, b| a.0.cmp(b.0));
-                            for (pnet, pads) in pnet_sorted.iter().map(|(k, v)| (*k, *v)) {
-                                if pnet == net { continue; }
-                                // Skip synthetic obstacle-only nets (PTH, etc.)
-                                // but NOT __pad_obstacle__ which are real pads
-                                // that vias must not land on.
-                                if pnet.starts_with("__") && !pnet.starts_with("__pad_obstacle__") { continue; }
-                                for &(px, py, hw, hh, _layer, _shape, _rratio) in pads {
-                                    if hw < 0.01 && hh < 0.01 { continue; }
-                                    let dx = via.x - px;
-                                    let dy = via.y - py;
-                                    if dx * dx + dy * dy < via_pad_r_sq {
-                                        eprintln!(
-                                            "    via-on-pad collision: {} via ({:.3},{:.3}) hits {} pad ({:.3},{:.3})",
-                                            net, via.x, via.y, pnet, px, py
-                                        );
-                                        return Some((via.x, via.y, pnet.clone()));
-                                    }
-                                }
-                            }
                         }
-                        for croute in committed {
-                            let threshold = via_track_r + croute.width * 0.5;
-                            let threshold_sq = threshold * threshold;
-                            for seg in &croute.segments {
-                                // Only check tracks on layers the via actually spans.
-                                // A through-via (F.Cu→B.Cu) spans all layers; a blind
-                                // via (F.Cu→In1.Cu) only spans those two.
-                                let via_lo = via.from_layer.min(via.to_layer);
-                                let via_hi = via.from_layer.max(via.to_layer);
-                                if seg.layer < via_lo || seg.layer > via_hi { continue; }
-                                let dx = seg.b.0 - seg.a.0;
-                                let dy = seg.b.1 - seg.a.1;
-                                let len_sq = dx * dx + dy * dy;
-                                let dist_sq = if len_sq < 1e-20 {
-                                    (via.x - seg.a.0).powi(2) + (via.y - seg.a.1).powi(2)
-                                } else {
-                                    let t = (((via.x - seg.a.0) * dx + (via.y - seg.a.1) * dy) / len_sq).clamp(0.0, 1.0);
-                                    let qx = seg.a.0 + t * dx;
-                                    let qy = seg.a.1 + t * dy;
-                                    (via.x - qx).powi(2) + (via.y - qy).powi(2)
-                                };
-                                if dist_sq < threshold_sq {
-                                    eprintln!(
-                                        "    via-on-track collision: {} via ({:.3},{:.3}) hits {} track",
-                                        net, via.x, via.y, croute.net_name
-                                    );
-                                    return Some((via.x, via.y, croute.net_name.clone()));
-                                }
-                            }
-                        }
-                    }
-                    None
-                };
-
-                // Fix 3: Multi-candidate via retry. Each iteration blacklists
-                // the colliding position and re-routes; the new path may find
-                // a different via location OR hit a different collision.
-                // Accumulate blacklist obstacles and pop all of them at the end.
-                // Fix 4: Track collider-net names so ripup can prioritize them
-                // as blocker candidates.
-                const MAX_VIA_RETRIES: usize = 6;
-                if let Some((col_x0, col_y0, first_collider)) = check_via_collisions(&new_vias, &config.pad_positions, &committed_routes_snapshot, net_name) {
-                    let mut initial_collisions: Vec<String> = Vec::new();
-                    initial_collisions.push(first_collider);
-                    let blacklist_r = config.via_diameter / 2.0 + config.clearance + 0.1;
-                    let mut pushed_blacklists: usize = 0;
-
-                    // First blacklist
-                    obstacles.push(Obstacle {
-                        x_min: col_x0 - blacklist_r, y_min: col_y0 - blacklist_r,
-                        x_max: col_x0 + blacklist_r, y_max: col_y0 + blacklist_r,
-                        net: "___blacklist___".to_string(),
-                        layer: crate::obstacles::LAYER_ALL,
-                    });
-                    pushed_blacklists += 1;
-                    eprintln!("    via collision retry 1: blacklisting ({:.3},{:.3}) for {}", col_x0, col_y0, net_name);
-
-                    let mut branch_ok = false;
-                    for retry_iter in 1..=MAX_VIA_RETRIES {
-                        let retry = route_one_net_3d_with_locks(
+                    } else {
+                        result = route_one_net_3d_with_locks(
                             net_name,
                             (src.x, src.y, src_layer),
                             (tgt.x, tgt.y, tgt_layer),
@@ -2402,325 +3424,638 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             effective_cost_model,
                             net_trace_width,
                             corner_inflate,
-                            false, false,
+                            false, // src_layer_locked
+                            false,
                             Some(&congestion),
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
                         );
-                        let (retry_route, retry_vias) = match retry {
-                            Some(x) => x,
-                            None => break,
-                        };
-                        match check_via_collisions(&retry_vias, &config.pad_positions, &committed_routes_snapshot, net_name) {
-                            None => {
-                                route3d = retry_route;
-                                new_vias = retry_vias;
-                                branch_ok = true;
-                                break;
+                    }
+                    if result.is_none() && has_escape_override {
+                        eprintln!("    [diag] {} locked A* failed from ({:.3},{:.3}) layer={} → trying unlocked",
+                    net_name, src.x, src.y, src_layer);
+                        // Fallback 1: try unlocked from the escape point. The
+                        // route can hop to any layer at the escape node. If A*
+                        // chooses to stay on the inner layer, the fanout is used.
+                        // If it hops to another layer (including F.Cu), the
+                        // microvia landing pad still has the via barrel connecting
+                        // it, so it's not truly orphaned — the via IS the trace
+                        // endpoint on In1.Cu. Only suppress if this also fails.
+                        result = route_one_net_3d_with_locks(
+                            net_name,
+                            (src.x, src.y, src_layer),
+                            (tgt.x, tgt.y, tgt_layer),
+                            &obstacles,
+                            &config.stackup,
+                            effective_cost_model,
+                            net_trace_width,
+                            corner_inflate,
+                            false, // unlocked
+                            false,
+                            Some(&congestion),
+                            p_fac,
+                            &committed_routes_snapshot,
+                            via_keepout_r,
+                        );
+                        if result.is_none() && staged_guides_enabled {
+                            let guide_candidates = cached_branch_guides(
+                                &mut branch_guide_cache,
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                false,
+                                false,
+                                &guide_base_obstacles,
+                                &config.stackup,
+                            );
+                            result = attempt_branch_guided_route(
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &guide_candidates,
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                false,
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                            );
+                        }
+                    }
+                    if result.is_none() && has_escape_override {
+                        let bga_diag = &pins_orig[0];
+                        eprintln!("    [diag] {} unlocked A* also failed → trying from BGA pad ({:.3},{:.3}) layer={} to tgt ({:.3},{:.3}) layer={}",
+                    net_name, bga_diag.x, bga_diag.y, pad_layer(bga_diag), tgt.x, tgt.y, tgt_layer);
+                        // Fallback 2: route from the BGA pad's native layer
+                        // (F.Cu) instead of the fanout escape layer. The fanout
+                        // microvia will be orphaned and must be suppressed.
+                        pass_local_suppressed.insert(net_name.clone());
+                        let bga_src = &pins_orig[0];
+                        let bga_src_layer = pad_layer(bga_src);
+                        result = route_one_net_3d_with_locks(
+                            net_name,
+                            (bga_src.x, bga_src.y, bga_src_layer),
+                            (tgt.x, tgt.y, tgt_layer),
+                            &obstacles,
+                            &config.stackup,
+                            effective_cost_model,
+                            net_trace_width,
+                            corner_inflate,
+                            false,
+                            false,
+                            Some(&congestion),
+                            p_fac,
+                            &committed_routes_snapshot,
+                            via_keepout_r,
+                        );
+                        if result.is_none() && staged_guides_enabled {
+                            let guide_candidates = cached_branch_guides(
+                                &mut branch_guide_cache,
+                                net_name,
+                                (bga_src.x, bga_src.y, bga_src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                false,
+                                false,
+                                &guide_base_obstacles,
+                                &config.stackup,
+                            );
+                            result = attempt_branch_guided_route(
+                                net_name,
+                                (bga_src.x, bga_src.y, bga_src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &guide_candidates,
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                false,
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                            );
+                        }
+                    }
+
+                    let (mut route3d, mut new_vias) = match result {
+                        Some(pair) => pair,
+                        None => {
+                            // If all fallbacks failed and this was a suppressed escape,
+                            // un-suppress: keep the fanout stub+via as a partial route
+                            // rather than removing it (the stub connects the BGA pad to
+                            // the escape point on the inner layer, which is useful).
+                            if has_escape_override {
+                                pass_local_suppressed.remove(net_name);
                             }
-                            Some((cx, cy, collider_net)) => {
-                                if retry_iter == MAX_VIA_RETRIES { break; }
-                                initial_collisions.push(collider_net.clone());
-                                obstacles.push(Obstacle {
-                                    x_min: cx - blacklist_r, y_min: cy - blacklist_r,
-                                    x_max: cx + blacklist_r, y_max: cy + blacklist_r,
-                                    net: "___blacklist___".to_string(),
-                                    layer: crate::obstacles::LAYER_ALL,
-                                });
-                                pushed_blacklists += 1;
-                                eprintln!("    via collision retry {}: blacklisting ({:.3},{:.3}) for {} (collider={})",
+                            branches_failed += 1;
+                            continue;
+                        }
+                    };
+
+                    // Post-route safety check: reject the route if any via lands
+                    // on a foreign pad position (via-on-pad short) or within
+                    // clearance of a committed foreign track (via-on-track short).
+                    // The VG can route through foreign-pad nodes as waypoints but
+                    // placing a physical via there would short two nets.
+                    //
+                    // If a collision is detected, blacklist the offending via
+                    // position(s) and retry routing once before giving up.
+                    {
+                        let via_pad_r_sq = (config.via_diameter * 0.5 + config.clearance).powi(2);
+                        let via_track_r = config.via_diameter * 0.5 + config.clearance;
+
+                        // Closure: check all vias for collisions, return first colliding
+                        // (x, y, collider_net_name) or None. The collider name is used by
+                        // Fix 4 to seed `targeted_ripup_phase`'s blocker-candidate list
+                        // with the actual nets that blocked this net's vias.
+                        let check_via_collisions =
+                            |vias: &[Via],
+                             pad_positions: &Option<
+                                std::collections::HashMap<
+                                    String,
+                                    Vec<(f64, f64, f64, f64, u8, u8, f64)>,
+                                >,
+                            >,
+                             committed: &[Route3D],
+                             net: &str|
+                             -> Option<(f64, f64, String)> {
+                                for via in vias {
+                                    if let Some(ref pad_pos) = pad_positions {
+                                        // Sort pad-net iteration so HashMap order (randomized
+                                        // per process) doesn't decide which collider wins
+                                        // ties — otherwise identical router output reports
+                                        // different colliders across runs, which cascades
+                                        // into different ripup/retry behavior.
+                                        let mut pnet_sorted: Vec<_> = pad_pos.iter().collect();
+                                        pnet_sorted.sort_by(|a, b| a.0.cmp(b.0));
+                                        for (pnet, pads) in
+                                            pnet_sorted.iter().map(|(k, v)| (*k, *v))
+                                        {
+                                            if pnet == net {
+                                                continue;
+                                            }
+                                            // Skip synthetic obstacle-only nets (PTH, etc.)
+                                            // but NOT __pad_obstacle__ which are real pads
+                                            // that vias must not land on.
+                                            if pnet.starts_with("__")
+                                                && !pnet.starts_with("__pad_obstacle__")
+                                            {
+                                                continue;
+                                            }
+                                            for &(px, py, hw, hh, _layer, _shape, _rratio) in pads {
+                                                if hw < 0.01 && hh < 0.01 {
+                                                    continue;
+                                                }
+                                                let dx = via.x - px;
+                                                let dy = via.y - py;
+                                                if dx * dx + dy * dy < via_pad_r_sq {
+                                                    eprintln!(
+                                            "    via-on-pad collision: {} via ({:.3},{:.3}) hits {} pad ({:.3},{:.3})",
+                                            net, via.x, via.y, pnet, px, py
+                                        );
+                                                    return Some((via.x, via.y, pnet.clone()));
+                                                }
+                                            }
+                                        }
+                                    }
+                                    for croute in committed {
+                                        let threshold = via_track_r + croute.width * 0.5;
+                                        let threshold_sq = threshold * threshold;
+                                        for seg in &croute.segments {
+                                            // Only check tracks on layers the via actually spans.
+                                            // A through-via (F.Cu→B.Cu) spans all layers; a blind
+                                            // via (F.Cu→In1.Cu) only spans those two.
+                                            let via_lo = via.from_layer.min(via.to_layer);
+                                            let via_hi = via.from_layer.max(via.to_layer);
+                                            if seg.layer < via_lo || seg.layer > via_hi {
+                                                continue;
+                                            }
+                                            let dx = seg.b.0 - seg.a.0;
+                                            let dy = seg.b.1 - seg.a.1;
+                                            let len_sq = dx * dx + dy * dy;
+                                            let dist_sq = if len_sq < 1e-20 {
+                                                (via.x - seg.a.0).powi(2)
+                                                    + (via.y - seg.a.1).powi(2)
+                                            } else {
+                                                let t = (((via.x - seg.a.0) * dx
+                                                    + (via.y - seg.a.1) * dy)
+                                                    / len_sq)
+                                                    .clamp(0.0, 1.0);
+                                                let qx = seg.a.0 + t * dx;
+                                                let qy = seg.a.1 + t * dy;
+                                                (via.x - qx).powi(2) + (via.y - qy).powi(2)
+                                            };
+                                            if dist_sq < threshold_sq {
+                                                eprintln!(
+                                        "    via-on-track collision: {} via ({:.3},{:.3}) hits {} track",
+                                        net, via.x, via.y, croute.net_name
+                                    );
+                                                return Some((
+                                                    via.x,
+                                                    via.y,
+                                                    croute.net_name.clone(),
+                                                ));
+                                            }
+                                        }
+                                    }
+                                }
+                                None
+                            };
+
+                        // Fix 3: Multi-candidate via retry. Each iteration blacklists
+                        // the colliding position and re-routes; the new path may find
+                        // a different via location OR hit a different collision.
+                        // Accumulate blacklist obstacles and pop all of them at the end.
+                        // Fix 4: Track collider-net names so ripup can prioritize them
+                        // as blocker candidates.
+                        const MAX_VIA_RETRIES: usize = 6;
+                        if let Some((col_x0, col_y0, first_collider)) = check_via_collisions(
+                            &new_vias,
+                            &config.pad_positions,
+                            &committed_routes_snapshot,
+                            net_name,
+                        ) {
+                            let mut initial_collisions: Vec<String> = Vec::new();
+                            initial_collisions.push(first_collider);
+                            let blacklist_r = config.via_diameter / 2.0 + config.clearance + 0.1;
+                            let mut pushed_blacklists: usize = 0;
+
+                            // First blacklist
+                            obstacles.push(Obstacle {
+                                x_min: col_x0 - blacklist_r,
+                                y_min: col_y0 - blacklist_r,
+                                x_max: col_x0 + blacklist_r,
+                                y_max: col_y0 + blacklist_r,
+                                net: "___blacklist___".to_string(),
+                                layer: crate::obstacles::LAYER_ALL,
+                            });
+                            pushed_blacklists += 1;
+                            eprintln!(
+                                "    via collision retry 1: blacklisting ({:.3},{:.3}) for {}",
+                                col_x0, col_y0, net_name
+                            );
+
+                            let mut branch_ok = false;
+                            for retry_iter in 1..=MAX_VIA_RETRIES {
+                                let retry = route_one_net_3d_with_locks(
+                                    net_name,
+                                    (src.x, src.y, src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    false,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                );
+                                let (retry_route, retry_vias) = match retry {
+                                    Some(x) => x,
+                                    None => break,
+                                };
+                                match check_via_collisions(
+                                    &retry_vias,
+                                    &config.pad_positions,
+                                    &committed_routes_snapshot,
+                                    net_name,
+                                ) {
+                                    None => {
+                                        route3d = retry_route;
+                                        new_vias = retry_vias;
+                                        branch_ok = true;
+                                        break;
+                                    }
+                                    Some((cx, cy, collider_net)) => {
+                                        if retry_iter == MAX_VIA_RETRIES {
+                                            break;
+                                        }
+                                        initial_collisions.push(collider_net.clone());
+                                        obstacles.push(Obstacle {
+                                            x_min: cx - blacklist_r,
+                                            y_min: cy - blacklist_r,
+                                            x_max: cx + blacklist_r,
+                                            y_max: cy + blacklist_r,
+                                            net: "___blacklist___".to_string(),
+                                            layer: crate::obstacles::LAYER_ALL,
+                                        });
+                                        pushed_blacklists += 1;
+                                        eprintln!("    via collision retry {}: blacklisting ({:.3},{:.3}) for {} (collider={})",
                                     retry_iter + 1, cx, cy, net_name, collider_net);
+                                    }
+                                }
                             }
-                        }
-                    }
-                    // Pop ALL blacklist obstacles we pushed
-                    for _ in 0..pushed_blacklists { obstacles.pop(); }
+                            // Pop ALL blacklist obstacles we pushed
+                            for _ in 0..pushed_blacklists {
+                                obstacles.pop();
+                            }
 
-                    if !branch_ok {
-                        eprintln!("    via collision retry exhausted after {} attempts for {} (colliders: {:?})",
+                            if !branch_ok {
+                                eprintln!("    via collision retry exhausted after {} attempts for {} (colliders: {:?})",
                             pushed_blacklists, net_name, initial_collisions);
-                        // Fix 4: record the blocker candidates for ripup
-                        for c in &initial_collisions {
-                            if !net_via_collision_nets.contains(c) {
-                                net_via_collision_nets.push(c.clone());
+                                // Fix 4: record the blocker candidates for ripup
+                                for c in &initial_collisions {
+                                    if !net_via_collision_nets.contains(c) {
+                                        net_via_collision_nets.push(c.clone());
+                                    }
+                                }
+                                branches_failed += 1;
+                                continue;
+                            }
+                            // Branch succeeded — still record the colliders we saw (ripup
+                            // may benefit from this info if this net later becomes stale).
+                            for c in &initial_collisions {
+                                if !net_via_collision_nets.contains(c) {
+                                    net_via_collision_nets.push(c.clone());
+                                }
                             }
                         }
-                        branches_failed += 1;
-                        continue;
                     }
-                    // Branch succeeded — still record the colliders we saw (ripup
-                    // may benefit from this info if this net later becomes stale).
-                    for c in &initial_collisions {
-                        if !net_via_collision_nets.contains(c) {
-                            net_via_collision_nets.push(c.clone());
+
+                    // Accumulate segments for this net's cumulative Route3D (used by
+                    // diff pair offset_twin against P nets with chained pin pairs).
+                    net_route3d_width = route3d.width;
+                    net_route3d_segments.extend(route3d.segments.iter().cloned());
+
+                    // Convert Route3D → one RouteResult per consecutive same-layer
+                    // run of segments. A path that changes layers N times produces
+                    // N+1 RouteResults; the via points between them are emitted
+                    // separately.
+                    net_routes.extend(route3d_to_results(&route3d, net_name, &layer_name));
+
+                    // Convert Via → ViaResult. Normalise (from, to) so from_layer ≤
+                    // to_layer (matches the old engine's convention for through
+                    // vias).
+                    for via in &new_vias {
+                        let from_name = layer_name(via.from_layer);
+                        let to_name = layer_name(via.to_layer);
+                        let (l1, l2) = if via.from_layer <= via.to_layer {
+                            (from_name, to_name)
+                        } else {
+                            (to_name, from_name)
+                        };
+                        net_vias.push(ViaResult {
+                            net_name: net_name.clone(),
+                            x: via.x,
+                            y: via.y,
+                            diameter: config.via_diameter,
+                            drill: config.via_drill,
+                            layers: (l1, l2),
+                        });
+                        // Vias are all-layer obstacles for subsequent nets.
+                        net_obstacles.push(Obstacle {
+                            x_min: via.x - via_r,
+                            y_min: via.y - via_r,
+                            x_max: via.x + via_r,
+                            y_max: via.y + via_r,
+                            net: net_name.clone(),
+                            layer: crate::obstacles::LAYER_ALL,
+                        });
+                    }
+
+                    // Add all routed segments as per-layer obstacles so later nets
+                    // don't cross this one. SKIPPED in soft-obstacle mode (the
+                    // congestion.charge() call below prices these cells; A* pays
+                    // soft cost via cost_at(p_fac)). The hardening pass at the
+                    // end of the soft loop re-enables hard obstacles to enforce
+                    // physical no-overlap.
+                    if !pass_uses_soft_obstacles {
+                        for seg in &route3d.segments {
+                            net_obstacles.push(Obstacle::from_segment(
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
+                                net_trace_inflate,
+                                net_name,
+                                if (seg.layer as usize) < config.stackup.num_layers {
+                                    seg.layer
+                                } else {
+                                    crate::obstacles::LAYER_ALL
+                                },
+                            ));
+                        }
+                    }
+
+                    // Branch succeeded — all per-branch accumulator writes above
+                    // have completed.
+                    branches_routed += 1;
+                }
+
+                // Phase 4 per-branch commit semantics:
+                //   0 routed, ≥1 failed → full failure, drop partial artefacts.
+                //   ≥1 routed, ≥1 failed → partial success: commit what routed AND
+                //       flag net in `failed` so later passes boost it for rip-up.
+                //   ≥1 routed, 0 failed → full success (today's behaviour).
+                if branches_failed > 0 && branches_routed == 0 {
+                    failed.push(net_name.clone());
+                    continue;
+                }
+                if branches_failed > 0 {
+                    failed.push(net_name.clone());
+                }
+
+                // Commit this net's artefacts (full or partial).
+                routes.append(&mut net_routes);
+                vias.append(&mut net_vias);
+                for obs in net_obstacles {
+                    obstacles.push(obs);
+                }
+
+                // Charge congestion with this net's cumulative Route3D so later nets
+                // in the same pass see its cells as congested.
+                if !net_route3d_segments.is_empty() {
+                    let committed = Route3D {
+                        net_name: net_name.clone(),
+                        segments: net_route3d_segments.clone(),
+                        width: net_route3d_width,
+                    };
+                    congestion.charge(&committed);
+                    pass_committed_routes.insert(net_name.clone(), committed);
+                    // Track soft-pass success for hardening-pass ordering
+                    if pass_uses_soft_obstacles {
+                        *net_soft_successes.entry(net_name.clone()).or_insert(0) += 1;
+                    }
+                }
+
+                // Phase 8: if this was a diff pair P net, stash the cumulative Route3D
+                // so the N partner can offset_twin it when routed.
+                if diff_pair_p_nets.contains(net_name) && !net_route3d_segments.is_empty() {
+                    routed_p_nets.insert(
+                        net_name.clone(),
+                        Route3D {
+                            net_name: net_name.clone(),
+                            segments: net_route3d_segments,
+                            width: net_route3d_width,
+                        },
+                    );
+                }
+
+                // Fix 4: Record any via-collision blockers observed while routing
+                // this net. If this net later ends up in `failed`, ripup will try
+                // these nets as PRIORITY blocker candidates. Merge with any prior
+                // entries from earlier passes.
+                if !net_via_collision_nets.is_empty() {
+                    let entry = via_conflicts
+                        .entry(net_name.clone())
+                        .or_insert_with(Vec::new);
+                    for c in net_via_collision_nets.drain(..) {
+                        if !entry.contains(&c) {
+                            entry.push(c);
                         }
                     }
                 }
             }
 
-            // Accumulate segments for this net's cumulative Route3D (used by
-            // diff pair offset_twin against P nets with chained pin pairs).
-            net_route3d_width = route3d.width;
-            net_route3d_segments.extend(route3d.segments.iter().cloned());
-
-            // Convert Route3D → one RouteResult per consecutive same-layer
-            // run of segments. A path that changes layers N times produces
-            // N+1 RouteResults; the via points between them are emitted
-            // separately.
-            net_routes.extend(route3d_to_results(&route3d, net_name, &layer_name));
-
-            // Convert Via → ViaResult. Normalise (from, to) so from_layer ≤
-            // to_layer (matches the old engine's convention for through
-            // vias).
-            for via in &new_vias {
-                let from_name = layer_name(via.from_layer);
-                let to_name = layer_name(via.to_layer);
-                let (l1, l2) = if via.from_layer <= via.to_layer {
-                    (from_name, to_name)
-                } else {
-                    (to_name, from_name)
-                };
-                net_vias.push(ViaResult {
-                    net_name: net_name.clone(),
-                    x: via.x,
-                    y: via.y,
-                    diameter: config.via_diameter,
-                    drill: config.via_drill,
-                    layers: (l1, l2),
-                });
-                // Vias are all-layer obstacles for subsequent nets.
-                net_obstacles.push(Obstacle {
-                    x_min: via.x - via_r,
-                    y_min: via.y - via_r,
-                    x_max: via.x + via_r,
-                    y_max: via.y + via_r,
-                    net: net_name.clone(),
-                    layer: crate::obstacles::LAYER_ALL,
+            // Pathfinder pass convergence check.
+            let overuse_count = congestion.total_overuse();
+            // DRC-proxy score: count pairwise geometric conflicts between
+            // committed routes and committed vias. This is the near-miss
+            // geometry the actual DRC checker will catch, unlike the coarse
+            // congestion-cell `overuse_count` that fires on harmless pad
+            // coincidences as well as real shorts.
+            let routes_this_pass: Vec<Route3D> = pass_committed_routes.values().cloned().collect();
+            let mut conflict_vias: Vec<crate::congestion::ConflictVia> =
+                Vec::with_capacity(vias.len());
+            for v in &vias {
+                let (from_l, to_l) = (layer_index_of(&v.layers.0), layer_index_of(&v.layers.1));
+                conflict_vias.push(crate::congestion::ConflictVia {
+                    net_name: v.net_name.clone(),
+                    x: v.x,
+                    y: v.y,
+                    pad_radius: v.diameter * 0.5,
+                    from_layer: from_l,
+                    to_layer: to_l,
                 });
             }
-
-            // Add all routed segments as per-layer obstacles so later nets
-            // don't cross this one. SKIPPED in soft-obstacle mode (the
-            // congestion.charge() call below prices these cells; A* pays
-            // soft cost via cost_at(p_fac)). The hardening pass at the
-            // end of the soft loop re-enables hard obstacles to enforce
-            // physical no-overlap.
-            if !pass_uses_soft_obstacles {
-                for seg in &route3d.segments {
-                    net_obstacles.push(Obstacle::from_segment(
-                        seg.a.0, seg.a.1, seg.b.0, seg.b.1,
-                        net_trace_inflate,
-                        net_name,
-                        if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { crate::obstacles::LAYER_ALL },
-                    ));
-                }
-            }
-
-            // Branch succeeded — all per-branch accumulator writes above
-            // have completed.
-            branches_routed += 1;
-        }
-
-        // Phase 4 per-branch commit semantics:
-        //   0 routed, ≥1 failed → full failure, drop partial artefacts.
-        //   ≥1 routed, ≥1 failed → partial success: commit what routed AND
-        //       flag net in `failed` so later passes boost it for rip-up.
-        //   ≥1 routed, 0 failed → full success (today's behaviour).
-        if branches_failed > 0 && branches_routed == 0 {
-            failed.push(net_name.clone());
-            continue;
-        }
-        if branches_failed > 0 {
-            failed.push(net_name.clone());
-        }
-
-        // Commit this net's artefacts (full or partial).
-        routes.append(&mut net_routes);
-        vias.append(&mut net_vias);
-        for obs in net_obstacles {
-            obstacles.push(obs);
-        }
-
-        // Charge congestion with this net's cumulative Route3D so later nets
-        // in the same pass see its cells as congested.
-        if !net_route3d_segments.is_empty() {
-            let committed = Route3D {
-                net_name: net_name.clone(),
-                segments: net_route3d_segments.clone(),
-                width: net_route3d_width,
+            let drc_conflicts = crate::congestion::count_drc_conflicts(
+                &routes_this_pass,
+                &conflict_vias,
+                config.clearance,
+            );
+            // Score lower is better: heavily weight failed nets, then DRC
+            // conflicts. A failed net is worth more than any plausible
+            // conflict count so we always prefer completing routes over
+            // marginally cleaner shorts.
+            // Score formula:
+            //   - Standard: failed * 10000 + drc_conflicts (heavily weights routability)
+            //   - Hardening: failed * 10 + drc_conflicts (matches DRC's
+            //     short-vs-unconnected weighting). In soft mode, only the
+            //     hardening pass produces physically-realisable routes
+            //     (the soft passes have overlapping routes that would
+            //     short on the actual PCB), so its result must be selected
+            //     even if it has more failed nets — every "failure" here
+            //     is real-world physically valid.
+            let score = if is_hardening_pass {
+                failed.len() * 10 + drc_conflicts
+            } else {
+                failed.len() * 10_000 + drc_conflicts
             };
-            congestion.charge(&committed);
-            pass_committed_routes.insert(net_name.clone(), committed);
-            // Track soft-pass success for hardening-pass ordering
-            if pass_uses_soft_obstacles {
-                *net_soft_successes.entry(net_name.clone()).or_insert(0) += 1;
-            }
-        }
-
-        // Phase 8: if this was a diff pair P net, stash the cumulative Route3D
-        // so the N partner can offset_twin it when routed.
-        if diff_pair_p_nets.contains(net_name) && !net_route3d_segments.is_empty() {
-            routed_p_nets.insert(
-                net_name.clone(),
-                Route3D {
-                    net_name: net_name.clone(),
-                    segments: net_route3d_segments,
-                    width: net_route3d_width,
-                },
-            );
-        }
-
-        // Fix 4: Record any via-collision blockers observed while routing
-        // this net. If this net later ends up in `failed`, ripup will try
-        // these nets as PRIORITY blocker candidates. Merge with any prior
-        // entries from earlier passes.
-        if !net_via_collision_nets.is_empty() {
-            let entry = via_conflicts.entry(net_name.clone()).or_insert_with(Vec::new);
-            for c in net_via_collision_nets.drain(..) {
-                if !entry.contains(&c) {
-                    entry.push(c);
-                }
-            }
-        }
-    }
-
-        // Pathfinder pass convergence check.
-        let overuse_count = congestion.total_overuse();
-        // DRC-proxy score: count pairwise geometric conflicts between
-        // committed routes and committed vias. This is the near-miss
-        // geometry the actual DRC checker will catch, unlike the coarse
-        // congestion-cell `overuse_count` that fires on harmless pad
-        // coincidences as well as real shorts.
-        let routes_this_pass: Vec<Route3D> = pass_committed_routes.values().cloned().collect();
-        let mut conflict_vias: Vec<crate::congestion::ConflictVia> =
-            Vec::with_capacity(vias.len());
-        for v in &vias {
-            let (from_l, to_l) = (
-                layer_index_of(&v.layers.0),
-                layer_index_of(&v.layers.1),
-            );
-            conflict_vias.push(crate::congestion::ConflictVia {
-                net_name: v.net_name.clone(),
-                x: v.x,
-                y: v.y,
-                pad_radius: v.diameter * 0.5,
-                from_layer: from_l,
-                to_layer: to_l,
-            });
-        }
-        let drc_conflicts = crate::congestion::count_drc_conflicts(
-            &routes_this_pass,
-            &conflict_vias,
-            config.clearance,
-        );
-        // Score lower is better: heavily weight failed nets, then DRC
-        // conflicts. A failed net is worth more than any plausible
-        // conflict count so we always prefer completing routes over
-        // marginally cleaner shorts.
-        // Score formula:
-        //   - Standard: failed * 10000 + drc_conflicts (heavily weights routability)
-        //   - Hardening: failed * 10 + drc_conflicts (matches DRC's
-        //     short-vs-unconnected weighting). In soft mode, only the
-        //     hardening pass produces physically-realisable routes
-        //     (the soft passes have overlapping routes that would
-        //     short on the actual PCB), so its result must be selected
-        //     even if it has more failed nets — every "failure" here
-        //     is real-world physically valid.
-        let score = if is_hardening_pass {
-            failed.len() * 10 + drc_conflicts
-        } else {
-            failed.len() * 10_000 + drc_conflicts
-        };
-        eprintln!(
+            eprintln!(
             "  pathfinder pass {}: overuse_cells={} drc_conflicts={} routed={} failed={} score={}",
             pass, overuse_count, drc_conflicts, pass_committed_routes.len(), failed.len(), score
         );
 
-        // In soft mode, the hardening pass ALWAYS wins (it's the only
-        // physically-realisable pass). Outside soft mode, lowest score wins.
-        let pick_this = if is_hardening_pass {
-            true
-        } else if soft_obstacles {
-            // Don't pick a soft pass — its overlapping routes are not
-            // physically realisable.
-            false
-        } else {
-            score < best_score
-        };
-        if pick_this {
-            best_score = score;
-            best_pass_index = pass;
-            best_routes = routes.clone();
-            best_vias = vias.clone();
-            best_failed = failed.clone();
-            best_suppressed = pass_local_suppressed.clone();
-            best_committed_routes = pass_committed_routes.clone();
-        }
+            // In soft mode, the hardening pass ALWAYS wins (it's the only
+            // physically-realisable pass). Outside soft mode, lowest score wins.
+            let pick_this = if is_hardening_pass {
+                true
+            } else if soft_obstacles {
+                // Don't pick a soft pass — its overlapping routes are not
+                // physically realisable.
+                false
+            } else {
+                score < best_score
+            };
+            if pick_this {
+                best_score = score;
+                best_pass_index = pass;
+                best_routes = routes.clone();
+                best_vias = vias.clone();
+                best_failed = failed.clone();
+                best_suppressed = pass_local_suppressed.clone();
+                best_committed_routes = pass_committed_routes.clone();
+            }
 
-        if drc_conflicts == 0 && failed.is_empty() {
-            eprintln!("  pathfinder converged at pass {}", pass);
-            pathfinder_converged = true;
-            break;
-        }
-
-        let improved = prev_score.map_or(true, |prev| score < prev);
-        prev_score = Some(score);
-        if !improved {
-            no_improvement_count += 1;
-            if no_improvement_count >= NO_IMPROVEMENT_LIMIT {
-                eprintln!(
-                    "  pathfinder no improvement for {} passes, exiting at pass {}",
-                    NO_IMPROVEMENT_LIMIT, pass
-                );
+            if drc_conflicts == 0 && failed.is_empty() {
+                eprintln!("  pathfinder converged at pass {}", pass);
+                pathfinder_converged = true;
                 break;
             }
-        } else {
-            no_improvement_count = 0;
+
+            let improved = prev_score.map_or(true, |prev| score < prev);
+            prev_score = Some(score);
+            if !improved {
+                no_improvement_count += 1;
+                if no_improvement_count >= NO_IMPROVEMENT_LIMIT {
+                    eprintln!(
+                        "  pathfinder no improvement for {} passes, exiting at pass {}",
+                        NO_IMPROVEMENT_LIMIT, pass
+                    );
+                    break;
+                }
+            } else {
+                no_improvement_count = 0;
+            }
+
+            congestion.update_history(HIST_FAC);
+            p_fac *= negotiation_multiplier;
+        } // end pathfinder pass loop
+
+        let _ = pathfinder_converged;
+
+        // Restore the best-so-far snapshot. This guards against the final pass
+        // being worse than an earlier one (can happen if p_fac grows large enough
+        // to block a previously-working route).
+        if best_score < usize::MAX {
+            eprintln!(
+                "  pathfinder selecting best pass {} (score={})",
+                best_pass_index, best_score
+            );
+            routes = best_routes;
+            vias = best_vias;
+            failed = best_failed;
+            pass_local_suppressed = best_suppressed;
         }
 
-        congestion.update_history(HIST_FAC);
-        p_fac *= negotiation_multiplier;
-    } // end pathfinder pass loop
-
-    let _ = pathfinder_converged;
-
-    // Restore the best-so-far snapshot. This guards against the final pass
-    // being worse than an earlier one (can happen if p_fac grows large enough
-    // to block a previously-working route).
-    if best_score < usize::MAX {
+        // Track best across ordering attempts
+        let ordering_score = failed.len() * 10_000 + best_score.min(9_999);
         eprintln!(
-            "  pathfinder selecting best pass {} (score={})",
-            best_pass_index, best_score
+            "  ordering attempt {}: {} routed, {} failed, score {}",
+            ordering_attempt,
+            routes.len(),
+            failed.len(),
+            ordering_score
         );
-        routes = best_routes;
-        vias = best_vias;
-        failed = best_failed;
-        pass_local_suppressed = best_suppressed;
-    }
+        if ordering_score < best_overall_score {
+            best_overall_score = ordering_score;
+            best_overall_routes = routes.clone();
+            best_overall_vias = vias.clone();
+            best_overall_failed = failed.clone();
+            best_overall_committed = best_committed_routes.clone();
+            best_overall_suppressed = pass_local_suppressed.clone();
+            last_pass_index = ordering_attempt;
+        }
 
-    // Track best across ordering attempts
-    let ordering_score = failed.len() * 10_000 + best_score.min(9_999);
-    eprintln!(
-        "  ordering attempt {}: {} routed, {} failed, score {}",
-        ordering_attempt, routes.len(), failed.len(), ordering_score
-    );
-    if ordering_score < best_overall_score {
-        best_overall_score = ordering_score;
-        best_overall_routes = routes.clone();
-        best_overall_vias = vias.clone();
-        best_overall_failed = failed.clone();
-        best_overall_committed = best_committed_routes.clone();
-        best_overall_suppressed = pass_local_suppressed.clone();
-        last_pass_index = ordering_attempt;
-    }
-
-    // Early exit if perfect
-    if failed.is_empty() && best_score == 0 {
-        eprintln!("  ordering attempt {} is perfect, stopping early", ordering_attempt);
-        break;
-    }
-
+        // Early exit if perfect
+        if failed.is_empty() && best_score == 0 {
+            eprintln!(
+                "  ordering attempt {} is perfect, stopping early",
+                ordering_attempt
+            );
+            break;
+        }
     } // end ordering attempt loop
 
     // Use the best ordering's result
@@ -2739,14 +4074,22 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // we exit early when nothing is recoverable or everything is done.
     // ====================================================================
     const MAX_RIPUP_ITERATIONS: usize = 6;
-    eprintln!("  ripup check: failed={} committed_routes={}", failed.len(), best_committed_routes.len());
+    eprintln!(
+        "  ripup check: failed={} committed_routes={}",
+        failed.len(),
+        best_committed_routes.len()
+    );
     let mut total_recovered: usize = 0;
     for ripup_iter in 0..MAX_RIPUP_ITERATIONS {
         if failed.is_empty() {
             eprintln!("  ripup iter {}: all nets routed, stopping", ripup_iter);
             break;
         }
-        eprintln!("  ripup iter {}: {} failed nets to recover", ripup_iter, failed.len());
+        eprintln!(
+            "  ripup iter {}: {} failed nets to recover",
+            ripup_iter,
+            failed.len()
+        );
         let ripup_result = targeted_ripup_phase(
             &failed,
             &mut best_committed_routes,
@@ -2800,12 +4143,18 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
         eprintln!(
             "  ripup iter {} complete: recovered={} still_failed={}",
-            ripup_iter, ripup_result.recovered, failed.len()
+            ripup_iter,
+            ripup_result.recovered,
+            failed.len()
         );
     }
     if total_recovered > 0 {
-        eprintln!("  ripup TOTAL: {} recovered across {} iters, {} still failed",
-            total_recovered, MAX_RIPUP_ITERATIONS, failed.len());
+        eprintln!(
+            "  ripup TOTAL: {} recovered across {} iters, {} still failed",
+            total_recovered,
+            MAX_RIPUP_ITERATIONS,
+            failed.len()
+        );
     }
 
     // Propagate any pass-local suppressed fanout nets to the caller's set.
@@ -2870,14 +4219,14 @@ fn targeted_ripup_phase(
     ripup_iter: usize,
 ) -> RipupResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::io::Write as _;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     // --- Structured logging setup ---
     static RIPUP_CALL_COUNTER: AtomicUsize = AtomicUsize::new(0);
     let iter = RIPUP_CALL_COUNTER.fetch_add(1, Ordering::SeqCst);
-    let log_path = std::env::var("RIPUP_LOG")
-        .unwrap_or_else(|_| "/tmp/ripup-trace.jsonl".to_string());
+    let log_path =
+        std::env::var("RIPUP_LOG").unwrap_or_else(|_| "/tmp/ripup-trace.jsonl".to_string());
     let mut log_file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -2887,11 +4236,13 @@ fn targeted_ripup_phase(
 
     // Helper: compute Euclidean length of a list of segments (in mm).
     let seg_len_mm = |segs: &[Segment3D]| -> f64 {
-        segs.iter().map(|s| {
-            let dx = s.b.0 - s.a.0;
-            let dy = s.b.1 - s.a.1;
-            (dx * dx + dy * dy).sqrt()
-        }).sum::<f64>()
+        segs.iter()
+            .map(|s| {
+                let dx = s.b.0 - s.a.0;
+                let dy = s.b.1 - s.a.1;
+                (dx * dx + dy * dy).sqrt()
+            })
+            .sum::<f64>()
     };
 
     // Helper: write one JSON-lines entry; silently ignores I/O errors.
@@ -2938,7 +4289,10 @@ fn targeted_ripup_phase(
         // Look up the failed net's pins (with escape override applied)
         let pins_orig = match pin_lookup.get(failed_net.as_str()) {
             Some(p) => *p,
-            None => { still_failed.push(failed_net.clone()); continue; }
+            None => {
+                still_failed.push(failed_net.clone());
+                continue;
+            }
         };
         if pins_orig.len() < 2 {
             still_failed.push(failed_net.clone());
@@ -2947,7 +4301,13 @@ fn targeted_ripup_phase(
 
         // Apply escape override if present
         let pins_owned: Vec<Point>;
-        let pins: &[Point] = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(failed_net) {
+        let pins: &[Point] = if let Some(&EscapeOverride {
+            x: ex,
+            y: ey,
+            inner_layer: il,
+            stacked_to_layer: _,
+        }) = escape_overrides.get(failed_net)
+        {
             let mut v = pins_orig.clone();
             if !v.is_empty() {
                 v[0] = Point::with_layer(ex, ey, il);
@@ -3019,15 +4379,22 @@ fn targeted_ripup_phase(
                 candidates.iter().map(|(n, _)| n.clone()).collect();
             let mut priority: Vec<(String, f64)> = Vec::new();
             for name in vc_nets {
-                if name == failed_net { continue; }
-                if existing_names.contains(name) { continue; }
-                if !committed_routes.contains_key(name) { continue; }
+                if name == failed_net {
+                    continue;
+                }
+                if existing_names.contains(name) {
+                    continue;
+                }
+                if !committed_routes.contains_key(name) {
+                    continue;
+                }
                 priority.push((name.clone(), -1.0));
             }
             if !priority.is_empty() {
                 eprintln!(
                     "    ripup: {} via-collision priority blockers: {:?}",
-                    failed_net, priority.iter().map(|(n, _)| n).collect::<Vec<_>>(),
+                    failed_net,
+                    priority.iter().map(|(n, _)| n).collect::<Vec<_>>(),
                 );
                 let mut new_cands = priority;
                 new_cands.extend(candidates.into_iter());
@@ -3038,7 +4405,9 @@ fn targeted_ripup_phase(
 
         // Pre-compute target_pins JSON array for logging.
         let target_pins_json: serde_json::Value = serde_json::Value::Array(
-            pins.iter().map(|p| serde_json::json!([p.x, p.y, p.layer.unwrap_or(255)])).collect()
+            pins.iter()
+                .map(|p| serde_json::json!([p.x, p.y, p.layer.unwrap_or(255)]))
+                .collect(),
         );
         let all_blocker_names_single: Vec<String> =
             candidates.iter().map(|(n, _)| n.clone()).collect();
@@ -3061,10 +4430,17 @@ fn targeted_ripup_phase(
                 let c_inflate = effective_trace_inflate(cname);
                 for seg in &croute.segments {
                     obs.push(Obstacle::from_segment(
-                        seg.a.0, seg.a.1, seg.b.0, seg.b.1,
+                        seg.a.0,
+                        seg.a.1,
+                        seg.b.0,
+                        seg.b.1,
                         c_inflate,
                         cname,
-                        if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
+                        if (seg.layer as usize) < config.stackup.num_layers {
+                            seg.layer
+                        } else {
+                            LAYER_ALL
+                        },
                     ));
                 }
             }
@@ -3141,24 +4517,22 @@ fn targeted_ripup_phase(
                 // If locked route failed, try unlocked
                 let result = match result {
                     Some(r) => Some(r),
-                    None if has_escape => {
-                        route_one_net_3d_with_locks(
-                            failed_net,
-                            (src.x, src.y, src_layer),
-                            (tgt.x, tgt.y, tgt_layer),
-                            &obs,
-                            &config.stackup,
-                            effective_cost,
-                            failed_tw,
-                            corner_inflate,
-                            false,
-                            false,
-                            None,
-                            0.0,
-                            &committed_snapshot,
-                            via_keepout_r,
-                        )
-                    }
+                    None if has_escape => route_one_net_3d_with_locks(
+                        failed_net,
+                        (src.x, src.y, src_layer),
+                        (tgt.x, tgt.y, tgt_layer),
+                        &obs,
+                        &config.stackup,
+                        effective_cost,
+                        failed_tw,
+                        corner_inflate,
+                        false,
+                        false,
+                        None,
+                        0.0,
+                        &committed_snapshot,
+                        via_keepout_r,
+                    ),
                     None => None,
                 };
 
@@ -3188,8 +4562,7 @@ fn targeted_ripup_phase(
                                     let dist_sq = if len_sq < 1e-20 {
                                         (via.x - seg.a.0).powi(2) + (via.y - seg.a.1).powi(2)
                                     } else {
-                                        let t = (((via.x - seg.a.0) * dx
-                                            + (via.y - seg.a.1) * dy)
+                                        let t = (((via.x - seg.a.0) * dx + (via.y - seg.a.1) * dy)
                                             / len_sq)
                                             .clamp(0.0, 1.0);
                                         let qx = seg.a.0 + t * dx;
@@ -3212,10 +4585,17 @@ fn targeted_ripup_phase(
                         // Add segments as obstacles for subsequent pairs
                         for seg in &route3d.segments {
                             failed_obs.push(Obstacle::from_segment(
-                                seg.a.0, seg.a.1, seg.b.0, seg.b.1,
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
                                 failed_inflate,
                                 failed_net,
-                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
+                                if (seg.layer as usize) < config.stackup.num_layers {
+                                    seg.layer
+                                } else {
+                                    LAYER_ALL
+                                },
                             ));
                         }
                         for via in &route_vias {
@@ -3255,19 +4635,22 @@ fn targeted_ripup_phase(
             if !all_pairs_ok || failed_segments.is_empty() {
                 // Failed net still can't route. Revert blocker.
                 committed_routes.insert(blocker_name.clone(), blocker_data);
-                write_ripup_log!(log_file, serde_json::json!({
-                    "iter": iter,
-                    "target_net": failed_net,
-                    "target_pins": target_pins_json,
-                    "phase": "single",
-                    "blockers_tried": [blocker_name],
-                    "outcome": "target_reroute_failed",
-                    "winning_blockers": null,
-                    "target_route_len_mm": null,
-                    "failed_count_before": failed_nets.len(),
-                    "failed_count_after": null,
-                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                }));
+                write_ripup_log!(
+                    log_file,
+                    serde_json::json!({
+                        "iter": iter,
+                        "target_net": failed_net,
+                        "target_pins": target_pins_json,
+                        "phase": "single",
+                        "blockers_tried": [blocker_name],
+                        "outcome": "target_reroute_failed",
+                        "winning_blockers": null,
+                        "target_route_len_mm": null,
+                        "failed_count_before": failed_nets.len(),
+                        "failed_count_after": null,
+                        "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                    })
+                );
                 continue;
             }
 
@@ -3287,17 +4670,22 @@ fn targeted_ripup_phase(
             };
 
             let blocker_pins_owned: Vec<Point>;
-            let blocker_pins: &[Point] =
-                if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(blocker_name) {
-                    let mut v = blocker_pins_orig.clone();
-                    if !v.is_empty() {
-                        v[0] = Point::with_layer(ex, ey, il);
-                    }
-                    blocker_pins_owned = v;
-                    &blocker_pins_owned
-                } else {
-                    blocker_pins_orig
-                };
+            let blocker_pins: &[Point] = if let Some(&EscapeOverride {
+                x: ex,
+                y: ey,
+                inner_layer: il,
+                stacked_to_layer: _,
+            }) = escape_overrides.get(blocker_name)
+            {
+                let mut v = blocker_pins_orig.clone();
+                if !v.is_empty() {
+                    v[0] = Point::with_layer(ex, ey, il);
+                }
+                blocker_pins_owned = v;
+                &blocker_pins_owned
+            } else {
+                blocker_pins_orig
+            };
 
             let blocker_tw = effective_trace_width(blocker_name);
             let blocker_inflate = effective_trace_inflate(blocker_name);
@@ -3354,24 +4742,22 @@ fn targeted_ripup_phase(
 
                 let result = match result {
                     Some(r) => Some(r),
-                    None if has_escape => {
-                        route_one_net_3d_with_locks(
-                            blocker_name,
-                            (src.x, src.y, src_layer),
-                            (tgt.x, tgt.y, tgt_layer),
-                            &obs,
-                            &config.stackup,
-                            blocker_cost,
-                            blocker_tw,
-                            corner_inflate,
-                            false,
-                            false,
-                            None,
-                            0.0,
-                            &blocker_snapshot,
-                            via_keepout_r,
-                        )
-                    }
+                    None if has_escape => route_one_net_3d_with_locks(
+                        blocker_name,
+                        (src.x, src.y, src_layer),
+                        (tgt.x, tgt.y, tgt_layer),
+                        &obs,
+                        &config.stackup,
+                        blocker_cost,
+                        blocker_tw,
+                        corner_inflate,
+                        false,
+                        false,
+                        None,
+                        0.0,
+                        &blocker_snapshot,
+                        via_keepout_r,
+                    ),
                     None => None,
                 };
 
@@ -3380,10 +4766,17 @@ fn targeted_ripup_phase(
                         // Add as obstacles for subsequent pairs of blocker
                         for seg in &route3d.segments {
                             obs.push(Obstacle::from_segment(
-                                seg.a.0, seg.a.1, seg.b.0, seg.b.1,
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
                                 blocker_inflate,
                                 blocker_name,
-                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
+                                if (seg.layer as usize) < config.stackup.num_layers {
+                                    seg.layer
+                                } else {
+                                    LAYER_ALL
+                                },
                             ));
                         }
                         for via in &route_vias {
@@ -3423,19 +4816,22 @@ fn targeted_ripup_phase(
             if !blocker_ok || blocker_segments.is_empty() {
                 // Blocker can't re-route. Revert: put blocker back, discard failed route.
                 committed_routes.insert(blocker_name.clone(), blocker_data);
-                write_ripup_log!(log_file, serde_json::json!({
-                    "iter": iter,
-                    "target_net": failed_net,
-                    "target_pins": target_pins_json,
-                    "phase": "single",
-                    "blockers_tried": [blocker_name],
-                    "outcome": "blocker_reroute_failed",
-                    "winning_blockers": null,
-                    "target_route_len_mm": null,
-                    "failed_count_before": failed_nets.len(),
-                    "failed_count_after": null,
-                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                }));
+                write_ripup_log!(
+                    log_file,
+                    serde_json::json!({
+                        "iter": iter,
+                        "target_net": failed_net,
+                        "target_pins": target_pins_json,
+                        "phase": "single",
+                        "blockers_tried": [blocker_name],
+                        "outcome": "blocker_reroute_failed",
+                        "winning_blockers": null,
+                        "target_route_len_mm": null,
+                        "failed_count_before": failed_nets.len(),
+                        "failed_count_after": null,
+                        "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                    })
+                );
                 continue;
             }
 
@@ -3472,37 +4868,47 @@ fn targeted_ripup_phase(
             new_vias.extend(blocker_via_results);
             recovered += 1;
             did_recover = true;
-            write_ripup_log!(log_file, serde_json::json!({
-                "iter": iter,
-                "target_net": failed_net,
-                "target_pins": target_pins_json,
-                "phase": "single",
-                "blockers_tried": single_blockers_tried,
-                "outcome": "recovered",
-                "winning_blockers": [blocker_name],
-                "target_route_len_mm": route_len_mm,
-                "failed_count_before": failed_nets.len(),
-                "failed_count_after": failed_nets.len() - recovered,
-                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-            }));
+            write_ripup_log!(
+                log_file,
+                serde_json::json!({
+                    "iter": iter,
+                    "target_net": failed_net,
+                    "target_pins": target_pins_json,
+                    "phase": "single",
+                    "blockers_tried": single_blockers_tried,
+                    "outcome": "recovered",
+                    "winning_blockers": [blocker_name],
+                    "target_route_len_mm": route_len_mm,
+                    "failed_count_before": failed_nets.len(),
+                    "failed_count_after": failed_nets.len() - recovered,
+                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                })
+            );
             break; // Move to next failed net
         }
 
         if !did_recover {
-            let outcome = if candidates.is_empty() { "no_blocker_found" } else { "exhausted" };
-            write_ripup_log!(log_file, serde_json::json!({
-                "iter": iter,
-                "target_net": failed_net,
-                "target_pins": target_pins_json,
-                "phase": "single",
-                "blockers_tried": all_blocker_names_single,
-                "outcome": outcome,
-                "winning_blockers": null,
-                "target_route_len_mm": null,
-                "failed_count_before": failed_nets.len(),
-                "failed_count_after": null,
-                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-            }));
+            let outcome = if candidates.is_empty() {
+                "no_blocker_found"
+            } else {
+                "exhausted"
+            };
+            write_ripup_log!(
+                log_file,
+                serde_json::json!({
+                    "iter": iter,
+                    "target_net": failed_net,
+                    "target_pins": target_pins_json,
+                    "phase": "single",
+                    "blockers_tried": all_blocker_names_single,
+                    "outcome": outcome,
+                    "winning_blockers": null,
+                    "target_route_len_mm": null,
+                    "failed_count_before": failed_nets.len(),
+                    "failed_count_after": null,
+                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                })
+            );
             still_failed.push(failed_net.clone());
         }
     }
@@ -3516,16 +4922,27 @@ fn targeted_ripup_phase(
         for failed_net in &still_failed {
             let pins_orig = match pin_lookup.get(failed_net.as_str()) {
                 Some(p) => *p,
-                None => { multi_still_failed.push(failed_net.clone()); continue; }
+                None => {
+                    multi_still_failed.push(failed_net.clone());
+                    continue;
+                }
             };
             if pins_orig.len() < 2 {
                 multi_still_failed.push(failed_net.clone());
                 continue;
             }
             let pins_owned: Vec<Point>;
-            let pins: &[Point] = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(failed_net) {
+            let pins: &[Point] = if let Some(&EscapeOverride {
+                x: ex,
+                y: ey,
+                inner_layer: il,
+                stacked_to_layer: _,
+            }) = escape_overrides.get(failed_net)
+            {
                 let mut v = pins_orig.clone();
-                if !v.is_empty() { v[0] = Point::with_layer(ex, ey, il); }
+                if !v.is_empty() {
+                    v[0] = Point::with_layer(ex, ey, il);
+                }
                 pins_owned = v;
                 &pins_owned
             } else {
@@ -3536,8 +4953,10 @@ fn targeted_ripup_phase(
             let (mut fx_min, mut fy_min) = (f64::INFINITY, f64::INFINITY);
             let (mut fx_max, mut fy_max) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
             for p in pins.iter() {
-                fx_min = fx_min.min(p.x); fy_min = fy_min.min(p.y);
-                fx_max = fx_max.max(p.x); fy_max = fy_max.max(p.y);
+                fx_min = fx_min.min(p.x);
+                fy_min = fy_min.min(p.y);
+                fx_max = fx_max.max(p.x);
+                fy_max = fy_max.max(p.y);
             }
             let margin = bbox_margin;
 
@@ -3551,8 +4970,10 @@ fn targeted_ripup_phase(
                         let sy_min = seg.a.1.min(seg.b.1);
                         let sx_max = seg.a.0.max(seg.b.0);
                         let sy_max = seg.a.1.max(seg.b.1);
-                        if sx_max >= fx_min - margin && sx_min <= fx_max + margin
-                            && sy_max >= fy_min - margin && sy_min <= fy_max + margin
+                        if sx_max >= fx_min - margin
+                            && sx_min <= fx_max + margin
+                            && sy_max >= fy_min - margin
+                            && sy_min <= fy_max + margin
                         {
                             let mid_x = (seg.a.0 + seg.b.0) * 0.5;
                             let mid_y = (seg.a.1 + seg.b.1) * 0.5;
@@ -3562,7 +4983,11 @@ fn targeted_ripup_phase(
                             min_dist = min_dist.min(d);
                         }
                     }
-                    if min_dist.is_finite() { Some((name.clone(), min_dist)) } else { None }
+                    if min_dist.is_finite() {
+                        Some((name.clone(), min_dist))
+                    } else {
+                        None
+                    }
                 })
                 .collect();
             candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
@@ -3574,9 +4999,15 @@ fn targeted_ripup_phase(
                     candidates.iter().map(|(n, _)| n.clone()).collect();
                 let mut priority: Vec<(String, f64)> = Vec::new();
                 for name in vc_nets {
-                    if name == failed_net { continue; }
-                    if existing_names.contains(name) { continue; }
-                    if !committed_routes.contains_key(name) { continue; }
+                    if name == failed_net {
+                        continue;
+                    }
+                    if existing_names.contains(name) {
+                        continue;
+                    }
+                    if !committed_routes.contains_key(name) {
+                        continue;
+                    }
                     priority.push((name.clone(), -1.0));
                 }
                 if !priority.is_empty() {
@@ -3589,7 +5020,9 @@ fn targeted_ripup_phase(
 
             // Pre-compute JSON helpers for multi-blocker logging.
             let target_pins_json_multi: serde_json::Value = serde_json::Value::Array(
-                pins.iter().map(|p| serde_json::json!([p.x, p.y, p.layer.unwrap_or(255)])).collect()
+                pins.iter()
+                    .map(|p| serde_json::json!([p.x, p.y, p.layer.unwrap_or(255)]))
+                    .collect(),
             );
 
             let mut did_recover = false;
@@ -3609,7 +5042,10 @@ fn targeted_ripup_phase(
                     };
                     let data_b = match committed_routes.remove(&blocker_b_name) {
                         Some(d) => d,
-                        None => { committed_routes.insert(blocker_a_name.clone(), data_a); continue; }
+                        None => {
+                            committed_routes.insert(blocker_a_name.clone(), data_a);
+                            continue;
+                        }
                     };
 
                     // Rebuild obstacles without both blockers
@@ -3618,8 +5054,17 @@ fn targeted_ripup_phase(
                         let c_inflate = effective_trace_inflate(cname);
                         for seg in &croute.segments {
                             obs.push(Obstacle::from_segment(
-                                seg.a.0, seg.a.1, seg.b.0, seg.b.1, c_inflate, cname,
-                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
+                                c_inflate,
+                                cname,
+                                if (seg.layer as usize) < config.stackup.num_layers {
+                                    seg.layer
+                                } else {
+                                    LAYER_ALL
+                                },
                             ));
                         }
                     }
@@ -3630,9 +5075,12 @@ fn targeted_ripup_phase(
                                 let vx = segs[k].a.0;
                                 let vy = segs[k].a.1;
                                 obs.push(Obstacle {
-                                    x_min: vx - via_r, y_min: vy - via_r,
-                                    x_max: vx + via_r, y_max: vy + via_r,
-                                    net: cname.clone(), layer: LAYER_ALL,
+                                    x_min: vx - via_r,
+                                    y_min: vy - via_r,
+                                    x_max: vx + via_r,
+                                    y_max: vy + via_r,
+                                    net: cname.clone(),
+                                    layer: LAYER_ALL,
                                 });
                             }
                         }
@@ -3647,7 +5095,10 @@ fn targeted_ripup_phase(
                         &config.cost_model
                     };
                     let committed_snapshot: Vec<Route3D> = committed_routes
-                        .values().filter(|r| r.net_name != *failed_net).cloned().collect();
+                        .values()
+                        .filter(|r| r.net_name != *failed_net)
+                        .cloned()
+                        .collect();
                     let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
 
                     let mut failed_segments: Vec<Segment3D> = Vec::new();
@@ -3663,16 +5114,38 @@ fn targeted_ripup_phase(
                         let has_escape = escape_overrides.contains_key(failed_net)
                             && std::ptr::eq(pair.as_ptr(), pins.as_ptr());
                         let result = route_one_net_3d_with_locks(
-                            failed_net, (src.x, src.y, src_layer), (tgt.x, tgt.y, tgt_layer),
-                            &obs, &config.stackup, effective_cost, failed_tw, corner_inflate,
-                            has_escape, false, None, 0.0, &committed_snapshot, via_keepout_r,
+                            failed_net,
+                            (src.x, src.y, src_layer),
+                            (tgt.x, tgt.y, tgt_layer),
+                            &obs,
+                            &config.stackup,
+                            effective_cost,
+                            failed_tw,
+                            corner_inflate,
+                            has_escape,
+                            false,
+                            None,
+                            0.0,
+                            &committed_snapshot,
+                            via_keepout_r,
                         );
                         let result = match result {
                             Some(r) => Some(r),
                             None if has_escape => route_one_net_3d_with_locks(
-                                failed_net, (src.x, src.y, src_layer), (tgt.x, tgt.y, tgt_layer),
-                                &obs, &config.stackup, effective_cost, failed_tw, corner_inflate,
-                                false, false, None, 0.0, &committed_snapshot, via_keepout_r,
+                                failed_net,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &obs,
+                                &config.stackup,
+                                effective_cost,
+                                failed_tw,
+                                corner_inflate,
+                                false,
+                                false,
+                                None,
+                                0.0,
+                                &committed_snapshot,
+                                via_keepout_r,
                             ),
                             None => None,
                         };
@@ -3680,118 +5153,205 @@ fn targeted_ripup_phase(
                             Some((route3d, route_vias)) => {
                                 for seg in &route3d.segments {
                                     failed_obs_local.push(Obstacle::from_segment(
-                                        seg.a.0, seg.a.1, seg.b.0, seg.b.1, failed_inflate, failed_net,
-                                        if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
+                                        seg.a.0,
+                                        seg.a.1,
+                                        seg.b.0,
+                                        seg.b.1,
+                                        failed_inflate,
+                                        failed_net,
+                                        if (seg.layer as usize) < config.stackup.num_layers {
+                                            seg.layer
+                                        } else {
+                                            LAYER_ALL
+                                        },
                                     ));
                                 }
                                 for via in &route_vias {
                                     failed_obs_local.push(Obstacle {
-                                        x_min: via.x - via_r, y_min: via.y - via_r,
-                                        x_max: via.x + via_r, y_max: via.y + via_r,
-                                        net: failed_net.to_string(), layer: LAYER_ALL,
+                                        x_min: via.x - via_r,
+                                        y_min: via.y - via_r,
+                                        x_max: via.x + via_r,
+                                        y_max: via.y + via_r,
+                                        net: failed_net.to_string(),
+                                        layer: LAYER_ALL,
                                     });
                                     let from_name = layer_name(via.from_layer);
                                     let to_name = layer_name(via.to_layer);
-                                    let (l1, l2) = if via.from_layer <= via.to_layer { (from_name, to_name) } else { (to_name, from_name) };
+                                    let (l1, l2) = if via.from_layer <= via.to_layer {
+                                        (from_name, to_name)
+                                    } else {
+                                        (to_name, from_name)
+                                    };
                                     failed_via_results.push(ViaResult {
-                                        net_name: failed_net.clone(), x: via.x, y: via.y,
-                                        diameter: config.via_diameter, drill: config.via_drill, layers: (l1, l2),
+                                        net_name: failed_net.clone(),
+                                        x: via.x,
+                                        y: via.y,
+                                        diameter: config.via_diameter,
+                                        drill: config.via_drill,
+                                        layers: (l1, l2),
                                     });
                                 }
                                 failed_segments.extend(route3d.segments);
                             }
-                            None => { all_pairs_ok = false; break; }
+                            None => {
+                                all_pairs_ok = false;
+                                break;
+                            }
                         }
                     }
 
                     if !all_pairs_ok || failed_segments.is_empty() {
                         committed_routes.insert(blocker_a_name.clone(), data_a);
                         committed_routes.insert(blocker_b_name.clone(), data_b);
-                        write_ripup_log!(log_file, serde_json::json!({
-                            "iter": iter,
-                            "target_net": failed_net,
-                            "target_pins": target_pins_json_multi,
-                            "phase": "multi",
-                            "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
-                            "outcome": "target_reroute_failed",
-                            "winning_blockers": null,
-                            "target_route_len_mm": null,
-                            "failed_count_before": still_failed.len(),
-                            "failed_count_after": null,
-                            "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                        }));
+                        write_ripup_log!(
+                            log_file,
+                            serde_json::json!({
+                                "iter": iter,
+                                "target_net": failed_net,
+                                "target_pins": target_pins_json_multi,
+                                "phase": "multi",
+                                "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
+                                "outcome": "target_reroute_failed",
+                                "winning_blockers": null,
+                                "target_route_len_mm": null,
+                                "failed_count_before": still_failed.len(),
+                                "failed_count_after": null,
+                                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                            })
+                        );
                         continue;
                     }
 
                     // Add failed net's obstacles, try re-routing both victims
-                    for o in &failed_obs_local { obs.push(o.clone()); }
+                    for o in &failed_obs_local {
+                        obs.push(o.clone());
+                    }
 
                     // Route victim helper
-                    let route_victim_multi = |victim_name: &str, obs: &LayeredObstacles| -> Option<(Vec<Segment3D>, Vec<ViaResult>)> {
-                        let victim_pins_orig = pin_lookup.get(victim_name)?;
-                        let victim_pins_owned: Vec<Point>;
-                        let victim_pins: &[Point] = if let Some(&EscapeOverride { x: ex, y: ey, inner_layer: il, stacked_to_layer: _ }) = escape_overrides.get(victim_name) {
-                            let mut v = (*victim_pins_orig).clone();
-                            if !v.is_empty() { v[0] = Point::with_layer(ex, ey, il); }
-                            victim_pins_owned = v;
-                            &victim_pins_owned
-                        } else {
-                            victim_pins_orig
-                        };
-                        let vtw = effective_trace_width(victim_name);
-                        let vcost = if config.bga_pad_nets.contains(victim_name) { bga_cost_model } else { &config.cost_model };
-                        let vsnap: Vec<Route3D> = committed_routes.values()
-                            .filter(|r| r.net_name != victim_name).cloned().collect();
-                        let mut segs: Vec<Segment3D> = Vec::new();
-                        let mut via_results: Vec<ViaResult> = Vec::new();
-                        for pair in victim_pins.windows(2) {
-                            let src = &pair[0];
-                            let tgt = &pair[1];
-                            let sl = src.layer.unwrap_or(255);
-                            let tl = tgt.layer.unwrap_or(255);
-                            let he = escape_overrides.contains_key(victim_name)
-                                && std::ptr::eq(pair.as_ptr(), victim_pins.as_ptr());
-                            let result = route_one_net_3d_with_locks(
-                                victim_name, (src.x, src.y, sl), (tgt.x, tgt.y, tl),
-                                obs, &config.stackup, vcost, vtw, corner_inflate,
-                                he, false, None, 0.0, &vsnap, via_keepout_r,
-                            );
-                            let result = match result {
-                                Some(r) => Some(r),
-                                None if he => route_one_net_3d_with_locks(
-                                    victim_name, (src.x, src.y, sl), (tgt.x, tgt.y, tl),
-                                    obs, &config.stackup, vcost, vtw, corner_inflate,
-                                    false, false, None, 0.0, &vsnap, via_keepout_r,
-                                ),
-                                None => None,
-                            };
-                            match result {
-                                Some((r3d, rvias)) => {
-                                    for via in &rvias {
-                                        let from_name = layer_name(via.from_layer);
-                                        let to_name = layer_name(via.to_layer);
-                                        let (l1, l2) = if via.from_layer <= via.to_layer { (from_name, to_name) } else { (to_name, from_name) };
-                                        via_results.push(ViaResult {
-                                            net_name: victim_name.to_string(), x: via.x, y: via.y,
-                                            diameter: config.via_diameter, drill: config.via_drill, layers: (l1, l2),
-                                        });
-                                    }
-                                    segs.extend(r3d.segments);
+                    let route_victim_multi =
+                        |victim_name: &str,
+                         obs: &LayeredObstacles|
+                         -> Option<(Vec<Segment3D>, Vec<ViaResult>)> {
+                            let victim_pins_orig = pin_lookup.get(victim_name)?;
+                            let victim_pins_owned: Vec<Point>;
+                            let victim_pins: &[Point] = if let Some(&EscapeOverride {
+                                x: ex,
+                                y: ey,
+                                inner_layer: il,
+                                stacked_to_layer: _,
+                            }) = escape_overrides.get(victim_name)
+                            {
+                                let mut v = (*victim_pins_orig).clone();
+                                if !v.is_empty() {
+                                    v[0] = Point::with_layer(ex, ey, il);
                                 }
-                                None => return None,
+                                victim_pins_owned = v;
+                                &victim_pins_owned
+                            } else {
+                                victim_pins_orig
+                            };
+                            let vtw = effective_trace_width(victim_name);
+                            let vcost = if config.bga_pad_nets.contains(victim_name) {
+                                bga_cost_model
+                            } else {
+                                &config.cost_model
+                            };
+                            let vsnap: Vec<Route3D> = committed_routes
+                                .values()
+                                .filter(|r| r.net_name != victim_name)
+                                .cloned()
+                                .collect();
+                            let mut segs: Vec<Segment3D> = Vec::new();
+                            let mut via_results: Vec<ViaResult> = Vec::new();
+                            for pair in victim_pins.windows(2) {
+                                let src = &pair[0];
+                                let tgt = &pair[1];
+                                let sl = src.layer.unwrap_or(255);
+                                let tl = tgt.layer.unwrap_or(255);
+                                let he = escape_overrides.contains_key(victim_name)
+                                    && std::ptr::eq(pair.as_ptr(), victim_pins.as_ptr());
+                                let result = route_one_net_3d_with_locks(
+                                    victim_name,
+                                    (src.x, src.y, sl),
+                                    (tgt.x, tgt.y, tl),
+                                    obs,
+                                    &config.stackup,
+                                    vcost,
+                                    vtw,
+                                    corner_inflate,
+                                    he,
+                                    false,
+                                    None,
+                                    0.0,
+                                    &vsnap,
+                                    via_keepout_r,
+                                );
+                                let result = match result {
+                                    Some(r) => Some(r),
+                                    None if he => route_one_net_3d_with_locks(
+                                        victim_name,
+                                        (src.x, src.y, sl),
+                                        (tgt.x, tgt.y, tl),
+                                        obs,
+                                        &config.stackup,
+                                        vcost,
+                                        vtw,
+                                        corner_inflate,
+                                        false,
+                                        false,
+                                        None,
+                                        0.0,
+                                        &vsnap,
+                                        via_keepout_r,
+                                    ),
+                                    None => None,
+                                };
+                                match result {
+                                    Some((r3d, rvias)) => {
+                                        for via in &rvias {
+                                            let from_name = layer_name(via.from_layer);
+                                            let to_name = layer_name(via.to_layer);
+                                            let (l1, l2) = if via.from_layer <= via.to_layer {
+                                                (from_name, to_name)
+                                            } else {
+                                                (to_name, from_name)
+                                            };
+                                            via_results.push(ViaResult {
+                                                net_name: victim_name.to_string(),
+                                                x: via.x,
+                                                y: via.y,
+                                                diameter: config.via_diameter,
+                                                drill: config.via_drill,
+                                                layers: (l1, l2),
+                                            });
+                                        }
+                                        segs.extend(r3d.segments);
+                                    }
+                                    None => return None,
+                                }
                             }
-                        }
-                        if segs.is_empty() { return None; }
-                        Some((segs, via_results))
-                    };
+                            if segs.is_empty() {
+                                return None;
+                            }
+                            Some((segs, via_results))
+                        };
 
                     let victim_a_result = route_victim_multi(&blocker_a_name, &obs);
                     if let Some((va_segs, va_vias)) = victim_a_result {
                         let va_inflate = effective_trace_inflate(&blocker_a_name);
                         for seg in &va_segs {
                             obs.push(Obstacle::from_segment(
-                                seg.a.0, seg.a.1, seg.b.0, seg.b.1, va_inflate, &blocker_a_name,
-                                if (seg.layer as usize) < config.stackup.num_layers { seg.layer } else { LAYER_ALL },
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
+                                va_inflate,
+                                &blocker_a_name,
+                                if (seg.layer as usize) < config.stackup.num_layers {
+                                    seg.layer
+                                } else {
+                                    LAYER_ALL
+                                },
                             ));
                         }
                         let victim_b_result = route_victim_multi(&blocker_b_name, &obs);
@@ -3799,15 +5359,30 @@ fn targeted_ripup_phase(
                             let va_tw = effective_trace_width(&blocker_a_name);
                             let vb_tw = effective_trace_width(&blocker_b_name);
                             let route_len_mm_multi = seg_len_mm(&failed_segments);
-                            committed_routes.insert(failed_net.clone(), Route3D {
-                                net_name: failed_net.clone(), segments: failed_segments, width: failed_tw,
-                            });
-                            committed_routes.insert(blocker_a_name.clone(), Route3D {
-                                net_name: blocker_a_name.clone(), segments: va_segs, width: va_tw,
-                            });
-                            committed_routes.insert(blocker_b_name.clone(), Route3D {
-                                net_name: blocker_b_name.clone(), segments: vb_segs, width: vb_tw,
-                            });
+                            committed_routes.insert(
+                                failed_net.clone(),
+                                Route3D {
+                                    net_name: failed_net.clone(),
+                                    segments: failed_segments,
+                                    width: failed_tw,
+                                },
+                            );
+                            committed_routes.insert(
+                                blocker_a_name.clone(),
+                                Route3D {
+                                    net_name: blocker_a_name.clone(),
+                                    segments: va_segs,
+                                    width: va_tw,
+                                },
+                            );
+                            committed_routes.insert(
+                                blocker_b_name.clone(),
+                                Route3D {
+                                    net_name: blocker_b_name.clone(),
+                                    segments: vb_segs,
+                                    width: vb_tw,
+                                },
+                            );
                             touched_nets.insert(failed_net.clone());
                             touched_nets.insert(blocker_a_name.clone());
                             touched_nets.insert(blocker_b_name.clone());
@@ -3816,25 +5391,51 @@ fn targeted_ripup_phase(
                             new_vias.extend(vb_vias);
                             recovered += 1;
                             did_recover = true;
-                            eprintln!("    ripup: {} recovered by ripping {} + {} (multi-blocker)",
-                                failed_net, blocker_a_name, blocker_b_name);
-                            write_ripup_log!(log_file, serde_json::json!({
-                                "iter": iter,
-                                "target_net": failed_net,
-                                "target_pins": target_pins_json_multi,
-                                "phase": "multi",
-                                "blockers_tried": multi_blockers_tried,
-                                "outcome": "recovered",
-                                "winning_blockers": [blocker_a_name, blocker_b_name],
-                                "target_route_len_mm": route_len_mm_multi,
-                                "failed_count_before": still_failed.len(),
-                                "failed_count_after": still_failed.len() - recovered,
-                                "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                            }));
+                            eprintln!(
+                                "    ripup: {} recovered by ripping {} + {} (multi-blocker)",
+                                failed_net, blocker_a_name, blocker_b_name
+                            );
+                            write_ripup_log!(
+                                log_file,
+                                serde_json::json!({
+                                    "iter": iter,
+                                    "target_net": failed_net,
+                                    "target_pins": target_pins_json_multi,
+                                    "phase": "multi",
+                                    "blockers_tried": multi_blockers_tried,
+                                    "outcome": "recovered",
+                                    "winning_blockers": [blocker_a_name, blocker_b_name],
+                                    "target_route_len_mm": route_len_mm_multi,
+                                    "failed_count_before": still_failed.len(),
+                                    "failed_count_after": still_failed.len() - recovered,
+                                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                                })
+                            );
                             break 'pair_loop2;
                         } else {
                             // victim_b failed — blocker_reroute_failed
-                            write_ripup_log!(log_file, serde_json::json!({
+                            write_ripup_log!(
+                                log_file,
+                                serde_json::json!({
+                                    "iter": iter,
+                                    "target_net": failed_net,
+                                    "target_pins": target_pins_json_multi,
+                                    "phase": "multi",
+                                    "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
+                                    "outcome": "blocker_reroute_failed",
+                                    "winning_blockers": null,
+                                    "target_route_len_mm": null,
+                                    "failed_count_before": still_failed.len(),
+                                    "failed_count_after": null,
+                                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                                })
+                            );
+                        }
+                    } else {
+                        // victim_a failed — blocker_reroute_failed
+                        write_ripup_log!(
+                            log_file,
+                            serde_json::json!({
                                 "iter": iter,
                                 "target_net": failed_net,
                                 "target_pins": target_pins_json_multi,
@@ -3846,23 +5447,8 @@ fn targeted_ripup_phase(
                                 "failed_count_before": still_failed.len(),
                                 "failed_count_after": null,
                                 "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                            }));
-                        }
-                    } else {
-                        // victim_a failed — blocker_reroute_failed
-                        write_ripup_log!(log_file, serde_json::json!({
-                            "iter": iter,
-                            "target_net": failed_net,
-                            "target_pins": target_pins_json_multi,
-                            "phase": "multi",
-                            "blockers_tried": [format!("{}+{}", blocker_a_name, blocker_b_name)],
-                            "outcome": "blocker_reroute_failed",
-                            "winning_blockers": null,
-                            "target_route_len_mm": null,
-                            "failed_count_before": still_failed.len(),
-                            "failed_count_after": null,
-                            "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                        }));
+                            })
+                        );
                     }
                     // Revert
                     committed_routes.insert(blocker_a_name.clone(), data_a);
@@ -3871,20 +5457,27 @@ fn targeted_ripup_phase(
             }
 
             if !did_recover {
-                let outcome = if candidates.is_empty() { "no_blocker_found" } else { "exhausted" };
-                write_ripup_log!(log_file, serde_json::json!({
-                    "iter": iter,
-                    "target_net": failed_net,
-                    "target_pins": target_pins_json_multi,
-                    "phase": "multi",
-                    "blockers_tried": multi_blockers_tried,
-                    "outcome": outcome,
-                    "winning_blockers": null,
-                    "target_route_len_mm": null,
-                    "failed_count_before": still_failed.len(),
-                    "failed_count_after": null,
-                    "timestamp_ms": phase_start.elapsed().as_millis() as u64,
-                }));
+                let outcome = if candidates.is_empty() {
+                    "no_blocker_found"
+                } else {
+                    "exhausted"
+                };
+                write_ripup_log!(
+                    log_file,
+                    serde_json::json!({
+                        "iter": iter,
+                        "target_net": failed_net,
+                        "target_pins": target_pins_json_multi,
+                        "phase": "multi",
+                        "blockers_tried": multi_blockers_tried,
+                        "outcome": outcome,
+                        "winning_blockers": null,
+                        "target_route_len_mm": null,
+                        "failed_count_before": still_failed.len(),
+                        "failed_count_after": null,
+                        "timestamp_ms": phase_start.elapsed().as_millis() as u64,
+                    })
+                );
                 multi_still_failed.push(failed_net.clone());
             }
         }
@@ -3901,25 +5494,33 @@ fn targeted_ripup_phase(
 
 /// Drop vias that physically overlap foreign traces on layers they span.
 /// Returns the names of nets whose vias were dropped.
-fn sweep_via_track_collisions(
-    result: &mut RoutingResult,
-    all_layers: &[String],
-    label: &str,
-) {
-    let layer_idx = |name: &str| -> Option<u8> {
-        all_layers.iter().position(|l| l == name).map(|i| i as u8)
-    };
+fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String], label: &str) {
+    let layer_idx =
+        |name: &str| -> Option<u8> { all_layers.iter().position(|l| l == name).map(|i| i as u8) };
     let mut drops: Vec<usize> = Vec::new();
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     for (vi, via) in result.vias.iter().enumerate() {
-        let top = match layer_idx(&via.layers.0) { Some(i) => i, None => continue };
-        let bot = match layer_idx(&via.layers.1) { Some(i) => i, None => continue };
+        let top = match layer_idx(&via.layers.0) {
+            Some(i) => i,
+            None => continue,
+        };
+        let bot = match layer_idx(&via.layers.1) {
+            Some(i) => i,
+            None => continue,
+        };
         let (via_lo, via_hi) = (top.min(bot), top.max(bot));
         let via_clearance = via.diameter * 0.5 + DRU_MIN_CLEARANCE;
         for route in &result.routes {
-            if route.net_name == via.net_name { continue; }
-            let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
-            if route_layer < via_lo || route_layer > via_hi { continue; }
+            if route.net_name == via.net_name {
+                continue;
+            }
+            let route_layer = match layer_idx(&route.layer) {
+                Some(i) => i,
+                None => continue,
+            };
+            if route_layer < via_lo || route_layer > via_hi {
+                continue;
+            }
             let threshold = via_clearance + route.width * 0.5;
             let threshold_sq = threshold * threshold;
             for w in route.points.windows(2) {
@@ -3939,14 +5540,22 @@ fn sweep_via_track_collisions(
                 if dist_sq < threshold_sq {
                     eprintln!(
                         "  via-sweep[{}]: drop {} via ({:.3},{:.3}) {}↔{} — hits {} track on {}",
-                        label, via.net_name, via.x, via.y, via.layers.0, via.layers.1,
-                        route.net_name, route.layer,
+                        label,
+                        via.net_name,
+                        via.x,
+                        via.y,
+                        via.layers.0,
+                        via.layers.1,
+                        route.net_name,
+                        route.layer,
                     );
                     drops.push(vi);
                     break;
                 }
             }
-            if drops.last() == Some(&vi) { break; }
+            if drops.last() == Some(&vi) {
+                break;
+            }
         }
     }
     // Expand drops to cover the whole stacked-microvia group: if one via in
@@ -3961,8 +5570,12 @@ fn sweep_via_track_collisions(
     for &vi in &drops {
         let anchor = &result.vias[vi];
         for (vj, other) in result.vias.iter().enumerate() {
-            if vj == vi { continue; }
-            if other.net_name != anchor.net_name { continue; }
+            if vj == vi {
+                continue;
+            }
+            if other.net_name != anchor.net_name {
+                continue;
+            }
             if (other.x - anchor.x).abs() < 1e-4 && (other.y - anchor.y).abs() < 1e-4 {
                 expanded.insert(vj);
             }
@@ -3973,7 +5586,9 @@ fn sweep_via_track_collisions(
     if !drops_vec.is_empty() {
         eprintln!(
             "  via-sweep[{}]: dropped {} vias (incl. {} stack members)",
-            label, drops_vec.len(), drops_vec.len() - initial_drops,
+            label,
+            drops_vec.len(),
+            drops_vec.len() - initial_drops,
         );
         for vi in drops_vec.into_iter().rev() {
             let dropped = result.vias.remove(vi);
@@ -3991,21 +5606,27 @@ fn sweep_trace_pad_collisions(
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     label: &str,
 ) {
-    let layer_idx = |name: &str| -> Option<u8> {
-        all_layers.iter().position(|l| l == name).map(|i| i as u8)
-    };
+    let layer_idx =
+        |name: &str| -> Option<u8> { all_layers.iter().position(|l| l == name).map(|i| i as u8) };
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     let mut route_drops: Vec<usize> = Vec::new();
     'routes: for (ri, route) in result.routes.iter().enumerate() {
-        let route_layer = match layer_idx(&route.layer) { Some(i) => i, None => continue };
+        let route_layer = match layer_idx(&route.layer) {
+            Some(i) => i,
+            None => continue,
+        };
         let half_w = route.width * 0.5;
         let own_real = route.net_name.as_str();
         for (pad_net_raw, pads) in pad_pos.iter() {
             let pad_real = pad_net_raw
                 .strip_prefix("__pad_obstacle__")
                 .unwrap_or(pad_net_raw.as_str());
-            if pad_real == own_real { continue; }
-            if pad_net_raw.starts_with("__pth_obstacle__") { continue; }
+            if pad_real == own_real {
+                continue;
+            }
+            if pad_net_raw.starts_with("__pth_obstacle__") {
+                continue;
+            }
             if pad_real.starts_with("nonet_")
                 || pad_real.starts_with("unconnected-(")
                 || pad_real.starts_with("Net-(")
@@ -4013,8 +5634,12 @@ fn sweep_trace_pad_collisions(
                 continue;
             }
             for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
-                if phw < 0.05 && phh < 0.05 { continue; }
-                if pad_layer != route_layer { continue; }
+                if phw < 0.05 && phh < 0.05 {
+                    continue;
+                }
+                if pad_layer != route_layer {
+                    continue;
+                }
                 let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
                 let threshold_y = phh + half_w + DRU_MIN_CLEARANCE;
                 for w in route.points.windows(2) {
@@ -4043,7 +5668,11 @@ fn sweep_trace_pad_collisions(
         }
     }
     if !route_drops.is_empty() {
-        eprintln!("  trace-sweep[{}]: dropped {} traces", label, route_drops.len());
+        eprintln!(
+            "  trace-sweep[{}]: dropped {} traces",
+            label,
+            route_drops.len()
+        );
         route_drops.sort();
         route_drops.dedup();
         for ri in route_drops.into_iter().rev() {
@@ -4066,6 +5695,514 @@ pub struct RoutingResult {
     pub failed: Vec<String>,
     /// Number of negotiation iterations completed.
     pub iterations: usize,
+}
+
+fn signal_layer_index(stackup: &crate::geometry::Stackup, layer_name: &str) -> Option<u8> {
+    stackup
+        .layer_names
+        .iter()
+        .position(|name| name == layer_name)
+        .map(|idx| idx as u8)
+}
+
+fn build_rescue_obstacles(
+    net_name: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    rescue_clearance: f64,
+) -> crate::obstacles::LayeredObstacles {
+    use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
+
+    let mut obs_vec: Vec<Obstacle> = Vec::new();
+    let inflate = config.trace_width / 2.0 + rescue_clearance;
+
+    let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+    pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+    for (obs_net, pads) in pad_pos_sorted {
+        let real = obs_net
+            .strip_prefix("__pad_obstacle__")
+            .unwrap_or(obs_net.as_str());
+        if real == net_name {
+            continue;
+        }
+        if obs_net.starts_with("__pth_obstacle__") {
+            for &(x, y, hw, hh, _, _, _) in pads {
+                if hw < 0.05 && hh < 0.05 {
+                    continue;
+                }
+                obs_vec.push(Obstacle::from_pad(x, y, hw, hh, inflate, real, LAYER_ALL));
+            }
+            continue;
+        }
+        for &(x, y, hw, hh, layer, _, _) in pads {
+            if hw < 0.05 && hh < 0.05 {
+                continue;
+            }
+            obs_vec.push(Obstacle::from_pad(x, y, hw, hh, inflate, real, layer));
+        }
+    }
+
+    for route in &result.routes {
+        if route.net_name == net_name {
+            continue;
+        }
+        let Some(layer) = signal_layer_index(&config.stackup, &route.layer) else {
+            continue;
+        };
+        for window in route.points.windows(2) {
+            obs_vec.push(Obstacle::from_segment(
+                window[0].0,
+                window[0].1,
+                window[1].0,
+                window[1].1,
+                route.width * 0.5 + rescue_clearance,
+                &route.net_name,
+                layer,
+            ));
+        }
+    }
+
+    for via in &result.vias {
+        if via.net_name == net_name {
+            continue;
+        }
+        let radius = via.diameter * 0.5 + rescue_clearance;
+        obs_vec.push(Obstacle {
+            x_min: via.x - radius,
+            y_min: via.y - radius,
+            x_max: via.x + radius,
+            y_max: via.y + radius,
+            net: via.net_name.clone(),
+            layer: LAYER_ALL,
+        });
+    }
+
+    LayeredObstacles::with_num_layers(config.stackup.num_layers, obs_vec)
+}
+
+fn extend_route_results_from_route3d(
+    net_name: &str,
+    route3d: &Route3D,
+    vias: &[Via],
+    config: &RoutingConfig,
+    route_results: &mut Vec<RouteResult>,
+    via_results: &mut Vec<ViaResult>,
+) {
+    let sig_layers = &config.stackup.layer_names;
+    let mut current_layer: Option<u8> = None;
+    let mut current_pts: Vec<(f64, f64)> = Vec::new();
+    for seg in &route3d.segments {
+        if Some(seg.layer) != current_layer {
+            if current_pts.len() >= 2 {
+                let layer = current_layer.unwrap_or(0);
+                let layer_name = sig_layers.get(layer as usize).cloned().unwrap_or_default();
+                route_results.push(RouteResult {
+                    net_name: net_name.to_string(),
+                    points: std::mem::take(&mut current_pts),
+                    layer: layer_name,
+                    width: route3d.width,
+                });
+            }
+            current_layer = Some(seg.layer);
+            current_pts.clear();
+            current_pts.push(seg.a);
+            current_pts.push(seg.b);
+        } else {
+            let last = current_pts.last().copied();
+            if last.map_or(true, |point| {
+                (point.0 - seg.a.0).abs() > 1e-9 || (point.1 - seg.a.1).abs() > 1e-9
+            }) {
+                current_pts.push(seg.a);
+            }
+            current_pts.push(seg.b);
+        }
+    }
+    if current_pts.len() >= 2 {
+        let layer = current_layer.unwrap_or(0);
+        let layer_name = sig_layers.get(layer as usize).cloned().unwrap_or_default();
+        route_results.push(RouteResult {
+            net_name: net_name.to_string(),
+            points: current_pts,
+            layer: layer_name,
+            width: route3d.width,
+        });
+    }
+
+    for via in vias {
+        let from_name = sig_layers
+            .get(via.from_layer as usize)
+            .cloned()
+            .unwrap_or_default();
+        let to_name = sig_layers
+            .get(via.to_layer as usize)
+            .cloned()
+            .unwrap_or_default();
+        let (l1, l2) = if via.from_layer <= via.to_layer {
+            (from_name, to_name)
+        } else {
+            (to_name, from_name)
+        };
+        via_results.push(ViaResult {
+            net_name: net_name.to_string(),
+            x: via.x,
+            y: via.y,
+            diameter: config.via_diameter,
+            drill: config.via_drill,
+            layers: (l1, l2),
+        });
+    }
+}
+
+fn via_signal_layers(
+    via: &ViaResult,
+    anchor_layer: u8,
+    stackup: &crate::geometry::Stackup,
+) -> Vec<u8> {
+    let from = signal_layer_index(stackup, &via.layers.0);
+    let to = signal_layer_index(stackup, &via.layers.1);
+    match (from, to) {
+        (Some(a), Some(b)) => {
+            let lo = a.min(b);
+            let hi = a.max(b);
+            if anchor_layer != 255 && anchor_layer >= lo && anchor_layer <= hi {
+                vec![anchor_layer]
+            } else {
+                (lo..=hi).collect()
+            }
+        }
+        (Some(layer), None) | (None, Some(layer)) => vec![layer],
+        (None, None) => Vec::new(),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct GuidedBridgeCandidate {
+    kind_penalty: u8,
+    target_error: f64,
+    anchor_distance: f64,
+    target: (f64, f64, u8),
+    label: &'static str,
+}
+
+fn guided_dist_2d(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let dx = a.0 - b.0;
+    let dy = a.1 - b.1;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn project_point_onto_segment(
+    point: (f64, f64),
+    a: (f64, f64),
+    b: (f64, f64),
+) -> Option<(f64, f64)> {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq < 1e-12 {
+        return None;
+    }
+    let t = (((point.0 - a.0) * dx + (point.1 - a.1) * dy) / len_sq).clamp(0.0, 1.0);
+    Some((a.0 + t * dx, a.1 + t * dy))
+}
+
+fn push_guided_bridge_candidate(
+    candidates: &mut Vec<GuidedBridgeCandidate>,
+    hint: &GuidedRescueHint,
+    candidate_kind: GuidedRescueTargetKind,
+    point: (f64, f64, u8),
+    label: &'static str,
+    max_target_error_mm: f64,
+) {
+    let anchor_distance = guided_dist_2d((point.0, point.1), (hint.anchor.0, hint.anchor.1));
+    if anchor_distance < 1e-6 || anchor_distance > hint.max_distance_mm {
+        return;
+    }
+    let target_error = hint
+        .target
+        .map(|target| guided_dist_2d((point.0, point.1), target))
+        .unwrap_or(anchor_distance);
+    let kind_penalty = if candidate_kind == hint.target_kind { 0 } else { 1 };
+    let allowed_target_error = if kind_penalty == 0 {
+        max_target_error_mm
+    } else {
+        max_target_error_mm + 1.5
+    };
+    if hint.target.is_some() && target_error > allowed_target_error {
+        return;
+    }
+    candidates.push(GuidedBridgeCandidate {
+        kind_penalty,
+        target_error,
+        anchor_distance,
+        target: point,
+        label,
+    });
+}
+
+fn collect_guided_bridge_candidates(
+    net_name: &str,
+    hint: &GuidedRescueHint,
+    result: &RoutingResult,
+    config: &RoutingConfig,
+) -> Vec<GuidedBridgeCandidate> {
+    const COORD_QUANT: f64 = 10_000.0;
+    const MAX_TARGET_ERROR_MM: f64 = 2.5;
+
+    let mut candidates: Vec<GuidedBridgeCandidate> = Vec::new();
+
+    for via in &result.vias {
+        if via.net_name != net_name {
+            continue;
+        }
+        for layer in via_signal_layers(via, hint.anchor.2, &config.stackup) {
+            push_guided_bridge_candidate(
+                &mut candidates,
+                hint,
+                GuidedRescueTargetKind::Via,
+                (via.x, via.y, layer),
+                "via",
+                MAX_TARGET_ERROR_MM,
+            );
+        }
+    }
+
+    for route in &result.routes {
+        if route.net_name != net_name {
+            continue;
+        }
+        let Some(layer) = signal_layer_index(&config.stackup, &route.layer) else {
+            continue;
+        };
+
+        if let Some(point) = route.points.first().copied() {
+            push_guided_bridge_candidate(
+                &mut candidates,
+                hint,
+                GuidedRescueTargetKind::Track,
+                (point.0, point.1, layer),
+                "track-end",
+                MAX_TARGET_ERROR_MM,
+            );
+        }
+        if let Some(point) = route.points.last().copied() {
+            push_guided_bridge_candidate(
+                &mut candidates,
+                hint,
+                GuidedRescueTargetKind::Track,
+                (point.0, point.1, layer),
+                "track-end",
+                MAX_TARGET_ERROR_MM,
+            );
+        }
+
+        for window in route.points.windows(2) {
+            let a = window[0];
+            let b = window[1];
+            if let Some(target) = hint.target.and_then(|target| project_point_onto_segment(target, a, b))
+            {
+                push_guided_bridge_candidate(
+                    &mut candidates,
+                    hint,
+                    GuidedRescueTargetKind::Track,
+                    (target.0, target.1, layer),
+                    "track-proj",
+                    MAX_TARGET_ERROR_MM,
+                );
+            }
+            if let Some(anchor_proj) =
+                project_point_onto_segment((hint.anchor.0, hint.anchor.1), a, b)
+            {
+                push_guided_bridge_candidate(
+                    &mut candidates,
+                    hint,
+                    GuidedRescueTargetKind::Track,
+                    (anchor_proj.0, anchor_proj.1, layer),
+                    "track-proj",
+                    MAX_TARGET_ERROR_MM,
+                );
+            }
+        }
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    candidates.retain(|candidate| {
+        seen.insert((
+            (candidate.target.0 * COORD_QUANT).round() as i64,
+            (candidate.target.1 * COORD_QUANT).round() as i64,
+            candidate.target.2,
+            candidate.label,
+        ))
+    });
+    candidates.sort_by(|a, b| {
+        a.kind_penalty
+            .cmp(&b.kind_penalty)
+            .then(
+                a.target_error
+                    .partial_cmp(&b.target_error)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+            .then(
+                a.anchor_distance
+                    .partial_cmp(&b.anchor_distance)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
+    candidates
+}
+
+fn attempt_guided_rescue(
+    net_name: &str,
+    hints: &[GuidedRescueHint],
+    result: &RoutingResult,
+    obstacles: &LayeredObstacles,
+    config: &RoutingConfig,
+) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
+    const MAX_CANDIDATES: usize = 6;
+
+    for hint in hints {
+        let candidates = collect_guided_bridge_candidates(net_name, hint, result, config);
+        for candidate in candidates.into_iter().take(MAX_CANDIDATES) {
+            let routed = route_one_net_3d(
+                net_name,
+                hint.anchor,
+                candidate.target,
+                obstacles,
+                &config.stackup,
+                &config.cost_model,
+                config.trace_width,
+                0.05,
+            );
+            let Some((route3d, vias)) = routed else {
+                continue;
+            };
+            let mut route_results = Vec::new();
+            let mut via_results = Vec::new();
+            extend_route_results_from_route3d(
+                net_name,
+                &route3d,
+                &vias,
+                config,
+                &mut route_results,
+                &mut via_results,
+            );
+            if route_results.is_empty() {
+                continue;
+            }
+            eprintln!(
+                "  rescue: {} guided {} bridge from {} pad {} to {} (target {:.2} mm, anchor {:.2} mm)",
+                net_name,
+                match hint.target_kind {
+                    GuidedRescueTargetKind::Via => "pad→via",
+                    GuidedRescueTargetKind::Track => "pad→track",
+                },
+                hint.anchor_ref,
+                hint.anchor_pad,
+                candidate.label,
+                candidate.target_error,
+                candidate.anchor_distance,
+            );
+            return Some((route_results, via_results));
+        }
+    }
+    None
+}
+
+fn run_guided_patch_pass(
+    result: &mut RoutingResult,
+    all_layers: &[String],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) {
+    if config.guided_rescue_hints.is_empty() {
+        return;
+    }
+
+    const PATCH_CLEARANCE: f64 = 0.05;
+    const MAX_PATCHES_PER_NET: usize = 2;
+    const TARGET_QUANT: f64 = 10_000.0;
+
+    let pre_patch = result.clone();
+    let mut hints = config.guided_rescue_hints.clone();
+    hints.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then(a.anchor_ref.cmp(&b.anchor_ref))
+            .then(a.anchor_pad.cmp(&b.anchor_pad))
+            .then_with(|| {
+                match (a.target_kind, b.target_kind) {
+                    (GuidedRescueTargetKind::Via, GuidedRescueTargetKind::Track) => {
+                        std::cmp::Ordering::Less
+                    }
+                    (GuidedRescueTargetKind::Track, GuidedRescueTargetKind::Via) => {
+                        std::cmp::Ordering::Greater
+                    }
+                    _ => std::cmp::Ordering::Equal,
+                }
+            })
+    });
+
+    let mut applied = 0usize;
+    let mut patches_per_net: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for hint in hints {
+        let key = (
+            hint.net_name.clone(),
+            hint.anchor_ref.clone(),
+            hint.anchor_pad.clone(),
+            hint.target_kind,
+            hint.target
+                .map(|target| (target.0 * TARGET_QUANT).round() as i64)
+                .unwrap_or(0),
+            hint.target
+                .map(|target| (target.1 * TARGET_QUANT).round() as i64)
+                .unwrap_or(0),
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= MAX_PATCHES_PER_NET {
+            continue;
+        }
+
+        let obstacles =
+            build_rescue_obstacles(&hint.net_name, result, pad_pos, config, PATCH_CLEARANCE);
+        if let Some((net_routes, net_vias)) = attempt_guided_rescue(
+            hint.net_name.as_str(),
+            std::slice::from_ref(&hint),
+            result,
+            &obstacles,
+            config,
+        ) {
+            eprintln!(
+                "  patch: {} bridge added from {} pad {}",
+                hint.net_name, hint.anchor_ref, hint.anchor_pad,
+            );
+            result.routes.extend(net_routes);
+            result.vias.extend(net_vias);
+            result.failed.retain(|failed| failed != &hint.net_name);
+            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+            applied += 1;
+        }
+    }
+
+    if applied == 0 {
+        return;
+    }
+
+    eprintln!("  patch: {} guided local bridge(s) added before validation", applied);
+    sweep_via_track_collisions(result, all_layers, "post-patch");
+    sweep_trace_pad_collisions(result, all_layers, pad_pos, "post-patch");
+    if result.failed.len() > pre_patch.failed.len() {
+        eprintln!(
+            "  patch: post-sweep failed {} > pre-patch {} — reverting",
+            result.failed.len(),
+            pre_patch.failed.len(),
+        );
+        *result = pre_patch;
+    }
 }
 
 /// Parse a pin reference string to extract the component ref.
@@ -4149,12 +6286,17 @@ pub fn route_design_v2_with_debug(
     // not by the signal router. Non-plane power rails (+5V, +1V2, +1V8,
     // +2V5 on this board) ARE routed as signals by the 3D router with the
     // wider `config.power_trace_width`.
-    let plane_map: std::collections::HashMap<String, String> = design.board.stackup
+    let plane_map: std::collections::HashMap<String, String> = design
+        .board
+        .stackup
         .as_ref()
         .map(|stackup| {
-            stackup.iter()
-                .filter_map(|s| s.split_once(':')
-                    .map(|(layer, net)| (net.to_string(), layer.to_string())))
+            stackup
+                .iter()
+                .filter_map(|s| {
+                    s.split_once(':')
+                        .map(|(layer, net)| (net.to_string(), layer.to_string()))
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -4169,14 +6311,25 @@ pub fn route_design_v2_with_debug(
         // name so net_pins is reproducible.
         let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
         pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
-        let mut pins: Vec<(String, Vec<Point>)> = pad_pos_sorted.iter()
+        let mut pins: Vec<(String, Vec<Point>)> = pad_pos_sorted
+            .iter()
             .filter_map(|(net, pts)| {
-                if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") { return None; }
-                let points: Vec<Point> = pts.iter().map(|&(x, y, _, _, layer, _, _)| Point::with_layer(x, y, layer)).collect();
-                if points.len() >= 2 { Some(((*net).clone(), points)) } else { None }
+                if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") {
+                    return None;
+                }
+                let points: Vec<Point> = pts
+                    .iter()
+                    .map(|&(x, y, _, _, layer, _, _)| Point::with_layer(x, y, layer))
+                    .collect();
+                if points.len() >= 2 {
+                    Some(((*net).clone(), points))
+                } else {
+                    None
+                }
             })
             .collect();
-        let pad_nets: std::collections::HashSet<String> = pins.iter().map(|(n, _)| n.clone()).collect();
+        let pad_nets: std::collections::HashSet<String> =
+            pins.iter().map(|(n, _)| n.clone()).collect();
         let center_pins = collect_net_pins(design);
         for (net, pts) in center_pins {
             // Skip nets that already came from pad_positions, and skip
@@ -4187,8 +6340,11 @@ pub fn route_design_v2_with_debug(
                 pins.push((net, pts));
             }
         }
-        eprintln!("  {} nets from pad positions, {} plane-backed nets skipped",
-            pad_pos.len(), plane_map.len());
+        eprintln!(
+            "  {} nets from pad positions, {} plane-backed nets skipped",
+            pad_pos.len(),
+            plane_map.len()
+        );
         pins
     } else {
         collect_net_pins(design)
@@ -4214,9 +6370,12 @@ pub fn route_design_v2_with_debug(
         pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
         for (net, pads) in pad_pos_sorted {
             for &(px, py, hw, hh, layer, _shape, _rratio) in pads {
-                if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
+                if hw < 0.05 && hh < 0.05 && !net.starts_with("__") {
+                    continue;
+                }
                 initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                    px, py, hw, hh, inflate, net, layer));
+                    px, py, hw, hh, inflate, net, layer,
+                ));
             }
         }
     }
@@ -4239,33 +6398,37 @@ pub fn route_design_v2_with_debug(
         // Use just drill radius — the actual hole barrel that physically
         // can't share a (x,y) with a foreign trace. Pad+clearance was too
         // aggressive and pushed BGA escape routes off In1.Cu.
-        let micro_drill = config.stackup.padstacks.get(0)
-            .map(|p| p.drill).unwrap_or(0.10);
-        let reserve_r = micro_drill * 0.5 + 0.02;  // tiny halo
-        // Map plane-net → full-stack index of the plane layer.
+        let micro_drill = config
+            .stackup
+            .padstacks
+            .get(0)
+            .map(|p| p.drill)
+            .unwrap_or(0.10);
+        let reserve_r = micro_drill * 0.5 + 0.02;
         let plane_full_idx: std::collections::HashMap<&str, usize> = design
-            .board.stackup.as_ref()
+            .board
+            .stackup
+            .as_ref()
             .map(|s| {
-                s.iter().enumerate()
+                s.iter()
+                    .enumerate()
                     .filter_map(|(i, e)| e.split_once(':').map(|(_, n)| (n, i)))
                     .collect()
             })
             .unwrap_or_default();
-        // Build lookup: full-stack layer name → signal-stack index.
         let signal_full_to_signal: std::collections::HashMap<usize, u8> = design
-            .board.stackup.as_ref()
+            .board
+            .stackup
+            .as_ref()
             .map(|s| {
-                s.iter().enumerate()
+                s.iter()
+                    .enumerate()
                     .filter(|(_, e)| !e.contains(':'))
                     .enumerate()
                     .map(|(sig_i, (full_i, _))| (full_i, sig_i as u8))
                     .collect()
             })
             .unwrap_or_default();
-        // Compute BGA bbox so we only reserve for BGA-interior pads.
-        // Outside the BGA, the GND/+3V3/+1V2 pour can usually reach the
-        // pad via copper fill on the pad's own layer, so blocking inner
-        // signal layers there hurts more than it helps.
         let bga_bbox: Option<(f64, f64, f64, f64)> = {
             let mut bga_pads: Vec<(f64, f64)> = Vec::new();
             if let Some(ref pad_pos) = config.pad_positions {
@@ -4274,7 +6437,9 @@ pub fn route_design_v2_with_debug(
                     for src in [net.as_str(), key.as_str()] {
                         if let Some(pads) = pad_pos.get(src) {
                             for &(x, y, hw, _, _, _, _) in pads {
-                                if hw <= 0.20 { bga_pads.push((x, y)); }
+                                if hw <= 0.20 {
+                                    bga_pads.push((x, y));
+                                }
                             }
                         }
                     }
@@ -4289,32 +6454,43 @@ pub fn route_design_v2_with_debug(
                     xs.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
                     ys.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
                 ))
-            } else { None }
+            } else {
+                None
+            }
         };
 
         let mut reserved = 0usize;
         if let Some(ref pad_pos) = config.pad_positions {
             let mut sorted: Vec<_> = pad_pos.iter().collect();
             sorted.sort_by(|a, b| a.0.cmp(b.0));
-            for (raw_net, pads) in sorted {
-                let real_net = raw_net.strip_prefix("__pad_obstacle__").unwrap_or(raw_net.as_str());
+            for (raw_net, pads) in &sorted {
+                let real_net = raw_net
+                    .strip_prefix("__pad_obstacle__")
+                    .unwrap_or(raw_net.as_str());
                 let plane_idx = match plane_full_idx.get(real_net) {
                     Some(&i) => i,
                     None => continue,
                 };
-                for &(px, py, hw, hh, pad_signal_layer, _shape, _rratio) in pads {
-                    if hw < 0.05 && hh < 0.05 { continue; }
-                    if pad_signal_layer == 255 { continue; }  // PTH already spans
-                    // Restrict to BGA-interior pads.
-                    if let Some((xmin, ymin, xmax, ymax)) = bga_bbox {
-                        let inside = px >= xmin - 0.1 && px <= xmax + 0.1
-                            && py >= ymin - 0.1 && py <= ymax + 0.1;
-                        if !inside { continue; }
-                    } else {
-                        continue;  // no BGA detected → don't reserve anywhere
+                for &(px, py, hw, hh, pad_signal_layer, _shape, _rratio) in *pads {
+                    if hw < 0.05 && hh < 0.05 {
+                        continue;
                     }
-                    // Map pad's signal-layer index back to full-stack index.
-                    let pad_full_idx = signal_full_to_signal.iter()
+                    if pad_signal_layer == 255 {
+                        continue;
+                    }
+                    if let Some((xmin, ymin, xmax, ymax)) = bga_bbox {
+                        let inside = px >= xmin - 0.1
+                            && px <= xmax + 0.1
+                            && py >= ymin - 0.1
+                            && py <= ymax + 0.1;
+                        if !inside {
+                            continue;
+                        }
+                    } else {
+                        continue;
+                    }
+                    let pad_full_idx = signal_full_to_signal
+                        .iter()
                         .find(|(_, &sig)| sig == pad_signal_layer)
                         .map(|(&full, _)| full);
                     let pad_full_idx = match pad_full_idx {
@@ -4326,22 +6502,28 @@ pub fn route_design_v2_with_debug(
                     } else {
                         (plane_idx, pad_full_idx)
                     };
-                    // Reserve on each SIGNAL layer strictly between (exclusive
-                    // of pad layer and plane layer themselves).
-                    for full_i in (lo+1)..hi {
+                    for full_i in (lo + 1)..hi {
                         if let Some(&sig_i) = signal_full_to_signal.get(&full_i) {
                             initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                                px, py, reserve_r, reserve_r, 0.0, real_net, sig_i));
+                                px, py, reserve_r, reserve_r, 0.0, real_net, sig_i,
+                            ));
                             reserved += 1;
                         }
                     }
                 }
             }
         }
-        eprintln!("  microvia reservations: {} on inner signal layers", reserved);
+        eprintln!(
+            "  microvia reservations: {} on inner signal layers",
+            reserved
+        );
     }
 
-    eprintln!("  V2 router: {} nets, {} initial obstacles", net_pins.len(), initial_obs.len());
+    eprintln!(
+        "  V2 router: {} nets, {} initial obstacles",
+        net_pins.len(),
+        initial_obs.len()
+    );
 
     // 2b. Phase 1 Task 1.5: BGA fanout pre-pass. For every BGA-sourced
     // signal net, emit a microvia + stub that escapes the BGA pad onto
@@ -4371,9 +6553,18 @@ pub fn route_design_v2_with_debug(
             pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
             for (net, pads) in &pad_pos_sorted {
                 for &(px, py, hw, hh, layer, _shape, _rratio) in *pads {
-                    if hw < 0.05 && hh < 0.05 && !net.starts_with("__") { continue; }
+                    if hw < 0.05 && hh < 0.05 && !net.starts_with("__") {
+                        continue;
+                    }
                     bga_obs_vec.push(crate::obstacles::Obstacle::from_pad(
-                        px, py, hw, hh, bga_inflate, net, layer));
+                        px,
+                        py,
+                        hw,
+                        hh,
+                        bga_inflate,
+                        net,
+                        layer,
+                    ));
                 }
             }
             let mut fanout_obs = crate::obstacles::LayeredObstacles::new(bga_obs_vec);
@@ -4425,7 +6616,9 @@ pub fn route_design_v2_with_debug(
                     // (shouldn't happen post-config-validation), use a
                     // generic "Layer{idx}" placeholder so the bug is
                     // visible rather than silently miscoded.
-                    let layer_name = config.stackup.layer_names
+                    let layer_name = config
+                        .stackup
+                        .layer_names
                         .get(escape.fanout_layer as usize)
                         .cloned()
                         .unwrap_or_else(|| format!("Layer{}", escape.fanout_layer));
@@ -4461,11 +6654,15 @@ pub fn route_design_v2_with_debug(
                     diameter: microvia.pad_diameter,
                     drill: microvia.drill,
                     layers: (
-                        config.stackup.layer_names
+                        config
+                            .stackup
+                            .layer_names
                             .get(escape.fanout_layer as usize)
                             .cloned()
                             .unwrap_or_else(|| format!("Layer{}", escape.fanout_layer)),
-                        config.stackup.layer_names
+                        config
+                            .stackup
+                            .layer_names
                             .get(escape.inner_layer as usize)
                             .cloned()
                             .unwrap_or_else(|| format!("Layer{}", escape.inner_layer)),
@@ -4486,11 +6683,15 @@ pub fn route_design_v2_with_debug(
                         diameter: sps.pad_diameter,
                         drill: sps.drill,
                         layers: (
-                            config.stackup.layer_names
+                            config
+                                .stackup
+                                .layer_names
                                 .get(escape.inner_layer as usize)
                                 .cloned()
                                 .unwrap_or_else(|| format!("Layer{}", escape.inner_layer)),
-                            config.stackup.layer_names
+                            config
+                                .stackup
+                                .layer_names
                                 .get(stacked_to as usize)
                                 .cloned()
                                 .unwrap_or_else(|| format!("Layer{}", stacked_to)),
@@ -4512,20 +6713,32 @@ pub fn route_design_v2_with_debug(
                     if let Some(mid) = escape.mid_point {
                         // L-shaped escape: two obstacle segments.
                         initial_obs.push(crate::obstacles::Obstacle::from_segment(
-                            escape.pad_position.0, escape.pad_position.1,
-                            mid.0, mid.1,
-                            stub_half, &escape.net_name, escape.fanout_layer,
+                            escape.pad_position.0,
+                            escape.pad_position.1,
+                            mid.0,
+                            mid.1,
+                            stub_half,
+                            &escape.net_name,
+                            escape.fanout_layer,
                         ));
                         initial_obs.push(crate::obstacles::Obstacle::from_segment(
-                            mid.0, mid.1,
-                            escape.escape_position.0, escape.escape_position.1,
-                            stub_half, &escape.net_name, escape.fanout_layer,
+                            mid.0,
+                            mid.1,
+                            escape.escape_position.0,
+                            escape.escape_position.1,
+                            stub_half,
+                            &escape.net_name,
+                            escape.fanout_layer,
                         ));
                     } else {
                         initial_obs.push(crate::obstacles::Obstacle::from_segment(
-                            escape.pad_position.0, escape.pad_position.1,
-                            escape.escape_position.0, escape.escape_position.1,
-                            stub_half, &escape.net_name, escape.fanout_layer,
+                            escape.pad_position.0,
+                            escape.pad_position.1,
+                            escape.escape_position.0,
+                            escape.escape_position.1,
+                            stub_half,
+                            &escape.net_name,
+                            escape.fanout_layer,
                         ));
                     }
                 }
@@ -4533,8 +6746,13 @@ pub fn route_design_v2_with_debug(
                 let via_half = microvia.pad_diameter / 2.0;
                 for l in [escape.fanout_layer, escape.inner_layer] {
                     initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                        escape.escape_position.0, escape.escape_position.1,
-                        via_half, via_half, config.clearance, &escape.net_name, l,
+                        escape.escape_position.0,
+                        escape.escape_position.1,
+                        via_half,
+                        via_half,
+                        config.clearance,
+                        &escape.net_name,
+                        l,
                     ));
                 }
                 // Stacked microvia obstacles across its full layer span so
@@ -4548,8 +6766,13 @@ pub fn route_design_v2_with_debug(
                     let hi = escape.inner_layer.max(stacked_to);
                     for l in lo..=hi {
                         initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                            escape.escape_position.0, escape.escape_position.1,
-                            s_half, s_half, config.clearance, &escape.net_name, l,
+                            escape.escape_position.0,
+                            escape.escape_position.1,
+                            s_half,
+                            s_half,
+                            config.clearance,
+                            &escape.net_name,
+                            l,
                         ));
                     }
                 }
@@ -4561,7 +6784,11 @@ pub fn route_design_v2_with_debug(
     let mut suppressed_fanout_nets: std::collections::HashSet<String> =
         std::collections::HashSet::new();
     let mut result = route_all_nets_3d_with_overrides_and_suppression(
-        &net_pins, &initial_obs, config, debug_dir, &escape_overrides,
+        &net_pins,
+        &initial_obs,
+        config,
+        debug_dir,
+        &escape_overrides,
         Some(&mut suppressed_fanout_nets),
     );
     // Strip fanout artefacts for nets where the locked route failed and
@@ -4572,7 +6799,8 @@ pub fn route_design_v2_with_debug(
             "  BGA fanout: suppressed {} orphaned fanout escape(s) ({})",
             suppressed_fanout_nets.len(),
             {
-                let mut names: Vec<&str> = suppressed_fanout_nets.iter().map(|s| s.as_str()).collect();
+                let mut names: Vec<&str> =
+                    suppressed_fanout_nets.iter().map(|s| s.as_str()).collect();
                 names.sort();
                 names.join(", ")
             }
@@ -4646,11 +6874,21 @@ pub fn route_design_v2_with_debug(
             );
         }
         let pv = crate::power_vias::place_power_vias_bounded(
-            &clean_routes, &clean_vias, pad_pos, &plane_map, &config.stackup,
-            Some(&bb), Some(&all_layers));
+            &clean_routes,
+            &clean_vias,
+            pad_pos,
+            &plane_map,
+            &config.stackup,
+            Some(&bb),
+            Some(&all_layers),
+        );
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);
-        eprintln!("  Power vias: {} added ({} total)", result.vias.len() - before, result.vias.len());
+        eprintln!(
+            "  Power vias: {} added ({} total)",
+            result.vias.len() - before,
+            result.vias.len()
+        );
     }
 
     // ----- 5. Post-routing global via-vs-track collision sweep -----
@@ -4693,190 +6931,131 @@ pub fn route_design_v2_with_debug(
         to_rescue.dedup();
 
         let mut rescued_count = 0usize;
-        let via_r = config.via_diameter * 0.5 + config.clearance;
-        eprintln!("  rescue: attempting {} nets: {:?}", to_rescue.len(), to_rescue);
+        eprintln!(
+            "  rescue: attempting {} nets: {:?}",
+            to_rescue.len(),
+            to_rescue
+        );
         // Two passes: first at full netclass clearance (0.15mm), then any
         // still-failing nets get a second attempt at DRU-floor clearance
         // (0.05mm). Post-rescue sweep catches any shorts the looser pass
         // creates, so downside is bounded.
         let clearance_passes: [f64; 2] = [0.15, 0.05];
         for pass_idx in 0..2 {
-          let rescue_clearance = clearance_passes[pass_idx];
-          if pass_idx > 0 {
-              eprintln!("  rescue: retry pass with clearance={}", rescue_clearance);
-          }
-          let remaining: Vec<String> = if pass_idx == 0 {
-              to_rescue.clone()
-          } else {
-              result.failed.iter()
-                  .filter(|n| pad_pos.contains_key(n.as_str()) && to_rescue.contains(n))
-                  .cloned()
-                  .collect()
-          };
-          for net_name in &remaining {
-            // Need at least 2 pins (pad positions).
-            let pins = match pad_pos.get(net_name.as_str()) {
-                Some(p) if p.len() >= 2 => p,
-                _ => continue,
+            let rescue_clearance = clearance_passes[pass_idx];
+            if pass_idx > 0 {
+                eprintln!("  rescue: retry pass with clearance={}", rescue_clearance);
+            }
+            let remaining: Vec<String> = if pass_idx == 0 {
+                to_rescue.clone()
+            } else {
+                result
+                    .failed
+                    .iter()
+                    .filter(|n| pad_pos.contains_key(n.as_str()) && to_rescue.contains(n))
+                    .cloned()
+                    .collect()
             };
-            // Build a fresh obstacle set: all current traces, vias, and
-            // foreign pads, but NOT this net's own pads/traces.
-            // Use the per-pass clearance.
-            let mut obs_vec: Vec<crate::obstacles::Obstacle> = Vec::new();
-            let inflate = config.trace_width / 2.0 + rescue_clearance;
-            // Foreign pads (sorted iteration for determinism)
-            let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
-            pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
-            for (obs_net, pads) in pad_pos_sorted {
-                let real = obs_net
-                    .strip_prefix("__pad_obstacle__")
-                    .unwrap_or(obs_net.as_str());
-                if real == net_name.as_str() { continue; }
-                if obs_net.starts_with("__pth_obstacle__") {
-                    // Through-hole — all layers.
-                    for &(x, y, hw, hh, _, _, _) in pads {
-                        if hw < 0.05 && hh < 0.05 { continue; }
-                        obs_vec.push(crate::obstacles::Obstacle::from_pad(
-                            x, y, hw, hh, inflate, real, crate::obstacles::LAYER_ALL));
-                    }
+            for net_name in &remaining {
+                // Need at least 2 pins (pad positions).
+                let pins = match pad_pos.get(net_name.as_str()) {
+                    Some(p) if p.len() >= 2 => p,
+                    _ => continue,
+                };
+                let obstacles = build_rescue_obstacles(
+                    net_name.as_str(),
+                    &result,
+                    pad_pos,
+                    config,
+                    rescue_clearance,
+                );
+
+                let guided_hints: Vec<GuidedRescueHint> = config
+                    .guided_rescue_hints
+                    .iter()
+                    .filter(|hint| hint.net_name == *net_name)
+                    .cloned()
+                    .collect();
+                if let Some((net_routes, net_vias)) = attempt_guided_rescue(
+                    net_name.as_str(),
+                    &guided_hints,
+                    &result,
+                    &obstacles,
+                    config,
+                ) {
+                    eprintln!(
+                        "  rescue: {} re-routed ({} segs, {} vias)",
+                        net_name,
+                        net_routes.len(),
+                        net_vias.len()
+                    );
+                    result.routes.extend(net_routes);
+                    result.vias.extend(net_vias);
+                    result.failed.retain(|n| n != net_name);
+                    rescued_count += 1;
                     continue;
                 }
-                for &(x, y, hw, hh, layer, _, _) in pads {
-                    if hw < 0.05 && hh < 0.05 { continue; }
-                    obs_vec.push(crate::obstacles::Obstacle::from_pad(
-                        x, y, hw, hh, inflate, real, layer));
-                }
-            }
-            // Committed traces. Obstacles must be indexed by SIGNAL-layer
-            // position (the LayeredObstacles space the A* uses), not the
-            // full stackup (which includes planes). A B.Cu obstacle at
-            // full-stack index 5 would be silently dropped when the
-            // LayeredObstacles has only 4 signal layers.
-            for route in &result.routes {
-                if route.net_name == *net_name { continue; }
-                let rlayer = match config.stackup.layer_names.iter().position(|l| l == &route.layer) {
-                    Some(i) => i as u8,
-                    None => continue,
-                };
-                for w in route.points.windows(2) {
-                    obs_vec.push(crate::obstacles::Obstacle::from_segment(
-                        w[0].0, w[0].1, w[1].0, w[1].1,
-                        route.width * 0.5 + rescue_clearance,
-                        &route.net_name, rlayer,
-                    ));
-                }
-            }
-            // Committed vias (all-layer obstacle)
-            for via in &result.vias {
-                if via.net_name == *net_name { continue; }
-                let vr = via.diameter * 0.5 + rescue_clearance;
-                obs_vec.push(crate::obstacles::Obstacle {
-                    x_min: via.x - vr, y_min: via.y - vr,
-                    x_max: via.x + vr, y_max: via.y + vr,
-                    net: via.net_name.clone(),
-                    layer: crate::obstacles::LAYER_ALL,
-                });
-            }
-            let obstacles = crate::obstacles::LayeredObstacles::with_num_layers(
-                config.stackup.num_layers, obs_vec,
-            );
-            // Try to route consecutive pin pairs (simple chain). A real MST
-            // would be better, but consecutive works for 2-pin nets (the
-            // common case for dropped signals like +5V P1->C2).
-            let mut net_routes: Vec<RouteResult> = Vec::new();
-            let mut net_vias: Vec<ViaResult> = Vec::new();
-            let mut all_ok = true;
-            for w in pins.windows(2) {
-                let (sx, sy, _, _, sl, _, _) = w[0];
-                let (tx, ty, _, _, tl, _, _) = w[1];
-                let r = route_one_net_3d(
-                    net_name.as_str(),
-                    (sx, sy, sl), (tx, ty, tl),
-                    &obstacles, &config.stackup, &config.cost_model,
-                    config.trace_width, 0.05,
-                );
-                match r {
-                    Some((route3d, vias)) => {
-                        // A* emits layer indices in signal-layer space
-                        // (F.Cu, In1.Cu, In4.Cu, B.Cu for our board), not
-                        // full-stack. Use config.stackup.layer_names to
-                        // convert to KiCad layer names.
-                        let sig_layers = &config.stackup.layer_names;
-                        // Convert Route3D → per-layer RouteResult polylines.
-                        let mut current_layer: Option<u8> = None;
-                        let mut current_pts: Vec<(f64, f64)> = Vec::new();
-                        for seg in &route3d.segments {
-                            if Some(seg.layer) != current_layer {
-                                if current_pts.len() >= 2 {
-                                    let l = current_layer.unwrap_or(0);
-                                    let lname = sig_layers.get(l as usize)
-                                        .cloned().unwrap_or_default();
-                                    net_routes.push(RouteResult {
-                                        net_name: net_name.clone(),
-                                        points: std::mem::take(&mut current_pts),
-                                        layer: lname,
-                                        width: route3d.width,
-                                    });
-                                }
-                                current_layer = Some(seg.layer);
-                                current_pts.clear();
-                                current_pts.push(seg.a);
-                                current_pts.push(seg.b);
-                            } else {
-                                let last = current_pts.last().copied();
-                                if last.map_or(true, |p| (p.0-seg.a.0).abs()>1e-9 || (p.1-seg.a.1).abs()>1e-9) {
-                                    current_pts.push(seg.a);
-                                }
-                                current_pts.push(seg.b);
-                            }
-                        }
-                        if current_pts.len() >= 2 {
-                            let l = current_layer.unwrap_or(0);
-                            let lname = sig_layers.get(l as usize)
-                                .cloned().unwrap_or_default();
-                            net_routes.push(RouteResult {
-                                net_name: net_name.clone(),
-                                points: current_pts,
-                                layer: lname,
-                                width: route3d.width,
-                            });
-                        }
-                        for v in vias {
-                            let from_name = sig_layers.get(v.from_layer as usize)
-                                .cloned().unwrap_or_default();
-                            let to_name = sig_layers.get(v.to_layer as usize)
-                                .cloned().unwrap_or_default();
-                            let (l1, l2) = if v.from_layer <= v.to_layer {
-                                (from_name, to_name)
-                            } else { (to_name, from_name) };
-                            net_vias.push(ViaResult {
-                                net_name: net_name.clone(),
-                                x: v.x, y: v.y,
-                                diameter: config.via_diameter,
-                                drill: config.via_drill,
-                                layers: (l1, l2),
-                            });
+                // Try to route consecutive pin pairs (simple chain). A real MST
+                // would be better, but consecutive works for 2-pin nets (the
+                // common case for dropped signals like +5V P1->C2).
+                let mut net_routes: Vec<RouteResult> = Vec::new();
+                let mut net_vias: Vec<ViaResult> = Vec::new();
+                let mut all_ok = true;
+                for w in pins.windows(2) {
+                    let (sx, sy, _, _, sl, _, _) = w[0];
+                    let (tx, ty, _, _, tl, _, _) = w[1];
+                    let r = route_one_net_3d(
+                        net_name.as_str(),
+                        (sx, sy, sl),
+                        (tx, ty, tl),
+                        &obstacles,
+                        &config.stackup,
+                        &config.cost_model,
+                        config.trace_width,
+                        0.05,
+                    );
+                    match r {
+                        Some((route3d, vias)) => extend_route_results_from_route3d(
+                            net_name.as_str(),
+                            &route3d,
+                            &vias,
+                            config,
+                            &mut net_routes,
+                            &mut net_vias,
+                        ),
+                        None => {
+                            all_ok = false;
+                            break;
                         }
                     }
-                    None => { all_ok = false; break; }
+                }
+                if all_ok && !net_routes.is_empty() {
+                    eprintln!(
+                        "  rescue: {} re-routed ({} segs, {} vias)",
+                        net_name,
+                        net_routes.len(),
+                        net_vias.len()
+                    );
+                    result.routes.extend(net_routes);
+                    result.vias.extend(net_vias);
+                    result.failed.retain(|n| n != net_name);
+                    rescued_count += 1;
+                } else {
+                    eprintln!(
+                        "  rescue[pass{}]: {} FAILED (all_ok={}, routes={})",
+                        pass_idx,
+                        net_name,
+                        all_ok,
+                        net_routes.len()
+                    );
                 }
             }
-            let _ = via_r;
-            if all_ok && !net_routes.is_empty() {
-                eprintln!("  rescue: {} re-routed ({} segs, {} vias)",
-                    net_name, net_routes.len(), net_vias.len());
-                result.routes.extend(net_routes);
-                result.vias.extend(net_vias);
-                result.failed.retain(|n| n != net_name);
-                rescued_count += 1;
-            } else {
-                eprintln!("  rescue[pass{}]: {} FAILED (all_ok={}, routes={})",
-                    pass_idx, net_name, all_ok, net_routes.len());
-            }
-          }
         }
         if rescued_count > 0 {
-            eprintln!("  rescue: {} nets recovered (before validation)", rescued_count);
+            eprintln!(
+                "  rescue: {} nets recovered (before validation)",
+                rescued_count
+            );
             sweep_via_track_collisions(&mut result, &all_layers, "post-rescue");
             sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-rescue");
             // Compare: did rescue help? pre_rescue has full failed list;
@@ -4884,11 +7063,21 @@ pub fn route_design_v2_with_debug(
             if result.failed.len() >= pre_rescue.failed.len() {
                 eprintln!(
                     "  rescue: post-sweep failed {} >= pre-rescue {} — reverting",
-                    result.failed.len(), pre_rescue.failed.len(),
+                    result.failed.len(),
+                    pre_rescue.failed.len(),
                 );
                 result = pre_rescue;
             }
         }
+    }
+
+    // ----- 8. DRC-guided local patch pass -----
+    // Search-and-repair flows fix short local topology gaps after the main
+    // route has stabilized. Use previous-round DRC hints against the CURRENT
+    // round's routed fragments so nets that never landed in `result.failed`
+    // still get a chance to close their last pad↔via or via↔track gap.
+    if let Some(ref pad_pos) = config.pad_positions {
+        run_guided_patch_pass(&mut result, &all_layers, pad_pos, config);
     }
 
     result
@@ -4897,8 +7086,8 @@ pub fn route_design_v2_with_debug(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use designgraph::model::*;
     use designgraph::model::placement::{Placement, Position};
+    use designgraph::model::*;
     use indexmap::IndexMap;
     use std::collections::HashMap as StdHashMap;
 
@@ -4955,10 +7144,15 @@ mod tests {
         assert_eq!(degree_0, 1, "BGA pin should have one tree edge");
         // Pin 0's edge connects it to one of the cluster pins
         let pin0_edge = edges.iter().find(|&&(a, b)| a == 0 || b == 0).unwrap();
-        let other = if pin0_edge.0 == 0 { pin0_edge.1 } else { pin0_edge.0 };
+        let other = if pin0_edge.0 == 0 {
+            pin0_edge.1
+        } else {
+            pin0_edge.0
+        };
         assert!(
             other == 1 || other == 2 || other == 3,
-            "BGA edge should reach a cap (got pin {})", other
+            "BGA edge should reach a cap (got pin {})",
+            other
         );
     }
 
@@ -4978,7 +7172,8 @@ mod tests {
         let first = edges[0];
         assert!(
             first.0 == 0 || first.1 == 0,
-            "first MST edge must include pin 0 (got {:?})", first
+            "first MST edge must include pin 0 (got {:?})",
+            first
         );
     }
 
@@ -4997,10 +7192,84 @@ mod tests {
     }
 
     #[test]
+    fn coarse_guides_emit_staged_waypoints_for_long_branch() {
+        let stackup = Stackup::synthetic_4layer();
+        let obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, Vec::new());
+        let guides = build_coarse_branch_guides(
+            "N1",
+            (0.0, 0.0, 0),
+            (30.0, 0.0, 0),
+            &obstacles,
+            &stackup,
+            None,
+            0.0,
+        );
+        assert!(
+            !guides.is_empty(),
+            "long branch should emit at least one staged guide: {:?}",
+            guides
+        );
+        assert!(
+            guides
+                .iter()
+                .all(|guide| !guide.waypoints.is_empty() && guide.waypoints.len() <= 4),
+            "guide waypoints should stay bounded: {:?}",
+            guides
+        );
+    }
+
+    #[test]
+    fn coarse_guides_detour_around_barrier() {
+        let stackup = Stackup::synthetic_4layer();
+        let obstacles = LayeredObstacles::with_num_layers(
+            stackup.num_layers,
+            vec![crate::obstacles::Obstacle {
+                x_min: 14.5,
+                y_min: -2.0,
+                x_max: 15.5,
+                y_max: 2.0,
+                net: "BLOCK".to_string(),
+                layer: crate::obstacles::LAYER_ALL,
+            }],
+        );
+        let guides = build_coarse_branch_guides(
+            "N1",
+            (0.0, 0.0, 0),
+            (30.0, 0.0, 0),
+            &obstacles,
+            &stackup,
+            None,
+            0.0,
+        );
+        assert!(!guides.is_empty(), "expected at least one coarse detour guide");
+        assert!(
+            guides
+                .iter()
+                .any(|guide| guide.waypoints.iter().any(|&(_, y)| y.abs() > 2.0)),
+            "guide should leave the blocked corridor: {:?}",
+            guides
+        );
+    }
+
+    #[test]
     fn route_simple_two_component_net() {
         let mut positions = StdHashMap::new();
-        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
-        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        positions.insert(
+            "R1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
 
         let mut r1_pins = IndexMap::new();
         r1_pins.insert("1".to_string(), "net1".to_string());
@@ -5040,14 +7309,12 @@ mod tests {
                     pins: r2_pins,
                 },
             ],
-            nets: vec![
-                Net {
-                    name: "net1".to_string(),
-                    pins: vec!["R1.1".to_string(), "R2.1".to_string()],
-                    port: None,
-                    class: None,
-                },
-            ],
+            nets: vec![Net {
+                name: "net1".to_string(),
+                pins: vec!["R1.1".to_string(), "R2.1".to_string()],
+                port: None,
+                class: None,
+            }],
             constraints: None,
             placement: Some(Placement { positions }),
             routing: None,
@@ -5057,7 +7324,12 @@ mod tests {
         let config = RoutingConfig::default();
         let result = route_design(&design, &config);
 
-        assert_eq!(result.failed.len(), 0, "expected 0 failed nets, got {:?}", result.failed);
+        assert_eq!(
+            result.failed.len(),
+            0,
+            "expected 0 failed nets, got {:?}",
+            result.failed
+        );
         assert_eq!(result.routes.len(), 1);
         assert_eq!(result.routes[0].net_name, "net1");
         assert!(result.routes[0].points.len() >= 2);
@@ -5102,8 +7374,22 @@ mod tests {
     fn route_multilayer_simple() {
         // Same as route_simple_two_component_net but with multilayer enabled.
         let mut positions = StdHashMap::new();
-        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
-        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        positions.insert(
+            "R1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
 
         let mut r1_pins = IndexMap::new();
         r1_pins.insert("1".to_string(), "net1".to_string());
@@ -5143,14 +7429,12 @@ mod tests {
                     pins: r2_pins,
                 },
             ],
-            nets: vec![
-                Net {
-                    name: "net1".to_string(),
-                    pins: vec!["R1.1".to_string(), "R2.1".to_string()],
-                    port: None,
-                    class: None,
-                },
-            ],
+            nets: vec![Net {
+                name: "net1".to_string(),
+                pins: vec!["R1.1".to_string(), "R2.1".to_string()],
+                port: None,
+                class: None,
+            }],
             constraints: None,
             placement: Some(Placement { positions }),
             routing: None,
@@ -5164,11 +7448,23 @@ mod tests {
         };
         let result = route_design(&design, &config);
 
-        assert_eq!(result.failed.len(), 0, "expected 0 failed nets, got {:?}", result.failed);
-        assert!(!result.routes.is_empty(), "should have at least one trace segment");
+        assert_eq!(
+            result.failed.len(),
+            0,
+            "expected 0 failed nets, got {:?}",
+            result.failed
+        );
+        assert!(
+            !result.routes.is_empty(),
+            "should have at least one trace segment"
+        );
 
         // With no obstacles, should stay on one layer (no vias).
-        assert!(result.vias.is_empty(), "no vias expected for unobstructed route, got {}", result.vias.len());
+        assert!(
+            result.vias.is_empty(),
+            "no vias expected for unobstructed route, got {}",
+            result.vias.len()
+        );
     }
 
     #[test]
@@ -5209,10 +7505,38 @@ mod tests {
         // With trace-as-obstacle, the second net should be forced to use a via
         // or route around. Without it, both would route straight through each other.
         let mut positions = StdHashMap::new();
-        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
-        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
-        positions.insert("R3".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
-        positions.insert("R4".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+        positions.insert(
+            "R1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R3".to_string(),
+            Position {
+                x: 50.0,
+                y: 10.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R4".to_string(),
+            Position {
+                x: 50.0,
+                y: 70.0,
+                rotation: 0.0,
+            },
+        );
 
         let mut r1_pins = IndexMap::new();
         r1_pins.insert("1".to_string(), "net_h".to_string());
@@ -5236,14 +7560,52 @@ mod tests {
                 stackup_vias: Vec::new(),
             },
             components: vec![
-                Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
-                Component { ref_: "R2".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r2_pins },
-                Component { ref_: "R3".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r3_pins },
-                Component { ref_: "R4".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r4_pins },
+                Component {
+                    ref_: "R1".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r1_pins,
+                },
+                Component {
+                    ref_: "R2".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r2_pins,
+                },
+                Component {
+                    ref_: "R3".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r3_pins,
+                },
+                Component {
+                    ref_: "R4".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r4_pins,
+                },
             ],
             nets: vec![
-                Net { name: "net_h".to_string(), pins: vec!["R1.1".to_string(), "R2.1".to_string()], port: None, class: None },
-                Net { name: "net_v".to_string(), pins: vec!["R3.1".to_string(), "R4.1".to_string()], port: None, class: None },
+                Net {
+                    name: "net_h".to_string(),
+                    pins: vec!["R1.1".to_string(), "R2.1".to_string()],
+                    port: None,
+                    class: None,
+                },
+                Net {
+                    name: "net_v".to_string(),
+                    pins: vec!["R3.1".to_string(), "R4.1".to_string()],
+                    port: None,
+                    class: None,
+                },
             ],
             constraints: None,
             placement: Some(Placement { positions }),
@@ -5258,7 +7620,12 @@ mod tests {
             ..RoutingConfig::default()
         };
         let result = route_design(&design, &config);
-        assert_eq!(result.failed.len(), 0, "both nets should route on single layer, failed: {:?}", result.failed);
+        assert_eq!(
+            result.failed.len(),
+            0,
+            "both nets should route on single layer, failed: {:?}",
+            result.failed
+        );
         assert_eq!(result.routes.len(), 2);
 
         // V2 router uses PathFinder negotiation — both nets route successfully.
@@ -5274,14 +7641,56 @@ mod tests {
         // (obstacle corner nodes) to find paths between close traces.
         let mut positions = StdHashMap::new();
         // Net1: horizontal at y=39.4
-        positions.insert("A1".to_string(), Position { x: 10.0, y: 39.4, rotation: 0.0 });
-        positions.insert("A2".to_string(), Position { x: 90.0, y: 39.4, rotation: 0.0 });
+        positions.insert(
+            "A1".to_string(),
+            Position {
+                x: 10.0,
+                y: 39.4,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "A2".to_string(),
+            Position {
+                x: 90.0,
+                y: 39.4,
+                rotation: 0.0,
+            },
+        );
         // Net2: horizontal at y=40.6 — 1.2mm gap (barely fits 0.55mm trace+clearance)
-        positions.insert("B1".to_string(), Position { x: 10.0, y: 40.6, rotation: 0.0 });
-        positions.insert("B2".to_string(), Position { x: 90.0, y: 40.6, rotation: 0.0 });
+        positions.insert(
+            "B1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.6,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "B2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.6,
+                rotation: 0.0,
+            },
+        );
         // Net3: left-to-right through the 1.2mm gap (y=40)
-        positions.insert("C1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
-        positions.insert("C2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        positions.insert(
+            "C1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "C2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
 
         let mk = |net: &str| {
             let mut pins = IndexMap::new();
@@ -5291,22 +7700,85 @@ mod tests {
 
         let design = DesignGraph {
             board: Board {
-                name: "corridor".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 2, stackup: None,
-                net_classes: Vec::new(), stackup_vias: Vec::new(),
+                name: "corridor".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 2,
+                stackup: None,
+                net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
             },
             components: vec![
-                Component { ref_: "A1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n1") },
-                Component { ref_: "A2".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n1") },
-                Component { ref_: "B1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n2") },
-                Component { ref_: "B2".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n2") },
-                Component { ref_: "C1".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n3") },
-                Component { ref_: "C2".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("n3") },
+                Component {
+                    ref_: "A1".to_string(),
+                    value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("n1"),
+                },
+                Component {
+                    ref_: "A2".to_string(),
+                    value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("n1"),
+                },
+                Component {
+                    ref_: "B1".to_string(),
+                    value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("n2"),
+                },
+                Component {
+                    ref_: "B2".to_string(),
+                    value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("n2"),
+                },
+                Component {
+                    ref_: "C1".to_string(),
+                    value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("n3"),
+                },
+                Component {
+                    ref_: "C2".to_string(),
+                    value: "R".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("n3"),
+                },
             ],
             nets: vec![
-                Net { name: "n1".to_string(), pins: vec!["A1.1".to_string(), "A2.1".to_string()], port: None, class: None },
-                Net { name: "n2".to_string(), pins: vec!["B1.1".to_string(), "B2.1".to_string()], port: None, class: None },
-                Net { name: "n3".to_string(), pins: vec!["C1.1".to_string(), "C2.1".to_string()], port: None, class: None },
+                Net {
+                    name: "n1".to_string(),
+                    pins: vec!["A1.1".to_string(), "A2.1".to_string()],
+                    port: None,
+                    class: None,
+                },
+                Net {
+                    name: "n2".to_string(),
+                    pins: vec!["B1.1".to_string(), "B2.1".to_string()],
+                    port: None,
+                    class: None,
+                },
+                Net {
+                    name: "n3".to_string(),
+                    pins: vec!["C1.1".to_string(), "C2.1".to_string()],
+                    port: None,
+                    class: None,
+                },
             ],
             constraints: None,
             placement: Some(Placement { positions }),
@@ -5324,7 +7796,8 @@ mod tests {
         let result = route_design(&design, &config);
 
         assert_eq!(
-            result.failed.len(), 0,
+            result.failed.len(),
+            0,
             "all 3 nets should route through corridor, failed: {:?}",
             result.failed
         );
@@ -5346,32 +7819,114 @@ mod tests {
             let ref_l = format!("H{}L", i);
             let ref_r = format!("H{}R", i);
             let net = format!("horiz_{}", i);
-            positions.insert(ref_l.clone(), Position { x: 20.0, y, rotation: 0.0 });
-            positions.insert(ref_r.clone(), Position { x: 80.0, y, rotation: 0.0 });
-            let mut pl = IndexMap::new(); pl.insert("1".to_string(), net.clone());
-            let mut pr = IndexMap::new(); pr.insert("1".to_string(), net.clone());
-            components.push(Component { ref_: ref_l.clone(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pl });
-            components.push(Component { ref_: ref_r.clone(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pr });
-            nets.push(Net { name: net, pins: vec![format!("{}.1", ref_l), format!("{}.1", ref_r)], port: None, class: None });
+            positions.insert(
+                ref_l.clone(),
+                Position {
+                    x: 20.0,
+                    y,
+                    rotation: 0.0,
+                },
+            );
+            positions.insert(
+                ref_r.clone(),
+                Position {
+                    x: 80.0,
+                    y,
+                    rotation: 0.0,
+                },
+            );
+            let mut pl = IndexMap::new();
+            pl.insert("1".to_string(), net.clone());
+            let mut pr = IndexMap::new();
+            pr.insert("1".to_string(), net.clone());
+            components.push(Component {
+                ref_: ref_l.clone(),
+                value: "R".to_string(),
+                footprint: "Resistor_SMD:R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: pl,
+            });
+            components.push(Component {
+                ref_: ref_r.clone(),
+                value: "R".to_string(),
+                footprint: "Resistor_SMD:R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: pr,
+            });
+            nets.push(Net {
+                name: net,
+                pins: vec![format!("{}.1", ref_l), format!("{}.1", ref_r)],
+                port: None,
+                class: None,
+            });
         }
 
         // 6th net: vertical, pins are AT the same Y as horizontal nets
         // (pin VT at y=20 = same as horiz_0, pin VB at y=60 = same as horiz_4)
         // This means VT is INSIDE horiz_0's trace AABB.
-        positions.insert("VT".to_string(), Position { x: 50.0, y: 20.0, rotation: 0.0 });
-        positions.insert("VB".to_string(), Position { x: 50.0, y: 60.0, rotation: 0.0 });
-        let mut pvt = IndexMap::new(); pvt.insert("1".to_string(), "vert".to_string());
-        let mut pvb = IndexMap::new(); pvb.insert("1".to_string(), "vert".to_string());
-        components.push(Component { ref_: "VT".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pvt });
-        components.push(Component { ref_: "VB".to_string(), value: "R".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: pvb });
-        nets.push(Net { name: "vert".to_string(), pins: vec!["VT.1".to_string(), "VB.1".to_string()], port: None, class: None });
+        positions.insert(
+            "VT".to_string(),
+            Position {
+                x: 50.0,
+                y: 20.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "VB".to_string(),
+            Position {
+                x: 50.0,
+                y: 60.0,
+                rotation: 0.0,
+            },
+        );
+        let mut pvt = IndexMap::new();
+        pvt.insert("1".to_string(), "vert".to_string());
+        let mut pvb = IndexMap::new();
+        pvb.insert("1".to_string(), "vert".to_string());
+        components.push(Component {
+            ref_: "VT".to_string(),
+            value: "R".to_string(),
+            footprint: "Resistor_SMD:R_0402".to_string(),
+            mpn: None,
+            subcircuit: None,
+            pins: pvt,
+        });
+        components.push(Component {
+            ref_: "VB".to_string(),
+            value: "R".to_string(),
+            footprint: "Resistor_SMD:R_0402".to_string(),
+            mpn: None,
+            subcircuit: None,
+            pins: pvb,
+        });
+        nets.push(Net {
+            name: "vert".to_string(),
+            pins: vec!["VT.1".to_string(), "VB.1".to_string()],
+            port: None,
+            class: None,
+        });
 
         let design = DesignGraph {
-            board: Board { name: "dense".to_string(), description: None, revision: None, width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
-            components, nets,
+            board: Board {
+                name: "dense".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+                net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
+            },
+            components,
+            nets,
             constraints: None,
             placement: Some(Placement { positions }),
-            routing: None, violations: vec![],
+            routing: None,
+            violations: vec![],
         };
 
         // Single layer first: vert net must detour around all 5 traces
@@ -5386,7 +7941,8 @@ mod tests {
         // It must find a path around the end of each horizontal trace.
         // This SHOULD work — the obstacle corners provide detour nodes.
         assert_eq!(
-            result_sl.failed.len(), 0,
+            result_sl.failed.len(),
+            0,
             "all 6 nets should route on single layer via detour, failed: {:?}",
             result_sl.failed
         );
@@ -5401,7 +7957,8 @@ mod tests {
         };
         let result_ml = route_design(&design, &config_ml);
         assert_eq!(
-            result_ml.failed.len(), 0,
+            result_ml.failed.len(),
+            0,
             "all 6 nets should route multilayer, failed: {:?}",
             result_ml.failed
         );
@@ -5412,10 +7969,38 @@ mod tests {
         // Same crossing scenario but with multilayer. The second net should
         // use a via to B.Cu to cross the first net's trace on F.Cu.
         let mut positions = StdHashMap::new();
-        positions.insert("R1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
-        positions.insert("R2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
-        positions.insert("R3".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
-        positions.insert("R4".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+        positions.insert(
+            "R1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R3".to_string(),
+            Position {
+                x: 50.0,
+                y: 10.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "R4".to_string(),
+            Position {
+                x: 50.0,
+                y: 70.0,
+                rotation: 0.0,
+            },
+        );
 
         let mut r1_pins = IndexMap::new();
         r1_pins.insert("1".to_string(), "net_h".to_string());
@@ -5439,14 +8024,52 @@ mod tests {
                 stackup_vias: Vec::new(),
             },
             components: vec![
-                Component { ref_: "R1".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r1_pins },
-                Component { ref_: "R2".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r2_pins },
-                Component { ref_: "R3".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r3_pins },
-                Component { ref_: "R4".to_string(), value: "10k".to_string(), footprint: "Resistor_SMD:R_0402".to_string(), mpn: None, subcircuit: None, pins: r4_pins },
+                Component {
+                    ref_: "R1".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r1_pins,
+                },
+                Component {
+                    ref_: "R2".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r2_pins,
+                },
+                Component {
+                    ref_: "R3".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r3_pins,
+                },
+                Component {
+                    ref_: "R4".to_string(),
+                    value: "10k".to_string(),
+                    footprint: "Resistor_SMD:R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: r4_pins,
+                },
             ],
             nets: vec![
-                Net { name: "net_h".to_string(), pins: vec!["R1.1".to_string(), "R2.1".to_string()], port: None, class: None },
-                Net { name: "net_v".to_string(), pins: vec!["R3.1".to_string(), "R4.1".to_string()], port: None, class: None },
+                Net {
+                    name: "net_h".to_string(),
+                    pins: vec!["R1.1".to_string(), "R2.1".to_string()],
+                    port: None,
+                    class: None,
+                },
+                Net {
+                    name: "net_v".to_string(),
+                    pins: vec!["R3.1".to_string(), "R4.1".to_string()],
+                    port: None,
+                    class: None,
+                },
             ],
             constraints: None,
             placement: Some(Placement { positions }),
@@ -5462,7 +8085,12 @@ mod tests {
             ..RoutingConfig::default()
         };
         let result = route_design(&design, &config);
-        assert_eq!(result.failed.len(), 0, "both nets should route in multilayer, failed: {:?}", result.failed);
+        assert_eq!(
+            result.failed.len(),
+            0,
+            "both nets should route in multilayer, failed: {:?}",
+            result.failed
+        );
     }
 
     #[test]
@@ -5474,10 +8102,38 @@ mod tests {
         // a via to B.Cu to cross under net1. With AABB-only obstacles,
         // net2 crosses net1 on F.Cu because the AABB bypass lets it through.
         let mut positions = StdHashMap::new();
-        positions.insert("D1".to_string(), Position { x: 20.0, y: 60.0, rotation: 0.0 });
-        positions.insert("D2".to_string(), Position { x: 80.0, y: 20.0, rotation: 0.0 });
-        positions.insert("D3".to_string(), Position { x: 20.0, y: 20.0, rotation: 0.0 });
-        positions.insert("D4".to_string(), Position { x: 80.0, y: 60.0, rotation: 0.0 });
+        positions.insert(
+            "D1".to_string(),
+            Position {
+                x: 20.0,
+                y: 60.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "D2".to_string(),
+            Position {
+                x: 80.0,
+                y: 20.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "D3".to_string(),
+            Position {
+                x: 20.0,
+                y: 20.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "D4".to_string(),
+            Position {
+                x: 80.0,
+                y: 60.0,
+                rotation: 0.0,
+            },
+        );
 
         let mk = |net: &str| {
             let mut p = IndexMap::new();
@@ -5485,21 +8141,69 @@ mod tests {
             p
         };
         let design = DesignGraph {
-            board: Board { name: "diag".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
+            board: Board {
+                name: "diag".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+                net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
+            },
             components: vec![
-                Component { ref_: "D1".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
-                Component { ref_: "D2".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d1") },
-                Component { ref_: "D3".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d2") },
-                Component { ref_: "D4".to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk("d2") },
+                Component {
+                    ref_: "D1".to_string(),
+                    value: "R".to_string(),
+                    footprint: "R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("d1"),
+                },
+                Component {
+                    ref_: "D2".to_string(),
+                    value: "R".to_string(),
+                    footprint: "R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("d1"),
+                },
+                Component {
+                    ref_: "D3".to_string(),
+                    value: "R".to_string(),
+                    footprint: "R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("d2"),
+                },
+                Component {
+                    ref_: "D4".to_string(),
+                    value: "R".to_string(),
+                    footprint: "R_0402".to_string(),
+                    mpn: None,
+                    subcircuit: None,
+                    pins: mk("d2"),
+                },
             ],
             nets: vec![
-                Net { name: "d1".to_string(), pins: vec!["D1.1".to_string(), "D2.1".to_string()], port: None, class: None },
-                Net { name: "d2".to_string(), pins: vec!["D3.1".to_string(), "D4.1".to_string()], port: None, class: None },
+                Net {
+                    name: "d1".to_string(),
+                    pins: vec!["D1.1".to_string(), "D2.1".to_string()],
+                    port: None,
+                    class: None,
+                },
+                Net {
+                    name: "d2".to_string(),
+                    pins: vec!["D3.1".to_string(), "D4.1".to_string()],
+                    port: None,
+                    class: None,
+                },
             ],
             constraints: None,
             placement: Some(Placement { positions }),
-            routing: None, violations: vec![],
+            routing: None,
+            violations: vec![],
         };
 
         let config = RoutingConfig {
@@ -5511,8 +8215,12 @@ mod tests {
         };
         let result = route_design(&design, &config);
 
-        assert_eq!(result.failed.len(), 0,
-            "both diagonal nets should route, failed: {:?}", result.failed);
+        assert_eq!(
+            result.failed.len(),
+            0,
+            "both diagonal nets should route, failed: {:?}",
+            result.failed
+        );
 
         // V2 router may produce same-layer crossings in simple 2-net cases
         // since it optimizes for total wirelength across many nets rather than
@@ -5526,17 +8234,73 @@ mod tests {
         // crossing each other — using vias to switch layers.
         let mut positions = StdHashMap::new();
         // Net1: left→right (horizontal)
-        positions.insert("A1".to_string(), Position { x: 10.0, y: 40.0, rotation: 0.0 });
-        positions.insert("A2".to_string(), Position { x: 90.0, y: 40.0, rotation: 0.0 });
+        positions.insert(
+            "A1".to_string(),
+            Position {
+                x: 10.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "A2".to_string(),
+            Position {
+                x: 90.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
         // Net2: top→bottom (vertical)
-        positions.insert("B1".to_string(), Position { x: 50.0, y: 10.0, rotation: 0.0 });
-        positions.insert("B2".to_string(), Position { x: 50.0, y: 70.0, rotation: 0.0 });
+        positions.insert(
+            "B1".to_string(),
+            Position {
+                x: 50.0,
+                y: 10.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "B2".to_string(),
+            Position {
+                x: 50.0,
+                y: 70.0,
+                rotation: 0.0,
+            },
+        );
         // Net3: top-left→bottom-right (diagonal)
-        positions.insert("C1".to_string(), Position { x: 20.0, y: 15.0, rotation: 0.0 });
-        positions.insert("C2".to_string(), Position { x: 80.0, y: 65.0, rotation: 0.0 });
+        positions.insert(
+            "C1".to_string(),
+            Position {
+                x: 20.0,
+                y: 15.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "C2".to_string(),
+            Position {
+                x: 80.0,
+                y: 65.0,
+                rotation: 0.0,
+            },
+        );
         // Net4: bottom-left→top-right (diagonal)
-        positions.insert("D1".to_string(), Position { x: 20.0, y: 65.0, rotation: 0.0 });
-        positions.insert("D2".to_string(), Position { x: 80.0, y: 15.0, rotation: 0.0 });
+        positions.insert(
+            "D1".to_string(),
+            Position {
+                x: 20.0,
+                y: 65.0,
+                rotation: 0.0,
+            },
+        );
+        positions.insert(
+            "D2".to_string(),
+            Position {
+                x: 80.0,
+                y: 15.0,
+                rotation: 0.0,
+            },
+        );
 
         let mk = |net: &str| {
             let mut p = IndexMap::new();
@@ -5545,19 +8309,54 @@ mod tests {
         };
         let mut components = Vec::new();
         let mut nets = Vec::new();
-        for (r1, r2, net) in [("A1","A2","n1"),("B1","B2","n2"),("C1","C2","n3"),("D1","D2","n4")] {
-            components.push(Component { ref_: r1.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(net) });
-            components.push(Component { ref_: r2.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(net) });
-            nets.push(Net { name: net.to_string(), pins: vec![format!("{r1}.1"), format!("{r2}.1")], port: None, class: None });
+        for (r1, r2, net) in [
+            ("A1", "A2", "n1"),
+            ("B1", "B2", "n2"),
+            ("C1", "C2", "n3"),
+            ("D1", "D2", "n4"),
+        ] {
+            components.push(Component {
+                ref_: r1.to_string(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: mk(net),
+            });
+            components.push(Component {
+                ref_: r2.to_string(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: mk(net),
+            });
+            nets.push(Net {
+                name: net.to_string(),
+                pins: vec![format!("{r1}.1"), format!("{r2}.1")],
+                port: None,
+                class: None,
+            });
         }
 
         let design = DesignGraph {
-            board: Board { name: "star".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
-            components, nets,
+            board: Board {
+                name: "star".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+                net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
+            },
+            components,
+            nets,
             constraints: None,
             placement: Some(Placement { positions }),
-            routing: None, violations: vec![],
+            routing: None,
+            violations: vec![],
         };
 
         let config = RoutingConfig {
@@ -5569,8 +8368,12 @@ mod tests {
         };
         let result = route_design(&design, &config);
 
-        assert_eq!(result.failed.len(), 0,
-            "all 4 star nets should route, failed: {:?}", result.failed);
+        assert_eq!(
+            result.failed.len(),
+            0,
+            "all 4 star nets should route, failed: {:?}",
+            result.failed
+        );
     }
 
     #[test]
@@ -5584,35 +8387,122 @@ mod tests {
         // 8 horizontal at y=15,20,25,30,40,50,55,65
         for i in 0..8u32 {
             let y = 15.0 + i as f64 * 7.0;
-            let rl = format!("H{i}L"); let rr = format!("H{i}R");
+            let rl = format!("H{i}L");
+            let rr = format!("H{i}R");
             let net = format!("h{i}");
-            positions.insert(rl.clone(), Position { x: 15.0, y, rotation: 0.0 });
-            positions.insert(rr.clone(), Position { x: 85.0, y, rotation: 0.0 });
-            let mk = |n: &str| { let mut p = IndexMap::new(); p.insert("1".to_string(), n.to_string()); p };
-            components.push(Component { ref_: rl.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
-            components.push(Component { ref_: rr.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
-            nets.push(Net { name: net, pins: vec![format!("{rl}.1"), format!("{rr}.1")], port: None, class: None });
+            positions.insert(
+                rl.clone(),
+                Position {
+                    x: 15.0,
+                    y,
+                    rotation: 0.0,
+                },
+            );
+            positions.insert(
+                rr.clone(),
+                Position {
+                    x: 85.0,
+                    y,
+                    rotation: 0.0,
+                },
+            );
+            let mk = |n: &str| {
+                let mut p = IndexMap::new();
+                p.insert("1".to_string(), n.to_string());
+                p
+            };
+            components.push(Component {
+                ref_: rl.clone(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: mk(&net),
+            });
+            components.push(Component {
+                ref_: rr.clone(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: mk(&net),
+            });
+            nets.push(Net {
+                name: net,
+                pins: vec![format!("{rl}.1"), format!("{rr}.1")],
+                port: None,
+                class: None,
+            });
         }
         // 8 vertical at x=20,30,40,50,55,60,70,80
         for i in 0..8u32 {
             let x = 20.0 + i as f64 * 8.5;
-            let rt = format!("V{i}T"); let rb = format!("V{i}B");
+            let rt = format!("V{i}T");
+            let rb = format!("V{i}B");
             let net = format!("v{i}");
-            positions.insert(rt.clone(), Position { x, y: 15.0, rotation: 0.0 });
-            positions.insert(rb.clone(), Position { x, y: 65.0, rotation: 0.0 });
-            let mk = |n: &str| { let mut p = IndexMap::new(); p.insert("1".to_string(), n.to_string()); p };
-            components.push(Component { ref_: rt.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
-            components.push(Component { ref_: rb.clone(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: mk(&net) });
-            nets.push(Net { name: net, pins: vec![format!("{rt}.1"), format!("{rb}.1")], port: None, class: None });
+            positions.insert(
+                rt.clone(),
+                Position {
+                    x,
+                    y: 15.0,
+                    rotation: 0.0,
+                },
+            );
+            positions.insert(
+                rb.clone(),
+                Position {
+                    x,
+                    y: 65.0,
+                    rotation: 0.0,
+                },
+            );
+            let mk = |n: &str| {
+                let mut p = IndexMap::new();
+                p.insert("1".to_string(), n.to_string());
+                p
+            };
+            components.push(Component {
+                ref_: rt.clone(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: mk(&net),
+            });
+            components.push(Component {
+                ref_: rb.clone(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: mk(&net),
+            });
+            nets.push(Net {
+                name: net,
+                pins: vec![format!("{rt}.1"), format!("{rb}.1")],
+                port: None,
+                class: None,
+            });
         }
 
         let design = DesignGraph {
-            board: Board { name: "grid8".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
-            components, nets,
+            board: Board {
+                name: "grid8".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+                net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
+            },
+            components,
+            nets,
             constraints: None,
             placement: Some(Placement { positions }),
-            routing: None, violations: vec![],
+            routing: None,
+            violations: vec![],
         };
 
         let config = RoutingConfig {
@@ -5625,10 +8515,12 @@ mod tests {
         let result = route_design(&design, &config);
 
         // Allow up to 2 failures for very dense grids
-        assert!(result.failed.len() <= 2,
+        assert!(
+            result.failed.len() <= 2,
             "at most 2 of 16 grid nets may fail, failed {}: {:?}",
-            result.failed.len(), result.failed);
-
+            result.failed.len(),
+            result.failed
+        );
     }
 
     #[test]
@@ -5643,20 +8535,34 @@ mod tests {
         // blocked by earlier nets' trace obstacles radiating from the center.
         let mut positions = StdHashMap::new();
         // Hub at center
-        positions.insert("HUB".to_string(), Position { x: 50.0, y: 40.0, rotation: 0.0 });
+        positions.insert(
+            "HUB".to_string(),
+            Position {
+                x: 50.0,
+                y: 40.0,
+                rotation: 0.0,
+            },
+        );
         // 8 spokes at compass directions, 30mm from center
         let spoke_positions = [
-            ("S0", 80.0, 40.0),  // E
-            ("S1", 71.2, 61.2),  // SE
-            ("S2", 50.0, 70.0),  // S
-            ("S3", 28.8, 61.2),  // SW
-            ("S4", 20.0, 40.0),  // W
-            ("S5", 28.8, 18.8),  // NW
-            ("S6", 50.0, 10.0),  // N
-            ("S7", 71.2, 18.8),  // NE
+            ("S0", 80.0, 40.0), // E
+            ("S1", 71.2, 61.2), // SE
+            ("S2", 50.0, 70.0), // S
+            ("S3", 28.8, 61.2), // SW
+            ("S4", 20.0, 40.0), // W
+            ("S5", 28.8, 18.8), // NW
+            ("S6", 50.0, 10.0), // N
+            ("S7", 71.2, 18.8), // NE
         ];
         for (name, x, y) in &spoke_positions {
-            positions.insert(name.to_string(), Position { x: *x, y: *y, rotation: 0.0 });
+            positions.insert(
+                name.to_string(),
+                Position {
+                    x: *x,
+                    y: *y,
+                    rotation: 0.0,
+                },
+            );
         }
 
         let mut components = Vec::new();
@@ -5668,9 +8574,12 @@ mod tests {
             hub_pins.insert(format!("{}", i + 1), format!("spoke_{i}"));
         }
         components.push(Component {
-            ref_: "HUB".to_string(), value: "BGA".to_string(),
+            ref_: "HUB".to_string(),
+            value: "BGA".to_string(),
             footprint: "Package_BGA:BGA-64_8x8_5.0x5.0mm_P0.5mm".to_string(),
-            mpn: None, subcircuit: None, pins: hub_pins,
+            mpn: None,
+            subcircuit: None,
+            pins: hub_pins,
         });
 
         // Add blocking components between hub and spokes (simulates board density)
@@ -5682,22 +8591,74 @@ mod tests {
         let mut cross_traffic = Vec::new();
         for i in 0..10u32 {
             let y = 20.0 + i as f64 * 4.5;
-            cross_traffic.push((format!("X{i}L"), 10.0, y, format!("X{i}R"), 90.0, y, format!("cx{i}")));
+            cross_traffic.push((
+                format!("X{i}L"),
+                10.0,
+                y,
+                format!("X{i}R"),
+                90.0,
+                y,
+                format!("cx{i}"),
+            ));
         }
         for i in 0..6u32 {
             let x = 30.0 + i as f64 * 7.0;
-            cross_traffic.push((format!("Y{i}T"), x, 5.0, format!("Y{i}B"), x, 75.0, format!("cy{i}")));
+            cross_traffic.push((
+                format!("Y{i}T"),
+                x,
+                5.0,
+                format!("Y{i}B"),
+                x,
+                75.0,
+                format!("cy{i}"),
+            ));
         }
         for entry in &cross_traffic {
             let (l, lx, ly, r, rx, ry, net) = (
-                &entry.0, entry.1, entry.2, &entry.3, entry.4, entry.5, &entry.6);
-            positions.insert(l.to_string(), Position { x: lx, y: ly, rotation: 0.0 });
-            positions.insert(r.to_string(), Position { x: rx, y: ry, rotation: 0.0 });
-            let mut pl = IndexMap::new(); pl.insert("1".to_string(), net.to_string());
-            let mut pr = IndexMap::new(); pr.insert("1".to_string(), net.to_string());
-            components.push(Component { ref_: l.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: pl });
-            components.push(Component { ref_: r.to_string(), value: "R".to_string(), footprint: "R_0402".to_string(), mpn: None, subcircuit: None, pins: pr });
-            nets.push(Net { name: net.to_string(), pins: vec![format!("{l}.1"), format!("{r}.1")], port: None, class: None });
+                &entry.0, entry.1, entry.2, &entry.3, entry.4, entry.5, &entry.6,
+            );
+            positions.insert(
+                l.to_string(),
+                Position {
+                    x: lx,
+                    y: ly,
+                    rotation: 0.0,
+                },
+            );
+            positions.insert(
+                r.to_string(),
+                Position {
+                    x: rx,
+                    y: ry,
+                    rotation: 0.0,
+                },
+            );
+            let mut pl = IndexMap::new();
+            pl.insert("1".to_string(), net.to_string());
+            let mut pr = IndexMap::new();
+            pr.insert("1".to_string(), net.to_string());
+            components.push(Component {
+                ref_: l.to_string(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: pl,
+            });
+            components.push(Component {
+                ref_: r.to_string(),
+                value: "R".to_string(),
+                footprint: "R_0402".to_string(),
+                mpn: None,
+                subcircuit: None,
+                pins: pr,
+            });
+            nets.push(Net {
+                name: net.to_string(),
+                pins: vec![format!("{l}.1"), format!("{r}.1")],
+                port: None,
+                class: None,
+            });
         }
 
         // 8 spoke components, each with 1 pin connecting to the hub
@@ -5705,24 +8666,39 @@ mod tests {
             let mut pins = IndexMap::new();
             pins.insert("1".to_string(), format!("spoke_{i}"));
             components.push(Component {
-                ref_: name.to_string(), value: "R".to_string(),
+                ref_: name.to_string(),
+                value: "R".to_string(),
                 footprint: "R_0402".to_string(),
-                mpn: None, subcircuit: None, pins,
+                mpn: None,
+                subcircuit: None,
+                pins,
             });
             nets.push(Net {
                 name: format!("spoke_{i}"),
                 pins: vec![format!("HUB.{}", i + 1), format!("{name}.1")],
-                port: None, class: None,
+                port: None,
+                class: None,
             });
         }
 
         let design = DesignGraph {
-            board: Board { name: "bga_hub".to_string(), description: None, revision: None,
-                width: 100.0, height: 80.0, layers: 4, stackup: None, net_classes: Vec::new(), stackup_vias: Vec::new() },
-            components, nets,
+            board: Board {
+                name: "bga_hub".to_string(),
+                description: None,
+                revision: None,
+                width: 100.0,
+                height: 80.0,
+                layers: 4,
+                stackup: None,
+                net_classes: Vec::new(),
+                stackup_vias: Vec::new(),
+            },
+            components,
+            nets,
             constraints: None,
             placement: Some(Placement { positions }),
-            routing: None, violations: vec![],
+            routing: None,
+            violations: vec![],
         };
 
         let config = RoutingConfig {
@@ -5743,9 +8719,87 @@ mod tests {
         // the visibility check is strictly enforced. We accept this as
         // the more honest behavior — the alternative was silent shorts.
         let failed_count = result.failed.len();
-        assert!(failed_count <= 4,
+        assert!(
+            failed_count <= 4,
             "at most 4 of 8 spoke nets may fail under strict escape, got {}: {:?}",
-            failed_count, result.failed);
+            failed_count,
+            result.failed
+        );
+    }
+
+    #[test]
+    fn guided_bridge_candidates_include_midsegment_track_projection() {
+        let config = RoutingConfig::default();
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N1".to_string(),
+                points: vec![(0.0, 0.0), (10.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: config.trace_width,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+        };
+        let hint = GuidedRescueHint {
+            net_name: "N1".to_string(),
+            anchor_ref: "U1".to_string(),
+            anchor_pad: "1".to_string(),
+            anchor: (5.0, 2.0, 0),
+            target_kind: GuidedRescueTargetKind::Track,
+            target: Some((5.0, 0.1)),
+            max_distance_mm: 4.0,
+        };
+
+        let candidates = collect_guided_bridge_candidates("N1", &hint, &result, &config);
+        assert!(
+            candidates
+                .iter()
+                .any(|candidate| (candidate.target.0 - 5.0).abs() < 1e-6
+                    && candidate.target.1.abs() < 1e-6),
+            "expected a projected mid-segment candidate near x=5.0, got {:?}",
+            candidates
+                .iter()
+                .map(|candidate| candidate.target)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn guided_bridge_candidates_allow_track_fallback_for_via_hint() {
+        let config = RoutingConfig::default();
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N2".to_string(),
+                points: vec![(2.0, 2.0), (6.0, 2.0)],
+                layer: "F.Cu".to_string(),
+                width: config.trace_width,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+        };
+        let hint = GuidedRescueHint {
+            net_name: "N2".to_string(),
+            anchor_ref: "J1".to_string(),
+            anchor_pad: "5".to_string(),
+            anchor: (2.0, 4.0, 0),
+            target_kind: GuidedRescueTargetKind::Via,
+            target: Some((4.0, 2.0)),
+            max_distance_mm: 4.5,
+        };
+
+        let candidates = collect_guided_bridge_candidates("N2", &hint, &result, &config);
+        assert!(
+            candidates
+                .iter()
+                .any(|candidate| candidate.label.starts_with("track")),
+            "expected a track fallback candidate for via hint, got {:?}",
+            candidates
+                .iter()
+                .map(|candidate| (candidate.label, candidate.target))
+                .collect::<Vec<_>>()
+        );
     }
 
     /// Count actual line-segment crossings between different nets on the same layer.
@@ -5753,14 +8807,20 @@ mod tests {
         use crate::geometry::Segment;
         let mut crossings = 0;
         for i in 0..result.routes.len() {
-            for j in (i+1)..result.routes.len() {
+            for j in (i + 1)..result.routes.len() {
                 let a = &result.routes[i];
                 let b = &result.routes[j];
-                if a.layer != b.layer || a.net_name == b.net_name { continue; }
+                if a.layer != b.layer || a.net_name == b.net_name {
+                    continue;
+                }
                 for aw in a.points.windows(2) {
-                    let sa = Segment::new(Point::new(aw[0].0, aw[0].1), Point::new(aw[1].0, aw[1].1));
+                    let sa =
+                        Segment::new(Point::new(aw[0].0, aw[0].1), Point::new(aw[1].0, aw[1].1));
                     for bw in b.points.windows(2) {
-                        let sb = Segment::new(Point::new(bw[0].0, bw[0].1), Point::new(bw[1].0, bw[1].1));
+                        let sb = Segment::new(
+                            Point::new(bw[0].0, bw[0].1),
+                            Point::new(bw[1].0, bw[1].1),
+                        );
                         if sa.intersects(&sb) {
                             crossings += 1;
                         }
