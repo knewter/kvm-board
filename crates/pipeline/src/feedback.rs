@@ -44,6 +44,7 @@ pub struct FailedConnectionEndpoint {
     pub ref_name: Option<String>,
     pub pad_name: Option<String>,
     pub pos: Option<(f64, f64)>,
+    pub layers: Vec<String>,
 }
 
 /// Run kicad-cli DRC on a PCB file and parse the JSON report.
@@ -228,6 +229,21 @@ fn extract_pad_name_from_item_desc(desc: &str) -> Option<String> {
     }
 }
 
+fn extract_layer_names_from_item_desc(desc: &str) -> Vec<String> {
+    let Some((_, rest)) = desc.rsplit_once(" on ") else {
+        return Vec::new();
+    };
+    let rest = rest.split(',').next().unwrap_or(rest).trim();
+    if rest.is_empty() {
+        return Vec::new();
+    }
+    rest.split(" - ")
+        .map(str::trim)
+        .filter(|layer| !layer.is_empty())
+        .map(|layer| layer.to_string())
+        .collect()
+}
+
 fn parse_failed_endpoint(entry: &serde_json::Value, desc: &str) -> FailedConnectionEndpoint {
     let desc_lower = desc.to_ascii_lowercase();
     let kind = if desc.starts_with("Pad ") {
@@ -249,6 +265,7 @@ fn parse_failed_endpoint(entry: &serde_json::Value, desc: &str) -> FailedConnect
         pos: entry
             .get("pos")
             .and_then(|pos| Some((pos.get("x")?.as_f64()?, pos.get("y")?.as_f64()?))),
+        layers: extract_layer_names_from_item_desc(desc),
     }
 }
 
@@ -991,9 +1008,14 @@ mod tests {
         assert_eq!(connection.endpoints[0].ref_name.as_deref(), Some("J6"));
         assert_eq!(connection.endpoints[0].pad_name.as_deref(), Some("6"));
         assert_eq!(connection.endpoints[0].pos, Some((21.75, 10.795)));
+        assert_eq!(connection.endpoints[0].layers, vec!["F.Cu".to_string()]);
         assert_eq!(connection.endpoints[1].kind, FailedEndpointKind::Via);
         assert_eq!(connection.endpoints[1].net_name.as_deref(), Some("HDMID1N"));
         assert_eq!(connection.endpoints[1].pos, Some((38.4885, 48.3197)));
+        assert_eq!(
+            connection.endpoints[1].layers,
+            vec!["F.Cu".to_string(), "In1.Cu".to_string()]
+        );
     }
 
     #[test]

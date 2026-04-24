@@ -311,9 +311,92 @@ fn parse_pad_ref_positions(parsed: &HashMap<String, serde_json::Value>) -> Vec<P
     out
 }
 
+#[derive(Debug, Clone)]
+struct GuidedAnchorPoint {
+    anchor_ref: String,
+    anchor_pad: String,
+    anchor: (f64, f64, u8),
+}
+
+fn guided_endpoint_signal_layers(
+    endpoint: &crate::feedback::FailedConnectionEndpoint,
+    stackup: &pcb_router::geometry::Stackup,
+) -> Vec<u8> {
+    let mut layers: Vec<u8> = endpoint
+        .layers
+        .iter()
+        .filter_map(|layer_name| stackup.index_of(layer_name))
+        .collect();
+    layers.sort_unstable();
+    layers.dedup();
+    layers
+}
+
+fn guided_anchor_points(
+    net_name: &str,
+    endpoint: &crate::feedback::FailedConnectionEndpoint,
+    pad_lookup: &HashMap<(String, String, String), &PadRefPosition>,
+    stackup: &pcb_router::geometry::Stackup,
+) -> Vec<GuidedAnchorPoint> {
+    match endpoint.kind {
+        FailedEndpointKind::Pad => {
+            let (Some(ref_name), Some(pad_name)) =
+                (endpoint.ref_name.as_deref(), endpoint.pad_name.as_deref())
+            else {
+                return Vec::new();
+            };
+            let bare_ref = bare_ref_name(ref_name).to_string();
+            if let Some(pad) =
+                pad_lookup.get(&(net_name.to_string(), bare_ref.clone(), pad_name.to_string()))
+            {
+                return vec![GuidedAnchorPoint {
+                    anchor_ref: pad.ref_name.clone(),
+                    anchor_pad: pad.pad_name.clone(),
+                    anchor: (pad.x, pad.y, pad.layer),
+                }];
+            }
+
+            let Some((x, y)) = endpoint.pos else {
+                return Vec::new();
+            };
+            guided_endpoint_signal_layers(endpoint, stackup)
+                .into_iter()
+                .map(|layer| GuidedAnchorPoint {
+                    anchor_ref: ref_name.to_string(),
+                    anchor_pad: pad_name.to_string(),
+                    anchor: (x, y, layer),
+                })
+                .collect()
+        }
+        FailedEndpointKind::Track | FailedEndpointKind::Via => {
+            let Some((x, y)) = endpoint.pos else {
+                return Vec::new();
+            };
+            let kind = match endpoint.kind {
+                FailedEndpointKind::Track => "track",
+                FailedEndpointKind::Via => "via",
+                _ => unreachable!(),
+            };
+            guided_endpoint_signal_layers(endpoint, stackup)
+                .into_iter()
+                .filter_map(|layer| {
+                    let layer_name = stackup.layer_name_at(layer)?;
+                    Some(GuidedAnchorPoint {
+                        anchor_ref: format!("{kind}@{x:.4},{y:.4}"),
+                        anchor_pad: layer_name.to_string(),
+                        anchor: (x, y, layer),
+                    })
+                })
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 fn build_guided_rescue_hints(
     drc: &DrcResult,
     pad_refs: &[PadRefPosition],
+    stackup: &pcb_router::geometry::Stackup,
 ) -> Vec<GuidedRescueHint> {
     const MAX_GUIDED_VIA_BRIDGE_MM: f64 = 4.0;
     const MAX_GUIDED_TRACK_BRIDGE_MM: f64 = 6.0;
@@ -356,42 +439,39 @@ fn build_guided_rescue_hints(
             let target_qy = (target.1 * TARGET_QUANT).round() as i64;
 
             for endpoint in &connection.endpoints {
-                if endpoint.kind != FailedEndpointKind::Pad {
-                    continue;
+                for anchor in guided_anchor_points(&net_name, endpoint, &pad_lookup, stackup) {
+                    if anchor.anchor.0 == target.0
+                        && anchor.anchor.1 == target.1
+                        && matches!(
+                            endpoint.kind,
+                            FailedEndpointKind::Track | FailedEndpointKind::Via
+                        )
+                    {
+                        continue;
+                    }
+                    if !seen.insert((
+                        net_name.clone(),
+                        anchor.anchor_ref.clone(),
+                        anchor.anchor_pad.clone(),
+                        target_kind,
+                        target_qx,
+                        target_qy,
+                    )) {
+                        continue;
+                    }
+                    hints.push(GuidedRescueHint {
+                        net_name: net_name.clone(),
+                        anchor_ref: anchor.anchor_ref,
+                        anchor_pad: anchor.anchor_pad,
+                        anchor: anchor.anchor,
+                        target_kind,
+                        target: Some(target),
+                        max_distance_mm: match target_kind {
+                            GuidedRescueTargetKind::Via => MAX_GUIDED_VIA_BRIDGE_MM,
+                            GuidedRescueTargetKind::Track => MAX_GUIDED_TRACK_BRIDGE_MM,
+                        },
+                    });
                 }
-                let (Some(ref_name), Some(pad_name)) =
-                    (endpoint.ref_name.as_deref(), endpoint.pad_name.as_deref())
-                else {
-                    continue;
-                };
-                let bare_ref = bare_ref_name(ref_name).to_string();
-                let Some(pad) =
-                    pad_lookup.get(&(net_name.clone(), bare_ref.clone(), pad_name.to_string()))
-                else {
-                    continue;
-                };
-                if !seen.insert((
-                    net_name.clone(),
-                    bare_ref,
-                    pad_name.to_string(),
-                    target_kind,
-                    target_qx,
-                    target_qy,
-                )) {
-                    continue;
-                }
-                hints.push(GuidedRescueHint {
-                    net_name: net_name.clone(),
-                    anchor_ref: pad.ref_name.clone(),
-                    anchor_pad: pad.pad_name.clone(),
-                    anchor: (pad.x, pad.y, pad.layer),
-                    target_kind,
-                    target: Some(target),
-                    max_distance_mm: match target_kind {
-                        GuidedRescueTargetKind::Via => MAX_GUIDED_VIA_BRIDGE_MM,
-                        GuidedRescueTargetKind::Track => MAX_GUIDED_TRACK_BRIDGE_MM,
-                    },
-                });
             }
         }
     }
@@ -1010,7 +1090,11 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 routing_config.diff_pairs = diff_pairs;
             }
             if let Some(feedback_drc) = &best_drc {
-                let guided_hints = build_guided_rescue_hints(feedback_drc, &pad_ref_positions);
+                let guided_hints = build_guided_rescue_hints(
+                    feedback_drc,
+                    &pad_ref_positions,
+                    &routing_config.stackup,
+                );
                 if !guided_hints.is_empty() {
                     eprintln!("  guided rescue hints: {}", guided_hints.len());
                     routing_config.guided_rescue_hints = guided_hints;
@@ -1542,6 +1626,7 @@ mod tests {
                         ref_name: Some("J6".to_string()),
                         pad_name: Some("6".to_string()),
                         pos: Some((21.75, 10.795)),
+                        layers: vec!["F.Cu".to_string()],
                     },
                     FailedConnectionEndpoint {
                         kind: FailedEndpointKind::Via,
@@ -1549,6 +1634,7 @@ mod tests {
                         ref_name: None,
                         pad_name: None,
                         pos: Some((38.4885, 48.3197)),
+                        layers: vec!["F.Cu".to_string(), "In1.Cu".to_string()],
                     },
                 ],
             }],
@@ -1561,8 +1647,9 @@ mod tests {
             y: 10.795,
             layer: 0,
         }];
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
 
-        let hints = build_guided_rescue_hints(&drc, &pad_refs);
+        let hints = build_guided_rescue_hints(&drc, &pad_refs, &stackup);
         assert_eq!(hints.len(), 1);
         assert_eq!(hints[0].net_name, "HDMID1N");
         assert_eq!(hints[0].anchor_ref, "io.J6");
@@ -1588,6 +1675,7 @@ mod tests {
                             ref_name: Some("J6".to_string()),
                             pad_name: Some("6".to_string()),
                             pos: Some((21.75, 10.795)),
+                            layers: vec!["F.Cu".to_string()],
                         },
                         FailedConnectionEndpoint {
                             kind: FailedEndpointKind::Via,
@@ -1595,6 +1683,7 @@ mod tests {
                             ref_name: None,
                             pad_name: None,
                             pos: Some((38.4885, 48.3197)),
+                            layers: vec!["F.Cu".to_string(), "In1.Cu".to_string()],
                         },
                     ],
                 },
@@ -1607,6 +1696,7 @@ mod tests {
                             ref_name: Some("J6".to_string()),
                             pad_name: Some("6".to_string()),
                             pos: Some((21.75, 10.795)),
+                            layers: vec!["F.Cu".to_string()],
                         },
                         FailedConnectionEndpoint {
                             kind: FailedEndpointKind::Via,
@@ -1614,6 +1704,7 @@ mod tests {
                             ref_name: None,
                             pad_name: None,
                             pos: Some((38.9885, 48.3197)),
+                            layers: vec!["F.Cu".to_string(), "In1.Cu".to_string()],
                         },
                     ],
                 },
@@ -1627,11 +1718,105 @@ mod tests {
             y: 10.795,
             layer: 0,
         }];
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
 
-        let hints = build_guided_rescue_hints(&drc, &pad_refs);
+        let hints = build_guided_rescue_hints(&drc, &pad_refs, &stackup);
         assert_eq!(hints.len(), 2);
         assert_eq!(hints[0].target_kind, GuidedRescueTargetKind::Via);
         assert_eq!(hints[1].target_kind, GuidedRescueTargetKind::Via);
         assert_ne!(hints[0].target, hints[1].target);
+    }
+
+    #[test]
+    fn guided_rescue_hints_include_track_via_and_track_track_anchors() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 2,
+            failed_nets: vec!["N1".to_string(), "N2".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![
+                FailedConnection {
+                    net_name: Some("N1".to_string()),
+                    endpoints: vec![
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Track,
+                            net_name: Some("N1".to_string()),
+                            ref_name: None,
+                            pad_name: None,
+                            pos: Some((10.0, 20.0)),
+                            layers: vec!["In1.Cu".to_string()],
+                        },
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Via,
+                            net_name: Some("N1".to_string()),
+                            ref_name: None,
+                            pad_name: None,
+                            pos: Some((11.0, 20.5)),
+                            layers: vec!["F.Cu".to_string(), "In1.Cu".to_string()],
+                        },
+                    ],
+                },
+                FailedConnection {
+                    net_name: Some("N2".to_string()),
+                    endpoints: vec![
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Track,
+                            net_name: Some("N2".to_string()),
+                            ref_name: None,
+                            pad_name: None,
+                            pos: Some((30.0, 40.0)),
+                            layers: vec!["B.Cu".to_string()],
+                        },
+                        FailedConnectionEndpoint {
+                            kind: FailedEndpointKind::Track,
+                            net_name: Some("N2".to_string()),
+                            ref_name: None,
+                            pad_name: None,
+                            pos: Some((31.0, 40.5)),
+                            layers: vec!["In1.Cu".to_string()],
+                        },
+                    ],
+                },
+            ],
+        };
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
+
+        let hints = build_guided_rescue_hints(&drc, &[], &stackup);
+        assert_eq!(hints.len(), 5);
+        assert!(hints.iter().any(|hint| {
+            hint.net_name == "N1"
+                && hint.anchor_ref == "track@10.0000,20.0000"
+                && hint.anchor_pad == "In1.Cu"
+                && hint.target_kind == GuidedRescueTargetKind::Via
+                && hint.target == Some((11.0, 20.5))
+        }));
+        assert!(hints.iter().any(|hint| {
+            hint.net_name == "N1"
+                && hint.anchor_ref == "via@11.0000,20.5000"
+                && hint.anchor_pad == "F.Cu"
+                && hint.target_kind == GuidedRescueTargetKind::Track
+                && hint.target == Some((10.0, 20.0))
+        }));
+        assert!(hints.iter().any(|hint| {
+            hint.net_name == "N1"
+                && hint.anchor_ref == "via@11.0000,20.5000"
+                && hint.anchor_pad == "In1.Cu"
+                && hint.target_kind == GuidedRescueTargetKind::Track
+                && hint.target == Some((10.0, 20.0))
+        }));
+        assert!(hints.iter().any(|hint| {
+            hint.net_name == "N2"
+                && hint.anchor_ref == "track@30.0000,40.0000"
+                && hint.anchor_pad == "B.Cu"
+                && hint.target_kind == GuidedRescueTargetKind::Track
+                && hint.target == Some((31.0, 40.5))
+        }));
+        assert!(hints.iter().any(|hint| {
+            hint.net_name == "N2"
+                && hint.anchor_ref == "track@31.0000,40.5000"
+                && hint.anchor_pad == "In1.Cu"
+                && hint.target_kind == GuidedRescueTargetKind::Track
+                && hint.target == Some((30.0, 40.0))
+        }));
     }
 }

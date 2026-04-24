@@ -6065,6 +6065,10 @@ fn guided_patch_debug_enabled() -> bool {
         .unwrap_or(false)
 }
 
+fn guided_hint_eligible_for_rescue(hint: &GuidedRescueHint) -> bool {
+    !hint.anchor_ref.starts_with("track@") && !hint.anchor_ref.starts_with("via@")
+}
+
 fn attempt_guided_rescue(
     net_name: &str,
     hints: &[GuidedRescueHint],
@@ -6212,7 +6216,12 @@ fn run_guided_patch_pass(
         if !seen.insert(key) {
             continue;
         }
-        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= MAX_PATCHES_PER_NET {
+        let max_patches_for_net = if guided_hint_eligible_for_rescue(&hint) {
+            MAX_PATCHES_PER_NET
+        } else {
+            1
+        };
+        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= max_patches_for_net {
             continue;
         }
 
@@ -7030,7 +7039,9 @@ pub fn route_design_v2_with_debug(
                 let guided_hints: Vec<GuidedRescueHint> = config
                     .guided_rescue_hints
                     .iter()
-                    .filter(|hint| hint.net_name == *net_name)
+                    .filter(|hint| {
+                        hint.net_name == *net_name && guided_hint_eligible_for_rescue(hint)
+                    })
                     .cloned()
                     .collect();
                 if let Some((net_routes, net_vias)) = attempt_guided_rescue(
