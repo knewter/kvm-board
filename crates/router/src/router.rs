@@ -3103,8 +3103,15 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // via-on-track or via-on-pad collisions]. Passed to `targeted_ripup_phase`
     // so it tries these nets as blocker candidates FIRST — they're the
     // empirically observed blockers, not just bbox-proximity heuristics.
-    let mut via_conflicts: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
+    let mut via_conflicts = seed_via_conflicts_from_escape_hints(config);
+    if !via_conflicts.is_empty() {
+        let seeded_blockers: usize = via_conflicts.values().map(|names| names.len()).sum();
+        eprintln!(
+            "  escape-site blocker seeds: {} nets, {} blockers",
+            via_conflicts.len(),
+            seeded_blockers,
+        );
+    }
 
     // These are populated by the best ordering attempt and used after the loop.
     #[allow(unused_assignments)]
@@ -4524,40 +4531,27 @@ fn targeted_ripup_phase(
         candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
         candidates.truncate(max_candidates);
 
-        // Fix 4: PREPEND via-collision blockers for this failed net. These are
-        // the nets whose tracks/pads caused via-on-track/via-on-pad collisions
-        // during the main routing loop — empirically observed blockers, not
-        // bbox heuristics. Try them FIRST. Skip any that are (a) the failed
-        // net itself, (b) not in committed_routes, or (c) already in
-        // candidates (to avoid duplicates).
+        let prioritized = prioritize_ripup_candidates(
+            failed_net,
+            candidates,
+            via_conflicts,
+            committed_routes,
+            max_candidates,
+        );
         if let Some(vc_nets) = via_conflicts.get(failed_net) {
-            let existing_names: std::collections::HashSet<String> =
-                candidates.iter().map(|(n, _)| n.clone()).collect();
-            let mut priority: Vec<(String, f64)> = Vec::new();
-            for name in vc_nets {
-                if name == failed_net {
-                    continue;
-                }
-                if existing_names.contains(name) {
-                    continue;
-                }
-                if !committed_routes.contains_key(name) {
-                    continue;
-                }
-                priority.push((name.clone(), -1.0));
-            }
-            if !priority.is_empty() {
+            let active_priorities: Vec<String> = prioritized
+                .iter()
+                .map(|(name, _)| name.clone())
+                .filter(|name| vc_nets.contains(name))
+                .collect();
+            if !active_priorities.is_empty() {
                 eprintln!(
                     "    ripup: {} via-collision priority blockers: {:?}",
-                    failed_net,
-                    priority.iter().map(|(n, _)| n).collect::<Vec<_>>(),
+                    failed_net, active_priorities
                 );
-                let mut new_cands = priority;
-                new_cands.extend(candidates.into_iter());
-                candidates = new_cands;
-                candidates.truncate(max_candidates);
             }
         }
+        candidates = prioritized;
 
         // Pre-compute target_pins JSON array for logging.
         let target_pins_json: serde_json::Value = serde_json::Value::Array(
@@ -5149,30 +5143,13 @@ fn targeted_ripup_phase(
             candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
             candidates.truncate(max_candidates);
 
-            // Fix 4: PREPEND via-collision blockers for the multi-blocker pass too.
-            if let Some(vc_nets) = via_conflicts.get(failed_net) {
-                let existing_names: std::collections::HashSet<String> =
-                    candidates.iter().map(|(n, _)| n.clone()).collect();
-                let mut priority: Vec<(String, f64)> = Vec::new();
-                for name in vc_nets {
-                    if name == failed_net {
-                        continue;
-                    }
-                    if existing_names.contains(name) {
-                        continue;
-                    }
-                    if !committed_routes.contains_key(name) {
-                        continue;
-                    }
-                    priority.push((name.clone(), -1.0));
-                }
-                if !priority.is_empty() {
-                    let mut new_cands = priority;
-                    new_cands.extend(candidates.into_iter());
-                    candidates = new_cands;
-                    candidates.truncate(max_candidates);
-                }
-            }
+            candidates = prioritize_ripup_candidates(
+                failed_net,
+                candidates,
+                via_conflicts,
+                committed_routes,
+                max_candidates,
+            );
 
             // Pre-compute JSON helpers for multi-blocker logging.
             let target_pins_json_multi: serde_json::Value = serde_json::Value::Array(
@@ -5660,6 +5637,77 @@ fn targeted_ripup_phase(
         new_vias,
         failure_records,
     }
+}
+
+fn seed_via_conflicts_from_escape_hints(
+    config: &RoutingConfig,
+) -> std::collections::HashMap<String, Vec<String>> {
+    let mut counts: std::collections::HashMap<String, std::collections::HashMap<String, usize>> =
+        std::collections::HashMap::new();
+    for hint in &config.escape_site_avoid_hints {
+        let entry = counts.entry(hint.net_name.clone()).or_default();
+        for blocker in &hint.blockers {
+            if blocker == &hint.net_name {
+                continue;
+            }
+            *entry.entry(blocker.clone()).or_insert(0) += 1;
+        }
+    }
+
+    let mut seeded = std::collections::HashMap::new();
+    for (net_name, blockers) in counts {
+        let mut ranked: Vec<(String, usize)> = blockers.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let names: Vec<String> = ranked.into_iter().map(|(name, _)| name).collect();
+        if !names.is_empty() {
+            seeded.insert(net_name, names);
+        }
+    }
+    seeded
+}
+
+fn prioritize_ripup_candidates(
+    failed_net: &str,
+    candidates: Vec<(String, f64)>,
+    via_conflicts: &std::collections::HashMap<String, Vec<String>>,
+    committed_routes: &std::collections::HashMap<String, Route3D>,
+    max_candidates: usize,
+) -> Vec<(String, f64)> {
+    let Some(priority_names) = via_conflicts.get(failed_net) else {
+        let mut out = candidates;
+        out.truncate(max_candidates);
+        return out;
+    };
+
+    let mut candidate_map: std::collections::HashMap<String, f64> = candidates
+        .iter()
+        .map(|(name, distance)| (name.clone(), *distance))
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    let mut prioritized = Vec::new();
+
+    for name in priority_names {
+        if name == failed_net {
+            continue;
+        }
+        if !committed_routes.contains_key(name) {
+            continue;
+        }
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        let distance = candidate_map.remove(name).unwrap_or(-1.0);
+        prioritized.push((name.clone(), distance));
+    }
+
+    for (name, distance) in candidates {
+        if seen.insert(name.clone()) {
+            prioritized.push((name, distance));
+        }
+    }
+
+    prioritized.truncate(max_candidates);
+    prioritized
 }
 
 /// Drop vias that physically overlap foreign traces on layers they span.
@@ -9573,6 +9621,99 @@ mod tests {
             Some((5.0, 5.0, 2)),
             "expected B.Cu to map to router signal-layer index 2"
         );
+    }
+
+    #[test]
+    fn seed_via_conflicts_from_escape_hints_ranks_repeated_blockers_first() {
+        let mut config = RoutingConfig::default();
+        config.escape_site_avoid_hints = vec![
+            EscapeSiteAvoidHint {
+                net_name: "N1".to_string(),
+                location: (1.0, 2.0, 1),
+                radius_mm: 0.07,
+                blockers: vec!["B2".to_string(), "B1".to_string()],
+            },
+            EscapeSiteAvoidHint {
+                net_name: "N1".to_string(),
+                location: (2.0, 3.0, 1),
+                radius_mm: 0.07,
+                blockers: vec!["B1".to_string()],
+            },
+            EscapeSiteAvoidHint {
+                net_name: "N2".to_string(),
+                location: (4.0, 5.0, 0),
+                radius_mm: 0.07,
+                blockers: vec!["B3".to_string(), "N2".to_string()],
+            },
+        ];
+
+        let seeded = seed_via_conflicts_from_escape_hints(&config);
+
+        assert_eq!(
+            seeded.get("N1"),
+            Some(&vec!["B1".to_string(), "B2".to_string()])
+        );
+        assert_eq!(seeded.get("N2"), Some(&vec!["B3".to_string()]));
+    }
+
+    #[test]
+    fn prioritize_ripup_candidates_moves_known_blockers_to_front() {
+        let candidates = vec![
+            ("CLOSE".to_string(), 0.5),
+            ("B1".to_string(), 0.8),
+            ("MID".to_string(), 1.2),
+        ];
+        let via_conflicts = std::collections::HashMap::from([(
+            "N1".to_string(),
+            vec!["B1".to_string(), "B2".to_string()],
+        )]);
+        let committed_routes = std::collections::HashMap::from([
+            (
+                "CLOSE".to_string(),
+                Route3D {
+                    net_name: "CLOSE".to_string(),
+                    segments: Vec::new(),
+                    width: 0.1,
+                },
+            ),
+            (
+                "B1".to_string(),
+                Route3D {
+                    net_name: "B1".to_string(),
+                    segments: Vec::new(),
+                    width: 0.1,
+                },
+            ),
+            (
+                "B2".to_string(),
+                Route3D {
+                    net_name: "B2".to_string(),
+                    segments: Vec::new(),
+                    width: 0.1,
+                },
+            ),
+            (
+                "MID".to_string(),
+                Route3D {
+                    net_name: "MID".to_string(),
+                    segments: Vec::new(),
+                    width: 0.1,
+                },
+            ),
+        ]);
+
+        let prioritized =
+            prioritize_ripup_candidates("N1", candidates, &via_conflicts, &committed_routes, 8);
+
+        assert_eq!(
+            prioritized
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["B1", "B2", "CLOSE", "MID"]
+        );
+        assert_eq!(prioritized[0].1, 0.8);
+        assert_eq!(prioritized[1].1, -1.0);
     }
 
     /// Count actual line-segment crossings between different nets on the same layer.
