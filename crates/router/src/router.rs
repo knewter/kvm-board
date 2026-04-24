@@ -95,6 +95,11 @@ pub struct RoutingConfig {
     /// rescue to a specific failed pad and only allow a short bridge to
     /// the exact same-net via or track endpoint reported by DRC.
     pub guided_rescue_hints: Vec<GuidedRescueHint>,
+    /// Previous-round exact via landing sites that should be avoided in the
+    /// next round. These are derived from structured router failures, not
+    /// hand-authored net exceptions, and are seeded as synthetic obstacles
+    /// before BGA fanout and main routing.
+    pub escape_site_avoid_hints: Vec<EscapeSiteAvoidHint>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -112,6 +117,14 @@ pub struct GuidedRescueHint {
     pub target_kind: GuidedRescueTargetKind,
     pub target: Option<(f64, f64)>,
     pub max_distance_mm: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct EscapeSiteAvoidHint {
+    pub net_name: String,
+    pub location: (f64, f64, u8),
+    pub radius_mm: f64,
+    pub blockers: Vec<String>,
 }
 
 impl Default for RoutingConfig {
@@ -144,6 +157,7 @@ impl Default for RoutingConfig {
             bga_escape_clearance: Some(0.09),
             initial_l_shape_demand: None,
             guided_rescue_hints: Vec::new(),
+            escape_site_avoid_hints: Vec::new(),
         }
     }
 }
@@ -5650,18 +5664,20 @@ fn targeted_ripup_phase(
 
 /// Drop vias that physically overlap foreign traces on layers they span.
 /// Returns the names of nets whose vias were dropped.
-fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String], label: &str) {
-    let layer_idx =
-        |name: &str| -> Option<u8> { all_layers.iter().position(|l| l == name).map(|i| i as u8) };
+fn sweep_via_track_collisions(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    label: &str,
+) {
     let mut drops: Vec<usize> = Vec::new();
     let mut records: Vec<RoutingFailureRecord> = Vec::new();
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     for (vi, via) in result.vias.iter().enumerate() {
-        let top = match layer_idx(&via.layers.0) {
+        let top = match signal_layer_index(stackup, &via.layers.0) {
             Some(i) => i,
             None => continue,
         };
-        let bot = match layer_idx(&via.layers.1) {
+        let bot = match signal_layer_index(stackup, &via.layers.1) {
             Some(i) => i,
             None => continue,
         };
@@ -5671,7 +5687,7 @@ fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String],
             if route.net_name == via.net_name {
                 continue;
             }
-            let route_layer = match layer_idx(&route.layer) {
+            let route_layer = match signal_layer_index(stackup, &route.layer) {
                 Some(i) => i,
                 None => continue,
             };
@@ -5771,17 +5787,15 @@ fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String],
 /// Drop traces that sit too close to foreign pads (physical short risk).
 fn sweep_trace_pad_collisions(
     result: &mut RoutingResult,
-    all_layers: &[String],
+    stackup: &crate::geometry::Stackup,
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     label: &str,
 ) {
-    let layer_idx =
-        |name: &str| -> Option<u8> { all_layers.iter().position(|l| l == name).map(|i| i as u8) };
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     let mut route_drops: Vec<usize> = Vec::new();
     let mut records: Vec<RoutingFailureRecord> = Vec::new();
     'routes: for (ri, route) in result.routes.iter().enumerate() {
-        let route_layer = match layer_idx(&route.layer) {
+        let route_layer = match signal_layer_index(stackup, &route.layer) {
             Some(i) => i,
             None => continue,
         };
@@ -5914,6 +5928,40 @@ fn signal_layer_index(stackup: &crate::geometry::Stackup, layer_name: &str) -> O
         .iter()
         .position(|name| name == layer_name)
         .map(|idx| idx as u8)
+}
+
+fn escape_site_avoid_obstacles(config: &RoutingConfig) -> Vec<crate::obstacles::Obstacle> {
+    const ESCAPE_SITE_QUANT: f64 = 10_000.0;
+
+    let mut seen = std::collections::HashSet::new();
+    let mut obstacles = Vec::new();
+    for hint in &config.escape_site_avoid_hints {
+        let radius = hint.radius_mm.max(0.01);
+        let layer = if (hint.location.2 as usize) < config.stackup.num_layers {
+            hint.location.2
+        } else {
+            crate::obstacles::LAYER_ALL
+        };
+        let key = (
+            (hint.location.0 * ESCAPE_SITE_QUANT).round() as i64,
+            (hint.location.1 * ESCAPE_SITE_QUANT).round() as i64,
+            layer,
+            (radius * ESCAPE_SITE_QUANT).round() as i64,
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        obstacles.push(crate::obstacles::Obstacle::from_pad(
+            hint.location.0,
+            hint.location.1,
+            radius,
+            radius,
+            0.0,
+            &format!("__escape_avoid__{}", hint.net_name),
+            layer,
+        ));
+    }
+    obstacles
 }
 
 fn build_rescue_obstacles(
@@ -6181,7 +6229,7 @@ fn failure_record_repair_enabled() -> bool {
 
 fn run_failure_record_repair_pass(
     result: &mut RoutingResult,
-    all_layers: &[String],
+    _all_layers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) {
@@ -6240,8 +6288,8 @@ fn run_failure_record_repair_pass(
             continue;
         }
 
-        sweep_via_track_collisions(result, all_layers, "failure-repair");
-        sweep_trace_pad_collisions(result, all_layers, pad_pos, "failure-repair");
+        sweep_via_track_collisions(result, &config.stackup, "failure-repair");
+        sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
 
         let new_failures: Vec<String> = result
             .failed
@@ -6648,7 +6696,7 @@ fn attempt_guided_rescue(
 
 fn run_guided_patch_pass(
     result: &mut RoutingResult,
-    all_layers: &[String],
+    _all_layers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) {
@@ -6754,8 +6802,8 @@ fn run_guided_patch_pass(
         "  patch: {} guided local bridge(s) added before validation",
         applied
     );
-    sweep_via_track_collisions(result, all_layers, "post-patch");
-    sweep_trace_pad_collisions(result, all_layers, pad_pos, "post-patch");
+    sweep_via_track_collisions(result, &config.stackup, "post-patch");
+    sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
     if result.failed.len() > pre_patch.failed.len() {
         eprintln!(
             "  patch: post-sweep failed {} > pre-patch {} — reverting",
@@ -6954,6 +7002,14 @@ pub fn route_design_v2_with_debug(
             }
         }
     }
+    let avoid_site_obstacles = escape_site_avoid_obstacles(config);
+    if !avoid_site_obstacles.is_empty() {
+        eprintln!(
+            "  escape-site avoid reservations: {}",
+            avoid_site_obstacles.len()
+        );
+        initial_obs.extend(avoid_site_obstacles.iter().cloned());
+    }
 
     // 2a. Shared access-site planning for plane-backed pads. The router
     // reserves the same microvia sites that `power_vias` will later try,
@@ -7063,6 +7119,7 @@ pub fn route_design_v2_with_debug(
                     ));
                 }
             }
+            bga_obs_vec.extend(avoid_site_obstacles.iter().cloned());
             let mut fanout_obs = crate::obstacles::LayeredObstacles::new(bga_obs_vec);
             let fanout_result = bga_fanout_pass(
                 pad_pos,
@@ -7315,8 +7372,8 @@ pub fn route_design_v2_with_debug(
     // shorts still act as obstacles for power_vias::fits(), causing
     // plane-drop vias to give up and leaving power pads orphaned.
     if let Some(ref pad_pos) = config.pad_positions {
-        sweep_via_track_collisions(&mut result, &all_layers, "pre-pv");
-        sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "pre-pv");
+        sweep_via_track_collisions(&mut result, &config.stackup, "pre-pv");
+        sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
     }
     result.refresh_fragment_index(config);
 
@@ -7390,9 +7447,9 @@ pub fn route_design_v2_with_debug(
     // power_vias post-pass (plane-drop vias landing on foreign traces,
     // anchor stubs crossing foreign pads) and any routing collisions
     // that slipped past the per-net checks.
-    sweep_via_track_collisions(&mut result, &all_layers, "post-pv");
+    sweep_via_track_collisions(&mut result, &config.stackup, "post-pv");
     if let Some(ref pad_pos) = config.pad_positions {
-        sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-pv");
+        sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
     }
     result.refresh_fragment_index(config);
 
@@ -7560,8 +7617,8 @@ pub fn route_design_v2_with_debug(
                 "  rescue: {} nets recovered (before validation)",
                 rescued_count
             );
-            sweep_via_track_collisions(&mut result, &all_layers, "post-rescue");
-            sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-rescue");
+            sweep_via_track_collisions(&mut result, &config.stackup, "post-rescue");
+            sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             // Compare: did rescue help? pre_rescue has full failed list;
             // post-rescue+sweep has rescued nets removed + any new shorts.
             if result.failed.len() >= pre_rescue.failed.len() {
@@ -9473,6 +9530,48 @@ mod tests {
         assert_eq!(
             selected[0].blockers,
             vec!["B1".to_string(), "B2".to_string()]
+        );
+    }
+
+    #[test]
+    fn via_sweep_failure_records_use_signal_layer_indices() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "B".to_string(),
+                points: vec![(5.0, 0.0), (5.0, 10.0)],
+                layer: "B.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: vec![ViaResult {
+                net_name: "A".to_string(),
+                x: 5.0,
+                y: 5.0,
+                diameter: 0.45,
+                drill: 0.2,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_via_track_collisions(&mut result, &stackup, "unit");
+
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(
+            result.failure_records[0].location,
+            Some((5.0, 5.0, 2)),
+            "expected B.Cu to map to router signal-layer index 2"
         );
     }
 

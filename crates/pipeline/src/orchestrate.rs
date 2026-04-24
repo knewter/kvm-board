@@ -15,8 +15,8 @@ use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
-    route_design_v2_with_debug, GuidedRescueHint, GuidedRescueTargetKind, RoutingConfig,
-    RoutingFailureKind, RoutingFailureRecord,
+    route_design_v2_with_debug, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
+    RoutingConfig, RoutingFailureKind, RoutingFailureRecord,
 };
 
 use crate::feedback::{
@@ -546,6 +546,64 @@ fn routing_failures_json(
     })
 }
 
+fn build_escape_site_avoid_hints(
+    failure_records: &[RoutingFailureRecord],
+    stackup: &pcb_router::geometry::Stackup,
+) -> Vec<EscapeSiteAvoidHint> {
+    const MAX_HINTS_TOTAL: usize = 64;
+    const MAX_HINTS_PER_NET: usize = 4;
+    const SITE_QUANT: f64 = 10_000.0;
+    const DEFAULT_ESCAPE_SITE_RADIUS_MM: f64 = 0.07;
+
+    let mut hints = Vec::new();
+    let mut seen = HashSet::<(String, i64, i64, u8)>::new();
+    let mut per_net = HashMap::<String, usize>::new();
+
+    for record in failure_records.iter().rev() {
+        if record.kind != RoutingFailureKind::ViaTrackCollisionDrop {
+            continue;
+        }
+        let Some((x, y, layer)) = record.location else {
+            continue;
+        };
+        if (layer as usize) >= stackup.num_layers {
+            continue;
+        }
+        let key = (
+            record.net_name.clone(),
+            (x * SITE_QUANT).round() as i64,
+            (y * SITE_QUANT).round() as i64,
+            layer,
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        let count = per_net.entry(record.net_name.clone()).or_insert(0);
+        if *count >= MAX_HINTS_PER_NET {
+            continue;
+        }
+        *count += 1;
+        hints.push(EscapeSiteAvoidHint {
+            net_name: record.net_name.clone(),
+            location: (x, y, layer),
+            radius_mm: DEFAULT_ESCAPE_SITE_RADIUS_MM,
+            blockers: record.blockers.clone(),
+        });
+        if hints.len() >= MAX_HINTS_TOTAL {
+            break;
+        }
+    }
+
+    hints.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then_with(|| a.location.2.cmp(&b.location.2))
+            .then_with(|| a.location.0.total_cmp(&b.location.0))
+            .then_with(|| a.location.1.total_cmp(&b.location.1))
+    });
+    hints
+}
+
 fn write_progress(
     site_pcb_dir: &Path,
     steps: &[serde_json::Value],
@@ -906,6 +964,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
     let mut best_score = f64::MAX;
     let mut best_round = 0;
     let mut best_drc: Option<DrcResult> = None;
+    let mut best_failure_records: Option<Vec<RoutingFailureRecord>> = None;
     // Best-so-far rotation state from the best-scoring round. Used to
     // revert rotation_hints when a round regresses — rotation hints are
     // predictions; the feedback loop must not compound bad predictions.
@@ -1146,6 +1205,14 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     routing_config.guided_rescue_hints = guided_hints;
                 }
             }
+            if let Some(feedback_failures) = &best_failure_records {
+                let avoid_hints =
+                    build_escape_site_avoid_hints(feedback_failures, &routing_config.stackup);
+                if !avoid_hints.is_empty() {
+                    eprintln!("  escape-site avoid hints: {}", avoid_hints.len());
+                    routing_config.escape_site_avoid_hints = avoid_hints;
+                }
+            }
         } else {
             eprintln!("  warning: no pad positions extracted, routing with component centers");
         }
@@ -1357,6 +1424,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             best_score = score;
             best_round = round;
             best_drc = drc.clone();
+            best_failure_records = Some(routing_result.failure_records.clone());
 
             // Save the current rotation state as best-so-far. Future
             // rounds that regress will revert to this state before
@@ -1892,5 +1960,84 @@ mod tests {
                 && hint.target_kind == GuidedRescueTargetKind::Track
                 && hint.target == Some((30.0, 40.0))
         }));
+    }
+
+    #[test]
+    fn escape_site_avoid_hints_dedupe_and_cap_per_net() {
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
+        let records = vec![
+            RoutingFailureRecord {
+                net_name: "N1".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "d1".to_string(),
+                location: Some((10.0, 20.0, 1)),
+                blockers: vec!["B1".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N1".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "duplicate".to_string(),
+                location: Some((10.0, 20.0, 1)),
+                blockers: vec!["B2".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N1".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "d2".to_string(),
+                location: Some((11.0, 20.0, 1)),
+                blockers: vec!["B3".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N1".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "d3".to_string(),
+                location: Some((12.0, 20.0, 1)),
+                blockers: vec!["B4".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N1".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "d4".to_string(),
+                location: Some((13.0, 20.0, 1)),
+                blockers: vec!["B5".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N1".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "d5".to_string(),
+                location: Some((14.0, 20.0, 1)),
+                blockers: vec!["B6".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N2".to_string(),
+                kind: RoutingFailureKind::MainRouteFailed,
+                stage: "pathfinder".to_string(),
+                detail: "ignored".to_string(),
+                location: Some((30.0, 40.0, 0)),
+                blockers: vec!["B7".to_string()],
+            },
+            RoutingFailureRecord {
+                net_name: "N2".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "via-sweep[post-pv]".to_string(),
+                detail: "keep".to_string(),
+                location: Some((31.0, 41.0, 2)),
+                blockers: vec!["B8".to_string()],
+            },
+        ];
+
+        let hints = build_escape_site_avoid_hints(&records, &stackup);
+
+        assert_eq!(hints.iter().filter(|hint| hint.net_name == "N1").count(), 4);
+        assert_eq!(hints.iter().filter(|hint| hint.net_name == "N2").count(), 1);
+        assert!(!hints.iter().any(|hint| hint.net_name == "N1" && hint.location == (10.0, 20.0, 1)));
+        assert!(hints.iter().any(|hint| hint.net_name == "N1" && hint.location == (14.0, 20.0, 1)));
+        assert!(hints.iter().all(|hint| (hint.radius_mm - 0.07).abs() < 1e-9));
     }
 }
