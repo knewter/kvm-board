@@ -6051,6 +6051,12 @@ fn collect_guided_bridge_candidates(
     candidates
 }
 
+fn guided_patch_debug_enabled() -> bool {
+    std::env::var("GUIDED_PATCH_DEBUG")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
 fn attempt_guided_rescue(
     net_name: &str,
     hints: &[GuidedRescueHint],
@@ -6059,9 +6065,34 @@ fn attempt_guided_rescue(
     config: &RoutingConfig,
 ) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
     const MAX_CANDIDATES: usize = 6;
+    let debug = guided_patch_debug_enabled();
 
     for hint in hints {
         let candidates = collect_guided_bridge_candidates(net_name, hint, result, config);
+        if debug {
+            let preview = candidates
+                .iter()
+                .take(3)
+                .map(|candidate| {
+                    format!(
+                        "{}:{:.2}/{:.2}@L{}",
+                        candidate.label,
+                        candidate.target_error,
+                        candidate.anchor_distance,
+                        candidate.target.2
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            eprintln!(
+                "  guided-debug: {} {}.{} {} candidate(s) [{}]",
+                net_name,
+                hint.anchor_ref,
+                hint.anchor_pad,
+                candidates.len(),
+                preview
+            );
+        }
         for candidate in candidates.into_iter().take(MAX_CANDIDATES) {
             let routed = route_one_net_3d(
                 net_name,
@@ -6104,6 +6135,12 @@ fn attempt_guided_rescue(
             );
             return Some((route_results, via_results));
         }
+        if debug {
+            eprintln!(
+                "  guided-debug: {} {}.{} had candidates but no successful local route",
+                net_name, hint.anchor_ref, hint.anchor_pad
+            );
+        }
     }
     None
 }
@@ -6124,6 +6161,7 @@ fn run_guided_patch_pass(
 
     let pre_patch = result.clone();
     let mut hints = config.guided_rescue_hints.clone();
+    let debug = guided_patch_debug_enabled();
     hints.sort_by(|a, b| {
         a.net_name
             .cmp(&b.net_name)
@@ -6141,6 +6179,9 @@ fn run_guided_patch_pass(
                 }
             })
     });
+    if debug {
+        eprintln!("  guided-debug: patch pass starting with {} hint(s)", hints.len());
+    }
 
     let mut applied = 0usize;
     let mut patches_per_net: std::collections::HashMap<String, usize> =
@@ -6185,10 +6226,18 @@ fn run_guided_patch_pass(
             result.failed.retain(|failed| failed != &hint.net_name);
             *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
             applied += 1;
+        } else if debug {
+            eprintln!(
+                "  guided-debug: {} {}.{} produced no patch",
+                hint.net_name, hint.anchor_ref, hint.anchor_pad
+            );
         }
     }
 
     if applied == 0 {
+        if debug {
+            eprintln!("  guided-debug: patch pass applied 0 bridge(s)");
+        }
         return;
     }
 
