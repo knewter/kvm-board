@@ -5936,7 +5936,11 @@ fn push_guided_bridge_candidate(
     // 1. local stitch/bridge: candidate must stay near the failed anchor pad.
     // 2. exact endpoint reconnect: if a fragment matches the DRC target closely,
     //    allow it even when the anchor is far away (e.g. connector pad → BGA escape via).
-    if !target_match && anchor_distance > hint.max_distance_mm {
+    // Synthetic track/via anchors are already fragment-local, so keep them local
+    // even when the target matches exactly; otherwise they turn into long ad hoc reroutes.
+    if anchor_distance > hint.max_distance_mm
+        && (!target_match || guided_hint_has_synthetic_anchor(hint))
+    {
         return;
     }
     candidates.push(GuidedBridgeCandidate {
@@ -6065,8 +6069,12 @@ fn guided_patch_debug_enabled() -> bool {
         .unwrap_or(false)
 }
 
+fn guided_hint_has_synthetic_anchor(hint: &GuidedRescueHint) -> bool {
+    hint.anchor_ref.starts_with("track@") || hint.anchor_ref.starts_with("via@")
+}
+
 fn guided_hint_eligible_for_rescue(hint: &GuidedRescueHint) -> bool {
-    !hint.anchor_ref.starts_with("track@") && !hint.anchor_ref.starts_with("via@")
+    !guided_hint_has_synthetic_anchor(hint)
 }
 
 fn attempt_guided_rescue(
@@ -8904,6 +8912,41 @@ mod tests {
                 .iter()
                 .all(|candidate| candidate.target_error <= 2.5),
             "expected only close target matches, got {:?}",
+            candidates
+                .iter()
+                .map(|candidate| (candidate.label, candidate.target_error, candidate.anchor_distance))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn guided_bridge_candidates_keep_synthetic_anchors_local() {
+        let config = RoutingConfig::default();
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N4".to_string(),
+                points: vec![(90.0, 90.0), (92.0, 90.0)],
+                layer: "F.Cu".to_string(),
+                width: config.trace_width,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+        };
+        let hint = GuidedRescueHint {
+            net_name: "N4".to_string(),
+            anchor_ref: "track@10.0000,10.0000".to_string(),
+            anchor_pad: "F.Cu".to_string(),
+            anchor: (10.0, 10.0, 0),
+            target_kind: GuidedRescueTargetKind::Track,
+            target: Some((91.0, 90.0)),
+            max_distance_mm: 4.0,
+        };
+
+        let candidates = collect_guided_bridge_candidates("N4", &hint, &result, &config);
+        assert!(
+            candidates.is_empty(),
+            "expected synthetic anchors to stay local, got {:?}",
             candidates
                 .iter()
                 .map(|candidate| (candidate.label, candidate.target_error, candidate.anchor_distance))
