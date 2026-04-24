@@ -178,6 +178,118 @@ pub struct ViaResult {
     pub layers: (String, String),
 }
 
+/// A current-round routable fragment that later repair passes can target.
+#[derive(Debug, Clone)]
+pub struct NetFragment {
+    pub kind: GuidedRescueTargetKind,
+    pub point: (f64, f64, u8),
+    pub label: &'static str,
+}
+
+/// A routed segment retained in the fragment index so repair can project onto
+/// current-round geometry instead of relying only on prior-round DRC points.
+#[derive(Debug, Clone)]
+pub struct NetFragmentSegment {
+    pub a: (f64, f64),
+    pub b: (f64, f64),
+    pub layer: u8,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NetFragmentsForNet {
+    pub points: Vec<NetFragment>,
+    pub segments: Vec<NetFragmentSegment>,
+}
+
+/// First-class current-round fragment database keyed by net name.
+#[derive(Debug, Clone, Default)]
+pub struct NetFragmentIndex {
+    pub by_net: std::collections::HashMap<String, NetFragmentsForNet>,
+}
+
+impl NetFragmentIndex {
+    pub fn is_empty(&self) -> bool {
+        self.by_net.is_empty()
+    }
+
+    fn push_fragment(
+        &mut self,
+        net_name: &str,
+        kind: GuidedRescueTargetKind,
+        point: (f64, f64, u8),
+        label: &'static str,
+    ) {
+        let entry = self.by_net.entry(net_name.to_string()).or_default();
+        entry.points.push(NetFragment { kind, point, label });
+    }
+
+    fn push_segment(&mut self, net_name: &str, a: (f64, f64), b: (f64, f64), layer: u8) {
+        let entry = self.by_net.entry(net_name.to_string()).or_default();
+        entry.segments.push(NetFragmentSegment { a, b, layer });
+    }
+
+    fn from_routing_result(result: &RoutingResult, config: &RoutingConfig) -> Self {
+        let mut index = NetFragmentIndex::default();
+        for via in &result.vias {
+            for layer in via_signal_layers(via, 255, &config.stackup) {
+                index.push_fragment(
+                    &via.net_name,
+                    GuidedRescueTargetKind::Via,
+                    (via.x, via.y, layer),
+                    "via",
+                );
+            }
+        }
+
+        for route in &result.routes {
+            let Some(layer) = signal_layer_index(&config.stackup, &route.layer) else {
+                continue;
+            };
+            if let Some(point) = route.points.first().copied() {
+                index.push_fragment(
+                    &route.net_name,
+                    GuidedRescueTargetKind::Track,
+                    (point.0, point.1, layer),
+                    "track-end",
+                );
+            }
+            if let Some(point) = route.points.last().copied() {
+                index.push_fragment(
+                    &route.net_name,
+                    GuidedRescueTargetKind::Track,
+                    (point.0, point.1, layer),
+                    "track-end",
+                );
+            }
+            for window in route.points.windows(2) {
+                index.push_segment(&route.net_name, window[0], window[1], layer);
+            }
+        }
+
+        index
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RoutingFailureKind {
+    MainRouteFailed,
+    PartialRouteFailed,
+    RipupExhausted,
+    RescueFailed,
+    ViaTrackCollisionDrop,
+    TracePadCollisionDrop,
+}
+
+#[derive(Debug, Clone)]
+pub struct RoutingFailureRecord {
+    pub net_name: String,
+    pub kind: RoutingFailureKind,
+    pub stage: String,
+    pub detail: String,
+    pub location: Option<(f64, f64, u8)>,
+    pub blockers: Vec<String>,
+}
+
 // ============================================================================
 // 3D router types — added Phase 4 of the 3D VG router refactor.
 // These coexist with the legacy RouteResult/ViaResult and will replace them
@@ -2819,6 +2931,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let mut routes: Vec<RouteResult> = Vec::new();
     let mut vias: Vec<ViaResult> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
+    let mut failure_records: Vec<RoutingFailureRecord> = Vec::new();
 
     let layer_name = |idx: u8| -> String {
         // Resolve from the stackup. If the caller never populated
@@ -3860,10 +3973,29 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 //   ≥1 routed, 0 failed → full success (today's behaviour).
                 if branches_failed > 0 && branches_routed == 0 {
                     failed.push(net_name.clone());
+                    failure_records.push(RoutingFailureRecord {
+                        net_name: net_name.clone(),
+                        kind: RoutingFailureKind::MainRouteFailed,
+                        stage: format!("pathfinder.order{}.pass{}", ordering_attempt, pass),
+                        detail: format!("all {} branch(es) failed to route", branches_failed),
+                        location: pins.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                        blockers: via_conflicts.get(net_name).cloned().unwrap_or_default(),
+                    });
                     continue;
                 }
                 if branches_failed > 0 {
                     failed.push(net_name.clone());
+                    failure_records.push(RoutingFailureRecord {
+                        net_name: net_name.clone(),
+                        kind: RoutingFailureKind::PartialRouteFailed,
+                        stage: format!("pathfinder.order{}.pass{}", ordering_attempt, pass),
+                        detail: format!(
+                            "{} branch(es) routed, {} branch(es) failed",
+                            branches_routed, branches_failed
+                        ),
+                        location: pins.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                        blockers: via_conflicts.get(net_name).cloned().unwrap_or_default(),
+                    });
                 }
 
                 // Commit this net's artefacts (full or partial).
@@ -4106,6 +4238,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             &via_conflicts,
             ripup_iter,
         );
+        failure_records.extend(ripup_result.failure_records.iter().cloned());
 
         if ripup_result.recovered == 0 {
             eprintln!("  ripup iter {}: no nets recovered, stopping", ripup_iter);
@@ -4171,12 +4304,16 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         );
     }
 
-    RoutingResult {
+    let mut result = RoutingResult {
         routes,
         vias,
         failed,
         iterations: last_pass_index + 1,
-    }
+        fragment_index: NetFragmentIndex::default(),
+        failure_records,
+    };
+    result.refresh_fragment_index(config);
+    result
 }
 
 /// Result of the targeted rip-up-reroute phase.
@@ -4190,6 +4327,8 @@ struct RipupResult {
     touched_nets: std::collections::HashSet<String>,
     /// New ViaResults for touched nets.
     new_vias: Vec<ViaResult>,
+    /// Structured failures for unrecovered nets in this ripup phase.
+    failure_records: Vec<RoutingFailureRecord>,
 }
 
 /// After the main routing pass, attempt to route failed nets by temporarily
@@ -4258,6 +4397,7 @@ fn targeted_ripup_phase(
     let mut recovered: usize = 0;
     let mut touched_nets: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut new_vias: Vec<ViaResult> = Vec::new();
+    let mut failure_records: Vec<RoutingFailureRecord> = Vec::new();
 
     // Build a quick lookup: net_name -> pin pairs from ordered_pins
     let pin_lookup: std::collections::HashMap<&str, &Vec<Point>> = ordered_pins
@@ -4291,11 +4431,27 @@ fn targeted_ripup_phase(
             Some(p) => *p,
             None => {
                 still_failed.push(failed_net.clone());
+                failure_records.push(RoutingFailureRecord {
+                    net_name: failed_net.clone(),
+                    kind: RoutingFailureKind::RipupExhausted,
+                    stage: format!("ripup.iter{}", ripup_iter),
+                    detail: "missing pin metadata for failed net".to_string(),
+                    location: None,
+                    blockers: Vec::new(),
+                });
                 continue;
             }
         };
         if pins_orig.len() < 2 {
             still_failed.push(failed_net.clone());
+            failure_records.push(RoutingFailureRecord {
+                net_name: failed_net.clone(),
+                kind: RoutingFailureKind::RipupExhausted,
+                stage: format!("ripup.iter{}", ripup_iter),
+                detail: "not enough pins for reroute".to_string(),
+                location: pins_orig.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                blockers: Vec::new(),
+            });
             continue;
         }
 
@@ -5478,6 +5634,17 @@ fn targeted_ripup_phase(
                         "timestamp_ms": phase_start.elapsed().as_millis() as u64,
                     })
                 );
+                failure_records.push(RoutingFailureRecord {
+                    net_name: failed_net.clone(),
+                    kind: RoutingFailureKind::RipupExhausted,
+                    stage: format!("ripup.iter{}", ripup_iter),
+                    detail: format!("single+multi blocker search {}", outcome),
+                    location: pins.first().map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                    blockers: multi_blockers_tried
+                        .iter()
+                        .flat_map(|pair| pair.split('+').map(|name| name.to_string()))
+                        .collect(),
+                });
                 multi_still_failed.push(failed_net.clone());
             }
         }
@@ -5489,6 +5656,7 @@ fn targeted_ripup_phase(
         recovered,
         touched_nets,
         new_vias,
+        failure_records,
     }
 }
 
@@ -5498,6 +5666,7 @@ fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String],
     let layer_idx =
         |name: &str| -> Option<u8> { all_layers.iter().position(|l| l == name).map(|i| i as u8) };
     let mut drops: Vec<usize> = Vec::new();
+    let mut records: Vec<RoutingFailureRecord> = Vec::new();
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     for (vi, via) in result.vias.iter().enumerate() {
         let top = match layer_idx(&via.layers.0) {
@@ -5549,6 +5718,17 @@ fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String],
                         route.net_name,
                         route.layer,
                     );
+                    records.push(RoutingFailureRecord {
+                        net_name: via.net_name.clone(),
+                        kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                        stage: format!("via-sweep[{label}]"),
+                        detail: format!(
+                            "via ({:.3},{:.3}) {}↔{} hits {} track on {}",
+                            via.x, via.y, via.layers.0, via.layers.1, route.net_name, route.layer
+                        ),
+                        location: Some((via.x, via.y, route_layer)),
+                        blockers: vec![route.net_name.clone()],
+                    });
                     drops.push(vi);
                     break;
                 }
@@ -5597,6 +5777,7 @@ fn sweep_via_track_collisions(result: &mut RoutingResult, all_layers: &[String],
             }
         }
     }
+    result.failure_records.extend(records);
 }
 
 /// Drop traces that sit too close to foreign pads (physical short risk).
@@ -5610,6 +5791,7 @@ fn sweep_trace_pad_collisions(
         |name: &str| -> Option<u8> { all_layers.iter().position(|l| l == name).map(|i| i as u8) };
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     let mut route_drops: Vec<usize> = Vec::new();
+    let mut records: Vec<RoutingFailureRecord> = Vec::new();
     'routes: for (ri, route) in result.routes.iter().enumerate() {
         let route_layer = match layer_idx(&route.layer) {
             Some(i) => i,
@@ -5660,6 +5842,17 @@ fn sweep_trace_pad_collisions(
                             label, route.net_name, route.layer,
                             ax, ay, bx, by, pad_real, px, py,
                         );
+                        records.push(RoutingFailureRecord {
+                            net_name: route.net_name.clone(),
+                            kind: RoutingFailureKind::TracePadCollisionDrop,
+                            stage: format!("trace-sweep[{label}]"),
+                            detail: format!(
+                                "trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) hits {} pad",
+                                route.layer, ax, ay, bx, by, pad_real
+                            ),
+                            location: Some((qx, qy, route_layer)),
+                            blockers: vec![pad_real.to_string()],
+                        });
                         route_drops.push(ri);
                         continue 'routes;
                     }
@@ -5682,6 +5875,7 @@ fn sweep_trace_pad_collisions(
             }
         }
     }
+    result.failure_records.extend(records);
 }
 
 /// Overall routing result.
@@ -5695,6 +5889,35 @@ pub struct RoutingResult {
     pub failed: Vec<String>,
     /// Number of negotiation iterations completed.
     pub iterations: usize,
+    /// Current-round fragment database used by local repair and diagnostics.
+    pub fragment_index: NetFragmentIndex,
+    /// Structured router failures emitted during route/recovery/validation.
+    pub failure_records: Vec<RoutingFailureRecord>,
+}
+
+impl RoutingResult {
+    fn refresh_fragment_index(&mut self, config: &RoutingConfig) {
+        self.fragment_index = NetFragmentIndex::from_routing_result(self, config);
+    }
+
+    fn push_failure_record(
+        &mut self,
+        net_name: impl Into<String>,
+        kind: RoutingFailureKind,
+        stage: impl Into<String>,
+        detail: impl Into<String>,
+        location: Option<(f64, f64, u8)>,
+        blockers: Vec<String>,
+    ) {
+        self.failure_records.push(RoutingFailureRecord {
+            net_name: net_name.into(),
+            kind,
+            stage: stage.into(),
+            detail: detail.into(),
+            location,
+            blockers,
+        });
+    }
 }
 
 fn signal_layer_index(stackup: &crate::geometry::Stackup, layer_name: &str) -> Option<u8> {
@@ -5963,73 +6186,48 @@ fn collect_guided_bridge_candidates(
 
     let mut candidates: Vec<GuidedBridgeCandidate> = Vec::new();
 
-    for via in &result.vias {
-        if via.net_name != net_name {
-            continue;
-        }
-        for layer in via_signal_layers(via, hint.anchor.2, &config.stackup) {
-            push_guided_bridge_candidate(
-                &mut candidates,
-                hint,
-                GuidedRescueTargetKind::Via,
-                (via.x, via.y, layer),
-                "via",
-                MAX_TARGET_ERROR_MM,
-            );
-        }
-    }
+    let owned_index;
+    let fragment_index = if result.fragment_index.is_empty() {
+        owned_index = NetFragmentIndex::from_routing_result(result, config);
+        &owned_index
+    } else {
+        &result.fragment_index
+    };
 
-    for route in &result.routes {
-        if route.net_name != net_name {
-            continue;
-        }
-        let Some(layer) = signal_layer_index(&config.stackup, &route.layer) else {
-            continue;
-        };
-
-        if let Some(point) = route.points.first().copied() {
+    if let Some(fragments) = fragment_index.by_net.get(net_name) {
+        for fragment in &fragments.points {
             push_guided_bridge_candidate(
                 &mut candidates,
                 hint,
-                GuidedRescueTargetKind::Track,
-                (point.0, point.1, layer),
-                "track-end",
-                MAX_TARGET_ERROR_MM,
-            );
-        }
-        if let Some(point) = route.points.last().copied() {
-            push_guided_bridge_candidate(
-                &mut candidates,
-                hint,
-                GuidedRescueTargetKind::Track,
-                (point.0, point.1, layer),
-                "track-end",
+                fragment.kind,
+                fragment.point,
+                fragment.label,
                 MAX_TARGET_ERROR_MM,
             );
         }
 
-        for window in route.points.windows(2) {
-            let a = window[0];
-            let b = window[1];
-            if let Some(target) = hint.target.and_then(|target| project_point_onto_segment(target, a, b))
+        for segment in &fragments.segments {
+            if let Some(target) = hint
+                .target
+                .and_then(|target| project_point_onto_segment(target, segment.a, segment.b))
             {
                 push_guided_bridge_candidate(
                     &mut candidates,
                     hint,
                     GuidedRescueTargetKind::Track,
-                    (target.0, target.1, layer),
+                    (target.0, target.1, segment.layer),
                     "track-proj",
                     MAX_TARGET_ERROR_MM,
                 );
             }
             if let Some(anchor_proj) =
-                project_point_onto_segment((hint.anchor.0, hint.anchor.1), a, b)
+                project_point_onto_segment((hint.anchor.0, hint.anchor.1), segment.a, segment.b)
             {
                 push_guided_bridge_candidate(
                     &mut candidates,
                     hint,
                     GuidedRescueTargetKind::Track,
-                    (anchor_proj.0, anchor_proj.1, layer),
+                    (anchor_proj.0, anchor_proj.1, segment.layer),
                     "track-proj",
                     MAX_TARGET_ERROR_MM,
                 );
@@ -6174,6 +6372,7 @@ fn run_guided_patch_pass(
     if config.guided_rescue_hints.is_empty() {
         return;
     }
+    result.refresh_fragment_index(config);
 
     const PATCH_CLEARANCE: f64 = 0.05;
     const MAX_PATCHES_PER_NET: usize = 2;
@@ -6249,6 +6448,7 @@ fn run_guided_patch_pass(
             result.routes.extend(net_routes);
             result.vias.extend(net_vias);
             result.failed.retain(|failed| failed != &hint.net_name);
+            result.refresh_fragment_index(config);
             *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
             applied += 1;
         } else if debug {
@@ -6277,6 +6477,7 @@ fn run_guided_patch_pass(
         );
         *result = pre_patch;
     }
+    result.refresh_fragment_index(config);
 }
 
 /// Parse a pin reference string to extract the component ref.
@@ -6886,6 +7087,7 @@ pub fn route_design_v2_with_debug(
     // main routes and vias.
     result.routes.splice(0..0, fanout_route_results);
     result.vias.splice(0..0, fanout_via_results);
+    result.refresh_fragment_index(config);
 
     // Full physical stack (signal + plane layers) — used both by power_vias
     // for layer-aware via spans and by the post-routing collision sweep
@@ -6909,6 +7111,7 @@ pub fn route_design_v2_with_debug(
         sweep_via_track_collisions(&mut result, &all_layers, "pre-pv");
         sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "pre-pv");
     }
+    result.refresh_fragment_index(config);
 
     // 4. Power vias — drop plane-drop vias for any net whose name appears as
     // a suffix of a stackup entry like "In2.Cu:GND". Nets without a plane
@@ -6963,6 +7166,7 @@ pub fn route_design_v2_with_debug(
             result.vias.len() - before,
             result.vias.len()
         );
+        result.refresh_fragment_index(config);
     }
 
     // ----- 5. Post-routing global via-vs-track collision sweep -----
@@ -6982,6 +7186,7 @@ pub fn route_design_v2_with_debug(
     if let Some(ref pad_pos) = config.pad_positions {
         sweep_trace_pad_collisions(&mut result, &all_layers, pad_pos, "post-pv");
     }
+    result.refresh_fragment_index(config);
 
     // ----- 7. Rescue pass for dropped nets -----
     // Sweeps have removed any trace/via that physically shorted a foreign
@@ -7031,6 +7236,7 @@ pub fn route_design_v2_with_debug(
                     .collect()
             };
             for net_name in &remaining {
+                result.refresh_fragment_index(config);
                 // Need at least 2 pins (pad positions).
                 let pins = match pad_pos.get(net_name.as_str()) {
                     Some(p) if p.len() >= 2 => p,
@@ -7068,6 +7274,7 @@ pub fn route_design_v2_with_debug(
                     result.routes.extend(net_routes);
                     result.vias.extend(net_vias);
                     result.failed.retain(|n| n != net_name);
+                    result.refresh_fragment_index(config);
                     rescued_count += 1;
                     continue;
                 }
@@ -7115,6 +7322,7 @@ pub fn route_design_v2_with_debug(
                     result.routes.extend(net_routes);
                     result.vias.extend(net_vias);
                     result.failed.retain(|n| n != net_name);
+                    result.refresh_fragment_index(config);
                     rescued_count += 1;
                 } else {
                     eprintln!(
@@ -7123,6 +7331,14 @@ pub fn route_design_v2_with_debug(
                         net_name,
                         all_ok,
                         net_routes.len()
+                    );
+                    result.push_failure_record(
+                        net_name.clone(),
+                        RoutingFailureKind::RescueFailed,
+                        format!("rescue.pass{}", pass_idx),
+                        format!("pair reroute failed (all_ok={}, routes={})", all_ok, net_routes.len()),
+                        pins.first().map(|point| (point.0, point.1, point.4)),
+                        Vec::new(),
                     );
                 }
             }
@@ -7144,6 +7360,7 @@ pub fn route_design_v2_with_debug(
                 );
                 result = pre_rescue;
             }
+            result.refresh_fragment_index(config);
         }
     }
 
@@ -7155,6 +7372,7 @@ pub fn route_design_v2_with_debug(
     if let Some(ref pad_pos) = config.pad_positions {
         run_guided_patch_pass(&mut result, &all_layers, pad_pos, config);
     }
+    result.refresh_fragment_index(config);
 
     result
 }
@@ -8816,6 +9034,8 @@ mod tests {
             vias: Vec::new(),
             failed: Vec::new(),
             iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
         };
         let hint = GuidedRescueHint {
             net_name: "N1".to_string(),
@@ -8854,6 +9074,8 @@ mod tests {
             vias: Vec::new(),
             failed: Vec::new(),
             iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
         };
         let hint = GuidedRescueHint {
             net_name: "N2".to_string(),
@@ -8891,6 +9113,8 @@ mod tests {
             vias: Vec::new(),
             failed: Vec::new(),
             iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
         };
         let hint = GuidedRescueHint {
             net_name: "N3".to_string(),
@@ -8932,6 +9156,8 @@ mod tests {
             vias: Vec::new(),
             failed: Vec::new(),
             iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
         };
         let hint = GuidedRescueHint {
             net_name: "N4".to_string(),
