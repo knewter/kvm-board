@@ -14,6 +14,8 @@ pub struct DrcResult {
     pub failed_ref_pairs: Vec<FailedRefPair>,
     /// Typed unconnected items used for next-round rescue hints.
     pub failed_connections: Vec<FailedConnection>,
+    /// Exact shorting items from KiCad DRC, used for short-specific feedback.
+    pub shorting_items: Vec<ShortingItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +47,12 @@ pub struct FailedConnectionEndpoint {
     pub pad_name: Option<String>,
     pub pos: Option<(f64, f64)>,
     pub layers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShortingItem {
+    pub net_names: Vec<String>,
+    pub endpoints: Vec<FailedConnectionEndpoint>,
 }
 
 /// Run kicad-cli DRC on a PCB file and parse the JSON report.
@@ -97,11 +105,13 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
     let mut failed_nets = Vec::new();
     let mut failed_ref_pairs = Vec::new();
     let mut failed_connections = Vec::new();
+    let mut shorting_items = Vec::new();
 
     if let Some(violations) = doc.get("violations").and_then(|v| v.as_array()) {
         for v in violations {
             let _severity = v.get("severity").and_then(|s| s.as_str()).unwrap_or("");
             let type_name = v.get("type").and_then(|s| s.as_str()).unwrap_or("");
+            let desc = v.get("description").and_then(|s| s.as_str()).unwrap_or("");
             if type_name == "shorting_items" {
                 shorts += 1;
             }
@@ -117,6 +127,37 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
                             failed_nets.push(net.to_string());
                         }
                     }
+                }
+            }
+
+            if type_name == "shorting_items" {
+                let mut net_names = extract_short_nets_from_desc(desc);
+                let mut endpoints = Vec::new();
+                if let Some(items) = v.get("items").and_then(|i| i.as_array()) {
+                    for item in items {
+                        let Some(item_desc) = item.get("description").and_then(|s| s.as_str())
+                        else {
+                            continue;
+                        };
+                        let endpoint = parse_failed_endpoint(item, item_desc);
+                        if let Some(net) = endpoint.net_name.clone() {
+                            if !net_names.contains(&net) {
+                                net_names.push(net.clone());
+                            }
+                            if !failed_nets.contains(&net) {
+                                failed_nets.push(net);
+                            }
+                        }
+                        endpoints.push(endpoint);
+                    }
+                }
+                net_names.sort();
+                net_names.dedup();
+                if !endpoints.is_empty() {
+                    shorting_items.push(ShortingItem {
+                        net_names,
+                        endpoints,
+                    });
                 }
             }
         }
@@ -189,6 +230,7 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
         failed_nets,
         failed_ref_pairs,
         failed_connections,
+        shorting_items,
     })
 }
 
@@ -202,6 +244,29 @@ fn extract_net_from_item_desc(desc: &str) -> Option<String> {
     } else {
         Some(net.to_string())
     }
+}
+
+fn extract_short_nets_from_desc(desc: &str) -> Vec<String> {
+    let Some((_, rest)) = desc.split_once("(nets ") else {
+        return Vec::new();
+    };
+    let rest = rest.trim_end_matches(')').trim();
+    if rest.is_empty() {
+        return Vec::new();
+    }
+    let mut nets = if let Some((a, b)) = rest.split_once(" and ") {
+        vec![a.trim().to_string(), b.trim().to_string()]
+    } else {
+        rest.split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(|name| name.to_string())
+            .collect()
+    };
+    nets.retain(|name| !name.is_empty());
+    nets.sort();
+    nets.dedup();
+    nets
 }
 
 fn extract_ref_from_item_desc(desc: &str) -> Option<String> {
@@ -1019,6 +1084,61 @@ mod tests {
     }
 
     #[test]
+    fn parse_drc_json_extracts_shorting_items() {
+        let path = std::env::temp_dir().join(format!(
+            "kvm-feedback-shorts-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let json = r#"{
+          "violations": [
+            {
+              "type": "shorting_items",
+              "description": "Items shorting two nets (nets HDMI_HPD and HDMID1N)",
+              "items": [
+                {
+                  "description": "Via [HDMI_HPD] on F.Cu - B.Cu",
+                  "pos": { "x": 21.825, "y": 12.020 }
+                },
+                {
+                  "description": "Track [HDMID1N] on F.Cu, length 1.8000 mm",
+                  "pos": { "x": 21.750, "y": 12.595 }
+                }
+              ]
+            }
+          ]
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let drc = parse_drc_json(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(drc.shorts, 1);
+        assert_eq!(drc.shorting_items.len(), 1);
+        assert!(drc.failed_nets.contains(&"HDMI_HPD".to_string()));
+        assert!(drc.failed_nets.contains(&"HDMID1N".to_string()));
+        let short = &drc.shorting_items[0];
+        assert_eq!(
+            short.net_names,
+            vec!["HDMID1N".to_string(), "HDMI_HPD".to_string()]
+        );
+        assert_eq!(short.endpoints.len(), 2);
+        assert_eq!(short.endpoints[0].kind, FailedEndpointKind::Via);
+        assert_eq!(short.endpoints[0].net_name.as_deref(), Some("HDMI_HPD"));
+        assert_eq!(short.endpoints[0].pos, Some((21.825, 12.020)));
+        assert_eq!(
+            short.endpoints[0].layers,
+            vec!["F.Cu".to_string(), "B.Cu".to_string()]
+        );
+        assert_eq!(short.endpoints[1].kind, FailedEndpointKind::Track);
+        assert_eq!(short.endpoints[1].net_name.as_deref(), Some("HDMID1N"));
+        assert_eq!(short.endpoints[1].pos, Some((21.750, 12.595)));
+        assert_eq!(short.endpoints[1].layers, vec!["F.Cu".to_string()]);
+    }
+
+    #[test]
     fn parse_drc_json_counts_only_exact_shorts_and_top_level_unconnected_items() {
         let path = std::env::temp_dir().join(format!(
             "kvm-feedback-counts-{}-{}.json",
@@ -1092,6 +1212,7 @@ mod tests {
                 b_ref: "U5".to_string(),
             }],
             failed_connections: vec![],
+            shorting_items: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,
@@ -1146,6 +1267,7 @@ mod tests {
             failed_nets: vec!["HDMID2N".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![],
+            shorting_items: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,
@@ -1220,6 +1342,7 @@ mod tests {
             ],
             failed_ref_pairs: vec![],
             failed_connections: vec![],
+            shorting_items: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,
@@ -1323,6 +1446,7 @@ mod tests {
             failed_nets: vec!["/hdmi/AVDD33_FILT".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![],
+            shorting_items: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,

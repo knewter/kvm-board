@@ -1780,6 +1780,7 @@ mod tests {
                     },
                 ],
             }],
+            shorting_items: vec![],
         };
         let pad_refs = vec![PadRefPosition {
             net_name: "HDMID1N".to_string(),
@@ -1851,6 +1852,7 @@ mod tests {
                     ],
                 },
             ],
+            shorting_items: vec![],
         };
         let pad_refs = vec![PadRefPosition {
             net_name: "HDMID1N".to_string(),
@@ -1920,6 +1922,7 @@ mod tests {
                     ],
                 },
             ],
+            shorting_items: vec![],
         };
         let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
 
@@ -2036,8 +2039,14 @@ mod tests {
 
         assert_eq!(hints.iter().filter(|hint| hint.net_name == "N1").count(), 4);
         assert_eq!(hints.iter().filter(|hint| hint.net_name == "N2").count(), 1);
-        assert!(!hints.iter().any(|hint| hint.net_name == "N1" && hint.location == (10.0, 20.0, 1)));
-        assert!(hints.iter().any(|hint| hint.net_name == "N1" && hint.location == (14.0, 20.0, 1)));
-        assert!(hints.iter().all(|hint| (hint.radius_mm - 0.07).abs() < 1e-9));
+        assert!(!hints
+            .iter()
+            .any(|hint| hint.net_name == "N1" && hint.location == (10.0, 20.0, 1)));
+        assert!(hints
+            .iter()
+            .any(|hint| hint.net_name == "N1" && hint.location == (14.0, 20.0, 1)));
+        assert!(hints
+            .iter()
+            .all(|hint| (hint.radius_mm - 0.07).abs() < 1e-9));
     }
 }
