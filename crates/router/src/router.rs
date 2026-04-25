@@ -100,6 +100,10 @@ pub struct RoutingConfig {
     /// hand-authored net exceptions, and are seeded as synthetic obstacles
     /// before BGA fanout and main routing.
     pub escape_site_avoid_hints: Vec<EscapeSiteAvoidHint>,
+    /// Previous-round exact DRC short sites. These are used late in the
+    /// current round as narrow transactional reroute targets for the
+    /// via-owning net at the offending site.
+    pub short_repair_hints: Vec<ShortRepairHint>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -121,6 +125,14 @@ pub struct GuidedRescueHint {
 
 #[derive(Debug, Clone)]
 pub struct EscapeSiteAvoidHint {
+    pub net_name: String,
+    pub location: (f64, f64, u8),
+    pub radius_mm: f64,
+    pub blockers: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ShortRepairHint {
     pub net_name: String,
     pub location: (f64, f64, u8),
     pub radius_mm: f64,
@@ -158,6 +170,7 @@ impl Default for RoutingConfig {
             initial_l_shape_demand: None,
             guided_rescue_hints: Vec::new(),
             escape_site_avoid_hints: Vec::new(),
+            short_repair_hints: Vec::new(),
         }
     }
 }
@@ -6174,8 +6187,18 @@ fn attempt_repair_route(
     config: &RoutingConfig,
     rescue_clearance: f64,
 ) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
-    let pins = pad_pos.get(net_name).filter(|pins| pins.len() >= 2)?;
     let obstacles = build_rescue_obstacles(net_name, result, pad_pos, config, rescue_clearance);
+    attempt_repair_route_with_obstacles(net_name, result, pad_pos, config, &obstacles)
+}
+
+fn attempt_repair_route_with_obstacles(
+    net_name: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    obstacles: &crate::obstacles::LayeredObstacles,
+) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
+    let pins = pad_pos.get(net_name).filter(|pins| pins.len() >= 2)?;
 
     let guided_hints: Vec<GuidedRescueHint> = config
         .guided_rescue_hints
@@ -6183,7 +6206,7 @@ fn attempt_repair_route(
         .filter(|hint| hint.net_name == net_name && guided_hint_eligible_for_rescue(hint))
         .cloned()
         .collect();
-    if let Some(routed) = attempt_guided_rescue(net_name, &guided_hints, result, &obstacles, config)
+    if let Some(routed) = attempt_guided_rescue(net_name, &guided_hints, result, obstacles, config)
     {
         return Some(routed);
     }
@@ -6197,7 +6220,7 @@ fn attempt_repair_route(
             net_name,
             (sx, sy, sl),
             (tx, ty, tl),
-            &obstacles,
+            obstacles,
             &config.stackup,
             &config.cost_model,
             config.trace_width,
@@ -6376,6 +6399,128 @@ fn run_failure_record_repair_pass(
 
     if applied > 0 {
         eprintln!("  failure-repair: committed {} transaction(s)", applied);
+    }
+}
+
+fn run_short_repair_pass(
+    result: &mut RoutingResult,
+    _all_layers: &[String],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) {
+    use crate::obstacles::Obstacle;
+
+    if config.short_repair_hints.is_empty() {
+        return;
+    }
+
+    const SHORT_RESCUE_CLEARANCE: f64 = 0.05;
+    const MAX_SHORT_REPAIR_PINS: usize = 4;
+    const SITE_QUANT: f64 = 10_000.0;
+
+    let mut applied = 0usize;
+    let mut seen = std::collections::HashSet::<(String, i64, i64, u8)>::new();
+
+    for hint in &config.short_repair_hints {
+        let key = (
+            hint.net_name.clone(),
+            (hint.location.0 * SITE_QUANT).round() as i64,
+            (hint.location.1 * SITE_QUANT).round() as i64,
+            hint.location.2,
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+
+        let pin_count = routed_pin_count(&hint.net_name, pad_pos);
+        if !(2..=MAX_SHORT_REPAIR_PINS).contains(&pin_count) {
+            continue;
+        }
+
+        let pre = result.clone();
+        let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+        let pre_score = routing_proxy_score(&pre, config);
+
+        eprintln!(
+            "  short-repair: {} reroute away from ({:.3},{:.3}) L{} blockers={:?}",
+            hint.net_name,
+            hint.location.0,
+            hint.location.1,
+            hint.location.2,
+            hint.blockers
+        );
+
+        remove_net_geometry(result, &hint.net_name);
+        result.refresh_fragment_index(config);
+
+        let mut obstacles = build_rescue_obstacles(
+            &hint.net_name,
+            result,
+            pad_pos,
+            config,
+            SHORT_RESCUE_CLEARANCE,
+        );
+        let radius = hint.radius_mm.max(config.trace_width * 0.5).max(0.05);
+        obstacles.push(Obstacle {
+            x_min: hint.location.0 - radius,
+            y_min: hint.location.1 - radius,
+            x_max: hint.location.0 + radius,
+            y_max: hint.location.1 + radius,
+            net: format!("__short_repair__{}", hint.net_name),
+            layer: hint.location.2,
+        });
+
+        let Some((net_routes, net_vias)) = attempt_repair_route_with_obstacles(
+            &hint.net_name,
+            result,
+            pad_pos,
+            config,
+            &obstacles,
+        ) else {
+            eprintln!(
+                "  short-repair: {} reroute failed at short site",
+                hint.net_name
+            );
+            *result = pre;
+            continue;
+        };
+
+        result.routes.extend(net_routes);
+        result.vias.extend(net_vias);
+        result.failed.retain(|failed| failed != &hint.net_name);
+        result.refresh_fragment_index(config);
+
+        sweep_via_track_collisions(result, &config.stackup, "short-repair");
+        sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
+
+        let new_failures: Vec<String> = result
+            .failed
+            .iter()
+            .filter(|failed| !pre_failed.contains(failed.as_str()))
+            .cloned()
+            .collect();
+        let post_score = routing_proxy_score(result, config);
+
+        if result.failed.contains(&hint.net_name) || !new_failures.is_empty() || post_score >= pre_score
+        {
+            eprintln!(
+                "  short-repair: {} reverted (new_failures={:?}, score {} -> {})",
+                hint.net_name, new_failures, pre_score, post_score,
+            );
+            *result = pre;
+            continue;
+        }
+
+        result.refresh_fragment_index(config);
+        applied += 1;
+        eprintln!(
+            "  short-repair: {} committed by avoiding short site",
+            hint.net_name
+        );
+    }
+
+    if applied > 0 {
+        eprintln!("  short-repair: committed {} reroute(s)", applied);
     }
 }
 
@@ -7700,6 +7845,15 @@ pub fn route_design_v2_with_debug(
     // still get a chance to close their last pad↔via or via↔track gap.
     if let Some(ref pad_pos) = config.pad_positions {
         run_guided_patch_pass(&mut result, &all_layers, pad_pos, config);
+    }
+    result.refresh_fragment_index(config);
+
+    // ----- 9. DRC short-site repair -----
+    // Previous-round shorting_items give exact collision sites. Use them as a
+    // late transactional reroute target for the via-owning net, keeping the
+    // change only if proxy DRC improves without introducing new opens.
+    if let Some(ref pad_pos) = config.pad_positions {
+        run_short_repair_pass(&mut result, &all_layers, pad_pos, config);
     }
     result.refresh_fragment_index(config);
 

@@ -16,7 +16,7 @@ use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
     route_design_v2_with_debug, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
-    RoutingConfig, RoutingFailureKind, RoutingFailureRecord,
+    RoutingConfig, RoutingFailureKind, RoutingFailureRecord, ShortRepairHint,
 };
 
 use crate::feedback::{
@@ -490,6 +490,83 @@ fn build_guided_rescue_hints(
                 }
                 _ => std::cmp::Ordering::Equal,
             })
+    });
+    hints
+}
+
+fn build_short_repair_hints(drc: &DrcResult) -> Vec<ShortRepairHint> {
+    const MAX_HINTS_TOTAL: usize = 16;
+    const MAX_HINTS_PER_NET: usize = 2;
+    const SITE_QUANT: f64 = 10_000.0;
+    const DEFAULT_SHORT_SITE_RADIUS_MM: f64 = 0.10;
+
+    let mut hints = Vec::new();
+    let mut seen = HashSet::<(String, i64, i64, u8)>::new();
+    let mut per_net = HashMap::<String, usize>::new();
+
+    for short in &drc.shorting_items {
+        let Some(via_endpoint) = short
+            .endpoints
+            .iter()
+            .find(|endpoint| endpoint.kind == FailedEndpointKind::Via)
+        else {
+            continue;
+        };
+        let Some(net_name) = via_endpoint.net_name.clone() else {
+            continue;
+        };
+        let Some((x, y)) = via_endpoint.pos else {
+            continue;
+        };
+
+        let layer = pcb_router::obstacles::LAYER_ALL;
+        let key = (
+            net_name.clone(),
+            (x * SITE_QUANT).round() as i64,
+            (y * SITE_QUANT).round() as i64,
+            layer,
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        let count = per_net.entry(net_name.clone()).or_insert(0);
+        if *count >= MAX_HINTS_PER_NET {
+            continue;
+        }
+        *count += 1;
+
+        let mut blockers: Vec<String> = short
+            .net_names
+            .iter()
+            .filter(|name| *name != &net_name)
+            .cloned()
+            .collect();
+        for endpoint in &short.endpoints {
+            if let Some(endpoint_net) = &endpoint.net_name {
+                if endpoint_net != &net_name && !blockers.contains(endpoint_net) {
+                    blockers.push(endpoint_net.clone());
+                }
+            }
+        }
+        blockers.sort();
+        blockers.dedup();
+
+        hints.push(ShortRepairHint {
+            net_name,
+            location: (x, y, layer),
+            radius_mm: DEFAULT_SHORT_SITE_RADIUS_MM,
+            blockers,
+        });
+        if hints.len() >= MAX_HINTS_TOTAL {
+            break;
+        }
+    }
+
+    hints.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then_with(|| a.location.0.total_cmp(&b.location.0))
+            .then_with(|| a.location.1.total_cmp(&b.location.1))
     });
     hints
 }
@@ -1203,6 +1280,11 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 if !guided_hints.is_empty() {
                     eprintln!("  guided rescue hints: {}", guided_hints.len());
                     routing_config.guided_rescue_hints = guided_hints;
+                }
+                let short_hints = build_short_repair_hints(feedback_drc);
+                if !short_hints.is_empty() {
+                    eprintln!("  short repair hints: {}", short_hints.len());
+                    routing_config.short_repair_hints = short_hints;
                 }
             }
             if let Some(feedback_failures) = &best_failure_records {
@@ -1963,6 +2045,49 @@ mod tests {
                 && hint.target_kind == GuidedRescueTargetKind::Track
                 && hint.target == Some((30.0, 40.0))
         }));
+    }
+
+    #[test]
+    fn short_repair_hints_select_via_owning_net_and_blockers() {
+        let drc = DrcResult {
+            shorts: 1,
+            unconnected: 0,
+            failed_nets: vec!["I2C_SCL".to_string(), "/hdmi/REXT_PIN".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![],
+            shorting_items: vec![crate::feedback::ShortingItem {
+                net_names: vec!["/hdmi/REXT_PIN".to_string(), "I2C_SCL".to_string()],
+                endpoints: vec![
+                    crate::feedback::FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Via,
+                        net_name: Some("I2C_SCL".to_string()),
+                        ref_name: None,
+                        pad_name: None,
+                        pos: Some((60.2317, 46.7376)),
+                        layers: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+                    },
+                    crate::feedback::FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Track,
+                        net_name: Some("/hdmi/REXT_PIN".to_string()),
+                        ref_name: None,
+                        pad_name: None,
+                        pos: Some((60.4317, 46.5376)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                ],
+            }],
+        };
+
+        let hints = build_short_repair_hints(&drc);
+
+        assert_eq!(hints.len(), 1);
+        assert_eq!(hints[0].net_name, "I2C_SCL");
+        assert_eq!(
+            hints[0].location,
+            (60.2317, 46.7376, pcb_router::obstacles::LAYER_ALL)
+        );
+        assert!((hints[0].radius_mm - 0.10).abs() < 1e-9);
+        assert_eq!(hints[0].blockers, vec!["/hdmi/REXT_PIN".to_string()]);
     }
 
     #[test]
