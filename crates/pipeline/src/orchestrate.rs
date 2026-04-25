@@ -655,6 +655,7 @@ fn routing_failure_kind_name(kind: RoutingFailureKind) -> &'static str {
         RoutingFailureKind::RipupExhausted => "ripup_exhausted",
         RoutingFailureKind::RescueFailed => "rescue_failed",
         RoutingFailureKind::ViaTrackCollisionDrop => "via_track_collision_drop",
+        RoutingFailureKind::ViaPadCollisionDrop => "via_pad_collision_drop",
         RoutingFailureKind::TracePadCollisionDrop => "trace_pad_collision_drop",
     }
 }
@@ -707,7 +708,10 @@ fn build_escape_site_avoid_hints(
     let mut per_net = HashMap::<String, usize>::new();
 
     for record in failure_records.iter().rev() {
-        if record.kind != RoutingFailureKind::ViaTrackCollisionDrop {
+        if !matches!(
+            record.kind,
+            RoutingFailureKind::ViaTrackCollisionDrop | RoutingFailureKind::ViaPadCollisionDrop
+        ) {
             continue;
         }
         let Some((x, y, layer)) = record.location else {

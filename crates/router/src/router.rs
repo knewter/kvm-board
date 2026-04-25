@@ -304,6 +304,7 @@ pub enum RoutingFailureKind {
     RipupExhausted,
     RescueFailed,
     ViaTrackCollisionDrop,
+    ViaPadCollisionDrop,
     TracePadCollisionDrop,
 }
 
@@ -5845,6 +5846,130 @@ fn sweep_via_track_collisions(
     result.failure_records.extend(records);
 }
 
+/// Drop vias that physically overlap foreign pads on layers they span.
+fn sweep_via_pad_collisions(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    label: &str,
+) {
+    let mut drops: Vec<usize> = Vec::new();
+    let mut records: Vec<RoutingFailureRecord> = Vec::new();
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
+
+    let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+    pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+
+    'vias: for (vi, via) in result.vias.iter().enumerate() {
+        let top = match signal_layer_index(stackup, &via.layers.0) {
+            Some(i) => i,
+            None => continue,
+        };
+        let bot = match signal_layer_index(stackup, &via.layers.1) {
+            Some(i) => i,
+            None => continue,
+        };
+        let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+        let via_radius = via.diameter * 0.5 + DRU_MIN_CLEARANCE;
+        let via_radius_sq = via_radius * via_radius;
+
+        for (pad_net_raw, pads) in &pad_pos_sorted {
+            let pad_real = pad_net_raw
+                .strip_prefix("__pad_obstacle__")
+                .unwrap_or(pad_net_raw.as_str());
+            if pad_real == via.net_name {
+                continue;
+            }
+            if pad_net_raw.starts_with("__") && !pad_net_raw.starts_with("__pad_obstacle__") {
+                continue;
+            }
+            for &(px, py, phw, phh, pad_layer, _shape, _rratio) in *pads {
+                if phw < 0.05 && phh < 0.05 {
+                    continue;
+                }
+                if pad_layer != crate::obstacles::LAYER_ALL
+                    && (pad_layer < via_lo || pad_layer > via_hi)
+                {
+                    continue;
+                }
+
+                let nearest_x = via.x.max(px - phw).min(px + phw);
+                let nearest_y = via.y.max(py - phh).min(py + phh);
+                let dx = via.x - nearest_x;
+                let dy = via.y - nearest_y;
+                if dx * dx + dy * dy <= via_radius_sq {
+                    let record_layer = if pad_layer == crate::obstacles::LAYER_ALL {
+                        via_lo
+                    } else {
+                        pad_layer
+                    };
+                    eprintln!(
+                        "  via-pad-sweep[{}]: drop {} via ({:.3},{:.3}) {}↔{} — hits {} pad ({:.3},{:.3})",
+                        label,
+                        via.net_name,
+                        via.x,
+                        via.y,
+                        via.layers.0,
+                        via.layers.1,
+                        pad_real,
+                        px,
+                        py,
+                    );
+                    records.push(RoutingFailureRecord {
+                        net_name: via.net_name.clone(),
+                        kind: RoutingFailureKind::ViaPadCollisionDrop,
+                        stage: format!("via-pad-sweep[{label}]"),
+                        detail: format!(
+                            "via ({:.3},{:.3}) {}↔{} hits {} pad",
+                            via.x, via.y, via.layers.0, via.layers.1, pad_real
+                        ),
+                        location: Some((via.x, via.y, record_layer)),
+                        blockers: vec![pad_real.to_string()],
+                    });
+                    drops.push(vi);
+                    continue 'vias;
+                }
+            }
+        }
+    }
+
+    drops.sort();
+    drops.dedup();
+    let initial_drops = drops.len();
+    let mut expanded: std::collections::HashSet<usize> = drops.iter().copied().collect();
+    for &vi in &drops {
+        let anchor = &result.vias[vi];
+        for (vj, other) in result.vias.iter().enumerate() {
+            if vj == vi {
+                continue;
+            }
+            if other.net_name != anchor.net_name {
+                continue;
+            }
+            if (other.x - anchor.x).abs() < 1e-4 && (other.y - anchor.y).abs() < 1e-4 {
+                expanded.insert(vj);
+            }
+        }
+    }
+    let mut drops_vec: Vec<usize> = expanded.into_iter().collect();
+    drops_vec.sort();
+    if !drops_vec.is_empty() {
+        eprintln!(
+            "  via-pad-sweep[{}]: dropped {} vias (incl. {} stack members)",
+            label,
+            drops_vec.len(),
+            drops_vec.len() - initial_drops,
+        );
+        for vi in drops_vec.into_iter().rev() {
+            let dropped = result.vias.remove(vi);
+            if !result.failed.contains(&dropped.net_name) {
+                result.failed.push(dropped.net_name);
+            }
+        }
+    }
+    result.failure_records.extend(records);
+}
+
 /// Drop traces that sit too close to foreign pads (physical short risk).
 fn sweep_trace_pad_collisions(
     result: &mut RoutingResult,
@@ -6137,7 +6262,9 @@ fn select_blocker_repair_records(
     for record in result.failure_records.iter().rev() {
         if !matches!(
             record.kind,
-            RoutingFailureKind::ViaTrackCollisionDrop | RoutingFailureKind::TracePadCollisionDrop
+            RoutingFailureKind::ViaTrackCollisionDrop
+                | RoutingFailureKind::ViaPadCollisionDrop
+                | RoutingFailureKind::TracePadCollisionDrop
         ) {
             continue;
         }
@@ -6360,6 +6487,7 @@ fn run_failure_record_repair_pass(
         }
 
         sweep_via_track_collisions(result, &config.stackup, "failure-repair");
+        sweep_via_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
         sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
 
         let new_failures: Vec<String> = result
@@ -6491,6 +6619,7 @@ fn run_short_repair_pass(
         result.refresh_fragment_index(config);
 
         sweep_via_track_collisions(result, &config.stackup, "short-repair");
+        sweep_via_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
         sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
 
         let new_failures: Vec<String> = result
@@ -6980,6 +7109,7 @@ fn run_guided_patch_pass(
             result.failed.retain(|failed| failed != &hint.net_name);
             result.refresh_fragment_index(config);
             sweep_via_track_collisions(result, &config.stackup, "post-patch");
+            sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
             sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
 
             let post_failed_count = result.failed.len();
@@ -7600,6 +7730,7 @@ pub fn route_design_v2_with_debug(
     // plane-drop vias to give up and leaving power pads orphaned.
     if let Some(ref pad_pos) = config.pad_positions {
         sweep_via_track_collisions(&mut result, &config.stackup, "pre-pv");
+        sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
     }
     result.refresh_fragment_index(config);
@@ -7676,6 +7807,7 @@ pub fn route_design_v2_with_debug(
     // that slipped past the per-net checks.
     sweep_via_track_collisions(&mut result, &config.stackup, "post-pv");
     if let Some(ref pad_pos) = config.pad_positions {
+        sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
     }
     result.refresh_fragment_index(config);
@@ -7845,6 +7977,7 @@ pub fn route_design_v2_with_debug(
                 rescued_count
             );
             sweep_via_track_collisions(&mut result, &config.stackup, "post-rescue");
+            sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             // Compare: did rescue help? pre_rescue has full failed list;
             // post-rescue+sweep has rescued nets removed + any new shorts.
@@ -9808,6 +9941,52 @@ mod tests {
             result.failure_records[0].location,
             Some((5.0, 5.0, 2)),
             "expected B.Cu to map to router signal-layer index 2"
+        );
+    }
+
+    #[test]
+    fn via_pad_sweep_drops_via_on_foreign_unconnected_pad() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let pad_pos = std::collections::HashMap::from([(
+            "__pad_obstacle__unconnected-(U5-PadG6)".to_string(),
+            vec![(5.0, 5.0, 0.12, 0.12, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: Vec::new(),
+            vias: vec![ViaResult {
+                net_name: "N1".to_string(),
+                x: 5.0,
+                y: 5.0,
+                diameter: 0.25,
+                drill: 0.15,
+                layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_via_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
+
+        assert!(result.vias.is_empty());
+        assert_eq!(result.failed, vec!["N1".to_string()]);
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(
+            result.failure_records[0].kind,
+            RoutingFailureKind::ViaPadCollisionDrop
+        );
+        assert_eq!(
+            result.failure_records[0].blockers,
+            vec!["unconnected-(U5-PadG6)".to_string()]
         );
     }
 
