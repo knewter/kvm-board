@@ -15,10 +15,10 @@ use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
-    apply_direct_patch_hints, apply_guided_patch_hints, drop_short_hint_tracks,
-    drop_short_hint_vias, route_design_v2_with_debug, DirectPatchHint, EscapeSiteAvoidHint,
-    GuidedRescueHint, GuidedRescueTargetKind, RoutingConfig, RoutingFailureKind,
-    RoutingFailureRecord, RoutingResult, ShortRepairHint,
+    apply_direct_patch_hints, apply_guided_patch_hints, apply_net_component_patch_hints,
+    drop_short_hint_tracks, drop_short_hint_vias, route_design_v2_with_debug, DirectPatchHint,
+    EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind, NetComponentPatchHint,
+    RoutingConfig, RoutingFailureKind, RoutingFailureRecord, RoutingResult, ShortRepairHint,
 };
 
 use crate::feedback::{
@@ -626,6 +626,79 @@ fn build_direct_unconnected_patch_hints(
             .then(a.a_ref.cmp(&b.a_ref))
             .then(a.a_pad.cmp(&b.a_pad))
     });
+    hints
+}
+
+fn build_net_component_patch_hints(
+    drc: &DrcResult,
+    pad_refs: &[PadRefPosition],
+    stackup: &pcb_router::geometry::Stackup,
+) -> Vec<NetComponentPatchHint> {
+    const MAX_COMPONENT_HINTS_TOTAL: usize = 16;
+    const MAX_EVIDENCE_PER_NET: usize = 12;
+    const MAX_COMPONENT_BRIDGE_MM: f64 = 24.0;
+    const EVIDENCE_QUANT: f64 = 10_000.0;
+
+    let mut pad_lookup: HashMap<(String, String, String), &PadRefPosition> = HashMap::new();
+    for pad in pad_refs {
+        pad_lookup
+            .entry((
+                pad.net_name.clone(),
+                bare_ref_name(&pad.ref_name).to_string(),
+                pad.pad_name.clone(),
+            ))
+            .or_insert(pad);
+    }
+
+    let mut by_net = HashMap::<String, Vec<(f64, f64, u8)>>::new();
+    let mut seen = HashSet::<(String, i64, i64, u8)>::new();
+    for connection in &drc.failed_connections {
+        let net_name = connection.net_name.clone().or_else(|| {
+            connection
+                .endpoints
+                .iter()
+                .find_map(|endpoint| endpoint.net_name.clone())
+        });
+        let Some(net_name) = net_name else {
+            continue;
+        };
+
+        for endpoint in &connection.endpoints {
+            for anchor in guided_anchor_points(&net_name, endpoint, &pad_lookup, stackup) {
+                let key = (
+                    net_name.clone(),
+                    (anchor.anchor.0 * EVIDENCE_QUANT).round() as i64,
+                    (anchor.anchor.1 * EVIDENCE_QUANT).round() as i64,
+                    anchor.anchor.2,
+                );
+                if !seen.insert(key) {
+                    continue;
+                }
+                let evidence = by_net.entry(net_name.clone()).or_default();
+                if evidence.len() < MAX_EVIDENCE_PER_NET {
+                    evidence.push(anchor.anchor);
+                }
+            }
+        }
+    }
+
+    let mut hints: Vec<_> = by_net
+        .into_iter()
+        .map(|(net_name, mut evidence)| {
+            evidence.sort_by(|a, b| {
+                a.0.total_cmp(&b.0)
+                    .then_with(|| a.1.total_cmp(&b.1))
+                    .then(a.2.cmp(&b.2))
+            });
+            NetComponentPatchHint {
+                net_name,
+                evidence,
+                max_distance_mm: MAX_COMPONENT_BRIDGE_MM,
+            }
+        })
+        .collect();
+    hints.sort_by(|a, b| a.net_name.cmp(&b.net_name));
+    hints.truncate(MAX_COMPONENT_HINTS_TOTAL);
     hints
 }
 
@@ -1952,6 +2025,92 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             }
         }
 
+        // Treat DRC endpoint pairs as evidence for a failed net, not as the
+        // whole objective. This pass builds same-net copper components in the
+        // current routed result and tries to join disconnected components near
+        // the DRC evidence, exact-DRC gating each net-level repair.
+        let same_round_net_component_patch =
+            std::env::var("PIPELINE_SAME_ROUND_NET_COMPONENT_PATCH")
+                .map(|v| v != "0")
+                .unwrap_or(true);
+        let current_component_hints = drc
+            .as_ref()
+            .filter(|d| d.unconnected > 0)
+            .map(|d| {
+                build_net_component_patch_hints(d, &pad_ref_positions, &routing_config.stackup)
+            })
+            .unwrap_or_default();
+        if same_round_net_component_patch && !current_component_hints.is_empty() {
+            if let Some(pad_positions) = routing_config.pad_positions.as_ref() {
+                eprintln!(
+                    "  same-round net-component patch: {} net-level hint(s)",
+                    current_component_hints.len()
+                );
+                for hint in current_component_hints {
+                    let pre_component_result = routing_result.clone();
+                    let mut component_result = routing_result.clone();
+                    let applied = apply_net_component_patch_hints(
+                        &mut component_result,
+                        std::slice::from_ref(&hint),
+                        pad_positions,
+                        &routing_config,
+                    );
+                    if applied == 0 {
+                        eprintln!(
+                            "  same-round net-component patch: {} produced no bridge",
+                            hint.net_name
+                        );
+                        continue;
+                    }
+
+                    let (
+                        component_routes_ok,
+                        component_routes_failed,
+                        component_vias_count,
+                        component_fragment_nets,
+                        component_failure_record_count,
+                    ) = routing_stats(&component_result);
+                    eprintln!(
+                        "  net-component patch routing: {} traces, {} vias, {} failed ({} bridge)",
+                        component_routes_ok, component_vias_count, component_routes_failed, applied
+                    );
+
+                    apply_routing_result_to_design(design, &component_result);
+                    write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                    eprintln!(
+                        "  running DRC after net-component patch for {}...",
+                        hint.net_name
+                    );
+                    let component_drc = run_drc(&round_pcb);
+                    let component_score =
+                        score_drc_or_proxy(&component_drc, component_routes_failed);
+
+                    if component_score < score {
+                        eprintln!(
+                            "  same-round net-component patch accepted for {}: score {:.1} -> {:.1}",
+                            hint.net_name, score, component_score
+                        );
+                        routing_result = component_result;
+                        routes_ok = component_routes_ok;
+                        routes_failed = component_routes_failed;
+                        vias_count = component_vias_count;
+                        fragment_nets = component_fragment_nets;
+                        failure_record_count = component_failure_record_count;
+                        drc = component_drc;
+                        score = component_score;
+                    } else {
+                        eprintln!(
+                            "  same-round net-component patch rejected for {}: score {:.1} >= {:.1}",
+                            hint.net_name, component_score, score
+                        );
+                        routing_result = pre_component_result;
+                        apply_routing_result_to_design(design, &routing_result);
+                        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                    }
+                }
+            }
+        }
+
         // Exact DRC unconnected items often identify tiny same-net gaps that the
         // proxy repair scorer cannot see until after KiCad export. Apply a local
         // ECO-style patch against the current route, then keep it only when exact
@@ -2026,6 +2185,96 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         drc = run_drc(&round_pcb);
                         score = score_drc_or_proxy(&drc, routes_failed);
                     }
+                }
+            }
+        }
+
+        // Unconnected ECO patches can expose a short that was not worth fixing
+        // earlier in the round. Make one final exact-location cleanup pass and
+        // keep it only if full KiCad DRC score improves.
+        let post_patch_short_drop = std::env::var("PIPELINE_POST_PATCH_SHORT_DROP")
+            .map(|v| v != "0")
+            .unwrap_or(true);
+        let post_patch_via_drop_hints = drc
+            .as_ref()
+            .filter(|d| d.shorts > 0)
+            .map(build_short_repair_hints)
+            .unwrap_or_default();
+        let post_patch_track_drop_hints = drc
+            .as_ref()
+            .filter(|d| d.shorts > 0)
+            .map(|d| {
+                build_short_track_drop_hints(
+                    d,
+                    design.board.stackup.as_ref(),
+                    &routing_config.stackup,
+                )
+            })
+            .unwrap_or_default();
+        if post_patch_short_drop
+            && (!post_patch_via_drop_hints.is_empty() || !post_patch_track_drop_hints.is_empty())
+        {
+            let pre_cleanup_result = routing_result.clone();
+            let mut cleanup_result = routing_result.clone();
+            let dropped_vias = drop_short_hint_vias(
+                &mut cleanup_result,
+                &post_patch_via_drop_hints,
+                &routing_config,
+            );
+            let dropped_tracks = drop_short_hint_tracks(
+                &mut cleanup_result,
+                &post_patch_track_drop_hints,
+                &routing_config,
+            );
+            if dropped_vias == 0 && dropped_tracks == 0 {
+                eprintln!("  post-patch short cleanup: no exact short geometry matched");
+            } else {
+                let (
+                    cleanup_routes_ok,
+                    cleanup_routes_failed,
+                    cleanup_vias_count,
+                    cleanup_fragment_nets,
+                    cleanup_failure_record_count,
+                ) = routing_stats(&cleanup_result);
+                eprintln!(
+                    "  post-patch short cleanup routing: {} traces, {} vias, {} failed ({} vias, {} tracks dropped)",
+                    cleanup_routes_ok,
+                    cleanup_vias_count,
+                    cleanup_routes_failed,
+                    dropped_vias,
+                    dropped_tracks
+                );
+
+                apply_routing_result_to_design(design, &cleanup_result);
+                write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                eprintln!("  running DRC after post-patch short cleanup...");
+                let cleanup_drc = run_drc(&round_pcb);
+                let cleanup_score = score_drc_or_proxy(&cleanup_drc, cleanup_routes_failed);
+
+                if cleanup_score < score {
+                    eprintln!(
+                        "  post-patch short cleanup accepted: score {:.1} -> {:.1}",
+                        score, cleanup_score
+                    );
+                    routing_result = cleanup_result;
+                    routes_ok = cleanup_routes_ok;
+                    routes_failed = cleanup_routes_failed;
+                    vias_count = cleanup_vias_count;
+                    fragment_nets = cleanup_fragment_nets;
+                    failure_record_count = cleanup_failure_record_count;
+                    drc = cleanup_drc;
+                    score = cleanup_score;
+                } else {
+                    eprintln!(
+                        "  post-patch short cleanup rejected: score {:.1} >= {:.1}",
+                        cleanup_score, score
+                    );
+                    routing_result = pre_cleanup_result;
+                    apply_routing_result_to_design(design, &routing_result);
+                    write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                    eprintln!("  rerunning DRC after restoring original route...");
+                    drc = run_drc(&round_pcb);
+                    score = score_drc_or_proxy(&drc, routes_failed);
                 }
             }
         }
