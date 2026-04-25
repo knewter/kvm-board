@@ -15,9 +15,10 @@ use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
-    apply_guided_patch_hints, drop_short_hint_tracks, drop_short_hint_vias,
-    route_design_v2_with_debug, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
-    RoutingConfig, RoutingFailureKind, RoutingFailureRecord, RoutingResult, ShortRepairHint,
+    apply_direct_patch_hints, apply_guided_patch_hints, drop_short_hint_tracks,
+    drop_short_hint_vias, route_design_v2_with_debug, DirectPatchHint, EscapeSiteAvoidHint,
+    GuidedRescueHint, GuidedRescueTargetKind, RoutingConfig, RoutingFailureKind,
+    RoutingFailureRecord, RoutingResult, ShortRepairHint,
 };
 
 use crate::feedback::{
@@ -491,6 +492,139 @@ fn build_guided_rescue_hints(
                 }
                 _ => std::cmp::Ordering::Equal,
             })
+    });
+    hints
+}
+
+fn build_direct_unconnected_patch_hints(
+    drc: &DrcResult,
+    pad_refs: &[PadRefPosition],
+    stackup: &pcb_router::geometry::Stackup,
+) -> Vec<DirectPatchHint> {
+    const MAX_DIRECT_HINTS_TOTAL: usize = 48;
+    const MAX_DIRECT_HINTS_PER_NET: usize = 4;
+    const MAX_DIRECT_ENDPOINT_BRIDGE_MM: f64 = 8.0;
+    const TARGET_QUANT: f64 = 10_000.0;
+
+    let mut pad_lookup: HashMap<(String, String, String), &PadRefPosition> = HashMap::new();
+    for pad in pad_refs {
+        pad_lookup
+            .entry((
+                pad.net_name.clone(),
+                bare_ref_name(&pad.ref_name).to_string(),
+                pad.pad_name.clone(),
+            ))
+            .or_insert(pad);
+    }
+
+    let mut hints = Vec::new();
+    let mut seen = HashSet::<(String, i64, i64, u8, i64, i64, u8)>::new();
+    let mut per_net = HashMap::<String, usize>::new();
+    for connection in &drc.failed_connections {
+        let net_name = connection.net_name.clone().or_else(|| {
+            connection
+                .endpoints
+                .iter()
+                .find_map(|endpoint| endpoint.net_name.clone())
+        });
+        let Some(net_name) = net_name else {
+            continue;
+        };
+
+        for i in 0..connection.endpoints.len() {
+            for j in (i + 1)..connection.endpoints.len() {
+                let left =
+                    guided_anchor_points(&net_name, &connection.endpoints[i], &pad_lookup, stackup);
+                let right =
+                    guided_anchor_points(&net_name, &connection.endpoints[j], &pad_lookup, stackup);
+                for a in &left {
+                    for b in &right {
+                        let distance = ((a.anchor.0 - b.anchor.0).powi(2)
+                            + (a.anchor.1 - b.anchor.1).powi(2))
+                        .sqrt();
+                        if distance < 1e-6 || distance > MAX_DIRECT_ENDPOINT_BRIDGE_MM {
+                            continue;
+                        }
+                        let a_key = (
+                            (a.anchor.0 * TARGET_QUANT).round() as i64,
+                            (a.anchor.1 * TARGET_QUANT).round() as i64,
+                            a.anchor.2,
+                        );
+                        let b_key = (
+                            (b.anchor.0 * TARGET_QUANT).round() as i64,
+                            (b.anchor.1 * TARGET_QUANT).round() as i64,
+                            b.anchor.2,
+                        );
+                        let key = if a_key <= b_key {
+                            (
+                                net_name.clone(),
+                                a_key.0,
+                                a_key.1,
+                                a_key.2,
+                                b_key.0,
+                                b_key.1,
+                                b_key.2,
+                            )
+                        } else {
+                            (
+                                net_name.clone(),
+                                b_key.0,
+                                b_key.1,
+                                b_key.2,
+                                a_key.0,
+                                a_key.1,
+                                a_key.2,
+                            )
+                        };
+                        if !seen.insert(key) {
+                            continue;
+                        }
+                        let count = per_net.entry(net_name.clone()).or_insert(0);
+                        if *count >= MAX_DIRECT_HINTS_PER_NET {
+                            continue;
+                        }
+                        *count += 1;
+                        hints.push(DirectPatchHint {
+                            net_name: net_name.clone(),
+                            a_ref: a.anchor_ref.clone(),
+                            a_pad: a.anchor_pad.clone(),
+                            a: a.anchor,
+                            b_ref: b.anchor_ref.clone(),
+                            b_pad: b.anchor_pad.clone(),
+                            b: b.anchor,
+                            max_distance_mm: MAX_DIRECT_ENDPOINT_BRIDGE_MM,
+                        });
+                        if hints.len() >= MAX_DIRECT_HINTS_TOTAL {
+                            break;
+                        }
+                    }
+                    if hints.len() >= MAX_DIRECT_HINTS_TOTAL {
+                        break;
+                    }
+                }
+                if hints.len() >= MAX_DIRECT_HINTS_TOTAL {
+                    break;
+                }
+            }
+            if hints.len() >= MAX_DIRECT_HINTS_TOTAL {
+                break;
+            }
+        }
+        if hints.len() >= MAX_DIRECT_HINTS_TOTAL {
+            break;
+        }
+    }
+
+    hints.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then_with(|| {
+                let da = ((a.a.0 - a.b.0).powi(2) + (a.a.1 - a.b.1).powi(2)).sqrt();
+                let db = ((b.a.0 - b.b.0).powi(2) + (b.a.1 - b.b.1).powi(2)).sqrt();
+                da.total_cmp(&db)
+            })
+            .then(a.a_ref.cmp(&b.a_ref))
+            .then(a.a_pad.cmp(&b.a_pad))
     });
     hints
 }
@@ -1677,7 +1811,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         // same placement, and keep it only when it beats the first route.
         let same_round_short_repair = std::env::var("PIPELINE_SAME_ROUND_SHORT_REPAIR")
             .map(|v| v != "0")
-            .unwrap_or(true);
+            .unwrap_or(false);
         if same_round_short_repair && !current_short_hints.is_empty() {
             let mut retry_config = routing_config.clone();
             let hint_count = current_short_hints.len();
@@ -1736,6 +1870,85 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 eprintln!("  rerunning DRC after restoring original route...");
                 drc = run_drc(&round_pcb);
                 score = score_drc_or_proxy(&drc, routes_failed);
+            }
+        }
+
+        // Directly connect the exact endpoint pairs reported by KiCad DRC.
+        // This complements fragment-guided rescue: pad↔pad gaps do not have a
+        // target route fragment yet, but they still have precise same-net
+        // endpoints that can be patched locally and exact-DRC gated.
+        let same_round_direct_unconnected_patch =
+            std::env::var("PIPELINE_SAME_ROUND_DIRECT_UNCONNECTED_PATCH")
+                .map(|v| v != "0")
+                .unwrap_or(true);
+        let current_direct_hints = drc
+            .as_ref()
+            .filter(|d| d.unconnected > 0)
+            .map(|d| {
+                build_direct_unconnected_patch_hints(d, &pad_ref_positions, &routing_config.stackup)
+            })
+            .unwrap_or_default();
+        if same_round_direct_unconnected_patch && !current_direct_hints.is_empty() {
+            if let Some(pad_positions) = routing_config.pad_positions.as_ref() {
+                eprintln!(
+                    "  same-round direct unconnected patch: {} endpoint-pair hints",
+                    current_direct_hints.len()
+                );
+                let pre_direct_result = routing_result.clone();
+                let mut direct_result = routing_result.clone();
+                let applied = apply_direct_patch_hints(
+                    &mut direct_result,
+                    &current_direct_hints,
+                    pad_positions,
+                    &routing_config,
+                );
+                if applied == 0 {
+                    eprintln!("  same-round direct unconnected patch: no bridges produced");
+                } else {
+                    let (
+                        direct_routes_ok,
+                        direct_routes_failed,
+                        direct_vias_count,
+                        direct_fragment_nets,
+                        direct_failure_record_count,
+                    ) = routing_stats(&direct_result);
+                    eprintln!(
+                        "  direct unconnected patch routing: {} traces, {} vias, {} failed ({} endpoint bridges)",
+                        direct_routes_ok, direct_vias_count, direct_routes_failed, applied
+                    );
+
+                    apply_routing_result_to_design(design, &direct_result);
+                    write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                    eprintln!("  running DRC after direct unconnected patch...");
+                    let direct_drc = run_drc(&round_pcb);
+                    let direct_score = score_drc_or_proxy(&direct_drc, direct_routes_failed);
+
+                    if direct_score < score {
+                        eprintln!(
+                            "  same-round direct unconnected patch accepted: score {:.1} -> {:.1}",
+                            score, direct_score
+                        );
+                        routing_result = direct_result;
+                        routes_ok = direct_routes_ok;
+                        routes_failed = direct_routes_failed;
+                        vias_count = direct_vias_count;
+                        fragment_nets = direct_fragment_nets;
+                        failure_record_count = direct_failure_record_count;
+                        drc = direct_drc;
+                        score = direct_score;
+                    } else {
+                        eprintln!(
+                            "  same-round direct unconnected patch rejected: score {:.1} >= {:.1}",
+                            direct_score, score
+                        );
+                        routing_result = pre_direct_result;
+                        apply_routing_result_to_design(design, &routing_result);
+                        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                        eprintln!("  rerunning DRC after restoring original route...");
+                        drc = run_drc(&round_pcb);
+                        score = score_drc_or_proxy(&drc, routes_failed);
+                    }
+                }
             }
         }
 
@@ -2362,6 +2575,66 @@ mod tests {
         assert_eq!(hints[0].target_kind, GuidedRescueTargetKind::Via);
         assert_eq!(hints[1].target_kind, GuidedRescueTargetKind::Via);
         assert_ne!(hints[0].target, hints[1].target);
+    }
+
+    #[test]
+    fn direct_unconnected_patch_hints_include_pad_pad_pairs() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            failed_nets: vec!["N1".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![FailedConnection {
+                net_name: Some("N1".to_string()),
+                endpoints: vec![
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("N1".to_string()),
+                        ref_name: Some("J1".to_string()),
+                        pad_name: Some("1".to_string()),
+                        pos: Some((0.0, 0.0)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("N1".to_string()),
+                        ref_name: Some("U1".to_string()),
+                        pad_name: Some("1".to_string()),
+                        pos: Some((3.0, 0.0)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                ],
+            }],
+            shorting_items: vec![],
+        };
+        let pad_refs = vec![
+            PadRefPosition {
+                net_name: "N1".to_string(),
+                ref_name: "conn.J1".to_string(),
+                pad_name: "1".to_string(),
+                x: 0.0,
+                y: 0.0,
+                layer: 0,
+            },
+            PadRefPosition {
+                net_name: "N1".to_string(),
+                ref_name: "ic.U1".to_string(),
+                pad_name: "1".to_string(),
+                x: 3.0,
+                y: 0.0,
+                layer: 0,
+            },
+        ];
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
+
+        let hints = build_direct_unconnected_patch_hints(&drc, &pad_refs, &stackup);
+
+        assert_eq!(hints.len(), 1);
+        assert_eq!(hints[0].net_name, "N1");
+        assert_eq!(hints[0].a_ref, "conn.J1");
+        assert_eq!(hints[0].b_ref, "ic.U1");
+        assert_eq!(hints[0].a, (0.0, 0.0, 0));
+        assert_eq!(hints[0].b, (3.0, 0.0, 0));
     }
 
     #[test]

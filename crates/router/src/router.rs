@@ -124,6 +124,18 @@ pub struct GuidedRescueHint {
 }
 
 #[derive(Debug, Clone)]
+pub struct DirectPatchHint {
+    pub net_name: String,
+    pub a_ref: String,
+    pub a_pad: String,
+    pub a: (f64, f64, u8),
+    pub b_ref: String,
+    pub b_pad: String,
+    pub b: (f64, f64, u8),
+    pub max_distance_mm: f64,
+}
+
+#[derive(Debug, Clone)]
 pub struct EscapeSiteAvoidHint {
     pub net_name: String,
     pub location: (f64, f64, u8),
@@ -7413,6 +7425,145 @@ pub fn apply_guided_patch_hints(
     run_guided_patch_pass(result, &[], pad_pos, config)
 }
 
+pub fn apply_direct_patch_hints(
+    result: &mut RoutingResult,
+    hints: &[DirectPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) -> usize {
+    if hints.is_empty() {
+        return 0;
+    }
+    result.refresh_fragment_index(config);
+
+    const PATCH_CLEARANCE: f64 = 0.05;
+    const MAX_DIRECT_PATCHES_PER_NET: usize = 3;
+    const DIRECT_PATCH_QUANT: f64 = 10_000.0;
+
+    let mut hints = hints.to_vec();
+    hints.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then_with(|| a.max_distance_mm.total_cmp(&b.max_distance_mm))
+            .then(a.a_ref.cmp(&b.a_ref))
+            .then(a.a_pad.cmp(&b.a_pad))
+            .then(a.b_ref.cmp(&b.b_ref))
+            .then(a.b_pad.cmp(&b.b_pad))
+    });
+
+    let mut applied = 0usize;
+    let mut patches_per_net: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for hint in hints {
+        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= MAX_DIRECT_PATCHES_PER_NET {
+            continue;
+        }
+        let distance = guided_dist_2d((hint.a.0, hint.a.1), (hint.b.0, hint.b.1));
+        if distance > hint.max_distance_mm {
+            continue;
+        }
+
+        let key = (
+            hint.net_name.clone(),
+            (hint.a.0 * DIRECT_PATCH_QUANT).round() as i64,
+            (hint.a.1 * DIRECT_PATCH_QUANT).round() as i64,
+            hint.a.2,
+            (hint.b.0 * DIRECT_PATCH_QUANT).round() as i64,
+            (hint.b.1 * DIRECT_PATCH_QUANT).round() as i64,
+            hint.b.2,
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+
+        let obstacles =
+            build_rescue_obstacles(&hint.net_name, result, pad_pos, config, PATCH_CLEARANCE);
+        let Some((route3d, vias)) = route_one_net_3d(
+            &hint.net_name,
+            hint.a,
+            hint.b,
+            &obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            PATCH_CLEARANCE,
+        ) else {
+            continue;
+        };
+
+        let mut net_routes = Vec::new();
+        let mut net_vias = Vec::new();
+        extend_route_results_from_route3d(
+            &hint.net_name,
+            &route3d,
+            &vias,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        if net_routes.is_empty() {
+            continue;
+        }
+
+        let pre = result.clone();
+        let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+        let pre_failed_count = pre.failed.len();
+        let pre_conflicts = routing_proxy_conflicts(&pre, config);
+
+        eprintln!(
+            "  direct-patch: {} bridge {}.{} → {}.{} ({:.2} mm)",
+            hint.net_name, hint.a_ref, hint.a_pad, hint.b_ref, hint.b_pad, distance,
+        );
+        result.routes.extend(net_routes);
+        result.vias.extend(net_vias);
+        result.failed.retain(|failed| failed != &hint.net_name);
+        result.refresh_fragment_index(config);
+        sweep_via_track_collisions(result, &config.stackup, "post-direct-patch");
+        sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
+        sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
+
+        let post_failed_count = result.failed.len();
+        let post_conflicts = routing_proxy_conflicts(result, config);
+        let new_failures: Vec<String> = result
+            .failed
+            .iter()
+            .filter(|failed| !pre_failed.contains(failed.as_str()))
+            .cloned()
+            .collect();
+        let accept = new_failures.is_empty()
+            && post_failed_count <= pre_failed_count
+            && post_conflicts <= pre_conflicts;
+
+        if accept {
+            eprintln!(
+                "  direct-patch: {} committed (failed {} -> {}, conflicts {} -> {})",
+                hint.net_name, pre_failed_count, post_failed_count, pre_conflicts, post_conflicts
+            );
+            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+            applied += 1;
+        } else {
+            eprintln!(
+                "  direct-patch: {} reverted (new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
+                hint.net_name,
+                new_failures,
+                pre_failed_count,
+                post_failed_count,
+                pre_conflicts,
+                post_conflicts
+            );
+            *result = pre;
+        }
+    }
+
+    if applied > 0 {
+        eprintln!("  direct-patch: committed {} endpoint bridge(s)", applied);
+        result.refresh_fragment_index(config);
+    }
+    applied
+}
+
 /// Parse a pin reference string to extract the component ref.
 ///
 /// Pin refs from the TOML parser are formatted as "alias.COMP.pinN".
@@ -10321,6 +10472,45 @@ mod tests {
         assert_eq!(result.failed, vec!["N1".to_string()]);
         assert_eq!(result.failure_records.len(), 1);
         assert_eq!(result.failure_records[0].stage, "short-track-drop");
+    }
+
+    #[test]
+    fn direct_patch_hint_adds_endpoint_bridge() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        let pad_pos = std::collections::HashMap::from([(
+            "N1".to_string(),
+            vec![
+                (0.0, 0.0, 0.1, 0.1, 0, 0, 0.0),
+                (3.0, 0.0, 0.1, 0.1, 0, 0, 0.0),
+            ],
+        )]);
+        let mut result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: vec!["N1".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![DirectPatchHint {
+            net_name: "N1".to_string(),
+            a_ref: "J1".to_string(),
+            a_pad: "1".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "U1".to_string(),
+            b_pad: "1".to_string(),
+            b: (3.0, 0.0, 0),
+            max_distance_mm: 5.0,
+        }];
+
+        let applied = apply_direct_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 1);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert_eq!(result.routes.len(), 1);
+        assert_eq!(result.routes[0].net_name, "N1");
     }
 
     #[test]
