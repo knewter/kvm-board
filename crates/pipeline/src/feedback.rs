@@ -93,7 +93,7 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
     let doc: serde_json::Value = serde_json::from_str(&text).ok()?;
 
     let mut shorts = 0usize;
-    let mut unconnected = 0usize;
+    let mut unconnected_from_violations = 0usize;
     let mut failed_nets = Vec::new();
     let mut failed_ref_pairs = Vec::new();
     let mut failed_connections = Vec::new();
@@ -102,13 +102,11 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
         for v in violations {
             let _severity = v.get("severity").and_then(|s| s.as_str()).unwrap_or("");
             let type_name = v.get("type").and_then(|s| s.as_str()).unwrap_or("");
-            let desc = v.get("description").and_then(|s| s.as_str()).unwrap_or("");
-
-            if type_name.contains("short") || desc.to_lowercase().contains("short") {
+            if type_name == "shorting_items" {
                 shorts += 1;
             }
-            if type_name.contains("unconnected") || desc.to_lowercase().contains("unconnected") {
-                unconnected += 1;
+            if type_name == "unconnected_items" {
+                unconnected_from_violations += 1;
             }
 
             // Extract net names from items
@@ -125,8 +123,7 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
     }
 
     // Also check "unconnected_items" array (kicad-cli outputs these separately)
-    if let Some(items) = doc.get("unconnected_items").and_then(|v| v.as_array()) {
-        unconnected += items.len();
+    let unconnected = if let Some(items) = doc.get("unconnected_items").and_then(|v| v.as_array()) {
         for item in items {
             if let Some(desc) = item.get("description").and_then(|s| s.as_str()) {
                 if let Some(net_start) = desc.find("Net: ") {
@@ -181,7 +178,10 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
                 }
             }
         }
-    }
+        items.len()
+    } else {
+        unconnected_from_violations
+    };
 
     Some(DrcResult {
         shorts,
@@ -1016,6 +1016,69 @@ mod tests {
             connection.endpoints[1].layers,
             vec!["F.Cu".to_string(), "In1.Cu".to_string()]
         );
+    }
+
+    #[test]
+    fn parse_drc_json_counts_only_exact_shorts_and_top_level_unconnected_items() {
+        let path = std::env::temp_dir().join(format!(
+            "kvm-feedback-counts-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let json = r#"{
+          "violations": [
+            {
+              "type": "shorting_items",
+              "description": "Items shorting two nets",
+              "items": [
+                { "description": "Track [N1] on F.Cu", "net": "N1" },
+                { "description": "Track [N2] on F.Cu", "net": "N2" }
+              ]
+            },
+            {
+              "type": "track_dangling",
+              "description": "Track has unconnected end",
+              "items": [
+                { "description": "Track [N3] on F.Cu", "net": "N3" }
+              ]
+            },
+            {
+              "type": "via_dangling",
+              "description": "Via has unconnected end",
+              "items": [
+                { "description": "Blind via [N4] on F.Cu - In1.Cu", "net": "N4" }
+              ]
+            }
+          ],
+          "unconnected_items": [
+            {
+              "description": "Missing connection between items [N5]",
+              "items": [
+                { "description": "Pad 1 [N5] of J1 on F.Cu" },
+                { "description": "Pad 2 [N5] of U1 on F.Cu" }
+              ]
+            },
+            {
+              "description": "Missing connection between items [N6]",
+              "items": [
+                { "description": "Pad 3 [N6] of J2 on F.Cu" },
+                { "description": "Blind via [N6] on F.Cu - In1.Cu" }
+              ]
+            }
+          ]
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let drc = parse_drc_json(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(drc.shorts, 1);
+        assert_eq!(drc.unconnected, 2);
+        assert!(drc.failed_nets.contains(&"N1".to_string()));
+        assert!(drc.failed_nets.contains(&"N5".to_string()));
+        assert!(drc.failed_nets.contains(&"N6".to_string()));
     }
 
     #[test]
