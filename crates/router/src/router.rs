@@ -6902,7 +6902,6 @@ fn run_guided_patch_pass(
     const MAX_PATCHES_PER_NET: usize = 2;
     const TARGET_QUANT: f64 = 10_000.0;
 
-    let pre_patch = result.clone();
     let mut hints = config.guided_rescue_hints.clone();
     let debug = guided_patch_debug_enabled();
     hints.sort_by(|a, b| {
@@ -6966,6 +6965,12 @@ fn run_guided_patch_pass(
             &obstacles,
             config,
         ) {
+            let pre = result.clone();
+            let pre_failed: std::collections::HashSet<String> =
+                pre.failed.iter().cloned().collect();
+            let pre_failed_count = pre.failed.len();
+            let pre_conflicts = routing_proxy_conflicts(&pre, config);
+
             eprintln!(
                 "  patch: {} bridge added from {} pad {}",
                 hint.net_name, hint.anchor_ref, hint.anchor_pad,
@@ -6974,8 +6979,50 @@ fn run_guided_patch_pass(
             result.vias.extend(net_vias);
             result.failed.retain(|failed| failed != &hint.net_name);
             result.refresh_fragment_index(config);
-            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-            applied += 1;
+            sweep_via_track_collisions(result, &config.stackup, "post-patch");
+            sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
+
+            let post_failed_count = result.failed.len();
+            let post_conflicts = routing_proxy_conflicts(result, config);
+            let new_failures: Vec<String> = result
+                .failed
+                .iter()
+                .filter(|failed| !pre_failed.contains(failed.as_str()))
+                .cloned()
+                .collect();
+            let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
+            let net_cleared = net_previously_failed && !result.failed.contains(&hint.net_name);
+            let accept = if !new_failures.is_empty() || post_failed_count > pre_failed_count {
+                false
+            } else if net_previously_failed {
+                net_cleared && post_conflicts <= pre_conflicts
+            } else {
+                post_failed_count == pre_failed_count && post_conflicts < pre_conflicts
+            };
+
+            if accept {
+                eprintln!(
+                    "  patch: {} committed (failed {} -> {}, conflicts {} -> {})",
+                    hint.net_name,
+                    pre_failed_count,
+                    post_failed_count,
+                    pre_conflicts,
+                    post_conflicts
+                );
+                *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                applied += 1;
+            } else {
+                eprintln!(
+                    "  patch: {} reverted (new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
+                    hint.net_name,
+                    new_failures,
+                    pre_failed_count,
+                    post_failed_count,
+                    pre_conflicts,
+                    post_conflicts
+                );
+                *result = pre;
+            }
         } else if debug {
             eprintln!(
                 "  guided-debug: {} {}.{} produced no patch",
@@ -6991,20 +7038,7 @@ fn run_guided_patch_pass(
         return;
     }
 
-    eprintln!(
-        "  patch: {} guided local bridge(s) added before validation",
-        applied
-    );
-    sweep_via_track_collisions(result, &config.stackup, "post-patch");
-    sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
-    if result.failed.len() > pre_patch.failed.len() {
-        eprintln!(
-            "  patch: post-sweep failed {} > pre-patch {} — reverting",
-            result.failed.len(),
-            pre_patch.failed.len(),
-        );
-        *result = pre_patch;
-    }
+    eprintln!("  patch: committed {} guided local bridge(s)", applied);
     result.refresh_fragment_index(config);
 }
 
