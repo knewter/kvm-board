@@ -16,7 +16,7 @@ use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
     route_design_v2_with_debug, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
-    RoutingConfig, RoutingFailureKind, RoutingFailureRecord, ShortRepairHint,
+    RoutingConfig, RoutingFailureKind, RoutingFailureRecord, RoutingResult, ShortRepairHint,
 };
 
 use crate::feedback::{
@@ -569,6 +569,76 @@ fn build_short_repair_hints(drc: &DrcResult) -> Vec<ShortRepairHint> {
             .then_with(|| a.location.1.total_cmp(&b.location.1))
     });
     hints
+}
+
+fn apply_routing_result_to_design(design: &mut DesignGraph, routing_result: &RoutingResult) {
+    design.routing = Some(designgraph::model::routing::Routing {
+        traces: routing_result
+            .routes
+            .iter()
+            .map(|r| designgraph::model::routing::Trace {
+                net: r.net_name.clone(),
+                layer: r.layer.clone(),
+                width: r.width,
+                points: r.points.clone(),
+            })
+            .collect(),
+        vias: routing_result
+            .vias
+            .iter()
+            .map(|v| designgraph::model::routing::Via {
+                net: v.net_name.clone(),
+                x: v.x,
+                y: v.y,
+                diameter: v.diameter,
+                drill: v.drill,
+                layers: v.layers.clone(),
+            })
+            .collect(),
+    });
+}
+
+fn write_finalized_routed_pcb(design: &DesignGraph, round_pcb: &Path, design_path: &Path) {
+    eprintln!("  exporting routed PCB to {}...", round_pcb.display());
+    let pcb_text = design.to_kicad_pcb();
+    if let Err(e) = std::fs::write(round_pcb, &pcb_text) {
+        eprintln!("  ERROR writing routed PCB: {e}");
+    }
+
+    eprintln!("  finalizing routed PCB...");
+    finalize_pcb(round_pcb, design_path);
+}
+
+fn score_drc_or_proxy(drc: &Option<DrcResult>, routes_failed: usize) -> f64 {
+    match drc {
+        Some(d) => {
+            let s = score_drc(d);
+            eprintln!(
+                "  DRC: {} shorts, {} unconnected, score={:.1}",
+                d.shorts, d.unconnected, s
+            );
+            s
+        }
+        None => {
+            // No kicad-cli: use routing failures as proxy.
+            let s = (routes_failed as f64) * 1.0;
+            eprintln!(
+                "  DRC: kicad-cli unavailable, proxy score={:.1} ({} unrouted)",
+                s, routes_failed
+            );
+            s
+        }
+    }
+}
+
+fn routing_stats(routing_result: &RoutingResult) -> (usize, usize, usize, usize, usize) {
+    (
+        routing_result.routes.len(),
+        routing_result.failed.len(),
+        routing_result.vias.len(),
+        routing_result.fragment_index.by_net.len(),
+        routing_result.failure_records.len(),
+    )
 }
 
 fn now_unix() -> f64 {
@@ -1332,21 +1402,106 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             rd
         });
 
-        let routing_result =
+        let mut routing_result =
             route_design_v2_with_debug(design, &routing_config, debug_dir.as_deref());
 
-        let routes_ok = routing_result.routes.len();
-        let routes_failed = routing_result.failed.len();
-        let vias_count = routing_result.vias.len();
-        let fragment_nets = routing_result.fragment_index.by_net.len();
-        let failure_record_count = routing_result.failure_records.len();
+        let (
+            mut routes_ok,
+            mut routes_failed,
+            mut vias_count,
+            mut fragment_nets,
+            mut failure_record_count,
+        ) = routing_stats(&routing_result);
 
-        let route_end = now_unix();
         eprintln!(
             "  routing: {} traces, {} vias, {} failed",
             routes_ok, vias_count, routes_failed,
         );
 
+        // 7b. Apply routing result to DesignGraph so to_kicad_pcb() includes traces+vias
+        apply_routing_result_to_design(design, &routing_result);
+
+        // 8. Export .kicad_pcb again (now WITH routes) and finalize footprints
+        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+
+        // 10. DRC
+        eprintln!("  running DRC...");
+        let mut drc = run_drc(&round_pcb);
+        let mut score = score_drc_or_proxy(&drc, routes_failed);
+
+        // KiCad DRC has exact physical short locations that the router only sees after
+        // export/finalize. Use them immediately for one generic repair retry on the
+        // same placement, and keep it only when it beats the first route.
+        let same_round_short_repair = std::env::var("PIPELINE_SAME_ROUND_SHORT_REPAIR")
+            .map(|v| v != "0")
+            .unwrap_or(true);
+        let current_short_hints = drc
+            .as_ref()
+            .filter(|d| d.shorts > 0)
+            .map(build_short_repair_hints)
+            .unwrap_or_default();
+        if same_round_short_repair && !current_short_hints.is_empty() {
+            let mut retry_config = routing_config.clone();
+            let hint_count = current_short_hints.len();
+            retry_config.short_repair_hints.extend(current_short_hints);
+            eprintln!(
+                "  same-round short repair retry: {} current DRC hints ({} total)",
+                hint_count,
+                retry_config.short_repair_hints.len()
+            );
+
+            let retry_debug_dir = debug_dir.as_ref().map(|d| {
+                let rd = d.join("same_round_short_repair");
+                let _ = std::fs::create_dir_all(&rd);
+                rd
+            });
+            let retry_result =
+                route_design_v2_with_debug(design, &retry_config, retry_debug_dir.as_deref());
+            let (
+                retry_routes_ok,
+                retry_routes_failed,
+                retry_vias_count,
+                retry_fragment_nets,
+                retry_failure_record_count,
+            ) = routing_stats(&retry_result);
+            eprintln!(
+                "  short-repair retry routing: {} traces, {} vias, {} failed",
+                retry_routes_ok, retry_vias_count, retry_routes_failed,
+            );
+
+            apply_routing_result_to_design(design, &retry_result);
+            write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+            eprintln!("  running DRC after short-repair retry...");
+            let retry_drc = run_drc(&round_pcb);
+            let retry_score = score_drc_or_proxy(&retry_drc, retry_routes_failed);
+
+            if retry_score < score {
+                eprintln!(
+                    "  same-round short repair accepted: score {:.1} -> {:.1}",
+                    score, retry_score
+                );
+                routing_result = retry_result;
+                routes_ok = retry_routes_ok;
+                routes_failed = retry_routes_failed;
+                vias_count = retry_vias_count;
+                fragment_nets = retry_fragment_nets;
+                failure_record_count = retry_failure_record_count;
+                drc = retry_drc;
+                score = retry_score;
+            } else {
+                eprintln!(
+                    "  same-round short repair rejected: score {:.1} >= {:.1}",
+                    retry_score, score
+                );
+                apply_routing_result_to_design(design, &routing_result);
+                write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                eprintln!("  rerunning DRC after restoring original route...");
+                drc = run_drc(&round_pcb);
+                score = score_drc_or_proxy(&drc, routes_failed);
+            }
+        }
+
+        let route_end = now_unix();
         progress_steps.push(serde_json::json!({
             "name": format!("R{} Routing", round),
             "tool": "router",
@@ -1375,66 +1530,6 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         ) {
             eprintln!("  warning: failed to write router failure JSON: {e}");
         }
-
-        // 7b. Apply routing result to DesignGraph so to_kicad_pcb() includes traces+vias
-        design.routing = Some(designgraph::model::routing::Routing {
-            traces: routing_result
-                .routes
-                .iter()
-                .map(|r| designgraph::model::routing::Trace {
-                    net: r.net_name.clone(),
-                    layer: r.layer.clone(),
-                    width: r.width,
-                    points: r.points.clone(),
-                })
-                .collect(),
-            vias: routing_result
-                .vias
-                .iter()
-                .map(|v| designgraph::model::routing::Via {
-                    net: v.net_name.clone(),
-                    x: v.x,
-                    y: v.y,
-                    diameter: v.diameter,
-                    drill: v.drill,
-                    layers: v.layers.clone(),
-                })
-                .collect(),
-        });
-
-        // 8. Export .kicad_pcb again (now WITH routes)
-        eprintln!("  exporting routed PCB to {}...", round_pcb.display());
-        let pcb_text = design.to_kicad_pcb();
-        if let Err(e) = std::fs::write(&round_pcb, &pcb_text) {
-            eprintln!("  ERROR writing routed PCB: {e}");
-        }
-
-        // 9. Finalize again: embed footprints on the routed PCB
-        eprintln!("  finalizing routed PCB...");
-        finalize_pcb(&round_pcb, &config.design_path);
-
-        // 10. DRC
-        eprintln!("  running DRC...");
-        let drc = run_drc(&round_pcb);
-        let score = match &drc {
-            Some(d) => {
-                let s = score_drc(d);
-                eprintln!(
-                    "  DRC: {} shorts, {} unconnected, score={:.1}",
-                    d.shorts, d.unconnected, s
-                );
-                s
-            }
-            None => {
-                // No kicad-cli: use routing failures as proxy
-                let s = (routes_failed as f64) * 1.0;
-                eprintln!(
-                    "  DRC: kicad-cli unavailable, proxy score={:.1} ({} unrouted)",
-                    s, routes_failed
-                );
-                s
-            }
-        };
 
         // 10b. Write DRC progress + copy DRC results to site
         {
