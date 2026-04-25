@@ -3815,6 +3815,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             initial_collisions.push(first_collider);
                             let blacklist_r = config.via_diameter / 2.0 + config.clearance + 0.1;
                             let mut pushed_blacklists: usize = 0;
+                            let site_key = |x: f64, y: f64| -> (i64, i64) {
+                                ((x * 10_000.0).round() as i64, (y * 10_000.0).round() as i64)
+                            };
+                            let mut seen_collision_sites = std::collections::HashSet::new();
+                            seen_collision_sites.insert(site_key(col_x0, col_y0));
 
                             // First blacklist
                             obstacles.push(Obstacle {
@@ -3866,10 +3871,17 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                         break;
                                     }
                                     Some((cx, cy, collider_net)) => {
+                                        initial_collisions.push(collider_net.clone());
                                         if retry_iter == MAX_VIA_RETRIES {
                                             break;
                                         }
-                                        initial_collisions.push(collider_net.clone());
+                                        if !seen_collision_sites.insert(site_key(cx, cy)) {
+                                            eprintln!(
+                                                "    via collision retry stalled for {} at ({:.3},{:.3}); site already blacklisted",
+                                                net_name, cx, cy
+                                            );
+                                            break;
+                                        }
                                         obstacles.push(Obstacle {
                                             x_min: cx - blacklist_r,
                                             y_min: cy - blacklist_r,
@@ -6571,11 +6583,7 @@ fn run_short_repair_pass(
 
         eprintln!(
             "  short-repair: {} reroute away from ({:.3},{:.3}) L{} blockers={:?}",
-            hint.net_name,
-            hint.location.0,
-            hint.location.1,
-            hint.location.2,
-            hint.blockers
+            hint.net_name, hint.location.0, hint.location.1, hint.location.2, hint.blockers
         );
 
         remove_net_geometry(result, &hint.net_name);
@@ -6630,7 +6638,9 @@ fn run_short_repair_pass(
             .collect();
         let post_score = routing_proxy_score(result, config);
 
-        if result.failed.contains(&hint.net_name) || !new_failures.is_empty() || post_score >= pre_score
+        if result.failed.contains(&hint.net_name)
+            || !new_failures.is_empty()
+            || post_score >= pre_score
         {
             eprintln!(
                 "  short-repair: {} reverted (new_failures={:?}, score {} -> {})",
@@ -6651,6 +6661,228 @@ fn run_short_repair_pass(
     if applied > 0 {
         eprintln!("  short-repair: committed {} reroute(s)", applied);
     }
+}
+
+pub fn drop_short_hint_vias(
+    result: &mut RoutingResult,
+    hints: &[ShortRepairHint],
+    config: &RoutingConfig,
+) -> usize {
+    const SHORT_VIA_SITE_TOLERANCE_MM: f64 = 0.025;
+    const STACK_SITE_TOLERANCE_MM: f64 = 0.0001;
+
+    if hints.is_empty() || result.vias.is_empty() {
+        return 0;
+    }
+
+    let mut drop_reasons = std::collections::HashMap::<usize, ShortRepairHint>::new();
+
+    for hint in hints {
+        let tol_sq = SHORT_VIA_SITE_TOLERANCE_MM * SHORT_VIA_SITE_TOLERANCE_MM;
+        for (idx, via) in result.vias.iter().enumerate() {
+            if via.net_name != hint.net_name {
+                continue;
+            }
+            let dx = via.x - hint.location.0;
+            let dy = via.y - hint.location.1;
+            if dx * dx + dy * dy > tol_sq {
+                continue;
+            }
+            if hint.location.2 != crate::obstacles::LAYER_ALL {
+                let layers = via_signal_layers(via, hint.location.2, &config.stackup);
+                if !layers.contains(&hint.location.2) {
+                    continue;
+                }
+            }
+            drop_reasons.entry(idx).or_insert_with(|| hint.clone());
+        }
+    }
+
+    let seed_indices: Vec<usize> = drop_reasons.keys().copied().collect();
+    for seed_idx in seed_indices {
+        let Some(seed_via) = result.vias.get(seed_idx) else {
+            continue;
+        };
+        let Some(reason) = drop_reasons.get(&seed_idx).cloned() else {
+            continue;
+        };
+        for (idx, via) in result.vias.iter().enumerate() {
+            if via.net_name != seed_via.net_name {
+                continue;
+            }
+            if (via.x - seed_via.x).abs() <= STACK_SITE_TOLERANCE_MM
+                && (via.y - seed_via.y).abs() <= STACK_SITE_TOLERANCE_MM
+            {
+                drop_reasons.entry(idx).or_insert_with(|| reason.clone());
+            }
+        }
+    }
+
+    let mut drops: Vec<usize> = drop_reasons.keys().copied().collect();
+    drops.sort_unstable();
+    drops.dedup();
+    let dropped_count = drops.len();
+
+    for idx in drops.into_iter().rev() {
+        let reason = drop_reasons
+            .remove(&idx)
+            .unwrap_or_else(|| ShortRepairHint {
+                net_name: result.vias[idx].net_name.clone(),
+                location: (
+                    result.vias[idx].x,
+                    result.vias[idx].y,
+                    crate::obstacles::LAYER_ALL,
+                ),
+                radius_mm: SHORT_VIA_SITE_TOLERANCE_MM,
+                blockers: Vec::new(),
+            });
+        let via = result.vias.remove(idx);
+        eprintln!(
+            "  short-via-drop: drop {} via ({:.3},{:.3}) {}↔{} from exact DRC short blockers={:?}",
+            via.net_name, via.x, via.y, via.layers.0, via.layers.1, reason.blockers
+        );
+        if !result.failed.contains(&via.net_name) {
+            result.failed.push(via.net_name.clone());
+        }
+        let record_layer = via_signal_layers(&via, reason.location.2, &config.stackup)
+            .into_iter()
+            .next()
+            .unwrap_or(reason.location.2);
+        result.push_failure_record(
+            via.net_name,
+            RoutingFailureKind::ViaPadCollisionDrop,
+            "short-via-drop",
+            format!(
+                "via ({:.3},{:.3}) {}↔{} removed from exact DRC short",
+                via.x, via.y, via.layers.0, via.layers.1
+            ),
+            Some((via.x, via.y, record_layer)),
+            reason.blockers,
+        );
+    }
+
+    if dropped_count > 0 {
+        result.refresh_fragment_index(config);
+    }
+    dropped_count
+}
+
+pub fn drop_short_hint_tracks(
+    result: &mut RoutingResult,
+    hints: &[ShortRepairHint],
+    config: &RoutingConfig,
+) -> usize {
+    const SHORT_TRACK_SITE_TOLERANCE_MM: f64 = 0.08;
+
+    if hints.is_empty() || result.routes.is_empty() {
+        return 0;
+    }
+
+    let mut dropped = 0usize;
+    let mut seen = std::collections::HashSet::<(String, i64, i64, u8)>::new();
+
+    for hint in hints {
+        let key = (
+            hint.net_name.clone(),
+            (hint.location.0 * 10_000.0).round() as i64,
+            (hint.location.1 * 10_000.0).round() as i64,
+            hint.location.2,
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+
+        let mut best: Option<(usize, usize, f64, u8)> = None;
+        let tolerance = hint.radius_mm.max(SHORT_TRACK_SITE_TOLERANCE_MM);
+
+        for (route_idx, route) in result.routes.iter().enumerate() {
+            if route.net_name != hint.net_name {
+                continue;
+            }
+            let Some(route_layer) = signal_layer_index(&config.stackup, &route.layer) else {
+                continue;
+            };
+            if hint.location.2 != crate::obstacles::LAYER_ALL && route_layer != hint.location.2 {
+                continue;
+            }
+            for (seg_idx, window) in route.points.windows(2).enumerate() {
+                let Some(proj) = project_point_onto_segment(
+                    (hint.location.0, hint.location.1),
+                    window[0],
+                    window[1],
+                ) else {
+                    continue;
+                };
+                let dist = guided_dist_2d(proj, (hint.location.0, hint.location.1));
+                if dist > tolerance {
+                    continue;
+                }
+                if best
+                    .map(|(_, _, best_dist, _)| dist < best_dist)
+                    .unwrap_or(true)
+                {
+                    best = Some((route_idx, seg_idx, dist, route_layer));
+                }
+            }
+        }
+
+        let Some((route_idx, seg_idx, _dist, route_layer)) = best else {
+            continue;
+        };
+        let route = result.routes.remove(route_idx);
+        let seg_a = route.points[seg_idx];
+        let seg_b = route.points[seg_idx + 1];
+
+        let mut replacements = Vec::new();
+        if seg_idx + 1 >= 2 {
+            let before = route.points[..=seg_idx].to_vec();
+            if before.len() >= 2 {
+                replacements.push(RouteResult {
+                    net_name: route.net_name.clone(),
+                    points: before,
+                    layer: route.layer.clone(),
+                    width: route.width,
+                });
+            }
+        }
+        let after = route.points[seg_idx + 1..].to_vec();
+        if after.len() >= 2 {
+            replacements.push(RouteResult {
+                net_name: route.net_name.clone(),
+                points: after,
+                layer: route.layer.clone(),
+                width: route.width,
+            });
+        }
+        for replacement in replacements.into_iter().rev() {
+            result.routes.insert(route_idx, replacement);
+        }
+
+        eprintln!(
+            "  short-track-drop: drop {} trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) from exact DRC short blockers={:?}",
+            route.net_name, route.layer, seg_a.0, seg_a.1, seg_b.0, seg_b.1, hint.blockers
+        );
+        if !result.failed.contains(&route.net_name) {
+            result.failed.push(route.net_name.clone());
+        }
+        result.push_failure_record(
+            route.net_name,
+            RoutingFailureKind::TracePadCollisionDrop,
+            "short-track-drop",
+            format!(
+                "trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) removed from exact DRC short",
+                route.layer, seg_a.0, seg_a.1, seg_b.0, seg_b.1
+            ),
+            Some((hint.location.0, hint.location.1, route_layer)),
+            hint.blockers.clone(),
+        );
+        dropped += 1;
+    }
+
+    if dropped > 0 {
+        result.refresh_fragment_index(config);
+    }
+    dropped
 }
 
 fn extend_route_results_from_route3d(
@@ -7021,9 +7253,9 @@ fn run_guided_patch_pass(
     _all_layers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
-) {
+) -> usize {
     if config.guided_rescue_hints.is_empty() {
-        return;
+        return 0;
     }
     result.refresh_fragment_index(config);
 
@@ -7165,11 +7397,20 @@ fn run_guided_patch_pass(
         if debug {
             eprintln!("  guided-debug: patch pass applied 0 bridge(s)");
         }
-        return;
+        return 0;
     }
 
     eprintln!("  patch: committed {} guided local bridge(s)", applied);
     result.refresh_fragment_index(config);
+    applied
+}
+
+pub fn apply_guided_patch_hints(
+    result: &mut RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) -> usize {
+    run_guided_patch_pass(result, &[], pad_pos, config)
 }
 
 /// Parse a pin reference string to extract the component ref.
@@ -9905,11 +10146,7 @@ mod tests {
     #[test]
     fn via_sweep_failure_records_use_signal_layer_indices() {
         let stackup = crate::geometry::Stackup {
-            layer_names: vec![
-                "F.Cu".to_string(),
-                "In1.Cu".to_string(),
-                "B.Cu".to_string(),
-            ],
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
             num_layers: 3,
             padstacks: Vec::new(),
         };
@@ -9947,11 +10184,7 @@ mod tests {
     #[test]
     fn via_pad_sweep_drops_via_on_foreign_unconnected_pad() {
         let stackup = crate::geometry::Stackup {
-            layer_names: vec![
-                "F.Cu".to_string(),
-                "In1.Cu".to_string(),
-                "B.Cu".to_string(),
-            ],
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
             num_layers: 3,
             padstacks: Vec::new(),
         };
@@ -9988,6 +10221,106 @@ mod tests {
             result.failure_records[0].blockers,
             vec!["unconnected-(U5-PadG6)".to_string()]
         );
+    }
+
+    #[test]
+    fn exact_short_via_drop_removes_matching_stack_only() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let mut result = RoutingResult {
+            routes: Vec::new(),
+            vias: vec![
+                ViaResult {
+                    net_name: "N1".to_string(),
+                    x: 5.0,
+                    y: 5.0,
+                    diameter: 0.25,
+                    drill: 0.15,
+                    layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
+                },
+                ViaResult {
+                    net_name: "N1".to_string(),
+                    x: 5.0,
+                    y: 5.0,
+                    diameter: 0.25,
+                    drill: 0.15,
+                    layers: ("In1.Cu".to_string(), "B.Cu".to_string()),
+                },
+                ViaResult {
+                    net_name: "N1".to_string(),
+                    x: 5.1,
+                    y: 5.0,
+                    diameter: 0.25,
+                    drill: 0.15,
+                    layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
+                },
+            ],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![ShortRepairHint {
+            net_name: "N1".to_string(),
+            location: (5.0, 5.0, crate::obstacles::LAYER_ALL),
+            radius_mm: 0.1,
+            blockers: vec!["N2".to_string()],
+        }];
+
+        let dropped = drop_short_hint_vias(&mut result, &hints, &config);
+
+        assert_eq!(dropped, 2);
+        assert_eq!(result.vias.len(), 1);
+        assert_eq!(result.vias[0].x, 5.1);
+        assert_eq!(result.failed, vec!["N1".to_string()]);
+        assert_eq!(result.failure_records.len(), 2);
+        assert!(result
+            .failure_records
+            .iter()
+            .all(|record| record.stage == "short-via-drop"));
+    }
+
+    #[test]
+    fn exact_short_track_drop_splits_polyline() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N1".to_string(),
+                points: vec![(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.0)],
+                layer: "In1.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![ShortRepairHint {
+            net_name: "N1".to_string(),
+            location: (1.5, 0.0, 1),
+            radius_mm: 0.08,
+            blockers: vec!["N2".to_string()],
+        }];
+
+        let dropped = drop_short_hint_tracks(&mut result, &hints, &config);
+
+        assert_eq!(dropped, 1);
+        assert_eq!(result.routes.len(), 2);
+        assert_eq!(result.routes[0].points, vec![(0.0, 0.0), (1.0, 0.0)]);
+        assert_eq!(result.routes[1].points, vec![(2.0, 0.0), (3.0, 0.0)]);
+        assert_eq!(result.failed, vec!["N1".to_string()]);
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(result.failure_records[0].stage, "short-track-drop");
     }
 
     #[test]
