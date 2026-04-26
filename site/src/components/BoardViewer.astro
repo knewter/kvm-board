@@ -69,21 +69,19 @@
       model.position.sub(center);
       scene.add(model);
 
-      // Auto-fit camera to model bounds
-      const size = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const dist = maxDim / (2 * Math.tan(camera.fov * Math.PI / 360));
+      // Fit the full board into the hero portal. Use a bounding sphere rather
+      // than max dimension so wide boards do not clip at viewport edges.
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      const radius = sphere.radius;
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      const dist = (radius / Math.sin(fov / 2)) * 1.35;
 
-      // Camera above and in front, looking down at ~30°
-      camera.position.set(maxDim * 0.15, dist * 0.6, dist * 0.9);
-      camera.near = maxDim * 0.001;
-      camera.far = maxDim * 100;
+      camera.position.set(radius * 0.15, dist * 0.45, dist * 0.78);
+      camera.near = Math.max(radius * 0.001, 0.001);
+      camera.far = radius * 100;
       camera.updateProjectionMatrix();
 
-      // Offset right on desktop so hero text is readable
-      const vw = container.clientWidth;
-      const xOff = vw > 768 ? maxDim * 0.25 : 0;
-      controls.target.set(xOff, 0, 0);
+      controls.target.set(0, 0, 0);
       controls.update();
 
       canvas.style.display = 'block';

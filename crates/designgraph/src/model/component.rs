@@ -8,6 +8,8 @@ pub struct Component {
     pub value: String,
     pub footprint: String,
     pub mpn: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
     pub subcircuit: Option<String>,
     pub pins: IndexMap<String, String>,
 }

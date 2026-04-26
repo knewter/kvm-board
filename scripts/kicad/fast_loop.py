@@ -1210,10 +1210,6 @@ def main():
         from embed_footprints import embed_footprints_in_pcb
         embed_footprints_in_pcb(pcb_path)
 
-        # Add 3D models to footprints (for GLB export + renders)
-        from add_3d_models import add_models_to_pcb
-        add_models_to_pcb(pcb_path)
-
         # Sync netlist into PCB
         update_pcb_nets(Path(pcb_path), pin_to_net)
 

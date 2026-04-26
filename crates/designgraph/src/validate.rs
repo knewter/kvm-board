@@ -225,6 +225,7 @@ mod tests {
             value: "100nF".into(),
             footprint: "0402".into(),
             mpn: None,
+            model: None,
             subcircuit: None,
             pins: IndexMap::new(),
         }
@@ -404,6 +405,7 @@ mod tests {
                 value: "LDO".into(),
                 footprint: "SOT-223".into(),
                 mpn: None,
+                model: None,
                 subcircuit: Some("psu".into()),
                 pins: IndexMap::new(),
             }],

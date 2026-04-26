@@ -6,7 +6,7 @@
 """Run the routing pipeline from constraints.toml configuration.
 
 Reads routing steps from hardware/constraints.toml and executes them
-in sequence. Handles manifest, zone clearance fix, and 3D model injection.
+in sequence. Handles manifest, zone clearance fix, and 3D export.
 
 Usage:
     python run_routing_pipeline.py [--skip-layout]
@@ -394,10 +394,10 @@ def main():
     # fragments zone fills, making GND worse (20→28). The fixed 10mm grid
     # is better; GND fragmentation should be addressed by placement iteration.
 
-    # 3D model injection + final render + GLB export
+    # Final render + GLB export. Footprint 3D model references are generated
+    # upstream when footprints are embedded from the design source.
     progress.start_step("3D export", "render")
     try:
-        subprocess.run(["python3", os.path.join(ROOT, "scripts", "kicad", "add_3d_models.py"), routed], timeout=30)
         pcb_dir = os.path.join(ROOT, "site", "public", "pcb")
         # Final render
         subprocess.run([

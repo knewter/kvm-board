@@ -84,6 +84,7 @@ pub struct ComponentDef {
     pub value: String,
     pub footprint: String,
     pub mpn: Option<String>,
+    pub model: Option<String>,
     #[serde(default)]
     pub pins: IndexMap<String, String>,
 }

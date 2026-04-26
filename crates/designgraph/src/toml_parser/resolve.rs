@@ -52,6 +52,7 @@ fn resolve_components(sub: &SubcircuitToml, alias: &str) -> Vec<Component> {
                 value: c.value.clone(),
                 footprint: c.footprint.clone(),
                 mpn: c.mpn.clone(),
+                model: c.model.clone(),
                 subcircuit: Some(alias.to_string()),
                 pins,
             }

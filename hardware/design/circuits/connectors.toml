@@ -55,6 +55,9 @@ ref = "J8"
 value = "USB_C"
 footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
 mpn = "TYPE-C-31-M-12"
+# PCB-relative path. KiCad's stock footprint points at a model that is not
+# shipped in this environment, so keep the source-of-truth override here.
+model = "3dmodels/Connector_USB.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
 
 # -- J10: CSI FPC 15-pin --
 

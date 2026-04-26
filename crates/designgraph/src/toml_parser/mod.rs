@@ -504,6 +504,12 @@ max_distance = 5.0
         let hdmi_u5 = design.components.iter().find(|c| c.ref_ == "hdmi.U5");
         assert!(hdmi_u5.is_some(), "hdmi.U5 should exist");
 
+        let usbc_j8 = design.components.iter().find(|c| c.ref_ == "conn.J8");
+        assert_eq!(
+            usbc_j8.and_then(|c| c.model.as_deref()),
+            Some("3dmodels/Connector_USB.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"),
+        );
+
         // Verify power nets merge across subcircuits
         let gnd = design.nets.iter().find(|n| n.name == "GND");
         assert!(gnd.is_some(), "GND net should exist");

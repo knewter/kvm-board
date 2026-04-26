@@ -39,7 +39,7 @@ mise run kvmd:vm
 
 ## Hardware
 
-Designed in KiCad 10 as a 4-layer carrier PCB (~100x80mm):
+Designed in KiCad 10 as a 6-layer carrier PCB (120x92mm):
 
 | Component | Part | Purpose |
 |-----------|------|---------|

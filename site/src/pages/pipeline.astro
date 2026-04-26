@@ -80,13 +80,15 @@ graph TD
 
 const stackupChart = `
 graph LR
-  subgraph STACKUP["4-Layer Stackup"]
+  subgraph STACKUP["6-Layer Stackup"]
     FCU["F.Cu — Signal + GND Pour"]
-    IN1["In1.Cu — GND Plane"]
-    IN2["In2.Cu — +3V3 Plane"]
+    IN1["In1.Cu — Signal + GND Pour"]
+    IN2["In2.Cu — GND Plane"]
+    IN3["In3.Cu — +3V3 Plane"]
+    IN4["In4.Cu — +1V2 Plane"]
     BCU["B.Cu — Signal + GND Pour"]
 
-    FCU --- IN1 --- IN2 --- BCU
+    FCU --- IN1 --- IN2 --- IN3 --- IN4 --- BCU
   end
 `;
 ---
@@ -118,7 +120,7 @@ graph LR
       <div class="text-[0.5rem] opacity-30">was 22</div>
     </div>
     <div class="bg-base-100 rounded-lg p-3 text-center border border-warning/30">
-      <div class="text-2xl font-light text-warning">~15</div>
+      <div class="text-2xl font-light text-success">0</div>
       <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Shorts</div>
       <div class="text-[0.5rem] opacity-30">was 199</div>
     </div>
@@ -160,9 +162,9 @@ graph LR
     <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">LAYER STACKUP</div>
   </div>
   <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-6">
-    4-layer board: two signal layers with GND pours, a dedicated GND plane, and a dedicated +3V3 power plane.
+    6-layer board: three signal layers with GND pours, a dedicated GND plane, a +3V3 plane, and a +1V2 plane.
     Power nets (GND, +3V3, +1V2, +1V8, +2V5, +5V) are connected via copper planes, not routed traces.
-    Per-GND-pad vias connect F.Cu pads to the In1.Cu ground plane.
+    Per-GND-pad vias connect pads into the GND pours and plane.
   </p>
 
   <Mermaid chart={stackupChart} />
@@ -253,7 +255,7 @@ graph LR
     </div>
     <div class="border-l-2 border-accent pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">PERFORMANCE</div>
-      <p class="text-xs font-light opacity-50">2-3s total route time, 0 failed nets, ~15 shorts (down from 199)</p>
+      <p class="text-xs font-light opacity-50">2-3s total route time, 0 failed nets, 0 shorts, 0 unconnected</p>
     </div>
   </div>
 
@@ -308,9 +310,8 @@ graph LR
     <div class="border-l-2 border-info pl-4 py-2">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-info mb-1">RESULT</div>
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        100x faster routing (2-3s vs 300-400s). 0 failed nets (was 22). Shorts reduced from 199 to ~15.
-        Unconnected items reduced to ~37. The remaining shorts are near BGA escape regions and are
-        being resolved through improved obstacle inflation and push-and-shove tuning.
+        100x faster routing (2-3s vs 300-400s). 0 failed nets (was 22). Shorts reduced from 199 to 0.
+        Unconnected items reduced to 0. Remaining DRC work is non-connectivity cleanup.
       </p>
     </div>
   </div>

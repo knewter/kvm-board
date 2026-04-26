@@ -8,7 +8,7 @@ This replaces the old scattered mise tasks with a single script
 that manages the complete flow.
 
 Usage:
-    python3 unified_pipeline.py [--rounds N]
+    uv run scripts/kicad/unified_pipeline.py [--rounds N]
 """
 from __future__ import annotations
 
@@ -203,10 +203,6 @@ def render_board():
         "kicad-cli", "pcb", "render", str(routed),
         "--output", str(ROOT / "site" / "public" / "pcb" / "pipeline-render.png"),
         "--side", "top", "--width", "2000",
-    ], cwd=str(ROOT), capture_output=True)
-    # Also add 3D models
-    subprocess.run([
-        "python3", str(SCRIPTS / "add_3d_models.py"), str(routed),
     ], cwd=str(ROOT), capture_output=True)
     print("  Rendered")
 

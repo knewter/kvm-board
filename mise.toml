@@ -77,7 +77,7 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 
-pip install kicad-python
+uv pip install kicad-python
 echo "kicad-python installed. Use with a running KiCad instance for IPC API access."
 """
 
@@ -592,7 +592,7 @@ uv run layout_board.py
 
 [tasks."kicad:route:auto"]
 description = "Full routing pipeline driven by hardware/constraints.toml"
-run = "python3 {{config_root}}/scripts/kicad/run_routing_pipeline.py"
+run = "uv run {{config_root}}/scripts/kicad/run_routing_pipeline.py"
 
 [tasks."kicad:route:auto-legacy"]
 description = "Legacy routing pipeline (hardcoded steps, kept for reference)"
@@ -694,7 +694,7 @@ $UV route.py \
 # ── Step 7: Fix zone clearance (kipy bug writes clearance=0 on zones) ──
 echo ""
 echo "=== Step 7: Fix zone clearance ==="
-python3 - "$FANOUT" "$ROUTED" <<'PYEOF'
+uv run python - "$FANOUT" "$ROUTED" <<'PYEOF'
 import sys
 for pcb in sys.argv[1:]:
     try:
@@ -743,23 +743,44 @@ description = "Run Design Rules Check on PCB"
 run = "kicad-cli pcb drc {{config_root}}/hardware/kvm-carrier.kicad_pcb --format json --exit-code-violations --refill-zones"
 
 [tasks."kicad:render"]
-description = "Render PCB to PNG + export GLB for site"
+description = "Render promoted PCB to site PNG/SVG assets + export GLB"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="{{config_root}}"
-PCB="$ROOT/hardware/kvm-carrier-routed.kicad_pcb"
 SITE="$ROOT/site/public/pcb"
-mkdir -p "$SITE" "$ROOT/hardware/exports"
+EXPORTS="$ROOT/hardware/exports"
+PCB="${PCB:-$ROOT/hardware/kvm-carrier.kicad_pcb}"
 
-echo "Injecting 3D models from library..."
-python3 "$ROOT/scripts/kicad/add_3d_models.py" "$PCB"
+mkdir -p "$SITE" "$EXPORTS"
+
+if [[ ! -f "$PCB" ]]; then
+  echo "PCB not found: $PCB" >&2
+  exit 1
+fi
 
 echo "Rendering PNGs..."
-kicad-cli pcb render "$PCB" -o "$ROOT/hardware/exports/render.png" --width 1600 --height 1280
-kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-top.png" --width 2400 --height 1800 --side top
-kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-bottom.png" --width 2400 --height 1800 --side bottom
-kicad-cli pcb render "$PCB" -o "$SITE/pcb-hero.png" --width 3200 --height 2400
+kicad-cli pcb render "$PCB" -o "$EXPORTS/render.png" --width 1600 --height 900 --side top --background opaque --quality basic
+kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-top.png" --width 1600 --height 900 --side top --background opaque --quality basic
+kicad-cli pcb render "$PCB" -o "$SITE/pcb-3d-bottom.png" --width 1600 --height 900 --side bottom --background opaque --quality basic
+cp "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"
+cp "$SITE/pcb-3d-top.png" "$SITE/pipeline-render.png"
+
+echo "Exporting SVG layer views..."
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-top.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,F.SilkS,F.Mask,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-bottom.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers B.Cu,B.SilkS,B.Mask,Edge.Cuts --mirror --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-all-layers.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.SilkS,B.SilkS,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-copper.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-fcu.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in1.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In1.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in2.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In2.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in3.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In3.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in4.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In4.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bcu.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers B.Cu,Edge.Cuts --mirror --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-fsilk.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.SilkS,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bsilk.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers B.SilkS,Edge.Cuts --mirror --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-edge.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers Edge.Cuts --check-zones
+perl -pi -e 's/[ \t]+$//' "$SITE"/*.svg
 
 echo "Exporting GLB (full: tracks, pads, zones, silkscreen, soldermask, inner copper)..."
 kicad-cli pcb export glb "$PCB" -o "$SITE/kvm-board.glb" \
@@ -767,13 +788,18 @@ kicad-cli pcb export glb "$PCB" -o "$SITE/kvm-board.glb" \
   --include-silkscreen --include-soldermask --include-inner-copper \
   --subst-models
 
+echo "Running DRC snapshot for site status..."
+kicad-cli pcb drc "$PCB" --format json --refill-zones --output "$SITE/drc-results.json"
+
+uv run "$ROOT/scripts/kicad/update_site_pcb_status.py" "$SITE"
+
 echo "Done. Files:"
-ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"
+ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-3d-bottom.png" "$SITE/pcb-hero.png" "$SITE/drc-results.json"
 """
 
 [tasks."kicad:netlist"]
 description = "Sync PCB pad nets from schematic netlist (no pcbnew needed)"
-run = "python3 scripts/kicad/sync_netlist.py hardware/kvm-carrier.kicad_pcb"
+run = "uv run scripts/kicad/sync_netlist.py hardware/kvm-carrier.kicad_pcb"
 
 [tasks."kicad:build"]
 description = "Full PCB pipeline: gen → netlist → layout → route → DRC → render"

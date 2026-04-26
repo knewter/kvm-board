@@ -193,7 +193,7 @@ pins = []
 # ── Via padstack catalog ──────────────────────────────────────────────────────
 # Signal layers only: F.Cu (idx 0), In1.Cu (idx 1), B.Cu (idx 5).
 # Plane layers (In2.Cu:GND, In3.Cu:+3V3, In4.Cu:+1V2) are NOT valid endpoints.
-# Parameters match Stackup::default_4layer() so the refactor is geometry-neutral.
+# Parameters preserve the pre-existing padstack geometry across the six-layer stackup.
 
 [[stackup_vias]]
 name = "BGA microvia"
