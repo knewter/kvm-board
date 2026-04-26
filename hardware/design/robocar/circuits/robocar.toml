@@ -1,0 +1,300 @@
+[subcircuit]
+name = "Robocar Carrier"
+description = "Raspberry Pi Pico socket + DRV8833 dual H-bridge + I2C TOF sensor breakouts"
+
+[ports]
+V3_3 = "+3V3"
+VBAT = "VBAT"
+GND = "GND"
+I2C_SDA = "I2C_SDA"
+I2C_SCL = "I2C_SCL"
+MOTOR_AIN1 = "MOTOR_AIN1"
+MOTOR_AIN2 = "MOTOR_AIN2"
+MOTOR_BIN1 = "MOTOR_BIN1"
+MOTOR_BIN2 = "MOTOR_BIN2"
+TOF_XSHUT_F = "TOF_XSHUT_F"
+TOF_XSHUT_L = "TOF_XSHUT_L"
+TOF_XSHUT_R = "TOF_XSHUT_R"
+
+# ── Pi Pico socket (2x 1x20 single-row pin headers) ─────────────────
+
+[[component]]
+ref = "J1"
+value = "Pico-Header1"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x20_P2.54mm_Vertical"
+mpn = "PinHeader_1x20_2.54mm"
+
+[[component]]
+ref = "J2"
+value = "Pico-Header2"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x20_P2.54mm_Vertical"
+mpn = "PinHeader_1x20_2.54mm"
+
+# ── Battery input (3-pin: VBAT+, VBAT+, GND for 2x6mm ring connector or 5.5/2.1mm jack via terminal) ──
+
+[[component]]
+ref = "J3"
+value = "VBAT_IN"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+# ── Motor outputs (4-pin: A+, A-, B+, B-) ────────────────────────────
+
+[[component]]
+ref = "J4"
+value = "MOTOR_OUT"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-4-2.54_1x04_P2.54mm_Horizontal"
+mpn = "MPT 0,5/4-2,54"
+
+# ── TOF sensor breakouts: 3x VL53L1X via I2C ─────────────────────────
+# Single 6-pin header carries the bus (V, GND, SDA, SCL) + 3x XSHUT lines
+
+[[component]]
+ref = "J5"
+value = "TOF_BUS"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Vertical"
+mpn = "PinHeader_1x07_2.54mm"
+
+# ── DRV8833 dual H-bridge (TSSOP-16 with thermal pad) ───────────────
+# Pinout: 1=AIN2, 2=AIN1, 3=AOUT1, 4=ISEN A, 5=AOUT2, 6=BOUT2, 7=ISEN B,
+#         8=BOUT1, 9=BIN1, 10=BIN2, 11=nSLEEP, 12=VINT, 13=VM (motor V),
+#         14=VM, 15=GND, 16=nFAULT (open-drain)
+
+[[component]]
+ref = "U1"
+value = "DRV8833"
+footprint = "Package_SO:TSSOP-16_4.4x5mm_P0.65mm"
+mpn = "DRV8833PWPR"
+
+# ── Sense resistors → tied LOW for current-trip (no current sense in this rev) ──
+# (Skipping AISEN/BISEN routing — wired directly to GND via U1.4 / U1.7)
+
+# ── Decoupling ─────────────────────────────────────────────────────
+
+[[component]]
+ref = "C1"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C2"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C3"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C4"
+value = "1u"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05A105KA5NQNC"
+
+# ── I2C pull-ups ───────────────────────────────────────────────────
+
+[[component]]
+ref = "R1"
+value = "4k7"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
+
+[[component]]
+ref = "R2"
+value = "4k7"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
+
+# ── nSLEEP pull-up (DRV8833 needs nSLEEP high to operate) ─────────
+
+[[component]]
+ref = "R3"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# ── Status LED ─────────────────────────────────────────────────────
+
+[[component]]
+ref = "D1"
+value = "LED_GREEN"
+footprint = "LED_SMD:LED_0805_2012Metric"
+mpn = "LTST-C170KGKT"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "R4"
+value = "1k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-071KL"
+
+# ──────────────────────────────────────────────────────────────────
+# Nets
+# ──────────────────────────────────────────────────────────────────
+
+# Pi Pico 3V3 outputs on pin 36 of J1 and J2 (J1.36, J2.36 in Pico pinout)
+# Mapping: J1 = pins 1-20 (left), J2 = pins 21-40 (right)
+# In our 1x20 socket: J1.x corresponds to Pico pin x; J2.y corresponds to Pico pin (y+20)
+# Pico pin 36 = 3V3_OUT → that's J2.16 (since 36 - 20 = 16)
+[[net]]
+name = "PICO_3V3"
+pins = ["J2.16"]
+port = "V3_3"
+
+# Pico GND pins: 3, 8, 13, 18, 23, 28, 33, 38
+# J1 GND: pins 3, 8, 13, 18 → J1.3, J1.8, J1.13, J1.18
+# J2 GND: pins 23-20=3, 28-20=8, 33-20=13, 38-20=18 → J2.3, J2.8, J2.13, J2.18
+[[net]]
+name = "PICO_GND_J1"
+pins = ["J1.3", "J1.8", "J1.13", "J1.18"]
+port = "GND"
+
+[[net]]
+name = "PICO_GND_J2"
+pins = ["J2.3", "J2.8", "J2.13", "J2.18"]
+port = "GND"
+
+# VBAT input rail
+[[net]]
+name = "VBAT_RAIL"
+pins = ["J3.1", "C2.1", "U1.13", "U1.14", "R3.1"]
+port = "VBAT"
+
+[[net]]
+name = "VBAT_GND"
+pins = ["J3.2", "C2.2", "U1.15"]
+port = "GND"
+
+# DRV8833 logic decoupling on +3V3
+[[net]]
+name = "U1_VINT_DECOUPLE"
+pins = ["U1.12", "C4.1"]
+
+[[net]]
+name = "U1_VINT_GND"
+pins = ["C4.2"]
+port = "GND"
+
+# DRV8833 nSLEEP pulled high to +3V3 (active-high enable)
+[[net]]
+name = "U1_NSLEEP"
+pins = ["U1.11", "R3.2", "J1.16"]
+# J1.16 = Pico GP12 = nSLEEP control GPIO
+
+# DRV8833 control inputs from Pico GPIO (AIN1/2 = Pico GP6/7, BIN1/2 = GP8/9)
+[[net]]
+name = "MOTOR_AIN2"
+pins = ["U1.1", "J1.6"]
+port = "MOTOR_AIN2"
+
+[[net]]
+name = "MOTOR_AIN1"
+pins = ["U1.2", "J1.7"]
+port = "MOTOR_AIN1"
+
+[[net]]
+name = "MOTOR_BIN1"
+pins = ["U1.9", "J1.10"]
+port = "MOTOR_BIN1"
+
+[[net]]
+name = "MOTOR_BIN2"
+pins = ["U1.10", "J1.11"]
+port = "MOTOR_BIN2"
+
+# DRV8833 motor outputs to screw terminal (J4: A+ A- B+ B-)
+[[net]]
+name = "MOTOR_OUT_AP"
+pins = ["U1.3", "J4.1"]
+
+[[net]]
+name = "MOTOR_OUT_AN"
+pins = ["U1.5", "J4.2"]
+
+[[net]]
+name = "MOTOR_OUT_BN"
+pins = ["U1.6", "J4.3"]
+
+[[net]]
+name = "MOTOR_OUT_BP"
+pins = ["U1.8", "J4.4"]
+
+# Sense resistors tied to GND (no current sensing in v0)
+[[net]]
+name = "U1_AISEN_GND"
+pins = ["U1.4"]
+port = "GND"
+
+[[net]]
+name = "U1_BISEN_GND"
+pins = ["U1.7"]
+port = "GND"
+
+# nFAULT — left unconnected (no fault monitoring in v0)
+
+# 12V/VBAT decoupling cap
+[[net]]
+name = "VBAT_DECOUPLE_3V3"
+pins = ["C1.1", "C3.1", "R1.1", "R2.1"]
+port = "V3_3"
+
+[[net]]
+name = "VBAT_DECOUPLE_GND"
+pins = ["C1.2", "C3.2"]
+port = "GND"
+
+# I2C bus on Pico GP4 (SDA = J1.6 = wait, conflict with MOTOR_AIN1)
+# Re-pick: SDA = Pico GP14 = J1.19, SCL = Pico GP15 = J1.20 (I2C1 alt pins)
+[[net]]
+name = "I2C_SDA"
+pins = ["J1.19", "R1.2", "J5.3"]
+port = "I2C_SDA"
+
+[[net]]
+name = "I2C_SCL"
+pins = ["J1.20", "R2.2", "J5.4"]
+port = "I2C_SCL"
+
+# TOF bus header J5: 1=V3_3, 2=GND, 3=SDA, 4=SCL, 5=XSHUT_F, 6=XSHUT_L, 7=XSHUT_R
+[[net]]
+name = "J5_V3_3"
+pins = ["J5.1"]
+port = "V3_3"
+
+[[net]]
+name = "J5_GND"
+pins = ["J5.2"]
+port = "GND"
+
+[[net]]
+name = "TOF_XSHUT_F"
+pins = ["J5.5", "J2.1"]
+port = "TOF_XSHUT_F"
+
+[[net]]
+name = "TOF_XSHUT_L"
+pins = ["J5.6", "J2.2"]
+port = "TOF_XSHUT_L"
+
+[[net]]
+name = "TOF_XSHUT_R"
+pins = ["J5.7", "J2.4"]
+port = "TOF_XSHUT_R"
+
+# Status LED on Pico GP25 (onboard LED equivalent — break out to external)
+[[net]]
+name = "LED_PWR"
+pins = ["R4.1"]
+port = "V3_3"
+
+[[net]]
+name = "LED_R_TO_LED_A"
+pins = ["R4.2", "D1.2"]
+
+[[net]]
+name = "LED_K_TO_GPIO"
+pins = ["D1.1", "J2.5"]

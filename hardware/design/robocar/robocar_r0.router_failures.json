@@ -1,0 +1,689 @@
+{
+  "counts_by_kind": {
+    "main_route_failed": 23,
+    "partial_route_failed": 4,
+    "rescue_failed": 4,
+    "ripup_exhausted": 2,
+    "trace_pad_collision_drop": 9,
+    "via_pad_collision_drop": 3,
+    "via_track_collision_drop": 2
+  },
+  "failed_nets": [
+    "GND",
+    "+3V3"
+  ],
+  "failure_record_count": 47,
+  "fragment_nets": 20,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 50.38
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order0.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 50.38
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order0.pass2"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 27.8957,
+        "y": 24.2594
+      },
+      "net_name": "/rc/U1_VINT_DECOUPLE",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 40.22
+      },
+      "net_name": "MOTOR_AIN1",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 37.68
+      },
+      "net_name": "MOTOR_AIN2",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 47.84
+      },
+      "net_name": "MOTOR_BIN1",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 12.4002,
+        "y": 32.6
+      },
+      "net_name": "TOF_XSHUT_R",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "4 branch(es) routed, 2 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 41.7125,
+        "y": 15.5822
+      },
+      "net_name": "VBAT",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [
+        "/rc/MOTOR_OUT_BN"
+      ],
+      "detail": "1 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 63.08
+      },
+      "net_name": "/rc/U1_NSLEEP",
+      "stage": "pathfinder.order1.pass0"
+    },
+    {
+      "blockers": [
+        "/rc/MOTOR_OUT_BN",
+        "/rc/U1_VINT_DECOUPLE"
+      ],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 63.08
+      },
+      "net_name": "/rc/U1_NSLEEP",
+      "stage": "pathfinder.order1.pass1"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 50.38
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order1.pass1"
+    },
+    {
+      "blockers": [
+        "/rc/MOTOR_OUT_BN",
+        "/rc/U1_VINT_DECOUPLE"
+      ],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 63.08
+      },
+      "net_name": "/rc/U1_NSLEEP",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 50.38
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
+      "blockers": [
+        "/rc/MOTOR_OUT_BN",
+        "/rc/U1_VINT_DECOUPLE"
+      ],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 63.08
+      },
+      "net_name": "/rc/U1_NSLEEP",
+      "stage": "pathfinder.order1.pass3"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 50.38
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order1.pass3"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 40.22
+      },
+      "net_name": "MOTOR_AIN1",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 37.68
+      },
+      "net_name": "MOTOR_AIN2",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 12.4002,
+        "y": 27.52
+      },
+      "net_name": "TOF_XSHUT_L",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 12.4002,
+        "y": 32.6
+      },
+      "net_name": "TOF_XSHUT_R",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 27.8957,
+        "y": 24.2594
+      },
+      "net_name": "/rc/U1_VINT_DECOUPLE",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "13 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 30.06
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 40.22
+      },
+      "net_name": "MOTOR_AIN1",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 37.68
+      },
+      "net_name": "MOTOR_AIN2",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 47.84
+      },
+      "net_name": "MOTOR_BIN1",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 50.38
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 12.4002,
+        "y": 32.6
+      },
+      "net_name": "TOF_XSHUT_R",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "4 branch(es) routed, 2 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 41.7125,
+        "y": 15.5822
+      },
+      "net_name": "VBAT",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [
+        "/rc/U1_VINT_DECOUPLE",
+        "MOTOR_BIN1",
+        "/rc/U1_VINT_DECOUPLE",
+        "GND",
+        "/rc/U1_VINT_DECOUPLE",
+        "/rc/U1_NSLEEP",
+        "/rc/U1_VINT_DECOUPLE",
+        "",
+        "3V3",
+        "/rc/U1_VINT_DECOUPLE",
+        "MOTOR_BIN2",
+        "MOTOR_BIN1",
+        "GND",
+        "MOTOR_BIN1",
+        "/rc/U1_NSLEEP",
+        "MOTOR_BIN1",
+        "",
+        "3V3",
+        "MOTOR_BIN1",
+        "MOTOR_BIN2",
+        "GND",
+        "/rc/U1_NSLEEP",
+        "GND",
+        "",
+        "3V3",
+        "GND",
+        "MOTOR_BIN2",
+        "/rc/U1_NSLEEP",
+        "",
+        "3V3",
+        "/rc/U1_NSLEEP",
+        "MOTOR_BIN2",
+        "",
+        "3V3",
+        "MOTOR_BIN2"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 40.22
+      },
+      "net_name": "MOTOR_AIN1",
+      "stage": "ripup.iter0"
+    },
+    {
+      "blockers": [
+        "/rc/U1_VINT_DECOUPLE",
+        "/rc/U1_NSLEEP",
+        "/rc/U1_VINT_DECOUPLE",
+        "GND",
+        "/rc/U1_VINT_DECOUPLE",
+        "MOTOR_BIN2",
+        "/rc/U1_VINT_DECOUPLE",
+        "MOTOR_BIN1",
+        "/rc/U1_VINT_DECOUPLE",
+        "VBAT",
+        "/rc/U1_NSLEEP",
+        "GND",
+        "/rc/U1_NSLEEP",
+        "MOTOR_BIN2",
+        "/rc/U1_NSLEEP",
+        "MOTOR_BIN1",
+        "/rc/U1_NSLEEP",
+        "VBAT",
+        "GND",
+        "MOTOR_BIN2",
+        "GND",
+        "MOTOR_BIN1",
+        "GND",
+        "VBAT",
+        "MOTOR_BIN2",
+        "MOTOR_BIN1",
+        "MOTOR_BIN2",
+        "VBAT",
+        "MOTOR_BIN1",
+        "VBAT"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 37.68
+      },
+      "net_name": "MOTOR_AIN2",
+      "stage": "ripup.iter0"
+    },
+    {
+      "blockers": [
+        "VBAT"
+      ],
+      "detail": "via (42.510,24.177) F.Cu↔B.Cu hits VBAT track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 42.51,
+        "y": 24.1775
+      },
+      "net_name": "/rc/U1_NSLEEP",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "via (16.153,36.077) F.Cu↔B.Cu hits TOF_XSHUT_L pad",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.1532,
+        "y": 36.0765
+      },
+      "net_name": "+3V3",
+      "stage": "via-pad-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "/rc/LED_R_TO_LED_A"
+      ],
+      "detail": "trace on F.Cu seg (34.250,68.160)→(29.744,34.968) hits /rc/LED_R_TO_LED_A pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 31.511204500458838,
+        "y": 47.98594770424592
+      },
+      "net_name": "GND",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "VBAT"
+      ],
+      "detail": "trace on F.Cu seg (54.901,24.000)→(34.250,30.060) hits VBAT pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 53.151832566730825,
+        "y": 24.513333913382557
+      },
+      "net_name": "GND",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "/rc/LED_R_TO_LED_A"
+      ],
+      "detail": "trace on F.Cu seg (12.400,68.160)→(54.901,24.000) hits /rc/LED_R_TO_LED_A pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 31.615242228644007,
+        "y": 48.19491059464673
+      },
+      "net_name": "GND",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=1)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 12.4002,
+        "y": 63.08
+      },
+      "net_name": "+3V3",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 63.08
+      },
+      "net_name": "/rc/U1_NSLEEP",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=8)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 30.06
+      },
+      "net_name": "GND",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=7)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.2496,
+        "y": 30.06
+      },
+      "net_name": "GND",
+      "stage": "rescue.pass1"
+    },
+    {
+      "blockers": [
+        "/rc/LED_K_TO_GPIO"
+      ],
+      "detail": "via (15.960,46.978) F.Cu↔B.Cu hits /rc/LED_K_TO_GPIO track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 15.9598,
+        "y": 46.9777
+      },
+      "net_name": "+3V3",
+      "stage": "via-sweep[post-rescue]"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "via (16.153,36.077) F.Cu↔B.Cu hits TOF_XSHUT_L pad",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.1532,
+        "y": 36.0765
+      },
+      "net_name": "+3V3",
+      "stage": "via-pad-sweep[post-rescue]"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "via (16.153,36.077) F.Cu↔B.Cu hits TOF_XSHUT_L pad",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.1532,
+        "y": 36.0765
+      },
+      "net_name": "+3V3",
+      "stage": "via-pad-sweep[post-rescue]"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on B.Cu seg (16.860,36.784)→(16.153,36.077) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 16.1532,
+        "y": 36.0765
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on F.Cu seg (16.153,36.077)→(16.153,34.845) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.1532,
+        "y": 36.0765
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on B.Cu seg (16.153,36.077)→(16.860,36.784) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 16.8603,
+        "y": 36.7836
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on B.Cu seg (16.860,36.784)→(16.153,36.077) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 16.1532,
+        "y": 36.0765
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on F.Cu seg (16.860,35.369)→(16.153,36.077) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.8603,
+        "y": 35.3694
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on B.Cu seg (16.153,36.077)→(17.567,37.491) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 16.8603,
+        "y": 36.7836
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    }
+  ]
+}

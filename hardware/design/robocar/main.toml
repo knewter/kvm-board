@@ -1,0 +1,86 @@
+[board]
+name = "robocar"
+description = "Robocar carrier — Raspberry Pi Pico socket + DRV8833 motor driver + I2C breakouts"
+revision = "0.1.0"
+width = 70.0
+height = 60.0
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[imports]
+rc = "circuits/robocar.toml"
+
+[[stackup_vias]]
+name = "v_thru"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.6
+drill = 0.3
+clearance = 0.15
+
+[[net]]
+name = "+3V3"
+pins = []
+class = "power"
+
+[[net]]
+name = "VBAT"
+pins = []
+class = "power"
+
+[[net]]
+name = "GND"
+pins = []
+class = "power"
+
+[[net]]
+name = "I2C_SDA"
+pins = []
+
+[[net]]
+name = "I2C_SCL"
+pins = []
+
+[[net]]
+name = "MOTOR_AIN1"
+pins = []
+
+[[net]]
+name = "MOTOR_AIN2"
+pins = []
+
+[[net]]
+name = "MOTOR_BIN1"
+pins = []
+
+[[net]]
+name = "MOTOR_BIN2"
+pins = []
+
+[[net]]
+name = "MOTOR_OUT_AP"
+pins = []
+
+[[net]]
+name = "MOTOR_OUT_AN"
+pins = []
+
+[[net]]
+name = "MOTOR_OUT_BP"
+pins = []
+
+[[net]]
+name = "MOTOR_OUT_BN"
+pins = []
+
+[[net]]
+name = "TOF_XSHUT_F"
+pins = []
+
+[[net]]
+name = "TOF_XSHUT_L"
+pins = []
+
+[[net]]
+name = "TOF_XSHUT_R"
+pins = []

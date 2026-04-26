@@ -1,63 +1,148 @@
 slug = "robocar"
 code = "RC-01"
 name = "Obstacle-Avoidance Robocar"
-tagline = "RP2040-based two-wheel robot with VL53L1X ToF sensors, IMU, and brushed motor drivers — runs an obstacle-avoidance demo out of the box."
-status = "concept"
+tagline = "Raspberry Pi Pico carrier — DRV8833 dual H-bridge motor driver, I2C TOF sensor breakouts, screw-terminal motor outputs."
+status = "designed"
 description_mdx = "robocar.mdx"
 
+[hero]
+glb = "/robocar/robocar.glb"
+
+[architecture]
+mermaid = """
+flowchart LR
+    Battery[Battery 5-9V<br/>screw terminal]
+    Pico[Pi Pico]
+    DRV[DRV8833<br/>dual H-bridge]
+    MotorL[Motor L]
+    MotorR[Motor R]
+    TOF[3x VL53L1X<br/>I2C TOF]
+
+    Battery --> DRV
+    Battery -->|via Pico VBUS| Pico
+    Pico -->|GP6/7| DRV
+    Pico -->|GP10/11| DRV
+    Pico -->|GP12 nSLEEP| DRV
+    DRV --> MotorL
+    DRV --> MotorR
+    Pico <-->|I2C1| TOF
+"""
+
 [[spec]]
-key = "MCU"
+key = "MCU Module"
 code = "RP-01"
-value = "RP2040"
-note = "Dual M0+, 264KB SRAM"
-
-[[spec]]
-key = "ToF"
-code = "SE-01"
-value = "VL53L1X ×3"
-note = "Front + L/R, 4m range"
-
-[[spec]]
-key = "IMU"
-code = "SE-02"
-value = "ICM-42688-P"
-note = "6-axis, low-noise"
+value = "Raspberry Pi Pico"
+note = "Plugs into 2x 1x20 pin headers (J1/J2)"
 
 [[spec]]
 key = "Motor Driver"
 code = "DR-01"
-value = "DRV8833 ×1"
-note = "Dual H-bridge, 1.5A/ch"
+value = "DRV8833 (TSSOP-16)"
+note = "Dual H-bridge, 1.5A peak per channel, internal nSLEEP"
 
 [[spec]]
-key = "Encoders"
-code = "SE-03"
-value = "Magnetic quadrature ×2"
-note = "Wheel-side AS5048A"
+key = "Motor Output"
+code = "OUT-01"
+value = "4-pin screw terminal (J4)"
+note = "A+, A-, B+, B- for two brushed DC motors"
 
 [[spec]]
-key = "Battery"
+key = "Sensors"
+code = "SE-01"
+value = "I2C bus + 3x XSHUT (J5)"
+note = "Single 7-pin header carries V/GND/SDA/SCL + 3 enable lines for VL53L1X TOF sensors"
+
+[[spec]]
+key = "Power"
 code = "PW-01"
-value = "2S 18650 holder"
-note = "Onboard charger (TP4056 ×2 with balance)"
+value = "Battery → DRV8833 V_M; Pico self-powered via VSYS"
+note = "Two rails, common GND. Pico's onboard buck regulates 5-9V to 3V3"
+
+[[spec]]
+key = "Board"
+code = "PB-01"
+value = "2-layer, 70 × 60 mm"
+note = "15 components, auto-routed (1 short + 4 unconnected to clean)"
 
 [[feature]]
 id = "RC-F1"
-title = "Obstacle avoidance demo"
-description = "Boots into a wall-following / obstacle-avoidance routine. Press BOOT to switch modes."
+title = "Pipeline-built"
+description = "15-component designgraph TOML routed automatically by the same pipeline as kvm-board and door-sec."
 
 [[feature]]
 id = "RC-F2"
-title = "Bluetooth telemetry"
-description = "Optional ESP32-C3 daughterboard over UART for live telemetry."
+title = "Out-of-the-box demos"
+description = "Pico flashes with an obstacle-avoidance routine. The 3 TOF channels (front + L/R) plug into J5 with no extra wiring."
 
 [[feature]]
 id = "RC-F3"
-title = "Programmable in MicroPython"
-description = "USB-C, runs CircuitPython or MicroPython out of the box."
+title = "Modular sensor expansion"
+description = "I2C is broken out — swap in any I2C peripheral (IMU, GPS, etc.) without changing the board."
 
 [wiring]
 sheets = []
+notes = "Schematic generation TODO."
 
 [mech]
-notes = "Concept only — preliminary block diagram, no schematic yet."
+notes = "2-layer, 70 × 60 mm. 15 components, 58 traces routed, 32 vias. Best run scored 1 short + 4 unconnected — small board + DRV8833's 16 dense pads make this routing-tight; manual cleanup needed before fab."
+pcb_top = "/robocar/pcb-3d-top.png"
+pcb_bottom = "/robocar/pcb-3d-bottom.png"
+copper_layers = "/robocar/pcb-all-layers.svg"
+glb = "/robocar/robocar.glb"
+dimensions_mm = [70, 60]
+layers = 2
+
+[[mech.xray]]
+id = "fsilk"
+label = "F.Silkscreen"
+file = "/robocar/layer-fsilk.svg"
+default = true
+color = "#fff"
+
+[[mech.xray]]
+id = "fcu"
+label = "F.Cu"
+file = "/robocar/layer-fcu.svg"
+default = true
+color = "#c83232"
+
+[[mech.xray]]
+id = "bcu"
+label = "B.Cu"
+file = "/robocar/layer-bcu.svg"
+default = true
+color = "#3296c8"
+
+[[mech.xray]]
+id = "bsilk"
+label = "B.Silkscreen"
+file = "/robocar/layer-bsilk.svg"
+default = false
+color = "#fff"
+
+[[mech.xray]]
+id = "edge"
+label = "Edge Cuts"
+file = "/robocar/layer-edge.svg"
+default = true
+color = "#ffeb3b"
+locked = true
+
+[[instructions]]
+phase = "Order PCB"
+tools = ["JLCPCB account"]
+steps = [
+  "Run `target/release/pipeline hardware/design/robocar/main.toml hardware/design/robocar/robocar.kicad_pcb`.",
+  "Open in KiCad, clean any remaining DRC warnings.",
+  "Export gerbers; upload to JLCPCB. 2-layer, 1.6mm, qty 5 → ~$8 incl. shipping.",
+]
+
+[[instructions]]
+phase = "Source parts"
+tools = ["LCSC cart"]
+steps = [
+  "Use site/src/projects/robocar-bom.csv. ~$2.50 in passives + DRV8833.",
+  "Order Raspberry Pi Pico separately (~$4).",
+  "Order 3x VL53L1X breakouts (Adafruit, AliExpress, ~$3-5 each).",
+  "Order 2x 6V brushed DC gearmotors with wheels (depends on chassis).",
+]
