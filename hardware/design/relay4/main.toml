@@ -1,0 +1,50 @@
+[board]
+name = "relay4"
+description = "4-channel SPST relay board — opto-isolated low-side drivers, screw terminals out"
+revision = "0.1.0"
+width = 80.0
+height = 65.0
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[imports]
+rl = "circuits/relay4.toml"
+
+[[stackup_vias]]
+name = "v_thru"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.6
+drill = 0.3
+clearance = 0.15
+
+[[net]]
+name = "+5V"
+pins = []
+class = "power"
+
+[[net]]
+name = "+3V3_LOGIC"
+pins = []
+class = "power"
+
+[[net]]
+name = "GND"
+pins = []
+class = "power"
+
+[[net]]
+name = "IN1"
+pins = []
+
+[[net]]
+name = "IN2"
+pins = []
+
+[[net]]
+name = "IN3"
+pins = []
+
+[[net]]
+name = "IN4"
+pins = []

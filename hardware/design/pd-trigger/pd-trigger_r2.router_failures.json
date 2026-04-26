@@ -1,0 +1,111 @@
+{
+  "counts_by_kind": {
+    "trace_pad_collision_drop": 7
+  },
+  "failed_nets": [
+    "GND",
+    "/pd/LED_R_TO_VBUS"
+  ],
+  "failure_record_count": 7,
+  "fragment_nets": 7,
+  "records": [
+    {
+      "blockers": [
+        "/pd/PG"
+      ],
+      "detail": "trace on F.Cu seg (29.828,13.760)→(28.300,13.760) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 28.3,
+        "y": 13.76
+      },
+      "net_name": "/pd/LED_R_TO_VBUS",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/PG"
+      ],
+      "detail": "trace on F.Cu seg (30.328,13.760)→(29.828,13.760) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 29.8278,
+        "y": 13.76
+      },
+      "net_name": "/pd/LED_R_TO_VBUS",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/CFG2_STRAP"
+      ],
+      "detail": "trace on F.Cu seg (21.830,8.908)→(21.123,8.201) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 21.1229,
+        "y": 8.2013
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/PG"
+      ],
+      "detail": "trace on F.Cu seg (30.328,13.760)→(28.300,13.760) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 28.3,
+        "y": 13.76
+      },
+      "net_name": "/pd/LED_R_TO_VBUS",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/CFG2_STRAP"
+      ],
+      "detail": "trace on F.Cu seg (21.123,8.201)→(18.824,10.508) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 21.1229,
+        "y": 8.2013
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/PG"
+      ],
+      "detail": "trace on F.Cu seg (28.300,13.760)→(27.540,14.520) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 28.3,
+        "y": 13.76
+      },
+      "net_name": "/pd/LED_R_TO_VBUS",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/PG"
+      ],
+      "detail": "trace on F.Cu seg (28.654,13.406)→(30.070,13.406) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 28.6536,
+        "y": 13.4064
+      },
+      "net_name": "/pd/LED_R_TO_VBUS",
+      "stage": "short-track-drop"
+    }
+  ]
+}

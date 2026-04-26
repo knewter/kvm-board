@@ -1,0 +1,114 @@
+slug = "pd-trigger"
+code = "PD-01"
+name = "USB-C PD Trigger"
+tagline = "Negotiate any fixed PDO from any USB-C PD power supply. CH224K + a couple straps + screw terminal output. ~35×25mm."
+status = "designed"
+description_mdx = "pd-trigger.mdx"
+
+[hero]
+glb = "/pd-trigger/pd-trigger.glb"
+
+[architecture]
+mermaid = """
+flowchart LR
+    USB[USB-C PD source]
+    J1[USB-C Receptacle]
+    U1[CH224K<br/>PD trigger]
+    OUT[Screw terminal<br/>VOUT + GND]
+    LED[Status LED<br/>D1 PG]
+
+    USB --> J1
+    J1 -->|VBUS| U1
+    J1 -->|CC1/CC2| U1
+    U1 -->|PG| LED
+    J1 -->|VBUS<br/>at requested V| OUT
+"""
+
+[[spec]]
+key = "Trigger IC"
+code = "TR-01"
+value = "CH224K"
+note = "SOP-8, USB-C PD 3.0 sink, supports 5/9/12/15/20V"
+
+[[spec]]
+key = "Default voltage"
+code = "VS-01"
+value = "12V"
+note = "CFG2 strap to GND via 4.7k. Change R3 value to select other PDOs."
+
+[[spec]]
+key = "Connector"
+code = "CN-01"
+value = "USB-C 16-pin"
+note = "HRO TYPE-C-31-M-12 — power + CC only, no data"
+
+[[spec]]
+key = "Output"
+code = "OT-01"
+value = "2-pin screw terminal"
+note = "VBUS + GND. Up to 5A on 20V PDO with thick traces."
+
+[[spec]]
+key = "Board"
+code = "PB-01"
+value = "2-layer, 35 × 25 mm"
+note = "9 components, ~$1.50 in parts"
+
+[[feature]]
+id = "PD-F1"
+title = "Tiny + cheap"
+description = "9 components, all 0402/SOP-8/THT screw terminal. Fab cost ~$5 for qty 5 at JLCPCB."
+
+[[feature]]
+id = "PD-F2"
+title = "Strap-configurable"
+description = "Change one resistor (R3) to change the PDO voltage. CFG strap table on the silk."
+
+[[feature]]
+id = "PD-F3"
+title = "PG indicator"
+description = "Green LED on the PG output — lights when the PD negotiation succeeds and VBUS is at the requested voltage."
+
+[wiring]
+notes = "Real KiCad schematic auto-generated from the designgraph TOML."
+sheets = [
+  { name = "USB-C PD Trigger", src = "/pd-trigger/schematics/pd-trigger-pd.svg" },
+]
+
+[mech]
+notes = "2-layer, 35 × 25 mm. Tiny. Auto-routed by Rust pipeline. Front silk has the CFG strap table for easy reconfiguration."
+pcb_top = "/pd-trigger/pcb-3d-top.png"
+pcb_bottom = "/pd-trigger/pcb-3d-bottom.png"
+copper_layers = "/pd-trigger/pcb-all-layers.svg"
+glb = "/pd-trigger/pd-trigger.glb"
+dimensions_mm = [35, 25]
+layers = 2
+
+[[mech.xray]]
+id = "fsilk"
+label = "F.Silkscreen"
+file = "/pd-trigger/layer-fsilk.svg"
+default = true
+color = "#fff"
+
+[[mech.xray]]
+id = "fcu"
+label = "F.Cu"
+file = "/pd-trigger/layer-fcu.svg"
+default = true
+color = "#c83232"
+
+[[mech.xray]]
+id = "bcu"
+label = "B.Cu"
+file = "/pd-trigger/layer-bcu.svg"
+default = true
+color = "#3296c8"
+
+[[mech.xray]]
+id = "edge"
+label = "Edge Cuts"
+file = "/pd-trigger/layer-edge.svg"
+default = true
+color = "#ffeb3b"
+locked = true

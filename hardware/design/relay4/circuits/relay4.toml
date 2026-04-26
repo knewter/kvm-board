@@ -1,0 +1,259 @@
+[subcircuit]
+name = "4-Channel Relay"
+description = "Opto-isolated 4ch relay board: PC817 driver + AO3400A FET + Songle relay per channel"
+
+[ports]
+V5 = "+5V"
+V3_3_LOGIC = "+3V3_LOGIC"
+GND = "GND"
+IN1 = "IN1"
+IN2 = "IN2"
+IN3 = "IN3"
+IN4 = "IN4"
+
+# ── Logic side: 6-pin input header (3V3, GND, IN1-IN4) ──────────────
+
+[[component]]
+ref = "J1"
+value = "LOGIC_IN"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical"
+mpn = "PinHeader_1x06_2.54mm"
+
+# ── 5V relay supply (separate input) ─────────────────────────────────
+
+[[component]]
+ref = "J2"
+value = "5V_IN"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+# ── Per-channel: opto + FET + relay + screw terminal ────────────────
+# Pinout per opto/relay channel left as logical net mapping below.
+
+# Channel 1
+[[component]]
+ref = "U1"
+value = "PC817"
+footprint = "Package_DIP:DIP-4_W7.62mm"
+mpn = "PC817X2NIP0F"
+pins = { "1" = "anode", "2" = "cathode", "3" = "collector", "4" = "emitter" }
+
+[[component]]
+ref = "Q1"
+value = "AO3400A"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+mpn = "AO3400A"
+pins = { "1" = "G", "2" = "S", "3" = "D" }
+
+[[component]]
+ref = "K1"
+value = "SRD-05VDC"
+footprint = "Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx"
+mpn = "SRD-05VDC-SL-C"
+
+[[component]]
+ref = "J3"
+value = "RELAY_OUT_1"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
+mpn = "MPT 0,5/3-2,54"
+
+[[component]]
+ref = "D1"
+value = "1N4007"
+footprint = "Diode_SMD:D_SMA"
+mpn = "1N4007"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "R1"
+value = "330"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-07330RL"
+
+[[component]]
+ref = "R2"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# Channel 2
+[[component]]
+ref = "U2"
+value = "PC817"
+footprint = "Package_DIP:DIP-4_W7.62mm"
+mpn = "PC817X2NIP0F"
+pins = { "1" = "anode", "2" = "cathode", "3" = "collector", "4" = "emitter" }
+
+[[component]]
+ref = "Q2"
+value = "AO3400A"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+mpn = "AO3400A"
+pins = { "1" = "G", "2" = "S", "3" = "D" }
+
+[[component]]
+ref = "K2"
+value = "SRD-05VDC"
+footprint = "Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx"
+mpn = "SRD-05VDC-SL-C"
+
+[[component]]
+ref = "J4"
+value = "RELAY_OUT_2"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
+mpn = "MPT 0,5/3-2,54"
+
+[[component]]
+ref = "D2"
+value = "1N4007"
+footprint = "Diode_SMD:D_SMA"
+mpn = "1N4007"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "R3"
+value = "330"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-07330RL"
+
+[[component]]
+ref = "R4"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# Decoupling cap on 5V rail
+[[component]]
+ref = "C1"
+value = "100u"
+footprint = "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm"
+mpn = "EEU-FR1A101"
+
+# ──────────────────────────────────────────────────────────────────
+# Nets
+# ──────────────────────────────────────────────────────────────────
+
+# Logic header: 1=3V3_LOGIC, 2=GND, 3=IN1, 4=IN2, 5=IN3 (unused), 6=IN4 (unused)
+[[net]]
+name = "LOGIC_3V3"
+pins = ["J1.1"]
+port = "V3_3_LOGIC"
+
+[[net]]
+name = "LOGIC_GND"
+pins = ["J1.2"]
+port = "GND"
+
+[[net]]
+name = "IN1_TO_R1"
+pins = ["J1.3", "R1.1"]
+port = "IN1"
+
+[[net]]
+name = "IN2_TO_R3"
+pins = ["J1.4", "R3.1"]
+port = "IN2"
+
+# 5V rail
+[[net]]
+name = "V5_RAIL"
+pins = ["J2.1", "C1.1", "K1.1", "K2.1", "U1.3", "U2.3"]
+port = "V5"
+
+[[net]]
+name = "V5_GND"
+pins = ["J2.2", "C1.2"]
+port = "GND"
+
+# Channel 1: IN1 → R1 → opto LED anode (U1.1); cathode (U1.2) → GND
+[[net]]
+name = "U1_LED_DRV"
+pins = ["R1.2", "U1.1"]
+
+[[net]]
+name = "U1_LED_GND"
+pins = ["U1.2"]
+port = "GND"
+
+# U1 collector (3) is on V5; emitter (4) → R2 → Q1 gate; R2 pulls Q1 gate up to V5 when opto on
+[[net]]
+name = "U1_OUT_TO_GATE1"
+pins = ["U1.4", "Q1.1", "R2.1"]
+
+[[net]]
+name = "Q1_GATE_PD_GND"
+pins = ["R2.2"]
+port = "GND"
+
+# Q1 source = GND, drain = relay coil (low-side) + flyback
+[[net]]
+name = "Q1_SOURCE_GND"
+pins = ["Q1.2"]
+port = "GND"
+
+[[net]]
+name = "K1_LOW"
+pins = ["Q1.3", "K1.2", "D1.2"]
+
+[[net]]
+name = "D1_K_VBUS"
+pins = ["D1.1"]
+port = "V5"
+
+# Relay K1 contacts to screw terminal: K1.3=COM, K1.4=NC, K1.5=NO
+[[net]]
+name = "K1_COM"
+pins = ["K1.3", "J3.1"]
+
+[[net]]
+name = "K1_NC"
+pins = ["K1.4", "J3.2"]
+
+[[net]]
+name = "K1_NO"
+pins = ["K1.5", "J3.3"]
+
+# Channel 2 mirror
+[[net]]
+name = "U2_LED_DRV"
+pins = ["R3.2", "U2.1"]
+
+[[net]]
+name = "U2_LED_GND"
+pins = ["U2.2"]
+port = "GND"
+
+[[net]]
+name = "U2_OUT_TO_GATE2"
+pins = ["U2.4", "Q2.1", "R4.1"]
+
+[[net]]
+name = "Q2_GATE_PD_GND"
+pins = ["R4.2"]
+port = "GND"
+
+[[net]]
+name = "Q2_SOURCE_GND"
+pins = ["Q2.2"]
+port = "GND"
+
+[[net]]
+name = "K2_LOW"
+pins = ["Q2.3", "K2.2", "D2.2"]
+
+[[net]]
+name = "D2_K_VBUS"
+pins = ["D2.1"]
+port = "V5"
+
+[[net]]
+name = "K2_COM"
+pins = ["K2.3", "J4.1"]
+
+[[net]]
+name = "K2_NC"
+pins = ["K2.4", "J4.2"]
+
+[[net]]
+name = "K2_NO"
+pins = ["K2.5", "J4.3"]

@@ -1,0 +1,7 @@
+An opto-isolated 4-channel relay board for switching anything from
+mains AC to a 12V solenoid. Each channel: GPIO → 330R → PC817 LED →
+opto-isolated → AO3400A FET → relay coil → 1N4007 flyback. Screw
+terminal on the contact side breaks out COM, NO, NC.
+
+Currently the TOML wires up 2 channels (U1/Q1/K1/J3 and U2/Q2/K2/J4);
+adding the other two is a copy-paste of the same per-channel block.

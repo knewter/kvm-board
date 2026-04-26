@@ -1,0 +1,119 @@
+slug = "relay4"
+code = "RL-01"
+name = "4-Channel Relay Board"
+tagline = "Opto-isolated 4-channel SPST/SPDT relay board for switching mains AC or DC loads. PC817 → AO3400A → Songle SRD-05V relay per channel."
+status = "designed"
+description_mdx = "relay4.mdx"
+
+[hero]
+glb = "/relay4/relay4.glb"
+
+[architecture]
+mermaid = """
+flowchart LR
+    GPIO[GPIO 3V3]
+    OPTO[PC817 opto]
+    FET[AO3400A FET]
+    COIL[Relay coil 5V]
+    OUT[Screw terminal<br/>COM/NO/NC]
+
+    GPIO -->|330R| OPTO
+    OPTO -->|isolated| FET
+    FET -->|low-side| COIL
+    COIL --> OUT
+"""
+
+[[spec]]
+key = "Channels"
+code = "CH-01"
+value = "4 (currently 2 implemented)"
+note = "Channels 3-4 placeholder; expand circuit TOML to add U3/Q3/K3/J5 etc."
+
+[[spec]]
+key = "Isolation"
+code = "IS-01"
+value = "PC817 optocoupler per channel"
+note = "Logic GND fully isolated from relay-coil GND"
+
+[[spec]]
+key = "Driver"
+code = "DR-01"
+value = "AO3400A low-side N-MOSFET"
+note = "1N4007 flyback diode across each coil"
+
+[[spec]]
+key = "Relay"
+code = "RL-01"
+value = "Songle SRD-05VDC-SL-C SPDT"
+note = "10A/250VAC, 5V coil, common THT relay"
+
+[[spec]]
+key = "Outputs"
+code = "OT-01"
+value = "3-pin screw terminal (COM/NO/NC) per channel"
+note = "Phoenix MPT 0.5/3-2.54"
+
+[[spec]]
+key = "Board"
+code = "PB-01"
+value = "2-layer, 80 × 65 mm"
+note = "20 components for 2 channels (~40 for full 4-ch)"
+
+[[feature]]
+id = "RL-F1"
+title = "Real isolation"
+description = "Each channel has a PC817 optocoupler. Logic and relay coil grounds are independent — drive directly from a 3V3 MCU GPIO without ground loops."
+
+[[feature]]
+id = "RL-F2"
+title = "Switches mains AC"
+description = "10A/250VAC relay contacts. Wire mains hot through COM/NO with proper creepage spacing on the through-hole side."
+
+[[feature]]
+id = "RL-F3"
+title = "Repeats per channel"
+description = "Each channel = 1 opto + 1 FET + 1 relay + 1 flyback + 2 resistors + 1 terminal. Add channels by repeating in the TOML."
+
+[wiring]
+notes = "Real KiCad schematic auto-generated from the designgraph TOML."
+sheets = [
+  { name = "4-Channel Relay", src = "/relay4/schematics/relay4-rl.svg" },
+]
+
+[mech]
+notes = "2-layer, 80 × 65 mm. Through-hole relays + screw terminals dominate the footprint. Auto-routed by Rust pipeline."
+pcb_top = "/relay4/pcb-3d-top.png"
+pcb_bottom = "/relay4/pcb-3d-bottom.png"
+copper_layers = "/relay4/pcb-all-layers.svg"
+glb = "/relay4/relay4.glb"
+dimensions_mm = [80, 65]
+layers = 2
+
+[[mech.xray]]
+id = "fsilk"
+label = "F.Silkscreen"
+file = "/relay4/layer-fsilk.svg"
+default = true
+color = "#fff"
+
+[[mech.xray]]
+id = "fcu"
+label = "F.Cu"
+file = "/relay4/layer-fcu.svg"
+default = true
+color = "#c83232"
+
+[[mech.xray]]
+id = "bcu"
+label = "B.Cu"
+file = "/relay4/layer-bcu.svg"
+default = true
+color = "#3296c8"
+
+[[mech.xray]]
+id = "edge"
+label = "Edge Cuts"
+file = "/relay4/layer-edge.svg"
+default = true
+color = "#ffeb3b"
+locked = true

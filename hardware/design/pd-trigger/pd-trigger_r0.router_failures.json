@@ -1,0 +1,186 @@
+{
+  "counts_by_kind": {
+    "partial_route_failed": 6,
+    "ripup_exhausted": 1,
+    "trace_pad_collision_drop": 3,
+    "via_track_collision_drop": 1
+  },
+  "failed_nets": [
+    "GND"
+  ],
+  "failure_record_count": 11,
+  "fragment_nets": 7,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "4 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 22.7141,
+        "y": 5.9526
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "2 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 20.1741,
+        "y": 8.4926
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "4 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 22.7141,
+        "y": 5.9526
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "2 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 20.1741,
+        "y": 8.4926
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "4 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 22.7141,
+        "y": 5.9526
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "2 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 20.1741,
+        "y": 8.4926
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [
+        "/pd/CC2",
+        "VBUS",
+        "/pd/CC2",
+        "/pd/CFG2_STRAP",
+        "/pd/CC2",
+        "/pd/PG",
+        "/pd/CC2",
+        "/pd/LED_R_TO_VBUS",
+        "/pd/CC2",
+        "/pd/CC1",
+        "VBUS",
+        "/pd/CFG2_STRAP",
+        "VBUS",
+        "/pd/PG",
+        "VBUS",
+        "/pd/LED_R_TO_VBUS",
+        "VBUS",
+        "/pd/CC1",
+        "/pd/CFG2_STRAP",
+        "/pd/PG",
+        "/pd/CFG2_STRAP",
+        "/pd/LED_R_TO_VBUS",
+        "/pd/CFG2_STRAP",
+        "/pd/CC1",
+        "/pd/PG",
+        "/pd/LED_R_TO_VBUS",
+        "/pd/PG",
+        "/pd/CC1",
+        "/pd/LED_R_TO_VBUS",
+        "/pd/CC1"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 22.7141,
+        "y": 5.9526
+      },
+      "net_name": "GND",
+      "stage": "ripup.iter0"
+    },
+    {
+      "blockers": [
+        "/pd/PG"
+      ],
+      "detail": "via (28.929,4.586) F.Cu↔B.Cu hits /pd/PG track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 28.929474918237922,
+        "y": 4.5858291392206745
+      },
+      "net_name": "/pd/CC2",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "trace on F.Cu seg (15.385,14.250)→(16.415,13.233) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.415,
+        "y": 13.233
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "trace on F.Cu seg (21.273,13.182)→(15.870,13.138) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 21.2733,
+        "y": 13.1822
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "trace on F.Cu seg (16.415,13.233)→(28.963,13.182) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 16.415,
+        "y": 13.233
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    }
+  ]
+}

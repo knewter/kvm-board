@@ -1,0 +1,142 @@
+{
+  "counts_by_kind": {
+    "main_route_failed": 6,
+    "ripup_exhausted": 2
+  },
+  "failed_nets": [
+    "/rl/K1_NO",
+    "/rl/K2_NO"
+  ],
+  "failure_record_count": 8,
+  "fragment_nets": 14,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 24.178042350520617,
+        "y": 27.878502129162662
+      },
+      "net_name": "/rl/K1_NO",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 27.72883922739598,
+        "y": 38.99991015892857
+      },
+      "net_name": "/rl/K2_NO",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 24.178042350520617,
+        "y": 27.878502129162662
+      },
+      "net_name": "/rl/K1_NO",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 27.72883922739598,
+        "y": 38.99991015892857
+      },
+      "net_name": "/rl/K2_NO",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 24.178042350520617,
+        "y": 27.878502129162662
+      },
+      "net_name": "/rl/K1_NO",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 27.72883922739598,
+        "y": 38.99991015892857
+      },
+      "net_name": "/rl/K2_NO",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [
+        "/rl/K1_NC",
+        "/rl/K1_COM",
+        "/rl/K1_NC",
+        "IN2",
+        "/rl/K1_NC",
+        "",
+        "5V",
+        "/rl/K1_NC",
+        "GND",
+        "/rl/K1_COM",
+        "IN2",
+        "/rl/K1_COM",
+        "",
+        "5V",
+        "/rl/K1_COM",
+        "GND",
+        "IN2",
+        "",
+        "5V",
+        "IN2",
+        "GND",
+        "",
+        "5V",
+        "GND"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 24.178042350520617,
+        "y": 27.878502129162662
+      },
+      "net_name": "/rl/K1_NO",
+      "stage": "ripup.iter0"
+    },
+    {
+      "blockers": [
+        "/rl/K2_NC",
+        "/rl/K2_COM",
+        "/rl/K2_NC",
+        "/rl/K2_LOW",
+        "/rl/K2_COM",
+        "/rl/K2_LOW"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 27.72883922739598,
+        "y": 38.99991015892857
+      },
+      "net_name": "/rl/K2_NO",
+      "stage": "ripup.iter0"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+[board]
+name = "pd-trigger"
+description = "USB-C PD trigger board — CH224K negotiates a fixed PDO from any USB-C PD source"
+revision = "0.1.0"
+width = 35.0
+height = 25.0
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[imports]
+pd = "circuits/pd-trigger.toml"
+
+[[stackup_vias]]
+name = "v_thru"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.6
+drill = 0.3
+clearance = 0.15
+
+[[net]]
+name = "VBUS"
+pins = []
+class = "power"
+
+[[net]]
+name = "VOUT"
+pins = []
+class = "power"
+
+[[net]]
+name = "GND"
+pins = []
+class = "power"
