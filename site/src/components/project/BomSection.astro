@@ -1,0 +1,172 @@
+---
+import type { Project } from '../../lib/projects';
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const total = project.bom.reduce(
+  (sum, row) => sum + (row.unit_price_usd ?? 0) * row.qty,
+  0,
+);
+const hasPricing = project.bom.some((r) => r.unit_price_usd != null);
+const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean))].sort() as string[];
+---
+<section id="bom" class="scroll-mt-24">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Bill of Materials</div>
+
+  {project.bom.length === 0 ? (
+    <div class="border border-base-300 border-dashed p-8 text-center text-xs opacity-40">
+      Not yet populated for this project.
+      <br />
+      <span class="opacity-60">→ Roadmap item BOM-01: structured BOM extraction from designgraph.</span>
+    </div>
+  ) : (
+    <>
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <div class="text-[0.6rem] uppercase tracking-[0.1em] opacity-50">
+          <strong class="text-primary" id="bom-row-count">{project.bom.length}</strong> rows
+          {' · '}
+          <strong class="text-primary" id="bom-comp-count">{project.bom.reduce((s, r) => s + r.qty, 0)}</strong> components
+          {hasPricing && (<>{' · '}Total <strong class="text-primary" id="bom-total">${total.toFixed(2)}</strong></>)}
+        </div>
+        <button id="bom-csv-export" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] px-2 py-1 border border-base-300 hover:border-primary hover:text-primary transition-colors">
+          ↓ CSV
+        </button>
+      </div>
+      {categories.length > 1 && (
+        <div class="flex flex-wrap gap-1 mb-3">
+          <button
+            class="bom-cat-chip text-[0.55rem] font-bold uppercase tracking-[0.1em] px-2 py-1 border border-primary text-primary"
+            data-cat=""
+          >All</button>
+          {categories.map((c) => (
+            <button
+              class="bom-cat-chip text-[0.55rem] font-bold uppercase tracking-[0.1em] px-2 py-1 border border-base-300 hover:border-primary hover:text-primary opacity-60"
+              data-cat={c}
+            >{c}</button>
+          ))}
+        </div>
+      )}
+      <div class="overflow-x-auto border border-base-300">
+        <table class="table table-sm w-full">
+          <thead>
+            <tr class="text-[0.55rem] font-bold uppercase tracking-[0.12em] opacity-50">
+              <th>Ref</th>
+              <th>Category</th>
+              <th>MPN</th>
+              <th>Description</th>
+              <th class="text-right">Qty</th>
+              {hasPricing && <th class="text-right">Unit</th>}
+              {hasPricing && <th class="text-right">Ext</th>}
+              <th>Links</th>
+            </tr>
+          </thead>
+          <tbody>
+            {project.bom.map((row) => (
+              <tr class="hover bom-row" data-cat={row.category ?? ''}>
+                <td class="font-mono text-[0.7rem]">{row.ref}</td>
+                <td class="text-[0.65rem] opacity-60">{row.category}</td>
+                <td class="font-mono text-[0.7rem] font-bold">{row.mpn}</td>
+                <td class="text-xs opacity-70">{row.description}</td>
+                <td class="text-right tabular-nums">{row.qty}</td>
+                {hasPricing && (
+                  <td class="text-right tabular-nums opacity-60">
+                    {row.unit_price_usd != null ? `$${row.unit_price_usd.toFixed(2)}` : '—'}
+                  </td>
+                )}
+                {hasPricing && (
+                  <td class="text-right tabular-nums">
+                    {row.unit_price_usd != null
+                      ? `$${(row.unit_price_usd * row.qty).toFixed(2)}`
+                      : '—'}
+                  </td>
+                )}
+                <td class="text-[0.6rem] space-x-2">
+                  {row.datasheet && <a href={row.datasheet} class="text-primary hover:underline">DS</a>}
+                  {row.mouser && <a href={row.mouser} class="text-primary hover:underline">M</a>}
+                  {row.digikey && <a href={row.digikey} class="text-primary hover:underline">D</a>}
+                  {row.lcsc && <a href={row.lcsc} class="text-primary hover:underline">L</a>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          {hasPricing && (
+            <tfoot>
+              <tr class="text-[0.6rem] font-bold uppercase tracking-[0.12em]">
+                <td colspan={5} class="text-right opacity-50">Total</td>
+                <td></td>
+                <td class="text-right tabular-nums">${total.toFixed(2)}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      <script is:inline define:vars={{ allRows: project.bom }}>
+        (function() {
+          const chips = document.querySelectorAll('.bom-cat-chip');
+          const rows = document.querySelectorAll('.bom-row');
+          const rowCount = document.getElementById('bom-row-count');
+          const compCount = document.getElementById('bom-comp-count');
+          const total = document.getElementById('bom-total');
+
+          function setActive(cat) {
+            chips.forEach((c) => {
+              const active = c.dataset.cat === cat;
+              c.classList.toggle('border-primary', active);
+              c.classList.toggle('text-primary', active);
+              c.classList.toggle('border-base-300', !active);
+              c.classList.toggle('opacity-60', !active);
+            });
+            let visible = 0, comp = 0, sum = 0;
+            rows.forEach((r, i) => {
+              const show = !cat || r.dataset.cat === cat;
+              r.style.display = show ? '' : 'none';
+              if (show) {
+                visible++;
+                comp += allRows[i].qty;
+                sum += (allRows[i].unit_price_usd || 0) * allRows[i].qty;
+              }
+            });
+            if (rowCount) rowCount.textContent = visible;
+            if (compCount) compCount.textContent = comp;
+            if (total) total.textContent = '$' + sum.toFixed(2);
+          }
+          chips.forEach((c) => c.addEventListener('click', () => setActive(c.dataset.cat)));
+        })();
+      </script>
+      <script is:inline define:vars={{ rows: project.bom, slug: project.slug }}>
+        (function() {
+          const btn = document.getElementById('bom-csv-export');
+          if (!btn) return;
+          btn.addEventListener('click', function() {
+            const headers = ['Reference', 'Quantity', 'MPN', 'Category', 'Description', 'Unit Price (USD)', 'Ext Price (USD)'];
+            const lines = [headers.join(',')];
+            const esc = (v) => {
+              if (v == null) return '';
+              const s = String(v);
+              return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+            };
+            rows.forEach((r) => {
+              lines.push([
+                esc(r.ref), r.qty, esc(r.mpn), esc(r.category ?? ''),
+                esc(r.description ?? ''),
+                r.unit_price_usd != null ? r.unit_price_usd.toFixed(4) : '',
+                r.unit_price_usd != null ? (r.unit_price_usd * r.qty).toFixed(4) : '',
+              ].join(','));
+            });
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = slug + '-bom.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          });
+        })();
+      </script>
+    </>
+  )}
+</section>

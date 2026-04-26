@@ -1,0 +1,208 @@
+---
+import type { Project } from '../../lib/projects';
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const sheets = project.wiring?.sheets ?? [];
+---
+<section id="wiring" class="scroll-mt-24">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Wiring</div>
+
+  {sheets.length === 0 ? (
+    <div class="border border-base-300 border-dashed p-8 text-center text-xs opacity-40">
+      Not yet populated for this project.
+    </div>
+  ) : (
+    <>
+      {project.wiring?.notes && (
+        <p class="text-xs font-light opacity-50 mb-4">{project.wiring.notes}</p>
+      )}
+      <div class="grid grid-cols-1 sm:grid-cols-2 border border-base-300">
+        {sheets.map((s, i) => (
+          <button
+            class="border-b border-r border-base-300 overflow-hidden cursor-zoom-in bg-transparent p-0 text-left wiring-thumb"
+            data-index={i}
+            data-file={s.file}
+            data-name={s.name}
+          >
+            <div class="p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-40 border-b border-base-300">{s.name}</div>
+            <img src={`/schematics/${s.file}.svg`} alt={s.name} loading="lazy" class="w-full block bg-white" />
+          </button>
+        ))}
+      </div>
+
+      <dialog id="wiring-viewer" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
+        <div class="relative w-full h-full overflow-hidden" id="wiring-backdrop">
+          <div id="wiring-pan" class="absolute inset-0 cursor-grab active:cursor-grabbing select-none touch-none">
+            <img id="wiring-img" src="" alt="" class="absolute origin-center bg-white pointer-events-none" draggable="false" />
+          </div>
+          <div class="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 text-white/60 text-[0.6rem] uppercase tracking-[0.12em] font-semibold pointer-events-none">
+            <span id="wiring-label"></span>
+            <span id="wiring-zoom" class="font-mono text-white/40 tabular-nums"></span>
+          </div>
+          <div class="absolute top-4 right-4 flex gap-2 pointer-events-auto">
+            <button id="wiring-fit" class="btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold">Fit</button>
+            <button id="wiring-100" class="btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold">100%</button>
+            <button id="wiring-close" class="btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold">Close</button>
+          </div>
+          <div class="absolute bottom-4 left-0 right-0 text-center text-white/30 text-[0.5rem] uppercase tracking-[0.15em] pointer-events-none">
+            Drag to pan · Wheel/pinch to zoom · ← → next sheet
+          </div>
+        </div>
+      </dialog>
+
+      <style is:global>
+        #wiring-viewer::backdrop { background: rgba(0,0,0,0.96); }
+        #wiring-viewer:not([open]) { display: none; }
+        #wiring-viewer[open] { display: flex; }
+        .wiring-thumb { transition: opacity 0.15s; }
+        .wiring-thumb:hover { opacity: 0.85; }
+      </style>
+
+      <script is:inline define:vars={{ sheets }}>
+        (function() {
+          const dialog = document.getElementById('wiring-viewer');
+          const pan = document.getElementById('wiring-pan');
+          const img = document.getElementById('wiring-img');
+          const label = document.getElementById('wiring-label');
+          const zoomLabel = document.getElementById('wiring-zoom');
+          let currentIndex = 0;
+          let scale = 1, tx = 0, ty = 0;
+          let naturalW = 0, naturalH = 0;
+
+          function apply() {
+            img.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + scale + ')';
+            zoomLabel.textContent = Math.round(scale * 100) + '%';
+          }
+
+          function fit() {
+            if (!naturalW) return;
+            const cw = pan.clientWidth, ch = pan.clientHeight;
+            const s = Math.min(cw / naturalW, ch / naturalH) * 0.95;
+            scale = s;
+            // center: image is at (0,0) top-left after position:absolute; translate to center it scaled
+            tx = (cw - naturalW * scale) / 2;
+            ty = (ch - naturalH * scale) / 2;
+            // We use origin-center, so adjust for that:
+            tx = (cw - naturalW) / 2;
+            ty = (ch - naturalH) / 2;
+            // Reset scale around centered position via transform-origin center
+            apply();
+          }
+
+          function show(index) {
+            currentIndex = ((index % sheets.length) + sheets.length) % sheets.length;
+            const s = sheets[currentIndex];
+            img.onload = function() {
+              naturalW = img.naturalWidth;
+              naturalH = img.naturalHeight;
+              img.style.width = naturalW + 'px';
+              img.style.height = naturalH + 'px';
+              img.style.left = '0';
+              img.style.top = '0';
+              img.style.transformOrigin = 'center center';
+              fit();
+            };
+            img.src = '/schematics/' + s.file + '.svg';
+            img.alt = s.name;
+            label.textContent = s.name + ' — ' + (currentIndex + 1) + '/' + sheets.length;
+            if (!dialog.open) dialog.showModal();
+          }
+
+          document.querySelectorAll('.wiring-thumb').forEach(function(btn) {
+            btn.addEventListener('click', function() { show(parseInt(btn.dataset.index)); });
+          });
+          document.getElementById('wiring-close').addEventListener('click', function() { dialog.close(); });
+          document.getElementById('wiring-fit').addEventListener('click', fit);
+          document.getElementById('wiring-100').addEventListener('click', function() {
+            const cw = pan.clientWidth, ch = pan.clientHeight;
+            scale = 1;
+            tx = (cw - naturalW) / 2;
+            ty = (ch - naturalH) / 2;
+            apply();
+          });
+
+          // Wheel zoom (anchor at cursor)
+          pan.addEventListener('wheel', function(e) {
+            e.preventDefault();
+            const rect = pan.getBoundingClientRect();
+            const cx = e.clientX - rect.left;
+            const cy = e.clientY - rect.top;
+            const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+            const newScale = Math.max(0.05, Math.min(20, scale * factor));
+            // Image current center on screen:
+            const imgCx = tx + naturalW / 2;
+            const imgCy = ty + naturalH / 2;
+            // Vector from image center to cursor in screen space:
+            const dx = cx - imgCx;
+            const dy = cy - imgCy;
+            // After scale, the image's effective size changes; transform-origin center means the image
+            // grows about its translated center. To anchor under cursor, shift translation by the
+            // cursor-vector difference scaled by (newScale/scale - 1):
+            const k = newScale / scale - 1;
+            tx -= dx * k;
+            ty -= dy * k;
+            scale = newScale;
+            apply();
+          }, { passive: false });
+
+          // Drag pan (mouse + single-touch)
+          let dragging = false, lastX = 0, lastY = 0;
+          function down(e) {
+            dragging = true;
+            const p = e.touches ? e.touches[0] : e;
+            lastX = p.clientX; lastY = p.clientY;
+          }
+          function move(e) {
+            if (!dragging) return;
+            const p = e.touches ? e.touches[0] : e;
+            tx += p.clientX - lastX;
+            ty += p.clientY - lastY;
+            lastX = p.clientX; lastY = p.clientY;
+            apply();
+          }
+          function up() { dragging = false; }
+          pan.addEventListener('mousedown', down);
+          window.addEventListener('mousemove', move);
+          window.addEventListener('mouseup', up);
+          pan.addEventListener('touchstart', down, { passive: true });
+          pan.addEventListener('touchmove', function(e) { if (e.touches.length === 1) { move(e); } }, { passive: true });
+          pan.addEventListener('touchend', up);
+
+          // Pinch zoom
+          let pinchStart = null;
+          pan.addEventListener('touchstart', function(e) {
+            if (e.touches.length === 2) {
+              dragging = false;
+              const a = e.touches[0], b = e.touches[1];
+              pinchStart = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), s: scale };
+            }
+          });
+          pan.addEventListener('touchmove', function(e) {
+            if (e.touches.length === 2 && pinchStart) {
+              const a = e.touches[0], b = e.touches[1];
+              const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+              scale = Math.max(0.05, Math.min(20, pinchStart.s * (d / pinchStart.d)));
+              apply();
+            }
+          });
+          pan.addEventListener('touchend', function(e) {
+            if (e.touches.length < 2) pinchStart = null;
+          });
+
+          document.addEventListener('keydown', function(e) {
+            if (!dialog.open) return;
+            if (e.key === 'ArrowRight') { e.preventDefault(); show(currentIndex + 1); }
+            if (e.key === 'ArrowLeft')  { e.preventDefault(); show(currentIndex - 1); }
+            if (e.key === 'Escape')     { dialog.close(); }
+            if (e.key === '0')          { fit(); }
+          });
+
+          // Refit on dialog resize
+          window.addEventListener('resize', function() { if (dialog.open) fit(); });
+        })();
+      </script>
+    </>
+  )}
+</section>

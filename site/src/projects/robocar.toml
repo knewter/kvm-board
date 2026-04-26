@@ -1,0 +1,63 @@
+slug = "robocar"
+code = "RC-01"
+name = "Obstacle-Avoidance Robocar"
+tagline = "RP2040-based two-wheel robot with VL53L1X ToF sensors, IMU, and brushed motor drivers — runs an obstacle-avoidance demo out of the box."
+status = "concept"
+description_mdx = "robocar.mdx"
+
+[[spec]]
+key = "MCU"
+code = "RP-01"
+value = "RP2040"
+note = "Dual M0+, 264KB SRAM"
+
+[[spec]]
+key = "ToF"
+code = "SE-01"
+value = "VL53L1X ×3"
+note = "Front + L/R, 4m range"
+
+[[spec]]
+key = "IMU"
+code = "SE-02"
+value = "ICM-42688-P"
+note = "6-axis, low-noise"
+
+[[spec]]
+key = "Motor Driver"
+code = "DR-01"
+value = "DRV8833 ×1"
+note = "Dual H-bridge, 1.5A/ch"
+
+[[spec]]
+key = "Encoders"
+code = "SE-03"
+value = "Magnetic quadrature ×2"
+note = "Wheel-side AS5048A"
+
+[[spec]]
+key = "Battery"
+code = "PW-01"
+value = "2S 18650 holder"
+note = "Onboard charger (TP4056 ×2 with balance)"
+
+[[feature]]
+id = "RC-F1"
+title = "Obstacle avoidance demo"
+description = "Boots into a wall-following / obstacle-avoidance routine. Press BOOT to switch modes."
+
+[[feature]]
+id = "RC-F2"
+title = "Bluetooth telemetry"
+description = "Optional ESP32-C3 daughterboard over UART for live telemetry."
+
+[[feature]]
+id = "RC-F3"
+title = "Programmable in MicroPython"
+description = "USB-C, runs CircuitPython or MicroPython out of the box."
+
+[wiring]
+sheets = []
+
+[mech]
+notes = "Concept only — preliminary block diagram, no schematic yet."

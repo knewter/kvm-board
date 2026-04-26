@@ -7,9 +7,24 @@ import '../styles/global.css';
 
 interface Props {
   title?: string;
+  description?: string;
+  ogImage?: string;
+  jsonLd?: Record<string, unknown> | null;
 }
 
-const { title = 'KVM Board — Open Source KVM-over-IP' } = Astro.props;
+const {
+  title = 'KVM Board — Open Source KVM-over-IP',
+  description = 'Open source KVM-over-IP appliance. RISC-V Milk-V Duo S compositor, ESP32-S3 HID, full simulation-first stack with Astro/Tailwind UI and a Rust PCB pipeline.',
+  ogImage,
+  jsonLd = null,
+} = Astro.props;
+
+const canonicalImage = ogImage ?? '/pcb/pcb-hero.png';
+const origin =
+  Astro.site?.toString().replace(/\/$/, '') ??
+  `${Astro.url.protocol}//${Astro.url.host}`;
+const fullImage = canonicalImage.startsWith('http') ? canonicalImage : `${origin}${canonicalImage}`;
+const canonicalUrl = `${origin}${Astro.url.pathname}`;
 ---
 <!DOCTYPE html>
 <html lang="en" data-theme="catppuccin">
@@ -17,6 +32,19 @@ const { title = 'KVM Board — Open Source KVM-over-IP' } = Astro.props;
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonicalUrl} />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={canonicalUrl} />
+  <meta property="og:image" content={fullImage} />
+  <meta property="og:site_name" content="KV Boards" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={fullImage} />
+  {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -36,6 +64,9 @@ const { title = 'KVM Board — Open Source KVM-over-IP' } = Astro.props;
     <div class="max-w-[960px] mx-auto px-6 flex items-center justify-between h-12">
       <a href="/" class="text-[0.65rem] font-bold uppercase tracking-[0.15em] hover:text-primary transition-colors duration-150">KV-00 KVM Board</a>
       <div class="flex items-center gap-4">
+        <a href="/projects" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Projects</a>
+        <a href="/parts" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Parts</a>
+        <a href="/blueprint-roadmap" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Roadmap</a>
         <a href="/docs/setup" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Setup</a>
         <a href="/docs/development" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Development</a>
         <a href="/docs/api" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">API</a>

@@ -1,0 +1,124 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { buildPartIndex } from '../lib/projects';
+
+const parts = buildPartIndex();
+const totalProjects = new Set(parts.flatMap((p) => p.used_in.map((u) => u.project_slug))).size;
+const categories = [...new Set(parts.map((p) => p.category).filter(Boolean))].sort();
+---
+<Layout
+  title="Parts Catalog — KV Boards"
+  description="Cross-project component catalog for KV Boards. Every part used across every project, with backrefs to the boards that use it."
+>
+  <div class="max-w-[1200px] mx-auto px-6 pt-12 pb-24">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Parts</div>
+    <h1 class="text-[2.4rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-3">Component Catalog</h1>
+    <p class="text-sm font-light opacity-60 max-w-[600px] leading-relaxed mb-10">
+      Every component used across every KV Board project. Aggregated automatically
+      from each project's BOM. Click "Used in" to jump to the project that uses it.
+    </p>
+
+    <div class="grid grid-cols-3 border border-base-300 mb-8">
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{parts.length}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Unique parts</div>
+      </div>
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{parts.reduce((s, p) => s + p.total_qty, 0)}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Total components</div>
+      </div>
+      <div class="p-4">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{totalProjects}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Across projects</div>
+      </div>
+    </div>
+
+    <div class="flex gap-2 mb-4 items-center">
+      <input
+        id="parts-search"
+        type="search"
+        placeholder="Search MPN / description / category…"
+        class="input input-sm input-bordered flex-1 text-xs"
+      />
+      <select id="parts-cat" class="select select-sm select-bordered text-xs">
+        <option value="">All categories</option>
+        {categories.map((c) => <option value={c}>{c}</option>)}
+      </select>
+    </div>
+
+    <div class="overflow-x-auto border border-base-300">
+      <table class="table table-sm w-full" id="parts-table">
+        <thead>
+          <tr class="text-[0.55rem] font-bold uppercase tracking-[0.12em] opacity-50">
+            <th>MPN</th>
+            <th>Description</th>
+            <th>Category</th>
+            <th class="text-right">Total Qty</th>
+            <th>Used in</th>
+            <th>Links</th>
+          </tr>
+        </thead>
+        <tbody>
+          {parts.map((p) => (
+            <tr
+              class="hover parts-row"
+              data-search={`${p.mpn} ${p.description} ${p.category ?? ''}`.toLowerCase()}
+              data-cat={p.category ?? ''}
+            >
+              <td class="font-mono text-[0.7rem] font-bold align-top">{p.mpn}</td>
+              <td class="text-xs opacity-70 align-top">{p.description}</td>
+              <td class="text-[0.65rem] opacity-60 align-top">{p.category}</td>
+              <td class="text-right tabular-nums align-top font-bold text-primary">{p.total_qty}</td>
+              <td class="align-top">
+                <div class="flex flex-col gap-0.5">
+                  {p.used_in.map((u) => (
+                    <a
+                      href={`/projects/${u.project_slug}#bom`}
+                      class="text-[0.65rem] hover:text-primary"
+                    >
+                      <span class="text-primary font-bold">{u.project_code}</span>
+                      <span class="opacity-60 ml-1">×{u.qty}</span>
+                      <span class="opacity-40 ml-1">({u.refs.replace(/^"|"$/g, '')})</span>
+                    </a>
+                  ))}
+                </div>
+              </td>
+              <td class="text-[0.6rem] space-x-2 align-top">
+                {p.datasheet && <a href={p.datasheet} class="text-primary hover:underline">DS</a>}
+                {p.lcsc && <a href={p.lcsc} class="text-primary hover:underline">LCSC</a>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div id="parts-empty" class="hidden text-center py-12 text-xs opacity-40">
+      No parts match the current filters.
+    </div>
+
+    <script is:inline>
+      (function() {
+        const search = document.getElementById('parts-search');
+        const cat = document.getElementById('parts-cat');
+        const rows = document.querySelectorAll('.parts-row');
+        const empty = document.getElementById('parts-empty');
+        function refresh() {
+          const q = search.value.trim().toLowerCase();
+          const c = cat.value;
+          let visible = 0;
+          rows.forEach((r) => {
+            const matchesQ = !q || r.dataset.search.includes(q);
+            const matchesC = !c || r.dataset.cat === c;
+            const show = matchesQ && matchesC;
+            r.style.display = show ? '' : 'none';
+            if (show) visible++;
+          });
+          empty.classList.toggle('hidden', visible !== 0);
+        }
+        search.addEventListener('input', refresh);
+        cat.addEventListener('change', refresh);
+      })();
+    </script>
+  </div>
+</Layout>

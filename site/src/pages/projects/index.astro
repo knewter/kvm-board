@@ -1,0 +1,98 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { listProjects, statusBadgeClass } from '../../lib/projects';
+
+const projects = listProjects();
+---
+<Layout
+  title="Projects — KV Boards"
+  description="Open-source hardware projects with full BOM, schematics, mechanical renders, and assembly instructions — generated from a single TOML file."
+>
+  <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Projects</div>
+    <h1 class="text-[2.4rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-3">Open Source Hardware</h1>
+    <p class="text-sm font-light opacity-50 max-w-[520px] mb-12 leading-relaxed">
+      A growing catalog of fully-automated PCB designs. Each project ships with a
+      structured spec, BOM, schematics, mechanical renders, and assembly instructions —
+      generated from a single TOML file via the same pipeline that builds the boards.
+    </p>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {projects.map((p) => {
+        const counts = [
+          { n: p.spec.length, l: 'spec' },
+          { n: p.bom.length, l: 'bom' },
+          { n: p.wiring?.sheets.length ?? 0, l: 'sheets' },
+          { n: p.instructions.length, l: 'phases' },
+        ];
+        const totalCost = p.bom.reduce((s, r) => s + (r.unit_price_usd ?? 0) * r.qty, 0);
+        return (
+          <a href={`/projects/${p.slug}`} class="border border-base-300 hover:border-primary transition-colors block group">
+            <div class="aspect-[4/3] bg-base-200 flex items-center justify-center overflow-hidden">
+              {p.hero?.hero_image ? (
+                <img src={p.hero.hero_image} alt={p.name} loading="lazy" class="w-full h-full object-cover" />
+              ) : p.mech?.pcb_top ? (
+                <img src={p.mech.pcb_top} alt={p.name} loading="lazy" class="w-full h-full object-cover" />
+              ) : (
+                <div class="text-[0.5rem] uppercase tracking-[0.25em] opacity-25 text-center px-6">
+                  Concept stage<br /><span class="opacity-60">No render yet</span>
+                </div>
+              )}
+            </div>
+            <div class="p-4 border-t border-base-300">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">{p.code}</span>
+                <span class={`text-[0.5rem] font-bold uppercase tracking-[0.15em] border px-2 py-0.5 ${statusBadgeClass(p.status)}`}>{p.status}</span>
+              </div>
+              <div class="text-sm font-bold mb-1 group-hover:text-primary transition-colors">{p.name}</div>
+              <div class="text-xs font-light opacity-50 leading-relaxed mb-3">{p.tagline}</div>
+              <div class="flex flex-wrap gap-3 text-[0.5rem] uppercase tracking-[0.15em] opacity-40 pt-3 border-t border-base-300">
+                {counts.filter(c => c.n > 0).map(c => (
+                  <span><strong class="text-primary tabular-nums">{c.n}</strong> {c.l}</span>
+                ))}
+                {totalCost > 0 && <span class="ml-auto"><strong class="text-primary tabular-nums">${totalCost.toFixed(0)}</strong> bom</span>}
+              </div>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+
+    <!-- How this works -->
+    <section class="mt-20">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">How this works</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-px bg-base-300 border border-base-300">
+        <div class="p-5 bg-base-100">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">01 — Author</div>
+          <div class="text-sm font-bold mb-1">One TOML per project</div>
+          <div class="text-xs opacity-50 leading-relaxed">
+            Each project is a single TOML file under <code class="text-primary">site/src/projects/</code>. Drop a sibling
+            <code class="text-primary">-bom.csv</code> and the BOM tab populates automatically.
+          </div>
+        </div>
+        <div class="p-5 bg-base-100">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">02 — Render</div>
+          <div class="text-sm font-bold mb-1">Same template, every project</div>
+          <div class="text-xs opacity-50 leading-relaxed">
+            INFO / BOM / WIRING / MECH / INSTRUCTIONS sections render automatically from the data.
+            Empty sections show "Not yet populated" and link to the relevant roadmap item.
+          </div>
+        </div>
+        <div class="p-5 bg-base-100">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">03 — Eventually</div>
+          <div class="text-sm font-bold mb-1">Prompt → TOML → real PCB</div>
+          <div class="text-xs opacity-50 leading-relaxed">
+            The same TOML format becomes the output of an LLM pipeline (see roadmap).
+            From there it flows into the existing designgraph + router for actual fabrication.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="mt-16 border border-base-300 border-dashed p-6 text-center">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-2">Roadmap</div>
+      <p class="text-xs opacity-60 mb-3">More boards coming. Eventual goal: prompt → full hardware design.</p>
+      <a href="/blueprint-roadmap" class="text-[0.6rem] font-bold uppercase tracking-[0.15em] text-primary hover:underline">View feature roadmap →</a>
+    </div>
+  </div>
+</Layout>

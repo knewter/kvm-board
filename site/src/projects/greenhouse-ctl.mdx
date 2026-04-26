@@ -1,0 +1,10 @@
+A grow-friendly controller designed for a hobby greenhouse. Reads temperature,
+humidity, and soil moisture from up to four pots. Drives two DC loads
+(circulation fan and a peristaltic water pump) and two AC loads (heater and
+grow lights) via solid-state relays.
+
+Local-first by design: schedules and thresholds run on the ESP32 with no cloud
+dependency. An optional MQTT bridge surfaces telemetry to Home Assistant.
+
+Inspired by Blueprint.am's "smart greenhouse controller" example — but built
+through to a real PCB.

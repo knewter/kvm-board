@@ -1,0 +1,81 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import SectionNav from '../../components/project/SectionNav.astro';
+import InfoSection from '../../components/project/InfoSection.astro';
+import BomSection from '../../components/project/BomSection.astro';
+import WiringSection from '../../components/project/WiringSection.astro';
+import MechSection from '../../components/project/MechSection.astro';
+import InstructionsSection from '../../components/project/InstructionsSection.astro';
+import { listProjectSlugs, loadProject, statusBadgeClass } from '../../lib/projects';
+
+export function getStaticPaths() {
+  return listProjectSlugs().map((slug) => ({ params: { slug } }));
+}
+
+const { slug } = Astro.params;
+const project = loadProject(slug!);
+
+const sections = [
+  { id: 'info', label: 'Info' },
+  { id: 'bom', label: 'BOM' },
+  { id: 'wiring', label: 'Wiring' },
+  { id: 'mech', label: 'Mech' },
+  { id: 'instructions', label: 'Instructions' },
+];
+
+const ogImage = project.hero?.hero_image ?? project.mech?.pcb_top;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: `${project.code} — ${project.name}`,
+  description: project.tagline,
+  identifier: project.code,
+  articleSection: 'Hardware Project',
+  about: project.spec.map((s) => ({
+    '@type': 'Thing',
+    name: `${s.key}: ${s.value}`,
+    description: s.note,
+  })),
+  ...(project.repo ? { codeRepository: project.repo } : {}),
+  ...(ogImage ? { image: ogImage } : {}),
+};
+---
+<Layout
+  title={`${project.code} — ${project.name}`}
+  description={project.tagline}
+  ogImage={ogImage}
+  jsonLd={jsonLd}
+>
+  <div class="max-w-[960px] mx-auto px-6">
+    <!-- Hero -->
+    <section class="pt-12 pb-8">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40">{project.code} — Open Source Hardware</div>
+        <span class={`text-[0.5rem] font-bold uppercase tracking-[0.15em] border px-2 py-0.5 ${statusBadgeClass(project.status)}`}>{project.status}</span>
+      </div>
+      <h1 class="text-[2.8rem] font-extralight tracking-[-0.04em] leading-[1.2]">{project.name}</h1>
+      <p class="text-sm font-light opacity-60 max-w-[520px] mt-4 leading-relaxed">{project.tagline}</p>
+      <div class="flex gap-3 mt-6">
+        {project.repo && (
+          <a href={project.repo} class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">Source →</a>
+        )}
+        <a href="/projects" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">All Projects</a>
+      </div>
+    </section>
+
+    <SectionNav sections={sections} />
+
+    <div class="space-y-16 pt-10 pb-24">
+      <InfoSection project={project} />
+      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <BomSection project={project} />
+      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <WiringSection project={project} />
+      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <MechSection project={project} />
+      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <InstructionsSection project={project} />
+    </div>
+  </div>
+</Layout>

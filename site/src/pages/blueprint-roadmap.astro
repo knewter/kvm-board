@@ -1,0 +1,254 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+type Status = 'done' | 'partial' | 'todo' | 'deferred';
+
+interface Item {
+  id: string;
+  title: string;
+  note: string;
+  status: Status;
+  link?: string;
+}
+
+interface Group {
+  area: string;
+  area_label: string;
+  blueprint_tab?: string;
+  description: string;
+  items: Item[];
+}
+
+const groups: Group[] = [
+  {
+    area: 'INFO',
+    area_label: 'Info',
+    blueprint_tab: 'INFO',
+    description: 'Project overview, story, key specs.',
+    items: [
+      { id: 'INFO-01', title: 'Project hero / one-line pitch',  note: 'Code, name, tagline, status pill.', status: 'done', link: '/projects/kvm-board#info' },
+      { id: 'INFO-02', title: 'Long-form description',          note: 'MDX prose alongside the TOML data file.', status: 'done', link: '/projects/kvm-board#info' },
+      { id: 'INFO-03', title: 'Key specs table',                note: 'Structured spec rows from project TOML.', status: 'done', link: '/projects/kvm-board#info' },
+      { id: 'INFO-04', title: 'Architecture diagram',           note: 'Mermaid flowchart with ASCII fallback under <details>.', status: 'done', link: '/projects/kvm-board#info' },
+      { id: 'INFO-05', title: 'Project status checklist',       note: 'Done / todo with bullets.', status: 'done', link: '/projects/kvm-board#info' },
+    ],
+  },
+  {
+    area: 'BOM',
+    area_label: 'Bill of Materials',
+    blueprint_tab: 'BOM',
+    description: 'The single biggest gap vs Blueprint.am — they have live distributor data.',
+    items: [
+      { id: 'BOM-01', title: 'Structured BOM extraction from designgraph', note: 'CSV-fallback loader: drop <slug>-bom.csv, BOM appears.', status: 'done', link: '/projects/kvm-board#bom' },
+      { id: 'BOM-02', title: 'BOM table render',                            note: 'Refs, MPN, qty, category, links, prices, totals.', status: 'done', link: '/projects/kvm-board#bom' },
+      { id: 'BOM-03', title: 'Live Mouser pricing & stock',                 note: 'Build-time fetch via Mouser API, cache to TOML.', status: 'todo' },
+      { id: 'BOM-04', title: 'Live Digikey pricing & stock',                note: 'Same pattern, Digikey API.', status: 'todo' },
+      { id: 'BOM-05', title: 'Live LCSC pricing & stock',                   note: 'For JLCPCB-targeted projects.', status: 'todo' },
+      { id: 'BOM-06', title: 'Per-line + total cost rollup',                note: 'Total + extended price columns when prices present.', status: 'done', link: '/projects/kvm-board#bom' },
+      { id: 'BOM-07', title: 'Datasheet links',                             note: 'DS column; CSV provides URLs when available.', status: 'partial', link: '/projects/kvm-board#bom' },
+      { id: 'BOM-08', title: 'CSV export button',                           note: 'Client-side download of BOM rows as CSV.', status: 'done', link: '/projects/kvm-board#bom' },
+      { id: 'BOM-09', title: 'Category badges + filtering',                 note: 'Click chip to filter; counts and total update live.', status: 'done', link: '/projects/kvm-board#bom' },
+      { id: 'BOM-10', title: 'Stock availability badges',                   note: 'Color pill: in stock / low / oos.', status: 'todo' },
+    ],
+  },
+  {
+    area: 'WIRING',
+    area_label: 'Wiring',
+    blueprint_tab: 'WIRING',
+    description: 'Schematic viewing. Blueprint shows draggable component cards.',
+    items: [
+      { id: 'WIRE-01', title: 'Static schematic SVGs per sheet',  note: 'Generated from KiCad CLI export.', status: 'done', link: '/projects/kvm-board#wiring' },
+      { id: 'WIRE-02', title: 'Lightbox sheet viewer',            note: 'Click thumbnail → fullscreen + arrow nav.', status: 'done', link: '/projects/kvm-board#wiring' },
+      { id: 'WIRE-03', title: 'Pannable / zoomable schematic',    note: 'Mouse drag, wheel zoom, pinch zoom, fit/100% buttons.', status: 'done', link: '/projects/kvm-board#wiring' },
+      { id: 'WIRE-04', title: 'Interactive component cards',      note: 'Click symbol → highlight in BOM.', status: 'todo' },
+      { id: 'WIRE-05', title: 'Net highlighting on hover',        note: 'Hover a wire → highlight every connected pad.', status: 'todo' },
+      { id: 'WIRE-06', title: 'Schematic ↔ PCB cross-probe',      note: 'Click symbol → highlight on the board.', status: 'todo' },
+    ],
+  },
+  {
+    area: 'MECH',
+    area_label: 'Mech',
+    blueprint_tab: 'MECH',
+    description: "Blueprint's weakest area is your strongest — real PCBs and 3D models.",
+    items: [
+      { id: 'MECH-01', title: 'PCB top + bottom renders',            note: 'PNG renders from kicad-cli.', status: 'done', link: '/projects/kvm-board#mech' },
+      { id: 'MECH-02', title: 'Interactive 3D viewer',               note: 'Three.js OrbitControls, GLB load.', status: 'done', link: '/projects/kvm-board#mech' },
+      { id: 'MECH-03', title: 'X-ray layer toggles',                 note: 'Composited per-layer SVGs with opacity slider, mirror toggle, presets.', status: 'done', link: '/projects/kvm-board#mech' },
+      { id: 'MECH-04', title: 'BOM ↔ board placement overlay',      note: 'Needs CPL (component placement) export from KiCad pipeline first — pad_positions.json is keyed by net not refdes.', status: 'todo' },
+      { id: 'MECH-05', title: 'Dimensional drawings',                note: 'Width × height × thickness with leader lines.', status: 'partial', link: '/projects/kvm-board#mech' },
+      { id: 'MECH-06', title: 'Enclosure / mechanical drawings',     note: 'Optional 3D-printed enclosure model.', status: 'todo' },
+      { id: 'MECH-07', title: 'Copper layer SVGs',                   note: 'All-layer SVG, scrollable.', status: 'done', link: '/projects/kvm-board#mech' },
+    ],
+  },
+  {
+    area: 'INST',
+    area_label: 'Instructions',
+    blueprint_tab: 'INSTRUCTIONS',
+    description: 'Step-by-step assembly guide. Phase-grouped.',
+    items: [
+      { id: 'INST-01', title: 'Phase-grouped assembly guide',  note: 'kvm-board has 5 phases authored: order, assemble, smoke test, flash, first connection.', status: 'done', link: '/projects/kvm-board#instructions' },
+      { id: 'INST-02', title: 'Tools required per phase',      note: 'Rendered inline in phase header.', status: 'done', link: '/projects/kvm-board#instructions' },
+      { id: 'INST-03', title: 'Per-step photos',               note: 'Optional image URLs in each step entry.', status: 'todo' },
+      { id: 'INST-04', title: 'Build-time prerequisites',      note: 'Linked from prior phase outputs.', status: 'todo' },
+      { id: 'INST-05', title: 'Embedded video walkthroughs',   note: 'Optional MP4 / YouTube embed per phase.', status: 'todo' },
+      { id: 'INST-06', title: 'Print-friendly PDF export',     note: 'For carrying to the bench.', status: 'todo' },
+    ],
+  },
+  {
+    area: 'PART',
+    area_label: 'Part Browser',
+    blueprint_tab: 'PART',
+    description: 'Cross-project component catalog — search and reuse.',
+    items: [
+      { id: 'PART-01', title: 'Cross-project component index', note: '/parts page aggregates every BOM with backrefs.', status: 'done', link: '/parts' },
+      { id: 'PART-02', title: 'Search + filter by category',   note: 'Live text search + category dropdown.', status: 'done', link: '/parts' },
+      { id: 'PART-03', title: '"Used in N projects" backref',   note: 'Used-in column links to each project that uses the part.', status: 'done', link: '/parts' },
+      { id: 'PART-04', title: 'Inline datasheet preview',      note: 'PDF.js viewer for component datasheets.', status: 'todo' },
+      { id: 'PART-05', title: 'Pin-out diagrams',              note: 'Standardised pinout illustration per IC.', status: 'todo' },
+    ],
+  },
+  {
+    area: 'CORE',
+    area_label: 'Cross-cutting',
+    description: 'Site-wide infrastructure — the parts that make the clone real.',
+    items: [
+      { id: 'CORE-01', title: 'Multi-project IA',                 note: 'Project list + per-project template.', status: 'done', link: '/projects' },
+      { id: 'CORE-02', title: 'Project data file format (TOML)', note: 'site/src/projects/<slug>.toml schema.', status: 'done' },
+      { id: 'CORE-03', title: 'TOML loader + types',              note: 'lib/projects.ts.', status: 'done' },
+      { id: 'CORE-04', title: 'Status badges (concept/designed/fab/built)', note: 'Color-coded pills on project cards + hero.', status: 'done' },
+      { id: 'CORE-05', title: 'Section nav (sticky, in-page)',    note: 'INFO / BOM / WIRING / MECH / INSTRUCTIONS scroll links.', status: 'done', link: '/projects/kvm-board' },
+      { id: 'CORE-06', title: 'Empty-state messaging',            note: 'Sections without data show "Not yet populated".', status: 'done' },
+      { id: 'CORE-07', title: 'Migrate / replace existing index', note: 'Eventually point / at /projects.', status: 'todo' },
+      { id: 'CORE-08', title: 'Add Projects + Roadmap to top nav', note: 'Layout.astro nav links.', status: 'done' },
+      { id: 'CORE-09', title: 'OG / social card per project',     note: 'Layout takes title/description/ogImage; project page sets them.', status: 'done', link: '/projects/kvm-board' },
+      { id: 'CORE-10', title: 'JSON-LD structured data',          note: 'TechArticle schema with spec rows as about[].', status: 'done', link: '/projects/kvm-board' },
+    ],
+  },
+  {
+    area: 'AI',
+    area_label: 'Prompt-to-Design',
+    description: 'The eventual full Blueprint clone. Deferred — manual TOML authoring covers it for now.',
+    items: [
+      { id: 'AI-01', title: 'Prompt input UI',                   note: '"Describe a hardware project" textarea + submit.', status: 'deferred' },
+      { id: 'AI-02', title: 'Clarifying-question dialog',        note: 'AI asks: power source, control method, form factor.', status: 'deferred' },
+      { id: 'AI-03', title: 'LLM → TOML generation pipeline',    note: 'Backend generates a project TOML from prompt.', status: 'deferred' },
+      { id: 'AI-04', title: 'Iteration / refinement UI',         note: 'Edit a section, regenerate downstream.', status: 'deferred' },
+      { id: 'AI-05', title: 'Designgraph integration',           note: 'Generated TOML flows into KiCad pipeline → real PCB.', status: 'deferred' },
+      { id: 'AI-06', title: 'Public project submission',         note: 'Open it up: anyone can publish a board.', status: 'deferred' },
+      { id: 'AI-07', title: 'Multi-LLM backend',                 note: 'Claude / GPT / Gemini selectable, like Blueprint.', status: 'deferred' },
+    ],
+  },
+];
+
+const total = groups.reduce((s, g) => s + g.items.length, 0);
+const done = groups.reduce((s, g) => s + g.items.filter((i) => i.status === 'done').length, 0);
+const partial = groups.reduce((s, g) => s + g.items.filter((i) => i.status === 'partial').length, 0);
+const todo = groups.reduce((s, g) => s + g.items.filter((i) => i.status === 'todo').length, 0);
+const deferred = groups.reduce((s, g) => s + g.items.filter((i) => i.status === 'deferred').length, 0);
+
+const statusPill = (s: Status) => {
+  switch (s) {
+    case 'done':     return { label: 'Done',     box: 'bg-success', text: 'text-success', border: 'border-success' };
+    case 'partial':  return { label: 'Partial',  box: 'bg-warning', text: 'text-warning', border: 'border-warning' };
+    case 'todo':     return { label: 'Todo',     box: 'border border-base-300', text: 'opacity-50', border: 'border-base-300' };
+    case 'deferred': return { label: 'Deferred', box: 'border border-base-300 border-dashed', text: 'opacity-30', border: 'border-base-300' };
+  }
+};
+---
+<Layout
+  title="Blueprint Roadmap — KV Boards"
+  description="Roadmap of features ported from blueprint.am into the KV Boards companion site — BOM, wiring, mech, instructions, and the eventual prompt-to-design pipeline."
+>
+  <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Roadmap</div>
+    <h1 class="text-[2.4rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-3">Blueprint Companion</h1>
+    <p class="text-sm font-light opacity-60 max-w-[600px] leading-relaxed mb-2">
+      A working list of every feature we want to port from
+      <a href="https://blueprint.am" class="text-primary hover:underline">blueprint.am</a>,
+      grouped by their tab structure (INFO / BOM / WIRING / MECH / INSTRUCTIONS / PART)
+      plus the cross-cutting infrastructure to make this site multi-project.
+    </p>
+    <p class="text-xs font-light opacity-40 max-w-[600px] leading-relaxed mb-10">
+      Where Blueprint stops at "rapid design draft" (no real PCB, no DRC, wireframe mech),
+      we want to go all the way through to manufacturable boards via the existing
+      designgraph + router pipeline.
+    </p>
+
+    <!-- Summary -->
+    <div class="grid grid-cols-4 border border-base-300 mb-10">
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-success">{done}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Done</div>
+      </div>
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-warning">{partial}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Partial</div>
+      </div>
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums opacity-50">{todo}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Todo</div>
+      </div>
+      <div class="p-4">
+        <div class="text-[2rem] font-extralight tabular-nums opacity-30">{deferred}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Deferred</div>
+      </div>
+    </div>
+
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-8">
+      {done + partial} of {total} items have at least partial coverage.
+    </div>
+
+    <!-- Group table of contents -->
+    <nav class="flex flex-wrap gap-3 mb-12 text-[0.55rem] font-bold uppercase tracking-[0.15em]">
+      {groups.map((g) => (
+        <a href={`#${g.area.toLowerCase()}`} class="border border-base-300 px-2 py-1 hover:border-primary hover:text-primary transition-colors">
+          {g.area_label}
+          <span class="opacity-40 ml-1 tabular-nums">{g.items.length}</span>
+        </a>
+      ))}
+    </nav>
+
+    {groups.map((g) => (
+      <section id={g.area.toLowerCase()} class="mb-16 scroll-mt-20">
+        <div class="flex items-baseline gap-3 mb-2">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40">{g.area_label}</div>
+          {g.blueprint_tab && (
+            <div class="text-[0.5rem] font-bold uppercase tracking-[0.2em] opacity-25">↘ Blueprint.am: {g.blueprint_tab}</div>
+          )}
+        </div>
+        <p class="text-xs font-light opacity-50 mb-4">{g.description}</p>
+
+        <div class="border border-base-300">
+          {g.items.map((item, i) => {
+            const pill = statusPill(item.status);
+            return (
+              <div class={`flex items-start gap-4 p-4 ${i < g.items.length - 1 ? 'border-b border-base-300' : ''}`}>
+                <div class="flex items-center gap-3 w-[180px] flex-shrink-0">
+                  <span class={`w-2 h-2 inline-block flex-shrink-0 ${pill.box}`}></span>
+                  <span class={`text-[0.55rem] font-bold uppercase tracking-[0.15em] ${pill.text}`}>{pill.label}</span>
+                  <span class="text-[0.55rem] font-mono opacity-30 tabular-nums">{item.id}</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-bold mb-1">
+                    {item.title}
+                    {item.link && (
+                      <a href={item.link} class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary ml-2 hover:underline">→ live</a>
+                    )}
+                  </div>
+                  <div class="text-[0.7rem] font-light opacity-50 leading-relaxed">{item.note}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <p class="text-xs opacity-40 text-center max-w-[500px] mx-auto leading-relaxed">
+      This page is the source of truth for companion-site work.
+      Update <code class="text-primary">site/src/pages/blueprint-roadmap.astro</code> when items move.
+    </p>
+  </div>
+</Layout>

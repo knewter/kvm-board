@@ -1,0 +1,41 @@
+---
+import type { Project } from '../../lib/projects';
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+---
+<section id="instructions" class="scroll-mt-24">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Instructions</div>
+
+  {project.instructions.length === 0 ? (
+    <div class="border border-base-300 border-dashed p-8 text-center text-xs opacity-40">
+      Not yet populated for this project.
+      <br />
+      <span class="opacity-60">→ Roadmap item INST-01: assembly guide authoring.</span>
+    </div>
+  ) : (
+    <ol class="space-y-6">
+      {project.instructions.map((phase, i) => (
+        <li class="border border-base-300">
+          <div class="flex items-center justify-between p-3 border-b border-base-300 bg-base-200">
+            <div class="flex items-center gap-3">
+              <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary tabular-nums">Phase {String(i + 1).padStart(2, '0')}</span>
+              <span class="text-sm font-bold">{phase.phase}</span>
+            </div>
+            {phase.tools && phase.tools.length > 0 && (
+              <div class="text-[0.55rem] uppercase tracking-[0.1em] opacity-40">
+                Tools: {phase.tools.join(', ')}
+              </div>
+            )}
+          </div>
+          <ol class="p-4 space-y-2 list-decimal list-inside text-xs leading-relaxed">
+            {phase.steps.map((step) => (
+              <li class="opacity-70">{step}</li>
+            ))}
+          </ol>
+        </li>
+      ))}
+    </ol>
+  )}
+</section>

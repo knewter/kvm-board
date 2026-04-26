@@ -1,0 +1,9 @@
+A fully open-source KVM-over-IP appliance. The compositor (a Milk-V Duo S
+running KVMD) takes HDMI input from the target machine via a TC358743
+HDMI-to-CSI bridge, encodes it to H.264 with hardware acceleration, and streams
+it to the browser over WebRTC. An ESP32-S3 acts as a USB HID composite device,
+receiving keyboard and mouse events from the browser via WebSocket. Front-panel
+power, reset, and LED control happens through PC817 optocouplers.
+
+The whole stack runs in QEMU first — the simulator is the development
+environment, the hardware is the deployment target.

@@ -1,0 +1,267 @@
+---
+import type { Project } from '../../lib/projects';
+interface Props {
+  project: Project;
+}
+const { project } = Astro.props;
+const mech = project.mech;
+const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers || mech.glb);
+---
+<section id="mech" class="scroll-mt-24">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Mech</div>
+
+  {!hasAny ? (
+    <div class="border border-base-300 border-dashed p-8 text-center text-xs opacity-40">
+      Not yet populated for this project.
+    </div>
+  ) : (
+    <>
+      {mech?.notes && <p class="text-xs font-light opacity-50 mb-4">{mech.notes}</p>}
+
+      {mech?.dimensions_mm && (
+        <div class="flex gap-6 text-[0.6rem] uppercase tracking-[0.1em] opacity-50 mb-4">
+          <span><strong class="text-primary">{mech.dimensions_mm[0]}</strong> × <strong class="text-primary">{mech.dimensions_mm[1]}</strong> mm</span>
+          {mech.layers && <span><strong class="text-primary">{mech.layers}</strong> layer</span>}
+        </div>
+      )}
+
+      {(mech?.pcb_top || mech?.pcb_bottom) && (
+        <div class="grid grid-cols-2 border border-base-300">
+          {mech.pcb_top && (
+            <div class="border-r border-base-300">
+              <img src={mech.pcb_top} alt="PCB front" loading="lazy" class="w-full block bg-black" />
+              <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">{project.code} Front</div>
+            </div>
+          )}
+          {mech.pcb_bottom && (
+            <div>
+              <img src={mech.pcb_bottom} alt="PCB back" loading="lazy" class="w-full block bg-black" />
+              <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">{project.code} Back</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {mech?.glb && (
+        <button id="mech-3d-btn" class="w-full border border-base-300 border-t-0 p-3 text-center cursor-pointer bg-base-200 hover:bg-base-300 transition-colors" data-glb={mech.glb}>
+          <span class="text-[0.6rem] font-bold uppercase tracking-[0.15em]">View Interactive 3D Model</span>
+        </button>
+      )}
+
+      {mech?.copper_layers && (
+        <div class="border border-base-300 border-t-0">
+          <div class="p-2 px-3 border-b border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">{project.code} Copper Layers</div>
+          <img src={mech.copper_layers} alt="Copper layers" loading="lazy" class="w-full block bg-white" />
+        </div>
+      )}
+
+      {mech?.xray && mech.xray.length > 0 && (
+        <div class="mt-8 border border-base-300">
+          <div class="flex items-center justify-between p-3 border-b border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">X-Ray Layer Viewer</div>
+            <div class="flex gap-2">
+              <button id="xray-all" class="text-[0.55rem] font-bold uppercase tracking-[0.1em] px-2 py-0.5 border border-base-300 hover:border-primary hover:text-primary">All</button>
+              <button id="xray-none" class="text-[0.55rem] font-bold uppercase tracking-[0.1em] px-2 py-0.5 border border-base-300 hover:border-primary hover:text-primary">None</button>
+              <button id="xray-defaults" class="text-[0.55rem] font-bold uppercase tracking-[0.1em] px-2 py-0.5 border border-base-300 hover:border-primary hover:text-primary">Defaults</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-[180px_1fr] min-h-[400px]">
+            <div class="border-r border-base-300 p-3 space-y-1 bg-base-200/50">
+              {mech.xray.map((layer) => (
+                <label class="flex items-center gap-2 text-[0.7rem] cursor-pointer hover:bg-base-300/50 p-1 rounded">
+                  <input
+                    type="checkbox"
+                    class="xray-toggle checkbox checkbox-xs"
+                    data-layer={layer.id}
+                    checked={layer.default ?? false}
+                    disabled={layer.locked}
+                  />
+                  <span
+                    class="w-3 h-3 inline-block border border-black/20 flex-shrink-0"
+                    style={`background:${layer.color ?? '#888'}`}
+                  ></span>
+                  <span class="flex-1 truncate">{layer.label}</span>
+                </label>
+              ))}
+              <div class="pt-3 mt-3 border-t border-base-300">
+                <label class="flex items-center justify-between text-[0.55rem] uppercase tracking-[0.1em] opacity-60 mb-1">
+                  <span>Opacity</span>
+                  <span id="xray-opacity-val" class="font-mono tabular-nums">70%</span>
+                </label>
+                <input id="xray-opacity" type="range" min="10" max="100" value="70" class="range range-xs w-full" />
+              </div>
+              <div class="pt-3">
+                <label class="flex items-center gap-2 text-[0.65rem] cursor-pointer">
+                  <input id="xray-mirror" type="checkbox" class="checkbox checkbox-xs" />
+                  <span>Mirror (flip)</span>
+                </label>
+              </div>
+            </div>
+            <div class="relative bg-base-300/30 overflow-hidden">
+              <div id="xray-stack" class="absolute inset-0 flex items-center justify-center p-4">
+                {mech.xray.map((layer) => (
+                  <img
+                    src={layer.file}
+                    alt={layer.label}
+                    loading="lazy"
+                    class="xray-layer absolute max-w-full max-h-full object-contain transition-opacity"
+                    style={`opacity:${layer.default ? 0.7 : 0}; mix-blend-mode:screen;`}
+                    data-layer={layer.id}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <script is:inline>
+        (function() {
+          const stack = document.getElementById('xray-stack');
+          if (!stack) return;
+          const toggles = document.querySelectorAll('.xray-toggle');
+          const layers = document.querySelectorAll('.xray-layer');
+          const opacity = document.getElementById('xray-opacity');
+          const opacityVal = document.getElementById('xray-opacity-val');
+          const mirror = document.getElementById('xray-mirror');
+
+          function refresh() {
+            const op = parseInt(opacity.value) / 100;
+            opacityVal.textContent = opacity.value + '%';
+            const enabled = new Set();
+            toggles.forEach((t) => { if (t.checked) enabled.add(t.dataset.layer); });
+            layers.forEach((img) => {
+              img.style.opacity = enabled.has(img.dataset.layer) ? op : 0;
+            });
+            stack.style.transform = mirror.checked ? 'scaleX(-1)' : '';
+          }
+
+          toggles.forEach((t) => t.addEventListener('change', refresh));
+          opacity.addEventListener('input', refresh);
+          mirror.addEventListener('change', refresh);
+
+          document.getElementById('xray-all').addEventListener('click', () => {
+            toggles.forEach((t) => { if (!t.disabled) t.checked = true; });
+            refresh();
+          });
+          document.getElementById('xray-none').addEventListener('click', () => {
+            toggles.forEach((t) => { if (!t.disabled) t.checked = false; });
+            refresh();
+          });
+          document.getElementById('xray-defaults').addEventListener('click', () => {
+            toggles.forEach((t) => {
+              if (t.disabled) return;
+              const img = document.querySelector('.xray-layer[data-layer="' + t.dataset.layer + '"]');
+              t.checked = img && parseFloat(img.dataset.defaultOpacity ?? '0') > 0
+                ? true
+                : t.defaultChecked;
+            });
+            // Use defaultChecked from initial render
+            toggles.forEach((t) => { if (!t.disabled) t.checked = t.defaultChecked; });
+            refresh();
+          });
+
+          refresh();
+        })();
+      </script>
+
+      <dialog id="mech-3d-dialog" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
+        <div class="w-full h-full bg-black relative">
+          <canvas id="mech-3d-canvas" class="w-full h-full"></canvas>
+          <button id="mech-3d-close" class="absolute top-4 right-4 btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold z-10">Close</button>
+          <div id="mech-3d-hint" class="absolute bottom-4 left-0 right-0 text-center text-white/30 text-[0.5rem] uppercase tracking-[0.15em]">Loading...</div>
+        </div>
+      </dialog>
+
+      <style is:global>
+        #mech-3d-dialog::backdrop { background: rgba(0,0,0,0.95); }
+        #mech-3d-dialog:not([open]) { display: none; }
+        #mech-3d-dialog[open] { display: flex; }
+      </style>
+
+      <script is:inline type="module">
+        const btn = document.getElementById('mech-3d-btn');
+        const dialog = document.getElementById('mech-3d-dialog');
+        const closeBtn = document.getElementById('mech-3d-close');
+        const canvas = document.getElementById('mech-3d-canvas');
+        const hint = document.getElementById('mech-3d-hint');
+        if (btn && dialog) {
+          let initialized = false;
+          let animating = false;
+          let viewer = null;
+          btn.addEventListener('click', async () => {
+            dialog.showModal();
+            if (!initialized) {
+              initialized = true;
+              const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js');
+              const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js');
+              const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js');
+              const scene = new THREE.Scene();
+              scene.background = new THREE.Color(0x111111);
+              const w = canvas.clientWidth || window.innerWidth;
+              const h = canvas.clientHeight || window.innerHeight;
+              const camera = new THREE.PerspectiveCamera(40, w / h, 0.001, 100);
+              const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+              renderer.setSize(w, h);
+              renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+              renderer.toneMapping = THREE.ACESFilmicToneMapping;
+              renderer.toneMappingExposure = 1.4;
+              const controls = new OrbitControls(camera, canvas);
+              controls.enableDamping = true;
+              controls.dampingFactor = 0.08;
+              controls.autoRotate = true;
+              controls.autoRotateSpeed = 0.5;
+              controls.enableZoom = true;
+              controls.enablePan = false;
+              scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+              const top = new THREE.DirectionalLight(0xffffff, 0.9); top.position.set(0, 100, 30); scene.add(top);
+              const side = new THREE.DirectionalLight(0xffffff, 0.4); side.position.set(80, 40, 60); scene.add(side);
+              const fill = new THREE.DirectionalLight(0xffffff, 0.2); fill.position.set(-60, 20, -40); scene.add(fill);
+              const loader = new GLTFLoader();
+              loader.load(btn.dataset.glb, (gltf) => {
+                const model = gltf.scene;
+                const box = new THREE.Box3().setFromObject(model);
+                const center = box.getCenter(new THREE.Vector3());
+                model.position.sub(center);
+                scene.add(model);
+                const sphere = box.getBoundingSphere(new THREE.Sphere());
+                const radius = sphere.radius;
+                const fov = THREE.MathUtils.degToRad(camera.fov);
+                const dist = (radius / Math.sin(fov / 2)) * 1.25;
+                camera.position.set(radius * 0.15, dist * 0.45, dist * 0.78);
+                camera.near = Math.max(radius * 0.001, 0.001);
+                camera.far = radius * 100;
+                camera.updateProjectionMatrix();
+                controls.target.set(0, 0, 0);
+                controls.minDistance = dist * 0.25;
+                controls.maxDistance = dist * 2.5;
+                controls.update();
+                hint.textContent = 'Drag to rotate · Pinch to zoom';
+              }, (p) => {
+                if (p.total > 0) hint.textContent = 'Loading... ' + Math.round(p.loaded / p.total * 100) + '%';
+              });
+              function animate() {
+                if (!animating) return;
+                requestAnimationFrame(animate);
+                controls.update();
+                renderer.render(scene, camera);
+              }
+              viewer = { animate: () => { animating = true; animate(); }, stop: () => { animating = false; } };
+              const ro = new ResizeObserver(() => {
+                const nw = canvas.clientWidth, nh = canvas.clientHeight;
+                camera.aspect = nw / nh;
+                camera.updateProjectionMatrix();
+                renderer.setSize(nw, nh);
+              });
+              ro.observe(canvas);
+            }
+            animating = true;
+            viewer?.animate();
+          });
+          closeBtn.addEventListener('click', () => { dialog.close(); animating = false; });
+          dialog.addEventListener('close', () => { animating = false; });
+        }
+      </script>
+    </>
+  )}
+</section>

@@ -1,0 +1,63 @@
+slug = "greenhouse-ctl"
+code = "GH-01"
+name = "Greenhouse Controller"
+tagline = "ESP32-based environmental controller for a hobby greenhouse — temp, humidity, soil moisture, fan and pump control over Wi-Fi."
+status = "concept"
+description_mdx = "greenhouse-ctl.mdx"
+
+[[spec]]
+key = "MCU"
+code = "ES-01"
+value = "ESP32-S3-WROOM-1"
+note = "Wi-Fi + BLE, dual core Xtensa LX7"
+
+[[spec]]
+key = "Temp/Humidity"
+code = "EN-01"
+value = "SHT41"
+note = "I²C, ±0.2°C, ±1.5% RH"
+
+[[spec]]
+key = "Soil Moisture"
+code = "EN-02"
+value = "Capacitive, 4× channels"
+note = "Analog, screw-terminal probes"
+
+[[spec]]
+key = "Fan / Pump"
+code = "DR-01"
+value = "DRV8231 ×2"
+note = "DC motor driver, 3.7A"
+
+[[spec]]
+key = "AC Mains"
+code = "DR-02"
+value = "Solid-state relay ×2"
+note = "Heater + grow light, 240VAC isolated"
+
+[[spec]]
+key = "Web UI"
+code = "UI-01"
+value = "ESPAsyncWebServer + Preact"
+note = "Local-first; optional MQTT bridge"
+
+[[feature]]
+id = "GH-F1"
+title = "Local control"
+description = "Schedules and thresholds run on-device — no cloud dependency."
+
+[[feature]]
+id = "GH-F2"
+title = "MQTT bridge"
+description = "Publishes telemetry to Home Assistant or Node-RED if configured."
+
+[[feature]]
+id = "GH-F3"
+title = "OTA firmware"
+description = "ArduinoOTA with signed binary updates."
+
+[wiring]
+sheets = []
+
+[mech]
+notes = "Concept only — schematic, BOM, and PCB layout not yet drawn."

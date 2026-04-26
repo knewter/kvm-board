@@ -1,0 +1,63 @@
+slug = "door-sec"
+code = "DS-01"
+name = "Door Security Controller"
+tagline = "ESP32-S3 door controller with reed switch, PIR, RFID reader, latch driver, and battery backup. Runs offline; optional MQTT/Home Assistant."
+status = "concept"
+description_mdx = "door-sec.mdx"
+
+[[spec]]
+key = "MCU"
+code = "ES-01"
+value = "ESP32-S3-MINI-1U"
+note = "External u.FL antenna, recessed mount"
+
+[[spec]]
+key = "Reader"
+code = "RD-01"
+value = "PN532"
+note = "13.56MHz NFC over I²C"
+
+[[spec]]
+key = "Reed / PIR"
+code = "SE-01"
+value = "Screw-terminal inputs ×4"
+note = "ESD-protected, 12V tolerant"
+
+[[spec]]
+key = "Latch Driver"
+code = "DR-01"
+value = "TPS27S100 ×1"
+note = "Smart high-side switch, 12V/3A, current sensing"
+
+[[spec]]
+key = "Battery Backup"
+code = "PW-01"
+value = "BQ25895 + 18650"
+note = "USB-C charge, fail-over to battery on mains loss"
+
+[[spec]]
+key = "Tamper"
+code = "SE-02"
+value = "Internal switch + accelerometer trip"
+note = "Logs to flash + alerts before mains loss"
+
+[[feature]]
+id = "DS-F1"
+title = "Offline operation"
+description = "All access logic runs locally. Whitelist stored on flash; updates over Wi-Fi if available."
+
+[[feature]]
+id = "DS-F2"
+title = "Battery backup"
+description = "Hot-swappable 18650, runs the door for ~12h on battery alone."
+
+[[feature]]
+id = "DS-F3"
+title = "Tamper alerting"
+description = "Mains loss + accelerometer + internal switch all trigger MQTT alerts before the system goes dark."
+
+[wiring]
+sheets = []
+
+[mech]
+notes = "Concept only — block diagram exists, schematic in progress."

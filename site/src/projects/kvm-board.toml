@@ -1,0 +1,307 @@
+slug = "kvm-board"
+code = "KV-00"
+name = "KVM Board"
+tagline = "Remote keyboard, video, and mouse control over IP. Built with RISC-V, designed in KiCad 10, simulation-first."
+status = "designed"
+description_mdx = "kvm-board.mdx"
+repo = "https://gitlab.daringbit.com/josh/kvm-board"
+
+[hero]
+hero_image = "/pcb/pcb-hero.png"
+glb = "/pcb/kvm-board.glb"
+
+[architecture]
+diagram = """
+Browser → KVMD (aiohttp WebSocket) → UART → ESP32-S3 (USB HID) → Target Machine
+Browser ← WebRTC (go2rtc + H.264) ← FFmpeg ← VNC ← QEMU/TC358743 ← Target HDMI
+Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs
+"""
+
+mermaid = """
+flowchart LR
+    Browser[Browser]
+    KVMD[KVMD<br/>aiohttp]
+    ESP[ESP32-S3<br/>TinyUSB HID]
+    Target[Target Machine]
+    TC[TC358743<br/>HDMI→CSI]
+    Duo[Milk-V Duo S]
+    Hub[USB2514B Hub]
+    ATX[ATX Optos]
+
+    Browser <-->|WebSocket HID| KVMD
+    KVMD -->|UART HID packets| ESP
+    ESP -->|USB HID| Hub
+    Hub -->|USB-C| Target
+
+    Target -->|HDMI| TC
+    TC -->|MIPI CSI-2| Duo
+    Duo -->|H.264| KVMD
+    KVMD -->|WebRTC| Browser
+
+    Browser -->|POST /atx| KVMD
+    KVMD -->|GPIO| ATX
+    ATX -->|opto| Target
+"""
+
+# ── Specification ─────────────────────────────────────────────────────
+[[spec]]
+key = "Compositor"
+code = "MV-01"
+value = "Milk-V Duo S"
+note = "RISC-V SG2000, runs KVMD daemon"
+
+[[spec]]
+key = "HID"
+code = "ES-01"
+value = "ESP32-S3"
+note = "USB HID composite via TinyUSB"
+
+[[spec]]
+key = "Video"
+code = "TC-01"
+value = "TC358743XBG"
+note = "HDMI 1.4 → MIPI CSI-2, 1080p30"
+
+[[spec]]
+key = "USB Hub"
+code = "UH-01"
+value = "USB2514B"
+note = "4-port USB 2.0, single cable to target"
+
+[[spec]]
+key = "ATX"
+code = "AT-01"
+value = "PC817 ×4"
+note = "Optocoupler front-panel control"
+
+[[spec]]
+key = "Protocol"
+code = "PR-01"
+value = "UART"
+note = "Binary HID packets, Duo S ↔ ESP32-S3"
+
+[[spec]]
+key = "Web UI"
+code = "KV-01"
+value = "Astro + DaisyUI"
+note = "WebRTC video, 17 themes, virtual media"
+
+[[spec]]
+key = "Board"
+code = "PB-01"
+value = "6-layer PCB"
+note = "120 × 92mm, 78 components, Rust VG router"
+
+[[spec]]
+key = "Cost"
+code = "BM-01"
+value = "~$62/unit"
+note = "At qty 5, LCSC sourced"
+
+# ── Features ──────────────────────────────────────────────────────────
+[[feature]]
+id = "KV-01"
+title = "WebRTC Video"
+description = "H.264 over WebRTC via go2rtc. Low-latency, hardware-accelerated decode in browser."
+
+[[feature]]
+id = "KV-02"
+title = "Keyboard & Mouse"
+description = "Pointer-lock capture with full HID keycode translation. Modifier keys, scroll, absolute pointer."
+
+[[feature]]
+id = "KV-03"
+title = "ATX Power Control"
+description = "Power on/off, force off, reset via QMP (sim) or GPIO optocouplers (hardware)."
+
+[[feature]]
+id = "KV-04"
+title = "Paste as Keystrokes"
+description = "Type text character-by-character over HID. ASCII-to-USB keycode mapping."
+
+[[feature]]
+id = "KV-05"
+title = "Virtual Media"
+description = "Upload ISOs, download presets (FreeBSD, Ubuntu, Arch, TempleOS), mount/eject."
+
+[[feature]]
+id = "KV-06"
+title = "17 Themes"
+description = "Catppuccin, Gruvbox, Tokyo Night, Nord, and 13 more. Persisted to localStorage."
+
+# ── BOM (placeholder — populate from designgraph BOM export) ──────────
+# bom entries left empty; section renders as "Not yet populated"
+
+# ── Wiring (schematic sheets) ─────────────────────────────────────────
+[wiring]
+notes = "7 hierarchical sheets designed in KiCad 10. 78 components, 0 ERC errors."
+sheets = [
+  { name = "Power Supply", file = "power-supply" },
+  { name = "HDMI Capture (TC358743)", file = "hdmi-capture" },
+  { name = "USB Hub (USB2514B)", file = "usb-hub" },
+  { name = "ATX Control", file = "atx-control" },
+  { name = "Milk-V Duo S", file = "milkv-duos" },
+  { name = "ESP32-S3", file = "esp32-s3" },
+  { name = "Connectors", file = "connectors" },
+  { name = "Top Level", file = "kvm-carrier" },
+]
+
+# ── Mech ──────────────────────────────────────────────────────────────
+[mech]
+notes = "6-layer board, 120 × 92mm. 78 components. GPU analytical placement, Rust VG routing (2-3s). 0 shorts, 0 unconnected."
+pcb_top = "/pcb/pcb-3d-top.png"
+pcb_bottom = "/pcb/pcb-3d-bottom.png"
+copper_layers = "/pcb/pcb-copper.svg"
+glb = "/pcb/kvm-board.glb"
+dimensions_mm = [120, 92]
+layers = 6
+
+# X-ray layer stack — top to bottom in viewer (each toggleable)
+[[mech.xray]]
+id = "fsilk"
+label = "F.Silkscreen"
+file = "/pcb/layer-fsilk.svg"
+default = true
+color = "#fff"
+
+[[mech.xray]]
+id = "fcu"
+label = "F.Cu"
+file = "/pcb/layer-fcu.svg"
+default = true
+color = "#c83232"
+
+[[mech.xray]]
+id = "in1"
+label = "In1.Cu"
+file = "/pcb/layer-in1.svg"
+default = false
+color = "#c8c832"
+
+[[mech.xray]]
+id = "in2"
+label = "In2.Cu (GND)"
+file = "/pcb/layer-in2.svg"
+default = false
+color = "#32c832"
+
+[[mech.xray]]
+id = "in3"
+label = "In3.Cu (+3V3)"
+file = "/pcb/layer-in3.svg"
+default = false
+color = "#32c8c8"
+
+[[mech.xray]]
+id = "in4"
+label = "In4.Cu"
+file = "/pcb/layer-in4.svg"
+default = false
+color = "#3232c8"
+
+[[mech.xray]]
+id = "bcu"
+label = "B.Cu"
+file = "/pcb/layer-bcu.svg"
+default = true
+color = "#3296c8"
+
+[[mech.xray]]
+id = "bsilk"
+label = "B.Silkscreen"
+file = "/pcb/layer-bsilk.svg"
+default = false
+color = "#fff"
+
+[[mech.xray]]
+id = "edge"
+label = "Edge Cuts"
+file = "/pcb/layer-edge.svg"
+default = true
+color = "#ffeb3b"
+locked = true
+
+# ── Instructions ──────────────────────────────────────────────────────
+[[instructions]]
+phase = "Order PCB & components"
+tools = ["JLCPCB account", "LCSC account"]
+steps = [
+  "Run `mise run kicad:gerbers` to regenerate gerbers from the latest sources.",
+  "Upload `hardware/manufacturing/gerbers/kvm-carrier-gerbers.zip` to JLCPCB.",
+  "Pick: 6-layer, 1.6mm thickness, ENIG finish, impedance-controlled stackup (JLC04161H-7628).",
+  "Order qty 5 (~$120 incl. shipping at 2026 prices).",
+  "In parallel, copy the BOM CSV to LCSC cart via `mise run lcsc:cart`. Total ~$210/board for the IC bag (TC358743 dominates).",
+]
+
+[[instructions]]
+phase = "Assemble PCB"
+tools = ["Hot air gun", "Soldering iron", "Solder paste", "Tweezers", "Stencil from JLCPCB"]
+steps = [
+  "Apply solder paste with the JLC stencil. Align using the fiducials at the four corners.",
+  "Place the BGAs first (TC358743XBG and the Duo S header) — they're the only components that benefit from reflow before manual rework.",
+  "Reflow at 245°C peak, 60s liquidus.",
+  "Hand-place 0402 passives — start at the power supply (U1-U3), then move outward.",
+  "Reflow second pass for hand-placed components, or hot-air rework individually.",
+  "Hand-solder through-hole connectors last (HDMI jack, USB-C, ATX header, RJ45).",
+]
+
+[[instructions]]
+phase = "Power-on smoke test"
+tools = ["USB-C power meter", "Multimeter", "Bench supply (current-limited to 500 mA)"]
+steps = [
+  "Visual inspection under microscope: shorts, tombstones, missing parts.",
+  "Measure VBUS-to-GND resistance at the USB-C jack — should read >50 kΩ. Anything below that is a short, do not power.",
+  "Apply 5V via current-limited bench supply at 500 mA.",
+  "Verify rails: +5V (USB), +3V3 (U1 out), +1V8 (U2 out), +1V2 (U3 out). All within ±2% of nominal.",
+  "Total quiescent draw at idle should be ~150 mA.",
+]
+
+[[instructions]]
+phase = "Flash firmware"
+tools = ["USB-C cable", "ESP32 flasher", "Milk-V Duo S SD card", "balena Etcher"]
+steps = [
+  "Flash the Milk-V Duo S Linux image (`firmware/duos-image.img`) to a microSD card with Etcher.",
+  "Insert the SD card into the Duo S, power up the board, wait for the boot LED.",
+  "Connect a laptop to the ESP32-S3's USB-C port. The ESP32 is in download mode by default on first boot.",
+  "Flash `firmware/kvm-firmware.bin` via `mise run firmware:flash`.",
+  "Reboot. The ESP32 should re-enumerate as a composite USB HID device.",
+]
+
+[[instructions]]
+phase = "First connection"
+tools = ["HDMI cable", "USB-A → USB-C cable", "Web browser"]
+steps = [
+  "Find the Duo S on your network (mDNS name `kvm.local` by default, or check your router).",
+  "Open `https://kvm.local` in a browser. Accept the self-signed cert on first connect.",
+  "Connect the HDMI input to a target machine's HDMI output.",
+  "Connect the USB-C output to the target machine's USB port.",
+  "Click \"Power On\" in the web UI to confirm ATX optocouplers fire correctly.",
+  "Click into the video and confirm keyboard + mouse passthrough works.",
+]
+
+# ── Project status (porting current index "Project Status" section) ──
+[[status_done]]
+text = "Design spec and BOM (~$62/unit at qty 5)"
+[[status_done]]
+text = "ESP32-S3 HID firmware (TinyUSB composite device)"
+[[status_done]]
+text = "KVMD daemon with WebRTC video + WebSocket HID"
+[[status_done]]
+text = "Web UI: Astro + Tailwind + DaisyUI, 17 themes"
+[[status_done]]
+text = "Virtual media (ISO upload/download/mount/eject)"
+[[status_done]]
+text = "QEMU VM simulation with full KVM pipeline"
+[[status_done]]
+text = "KiCad 10 schematics (7 sheets, 0 ERC errors)"
+[[status_done]]
+text = "PCB layout (6-layer, Rust VG router, 0 shorts, 0 unconnected, 2-3s route time)"
+[[status_done]]
+text = "Rust crates: designgraph (TOML→KiCad), router (VG+A*), simulator"
+
+[[status_todo]]
+text = "Hardware prototype fabrication"
+[[status_todo]]
+text = "Duo S Linux image + device tree"
+[[status_todo]]
+text = "TC358743 CSI driver integration"
