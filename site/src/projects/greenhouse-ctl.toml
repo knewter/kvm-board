@@ -91,8 +91,10 @@ title = "Modular sensors"
 description = "SHT41 on a 4-pin I2C header you can replace with any other I2C sensor. 4 ADC channels on a single 8-pin terminal for capacitive moisture probes."
 
 [wiring]
-sheets = []
-notes = "Schematic generation TODO — designgraph→PCB path is solid; designgraph→schematic is the next pipeline step."
+notes = "Real KiCad schematic auto-generated from the designgraph TOML by gen_kicad_schematic.py — generic block symbols with label-based connectivity, exported via kicad-cli sch export svg."
+sheets = [
+  { name = "Greenhouse Controller", src = "/greenhouse-ctl/schematics/greenhouse-ctl-gh.svg" },
+]
 
 [mech]
 notes = "2-layer, 100 × 90 mm. 89 traces routed, 30 vias. Headers now sit cleanly on the board. F.SilkS engineering cartouche in the BR corner."

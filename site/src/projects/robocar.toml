@@ -80,8 +80,10 @@ title = "Modular sensor expansion"
 description = "I2C is broken out — swap in any I2C peripheral (IMU, GPS, etc.) without changing the board."
 
 [wiring]
-sheets = []
-notes = "Schematic generation TODO."
+notes = "Real KiCad schematic auto-generated from the designgraph TOML by gen_kicad_schematic.py — generic block symbols with label-based connectivity, exported via kicad-cli sch export svg."
+sheets = [
+  { name = "Robocar Carrier", src = "/robocar/schematics/robocar-rc.svg" },
+]
 
 [mech]
 notes = "2-layer, 90 × 80 mm. 15 components, 62 traces routed, 35 vias. Headers fit; J4 motor terminal sits within 0.2mm of left edge (within fab tolerance). F.SilkS engineering cartouche in the BR corner."

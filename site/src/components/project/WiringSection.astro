@@ -23,11 +23,11 @@ const sheets = project.wiring?.sheets ?? [];
           <button
             class="border-b border-r border-base-300 overflow-hidden cursor-zoom-in bg-transparent p-0 text-left wiring-thumb"
             data-index={i}
-            data-file={s.file}
+            data-src={s.src ?? `/schematics/${s.file}.svg`}
             data-name={s.name}
           >
             <div class="p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-40 border-b border-base-300">{s.name}</div>
-            <img src={`/schematics/${s.file}.svg`} alt={s.name} loading="lazy" class="w-full block bg-white" />
+            <img src={`${s.src ?? `/schematics/${s.file}.svg`}`} alt={s.name} loading="lazy" class="w-full block bg-white" />
           </button>
         ))}
       </div>
@@ -104,7 +104,7 @@ const sheets = project.wiring?.sheets ?? [];
               img.style.transformOrigin = 'center center';
               fit();
             };
-            img.src = '/schematics/' + s.file + '.svg';
+            img.src = s.src || ('/schematics/' + s.file + '.svg');
             img.alt = s.name;
             label.textContent = s.name + ' — ' + (currentIndex + 1) + '/' + sheets.length;
             if (!dialog.open) dialog.showModal();

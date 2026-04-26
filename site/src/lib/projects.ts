@@ -39,7 +39,10 @@ export interface BomRow {
 
 export interface WiringSheet {
   name: string;
-  file: string;
+  /** Filename stem under /schematics/ (kvm-board legacy path). */
+  file?: string;
+  /** Full URL or path to the SVG (preferred for per-project schematic dirs). */
+  src?: string;
 }
 
 export interface Wiring {
