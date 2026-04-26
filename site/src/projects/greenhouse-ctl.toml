@@ -67,8 +67,8 @@ note = "Two isolated rails — logic stays alive if 12V drops"
 [[spec]]
 key = "Board"
 code = "PB-01"
-value = "2-layer, 100 × 75 mm"
-note = "24 components, auto-routed (1 short remaining)"
+value = "2-layer, 100 × 90 mm"
+note = "24 components, auto-routed (3 shorts + 1 unconnected to clean)"
 
 [[feature]]
 id = "GH-F1"
@@ -95,12 +95,12 @@ sheets = []
 notes = "Schematic generation TODO — designgraph→PCB path is solid; designgraph→schematic is the next pipeline step."
 
 [mech]
-notes = "2-layer, 100 × 75 mm. 65 traces routed, 23 vias, 0 unconnected, 1 short to clean up. Pipeline path: TOML → place → legalize → route → DRC."
+notes = "2-layer, 100 × 90 mm. 89 traces routed, 30 vias. Headers now sit cleanly on the board. F.SilkS engineering cartouche in the BR corner."
 pcb_top = "/greenhouse-ctl/pcb-3d-top.png"
 pcb_bottom = "/greenhouse-ctl/pcb-3d-bottom.png"
 copper_layers = "/greenhouse-ctl/pcb-all-layers.svg"
 glb = "/greenhouse-ctl/greenhouse-ctl.glb"
-dimensions_mm = [100, 75]
+dimensions_mm = [100, 90]
 layers = 2
 
 [[mech.xray]]

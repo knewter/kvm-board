@@ -61,8 +61,8 @@ note = "Two rails, common GND. Pico's onboard buck regulates 5-9V to 3V3"
 [[spec]]
 key = "Board"
 code = "PB-01"
-value = "2-layer, 80 × 70 mm"
-note = "15 components, auto-routed (0 shorts, 2 unconnected to clean)"
+value = "2-layer, 90 × 80 mm"
+note = "15 components, auto-routed (1 short, 2 unconnected to clean)"
 
 [[feature]]
 id = "RC-F1"
@@ -84,12 +84,12 @@ sheets = []
 notes = "Schematic generation TODO."
 
 [mech]
-notes = "2-layer, 80 × 70 mm. 15 components, 62 traces routed, 36 vias, 0 shorts, 2 unconnected nets to clean up. Pipeline: 4 rounds @ ~2 min each; best result on round 2."
+notes = "2-layer, 90 × 80 mm. 15 components, 62 traces routed, 35 vias. Headers fit; J4 motor terminal sits within 0.2mm of left edge (within fab tolerance). F.SilkS engineering cartouche in the BR corner."
 pcb_top = "/robocar/pcb-3d-top.png"
 pcb_bottom = "/robocar/pcb-3d-bottom.png"
 copper_layers = "/robocar/pcb-all-layers.svg"
 glb = "/robocar/robocar.glb"
-dimensions_mm = [80, 70]
+dimensions_mm = [90, 80]
 layers = 2
 
 [[mech.xray]]

@@ -121,14 +121,28 @@ def parse(pcb_path: str) -> dict:
             "footprint": footprint,
         }
 
-    # Board edges: parse (gr_line ...) on Edge.Cuts, take min/max
+    # Board edges: parse (gr_line ...) and (gr_arc ...) on Edge.Cuts, take min/max.
+    # The earlier `[^)]*?` regex was wrong — gr_line bodies contain `(stroke ...)`
+    # blocks with `)` characters, so a no-paren gap can't match across them.
+    # Instead, find each top-level gr_line block and check its body for Edge.Cuts.
     edge_pts: list[tuple[float, float]] = []
-    for m in re.finditer(
-        r'\(gr_line\s+\(start\s+([-\d.]+)\s+([-\d.]+)\)\s*\(end\s+([-\d.]+)\s+([-\d.]+)\)[^)]*?\(layer\s+"Edge\.Cuts"\)',
-        text,
-    ):
-        edge_pts.append((float(m.group(1)), float(m.group(2))))
-        edge_pts.append((float(m.group(3)), float(m.group(4))))
+    for m in re.finditer(r'\(gr_line\s+(.+?)\)\s*$', text, re.MULTILINE):
+        body = m.group(1)
+        if '"Edge.Cuts"' not in body:
+            continue
+        sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', body)
+        em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', body)
+        if sm and em:
+            edge_pts.append((float(sm.group(1)), float(sm.group(2))))
+            edge_pts.append((float(em.group(1)), float(em.group(2))))
+    for m in re.finditer(r'\(gr_arc\s+(.+?)\)\s*$', text, re.MULTILINE):
+        body = m.group(1)
+        if '"Edge.Cuts"' not in body:
+            continue
+        for kw in ("start", "mid", "end"):
+            am = re.search(r'\(' + kw + r'\s+([-\d.]+)\s+([-\d.]+)\)', body)
+            if am:
+                edge_pts.append((float(am.group(1)), float(am.group(2))))
 
     if edge_pts:
         x_min = min(x for x, _ in edge_pts)
