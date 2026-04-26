@@ -41,41 +41,150 @@ const jsonLd = {
   ...(ogImage ? { image: ogImage } : {}),
 };
 ---
+{(() => { const _ = null; })()}
 <Layout
   title={`${project.code} — ${project.name}`}
   description={project.tagline}
   ogImage={ogImage}
   jsonLd={jsonLd}
 >
-  <div class="max-w-[960px] mx-auto px-6">
-    <!-- Hero -->
-    <section class="pt-12 pb-8">
-      <div class="flex items-center gap-3 mb-4">
-        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40">{project.code} — Open Source Hardware</div>
-        <span class={`text-[0.5rem] font-bold uppercase tracking-[0.15em] border px-2 py-0.5 ${statusBadgeClass(project.status)}`}>{project.status}</span>
+  {/* PCB-trace decorative background, very low opacity */}
+  <div class="fixed inset-0 pointer-events-none pcb-grain opacity-60" style="z-index:0;"></div>
+
+  <div class="max-w-[1100px] mx-auto px-6 relative" style="z-index:1;">
+    {/* Hero — split layout: title on left, technical readout on right */}
+    <section class="pt-16 pb-10 grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-10 items-end border-b border-base-300">
+      <div>
+        <div class="flex items-center gap-3 mb-5">
+          <span class="text-[0.55rem] font-bold uppercase tracking-[0.25em] opacity-40">{project.code}</span>
+          <span class="w-8 h-px bg-base-300"></span>
+          <span class="text-[0.55rem] font-bold uppercase tracking-[0.25em] opacity-40">Open Source Hardware</span>
+          <span class={`text-[0.5rem] font-bold uppercase tracking-[0.15em] border px-2 py-0.5 ${statusBadgeClass(project.status)}`}>{project.status}</span>
+        </div>
+        <h1 class="display-serif text-[clamp(2.8rem,5.5vw,4.5rem)] font-light leading-[0.95]">{project.name}</h1>
+        <p class="text-sm font-light opacity-60 max-w-[480px] mt-6 leading-relaxed">{project.tagline}</p>
+        <div class="flex gap-3 mt-8">
+          {project.repo && (
+            <a href={project.repo} class="btn btn-primary btn-sm uppercase tracking-[0.15em] text-[0.65rem] font-bold">Source →</a>
+          )}
+          <a href="/projects" class="btn btn-ghost btn-sm uppercase tracking-[0.15em] text-[0.65rem] font-bold border border-base-300">All Projects</a>
+          <a href="#mech" class="btn btn-ghost btn-sm uppercase tracking-[0.15em] text-[0.65rem] font-bold border border-base-300">View Board</a>
+        </div>
       </div>
-      <h1 class="text-[2.8rem] font-extralight tracking-[-0.04em] leading-[1.2]">{project.name}</h1>
-      <p class="text-sm font-light opacity-60 max-w-[520px] mt-4 leading-relaxed">{project.tagline}</p>
-      <div class="flex gap-3 mt-6">
-        {project.repo && (
-          <a href={project.repo} class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">Source →</a>
+
+      {/* Right: technical readout — board stats inline */}
+      <div class="border-t lg:border-t-0 lg:border-l border-base-300 pt-6 lg:pt-0 lg:pl-8 space-y-3">
+        <div class="text-[0.5rem] font-bold uppercase tracking-[0.25em] opacity-40 mb-3">Readout</div>
+        {project.mech?.dimensions_mm && (
+          <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">Board</span>
+            <span class="font-mono text-xs">
+              <span class="text-primary">{project.mech.dimensions_mm[0]}</span>
+              <span class="opacity-30 mx-0.5">×</span>
+              <span class="text-primary">{project.mech.dimensions_mm[1]}</span>
+              <span class="opacity-50 ml-1">mm</span>
+            </span>
+          </div>
         )}
-        <a href="/projects" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">All Projects</a>
+        {project.mech?.layers && (
+          <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">Layers</span>
+            <span class="font-mono text-xs"><span class="text-primary">{project.mech.layers}</span><span class="opacity-50 ml-1">layer</span></span>
+          </div>
+        )}
+        {project.bom.length > 0 && (
+          <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">Components</span>
+            <span class="font-mono text-xs">
+              <span class="text-primary">{project.bom.length}</span>
+              <span class="opacity-50 ml-1">rows</span>
+              <span class="opacity-30 ml-1">·</span>
+              <span class="text-primary ml-1">{project.bom.reduce((s, r) => s + r.qty, 0)}</span>
+              <span class="opacity-50 ml-1">parts</span>
+            </span>
+          </div>
+        )}
+        {(() => {
+          const total = project.bom.reduce((s, r) => s + (r.unit_price_usd ?? 0) * r.qty, 0);
+          return total > 0 ? (
+            <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+              <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">BOM Cost</span>
+              <span class="font-mono text-xs"><span class="text-primary">${total.toFixed(2)}</span><span class="opacity-50 ml-1">/ unit</span></span>
+            </div>
+          ) : null;
+        })()}
+        {project.placement && (
+          <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">Placement</span>
+            <span class="font-mono text-xs"><span class="text-success">extracted</span></span>
+          </div>
+        )}
+        {project.drc && (
+          <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">DRC</span>
+            <span class="font-mono text-xs">
+              <span class={project.drc.shorts === 0 ? 'text-success' : 'text-error'}>{project.drc.shorts}S</span>
+              <span class="opacity-30 mx-1">/</span>
+              <span class={project.drc.unconnected === 0 ? 'text-success' : 'text-error'}>{project.drc.unconnected}U</span>
+              {project.drc.total_violations > 0 && (
+                <>
+                  <span class="opacity-30 mx-1">·</span>
+                  <span class="opacity-60">{project.drc.total_violations}v</span>
+                </>
+              )}
+            </span>
+          </div>
+        )}
+        {project.wiring?.sheets && project.wiring.sheets.length > 0 && (
+          <div class="flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">Schematics</span>
+            <span class="font-mono text-xs"><span class="text-primary">{project.wiring.sheets.length}</span><span class="opacity-50 ml-1">sheets</span></span>
+          </div>
+        )}
+        {project.instructions.length > 0 && (
+          <div class="flex items-baseline justify-between gap-3 pb-2">
+            <span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">Build Phases</span>
+            <span class="font-mono text-xs"><span class="text-primary">{project.instructions.length}</span></span>
+          </div>
+        )}
       </div>
     </section>
 
     <SectionNav sections={sections} />
 
-    <div class="space-y-16 pt-10 pb-24">
+    <div class="space-y-20 pt-10 pb-24">
       <InfoSection project={project} />
-      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <div class="text-center text-[0.7rem] tracking-[0.6em] opacity-15 select-none">— · — · —</div>
       <BomSection project={project} />
-      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <div class="text-center text-[0.7rem] tracking-[0.6em] opacity-15 select-none">— · — · —</div>
       <WiringSection project={project} />
-      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <div class="text-center text-[0.7rem] tracking-[0.6em] opacity-15 select-none">— · — · —</div>
       <MechSection project={project} />
-      <div class="text-center text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+      <div class="text-center text-[0.7rem] tracking-[0.6em] opacity-15 select-none">— · — · —</div>
       <InstructionsSection project={project} />
     </div>
   </div>
+
+  {/* Scroll-spy for section nav */}
+  <script is:inline>
+    (function() {
+      const sectionIds = ['info','bom','wiring','mech','instructions'];
+      const links = sectionIds.map(id => ({ id, el: document.querySelector('[data-nav-id="' + id + '"]') }));
+      function update() {
+        const y = window.scrollY + 120;
+        let active = sectionIds[0];
+        for (const id of sectionIds) {
+          const sec = document.getElementById(id);
+          if (sec && sec.offsetTop <= y) active = id;
+        }
+        for (const { id, el } of links) {
+          if (!el) continue;
+          if (id === active) el.setAttribute('data-active-section', '');
+          else el.removeAttribute('data-active-section');
+        }
+      }
+      window.addEventListener('scroll', update, { passive: true });
+      update();
+    })();
+  </script>
 </Layout>

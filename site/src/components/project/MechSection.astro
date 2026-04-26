@@ -6,6 +6,19 @@ interface Props {
 const { project } = Astro.props;
 const mech = project.mech;
 const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers || mech.glb);
+
+// Color-code component refdes letters in the placement overlay
+const COMPONENT_PALETTE: Record<string, [string, string]> = {
+  J: ['#a3d977', '#3d6e1a'],   // connectors — bright green
+  U: ['#8be1ff', '#1e6080'],   // ICs — cyan
+  Q: ['#ffd966', '#7a5a14'],   // transistors — amber
+  D: ['#f88379', '#7a2814'],   // diodes/LEDs — red
+  R: ['#c9a3e6', '#4d2e6e'],   // resistors — violet
+  C: ['#e1c89c', '#6e4d20'],   // caps — tan
+  L: ['#9cd0c1', '#205040'],   // inductors — teal
+  Y: ['#ffa6c8', '#6e2842'],   // crystals — pink
+  FB: ['#a0c8a0', '#385c38'],  // ferrite beads
+};
 ---
 <section id="mech" class="scroll-mt-24">
   <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Mech</div>
@@ -42,6 +55,57 @@ const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers ||
         </div>
       )}
 
+      {project.drc && (
+        <div class="mt-8 border border-base-300">
+          <div class="flex items-center justify-between p-3 border-b border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">DRC Report</div>
+            <div class="text-[0.5rem] uppercase tracking-[0.15em] opacity-30 font-mono">
+              {project.drc.date ?? 'kicad-cli pcb drc'}
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 border-b border-base-300">
+            <div class="p-4 border-r border-base-300">
+              <div class={`text-[1.8rem] font-extralight tabular-nums leading-none ${project.drc.shorts === 0 ? 'text-success' : 'text-error'}`}>{project.drc.shorts}</div>
+              <div class="text-[0.5rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">Shorts</div>
+            </div>
+            <div class="p-4 border-r border-base-300">
+              <div class={`text-[1.8rem] font-extralight tabular-nums leading-none ${project.drc.unconnected === 0 ? 'text-success' : 'text-error'}`}>{project.drc.unconnected}</div>
+              <div class="text-[0.5rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">Unconnected</div>
+            </div>
+            <div class="p-4 border-r border-base-300">
+              <div class={`text-[1.8rem] font-extralight tabular-nums leading-none ${project.drc.parity === 0 ? 'text-success opacity-60' : 'text-warning'}`}>{project.drc.parity}</div>
+              <div class="text-[0.5rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">Parity</div>
+            </div>
+            <div class="p-4">
+              <div class={`text-[1.8rem] font-extralight tabular-nums leading-none ${project.drc.total_violations === 0 ? 'text-success' : project.drc.total_violations > 50 ? 'text-warning' : 'opacity-70'}`}>{project.drc.total_violations}</div>
+              <div class="text-[0.5rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">Violations</div>
+            </div>
+          </div>
+          {project.drc.by_type.length > 0 && (
+            <div class="p-3">
+              <div class="text-[0.5rem] font-bold uppercase tracking-[0.2em] opacity-30 mb-2">Violations by type</div>
+              <div class="space-y-1">
+                {project.drc.by_type.slice(0, 8).map((g) => (
+                  <div class="flex items-center gap-2 text-[0.7rem]">
+                    <div class="w-12 text-right tabular-nums opacity-60 font-mono">{g.count}×</div>
+                    <div class={
+                      g.severity === 'error' ? 'w-1.5 h-1.5 bg-error' :
+                      g.severity === 'warning' ? 'w-1.5 h-1.5 bg-warning' :
+                      'w-1.5 h-1.5 border border-base-300'
+                    }></div>
+                    <div class="font-mono opacity-50 text-[0.6rem]">{g.type}</div>
+                    <div class="opacity-40 text-[0.65rem] truncate flex-1">{g.description}</div>
+                  </div>
+                ))}
+                {project.drc.by_type.length > 8 && (
+                  <div class="text-[0.55rem] uppercase tracking-[0.15em] opacity-30 pt-1">…and {project.drc.by_type.length - 8} more types</div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {project.placement && mech?.xray && mech.xray.find(l => l.id === 'fcu') && (
         <div class="mt-8 border border-base-300">
           <div class="flex items-center justify-between p-3 border-b border-base-300">
@@ -60,45 +124,51 @@ const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers ||
                 y={project.placement.board.y_min}
                 width={project.placement.board.width}
                 height={project.placement.board.height}
-                fill="oklch(0.18 0.02 280)"
-                stroke="oklch(var(--color-warning))"
-                stroke-width="0.2"
+                fill="#0d2119"
+                stroke="#7a9c64"
+                stroke-width="0.25"
               />
               <g id="mech-pcb-overlay">
-                {Object.entries(project.placement.components).map(([ref, c]) => (
-                  <g class="mech-overlay-group" data-ref={ref}>
-                    <rect
-                      class="mech-overlay-rect"
-                      data-ref={ref}
-                      x={c.x - c.w / 2}
-                      y={c.y - c.h / 2}
-                      width={c.w}
-                      height={c.h}
-                      fill="oklch(var(--color-primary) / 0.30)"
-                      stroke="oklch(var(--color-primary) / 0.7)"
-                      stroke-width="0.15"
-                      style="transition: stroke 0.12s, fill 0.12s, stroke-width 0.12s;"
-                    />
-                    <text
-                      x={c.x}
-                      y={c.y}
-                      class="mech-overlay-label"
-                      data-ref={ref}
-                      text-anchor="middle"
-                      dominant-baseline="middle"
-                      fill="white"
-                      style="font-size: 1.2px; font-family: 'JetBrains Mono', monospace; font-weight: 600; pointer-events: none; user-select: none;"
-                    >{ref}</text>
-                  </g>
-                ))}
+                {Object.entries(project.placement.components).map(([ref, c]) => {
+                  // Color-code by component letter prefix
+                  const letter = ref.replace(/[^A-Z]/g, '');
+                  const palette = COMPONENT_PALETTE;
+                  const [stroke, fill] = palette[letter] ?? ['#cccccc', '#444'];
+                  return (
+                    <g class="mech-overlay-group" data-ref={ref}>
+                      <rect
+                        class="mech-overlay-rect"
+                        data-ref={ref}
+                        x={c.x - c.w / 2}
+                        y={c.y - c.h / 2}
+                        width={c.w}
+                        height={c.h}
+                        fill={fill}
+                        stroke={stroke}
+                        stroke-width="0.2"
+                        style="transition: stroke 0.12s, fill 0.12s, stroke-width 0.12s;"
+                      />
+                      <text
+                        x={c.x}
+                        y={c.y}
+                        class="mech-overlay-label"
+                        data-ref={ref}
+                        text-anchor="middle"
+                        dominant-baseline="middle"
+                        fill="#fff"
+                        style="font-size: 1.4px; font-family: 'JetBrains Mono', monospace; font-weight: 600; pointer-events: none; user-select: none; paint-order: stroke; stroke: rgba(0,0,0,0.6); stroke-width: 0.3px;"
+                      >{ref}</text>
+                    </g>
+                  );
+                })}
               </g>
             </svg>
             <style is:global>
               #mech-pcb-overlay .mech-overlay-rect:hover,
               #mech-pcb-overlay .mech-overlay-rect.bom-hover {
-                fill: oklch(var(--color-warning) / 0.5);
-                stroke: oklch(var(--color-warning));
-                stroke-width: 0.4;
+                fill: #ffeb3b !important;
+                stroke: #fff !important;
+                stroke-width: 0.6 !important;
               }
             </style>
             <script is:inline define:vars={{
@@ -115,9 +185,22 @@ const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers ||
       )}
 
       {mech?.glb && (
-        <button id="mech-3d-btn" class="w-full border border-base-300 border-t-0 p-3 text-center cursor-pointer bg-base-200 hover:bg-base-300 transition-colors" data-glb={mech.glb}>
-          <span class="text-[0.6rem] font-bold uppercase tracking-[0.15em]">View Interactive 3D Model</span>
-        </button>
+        <div class="mt-6 border border-base-300">
+          <div class="flex items-center justify-between p-3 border-b border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">3D Model</div>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1.5 text-[0.55rem] uppercase tracking-[0.1em] opacity-60 cursor-pointer">
+                <input type="checkbox" id="mech-3d-rotate" class="checkbox checkbox-xs" checked />
+                <span>Rotate</span>
+              </label>
+              <button id="mech-3d-fullscreen" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] px-2 py-1 border border-base-300 hover:border-primary hover:text-primary">Fullscreen</button>
+            </div>
+          </div>
+          <div class="relative bg-black aspect-[16/10]" data-glb={mech.glb}>
+            <canvas id="mech-3d-canvas-inline" class="w-full h-full block"></canvas>
+            <div id="mech-3d-hint-inline" class="absolute bottom-2 left-0 right-0 text-center text-white/30 text-[0.5rem] uppercase tracking-[0.15em] pointer-events-none">Loading…</div>
+          </div>
+        </div>
       )}
 
       {mech?.copper_layers && (
@@ -241,7 +324,6 @@ const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers ||
         <div class="w-full h-full bg-black relative">
           <canvas id="mech-3d-canvas" class="w-full h-full"></canvas>
           <button id="mech-3d-close" class="absolute top-4 right-4 btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold z-10">Close</button>
-          <div id="mech-3d-hint" class="absolute bottom-4 left-0 right-0 text-center text-white/30 text-[0.5rem] uppercase tracking-[0.15em]">Loading...</div>
         </div>
       </dialog>
 
@@ -252,86 +334,133 @@ const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers ||
       </style>
 
       <script is:inline type="module">
-        const btn = document.getElementById('mech-3d-btn');
-        const dialog = document.getElementById('mech-3d-dialog');
-        const closeBtn = document.getElementById('mech-3d-close');
-        const canvas = document.getElementById('mech-3d-canvas');
-        const hint = document.getElementById('mech-3d-hint');
-        if (btn && dialog) {
-          let initialized = false;
-          let animating = false;
-          let viewer = null;
-          btn.addEventListener('click', async () => {
-            dialog.showModal();
-            if (!initialized) {
-              initialized = true;
-              const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js');
-              const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js');
-              const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js');
-              const scene = new THREE.Scene();
-              scene.background = new THREE.Color(0x111111);
-              const w = canvas.clientWidth || window.innerWidth;
-              const h = canvas.clientHeight || window.innerHeight;
-              const camera = new THREE.PerspectiveCamera(40, w / h, 0.001, 100);
-              const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-              renderer.setSize(w, h);
-              renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-              renderer.toneMapping = THREE.ACESFilmicToneMapping;
-              renderer.toneMappingExposure = 1.4;
-              const controls = new OrbitControls(camera, canvas);
-              controls.enableDamping = true;
-              controls.dampingFactor = 0.08;
-              controls.autoRotate = true;
-              controls.autoRotateSpeed = 0.5;
-              controls.enableZoom = true;
-              controls.enablePan = false;
-              scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-              const top = new THREE.DirectionalLight(0xffffff, 0.9); top.position.set(0, 100, 30); scene.add(top);
-              const side = new THREE.DirectionalLight(0xffffff, 0.4); side.position.set(80, 40, 60); scene.add(side);
-              const fill = new THREE.DirectionalLight(0xffffff, 0.2); fill.position.set(-60, 20, -40); scene.add(fill);
-              const loader = new GLTFLoader();
-              loader.load(btn.dataset.glb, (gltf) => {
-                const model = gltf.scene;
-                const box = new THREE.Box3().setFromObject(model);
-                const center = box.getCenter(new THREE.Vector3());
-                model.position.sub(center);
-                scene.add(model);
-                const sphere = box.getBoundingSphere(new THREE.Sphere());
-                const radius = sphere.radius;
-                const fov = THREE.MathUtils.degToRad(camera.fov);
-                const dist = (radius / Math.sin(fov / 2)) * 1.25;
-                camera.position.set(radius * 0.15, dist * 0.45, dist * 0.78);
-                camera.near = Math.max(radius * 0.001, 0.001);
-                camera.far = radius * 100;
-                camera.updateProjectionMatrix();
-                controls.target.set(0, 0, 0);
-                controls.minDistance = dist * 0.25;
-                controls.maxDistance = dist * 2.5;
-                controls.update();
-                hint.textContent = 'Drag to rotate · Pinch to zoom';
-              }, (p) => {
-                if (p.total > 0) hint.textContent = 'Loading... ' + Math.round(p.loaded / p.total * 100) + '%';
-              });
-              function animate() {
-                if (!animating) return;
-                requestAnimationFrame(animate);
-                controls.update();
-                renderer.render(scene, camera);
-              }
-              viewer = { animate: () => { animating = true; animate(); }, stop: () => { animating = false; } };
-              const ro = new ResizeObserver(() => {
-                const nw = canvas.clientWidth, nh = canvas.clientHeight;
-                camera.aspect = nw / nh;
-                camera.updateProjectionMatrix();
-                renderer.setSize(nw, nh);
-              });
-              ro.observe(canvas);
+        // Inline viewer — boots immediately, no click required, lazy when offscreen.
+        const inlineCanvas = document.getElementById('mech-3d-canvas-inline');
+        if (inlineCanvas) {
+          const container = inlineCanvas.parentElement;
+          const glbUrl = container.dataset.glb;
+          const hint = document.getElementById('mech-3d-hint-inline');
+          const rotateBox = document.getElementById('mech-3d-rotate');
+          const fsBtn = document.getElementById('mech-3d-fullscreen');
+          const dialog = document.getElementById('mech-3d-dialog');
+          const fsCanvas = document.getElementById('mech-3d-canvas');
+          const fsClose = document.getElementById('mech-3d-close');
+
+          const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js');
+          const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js');
+          const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js');
+
+          function makeViewer(canvas, autoStart) {
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b0b10);
+            const w = canvas.clientWidth || 800;
+            const h = canvas.clientHeight || 500;
+            const camera = new THREE.PerspectiveCamera(40, w / h, 0.001, 1000);
+            const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.4;
+            const controls = new OrbitControls(camera, canvas);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.08;
+            controls.autoRotate = !!autoStart;
+            controls.autoRotateSpeed = 0.6;
+            controls.enableZoom = true;
+            controls.enablePan = false;
+            scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+            const top = new THREE.DirectionalLight(0xffffff, 0.9); top.position.set(0, 100, 30); scene.add(top);
+            const side = new THREE.DirectionalLight(0xffffff, 0.4); side.position.set(80, 40, 60); scene.add(side);
+            const fill = new THREE.DirectionalLight(0xffffff, 0.2); fill.position.set(-60, 20, -40); scene.add(fill);
+            let animating = false;
+            function loop() {
+              if (!animating) return;
+              requestAnimationFrame(loop);
+              controls.update();
+              renderer.render(scene, camera);
             }
-            animating = true;
-            viewer?.animate();
+            const ro = new ResizeObserver(() => {
+              const nw = canvas.clientWidth, nh = canvas.clientHeight;
+              if (nw === 0 || nh === 0) return;
+              camera.aspect = nw / nh;
+              camera.updateProjectionMatrix();
+              renderer.setSize(nw, nh);
+            });
+            ro.observe(canvas);
+            return {
+              scene, camera, controls, renderer,
+              start: () => { animating = true; loop(); },
+              stop: () => { animating = false; },
+            };
+          }
+
+          function fitCamera(viewer, model) {
+            const box = new THREE.Box3().setFromObject(model);
+            const center = box.getCenter(new THREE.Vector3());
+            model.position.sub(center);
+            const sphere = box.getBoundingSphere(new THREE.Sphere());
+            const radius = sphere.radius;
+            const fov = THREE.MathUtils.degToRad(viewer.camera.fov);
+            const dist = (radius / Math.sin(fov / 2)) * 1.25;
+            viewer.camera.position.set(radius * 0.15, dist * 0.45, dist * 0.78);
+            viewer.camera.near = Math.max(radius * 0.001, 0.001);
+            viewer.camera.far = radius * 100;
+            viewer.camera.updateProjectionMatrix();
+            viewer.controls.target.set(0, 0, 0);
+            viewer.controls.minDistance = dist * 0.25;
+            viewer.controls.maxDistance = dist * 2.5;
+            viewer.controls.update();
+          }
+
+          const inline = makeViewer(inlineCanvas, true);
+          const loader = new GLTFLoader();
+          let modelClone = null;
+          loader.load(glbUrl, (gltf) => {
+            modelClone = gltf.scene;
+            const placed = modelClone.clone(true);
+            inline.scene.add(placed);
+            fitCamera(inline, placed);
+            hint.style.opacity = '0';
+            inline.start();
+          }, (p) => {
+            if (p.total > 0) hint.textContent = 'Loading… ' + Math.round(p.loaded / p.total * 100) + '%';
+          }, (err) => {
+            hint.textContent = 'Failed to load 3D model';
           });
-          closeBtn.addEventListener('click', () => { dialog.close(); animating = false; });
-          dialog.addEventListener('close', () => { animating = false; });
+
+          if (rotateBox) {
+            rotateBox.addEventListener('change', () => {
+              inline.controls.autoRotate = rotateBox.checked;
+            });
+          }
+
+          // IntersectionObserver to pause when offscreen
+          const io = new IntersectionObserver((entries) => {
+            for (const e of entries) {
+              if (e.isIntersecting) inline.start();
+              else inline.stop();
+            }
+          });
+          io.observe(inlineCanvas);
+
+          // Fullscreen
+          let fsViewer = null;
+          if (fsBtn && dialog) {
+            fsBtn.addEventListener('click', () => {
+              dialog.showModal();
+              if (!fsViewer) {
+                fsViewer = makeViewer(fsCanvas, true);
+                if (modelClone) {
+                  const placed = modelClone.clone(true);
+                  fsViewer.scene.add(placed);
+                  fitCamera(fsViewer, placed);
+                }
+              }
+              fsViewer.start();
+            });
+            fsClose.addEventListener('click', () => { dialog.close(); fsViewer?.stop(); });
+            dialog.addEventListener('close', () => fsViewer?.stop());
+          }
         }
       </script>
     </>

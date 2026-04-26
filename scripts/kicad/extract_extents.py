@@ -101,6 +101,69 @@ def extract_extents(pcb_path: str) -> dict:
         min_y = min(e[2] for e in pad_extents)
         max_y = max(e[3] for e in pad_extents)
 
+        # Expand bbox by F.CrtYd / B.CrtYd footprint outline if present.
+        # Courtyards represent the keep-out zone the placer should respect;
+        # using them instead of pad-only bbox prevents body-vs-body collisions
+        # (e.g. screw terminal plastic body bumping into pin header plastic body)
+        # that pad bboxes silently allow.
+        crty_xs: list[float] = []
+        crty_ys: list[float] = []
+
+        def _scan_balanced(opener: str) -> list[str]:
+            """Yield every balanced (opener ...) block starting in `block`."""
+            blocks: list[str] = []
+            i = 0
+            tag = "(" + opener
+            while True:
+                i = block.find(tag, i)
+                if i < 0:
+                    return blocks
+                # Walk balanced parens
+                depth = 0
+                j = i
+                while j < len(block):
+                    if block[j] == "(":
+                        depth += 1
+                    elif block[j] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                blocks.append(block[i:j])
+                i = j
+
+        for fp_block in _scan_balanced("fp_line"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+            em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+            if sm and em:
+                crty_xs.extend([float(sm.group(1)), float(em.group(1))])
+                crty_ys.extend([float(sm.group(2)), float(em.group(2))])
+        for fp_block in _scan_balanced("fp_arc"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            for kw in ("start", "mid", "end"):
+                am = re.search(r'\(' + kw + r'\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+                if am:
+                    crty_xs.append(float(am.group(1)))
+                    crty_ys.append(float(am.group(2)))
+        for fp_block in _scan_balanced("fp_rect"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+            em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+            if sm and em:
+                crty_xs.extend([float(sm.group(1)), float(em.group(1))])
+                crty_ys.extend([float(sm.group(2)), float(em.group(2))])
+
+        if crty_xs:
+            min_x = min(min_x, min(crty_xs))
+            max_x = max(max_x, max(crty_xs))
+            min_y = min(min_y, min(crty_ys))
+            max_y = max(max_y, max(crty_ys))
+
         # If footprint is rotated 90/270, the placed bounding box swaps w/h
         # But we report in LOCAL coords (before rotation) so the placer can
         # apply rotation itself.

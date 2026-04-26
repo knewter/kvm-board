@@ -87,6 +87,53 @@ def parse(pcb_path: str) -> dict:
         ys_min = min(py - ph / 2 for _, py, _, ph in pads)
         ys_max = max(py + ph / 2 for _, py, _, ph in pads)
 
+        # Expand by F.CrtYd / B.CrtYd outline if present (real keep-out zone).
+        def _scan_balanced_local(opener: str) -> list[str]:
+            blocks_out: list[str] = []
+            i = 0
+            tag = "(" + opener
+            while True:
+                i = block.find(tag, i)
+                if i < 0:
+                    return blocks_out
+                depth = 0
+                j = i
+                while j < len(block):
+                    if block[j] == "(":
+                        depth += 1
+                    elif block[j] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                blocks_out.append(block[i:j])
+                i = j
+
+        crty_xs: list[float] = []
+        crty_ys: list[float] = []
+        for fp_block in _scan_balanced_local("fp_line"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            sm2 = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+            em2 = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+            if sm2 and em2:
+                crty_xs.extend([float(sm2.group(1)), float(em2.group(1))])
+                crty_ys.extend([float(sm2.group(2)), float(em2.group(2))])
+        for fp_block in _scan_balanced_local("fp_arc"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            for kw in ("start", "mid", "end"):
+                am2 = re.search(r'\(' + kw + r'\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
+                if am2:
+                    crty_xs.append(float(am2.group(1)))
+                    crty_ys.append(float(am2.group(2)))
+        if crty_xs:
+            xs_min = min(xs_min, min(crty_xs))
+            xs_max = max(xs_max, max(crty_xs))
+            ys_min = min(ys_min, min(crty_ys))
+            ys_max = max(ys_max, max(crty_ys))
+
         # Local bbox dimensions (before rotation). For overlays we use absolute
         # board-coord center + half-extents; rotation just spins the rectangle.
         local_w = xs_max - xs_min

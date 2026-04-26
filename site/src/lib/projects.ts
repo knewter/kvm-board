@@ -5,6 +5,7 @@ const tomlFiles = import.meta.glob('../projects/*.toml', { query: '?raw', import
 const mdxFiles = import.meta.glob('../projects/*.mdx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const csvFiles = import.meta.glob('../projects/*.csv', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const placementFiles = import.meta.glob('../projects/*-placement.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const drcFiles = import.meta.glob('../projects/*-drc.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 const slugFromPath = (p: string) => p.split('/').pop()!.replace(/\.[^.]+$/, '');
 
@@ -111,6 +112,23 @@ export interface Project {
   status_done: StatusItem[];
   status_todo: StatusItem[];
   placement?: Placement;
+  drc?: DrcSummary;
+}
+
+export interface DrcViolationGroup {
+  type: string;
+  description: string;
+  severity: string;
+  count: number;
+}
+
+export interface DrcSummary {
+  shorts: number;
+  unconnected: number;
+  parity: number;
+  total_violations: number;
+  by_type: DrcViolationGroup[];
+  date?: string;
 }
 
 function normalize(raw: any, slug: string): Project {
@@ -179,7 +197,51 @@ export function loadProject(slug: string): Project {
       break;
     }
   }
+
+  // Auto-load drc-results.json (KiCad CLI DRC export)
+  for (const [p, content] of Object.entries(drcFiles)) {
+    if (p.endsWith(`/${slug}-drc.json`)) {
+      try {
+        const raw = JSON.parse(content);
+        project.drc = summarizeDrc(raw);
+      } catch {}
+      break;
+    }
+  }
   return project;
+}
+
+function summarizeDrc(raw: any): DrcSummary {
+  const violations: any[] = raw.violations ?? [];
+  const unconnected: any[] = raw.unconnected_items ?? [];
+  const parity: any[] = raw.schematic_parity ?? [];
+
+  // KiCad encodes shorts as a violation type 'short' or similar; not all
+  // versions report it the same way. Treat any violation whose type or
+  // description mentions "short" as a short.
+  let shorts = 0;
+  const typeCounts = new Map<string, { description: string; severity: string; count: number }>();
+  for (const v of violations) {
+    const t = (v.type ?? 'unknown') as string;
+    const desc = (v.description ?? t) as string;
+    const sev = (v.severity ?? 'warning') as string;
+    if (/short|copper.*short|net.*short/i.test(t) || /short/i.test(desc)) shorts++;
+    const entry = typeCounts.get(t);
+    if (entry) entry.count++;
+    else typeCounts.set(t, { description: desc, severity: sev, count: 1 });
+  }
+  const by_type: DrcViolationGroup[] = [...typeCounts.entries()]
+    .map(([type, v]) => ({ type, description: v.description, severity: v.severity, count: v.count }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    shorts,
+    unconnected: unconnected.length,
+    parity: parity.length,
+    total_violations: violations.length,
+    by_type,
+    date: raw.date,
+  };
 }
 
 export function listProjects(): Project[] {
