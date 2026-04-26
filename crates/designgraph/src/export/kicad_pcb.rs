@@ -348,8 +348,8 @@ impl DesignGraph {
                 .unwrap_or(0)
         };
 
-        // Build ordered stackup for adjacency checks.
-        let stackup: Vec<String> = if let Some(ref su) = self.board.stackup {
+        // Validate that multilayer boards have a declared physical stackup.
+        let _stackup: Vec<String> = if let Some(ref su) = self.board.stackup {
             su.iter()
                 .map(|l| l.split(':').next().unwrap_or(l).to_string())
                 .collect()
@@ -368,29 +368,14 @@ impl DesignGraph {
             let net_id = net_index(&via.net);
             // Determine via type:
             // - F.Cu↔B.Cu = through-via (plain `via`)
-            // - Adjacent layers in stackup = blind via (`via blind`)
-            // - Non-adjacent inner layers = through-via (spans intermediate
-            //   layers; KiCad must treat it as blocking all layers it passes
-            //   through to avoid shorts on intermediate copper)
+            // - Any partial stack span = blind/buried via (`via blind`)
+            //
+            // Emitting non-F.Cu↔B.Cu spans as plain `via` makes KiCad treat
+            // them as through-vias, creating false F.Cu/B.Cu DRC conflicts and
+            // duplicate stacked-hole reports.
             let is_through = (via.layers.0 == "F.Cu" && via.layers.1 == "B.Cu")
                 || (via.layers.0 == "B.Cu" && via.layers.1 == "F.Cu");
-            let via_type = if is_through {
-                "via"
-            } else {
-                // Check if the two layers are adjacent in the stackup
-                let idx_a = stackup.iter().position(|l| l == &via.layers.0);
-                let idx_b = stackup.iter().position(|l| l == &via.layers.1);
-                match (idx_a, idx_b) {
-                    (Some(a), Some(b)) if (a as isize - b as isize).unsigned_abs() == 1 => {
-                        "via blind"
-                    }
-                    _ => {
-                        // Non-adjacent or unknown layers → emit as through-via
-                        // so KiCad blocks all intermediate layers
-                        "via"
-                    }
-                }
-            };
+            let via_type = if is_through { "via" } else { "via blind" };
             writeln!(
                 s,
                 "  ({via_type} (at {:.4} {:.4}) (size {:.4}) (drill {:.4}) (layers \"{}\" \"{}\") (net {net_id}))",
@@ -574,9 +559,9 @@ mod tests {
     }
 
     #[test]
-    fn non_adjacent_via_emitted_as_through() {
-        // A via spanning In1.Cu→B.Cu on a 4-layer board skips In2.Cu,
-        // so it must be emitted as a plain through-via, not blind.
+    fn non_outer_via_emitted_as_blind() {
+        // A via spanning In1.Cu→B.Cu must not be emitted as a plain
+        // through-via because it does not touch F.Cu.
         let mut dg = minimal_graph();
         if let Some(ref mut routing) = dg.routing {
             routing.vias.push(Via {
@@ -589,14 +574,10 @@ mod tests {
             });
         }
         let pcb = dg.to_kicad_pcb();
-        // In1.Cu→B.Cu is NOT adjacent (In2.Cu is between them) → through-via
         assert!(
-            pcb.contains("(via (at 103.0000 83.0000)"),
-            "Non-adjacent via should be plain through-via, not blind"
+            pcb.contains("(via blind (at 103.0000 83.0000)"),
+            "Non-outer via should be blind/buried, not through"
         );
-        // Should NOT enable blind vias header if the only non-F.Cu↔B.Cu via
-        // is non-adjacent (the other test's blind via is not present here,
-        // but the F.Cu→In1.Cu adjacent blind IS present via the other push).
     }
 
     #[test]

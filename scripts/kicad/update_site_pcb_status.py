@@ -47,17 +47,19 @@ def main() -> int:
         + "\n"
     )
 
+    clean = shorts == 0 and unconnected == 0 and violations == 0
+
     (site_dir / "pipeline-progress.json").write_text(
         json.dumps(
             {
                 "best_round": 0,
-                "best_score": float(shorts + unconnected),
+                "best_score": float(shorts + unconnected + violations),
                 "drc": {
                     "shorts": shorts,
                     "unconnected": unconnected,
                     "violations": violations,
                 },
-                "status": "done" if shorts == 0 and unconnected == 0 else "needs_attention",
+                "status": "done" if clean else "needs_attention",
                 "steps": [
                     {
                         "details": {"source": "hardware/kvm-carrier.kicad_pcb"},
@@ -72,7 +74,7 @@ def main() -> int:
                             "violations": violations,
                         },
                         "name": "KiCad DRC",
-                        "status": "done",
+                        "status": "done" if clean else "needs_attention",
                         "tool": "drc",
                     },
                     {

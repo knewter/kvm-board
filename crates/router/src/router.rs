@@ -4403,6 +4403,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         fragment_index: NetFragmentIndex::default(),
         failure_records,
     };
+    result.canonicalize_vias(config);
     result.refresh_fragment_index(config);
     result
 }
@@ -6168,6 +6169,10 @@ impl RoutingResult {
         self.fragment_index = NetFragmentIndex::from_routing_result(self, config);
     }
 
+    fn canonicalize_vias(&mut self, config: &RoutingConfig) {
+        self.vias = canonicalize_via_results(std::mem::take(&mut self.vias), config);
+    }
+
     fn push_failure_record(
         &mut self,
         net_name: impl Into<String>,
@@ -6186,6 +6191,58 @@ impl RoutingResult {
             blockers,
         });
     }
+}
+
+fn canonicalize_via_results(vias: Vec<ViaResult>, config: &RoutingConfig) -> Vec<ViaResult> {
+    use std::collections::HashMap;
+
+    let layer_index = |name: &str| -> Option<usize> {
+        config
+            .stackup
+            .layer_names
+            .iter()
+            .position(|layer| layer == name)
+    };
+
+    let mut out: Vec<ViaResult> = Vec::with_capacity(vias.len());
+    let mut by_site: HashMap<(i64, i64, String), usize> = HashMap::new();
+
+    for via in vias {
+        let key = (
+            (via.x * 10_000.0).round() as i64,
+            (via.y * 10_000.0).round() as i64,
+            via.net_name.clone(),
+        );
+
+        if let Some(&idx) = by_site.get(&key) {
+            let existing = &mut out[idx];
+            let Some(a0) = layer_index(&existing.layers.0) else {
+                continue;
+            };
+            let Some(a1) = layer_index(&existing.layers.1) else {
+                continue;
+            };
+            let Some(b0) = layer_index(&via.layers.0) else {
+                continue;
+            };
+            let Some(b1) = layer_index(&via.layers.1) else {
+                continue;
+            };
+            let lo = a0.min(a1).min(b0.min(b1));
+            let hi = a0.max(a1).max(b0.max(b1));
+            existing.layers = (
+                config.stackup.layer_names[lo].clone(),
+                config.stackup.layer_names[hi].clone(),
+            );
+            existing.diameter = existing.diameter.max(via.diameter);
+            existing.drill = existing.drill.max(via.drill);
+        } else {
+            by_site.insert(key, out.len());
+            out.push(via);
+        }
+    }
+
+    out
 }
 
 fn signal_layer_index(stackup: &crate::geometry::Stackup, layer_name: &str) -> Option<u8> {
@@ -9057,6 +9114,7 @@ pub fn route_design_v2_with_debug(
     // main routes and vias.
     result.routes.splice(0..0, fanout_route_results);
     result.vias.splice(0..0, fanout_via_results);
+    result.canonicalize_vias(config);
     result.refresh_fragment_index(config);
 
     // 3b. Pre-power_vias sweep: clean the obstacle view before power_vias
@@ -9119,6 +9177,7 @@ pub fn route_design_v2_with_debug(
         );
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);
+        result.canonicalize_vias(config);
         eprintln!(
             "  Power vias: {} added ({} total)",
             result.vias.len() - before,
@@ -9579,6 +9638,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r1_pins,
                 },
@@ -9587,6 +9647,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r2_pins,
                 },
@@ -9699,6 +9760,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r1_pins,
                 },
@@ -9707,6 +9769,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r2_pins,
                 },
@@ -9847,6 +9910,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r1_pins,
                 },
@@ -9855,6 +9919,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r2_pins,
                 },
@@ -9863,6 +9928,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r3_pins,
                 },
@@ -9871,6 +9937,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r4_pins,
                 },
@@ -9998,6 +10065,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("n1"),
                 },
@@ -10006,6 +10074,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("n1"),
                 },
@@ -10014,6 +10083,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("n2"),
                 },
@@ -10022,6 +10092,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("n2"),
                 },
@@ -10030,6 +10101,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("n3"),
                 },
@@ -10038,6 +10110,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("n3"),
                 },
@@ -10126,6 +10199,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "Resistor_SMD:R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: pl,
             });
@@ -10134,6 +10208,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "Resistor_SMD:R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: pr,
             });
@@ -10173,6 +10248,7 @@ mod tests {
             value: "R".to_string(),
             footprint: "Resistor_SMD:R_0402".to_string(),
             mpn: None,
+            model: None,
             subcircuit: None,
             pins: pvt,
         });
@@ -10181,6 +10257,7 @@ mod tests {
             value: "R".to_string(),
             footprint: "Resistor_SMD:R_0402".to_string(),
             mpn: None,
+            model: None,
             subcircuit: None,
             pins: pvb,
         });
@@ -10311,6 +10388,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r1_pins,
                 },
@@ -10319,6 +10397,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r2_pins,
                 },
@@ -10327,6 +10406,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r3_pins,
                 },
@@ -10335,6 +10415,7 @@ mod tests {
                     value: "10k".to_string(),
                     footprint: "Resistor_SMD:R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: r4_pins,
                 },
@@ -10440,6 +10521,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("d1"),
                 },
@@ -10448,6 +10530,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("d1"),
                 },
@@ -10456,6 +10539,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("d2"),
                 },
@@ -10464,6 +10548,7 @@ mod tests {
                     value: "R".to_string(),
                     footprint: "R_0402".to_string(),
                     mpn: None,
+                    model: None,
                     subcircuit: None,
                     pins: mk("d2"),
                 },
@@ -10602,6 +10687,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: mk(net),
             });
@@ -10610,6 +10696,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: mk(net),
             });
@@ -10698,6 +10785,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: mk(&net),
             });
@@ -10706,6 +10794,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: mk(&net),
             });
@@ -10748,6 +10837,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: mk(&net),
             });
@@ -10756,6 +10846,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: mk(&net),
             });
@@ -10860,6 +10951,7 @@ mod tests {
             value: "BGA".to_string(),
             footprint: "Package_BGA:BGA-64_8x8_5.0x5.0mm_P0.5mm".to_string(),
             mpn: None,
+            model: None,
             subcircuit: None,
             pins: hub_pins,
         });
@@ -10924,6 +11016,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: pl,
             });
@@ -10932,6 +11025,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins: pr,
             });
@@ -10952,6 +11046,7 @@ mod tests {
                 value: "R".to_string(),
                 footprint: "R_0402".to_string(),
                 mpn: None,
+                model: None,
                 subcircuit: None,
                 pins,
             });

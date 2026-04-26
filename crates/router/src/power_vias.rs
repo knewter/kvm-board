@@ -128,11 +128,11 @@ fn stacked_or_single_via_layers(
     bot: &str,
     all_layers: &[String],
 ) -> Vec<(String, String)> {
-    let stack = stacked_via_layers(top, bot, all_layers);
-    if stack.is_empty() {
-        vec![(top.to_string(), bot.to_string())]
-    } else {
-        stack
+    let top_idx = all_layers.iter().position(|layer| layer == top);
+    let bot_idx = all_layers.iter().position(|layer| layer == bot);
+    match (top_idx, bot_idx) {
+        (Some(a), Some(b)) if a > b => vec![(bot.to_string(), top.to_string())],
+        _ => vec![(top.to_string(), bot.to_string())],
     }
 }
 
@@ -748,12 +748,10 @@ pub fn place_power_vias_bounded_with_access_plan(
             (Some(a), Some(b)) => (a.min(b), a.max(b)),
             _ => return true, // unknown layer — be conservative
         };
-        // KiCad export emits adjacent-layer pairs as blind vias and
-        // non-adjacent pairs as through-vias (spanning every copper
-        // layer). Mirror that here so the collision check matches the
-        // real geometry: a "F.Cu→In2.Cu" via with non-adjacent endpoints
-        // is treated as spanning ALL layers, not just F.Cu/In1.Cu/In2.Cu.
-        let is_through_export = (b - t) > 1;
+        // KiCad export emits only F.Cu↔B.Cu as through-vias. Partial
+        // non-adjacent spans are blind/buried and only block the layers
+        // physically between their endpoints.
+        let is_through_export = t == 0 && b == layer_order.len().saturating_sub(1);
         if is_through_export {
             return true; // physical via touches every layer
         }
@@ -1482,9 +1480,9 @@ mod tests {
     #[test]
     fn places_gnd_via_near_smd_pad() {
         // GND plane on In2.Cu, 4-layer stack F.Cu/In1.Cu/In2.Cu/B.Cu.
-        // Stacked-microvia decomposition emits 2 vias at the same (x, y):
-        // F.Cu→In1.Cu and In1.Cu→In2.Cu — instead of one F.Cu→In2.Cu via
-        // that KiCad would (incorrectly) export as a through-via.
+        // Emit one layer-span blind/buried via instead of a stacked
+        // same-coordinate microvia pair; the exporter is responsible for
+        // preserving the non-through layer span.
         let mut pad_positions = HashMap::new();
         pad_positions.insert(
             "GND".to_string(),
@@ -1494,22 +1492,18 @@ mod tests {
         let pv = place_power_vias(&[], &[], &pad_positions, &gnd_plane_map(), &stackup);
         assert_eq!(
             pv.vias.len(),
-            2,
-            "GND F.Cu→In2.Cu should emit 2 stacked microvias"
+            1,
+            "GND F.Cu→In2.Cu should emit one layer-span via"
         );
         // All vias share the same (x, y)
         for v in &pv.vias {
             let dist = ((v.x - 10.0).powi(2) + (v.y - 10.0).powi(2)).sqrt();
             assert!(dist < 2.0, "via should be near the GND pad");
         }
-        // Verify the stack: (F.Cu, In1.Cu) + (In1.Cu, In2.Cu)
+        // Verify the span: F.Cu→In2.Cu
         assert_eq!(
             pv.vias[0].layers,
-            ("F.Cu".to_string(), "In1.Cu".to_string())
-        );
-        assert_eq!(
-            pv.vias[1].layers,
-            ("In1.Cu".to_string(), "In2.Cu".to_string())
+            ("F.Cu".to_string(), "In2.Cu".to_string())
         );
     }
 
@@ -1784,8 +1778,8 @@ mod tests {
 
         assert_eq!(
             gnd_vias.len(),
-            3,
-            "BGA-interior GND pad should emit 3 vias (escape + stacked plane drop), got {}",
+            2,
+            "BGA-interior GND pad should emit 2 vias (escape + plane drop), got {}",
             gnd_vias.len()
         );
 

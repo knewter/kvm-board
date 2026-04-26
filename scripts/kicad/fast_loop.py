@@ -367,9 +367,9 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     # GND pour on F.Cu and B.Cu (signal layers)
     for layer in ["F.Cu", "B.Cu"]:
         zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "{layer}") (hatch edge 0.5)
-    (connect_pads (clearance 0.15))
+    (connect_pads yes (clearance 0.15))
     (min_thickness 0.1)
-    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (fill yes (thermal_gap 0) (thermal_bridge_width 0))
     (polygon (pts
       (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
       (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
@@ -378,9 +378,9 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
 
     # GND plane on In1.Cu
     zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "In1.Cu") (hatch edge 0.5)
-    (connect_pads (clearance 0.15))
+    (connect_pads yes (clearance 0.15))
     (min_thickness 0.1)
-    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (fill yes (thermal_gap 0) (thermal_bridge_width 0))
     (polygon (pts
       (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
       (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})

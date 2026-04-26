@@ -56,6 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             value: d.name.clone(),
             footprint: String::new(),
             mpn: None,
+            model: None,
             subcircuit: None,
             pins: indexmap::IndexMap::new(),
         })
