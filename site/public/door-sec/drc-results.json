@@ -1,0 +1,244 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-04-26T14:48:13",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.99.0",
+    "schematic_parity": [],
+    "source": "door-sec_r2.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "Track [GND] on F.Cu, length 34.1038 mm",
+                    "pos": {
+                        "x": 30.2336,
+                        "y": 79.735
+                    },
+                    "uuid": "9bc51b56-fb1e-4cfb-b542-d89c17f517eb"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "PTH pad 18 [unconnected-(J1-Pad18)] of J1",
+                    "pos": {
+                        "x": 29.1086,
+                        "y": 70.7
+                    },
+                    "uuid": "1a5bb895-f2a6-4435-b898-214e1cfe9a90"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "PTH pad 18 [unconnected-(J2-Pad18)] of J2",
+                    "pos": {
+                        "x": 13.6418,
+                        "y": 70.7
+                    },
+                    "uuid": "bb25e917-8f4f-476a-b39b-9915a1b77619"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [LATCH_OUT] on F.Cu, length 11.0200 mm",
+                    "pos": {
+                        "x": 50.54,
+                        "y": 15.375
+                    },
+                    "uuid": "8f16a5d8-d4c2-4072-b058-1c531c205e9d"
+                },
+                {
+                    "description": "NPTH pad of J4",
+                    "pos": {
+                        "x": 50.54,
+                        "y": 16.54
+                    },
+                    "uuid": "73a7c0ff-f844-4491-99f3-0c250306d1e8"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 8.6250 mm",
+                    "pos": {
+                        "x": 34.0101,
+                        "y": 29.3742
+                    },
+                    "uuid": "a1f3029b-8ff7-48a6-ba71-413ceab7acac"
+                },
+                {
+                    "description": "NPTH pad of J3",
+                    "pos": {
+                        "x": 34.0101,
+                        "y": 30.5392
+                    },
+                    "uuid": "1e4c1f3f-1583-4c39-abef-c88332abefbb"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "Segment of J1 on F.Silkscreen",
+                    "pos": {
+                        "x": 27.7286,
+                        "y": 28.79
+                    },
+                    "uuid": "93984d9f-5748-4f85-a33c-3eba6a8ddde4"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "Segment of J1 on F.Silkscreen",
+                    "pos": {
+                        "x": 30.4886,
+                        "y": 28.79
+                    },
+                    "uuid": "e732a833-0ef0-4488-99eb-79c11e76eaa0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 12.2618,
+                        "y": 28.79
+                    },
+                    "uuid": "8c12b7b5-cfdf-4e0f-b010-e38338277507"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 70.0
+                    },
+                    "uuid": "ba559d16-19b7-45d1-8bcf-b08371b3a94b"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 15.0218,
+                        "y": 28.79
+                    },
+                    "uuid": "49ace145-0568-45ca-98ee-33ab4d42acf5"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        }
+    ]
+}

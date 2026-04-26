@@ -1,0 +1,51 @@
+[board]
+name = "door-sec"
+description = "Door Security Controller — ESP32-S3-DevKitC carrier"
+revision = "0.1.0"
+width = 80.0
+height = 70.0
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[imports]
+ds = "circuits/door-sec.toml"
+
+# Standard 2-layer through-hole via
+[[stackup_vias]]
+name = "v_thru"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.6
+drill = 0.3
+clearance = 0.15
+
+# ── Power rails (board-level merging) ────────────────────────────────
+
+[[net]]
+name = "+3V3"
+pins = []
+class = "power"
+
+[[net]]
+name = "+12V"
+pins = []
+class = "power"
+
+[[net]]
+name = "GND"
+pins = []
+class = "power"
+
+# ── Logic / I/O nets ─────────────────────────────────────────────────
+
+[[net]]
+name = "LATCH_DRIVE"
+pins = []
+
+[[net]]
+name = "LATCH_OUT"
+pins = []
+
+[[net]]
+name = "REED_SENSE"
+pins = []

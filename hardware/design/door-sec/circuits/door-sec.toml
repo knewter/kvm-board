@@ -1,0 +1,191 @@
+[subcircuit]
+name = "Door Security"
+description = "ESP32-DevKitC socket + 12V latch driver (low-side N-MOSFET) + reed switch input"
+
+[ports]
+V3_3 = "+3V3"
+V12 = "+12V"
+GND = "GND"
+LATCH_DRIVE = "LATCH_DRIVE"
+LATCH_OUT = "LATCH_OUT"
+REED_SENSE = "REED_SENSE"
+
+# ── ESP32-S3-DevKitC-1 module socket (1x22 pin headers, single row) ──
+
+[[component]]
+ref = "J1"
+value = "ESP32-Header1"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical"
+mpn = "PinHeader_1x22_2.54mm"
+
+[[component]]
+ref = "J2"
+value = "ESP32-Header2"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical"
+mpn = "PinHeader_1x22_2.54mm"
+
+# ── Screw terminals: 12V in, latch out, reed switch in ────────────────
+
+[[component]]
+ref = "J3"
+value = "12V_IN"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+[[component]]
+ref = "J4"
+value = "LATCH_OUT"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+[[component]]
+ref = "J5"
+value = "REED_IN"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+# ── Latch driver: low-side N-MOSFET + flyback diode ──────────────────
+
+[[component]]
+ref = "Q1"
+value = "AO3400A"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+mpn = "AO3400A"
+pins = { "1" = "G", "2" = "S", "3" = "D" }
+
+[[component]]
+ref = "D1"
+value = "1N4007"
+footprint = "Diode_SMD:D_SMA"
+mpn = "1N4007"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "R1"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+[[component]]
+ref = "R2"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# ── Status LED ────────────────────────────────────────────────────────
+
+[[component]]
+ref = "D2"
+value = "LED_GREEN"
+footprint = "LED_SMD:LED_0805_2012Metric"
+mpn = "LTST-C170KGKT"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "R3"
+value = "1k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-071KL"
+
+# ── Decoupling caps on the 12V rail ──────────────────────────────────
+
+[[component]]
+ref = "C1"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C2"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+# ── Nets ──────────────────────────────────────────────────────────────
+
+# ESP32-DevKitC pin 1 = 3V3, pin 22 = GND on each header
+[[net]]
+name = "ESP32_3V3_J1"
+pins = ["J1.1"]
+port = "V3_3"
+
+[[net]]
+name = "ESP32_3V3_J2"
+pins = ["J2.1"]
+port = "V3_3"
+
+[[net]]
+name = "ESP32_GND_J1"
+pins = ["J1.22"]
+port = "GND"
+
+[[net]]
+name = "ESP32_GND_J2"
+pins = ["J2.22"]
+port = "GND"
+
+# 12V input from screw terminal
+[[net]]
+name = "V12_RAIL"
+pins = ["J3.1", "C1.1", "C2.1", "J4.1", "D1.1"]
+port = "V12"
+
+[[net]]
+name = "V12_GND"
+pins = ["J3.2", "C1.2", "C2.2"]
+port = "GND"
+
+# ESP32 GPIO5 → R1 → MOSFET gate (with R2 pull-down to GND)
+# Picked GPIO5 = J1 pin 5 on the dev kit (arbitrary safe-boot GPIO)
+[[net]]
+name = "LATCH_DRIVE"
+pins = ["J1.5", "R1.1"]
+port = "LATCH_DRIVE"
+
+[[net]]
+name = "Q1_GATE"
+pins = ["R1.2", "Q1.1", "R2.1"]
+
+[[net]]
+name = "Q1_GATE_PD_GND"
+pins = ["R2.2"]
+port = "GND"
+
+# Q1 source → GND (low-side switch)
+[[net]]
+name = "Q1_SOURCE_GND"
+pins = ["Q1.2"]
+port = "GND"
+
+# Q1 drain → latch low-side terminal + flyback diode anode
+[[net]]
+name = "LATCH_LOW"
+pins = ["Q1.3", "D1.2", "J4.2"]
+port = "LATCH_OUT"
+
+# Reed switch: J5.1 = signal (pull-up to 3V3 via R_pullup omitted, ESP32 internal),
+# J5.2 = GND. Routed to GPIO6 = J1 pin 6.
+[[net]]
+name = "REED_SIGNAL"
+pins = ["J5.1", "J1.6"]
+port = "REED_SENSE"
+
+[[net]]
+name = "REED_GND"
+pins = ["J5.2"]
+port = "GND"
+
+# Status LED on +3V3: D2.A → R3 → +3V3, D2.K → ESP32 GPIO7 (J1.7)
+# (LED on when GPIO7 low — common pattern)
+[[net]]
+name = "LED_PWR"
+pins = ["R3.1"]
+port = "V3_3"
+
+[[net]]
+name = "LED_RES_TO_LED_A"
+pins = ["R3.2", "D2.2"]
+
+[[net]]
+name = "LED_K_TO_GPIO7"
+pins = ["D2.1", "J1.7"]
