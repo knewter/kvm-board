@@ -1,63 +1,170 @@
 slug = "greenhouse-ctl"
 code = "GH-01"
 name = "Greenhouse Controller"
-tagline = "ESP32-based environmental controller for a hobby greenhouse — temp, humidity, soil moisture, fan and pump control over Wi-Fi."
-status = "concept"
+tagline = "ESP32-S3 environmental controller — fan/pump drivers, dual SSR breakouts, 4 soil-moisture inputs, I2C SHT41 sensor."
+status = "designed"
 description_mdx = "greenhouse-ctl.mdx"
 
+[hero]
+glb = "/greenhouse-ctl/greenhouse-ctl.glb"
+
+[architecture]
+mermaid = """
+flowchart LR
+    USB[USB-C 5V via DevKitC]
+    ESP[ESP32-S3-DevKitC]
+    V12[12V Screw Terminal]
+    Q1[N-MOSFET<br/>AO3400A]
+    Q2[N-MOSFET<br/>AO3400A]
+    SSR1[SSR Heater]
+    SSR2[SSR Light]
+    SHT[SHT41<br/>I2C Sensor]
+    Soil[4x Soil Probes]
+
+    USB --> ESP
+    V12 --> Q1
+    V12 --> Q2
+    ESP -->|GP5| Q1
+    ESP -->|GP6| Q2
+    Q1 --> Fan
+    Q2 --> Pump
+    ESP -->|GP7+R| SSR1
+    ESP -->|GP8+R| SSR2
+    ESP <-->|I2C| SHT
+    Soil -->|ADC| ESP
+"""
+
 [[spec]]
-key = "MCU"
+key = "MCU Module"
 code = "ES-01"
-value = "ESP32-S3-WROOM-1"
-note = "Wi-Fi + BLE, dual core Xtensa LX7"
+value = "ESP32-S3-DevKitC-1"
+note = "Plugs into 2x 1x22 pin headers (J1/J2)"
 
 [[spec]]
-key = "Temp/Humidity"
-code = "EN-01"
-value = "SHT41"
-note = "I²C, ±0.2°C, ±1.5% RH"
-
-[[spec]]
-key = "Soil Moisture"
-code = "EN-02"
-value = "Capacitive, 4× channels"
-note = "Analog, screw-terminal probes"
-
-[[spec]]
-key = "Fan / Pump"
+key = "DC Drivers"
 code = "DR-01"
-value = "DRV8231 ×2"
-note = "DC motor driver, 3.7A"
+value = "AO3400A ×2 + 1N4007 flyback"
+note = "Low-side switches for 12V fan + pump (J4/J5)"
 
 [[spec]]
-key = "AC Mains"
+key = "AC Drivers"
 code = "DR-02"
-value = "Solid-state relay ×2"
-note = "Heater + grow light, 240VAC isolated"
+value = "Off-board SSR breakouts ×2"
+note = "GPIO + 330R current-limit drives SSR LED directly (J6/J7)"
 
 [[spec]]
-key = "Web UI"
-code = "UI-01"
-value = "ESPAsyncWebServer + Preact"
-note = "Local-first; optional MQTT bridge"
+key = "Sensors"
+code = "SE-01"
+value = "SHT41 (I2C) + 4× capacitive soil probes (ADC)"
+note = "I2C bus on J9, soil probes on J8 (ESP32 ADC channels)"
+
+[[spec]]
+key = "Power"
+code = "PW-01"
+value = "USB-C (logic) + 12V terminal (DC loads)"
+note = "Two isolated rails — logic stays alive if 12V drops"
+
+[[spec]]
+key = "Board"
+code = "PB-01"
+value = "2-layer, 100 × 75 mm"
+note = "24 components, auto-routed (1 short remaining)"
 
 [[feature]]
 id = "GH-F1"
-title = "Local control"
-description = "Schedules and thresholds run on-device — no cloud dependency."
+title = "Auto-routed via the same pipeline"
+description = "Generated from a 24-component designgraph TOML through the Rust place→route→DRC pipeline."
 
 [[feature]]
 id = "GH-F2"
-title = "MQTT bridge"
-description = "Publishes telemetry to Home Assistant or Node-RED if configured."
+title = "Two driver families"
+description = "Low-side N-MOSFETs for inductive 12V loads (fan/pump) with flyback diodes; current-limited GPIO drives for off-board SSRs (heater/light)."
 
 [[feature]]
 id = "GH-F3"
-title = "OTA firmware"
-description = "ArduinoOTA with signed binary updates."
+title = "Local-first"
+description = "Schedules and thresholds run on the ESP32. MQTT bridge optional via firmware."
+
+[[feature]]
+id = "GH-F4"
+title = "Modular sensors"
+description = "SHT41 on a 4-pin I2C header you can replace with any other I2C sensor. 4 ADC channels on a single 8-pin terminal for capacitive moisture probes."
 
 [wiring]
 sheets = []
+notes = "Schematic generation TODO — designgraph→PCB path is solid; designgraph→schematic is the next pipeline step."
 
 [mech]
-notes = "Concept only — schematic, BOM, and PCB layout not yet drawn."
+notes = "2-layer, 100 × 75 mm. 65 traces routed, 23 vias, 0 unconnected, 1 short to clean up. Pipeline path: TOML → place → legalize → route → DRC."
+pcb_top = "/greenhouse-ctl/pcb-3d-top.png"
+pcb_bottom = "/greenhouse-ctl/pcb-3d-bottom.png"
+copper_layers = "/greenhouse-ctl/pcb-all-layers.svg"
+glb = "/greenhouse-ctl/greenhouse-ctl.glb"
+dimensions_mm = [100, 75]
+layers = 2
+
+[[mech.xray]]
+id = "fsilk"
+label = "F.Silkscreen"
+file = "/greenhouse-ctl/layer-fsilk.svg"
+default = true
+color = "#fff"
+
+[[mech.xray]]
+id = "fcu"
+label = "F.Cu"
+file = "/greenhouse-ctl/layer-fcu.svg"
+default = true
+color = "#c83232"
+
+[[mech.xray]]
+id = "bcu"
+label = "B.Cu"
+file = "/greenhouse-ctl/layer-bcu.svg"
+default = true
+color = "#3296c8"
+
+[[mech.xray]]
+id = "bsilk"
+label = "B.Silkscreen"
+file = "/greenhouse-ctl/layer-bsilk.svg"
+default = false
+color = "#fff"
+
+[[mech.xray]]
+id = "edge"
+label = "Edge Cuts"
+file = "/greenhouse-ctl/layer-edge.svg"
+default = true
+color = "#ffeb3b"
+locked = true
+
+[[instructions]]
+phase = "Order PCB"
+tools = ["JLCPCB account"]
+steps = [
+  "Run `target/release/pipeline hardware/design/greenhouse-ctl/main.toml hardware/design/greenhouse-ctl/greenhouse-ctl.kicad_pcb --rounds 5` to regenerate.",
+  "Open in KiCad, clean any remaining DRC warnings.",
+  "Export gerbers; upload to JLCPCB. 2-layer, 1.6mm, qty 5 → ~$15.",
+]
+
+[[instructions]]
+phase = "Source parts"
+tools = ["LCSC cart"]
+steps = [
+  "Use site/src/projects/greenhouse-ctl-bom.csv. ~$5 in passives + screw terminals.",
+  "Order ESP32-S3-DevKitC-1 separately (~$8).",
+  "Order off-board SSRs (Crydom or similar, depends on your AC load — 10A typical).",
+]
+
+[[instructions]]
+phase = "Assemble"
+tools = ["Soldering iron", "Solder paste (optional)", "Tweezers"]
+steps = [
+  "Hand-solder the SOT-23 MOSFETs (Q1, Q2) and SMA diodes (D1, D2) first.",
+  "Hand-solder all 0402 passives.",
+  "Reflow or hand-solder the 0805 cap (C2) and LED (D3).",
+  "Solder the 1x22 pin headers (J1, J2) for the DevKitC socket.",
+  "Solder the screw terminals (J3-J8) and the 1x4 I2C header (J9) last.",
+  "Plug in the ESP32-S3-DevKitC-1 module and a SHT41 breakout on J9.",
+]

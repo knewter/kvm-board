@@ -1,0 +1,5913 @@
+(kicad_pcb (version 20240108) (generator "designgraph") (generator_version "0.1")
+
+  (general
+    (thickness 1.6)
+    (legacy_teardrops no)
+  )
+
+  (layers
+    (0 "F.Cu" signal)
+    (31 "B.Cu" signal)
+    (32 "B.Adhes" user)
+    (33 "F.Adhes" user)
+    (34 "B.Paste" user)
+    (35 "F.Paste" user)
+    (36 "B.SilkS" user)
+    (37 "F.SilkS" user)
+    (38 "B.Mask" user)
+    (39 "F.Mask" user)
+    (40 "Dwgs.User" user)
+    (41 "Cmts.User" user)
+    (42 "Eco1.User" user)
+    (43 "Eco2.User" user)
+    (44 "Edge.Cuts" user)
+    (45 "Margin" user)
+    (46 "B.CrtYd" user)
+    (47 "F.CrtYd" user)
+    (48 "B.Fab" user)
+    (49 "F.Fab" user)
+  )
+
+  (setup
+    (pad_to_mask_clearance 0)
+  )
+
+  (net 0 "")
+  (net 1 "+3V3")
+  (net 2 "GND")
+  (net 3 "+12V")
+  (net 4 "FAN_DRIVE")
+  (net 5 "/gh/Q1_GATE")
+  (net 6 "/gh/FAN_LOW")
+  (net 7 "PUMP_DRIVE")
+  (net 8 "/gh/Q2_GATE")
+  (net 9 "/gh/PUMP_LOW")
+  (net 10 "SSR_HEATER")
+  (net 11 "/gh/SSR_HEATER_OUT")
+  (net 12 "SSR_LIGHT")
+  (net 13 "/gh/SSR_LIGHT_OUT")
+  (net 14 "SOIL_A0")
+  (net 15 "SOIL_A1")
+  (net 16 "SOIL_A2")
+  (net 17 "SOIL_A3")
+  (net 18 "I2C_SDA")
+  (net 19 "I2C_SCL")
+  (net 20 "/gh/LED_R_TO_LED_A")
+  (net 21 "/gh/LED_K_TO_GPIO")
+  (net 22 "unconnected-(J1-Pad16)")
+  (net 23 "unconnected-(J1-Pad17)")
+  (net 24 "unconnected-(J1-Pad18)")
+  (net 25 "unconnected-(J1-Pad19)")
+  (net 26 "unconnected-(J1-Pad2)")
+  (net 27 "unconnected-(J1-Pad20)")
+  (net 28 "unconnected-(J1-Pad21)")
+  (net 29 "unconnected-(J1-Pad3)")
+  (net 30 "unconnected-(J1-Pad4)")
+  (net 31 "unconnected-(J2-Pad10)")
+  (net 32 "unconnected-(J2-Pad11)")
+  (net 33 "unconnected-(J2-Pad12)")
+  (net 34 "unconnected-(J2-Pad13)")
+  (net 35 "unconnected-(J2-Pad14)")
+  (net 36 "unconnected-(J2-Pad15)")
+  (net 37 "unconnected-(J2-Pad16)")
+  (net 38 "unconnected-(J2-Pad17)")
+  (net 39 "unconnected-(J2-Pad18)")
+  (net 40 "unconnected-(J2-Pad19)")
+  (net 41 "unconnected-(J2-Pad2)")
+  (net 42 "unconnected-(J2-Pad20)")
+  (net 43 "unconnected-(J2-Pad21)")
+  (net 44 "unconnected-(J2-Pad3)")
+  (net 45 "unconnected-(J2-Pad4)")
+  (net 46 "unconnected-(J2-Pad5)")
+  (net 47 "unconnected-(J2-Pad6)")
+  (net 48 "unconnected-(J2-Pad7)")
+  (net 49 "unconnected-(J2-Pad8)")
+  (net 50 "unconnected-(J2-Pad9)")
+
+  (net_class "Default" ""
+    (clearance 0.1)
+    (trace_width 0.1)
+    (via_dia 0.45)
+    (via_drill 0.2)
+    (uvia_dia 0.25)
+    (uvia_drill 0.15)
+  )
+
+  (gr_line (start 0.0000 0.0000) (end 100.0000 0.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+  (gr_line (start 100.0000 0.0000) (end 100.0000 75.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+  (gr_line (start 100.0000 75.0000) (end 0.0000 75.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+  (gr_line (start 0.0000 75.0000) (end 0.0000 0.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+
+	(footprint "PinHeader_1x22_P2.54mm_Vertical"
+			(at 34.4877 27.5200 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Through hole straight pin header, 1x22, 2.54mm pitch, single row")
+		(tags "Through hole pin header THT 1x22 2.54mm single row")
+		(property "Reference" "J1"
+			(at 0 -2.38 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "ESP32-Header1"
+			(at 0 55.72 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.38 -1.38)
+			(end 0 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 0)
+			(end -1.38 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 1.27)
+			(end -1.38 54.72)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 1.27)
+			(end 1.38 1.27)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 54.72)
+			(end 1.38 54.72)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.38 1.27)
+			(end 1.38 54.72)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.77 -1.78)
+			(end 1.77 55.12)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.27 -0.635)
+			(end -0.635 -1.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.27 54.61)
+			(end -1.27 -0.635)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -0.635 -1.27)
+			(end 1.27 -1.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1.27 -1.27)
+			(end 1.27 54.61)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1.27 54.61)
+			(end -1.27 54.61)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 26.67 90)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" thru_hole rect
+			(at 0 0)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "+3V3")
+		)
+		(pad "2" thru_hole circle
+			(at 0 2.54)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad2)")
+		)
+		(pad "3" thru_hole circle
+			(at 0 5.08)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad3)")
+		)
+		(pad "4" thru_hole circle
+			(at 0 7.62)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad4)")
+		)
+		(pad "5" thru_hole circle
+			(at 0 10.16)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "FAN_DRIVE")
+		)
+		(pad "6" thru_hole circle
+			(at 0 12.7)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "PUMP_DRIVE")
+		)
+		(pad "7" thru_hole circle
+			(at 0 15.24)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SSR_HEATER")
+		)
+		(pad "8" thru_hole circle
+			(at 0 17.78)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SSR_LIGHT")
+		)
+		(pad "9" thru_hole circle
+			(at 0 20.32)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A0")
+		)
+		(pad "10" thru_hole circle
+			(at 0 22.86)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A1")
+		)
+		(pad "11" thru_hole circle
+			(at 0 25.4)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A2")
+		)
+		(pad "12" thru_hole circle
+			(at 0 27.94)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A3")
+		)
+		(pad "13" thru_hole circle
+			(at 0 30.48)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "I2C_SDA")
+		)
+		(pad "14" thru_hole circle
+			(at 0 33.02)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "I2C_SCL")
+		)
+		(pad "15" thru_hole circle
+			(at 0 35.56)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "/gh/LED_K_TO_GPIO")
+		)
+		(pad "16" thru_hole circle
+			(at 0 38.1)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad16)")
+		)
+		(pad "17" thru_hole circle
+			(at 0 40.64)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad17)")
+		)
+		(pad "18" thru_hole circle
+			(at 0 43.18)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad18)")
+		)
+		(pad "19" thru_hole circle
+			(at 0 45.72)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad19)")
+		)
+		(pad "20" thru_hole circle
+			(at 0 48.26)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad20)")
+		)
+		(pad "21" thru_hole circle
+			(at 0 50.8)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J1-Pad21)")
+		)
+		(pad "22" thru_hole circle
+			(at 0 53.34)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x22_P2.54mm_Vertical.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "PinHeader_1x22_P2.54mm_Vertical"
+			(at 18.5356 27.5200 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Through hole straight pin header, 1x22, 2.54mm pitch, single row")
+		(tags "Through hole pin header THT 1x22 2.54mm single row")
+		(property "Reference" "J2"
+			(at 0 -2.38 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "ESP32-Header2"
+			(at 0 55.72 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.38 -1.38)
+			(end 0 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 0)
+			(end -1.38 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 1.27)
+			(end -1.38 54.72)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 1.27)
+			(end 1.38 1.27)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 54.72)
+			(end 1.38 54.72)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.38 1.27)
+			(end 1.38 54.72)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.77 -1.78)
+			(end 1.77 55.12)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.27 -0.635)
+			(end -0.635 -1.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.27 54.61)
+			(end -1.27 -0.635)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -0.635 -1.27)
+			(end 1.27 -1.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1.27 -1.27)
+			(end 1.27 54.61)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1.27 54.61)
+			(end -1.27 54.61)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 26.67 90)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" thru_hole rect
+			(at 0 0)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "+3V3")
+		)
+		(pad "2" thru_hole circle
+			(at 0 2.54)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad2)")
+		)
+		(pad "3" thru_hole circle
+			(at 0 5.08)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad3)")
+		)
+		(pad "4" thru_hole circle
+			(at 0 7.62)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad4)")
+		)
+		(pad "5" thru_hole circle
+			(at 0 10.16)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad5)")
+		)
+		(pad "6" thru_hole circle
+			(at 0 12.7)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad6)")
+		)
+		(pad "7" thru_hole circle
+			(at 0 15.24)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad7)")
+		)
+		(pad "8" thru_hole circle
+			(at 0 17.78)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad8)")
+		)
+		(pad "9" thru_hole circle
+			(at 0 20.32)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad9)")
+		)
+		(pad "10" thru_hole circle
+			(at 0 22.86)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad10)")
+		)
+		(pad "11" thru_hole circle
+			(at 0 25.4)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad11)")
+		)
+		(pad "12" thru_hole circle
+			(at 0 27.94)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad12)")
+		)
+		(pad "13" thru_hole circle
+			(at 0 30.48)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad13)")
+		)
+		(pad "14" thru_hole circle
+			(at 0 33.02)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad14)")
+		)
+		(pad "15" thru_hole circle
+			(at 0 35.56)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad15)")
+		)
+		(pad "16" thru_hole circle
+			(at 0 38.1)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad16)")
+		)
+		(pad "17" thru_hole circle
+			(at 0 40.64)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad17)")
+		)
+		(pad "18" thru_hole circle
+			(at 0 43.18)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad18)")
+		)
+		(pad "19" thru_hole circle
+			(at 0 45.72)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad19)")
+		)
+		(pad "20" thru_hole circle
+			(at 0 48.26)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad20)")
+		)
+		(pad "21" thru_hole circle
+			(at 0 50.8)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "unconnected-(J2-Pad21)")
+		)
+		(pad "22" thru_hole circle
+			(at 0 53.34)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x22_P2.54mm_Vertical.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+			(at 50.2574 38.0000 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Terminal Block Phoenix MPT-0,5-2-2.54, 2 pins, pitch 2.54mm, size 5.54x6.2mm, drill diameter 1.1mm, pad diameter 2.2mm, http://www.mouser.com/ds/2/324/ItemDetail_1725656-920552.pdf, script-generated using https://gitlab.com/kicad/libraries/kicad-footprint-generator/-/tree/master/scripts/TerminalBlock_Phoenix")
+		(tags "THT Terminal Block Phoenix MPT-0,5-2-2.54 pitch 2.54mm size 5.54x6.2mm drill 1.1mm pad 2.2mm")
+		(property "Reference" "J3"
+			(at 1.27 -4.22 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "12V_IN"
+			(at 1.27 4.22 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.62 -3.22)
+			(end 4.16 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 -2.7)
+			(end 4.16 -2.7)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 2.6)
+			(end -1.03 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 3.22)
+			(end -1.62 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.03 3.22)
+			(end -1.62 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.03 2.6)
+			(end 1.51 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.51 3.22)
+			(end 1.03 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 3.57 2.6)
+			(end 4.16 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.16 -3.22)
+			(end 4.16 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.16 3.22)
+			(end 3.57 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy 0 3.57)
+				(xy 0.44 4.18)
+				(xy -0.44 4.18)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -2 -3.6)
+			(end 4.54 3.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.5 -3.1)
+			(end 4.04 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 -2.7)
+			(end 4.04 -2.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end -1.5 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end 4.04 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 3.1)
+			(end -1.5 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.7 -0.834)
+			(end -0.834 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.834 -0.7)
+			(end -0.7 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.24 -0.834)
+			(end 1.706 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.374 -0.7)
+			(end 1.84 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 4.04 -3.1)
+			(end 4.04 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 4.04 3.1)
+			(end -1 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.1 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 2.54 0)
+			(end 3.64 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 1.27 2 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "" np_thru_hole circle
+			(at 0 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 2.54 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "1" thru_hole roundrect
+			(at 0 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(roundrect_rratio 0.113636)
+			(net "+12V")
+		)
+		(pad "2" thru_hole circle
+			(at 2.54 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+			(at 50.0000 13.0000 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Terminal Block Phoenix MPT-0,5-2-2.54, 2 pins, pitch 2.54mm, size 5.54x6.2mm, drill diameter 1.1mm, pad diameter 2.2mm, http://www.mouser.com/ds/2/324/ItemDetail_1725656-920552.pdf, script-generated using https://gitlab.com/kicad/libraries/kicad-footprint-generator/-/tree/master/scripts/TerminalBlock_Phoenix")
+		(tags "THT Terminal Block Phoenix MPT-0,5-2-2.54 pitch 2.54mm size 5.54x6.2mm drill 1.1mm pad 2.2mm")
+		(property "Reference" "J4"
+			(at 1.27 -4.22 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "FAN_OUT"
+			(at 1.27 4.22 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.62 -3.22)
+			(end 4.16 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 -2.7)
+			(end 4.16 -2.7)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 2.6)
+			(end -1.03 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 3.22)
+			(end -1.62 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.03 3.22)
+			(end -1.62 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.03 2.6)
+			(end 1.51 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.51 3.22)
+			(end 1.03 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 3.57 2.6)
+			(end 4.16 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.16 -3.22)
+			(end 4.16 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.16 3.22)
+			(end 3.57 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy 0 3.57)
+				(xy 0.44 4.18)
+				(xy -0.44 4.18)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -2 -3.6)
+			(end 4.54 3.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.5 -3.1)
+			(end 4.04 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 -2.7)
+			(end 4.04 -2.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end -1.5 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end 4.04 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 3.1)
+			(end -1.5 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.7 -0.834)
+			(end -0.834 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.834 -0.7)
+			(end -0.7 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.24 -0.834)
+			(end 1.706 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.374 -0.7)
+			(end 1.84 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 4.04 -3.1)
+			(end 4.04 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 4.04 3.1)
+			(end -1 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.1 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 2.54 0)
+			(end 3.64 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 1.27 2 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "" np_thru_hole circle
+			(at 0 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 2.54 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "1" thru_hole roundrect
+			(at 0 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(roundrect_rratio 0.113636)
+			(net "+12V")
+		)
+		(pad "2" thru_hole circle
+			(at 2.54 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "/gh/FAN_LOW")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+			(at 82.0109 25.0014 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Terminal Block Phoenix MPT-0,5-2-2.54, 2 pins, pitch 2.54mm, size 5.54x6.2mm, drill diameter 1.1mm, pad diameter 2.2mm, http://www.mouser.com/ds/2/324/ItemDetail_1725656-920552.pdf, script-generated using https://gitlab.com/kicad/libraries/kicad-footprint-generator/-/tree/master/scripts/TerminalBlock_Phoenix")
+		(tags "THT Terminal Block Phoenix MPT-0,5-2-2.54 pitch 2.54mm size 5.54x6.2mm drill 1.1mm pad 2.2mm")
+		(property "Reference" "J5"
+			(at 1.27 -4.22 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "PUMP_OUT"
+			(at 1.27 4.22 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.62 -3.22)
+			(end 4.16 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 -2.7)
+			(end 4.16 -2.7)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 2.6)
+			(end -1.03 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 3.22)
+			(end -1.62 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.03 3.22)
+			(end -1.62 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.03 2.6)
+			(end 1.51 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.51 3.22)
+			(end 1.03 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 3.57 2.6)
+			(end 4.16 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.16 -3.22)
+			(end 4.16 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.16 3.22)
+			(end 3.57 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy 0 3.57)
+				(xy 0.44 4.18)
+				(xy -0.44 4.18)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -2 -3.6)
+			(end 4.54 3.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.5 -3.1)
+			(end 4.04 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 -2.7)
+			(end 4.04 -2.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end -1.5 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end 4.04 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 3.1)
+			(end -1.5 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.7 -0.834)
+			(end -0.834 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.834 -0.7)
+			(end -0.7 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.24 -0.834)
+			(end 1.706 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.374 -0.7)
+			(end 1.84 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 4.04 -3.1)
+			(end 4.04 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 4.04 3.1)
+			(end -1 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.1 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 2.54 0)
+			(end 3.64 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 1.27 2 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "" np_thru_hole circle
+			(at 0 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 2.54 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "1" thru_hole roundrect
+			(at 0 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(roundrect_rratio 0.113636)
+			(net "+12V")
+		)
+		(pad "2" thru_hole circle
+			(at 2.54 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "/gh/PUMP_LOW")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
+			(at 8.5167 24.9998 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Terminal Block Phoenix MPT-0,5-3-2.54, 3 pins, pitch 2.54mm, size 8.08x6.2mm, drill diameter 1.1mm, pad diameter 2.2mm, http://www.mouser.com/ds/2/324/ItemDetail_1725656-920552.pdf, script-generated using https://gitlab.com/kicad/libraries/kicad-footprint-generator/-/tree/master/scripts/TerminalBlock_Phoenix")
+		(tags "THT Terminal Block Phoenix MPT-0,5-3-2.54 pitch 2.54mm size 8.08x6.2mm drill 1.1mm pad 2.2mm")
+		(property "Reference" "J6"
+			(at 2.54 -4.22 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "SSR_HEATER"
+			(at 2.54 4.22 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.62 -3.22)
+			(end 6.7 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 -2.7)
+			(end 6.7 -2.7)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 2.6)
+			(end -1.03 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 3.22)
+			(end -1.62 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.03 3.22)
+			(end -1.62 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.03 2.6)
+			(end 1.51 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.51 3.22)
+			(end 1.03 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 3.57 2.6)
+			(end 4.05 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.05 3.22)
+			(end 3.57 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 6.11 2.6)
+			(end 6.7 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 6.7 -3.22)
+			(end 6.7 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 6.7 3.22)
+			(end 6.11 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy 0 3.57)
+				(xy 0.44 4.18)
+				(xy -0.44 4.18)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -2 -3.6)
+			(end 7.08 3.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.5 -3.1)
+			(end 6.58 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 -2.7)
+			(end 6.58 -2.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end -1.5 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end 6.58 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 3.1)
+			(end -1.5 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.7 -0.834)
+			(end -0.834 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.834 -0.7)
+			(end -0.7 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.24 -0.834)
+			(end 1.706 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.374 -0.7)
+			(end 1.84 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 5.78 -0.834)
+			(end 4.246 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 5.914 -0.7)
+			(end 4.38 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 6.58 -3.1)
+			(end 6.58 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 6.58 3.1)
+			(end -1 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.1 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 2.54 0)
+			(end 3.64 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 5.08 0)
+			(end 6.18 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 2.54 2 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "" np_thru_hole circle
+			(at 0 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 2.54 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 5.08 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "1" thru_hole roundrect
+			(at 0 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(roundrect_rratio 0.113636)
+			(net "/gh/SSR_HEATER_OUT")
+		)
+		(pad "2" thru_hole circle
+			(at 2.54 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(pad "3" thru_hole circle
+			(at 5.08 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
+			(at 40.2154 38.0009 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Terminal Block Phoenix MPT-0,5-3-2.54, 3 pins, pitch 2.54mm, size 8.08x6.2mm, drill diameter 1.1mm, pad diameter 2.2mm, http://www.mouser.com/ds/2/324/ItemDetail_1725656-920552.pdf, script-generated using https://gitlab.com/kicad/libraries/kicad-footprint-generator/-/tree/master/scripts/TerminalBlock_Phoenix")
+		(tags "THT Terminal Block Phoenix MPT-0,5-3-2.54 pitch 2.54mm size 8.08x6.2mm drill 1.1mm pad 2.2mm")
+		(property "Reference" "J7"
+			(at 2.54 -4.22 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "SSR_LIGHT"
+			(at 2.54 4.22 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.62 -3.22)
+			(end 6.7 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 -2.7)
+			(end 6.7 -2.7)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 2.6)
+			(end -1.03 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 3.22)
+			(end -1.62 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.03 3.22)
+			(end -1.62 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.03 2.6)
+			(end 1.51 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.51 3.22)
+			(end 1.03 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 3.57 2.6)
+			(end 4.05 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 4.05 3.22)
+			(end 3.57 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 6.11 2.6)
+			(end 6.7 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 6.7 -3.22)
+			(end 6.7 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 6.7 3.22)
+			(end 6.11 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy 0 3.57)
+				(xy 0.44 4.18)
+				(xy -0.44 4.18)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -2 -3.6)
+			(end 7.08 3.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.5 -3.1)
+			(end 6.58 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 -2.7)
+			(end 6.58 -2.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end -1.5 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end 6.58 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 3.1)
+			(end -1.5 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.7 -0.834)
+			(end -0.834 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.834 -0.7)
+			(end -0.7 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.24 -0.834)
+			(end 1.706 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.374 -0.7)
+			(end 1.84 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 5.78 -0.834)
+			(end 4.246 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 5.914 -0.7)
+			(end 4.38 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 6.58 -3.1)
+			(end 6.58 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 6.58 3.1)
+			(end -1 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.1 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 2.54 0)
+			(end 3.64 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 5.08 0)
+			(end 6.18 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 2.54 2 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "" np_thru_hole circle
+			(at 0 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 2.54 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "" np_thru_hole circle
+			(at 5.08 2.54)
+			(size 1.1 1.1)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+		)
+		(pad "1" thru_hole roundrect
+			(at 0 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(roundrect_rratio 0.113636)
+			(net "/gh/SSR_LIGHT_OUT")
+		)
+		(pad "2" thru_hole circle
+			(at 2.54 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(pad "3" thru_hole circle
+			(at 5.08 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "TerminalBlock_Phoenix_MPT-0,5-8-2.54_1x08_P2.54mm_Horizontal"
+			(at 53.4802 24.9966 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Terminal Block Phoenix MPT-0,5-8-2.54, 8 pins, pitch 2.54mm, size 20.8x6.2mm, drill diameter 1.1mm, pad diameter 2.2mm, http://www.mouser.com/ds/2/324/ItemDetail_1725672-916605.pdf, script-generated using https://gitlab.com/kicad/libraries/kicad-footprint-generator/-/tree/master/scripts/TerminalBlock_Phoenix")
+		(tags "THT Terminal Block Phoenix MPT-0,5-8-2.54 pitch 2.54mm size 20.8x6.2mm drill 1.1mm pad 2.2mm")
+		(property "Reference" "J8"
+			(at 8.89 -4.22 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "SOIL_PROBES"
+			(at 8.89 4.22 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.62 -3.22)
+			(end 19.4 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 -2.7)
+			(end 19.4 -2.7)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 2.6)
+			(end 19.4 2.6)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.62 3.22)
+			(end -1.62 -3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.3 3.22)
+			(end -1.62 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 19.4 -3.22)
+			(end 19.4 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 19.4 3.22)
+			(end 0.3 3.22)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy 0 3.22)
+				(xy 0.44 3.83)
+				(xy -0.44 3.83)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -2 -3.6)
+			(end 19.78 3.6)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.5 -3.1)
+			(end 19.28 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 -2.7)
+			(end 19.28 -2.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end -1.5 -3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.5 2.6)
+			(end 19.28 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 3.1)
+			(end -1.5 2.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.7 -0.834)
+			(end -0.834 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 0.834 -0.7)
+			(end -0.7 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.24 -0.834)
+			(end 1.706 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 3.374 -0.7)
+			(end 1.84 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 5.78 -0.834)
+			(end 4.246 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 5.914 -0.7)
+			(end 4.38 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 8.32 -0.834)
+			(end 6.786 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 8.454 -0.7)
+			(end 6.92 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 10.86 -0.834)
+			(end 9.326 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 10.994 -0.7)
+			(end 9.46 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 13.4 -0.834)
+			(end 11.866 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 13.534 -0.7)
+			(end 12 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 15.94 -0.834)
+			(end 14.406 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 16.074 -0.7)
+			(end 14.54 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 18.48 -0.834)
+			(end 16.946 0.7)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 18.614 -0.7)
+			(end 17.08 0.834)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 19.28 -3.1)
+			(end 19.28 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 19.28 3.1)
+			(end -1 3.1)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 0 0)
+			(end 1.1 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 2.54 0)
+			(end 3.64 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 5.08 0)
+			(end 6.18 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 7.62 0)
+			(end 8.72 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 10.16 0)
+			(end 11.26 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 12.7 0)
+			(end 13.8 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 15.24 0)
+			(end 16.34 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_circle
+			(center 17.78 0)
+			(end 18.88 0)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 8.89 2 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" thru_hole roundrect
+			(at 0 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(roundrect_rratio 0.113636)
+			(net "SOIL_A0")
+		)
+		(pad "2" thru_hole circle
+			(at 2.54 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(pad "3" thru_hole circle
+			(at 5.08 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A1")
+		)
+		(pad "4" thru_hole circle
+			(at 7.62 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(pad "5" thru_hole circle
+			(at 10.16 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A2")
+		)
+		(pad "6" thru_hole circle
+			(at 12.7 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(pad "7" thru_hole circle
+			(at 15.24 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "SOIL_A3")
+		)
+		(pad "8" thru_hole circle
+			(at 17.78 0)
+			(size 2.2 2.2)
+			(drill 1.1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-8-2.54_1x08_P2.54mm_Horizontal.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "PinHeader_1x04_P2.54mm_Vertical"
+			(at 21.9753 38.0000 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Through hole straight pin header, 1x04, 2.54mm pitch, single row")
+		(tags "Through hole pin header THT 1x04 2.54mm single row")
+		(property "Reference" "J9"
+			(at 0 -2.38 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "SHT41_I2C"
+			(at 0 10 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr through_hole)
+		(fp_line
+			(start -1.38 -1.38)
+			(end 0 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 0)
+			(end -1.38 -1.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 1.27)
+			(end -1.38 9)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 1.27)
+			(end 1.38 1.27)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.38 9)
+			(end 1.38 9)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1.38 1.27)
+			(end 1.38 9)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.77 -1.77)
+			(end 1.77 9.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.27 -0.635)
+			(end -0.635 -1.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1.27 8.89)
+			(end -1.27 -0.635)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -0.635 -1.27)
+			(end 1.27 -1.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1.27 -1.27)
+			(end 1.27 8.89)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1.27 8.89)
+			(end -1.27 8.89)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 3.81 90)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" thru_hole rect
+			(at 0 0)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "+3V3")
+		)
+		(pad "2" thru_hole circle
+			(at 0 2.54)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+		)
+		(pad "3" thru_hole circle
+			(at 0 5.08)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "I2C_SDA")
+		)
+		(pad "4" thru_hole circle
+			(at 0 7.62)
+			(size 1.7 1.7)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "I2C_SCL")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x04_P2.54mm_Vertical.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "SOT-23"
+			(at 67.0273 31.3978 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "SOT, 3 Pin (JEDEC TO-236 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=TO-236), generated with kicad-footprint-generator ipc_gullwing_generator.py")
+		(tags "SOT TO_SOT_SMD")
+		(property "Reference" "Q1"
+			(at 0 -2.4 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "AO3400A"
+			(at 0 2.4 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.76 -1.56)
+			(end 0.76 -1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.76 -1.51)
+			(end -0.76 -1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.76 0.39)
+			(end -0.76 -0.39)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.76 1.56)
+			(end -0.76 1.51)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 0.76 -1.56)
+			(end 0.76 -0.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 0.76 0.56)
+			(end 0.76 1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 0.76 1.56)
+			(end -0.76 1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy -1.3 -0.38)
+				(xy -1.06 -0.05)
+				(xy -1.54 -0.05)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.93 -1.5)
+			(end -0.9 -1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.93 -0.39)
+			(end -1.93 -1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.93 0.39)
+			(end -0.9 0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.93 1.5)
+			(end -1.93 0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 -1.7)
+			(end 0.9 -1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 -1.5)
+			(end -0.9 -1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 -0.39)
+			(end -1.93 -0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 0.39)
+			(end -0.9 -0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 1.5)
+			(end -1.93 1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 1.7)
+			(end -0.9 1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 -1.7)
+			(end 0.9 -0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 -0.55)
+			(end 1.93 -0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 0.55)
+			(end 0.9 1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 1.7)
+			(end -0.9 1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 1.93 -0.55)
+			(end 1.93 0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 1.93 0.55)
+			(end 0.9 0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_poly
+			(pts
+				(xy -0.325 -1.45)
+				(xy 0.65 -1.45)
+				(xy 0.65 1.45)
+				(xy -0.65 1.45)
+				(xy -0.65 -1.125)
+			)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.72 0.72)
+					(thickness 0.11)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.9375 -0.95)
+			(size 1.475 0.6)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/Q1_GATE")
+		)
+		(pad "2" smd roundrect
+			(at -0.9375 0.95)
+			(size 1.475 0.6)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "GND")
+		)
+		(pad "3" smd roundrect
+			(at 0.9375 0)
+			(size 1.475 0.6)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/FAN_LOW")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "SOT-23"
+			(at 80.6769 52.9736 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "SOT, 3 Pin (JEDEC TO-236 Var AB https://www.jedec.org/document_search?search_api_views_fulltext=TO-236), generated with kicad-footprint-generator ipc_gullwing_generator.py")
+		(tags "SOT TO_SOT_SMD")
+		(property "Reference" "Q2"
+			(at 0 -2.4 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "AO3400A"
+			(at 0 2.4 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.76 -1.56)
+			(end 0.76 -1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.76 -1.51)
+			(end -0.76 -1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.76 0.39)
+			(end -0.76 -0.39)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.76 1.56)
+			(end -0.76 1.51)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 0.76 -1.56)
+			(end 0.76 -0.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 0.76 0.56)
+			(end 0.76 1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 0.76 1.56)
+			(end -0.76 1.56)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_poly
+			(pts
+				(xy -1.3 -0.38)
+				(xy -1.06 -0.05)
+				(xy -1.54 -0.05)
+			)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(fill yes)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.93 -1.5)
+			(end -0.9 -1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.93 -0.39)
+			(end -1.93 -1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.93 0.39)
+			(end -0.9 0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1.93 1.5)
+			(end -1.93 0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 -1.7)
+			(end 0.9 -1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 -1.5)
+			(end -0.9 -1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 -0.39)
+			(end -1.93 -0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 0.39)
+			(end -0.9 -0.39)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 1.5)
+			(end -1.93 1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -0.9 1.7)
+			(end -0.9 1.5)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 -1.7)
+			(end 0.9 -0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 -0.55)
+			(end 1.93 -0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 0.55)
+			(end 0.9 1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 0.9 1.7)
+			(end -0.9 1.7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 1.93 -0.55)
+			(end 1.93 0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start 1.93 0.55)
+			(end 0.9 0.55)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+		)
+		(fp_poly
+			(pts
+				(xy -0.325 -1.45)
+				(xy 0.65 -1.45)
+				(xy 0.65 1.45)
+				(xy -0.65 1.45)
+				(xy -0.65 -1.125)
+			)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.72 0.72)
+					(thickness 0.11)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.9375 -0.95)
+			(size 1.475 0.6)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/Q2_GATE")
+		)
+		(pad "2" smd roundrect
+			(at -0.9375 0.95)
+			(size 1.475 0.6)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "GND")
+		)
+		(pad "3" smd roundrect
+			(at 0.9375 0)
+			(size 1.475 0.6)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/PUMP_LOW")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "D_SMA"
+			(at 66.9915 13.0000 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "pcbnew")
+		(generator_version "9.0")
+		(layer "F.Cu")
+		(descr "Diode SMA (DO-214AC)")
+		(tags "Diode SMA (DO-214AC)")
+		(property "Reference" "D1"
+			(at 0 -2.5 0)
+			(layer "F.SilkS")
+			(uuid "78f18f7d-f8a5-43e4-98c1-400155beaace")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "1N4007"
+			(at 0 2.6 0)
+			(layer "F.Fab")
+			(uuid "d8100462-8cef-473f-be33-7f843be6851c")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c4278de3-51d4-45cb-b37b-42a667e66bc5")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "aa802e2b-7add-4e63-bcb2-5328ca681d3d")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -3.51 -1.65)
+			(end -3.51 1.65)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "da16a37e-07f2-4567-a6c8-ff0f60acb412")
+		)
+		(fp_line
+			(start -3.51 -1.65)
+			(end 2 -1.65)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "53fd5ede-59c7-4c1a-a238-96e9dddba307")
+		)
+		(fp_line
+			(start -3.51 1.65)
+			(end 2 1.65)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "dff34e10-67ca-4b77-95c8-838244782165")
+		)
+		(fp_line
+			(start -3.5 -1.75)
+			(end 3.5 -1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "dbd4b25f-4fcb-4744-84be-c5e4a4e42837")
+		)
+		(fp_line
+			(start -3.5 1.75)
+			(end -3.5 -1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "2dd2626e-6f74-400d-9266-48b047137055")
+		)
+		(fp_line
+			(start 3.5 -1.75)
+			(end 3.5 1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "4ca79e24-2e7b-47bd-871d-fec997d695df")
+		)
+		(fp_line
+			(start 3.5 1.75)
+			(end -3.5 1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "d08df98a-2ea9-4491-a654-062a8028f290")
+		)
+		(fp_line
+			(start -2.3 1.5)
+			(end -2.3 -1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "1431ae02-b3a1-4485-9ca0-26bc320a78c5")
+		)
+		(fp_line
+			(start -0.64944 -0.79908)
+			(end -0.64944 0.80112)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "0f99da12-e271-4d4a-8797-6ea6343d195d")
+		)
+		(fp_line
+			(start -0.64944 0.00102)
+			(end -1.55114 0.00102)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "f7a8c838-49b4-4488-a08e-d89eb3dc4361")
+		)
+		(fp_line
+			(start -0.64944 0.00102)
+			(end 0.50118 -0.79908)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "d558df36-f3a4-4fcf-8ea7-9ca3c5a228aa")
+		)
+		(fp_line
+			(start -0.64944 0.00102)
+			(end 0.50118 0.75032)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "d55225e2-3236-4507-bfd9-80a48f293c40")
+		)
+		(fp_line
+			(start 0.50118 0.00102)
+			(end 1.4994 0.00102)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "46fe74cf-81ca-444c-a727-666d0e34a994")
+		)
+		(fp_line
+			(start 0.50118 0.75032)
+			(end 0.50118 -0.79908)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "7c1208d5-7637-4920-8943-369f975b8a74")
+		)
+		(fp_line
+			(start 2.3 -1.5)
+			(end -2.3 -1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "657b2a01-37ca-4d3c-8004-a75e08aa2032")
+		)
+		(fp_line
+			(start 2.3 -1.5)
+			(end 2.3 1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "d13e07f1-e4fe-4d02-b51c-871844057f50")
+		)
+		(fp_line
+			(start 2.3 1.5)
+			(end -2.3 1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "f849bb85-eee3-44d9-b881-7f1627d4304a")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 -2.5 0)
+			(layer "F.Fab")
+			(uuid "84118230-d2f4-4bb3-819b-e1cb088384b6")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -2 0)
+			(size 2.5 1.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.1388888889)
+			(uuid "e092a9e8-b915-4f8c-82db-96bdde4366ac")
+			(net "+12V")
+		)
+		(pad "2" smd roundrect
+			(at 2 0)
+			(size 2.5 1.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.1388888889)
+			(uuid "7c00314a-7875-4f2e-ac99-32554d25fcd6")
+			(net "/gh/FAN_LOW")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMA.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "D_SMA"
+			(at 82.9858 13.0000 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "pcbnew")
+		(generator_version "9.0")
+		(layer "F.Cu")
+		(descr "Diode SMA (DO-214AC)")
+		(tags "Diode SMA (DO-214AC)")
+		(property "Reference" "D2"
+			(at 0 -2.5 0)
+			(layer "F.SilkS")
+			(uuid "78f18f7d-f8a5-43e4-98c1-400155beaace")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "1N4007"
+			(at 0 2.6 0)
+			(layer "F.Fab")
+			(uuid "d8100462-8cef-473f-be33-7f843be6851c")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c4278de3-51d4-45cb-b37b-42a667e66bc5")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "aa802e2b-7add-4e63-bcb2-5328ca681d3d")
+			(effects
+				(font
+					(size 1.27 1.27)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -3.51 -1.65)
+			(end -3.51 1.65)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "da16a37e-07f2-4567-a6c8-ff0f60acb412")
+		)
+		(fp_line
+			(start -3.51 -1.65)
+			(end 2 -1.65)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "53fd5ede-59c7-4c1a-a238-96e9dddba307")
+		)
+		(fp_line
+			(start -3.51 1.65)
+			(end 2 1.65)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+			(uuid "dff34e10-67ca-4b77-95c8-838244782165")
+		)
+		(fp_line
+			(start -3.5 -1.75)
+			(end 3.5 -1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "dbd4b25f-4fcb-4744-84be-c5e4a4e42837")
+		)
+		(fp_line
+			(start -3.5 1.75)
+			(end -3.5 -1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "2dd2626e-6f74-400d-9266-48b047137055")
+		)
+		(fp_line
+			(start 3.5 -1.75)
+			(end 3.5 1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "4ca79e24-2e7b-47bd-871d-fec997d695df")
+		)
+		(fp_line
+			(start 3.5 1.75)
+			(end -3.5 1.75)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(layer "F.CrtYd")
+			(uuid "d08df98a-2ea9-4491-a654-062a8028f290")
+		)
+		(fp_line
+			(start -2.3 1.5)
+			(end -2.3 -1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "1431ae02-b3a1-4485-9ca0-26bc320a78c5")
+		)
+		(fp_line
+			(start -0.64944 -0.79908)
+			(end -0.64944 0.80112)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "0f99da12-e271-4d4a-8797-6ea6343d195d")
+		)
+		(fp_line
+			(start -0.64944 0.00102)
+			(end -1.55114 0.00102)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "f7a8c838-49b4-4488-a08e-d89eb3dc4361")
+		)
+		(fp_line
+			(start -0.64944 0.00102)
+			(end 0.50118 -0.79908)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "d558df36-f3a4-4fcf-8ea7-9ca3c5a228aa")
+		)
+		(fp_line
+			(start -0.64944 0.00102)
+			(end 0.50118 0.75032)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "d55225e2-3236-4507-bfd9-80a48f293c40")
+		)
+		(fp_line
+			(start 0.50118 0.00102)
+			(end 1.4994 0.00102)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "46fe74cf-81ca-444c-a727-666d0e34a994")
+		)
+		(fp_line
+			(start 0.50118 0.75032)
+			(end 0.50118 -0.79908)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "7c1208d5-7637-4920-8943-369f975b8a74")
+		)
+		(fp_line
+			(start 2.3 -1.5)
+			(end -2.3 -1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "657b2a01-37ca-4d3c-8004-a75e08aa2032")
+		)
+		(fp_line
+			(start 2.3 -1.5)
+			(end 2.3 1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "d13e07f1-e4fe-4d02-b51c-871844057f50")
+		)
+		(fp_line
+			(start 2.3 1.5)
+			(end -2.3 1.5)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+			(uuid "f849bb85-eee3-44d9-b881-7f1627d4304a")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 -2.5 0)
+			(layer "F.Fab")
+			(uuid "84118230-d2f4-4bb3-819b-e1cb088384b6")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -2 0)
+			(size 2.5 1.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.1388888889)
+			(uuid "e092a9e8-b915-4f8c-82db-96bdde4366ac")
+			(net "+12V")
+		)
+		(pad "2" smd roundrect
+			(at 2 0)
+			(size 2.5 1.8)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.1388888889)
+			(uuid "7c00314a-7875-4f2e-ac99-32554d25fcd6")
+			(net "/gh/PUMP_LOW")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMA.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 66.6794 37.4532 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R1"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "FAN_DRIVE")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/Q1_GATE")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 65.8517 49.9862 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R2"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "PUMP_DRIVE")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/Q2_GATE")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 15.4056 49.2688 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R3"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "330"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "SSR_HEATER")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/SSR_HEATER_OUT")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 31.3577 49.2672 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R4"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "330"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "SSR_LIGHT")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/SSR_LIGHT_OUT")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 17.2969 62.0902 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R5"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "4k7"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "+3V3")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "I2C_SDA")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 33.2304 62.3462 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R6"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "4k7"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "+3V3")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "I2C_SCL")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "LED_0805_2012Metric"
+			(at 50.0000 62.0391 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "LED SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: https://docs.google.com/spreadsheets/d/1BsfQQcO9C6DZCsRaXUlFlo91Tg2WpOkGARC1WS5S8t0/edit?usp=sharing), generated with kicad-footprint-generator")
+		(tags "LED")
+		(property "Reference" "D3"
+			(at 0 -1.65 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "LED_GREEN"
+			(at 0 1.65 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -1.685 -0.96)
+			(end -1.685 0.96)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -1.685 0.96)
+			(end 1 0.96)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start 1 -0.96)
+			(end -1.685 -0.96)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.68 -0.95)
+			(end 1.68 0.95)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_line
+			(start -1 -0.3)
+			(end -1 0.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -1 0.6)
+			(end 1 0.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start -0.7 -0.6)
+			(end -1 -0.3)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1 -0.6)
+			(end -0.7 -0.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_line
+			(start 1 0.6)
+			(end 1 -0.6)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.5 0.5)
+					(thickness 0.08)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.9375 0)
+			(size 0.975 1.4)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/LED_K_TO_GPIO")
+		)
+		(pad "2" smd roundrect
+			(at 0.9375 0)
+			(size 0.975 1.4)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/LED_R_TO_LED_A")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/LED_SMD.3dshapes/LED_0805_2012Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "R_0402_1005Metric"
+			(at 50.0000 49.9977 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Resistor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "resistor")
+		(property "Reference" "R7"
+			(at 0 -1.17 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "1k"
+			(at 0 1.17 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.153641 -0.38)
+			(end 0.153641 -0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.153641 0.38)
+			(end 0.153641 0.38)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.93 -0.47)
+			(end 0.93 0.47)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.525 -0.27)
+			(end 0.525 0.27)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.26 0.26)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "+3V3")
+		)
+		(pad "2" smd roundrect
+			(at 0.51 0)
+			(size 0.54 0.64)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "/gh/LED_R_TO_LED_A")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "C_0402_1005Metric"
+			(at 82.5408 37.4715 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Capacitor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "capacitor")
+		(property "Reference" "C1"
+			(at 0 -1.16 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "100n"
+			(at 0 1.16 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.107836 -0.36)
+			(end 0.107836 -0.36)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.107836 0.36)
+			(end 0.107836 0.36)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.91 -0.46)
+			(end 0.91 0.46)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.5 -0.25)
+			(end 0.5 0.25)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.25 0.25)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.48 0)
+			(size 0.56 0.62)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "+12V")
+		)
+		(pad "2" smd roundrect
+			(at 0.48 0)
+			(size 0.56 0.62)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "C_0805_2012Metric"
+			(at 25.0080 24.9988 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Capacitor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf, https://docs.google.com/spreadsheets/d/1BsfQQcO9C6DZCsRaXUlFlo91Tg2WpOkGARC1WS5S8t0/edit?usp=sharing), generated with kicad-footprint-generator")
+		(tags "capacitor")
+		(property "Reference" "C2"
+			(at 0 -1.68 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "10u"
+			(at 0 1.68 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.261252 -0.735)
+			(end 0.261252 -0.735)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.261252 0.735)
+			(end 0.261252 0.735)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -1.7 -0.98)
+			(end 1.7 0.98)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -1 -0.625)
+			(end 1 0.625)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.5 0.5)
+					(thickness 0.08)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.95 0)
+			(size 1 1.45)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "+12V")
+		)
+		(pad "2" smd roundrect
+			(at 0.95 0)
+			(size 1 1.45)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+	(footprint "C_0402_1005Metric"
+			(at 66.6675 62.1960 0)
+			(layer "F.Cu")
+		(version 20241229)
+		(generator "kicad-footprint-generator")
+		(layer "F.Cu")
+		(descr "Capacitor SMD 0402 (1005 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
+		(tags "capacitor")
+		(property "Reference" "C3"
+			(at 0 -1.16 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Value" "100n"
+			(at 0 1.16 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(attr smd)
+		(fp_line
+			(start -0.107836 -0.36)
+			(end 0.107836 -0.36)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_line
+			(start -0.107836 0.36)
+			(end 0.107836 0.36)
+			(stroke
+				(width 0.12)
+				(type solid)
+			)
+			(layer "F.SilkS")
+		)
+		(fp_rect
+			(start -0.91 -0.46)
+			(end 0.91 0.46)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(fp_rect
+			(start -0.5 -0.25)
+			(end 0.5 0.25)
+			(stroke
+				(width 0.1)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.Fab")
+		)
+		(fp_text user "${REFERENCE}"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 0.25 0.25)
+					(thickness 0.04)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.48 0)
+			(size 0.56 0.62)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "+3V3")
+		)
+		(pad "2" smd roundrect
+			(at 0.48 0)
+			(size 0.56 0.62)
+			(layers "F.Cu" "F.Mask" "F.Paste")
+			(roundrect_rratio 0.25)
+			(net "GND")
+		)
+		(embedded_fonts no)
+		(model "${KICAD9_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0402_1005Metric.step"
+			(offset
+				(xyz 0 0 0)
+			)
+			(scale
+				(xyz 1 1 1)
+			)
+			(rotate
+				(xyz 0 0 0)
+			)
+		)
+	)
+
+  (segment (start 50.2574 38.0000) (end 50.2574 36.6259) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 50.2574 36.6259) (end 50.0000 36.6250) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 50.0000 36.6250) (end 50.0000 14.3750) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 50.0000 14.3750) (end 50.0000 13.0000) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 50.0000 13.0000) (end 51.4142 11.5858) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 51.4142 11.5858) (end 63.5773 11.5858) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 63.5773 11.5858) (end 64.9915 13.0000) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 64.9915 13.0000) (end 66.4057 11.5858) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 66.4057 11.5858) (end 79.5716 11.5858) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 79.5716 11.5858) (end 80.9858 13.0000) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 80.9858 13.0000) (end 80.9858 23.6216) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 80.9858 23.6216) (end 82.0109 23.6264) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 82.0109 23.6264) (end 82.0109 25.0014) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 82.0109 25.0014) (end 82.0109 27.0014) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 82.0109 27.0014) (end 82.0608 37.4715) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 82.0608 37.4715) (end 50.0000 13.0000) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 50.0000 13.0000) (end 48.5858 14.4142) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 48.5858 14.4142) (end 46.4645 16.5355) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 46.4645 16.5355) (end 31.0399 16.6662) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 31.0399 16.6662) (end 24.0580 23.6264) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 24.0580 23.6264) (end 24.0580 24.9988) (width 0.2500) (layer "F.Cu") (net 3))
+  (segment (start 34.4877 27.5200) (end 33.3627 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 33.3627 27.5200) (end 31.3927 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 31.3927 27.5200) (end 29.4877 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 29.4877 27.5200) (end 28.5356 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 28.5356 27.5200) (end 23.5356 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 23.5356 27.5200) (end 20.5356 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 20.5356 27.5200) (end 18.5356 27.5200) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 18.5356 27.5200) (end 19.6606 28.6450) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 19.6606 28.6450) (end 21.9753 30.9549) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 21.9753 30.9549) (end 21.9753 36.9009) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 21.9753 36.9009) (end 21.9753 38.0000) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 21.9753 38.0000) (end 21.9753 39.0950) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 21.9753 39.0950) (end 16.7869 39.1250) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 16.7869 39.1250) (end 16.7869 62.0902) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 16.7869 62.0902) (end 17.1405 61.7366) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 17.1405 61.7366) (end 32.0133 61.6391) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 32.0133 61.6391) (end 32.7204 62.3462) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 32.7204 62.3462) (end 33.0740 61.9926) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 33.0740 61.9926) (end 39.6821 61.9483) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 39.6821 61.9483) (end 49.4900 51.9977) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 49.4900 51.9977) (end 49.4900 50.4977) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 49.4900 50.4977) (end 49.4900 49.9977) (width 0.2500) (layer "B.Cu") (net 1))
+  (segment (start 49.4900 49.9977) (end 49.4900 50.4977) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 49.4900 50.4977) (end 49.4900 50.9977) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 49.4900 50.9977) (end 55.0016 51.0418) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 55.0016 51.0418) (end 66.1875 62.1960) (width 0.2500) (layer "F.Cu") (net 1))
+  (segment (start 52.5400 13.0000) (end 53.9150 13.0000) (width 0.1000) (layer "B.Cu") (net 6))
+  (segment (start 53.9150 13.0000) (end 68.9915 13.0000) (width 0.1000) (layer "B.Cu") (net 6))
+  (segment (start 68.9915 13.0000) (end 68.9915 18.0000) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 68.9915 18.0000) (end 68.9915 23.0000) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 68.9915 23.0000) (end 68.9915 23.6216) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 68.9915 23.6216) (end 72.6352 23.6216) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 72.6352 23.6216) (end 72.6352 26.3716) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 72.6352 26.3716) (end 67.9648 26.3978) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 67.9648 26.3978) (end 67.9648 31.3978) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 34.4877 63.0800) (end 34.4877 61.7176) (width 0.1000) (layer "F.Cu") (net 21))
+  (segment (start 34.4877 61.7176) (end 48.7089 61.6855) (width 0.1000) (layer "F.Cu") (net 21))
+  (segment (start 48.7089 61.6855) (end 49.0625 62.0391) (width 0.1000) (layer "F.Cu") (net 21))
+  (segment (start 50.9375 62.0391) (end 50.8636 50.3513) (width 0.1000) (layer "B.Cu") (net 20))
+  (segment (start 50.8636 50.3513) (end 50.5100 49.9977) (width 0.1000) (layer "B.Cu") (net 20))
+  (segment (start 84.5509 25.0014) (end 84.5509 23.6248) (width 0.1000) (layer "F.Cu") (net 9))
+  (segment (start 84.5509 23.6248) (end 84.9858 23.6216) (width 0.1000) (layer "F.Cu") (net 9))
+  (segment (start 84.9858 23.6216) (end 84.9858 13.0000) (width 0.1000) (layer "F.Cu") (net 9))
+  (segment (start 84.5509 25.0014) (end 83.1759 26.3764) (width 0.1000) (layer "B.Cu") (net 9))
+  (segment (start 83.1759 26.3764) (end 83.0286 51.5594) (width 0.1000) (layer "B.Cu") (net 9))
+  (segment (start 83.0286 51.5594) (end 82.3215 52.2665) (width 0.1000) (layer "B.Cu") (net 9))
+  (segment (start 82.3215 52.2665) (end 81.6144 52.9736) (width 0.1000) (layer "F.Cu") (net 9))
+  (segment (start 66.0898 30.4478) (end 66.4434 30.8014) (width 0.1000) (layer "F.Cu") (net 5))
+  (segment (start 66.4434 30.8014) (end 66.7969 31.1549) (width 0.1000) (layer "B.Cu") (net 5))
+  (segment (start 66.7969 31.1549) (end 66.8358 37.0996) (width 0.1000) (layer "B.Cu") (net 5))
+  (segment (start 66.8358 37.0996) (end 67.1894 37.4532) (width 0.1000) (layer "B.Cu") (net 5))
+  (segment (start 79.7394 52.0236) (end 77.7394 52.0236) (width 0.1000) (layer "F.Cu") (net 8))
+  (segment (start 77.7394 52.0236) (end 75.7755 50.0622) (width 0.1000) (layer "F.Cu") (net 8))
+  (segment (start 75.7755 50.0622) (end 66.3617 49.9862) (width 0.1000) (layer "F.Cu") (net 8))
+  (segment (start 8.5167 24.9998) (end 9.8917 26.3748) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 9.8917 26.3748) (end 9.9132 30.2210) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 9.9132 30.2210) (end 15.9156 36.2650) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 15.9156 36.2650) (end 15.9156 44.1750) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 15.9156 44.1750) (end 15.9156 49.2688) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 40.2154 38.0009) (end 40.2154 40.0009) (width 0.1000) (layer "F.Cu") (net 13))
+  (segment (start 40.2154 40.0009) (end 40.2154 44.3750) (width 0.1000) (layer "F.Cu") (net 13))
+  (segment (start 40.2154 44.3750) (end 35.6127 48.9650) (width 0.1000) (layer "F.Cu") (net 13))
+  (segment (start 35.6127 48.9650) (end 35.6127 49.2550) (width 0.1000) (layer "F.Cu") (net 13))
+  (segment (start 35.6127 49.2550) (end 33.8677 49.2672) (width 0.1000) (layer "F.Cu") (net 13))
+  (segment (start 33.8677 49.2672) (end 31.8677 49.2672) (width 0.1000) (layer "F.Cu") (net 13))
+  (segment (start 34.4877 37.6800) (end 35.6127 36.5550) (width 0.1000) (layer "B.Cu") (net 4))
+  (segment (start 35.6127 36.5550) (end 65.4623 36.7461) (width 0.1000) (layer "B.Cu") (net 4))
+  (segment (start 65.4623 36.7461) (end 65.8158 37.0996) (width 0.1000) (layer "B.Cu") (net 4))
+  (segment (start 65.8158 37.0996) (end 66.1694 37.4532) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 34.4877 80.8600) (end 33.1954 80.8600) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 33.1954 80.8600) (end 20.5356 80.8600) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 20.5356 80.8600) (end 18.5356 80.8600) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 18.5356 80.8600) (end 20.2606 80.8600) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 20.2606 80.8600) (end 20.3292 71.2793) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 20.3292 71.2793) (end 20.5611 41.9542) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 20.5611 41.9542) (end 20.8503 41.6650) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 20.8503 41.6650) (end 21.9753 40.5400) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 21.9753 40.5400) (end 23.3895 39.1258) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 23.3895 39.1258) (end 25.5108 37.0045) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 25.5108 37.0045) (end 25.6044 25.3524) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 25.6044 25.3524) (end 25.9580 24.9988) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 25.9580 24.9988) (end 17.6815 24.9988) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 17.6815 24.9988) (end 15.4406 24.9988) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 15.4406 24.9988) (end 13.5967 24.9998) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 13.5967 24.9998) (end 11.5967 24.9998) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 11.5967 24.9998) (end 11.0567 24.9998) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 21.9753 40.5400) (end 23.1003 41.6650) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 23.1003 41.6650) (end 39.2199 41.5364) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 39.2199 41.5364) (end 41.3412 39.4151) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 41.3412 39.4151) (end 42.7554 38.0009) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 42.7554 38.0009) (end 43.2954 38.0009) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 43.2954 38.0009) (end 45.2954 38.0009) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 45.2954 38.0009) (end 46.6704 39.3759) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 46.6704 39.3759) (end 51.3832 39.4142) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 51.3832 39.4142) (end 52.7974 38.0000) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 52.7974 38.0000) (end 52.7974 36.3550) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 52.7974 36.3550) (end 52.7974 29.8728) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 52.7974 29.8728) (end 56.0202 26.5978) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 56.0202 26.5978) (end 56.0202 26.5716) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 56.0202 26.5716) (end 56.0202 26.3950) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 56.0202 26.3950) (end 56.0202 24.9966) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 56.0202 24.9966) (end 57.3952 26.3716) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 57.3952 26.3716) (end 57.4344 26.4108) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 57.4344 26.4108) (end 59.6860 26.4108) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 59.6860 26.4108) (end 61.1002 24.9966) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 61.1002 24.9966) (end 62.5144 26.4108) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 62.5144 26.4108) (end 64.7660 26.4108) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 64.7660 26.4108) (end 64.8052 26.3716) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 64.8052 26.3716) (end 66.1802 24.9966) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 66.1802 24.9966) (end 67.5944 26.4108) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 67.5944 26.4108) (end 69.8460 26.4108) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 69.8460 26.4108) (end 71.2602 24.9966) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 71.2602 24.9966) (end 66.1802 24.9966) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 66.1802 24.9966) (end 66.1802 26.3716) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 66.1802 26.3716) (end 66.1802 26.5978) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 66.1802 26.5978) (end 66.0898 26.5978) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 66.0898 26.5978) (end 66.0898 32.3478) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 66.0898 32.3478) (end 67.0898 32.3478) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 67.0898 32.3478) (end 73.1221 38.4116) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 73.1221 38.4116) (end 83.0208 38.4715) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 83.0208 38.4715) (end 83.0208 37.9715) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 83.0208 37.9715) (end 83.0208 37.4715) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 83.0208 37.4715) (end 83.0208 53.5486) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 83.0208 53.5486) (end 80.0930 53.5700) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 80.0930 53.5700) (end 79.7394 53.9236) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 79.7394 53.9236) (end 77.9394 53.9236) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 77.9394 53.9236) (end 77.7394 53.9236) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 77.7394 53.9236) (end 69.3665 62.1960) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 69.3665 62.1960) (end 67.1475 62.1960) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 34.4877 60.5400) (end 32.6877 60.5400) (width 0.1000) (layer "B.Cu") (net 19))
+  (segment (start 32.6877 60.5400) (end 21.9753 49.9977) (width 0.1000) (layer "B.Cu") (net 19))
+  (segment (start 21.9753 49.9977) (end 21.9753 47.6200) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 21.9753 47.6200) (end 21.9753 45.6200) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 21.9753 45.6200) (end 21.9753 47.6200) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 21.9753 47.6200) (end 21.9753 53.2950) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 21.9753 53.2950) (end 31.1177 62.3462) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 31.1177 62.3462) (end 31.5149 62.3462) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 31.5149 62.3462) (end 33.3627 64.2050) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 33.3627 64.2050) (end 33.7404 64.2050) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 33.7404 64.2050) (end 33.7404 62.3462) (width 0.1000) (layer "F.Cu") (net 19))
+  (segment (start 34.4877 58.0000) (end 33.3627 56.8750) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 33.3627 56.8750) (end 33.3627 54.3350) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 33.3627 54.3350) (end 23.3895 44.4942) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 23.3895 44.4942) (end 21.9753 43.0800) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 21.9753 43.0800) (end 20.8503 44.2050) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 20.8503 44.2050) (end 20.8444 55.8272) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 20.8444 55.8272) (end 21.9753 55.8350) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 21.9753 55.8350) (end 21.9753 62.4652) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 21.9753 62.4652) (end 21.6003 62.0902) (width 0.1000) (layer "B.Cu") (net 18))
+  (segment (start 21.6003 62.0902) (end 19.8069 62.0902) (width 0.1000) (layer "B.Cu") (net 18))
+  (segment (start 19.8069 62.0902) (end 17.8069 62.0902) (width 0.1000) (layer "B.Cu") (net 18))
+  (segment (start 34.4877 40.2200) (end 35.6127 41.3450) (width 0.1000) (layer "F.Cu") (net 7))
+  (segment (start 35.6127 41.3450) (end 38.0232 43.7555) (width 0.1000) (layer "F.Cu") (net 7))
+  (segment (start 38.0232 43.7555) (end 41.5588 47.2911) (width 0.1000) (layer "B.Cu") (net 7))
+  (segment (start 41.5588 47.2911) (end 65.3417 47.4200) (width 0.1000) (layer "F.Cu") (net 7))
+  (segment (start 65.3417 47.4200) (end 65.3417 49.9862) (width 0.1000) (layer "F.Cu") (net 7))
+  (segment (start 34.4877 47.8400) (end 33.3627 46.7150) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 33.3627 46.7150) (end 33.3627 41.3450) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 33.3627 41.3450) (end 33.3627 39.0950) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 33.3627 39.0950) (end 33.3627 38.8050) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 33.3627 38.8050) (end 35.6127 38.8050) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 35.6127 38.8050) (end 49.2625 24.9966) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 49.2625 24.9966) (end 49.7250 24.9966) (width 0.1000) (layer "B.Cu") (net 14))
+  (segment (start 49.7250 24.9966) (end 51.4802 24.9966) (width 0.1000) (layer "B.Cu") (net 14))
+  (segment (start 51.4802 24.9966) (end 53.4802 24.9966) (width 0.1000) (layer "B.Cu") (net 14))
+  (segment (start 34.4877 50.3800) (end 35.6127 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 35.6127 50.3800) (end 38.2232 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 38.2232 50.3800) (end 39.0199 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 39.0199 50.3800) (end 39.9571 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 39.9571 50.3800) (end 41.3804 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 41.3804 50.3800) (end 43.9204 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 43.9204 50.3800) (end 44.4877 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 44.4877 50.3800) (end 45.4954 50.3800) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 45.4954 50.3800) (end 58.5602 37.4746) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 37.4746) (end 58.5602 36.3550) (width 0.1000) (layer "F.Cu") (net 15))
+  (segment (start 58.5602 36.3550) (end 58.5602 36.3509) (width 0.1000) (layer "F.Cu") (net 15))
+  (segment (start 58.5602 36.3509) (end 58.5602 36.1550) (width 0.1000) (layer "F.Cu") (net 15))
+  (segment (start 58.5602 36.1550) (end 58.5602 36.0650) (width 0.1000) (layer "F.Cu") (net 15))
+  (segment (start 58.5602 36.0650) (end 58.5602 34.9966) (width 0.1000) (layer "F.Cu") (net 15))
+  (segment (start 58.5602 34.9966) (end 58.5602 31.7728) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 31.7728) (end 58.5602 31.5978) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 31.5978) (end 58.5602 31.2299) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 31.2299) (end 58.5602 31.1764) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 31.1764) (end 58.5602 31.0014) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 31.0014) (end 58.5602 30.9549) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 30.9549) (end 58.5602 30.6014) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 30.6014) (end 58.5602 30.4264) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 30.4264) (end 58.5602 30.4210) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 30.4210) (end 58.5602 30.0728) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 30.0728) (end 58.5602 28.9350) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 28.9350) (end 58.5602 28.9200) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 28.9200) (end 58.5602 27.2450) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 27.2450) (end 58.5602 26.7716) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 26.7716) (end 58.5602 26.5748) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 58.5602 26.5748) (end 58.5602 24.9966) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 34.4877 52.9200) (end 35.6127 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 35.6127 52.9200) (end 38.0232 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 38.0232 52.9200) (end 38.3982 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 38.3982 52.9200) (end 38.4232 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 38.4232 52.9200) (end 39.4199 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 39.4199 52.9200) (end 51.1375 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.1375 52.9200) (end 51.1392 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.1392 52.9200) (end 51.1650 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.1650 52.9200) (end 51.1832 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.1832 52.9200) (end 51.2802 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.2802 52.9200) (end 51.4224 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.4224 52.9200) (end 51.6324 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 51.6324 52.9200) (end 52.5974 52.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 52.5974 52.9200) (end 54.7266 50.7668) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 54.7266 50.7668) (end 63.6402 50.7227) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 50.7227) (end 63.6402 50.5800) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 50.5800) (end 63.6402 50.5513) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 50.5513) (end 63.6402 50.2622) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 50.2622) (end 63.6402 49.7977) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 49.7977) (end 63.6402 47.8200) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 47.8200) (end 63.6402 47.0911) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 47.0911) (end 63.6402 46.9161) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 46.9161) (end 63.6402 46.9150) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 46.9150) (end 63.6402 46.5150) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 63.6402 46.5150) (end 63.6402 45.4200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 45.4200) (end 63.6402 44.1750) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 44.1750) (end 63.6402 43.5555) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 43.5555) (end 63.6402 43.3805) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 43.3805) (end 63.6402 41.9550) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 41.9550) (end 63.6402 41.7364) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 41.7364) (end 63.6402 41.6650) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 41.6650) (end 63.6402 40.3400) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 40.3400) (end 63.6402 39.5759) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.5759) (end 63.6402 39.3700) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.3700) (end 63.6402 39.3258) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.3258) (end 63.6402 39.1759) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.1759) (end 63.6402 39.1250) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.1250) (end 63.6402 39.0950) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.0950) (end 63.6402 39.0050) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 39.0050) (end 63.6402 38.8950) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 38.8950) (end 63.6402 38.8050) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 38.8050) (end 63.6402 38.6715) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 38.6715) (end 63.6402 38.2750) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 38.2750) (end 63.6402 37.8282) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 37.8282) (end 63.6402 36.1550) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 36.1550) (end 63.6402 36.1509) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 36.1509) (end 63.6402 35.9550) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 35.9550) (end 63.6402 35.8650) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 35.8650) (end 63.6402 34.7966) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 34.7966) (end 63.6402 31.9728) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.9728) (end 63.6402 31.5728) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.5728) (end 63.6402 31.4750) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.4750) (end 63.6402 31.4299) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.4299) (end 63.6402 31.3764) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.3764) (end 63.6402 31.2014) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.2014) (end 63.6402 31.1764) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.1764) (end 63.6402 31.0299) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 31.0299) (end 63.6402 30.9764) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 30.9764) (end 63.6402 30.6210) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 30.6210) (end 63.6402 30.2728) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 30.2728) (end 63.6402 30.2478) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 30.2478) (end 63.6402 30.0210) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 30.0210) (end 63.6402 29.1350) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 29.1350) (end 63.6402 29.1200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 29.1200) (end 63.6402 28.9200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 28.9200) (end 63.6402 28.7350) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 28.7350) (end 63.6402 27.7950) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 27.7950) (end 63.6402 27.2764) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 27.2764) (end 63.6402 26.7978) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 26.7978) (end 63.6402 26.7716) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 26.7716) (end 63.6402 26.7264) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 26.7264) (end 63.6402 26.5950) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 26.5950) (end 63.6402 26.5748) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 63.6402 26.5748) (end 63.6402 24.9966) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 34.4877 55.4600) (end 35.6127 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 35.6127 55.4600) (end 38.0232 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 38.0232 55.4600) (end 38.1982 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 38.1982 55.4600) (end 38.2232 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 38.2232 55.4600) (end 38.5982 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 38.5982 55.4600) (end 38.8404 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 38.8404 55.4600) (end 51.1375 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.1375 55.4600) (end 51.1392 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.1392 55.4600) (end 51.1650 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.1650 55.4600) (end 51.1832 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.1832 55.4600) (end 51.2224 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.2224 55.4600) (end 51.3650 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.3650 55.4600) (end 51.3750 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.3750 55.4600) (end 51.4224 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.4224 55.4600) (end 51.6324 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.6324 55.4600) (end 51.6995 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 51.6995 55.4600) (end 52.9974 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 52.9974 55.4600) (end 53.6802 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 53.6802 55.4600) (end 53.7150 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 53.7150 55.4600) (end 54.1150 55.4600) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 54.1150 55.4600) (end 54.4877 55.4600) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 54.4877 55.4600) (end 54.6452 55.4600) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 54.6452 55.4600) (end 66.5925 55.4600) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 66.5925 55.4600) (end 66.6911 42.2540) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 66.6911 42.2540) (end 63.8402 39.3759) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 39.3759) (end 63.8402 39.3250) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 39.3250) (end 63.8402 39.2950) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 39.2950) (end 63.8402 39.2050) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 39.2050) (end 63.8402 39.1700) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 39.1700) (end 63.8402 39.1258) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 39.1258) (end 63.8402 38.9759) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 38.9759) (end 63.8402 38.9250) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 38.9250) (end 63.8402 38.8950) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 38.8950) (end 63.8402 38.8050) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 38.8050) (end 63.8402 38.6950) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 38.6950) (end 63.8402 38.6050) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 38.6050) (end 63.8402 37.6282) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 37.6282) (end 63.8402 36.3509) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 36.3509) (end 63.8402 36.1550) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 36.1550) (end 63.8402 36.0650) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 36.0650) (end 63.8402 35.9550) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 35.9550) (end 63.8402 35.9509) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 35.9509) (end 63.8402 31.6299) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 31.6299) (end 63.8402 31.2750) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 31.2750) (end 63.8402 31.2299) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 31.2299) (end 63.8402 30.8210) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 30.8210) (end 63.8402 30.7764) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 30.7764) (end 63.8402 29.8210) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 63.8402 29.8210) (end 67.3060 26.4108) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 67.3060 26.4108) (end 68.7202 24.9966) (width 0.1000) (layer "F.Cu") (net 17))
+  (segment (start 34.4877 42.7600) (end 33.1954 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 33.1954 42.7600) (end 33.0954 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 33.0954 42.7600) (end 32.4877 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 32.4877 42.7600) (end 32.3883 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 32.3883 42.7600) (end 31.6383 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 31.6383 42.7600) (end 31.3149 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 31.3149 42.7600) (end 29.7627 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 29.7627 42.7600) (end 28.2606 42.7600) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 28.2606 42.7600) (end 21.7003 49.2688) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 21.7003 49.2688) (end 17.4815 49.2688) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 17.4815 49.2688) (end 14.8956 49.2688) (width 0.1000) (layer "B.Cu") (net 10))
+  (segment (start 34.4877 45.3000) (end 33.0735 43.8858) (width 0.1000) (layer "B.Cu") (net 12))
+  (segment (start 33.0735 43.8858) (end 30.8477 43.8850) (width 0.1000) (layer "B.Cu") (net 12))
+  (segment (start 30.8477 43.8850) (end 30.8477 49.2672) (width 0.1000) (layer "B.Cu") (net 12))
+  (segment (start 17.8069 62.0902) (end 16.7462 63.1509) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 16.7462 63.1509) (end 17.8069 62.0902) (width 0.1000) (layer "B.Cu") (net 18))
+  (segment (start 17.8069 62.0902) (end 19.8069 62.0902) (width 0.1000) (layer "B.Cu") (net 18))
+  (via (at 66.4434 30.8014) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 5))
+  (via (at 67.1894 37.4532) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 5))
+  (via (at 16.7869 62.0902) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 32.0133 61.6391) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 32.7204 62.3462) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 49.4900 49.9977) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 1))
+  (via (at 68.9915 13.0000) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 6))
+  (via (at 50.9375 62.0391) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 20))
+  (via (at 50.5100 49.9977) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 20))
+  (via (at 82.3215 52.2665) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 9))
+  (via (at 65.8158 37.0996) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 4))
+  (via (at 25.6044 25.3524) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 2))
+  (via (at 25.9580 24.9988) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 2))
+  (via (at 66.0898 32.3478) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 2))
+  (via (at 38.0232 43.7555) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 7))
+  (via (at 41.5588 47.2911) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 7))
+  (via (at 49.2625 24.9966) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 14))
+  (via (at 58.5602 37.4746) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 15))
+  (via (at 58.5602 34.9966) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 15))
+  (via (at 52.5974 52.9200) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 16))
+  (via (at 63.6402 46.5150) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 16))
+  (via (at 54.1150 55.4600) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 17))
+  (via (at 66.6911 42.2540) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 17))
+  (via (at 14.8956 49.2688) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 10))
+  (via (at 21.9753 62.4652) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 18))
+  (via (at 21.9753 49.9977) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 19))
+  (via (at 30.8477 49.2672) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 12))
+  (via (at 16.7462 63.1509) (size 0.6000) (drill 0.3000) (layers "F.Cu" "B.Cu") (net 18))
+
+  (zone (net 2) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)
+    (priority 0)
+    (connect_pads (clearance 0.15))
+    (min_thickness 0.1)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (polygon (pts
+      (xy 0.3 0.3) (xy 99.7 0.3)
+      (xy 99.7 74.7) (xy 0.3 74.7)
+    ))
+  )
+  (zone (net 2) (net_name "GND") (layer "B.Cu") (hatch edge 0.5)
+    (priority 0)
+    (connect_pads (clearance 0.15))
+    (min_thickness 0.1)
+    (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
+    (polygon (pts
+      (xy 0.3 0.3) (xy 99.7 0.3)
+      (xy 99.7 74.7) (xy 0.3 74.7)
+    ))
+  )
+)

@@ -1,0 +1,190 @@
+{
+  "counts_by_kind": {
+    "main_route_failed": 12,
+    "via_pad_collision_drop": 1
+  },
+  "failed_nets": [],
+  "failure_record_count": 13,
+  "fragment_nets": 21,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.4905,
+        "y": 58.0
+      },
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order0.pass2"
+    },
+    {
+      "blockers": [],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.4905,
+        "y": 58.0
+      },
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order0.pass3"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order1.pass1"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order1.pass2"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order1.pass3"
+    },
+    {
+      "blockers": [],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.4905,
+        "y": 58.0
+      },
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order2.pass0"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order2.pass1"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order2.pass2"
+    },
+    {
+      "blockers": [],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.4905,
+        "y": 58.0
+      },
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order2.pass2"
+    },
+    {
+      "blockers": [
+        "GND",
+        "SOIL_A3"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 66.1067,
+        "y": 28.4906
+      },
+      "net_name": "/gh/Q1_GATE",
+      "stage": "pathfinder.order2.pass3"
+    },
+    {
+      "blockers": [],
+      "detail": "all 2 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 34.4905,
+        "y": 58.0
+      },
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order2.pass3"
+    },
+    {
+      "blockers": [
+        "unconnected-(J2-Pad15)"
+      ],
+      "detail": "via (17.802,62.094) F.Cu↔B.Cu hits unconnected-(J2-Pad15) pad",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 17.8015,
+        "y": 62.0937
+      },
+      "net_name": "I2C_SDA",
+      "stage": "via-pad-sweep[pre-pv]"
+    }
+  ]
+}

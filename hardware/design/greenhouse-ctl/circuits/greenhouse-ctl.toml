@@ -1,0 +1,374 @@
+[subcircuit]
+name = "Greenhouse Controller"
+description = "ESP32-DevKitC carrier with two DC drivers (fan + pump), two SSR breakouts (heater + light), 4 soil-moisture inputs, I2C SHT41 sensor breakout"
+
+[ports]
+V3_3 = "+3V3"
+V12 = "+12V"
+GND = "GND"
+I2C_SDA = "I2C_SDA"
+I2C_SCL = "I2C_SCL"
+FAN_DRIVE = "FAN_DRIVE"
+PUMP_DRIVE = "PUMP_DRIVE"
+SSR_HEATER = "SSR_HEATER"
+SSR_LIGHT = "SSR_LIGHT"
+SOIL_A0 = "SOIL_A0"
+SOIL_A1 = "SOIL_A1"
+SOIL_A2 = "SOIL_A2"
+SOIL_A3 = "SOIL_A3"
+
+# ── ESP32-S3-DevKitC-1 socket (1x22 headers) ──────────────────────────
+
+[[component]]
+ref = "J1"
+value = "ESP32-Header1"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical"
+mpn = "PinHeader_1x22_2.54mm"
+
+[[component]]
+ref = "J2"
+value = "ESP32-Header2"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x22_P2.54mm_Vertical"
+mpn = "PinHeader_1x22_2.54mm"
+
+# ── 12V power input ──────────────────────────────────────────────────
+
+[[component]]
+ref = "J3"
+value = "12V_IN"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+# ── Fan + pump screw terminals (12V loads) ──────────────────────────
+
+[[component]]
+ref = "J4"
+value = "FAN_OUT"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+[[component]]
+ref = "J5"
+value = "PUMP_OUT"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+mpn = "MPT 0,5/2-2,54"
+
+# ── SSR control breakouts (heater + grow light) ─────────────────────
+# 3-pin terminal each: SSR+, SSR-, GND (the SSR provides its own AC isolation)
+
+[[component]]
+ref = "J6"
+value = "SSR_HEATER"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
+mpn = "MPT 0,5/3-2,54"
+
+[[component]]
+ref = "J7"
+value = "SSR_LIGHT"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
+mpn = "MPT 0,5/3-2,54"
+
+# ── 4-channel soil moisture inputs (capacitive probes) ──────────────
+# Each: signal + GND on screw terminal
+
+[[component]]
+ref = "J8"
+value = "SOIL_PROBES"
+footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-8-2.54_1x08_P2.54mm_Horizontal"
+mpn = "MPT 0,5/8-2,54"
+
+# ── SHT41 I2C breakout (4-pin: V, GND, SDA, SCL) ───────────────────
+
+[[component]]
+ref = "J9"
+value = "SHT41_I2C"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
+mpn = "PinHeader_1x04_2.54mm"
+
+# ── Driver MOSFETs (low-side, fan + pump) ──────────────────────────
+
+[[component]]
+ref = "Q1"
+value = "AO3400A"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+mpn = "AO3400A"
+pins = { "1" = "G", "2" = "S", "3" = "D" }
+
+[[component]]
+ref = "Q2"
+value = "AO3400A"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+mpn = "AO3400A"
+pins = { "1" = "G", "2" = "S", "3" = "D" }
+
+# Flyback diodes for inductive loads
+[[component]]
+ref = "D1"
+value = "1N4007"
+footprint = "Diode_SMD:D_SMA"
+mpn = "1N4007"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "D2"
+value = "1N4007"
+footprint = "Diode_SMD:D_SMA"
+mpn = "1N4007"
+pins = { "1" = "K", "2" = "A" }
+
+# ── Gate resistors (ESP GPIO → MOSFET gate) ────────────────────────
+
+[[component]]
+ref = "R1"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+[[component]]
+ref = "R2"
+value = "10k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-0710KL"
+
+# ── SSR drive resistors (current limit ESP GPIO → SSR LED) ────────
+# SSR has internal LED, drive directly from GPIO via 330R
+
+[[component]]
+ref = "R3"
+value = "330"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-07330RL"
+
+[[component]]
+ref = "R4"
+value = "330"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-07330RL"
+
+# ── I2C pull-ups ───────────────────────────────────────────────────
+
+[[component]]
+ref = "R5"
+value = "4k7"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
+
+[[component]]
+ref = "R6"
+value = "4k7"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
+
+# ── Status LED ─────────────────────────────────────────────────────
+
+[[component]]
+ref = "D3"
+value = "LED_GREEN"
+footprint = "LED_SMD:LED_0805_2012Metric"
+mpn = "LTST-C170KGKT"
+pins = { "1" = "K", "2" = "A" }
+
+[[component]]
+ref = "R7"
+value = "1k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-071KL"
+
+# ── 12V decoupling ─────────────────────────────────────────────────
+
+[[component]]
+ref = "C1"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+[[component]]
+ref = "C2"
+value = "10u"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+mpn = "CL21A106KAYNNNE"
+
+[[component]]
+ref = "C3"
+value = "100n"
+footprint = "Capacitor_SMD:C_0402_1005Metric"
+mpn = "CL05B104KO5NNNC"
+
+# ──────────────────────────────────────────────────────────────────
+# Nets
+# ──────────────────────────────────────────────────────────────────
+
+# Power from ESP32 module
+[[net]]
+name = "ESP32_3V3_J1"
+pins = ["J1.1"]
+port = "V3_3"
+
+[[net]]
+name = "ESP32_3V3_J2"
+pins = ["J2.1"]
+port = "V3_3"
+
+[[net]]
+name = "ESP32_GND_J1"
+pins = ["J1.22"]
+port = "GND"
+
+[[net]]
+name = "ESP32_GND_J2"
+pins = ["J2.22"]
+port = "GND"
+
+# 12V rail: input + caps + fan/pump high side + flyback cathodes
+[[net]]
+name = "V12_RAIL"
+pins = ["J3.1", "C1.1", "C2.1", "J4.1", "J5.1", "D1.1", "D2.1"]
+port = "V12"
+
+[[net]]
+name = "V12_GND"
+pins = ["J3.2", "C1.2", "C2.2"]
+port = "GND"
+
+# Fan: GPIO5 → R1 → Q1 gate → D output (J4.2) ; D1 across coil for flyback
+[[net]]
+name = "FAN_GPIO_TO_R1"
+pins = ["J1.5", "R1.1"]
+port = "FAN_DRIVE"
+
+[[net]]
+name = "Q1_GATE"
+pins = ["R1.2", "Q1.1"]
+
+[[net]]
+name = "Q1_SOURCE_GND"
+pins = ["Q1.2"]
+port = "GND"
+
+[[net]]
+name = "FAN_LOW"
+pins = ["Q1.3", "D1.2", "J4.2"]
+
+# Pump: GPIO6 → R2 → Q2 gate → D output (J5.2) ; D2 flyback
+[[net]]
+name = "PUMP_GPIO_TO_R2"
+pins = ["J1.6", "R2.1"]
+port = "PUMP_DRIVE"
+
+[[net]]
+name = "Q2_GATE"
+pins = ["R2.2", "Q2.1"]
+
+[[net]]
+name = "Q2_SOURCE_GND"
+pins = ["Q2.2"]
+port = "GND"
+
+[[net]]
+name = "PUMP_LOW"
+pins = ["Q2.3", "D2.2", "J5.2"]
+
+# SSR drives — direct current-limited GPIO to SSR control input
+[[net]]
+name = "SSR_HEATER_DRIVE"
+pins = ["J1.7", "R3.1"]
+port = "SSR_HEATER"
+
+[[net]]
+name = "SSR_HEATER_OUT"
+pins = ["R3.2", "J6.1"]
+
+[[net]]
+name = "SSR_HEATER_GND_RTN"
+pins = ["J6.2"]
+port = "GND"
+
+[[net]]
+name = "SSR_HEATER_REF"
+pins = ["J6.3"]
+port = "GND"
+
+[[net]]
+name = "SSR_LIGHT_DRIVE"
+pins = ["J1.8", "R4.1"]
+port = "SSR_LIGHT"
+
+[[net]]
+name = "SSR_LIGHT_OUT"
+pins = ["R4.2", "J7.1"]
+
+[[net]]
+name = "SSR_LIGHT_GND_RTN"
+pins = ["J7.2"]
+port = "GND"
+
+[[net]]
+name = "SSR_LIGHT_REF"
+pins = ["J7.3"]
+port = "GND"
+
+# Soil moisture probes: 4 channels, each = signal + GND on the 8-pin terminal
+# Probe 0: J8.1=signal, J8.2=GND
+# Probe 1: J8.3=signal, J8.4=GND
+# Probe 2: J8.5=signal, J8.6=GND
+# Probe 3: J8.7=signal, J8.8=GND
+# Routed to ESP32 ADC pins (GPIO9-GPIO12 on J1.9-12)
+[[net]]
+name = "SOIL_A0"
+pins = ["J8.1", "J1.9"]
+port = "SOIL_A0"
+
+[[net]]
+name = "SOIL_A1"
+pins = ["J8.3", "J1.10"]
+port = "SOIL_A1"
+
+[[net]]
+name = "SOIL_A2"
+pins = ["J8.5", "J1.11"]
+port = "SOIL_A2"
+
+[[net]]
+name = "SOIL_A3"
+pins = ["J8.7", "J1.12"]
+port = "SOIL_A3"
+
+[[net]]
+name = "SOIL_GND"
+pins = ["J8.2", "J8.4", "J8.6", "J8.8"]
+port = "GND"
+
+# I2C breakout (J9): pin 1=V3_3, pin 2=GND, pin 3=SDA, pin 4=SCL
+[[net]]
+name = "I2C_V3_3"
+pins = ["J9.1", "R5.1", "R6.1", "C3.1"]
+port = "V3_3"
+
+[[net]]
+name = "I2C_GND"
+pins = ["J9.2", "C3.2"]
+port = "GND"
+
+[[net]]
+name = "I2C_SDA"
+pins = ["J9.3", "R5.2", "J1.13"]
+port = "I2C_SDA"
+
+[[net]]
+name = "I2C_SCL"
+pins = ["J9.4", "R6.2", "J1.14"]
+port = "I2C_SCL"
+
+# Status LED on GPIO15
+[[net]]
+name = "LED_PWR"
+pins = ["R7.1"]
+port = "V3_3"
+
+[[net]]
+name = "LED_R_TO_LED_A"
+pins = ["R7.2", "D3.2"]
+
+[[net]]
+name = "LED_K_TO_GPIO"
+pins = ["D3.1", "J1.15"]

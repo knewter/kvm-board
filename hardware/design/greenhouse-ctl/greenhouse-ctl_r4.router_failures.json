@@ -1,0 +1,331 @@
+{
+  "counts_by_kind": {
+    "main_route_failed": 6,
+    "trace_pad_collision_drop": 15,
+    "via_pad_collision_drop": 1,
+    "via_track_collision_drop": 1
+  },
+  "failed_nets": [
+    "SOIL_A2",
+    "I2C_SCL",
+    "GND",
+    "I2C_SDA",
+    "+3V3"
+  ],
+  "failure_record_count": 23,
+  "fragment_nets": 21,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 36.9625,
+        "y": 52.92
+      },
+      "net_name": "SOIL_A2",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 36.9625,
+        "y": 55.46
+      },
+      "net_name": "SOIL_A3",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 36.9625,
+        "y": 52.92
+      },
+      "net_name": "SOIL_A2",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 36.9625,
+        "y": 55.46
+      },
+      "net_name": "SOIL_A3",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 36.9625,
+        "y": 52.92
+      },
+      "net_name": "SOIL_A2",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 36.9625,
+        "y": 55.46
+      },
+      "net_name": "SOIL_A3",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [
+        "+3V3"
+      ],
+      "detail": "via (60.325,45.994) F.Cu↔B.Cu hits +3V3 track on F.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 60.324740625000004,
+        "y": 45.99432345679012
+      },
+      "net_name": "SOIL_A2",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "via (37.466,70.825) F.Cu↔B.Cu hits unconnected-(J1-Pad18) pad",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 37.466,
+        "y": 70.8253
+      },
+      "net_name": "I2C_SCL",
+      "stage": "via-pad-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "unconnected-(J2-Pad18",
+        "unconnected-(J2-Pad18)"
+      ],
+      "detail": "trace on B.Cu seg (35.032,69.411)→(19.571,69.391) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 19.5707,
+        "y": 69.3915
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "trace on F.Cu seg (36.446,72.115)→(36.446,70.825) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 36.446,
+        "y": 70.8253
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "trace on F.Cu seg (38.087,72.115)→(36.446,72.115) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 36.446,
+        "y": 72.115
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "+3V3"
+      ],
+      "detail": "trace on F.Cu seg (19.866,28.035)→(17.866,28.035) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 19.866,
+        "y": 28.0345
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "+3V3"
+      ],
+      "detail": "trace on B.Cu seg (21.241,26.659)→(19.866,28.035) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 21.241,
+        "y": 26.6595
+      },
+      "net_name": "GND",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "trace on B.Cu seg (38.087,70.825)→(37.466,70.825) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 37.466,
+        "y": 70.8253
+      },
+      "net_name": "I2C_SCL",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "trace on B.Cu seg (38.087,61.665)→(38.087,70.825) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 38.0875,
+        "y": 70.8253
+      },
+      "net_name": "I2C_SCL",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "SOIL_A3"
+      ],
+      "detail": "trace on F.Cu seg (45.499,48.206)→(44.374,47.081) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 44.3745,
+        "y": 47.0807
+      },
+      "net_name": "I2C_SDA",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J2-Pad18)"
+      ],
+      "detail": "trace on B.Cu seg (19.571,69.391)→(20.985,70.806) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 19.5707,
+        "y": 69.3915
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "trace on F.Cu seg (21.000,26.395)→(19.875,27.520) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 19.8748,
+        "y": 27.52
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "trace on F.Cu seg (19.875,27.520)→(21.275,26.120) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 20.9998,
+        "y": 26.395
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad16)"
+      ],
+      "detail": "trace on B.Cu seg (37.466,70.825)→(36.962,60.540) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 37.466,
+        "y": 70.8253
+      },
+      "net_name": "I2C_SCL",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "SOIL_A3"
+      ],
+      "detail": "trace on F.Cu seg (44.374,47.081)→(36.962,58.000) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 44.3745,
+        "y": 47.0807
+      },
+      "net_name": "I2C_SDA",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "trace on F.Cu seg (36.446,70.825)→(35.032,69.411) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 36.446,
+        "y": 70.8253
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    },
+    {
+      "blockers": [
+        "unconnected-(J1-Pad18",
+        "unconnected-(J1-Pad18)"
+      ],
+      "detail": "trace on F.Cu seg (36.446,70.825)→(37.860,72.240) removed from exact DRC short",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 36.446,
+        "y": 70.8253
+      },
+      "net_name": "+3V3",
+      "stage": "short-track-drop"
+    }
+  ]
+}

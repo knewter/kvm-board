@@ -174,6 +174,15 @@ const statusPill = (s: Status) => {
       designgraph + router pipeline.
     </p>
 
+    <div class="border border-success/40 bg-success/5 p-4 mb-10">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">Pipeline proven multi-project</div>
+      <div class="text-xs opacity-70 leading-relaxed">
+        <a href="/projects/door-sec" class="text-primary hover:underline">door-sec</a> was authored as a 13-component
+        designgraph TOML and built end-to-end by the same Rust pipeline that built kvm-board: place →
+        legalize → route → DRC. 48 seconds wall-clock, 0 shorts, 0 unconnected, 9 cosmetic warnings.
+      </div>
+    </div>
+
     <!-- Summary -->
     <div class="grid grid-cols-4 border border-base-300 mb-10">
       <div class="p-4 border-r border-base-300">

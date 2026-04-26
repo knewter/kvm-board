@@ -1,0 +1,74 @@
+[board]
+name = "greenhouse-ctl"
+description = "Greenhouse environmental controller — ESP32-DevKitC carrier with fan/pump drivers and sensor + SSR breakouts"
+revision = "0.1.0"
+width = 100.0
+height = 75.0
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[imports]
+gh = "circuits/greenhouse-ctl.toml"
+
+[[stackup_vias]]
+name = "v_thru"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.6
+drill = 0.3
+clearance = 0.15
+
+[[net]]
+name = "+3V3"
+pins = []
+class = "power"
+
+[[net]]
+name = "+12V"
+pins = []
+class = "power"
+
+[[net]]
+name = "GND"
+pins = []
+class = "power"
+
+[[net]]
+name = "I2C_SDA"
+pins = []
+
+[[net]]
+name = "I2C_SCL"
+pins = []
+
+[[net]]
+name = "FAN_DRIVE"
+pins = []
+
+[[net]]
+name = "PUMP_DRIVE"
+pins = []
+
+[[net]]
+name = "SSR_HEATER"
+pins = []
+
+[[net]]
+name = "SSR_LIGHT"
+pins = []
+
+[[net]]
+name = "SOIL_A0"
+pins = []
+
+[[net]]
+name = "SOIL_A1"
+pins = []
+
+[[net]]
+name = "SOIL_A2"
+pins = []
+
+[[net]]
+name = "SOIL_A3"
+pins = []
