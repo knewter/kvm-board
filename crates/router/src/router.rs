@@ -142,6 +142,36 @@ pub struct NetComponentPatchHint {
     pub max_distance_mm: f64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NetComponentPatchCandidateKey {
+    pub net_name: String,
+    pub a: (i64, i64, u8),
+    pub b: (i64, i64, u8),
+}
+
+impl NetComponentPatchCandidateKey {
+    pub fn from_points(net_name: impl Into<String>, a: (f64, f64, u8), b: (f64, f64, u8)) -> Self {
+        let a_key = net_patch_quantized_point(a);
+        let b_key = net_patch_quantized_point(b);
+        let (a, b) = if a_key <= b_key {
+            (a_key, b_key)
+        } else {
+            (b_key, a_key)
+        };
+        Self {
+            net_name: net_name.into(),
+            a,
+            b,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct NetComponentPatchOutcome {
+    pub applied: usize,
+    pub accepted_candidates: Vec<NetComponentPatchCandidateKey>,
+}
+
 #[derive(Debug, Clone)]
 pub struct OrphanCleanupHint {
     pub net_name: String,
@@ -7954,6 +7984,13 @@ fn net_patch_quantized_point(point: (f64, f64, u8)) -> (i64, i64, u8) {
     )
 }
 
+fn net_patch_candidate_key(
+    net_name: &str,
+    candidate: &NetPatchCandidate,
+) -> NetComponentPatchCandidateKey {
+    NetComponentPatchCandidateKey::from_points(net_name, candidate.a, candidate.b)
+}
+
 fn net_patch_point_to_segment_distance(point: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     project_point_onto_segment(point, a, b)
         .map(|projected| guided_dist_2d(point, projected))
@@ -7981,6 +8018,35 @@ fn net_patch_pad_layers(layer: u8, config: &RoutingConfig) -> Vec<u8> {
     } else {
         Vec::new()
     }
+}
+
+fn net_patch_pad_access_points(x: f64, y: f64, hw: f64, hh: f64, layer: u8) -> Vec<(f64, f64, u8)> {
+    const ACCESS_FRACTION: f64 = 0.75;
+    const MAX_ACCESS_OFFSET_MM: f64 = 0.50;
+    const MIN_ACCESS_OFFSET_MM: f64 = 0.03;
+
+    let dx = (hw * ACCESS_FRACTION).min(MAX_ACCESS_OFFSET_MM);
+    let dy = (hh * ACCESS_FRACTION).min(MAX_ACCESS_OFFSET_MM);
+    let mut points = Vec::new();
+
+    if dx >= MIN_ACCESS_OFFSET_MM {
+        points.push((x + dx, y, layer));
+        points.push((x - dx, y, layer));
+    }
+    if dy >= MIN_ACCESS_OFFSET_MM {
+        points.push((x, y + dy, layer));
+        points.push((x, y - dy, layer));
+    }
+    if dx >= MIN_ACCESS_OFFSET_MM && dy >= MIN_ACCESS_OFFSET_MM {
+        let diag_x = dx * std::f64::consts::FRAC_1_SQRT_2;
+        let diag_y = dy * std::f64::consts::FRAC_1_SQRT_2;
+        points.push((x + diag_x, y + diag_y, layer));
+        points.push((x + diag_x, y - diag_y, layer));
+        points.push((x - diag_x, y + diag_y, layer));
+        points.push((x - diag_x, y - diag_y, layer));
+    }
+
+    points
 }
 
 fn build_net_patch_components(
@@ -8038,9 +8104,13 @@ fn build_net_patch_components(
     }
 
     if let Some(pads) = pad_pos.get(net_name) {
-        for &(x, y, _hw, _hh, layer, _shape, _radius) in pads {
+        for &(x, y, hw, hh, layer, _shape, _radius) in pads {
             for pad_layer in net_patch_pad_layers(layer, config) {
-                add_point((x, y, pad_layer), "pad", &mut dsu);
+                let center_idx = add_point((x, y, pad_layer), "pad", &mut dsu);
+                for access in net_patch_pad_access_points(x, y, hw, hh, pad_layer) {
+                    let access_idx = add_point(access, "pad-access", &mut dsu);
+                    dsu.union(center_idx, access_idx);
+                }
             }
         }
     }
@@ -8186,15 +8256,32 @@ pub fn apply_net_component_patch_hints(
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) -> usize {
+    apply_net_component_patch_hints_excluding(
+        result,
+        hints,
+        pad_pos,
+        config,
+        &std::collections::HashSet::new(),
+    )
+    .applied
+}
+
+pub fn apply_net_component_patch_hints_excluding(
+    result: &mut RoutingResult,
+    hints: &[NetComponentPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    rejected_candidates: &std::collections::HashSet<NetComponentPatchCandidateKey>,
+) -> NetComponentPatchOutcome {
     if hints.is_empty() {
-        return 0;
+        return NetComponentPatchOutcome::default();
     }
     result.refresh_fragment_index(config);
 
     const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
     const MAX_COMPONENT_PATCHES_PER_NET: usize = 3;
 
-    let mut applied = 0usize;
+    let mut outcome = NetComponentPatchOutcome::default();
     let mut patches_per_net = std::collections::HashMap::<String, usize>::new();
 
     for hint in hints {
@@ -8216,6 +8303,11 @@ pub fn apply_net_component_patch_hints(
         }
 
         for candidate in candidates {
+            let candidate_key = net_patch_candidate_key(&hint.net_name, &candidate);
+            if rejected_candidates.contains(&candidate_key) {
+                continue;
+            }
+
             let mut routed_patch = None;
             for patch_clearance in PATCH_CLEARANCE_PASSES {
                 let obstacles = build_rescue_obstacles(
@@ -8319,7 +8411,8 @@ pub fn apply_net_component_patch_hints(
                     post_conflicts,
                 );
                 *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                applied += 1;
+                outcome.applied += 1;
+                outcome.accepted_candidates.push(candidate_key);
                 break;
             }
 
@@ -8338,14 +8431,14 @@ pub fn apply_net_component_patch_hints(
         }
     }
 
-    if applied > 0 {
+    if outcome.applied > 0 {
         eprintln!(
             "  component-patch: committed {} net-level bridge(s)",
-            applied
+            outcome.applied
         );
         result.refresh_fragment_index(config);
     }
-    applied
+    outcome
 }
 
 pub fn drop_orphan_via_hints(
@@ -11669,6 +11762,90 @@ mod tests {
         let applied = apply_net_component_patch_hints(&mut result, &hints, &pad_pos, &config);
 
         assert_eq!(applied, 1);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert_eq!(
+            build_net_patch_components("N1", &result, &pad_pos, &config).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn net_component_patch_components_include_pad_access_points() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        let pad_pos = std::collections::HashMap::from([(
+            "N1".to_string(),
+            vec![(10.0, 20.0, 0.20, 0.40, 0, 0, 0.0)],
+        )]);
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        let components = build_net_patch_components("N1", &result, &pad_pos, &config);
+
+        assert_eq!(components.len(), 1);
+        assert_eq!(
+            components[0]
+                .points
+                .iter()
+                .filter(|point| point.label == "pad-access")
+                .count(),
+            8
+        );
+    }
+
+    #[test]
+    fn net_component_patch_excluding_rejected_candidate_tries_next_bridge() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        let pad_pos = std::collections::HashMap::new();
+        let mut result = RoutingResult {
+            routes: vec![
+                RouteResult {
+                    net_name: "N1".to_string(),
+                    points: vec![(0.0, 0.0), (2.0, 0.0)],
+                    layer: "F.Cu".to_string(),
+                    width: 0.1,
+                },
+                RouteResult {
+                    net_name: "N1".to_string(),
+                    points: vec![(4.0, 0.0), (6.0, 0.0)],
+                    layer: "F.Cu".to_string(),
+                    width: 0.1,
+                },
+            ],
+            vias: Vec::new(),
+            failed: vec!["N1".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![NetComponentPatchHint {
+            net_name: "N1".to_string(),
+            evidence: vec![(2.0, 0.0, 0), (4.0, 0.0, 0)],
+            max_distance_mm: 10.0,
+        }];
+        let rejected_key =
+            NetComponentPatchCandidateKey::from_points("N1", (2.0, 0.0, 0), (4.0, 0.0, 0));
+        let rejected = std::collections::HashSet::from([rejected_key.clone()]);
+
+        let outcome = apply_net_component_patch_hints_excluding(
+            &mut result,
+            &hints,
+            &pad_pos,
+            &config,
+            &rejected,
+        );
+
+        assert_eq!(outcome.applied, 1);
+        assert_eq!(outcome.accepted_candidates.len(), 1);
+        assert_ne!(outcome.accepted_candidates[0], rejected_key);
         assert_eq!(result.failed, Vec::<String>::new());
         assert_eq!(
             build_net_patch_components("N1", &result, &pad_pos, &config).len(),

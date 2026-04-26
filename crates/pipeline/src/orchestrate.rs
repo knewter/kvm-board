@@ -15,11 +15,12 @@ use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
-    apply_direct_patch_hints, apply_guided_patch_hints, apply_net_component_patch_hints,
+    apply_direct_patch_hints, apply_guided_patch_hints, apply_net_component_patch_hints_excluding,
     drop_orphan_via_hints, drop_short_hint_tracks, drop_short_hint_vias,
     route_design_v2_with_debug, DirectPatchHint, EscapeSiteAvoidHint, GuidedRescueHint,
-    GuidedRescueTargetKind, NetComponentPatchHint, OrphanCleanupHint, RoutingConfig,
-    RoutingFailureKind, RoutingFailureRecord, RoutingResult, ShortRepairHint,
+    GuidedRescueTargetKind, NetComponentPatchCandidateKey, NetComponentPatchHint,
+    OrphanCleanupHint, RoutingConfig, RoutingFailureKind, RoutingFailureRecord, RoutingResult,
+    ShortRepairHint,
 };
 
 use crate::feedback::{
@@ -2171,99 +2172,125 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             .unwrap_or_default();
         if same_round_net_component_patch && !current_component_hints.is_empty() {
             if let Some(pad_positions) = routing_config.pad_positions.as_ref() {
+                const MAX_COMPONENT_PATCH_EXACT_ATTEMPTS: usize = 8;
                 eprintln!(
                     "  same-round net-component patch: {} net-level hint(s)",
                     current_component_hints.len()
                 );
                 for hint in current_component_hints {
-                    let pre_component_result = routing_result.clone();
-                    let mut component_result = routing_result.clone();
-                    let applied = apply_net_component_patch_hints(
-                        &mut component_result,
-                        std::slice::from_ref(&hint),
-                        pad_positions,
-                        &routing_config,
-                    );
-                    if applied == 0 {
+                    let mut rejected_component_candidates =
+                        HashSet::<NetComponentPatchCandidateKey>::new();
+                    for attempt_idx in 0..MAX_COMPONENT_PATCH_EXACT_ATTEMPTS {
+                        let pre_component_result = routing_result.clone();
+                        let mut component_result = routing_result.clone();
+                        let outcome = apply_net_component_patch_hints_excluding(
+                            &mut component_result,
+                            std::slice::from_ref(&hint),
+                            pad_positions,
+                            &routing_config,
+                            &rejected_component_candidates,
+                        );
+                        if outcome.applied == 0 {
+                            if attempt_idx == 0 {
+                                eprintln!(
+                                    "  same-round net-component patch: {} produced no bridge",
+                                    hint.net_name
+                                );
+                            } else {
+                                eprintln!(
+                                    "  same-round net-component patch: {} exhausted after {} exact rejection(s)",
+                                    hint.net_name,
+                                    rejected_component_candidates.len()
+                                );
+                            }
+                            break;
+                        }
+
+                        let (
+                            mut component_routes_ok,
+                            mut component_routes_failed,
+                            mut component_vias_count,
+                            mut component_fragment_nets,
+                            mut component_failure_record_count,
+                        ) = routing_stats(&component_result);
                         eprintln!(
-                            "  same-round net-component patch: {} produced no bridge",
+                            "  net-component patch routing: {} traces, {} vias, {} failed ({} bridge)",
+                            component_routes_ok,
+                            component_vias_count,
+                            component_routes_failed,
+                            outcome.applied
+                        );
+
+                        apply_routing_result_to_design(design, &component_result);
+                        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                        eprintln!(
+                            "  running DRC after net-component patch for {}...",
                             hint.net_name
                         );
-                        continue;
-                    }
-
-                    let (
-                        mut component_routes_ok,
-                        mut component_routes_failed,
-                        mut component_vias_count,
-                        mut component_fragment_nets,
-                        mut component_failure_record_count,
-                    ) = routing_stats(&component_result);
-                    eprintln!(
-                        "  net-component patch routing: {} traces, {} vias, {} failed ({} bridge)",
-                        component_routes_ok, component_vias_count, component_routes_failed, applied
-                    );
-
-                    apply_routing_result_to_design(design, &component_result);
-                    write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
-                    eprintln!(
-                        "  running DRC after net-component patch for {}...",
-                        hint.net_name
-                    );
-                    let mut component_drc = run_drc(&round_pcb);
-                    let mut component_score =
-                        score_drc_or_proxy(&component_drc, component_routes_failed);
-                    if component_score >= score
-                        && component_drc.as_ref().is_some_and(|d| d.shorts > 0)
-                    {
-                        let board_stackup = design.board.stackup.clone();
-                        if let Some(cleanup_drc) = cleanup_candidate_shorts_exact(
-                            "same-round net-component patch",
-                            design,
-                            &round_pcb,
-                            &config.design_path,
-                            &mut component_result,
-                            &component_drc,
-                            &routing_config,
-                            board_stackup.as_ref(),
-                        ) {
-                            (
-                                component_routes_ok,
-                                component_routes_failed,
-                                component_vias_count,
-                                component_fragment_nets,
-                                component_failure_record_count,
-                            ) = routing_stats(&component_result);
-                            component_drc = Some(cleanup_drc);
-                            component_score =
-                                score_drc_or_proxy(&component_drc, component_routes_failed);
+                        let mut component_drc = run_drc(&round_pcb);
+                        let mut component_score =
+                            score_drc_or_proxy(&component_drc, component_routes_failed);
+                        if component_score >= score
+                            && component_drc.as_ref().is_some_and(|d| d.shorts > 0)
+                        {
+                            let board_stackup = design.board.stackup.clone();
+                            if let Some(cleanup_drc) = cleanup_candidate_shorts_exact(
+                                "same-round net-component patch",
+                                design,
+                                &round_pcb,
+                                &config.design_path,
+                                &mut component_result,
+                                &component_drc,
+                                &routing_config,
+                                board_stackup.as_ref(),
+                            ) {
+                                (
+                                    component_routes_ok,
+                                    component_routes_failed,
+                                    component_vias_count,
+                                    component_fragment_nets,
+                                    component_failure_record_count,
+                                ) = routing_stats(&component_result);
+                                component_drc = Some(cleanup_drc);
+                                component_score =
+                                    score_drc_or_proxy(&component_drc, component_routes_failed);
+                            }
                         }
-                    }
 
-                    if component_score < score {
-                        eprintln!(
-                            "  same-round net-component patch accepted for {}: score {:.1} -> {:.1}",
-                            hint.net_name, score, component_score
-                        );
-                        routing_result = component_result;
-                        routes_ok = component_routes_ok;
-                        routes_failed = component_routes_failed;
-                        vias_count = component_vias_count;
-                        fragment_nets = component_fragment_nets;
-                        failure_record_count = component_failure_record_count;
-                        drc = component_drc;
-                        score = component_score;
-                    } else {
-                        eprintln!(
-                            "  same-round net-component patch rejected for {}: score {:.1} >= {:.1}",
-                            hint.net_name, component_score, score
-                        );
-                        routing_result = pre_component_result;
-                        apply_routing_result_to_design(design, &routing_result);
-                        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
-                        eprintln!("  rerunning DRC after restoring original route...");
-                        drc = run_drc(&round_pcb);
-                        score = score_drc_or_proxy(&drc, routes_failed);
+                        if component_score < score {
+                            eprintln!(
+                                "  same-round net-component patch accepted for {}: score {:.1} -> {:.1}",
+                                hint.net_name, score, component_score
+                            );
+                            routing_result = component_result;
+                            routes_ok = component_routes_ok;
+                            routes_failed = component_routes_failed;
+                            vias_count = component_vias_count;
+                            fragment_nets = component_fragment_nets;
+                            failure_record_count = component_failure_record_count;
+                            drc = component_drc;
+                            score = component_score;
+                            break;
+                        } else {
+                            eprintln!(
+                                "  same-round net-component patch rejected for {} candidate {}: score {:.1} >= {:.1}",
+                                hint.net_name,
+                                attempt_idx + 1,
+                                component_score,
+                                score
+                            );
+                            let rejected_this_attempt = outcome.accepted_candidates.len();
+                            rejected_component_candidates.extend(outcome.accepted_candidates);
+                            routing_result = pre_component_result;
+                            apply_routing_result_to_design(design, &routing_result);
+                            write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                            eprintln!("  rerunning DRC after restoring original route...");
+                            drc = run_drc(&round_pcb);
+                            score = score_drc_or_proxy(&drc, routes_failed);
+                            if rejected_this_attempt == 0 {
+                                break;
+                            }
+                        }
                     }
                 }
             }
