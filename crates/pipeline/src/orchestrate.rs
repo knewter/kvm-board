@@ -2261,6 +2261,9 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         routing_result = pre_component_result;
                         apply_routing_result_to_design(design, &routing_result);
                         write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
+                        eprintln!("  rerunning DRC after restoring original route...");
+                        drc = run_drc(&round_pcb);
+                        score = score_drc_or_proxy(&drc, routes_failed);
                     }
                 }
             }

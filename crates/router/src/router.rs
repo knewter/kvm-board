@@ -7488,17 +7488,24 @@ fn proposed_vias_fit_obstacles(
     })
 }
 
-fn attempt_offset_layer_stitch(
+#[derive(Debug)]
+struct DirectPatchRouteCandidate {
+    routes: Vec<RouteResult>,
+    vias: Vec<ViaResult>,
+    description: Option<String>,
+}
+
+fn offset_layer_stitch_candidates(
     net_name: &str,
     a: (f64, f64, u8),
     b: (f64, f64, u8),
     obstacles: &LayeredObstacles,
     config: &RoutingConfig,
     patch_clearance: f64,
-) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
+) -> Vec<DirectPatchRouteCandidate> {
     const MAX_OFFSET_STITCH_GAP_MM: f64 = 2.5;
     if a.2 == b.2 || guided_dist_2d((a.0, a.1), (b.0, b.1)) > MAX_OFFSET_STITCH_GAP_MM {
-        return None;
+        return Vec::new();
     }
 
     let route_via_waypoint = |waypoint: (f64, f64, u8)| {
@@ -7654,30 +7661,45 @@ fn attempt_offset_layer_stitch(
         (-SQRT_1_2, SQRT_1_2),
         (-SQRT_1_2, -SQRT_1_2),
     ];
+    const MAX_OFFSET_STITCH_CANDIDATES: usize = 48;
+
+    let mut candidates = Vec::new();
 
     for radius in OFFSET_RADII_MM {
         for (dx, dy) in OFFSET_DIRS {
             let source_side = (a.0 + dx * radius, a.1 + dy * radius, b.2);
             if let Some((net_routes, net_vias)) = route_via_waypoint(source_side) {
-                eprintln!(
-                    "  direct-patch: {} offset layer-stitch via candidate ({:.3},{:.3}) L{}→L{}",
-                    net_name, source_side.0, source_side.1, a.2, b.2
-                );
-                return Some((net_routes, net_vias));
+                candidates.push(DirectPatchRouteCandidate {
+                    routes: net_routes,
+                    vias: net_vias,
+                    description: Some(format!(
+                        "  direct-patch: {} offset layer-stitch via candidate ({:.3},{:.3}) L{}→L{}",
+                        net_name, source_side.0, source_side.1, a.2, b.2
+                    )),
+                });
+                if candidates.len() >= MAX_OFFSET_STITCH_CANDIDATES {
+                    return candidates;
+                }
             }
 
             let target_side = (b.0 + dx * radius, b.1 + dy * radius);
             if let Some((net_routes, net_vias)) = route_via_xy(target_side) {
-                eprintln!(
-                    "  direct-patch: {} target-offset layer-stitch via candidate ({:.3},{:.3}) L{}→L{}",
-                    net_name, target_side.0, target_side.1, a.2, b.2
-                );
-                return Some((net_routes, net_vias));
+                candidates.push(DirectPatchRouteCandidate {
+                    routes: net_routes,
+                    vias: net_vias,
+                    description: Some(format!(
+                        "  direct-patch: {} target-offset layer-stitch via candidate ({:.3},{:.3}) L{}→L{}",
+                        net_name, target_side.0, target_side.1, a.2, b.2
+                    )),
+                });
+                if candidates.len() >= MAX_OFFSET_STITCH_CANDIDATES {
+                    return candidates;
+                }
             }
         }
     }
 
-    None
+    candidates
 }
 
 pub fn apply_direct_patch_hints(
@@ -7733,115 +7755,126 @@ pub fn apply_direct_patch_hints(
             continue;
         }
 
-        let mut net_routes = Vec::new();
-        let mut net_vias = Vec::new();
-        let mut patch_clearance_used = None;
-        for patch_clearance in PATCH_CLEARANCE_PASSES {
+        'clearance_passes: for patch_clearance in PATCH_CLEARANCE_PASSES {
             let obstacles =
                 build_rescue_obstacles(&hint.net_name, result, pad_pos, config, patch_clearance);
+            let mut candidates = Vec::new();
 
             if hint.a.2 != hint.b.2 {
-                if let Some((routes, vias)) = attempt_offset_layer_stitch(
+                candidates.extend(offset_layer_stitch_candidates(
                     &hint.net_name,
                     hint.a,
                     hint.b,
                     &obstacles,
                     config,
                     patch_clearance,
-                ) {
-                    net_routes = routes;
-                    net_vias = vias;
-                }
+                ));
             }
-            if net_routes.is_empty() && net_vias.is_empty() {
-                if let Some((route3d, vias)) = route_one_net_3d(
+
+            if let Some((route3d, vias)) = route_one_net_3d(
+                &hint.net_name,
+                hint.a,
+                hint.b,
+                &obstacles,
+                &config.stackup,
+                &config.cost_model,
+                config.trace_width,
+                patch_clearance,
+            ) {
+                let mut net_routes = Vec::new();
+                let mut net_vias = Vec::new();
+                extend_route_results_from_route3d(
                     &hint.net_name,
-                    hint.a,
-                    hint.b,
-                    &obstacles,
-                    &config.stackup,
-                    &config.cost_model,
-                    config.trace_width,
-                    patch_clearance,
-                ) {
-                    extend_route_results_from_route3d(
-                        &hint.net_name,
-                        &route3d,
-                        &vias,
-                        config,
-                        &mut net_routes,
-                        &mut net_vias,
-                    );
+                    &route3d,
+                    &vias,
+                    config,
+                    &mut net_routes,
+                    &mut net_vias,
+                );
+                if !net_routes.is_empty() || !net_vias.is_empty() {
+                    candidates.push(DirectPatchRouteCandidate {
+                        routes: net_routes,
+                        vias: net_vias,
+                        description: None,
+                    });
                 }
             }
-            if !net_routes.is_empty() || !net_vias.is_empty() {
-                patch_clearance_used = Some(patch_clearance);
-                break;
+
+            for candidate in candidates {
+                if candidate.routes.is_empty() && candidate.vias.is_empty() {
+                    continue;
+                }
+
+                let pre = result.clone();
+                let pre_failed: std::collections::HashSet<String> =
+                    pre.failed.iter().cloned().collect();
+                let pre_failed_count = pre.failed.len();
+                let pre_conflicts = routing_proxy_conflicts(&pre, config);
+
+                if let Some(description) = candidate.description.as_deref() {
+                    eprintln!("{}", description);
+                }
+                eprintln!(
+                    "  direct-patch: {} bridge {}.{} → {}.{} ({:.2} mm, clearance {:.3})",
+                    hint.net_name,
+                    hint.a_ref,
+                    hint.a_pad,
+                    hint.b_ref,
+                    hint.b_pad,
+                    distance,
+                    patch_clearance,
+                );
+                result.routes.extend(candidate.routes);
+                result.vias.extend(candidate.vias);
+                result.failed.retain(|failed| failed != &hint.net_name);
+                result.refresh_fragment_index(config);
+                sweep_via_track_collisions(result, &config.stackup, "post-direct-patch");
+                sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
+                sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
+
+                let post_failed_count = result.failed.len();
+                let post_conflicts = routing_proxy_conflicts(result, config);
+                let new_failures: Vec<String> = result
+                    .failed
+                    .iter()
+                    .filter(|failed| !pre_failed.contains(failed.as_str()))
+                    .cloned()
+                    .collect();
+                let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
+                let net_cleared = net_previously_failed && !result.failed.contains(&hint.net_name);
+                let accept = new_failures.is_empty()
+                    && post_conflicts <= pre_conflicts
+                    && if net_previously_failed {
+                        net_cleared && post_failed_count <= pre_failed_count
+                    } else {
+                        post_failed_count == pre_failed_count
+                    };
+
+                if accept {
+                    eprintln!(
+                        "  direct-patch: {} committed (failed {} -> {}, conflicts {} -> {})",
+                        hint.net_name,
+                        pre_failed_count,
+                        post_failed_count,
+                        pre_conflicts,
+                        post_conflicts
+                    );
+                    *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                    applied += 1;
+                    break 'clearance_passes;
+                } else {
+                    eprintln!(
+                        "  direct-patch: {} reverted (new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
+                        hint.net_name,
+                        new_failures,
+                        pre_failed_count,
+                        post_failed_count,
+                        pre_conflicts,
+                        post_conflicts
+                    );
+                    *result = pre;
+                }
             }
-        }
-        if net_routes.is_empty() && net_vias.is_empty() {
-            continue;
-        }
-
-        let pre = result.clone();
-        let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
-        let pre_failed_count = pre.failed.len();
-        let pre_conflicts = routing_proxy_conflicts(&pre, config);
-
-        eprintln!(
-            "  direct-patch: {} bridge {}.{} → {}.{} ({:.2} mm, clearance {:.3})",
-            hint.net_name,
-            hint.a_ref,
-            hint.a_pad,
-            hint.b_ref,
-            hint.b_pad,
-            distance,
-            patch_clearance_used.unwrap_or(PATCH_CLEARANCE_PASSES[0]),
-        );
-        result.routes.extend(net_routes);
-        result.vias.extend(net_vias);
-        result.failed.retain(|failed| failed != &hint.net_name);
-        result.refresh_fragment_index(config);
-        sweep_via_track_collisions(result, &config.stackup, "post-direct-patch");
-        sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
-        sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
-
-        let post_failed_count = result.failed.len();
-        let post_conflicts = routing_proxy_conflicts(result, config);
-        let new_failures: Vec<String> = result
-            .failed
-            .iter()
-            .filter(|failed| !pre_failed.contains(failed.as_str()))
-            .cloned()
-            .collect();
-        let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
-        let net_cleared = net_previously_failed && !result.failed.contains(&hint.net_name);
-        let accept = new_failures.is_empty()
-            && post_conflicts <= pre_conflicts
-            && if net_previously_failed {
-                net_cleared && post_failed_count <= pre_failed_count
-            } else {
-                post_failed_count == pre_failed_count
-            };
-
-        if accept {
-            eprintln!(
-                "  direct-patch: {} committed (failed {} -> {}, conflicts {} -> {})",
-                hint.net_name, pre_failed_count, post_failed_count, pre_conflicts, post_conflicts
-            );
-            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-            applied += 1;
-        } else {
-            eprintln!(
-                "  direct-patch: {} reverted (new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
-                hint.net_name,
-                new_failures,
-                pre_failed_count,
-                post_failed_count,
-                pre_conflicts,
-                post_conflicts
-            );
-            *result = pre;
         }
     }
 
@@ -11481,6 +11514,47 @@ mod tests {
             guided_dist_2d((via.x, via.y), (0.0, 0.0)) > 0.1
                 && guided_dist_2d((via.x, via.y), (1.0, 0.0)) > 0.1
         }));
+    }
+
+    #[test]
+    fn direct_patch_layer_stitch_enumerates_alternate_candidates() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        config.trace_width = 0.10;
+        let obstacles = LayeredObstacles::with_num_layers(config.stackup.num_layers, Vec::new());
+
+        let candidates = offset_layer_stitch_candidates(
+            "N0",
+            (0.0, 0.0, 0),
+            (1.0, 0.0, 1),
+            &obstacles,
+            &config,
+            0.05,
+        );
+
+        assert!(
+            candidates.len() > 1,
+            "offset stitch should expose alternates, got {}",
+            candidates.len()
+        );
+        assert!(candidates
+            .iter()
+            .all(|candidate| !candidate.routes.is_empty() || !candidate.vias.is_empty()));
+        assert!(candidates.iter().any(|candidate| candidate
+            .description
+            .as_deref()
+            .is_some_and(|description| description.contains("target-offset"))));
     }
 
     #[test]
