@@ -4,6 +4,7 @@ import { parse as parseToml } from 'smol-toml';
 const tomlFiles = import.meta.glob('../projects/*.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const mdxFiles = import.meta.glob('../projects/*.mdx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const csvFiles = import.meta.glob('../projects/*.csv', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const placementFiles = import.meta.glob('../projects/*-placement.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 const slugFromPath = (p: string) => p.split('/').pop()!.replace(/\.[^.]+$/, '');
 
@@ -65,6 +66,21 @@ export interface Mech {
   xray?: XrayLayer[];
 }
 
+export interface ComponentPlacement {
+  x: number;
+  y: number;
+  rot: number;
+  w: number;
+  h: number;
+  value?: string;
+  footprint?: string;
+}
+
+export interface Placement {
+  board: { width: number; height: number; x_min: number; y_min: number; x_max: number; y_max: number };
+  components: Record<string, ComponentPlacement>;
+}
+
 export interface InstructionPhase {
   phase: string;
   steps: string[];
@@ -94,6 +110,7 @@ export interface Project {
   instructions: InstructionPhase[];
   status_done: StatusItem[];
   status_todo: StatusItem[];
+  placement?: Placement;
 }
 
 function normalize(raw: any, slug: string): Project {
@@ -153,6 +170,14 @@ export function loadProject(slug: string): Project {
   if (project.bom.length === 0) {
     const csv = csvBySlug.get(slug);
     if (csv) project.bom = parseBomCsv(csv);
+  }
+
+  // Auto-load placement.json (extracted from .kicad_pcb by extract_placement.py)
+  for (const [p, content] of Object.entries(placementFiles)) {
+    if (p.endsWith(`/${slug}-placement.json`)) {
+      try { project.placement = JSON.parse(content); } catch {}
+      break;
+    }
   }
   return project;
 }

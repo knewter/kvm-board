@@ -1,0 +1,129 @@
+{
+  "board": {
+    "width": 53.453,
+    "height": 68.81,
+    "x_min": 12.792,
+    "y_min": 12.9,
+    "x_max": 66.245,
+    "y_max": 81.71
+  },
+  "components": {
+    "J1": {
+      "x": 29.109,
+      "y": 54.19,
+      "rot": 0.0,
+      "w": 1.7,
+      "h": 55.04,
+      "value": "ESP32-Header1",
+      "footprint": "PinHeader_1x22_P2.54mm_Vertical"
+    },
+    "J2": {
+      "x": 13.642,
+      "y": 54.19,
+      "rot": 0.0,
+      "w": 1.7,
+      "h": 55.04,
+      "value": "ESP32-Header2",
+      "footprint": "PinHeader_1x22_P2.54mm_Vertical"
+    },
+    "J3": {
+      "x": 35.28,
+      "y": 28.994,
+      "rot": 0.0,
+      "w": 4.74,
+      "h": 4.19,
+      "value": "12V_IN",
+      "footprint": "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+    },
+    "J4": {
+      "x": 49.27,
+      "y": 14.995,
+      "rot": 0.0,
+      "w": 4.74,
+      "h": 4.19,
+      "value": "LATCH_OUT",
+      "footprint": "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+    },
+    "J5": {
+      "x": 19.632,
+      "y": 29.074,
+      "rot": 0.0,
+      "w": 4.74,
+      "h": 4.19,
+      "value": "REED_IN",
+      "footprint": "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
+    },
+    "Q1": {
+      "x": 48.0,
+      "y": 28.0,
+      "rot": 0.0,
+      "w": 3.35,
+      "h": 2.5,
+      "value": "AO3400A",
+      "footprint": "SOT-23"
+    },
+    "D1": {
+      "x": 62.995,
+      "y": 14.0,
+      "rot": 0.0,
+      "w": 6.5,
+      "h": 1.8,
+      "value": "1N4007",
+      "footprint": "D_SMA"
+    },
+    "R1": {
+      "x": 46.804,
+      "y": 41.752,
+      "rot": 0.0,
+      "w": 1.56,
+      "h": 0.64,
+      "value": "10k",
+      "footprint": "R_0402_1005Metric"
+    },
+    "R2": {
+      "x": 62.81,
+      "y": 28.439,
+      "rot": 0.0,
+      "w": 1.56,
+      "h": 0.64,
+      "value": "10k",
+      "footprint": "R_0402_1005Metric"
+    },
+    "D2": {
+      "x": 19.767,
+      "y": 56.005,
+      "rot": 0.0,
+      "w": 2.85,
+      "h": 1.4,
+      "value": "LED_GREEN",
+      "footprint": "LED_0805_2012Metric"
+    },
+    "R3": {
+      "x": 18.184,
+      "y": 41.401,
+      "rot": 0.0,
+      "w": 1.56,
+      "h": 0.64,
+      "value": "1k",
+      "footprint": "R_0402_1005Metric"
+    },
+    "C1": {
+      "x": 63.32,
+      "y": 42.0,
+      "rot": 0.0,
+      "w": 1.52,
+      "h": 0.62,
+      "value": "100n",
+      "footprint": "C_0402_1005Metric"
+    },
+    "C2": {
+      "x": 32.884,
+      "y": 42.096,
+      "rot": 0.0,
+      "w": 2.9,
+      "h": 1.45,
+      "value": "10u",
+      "footprint": "C_0805_2012Metric"
+    }
+  }
+}

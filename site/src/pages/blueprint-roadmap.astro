@@ -74,7 +74,7 @@ const groups: Group[] = [
       { id: 'MECH-01', title: 'PCB top + bottom renders',            note: 'PNG renders from kicad-cli.', status: 'done', link: '/projects/kvm-board#mech' },
       { id: 'MECH-02', title: 'Interactive 3D viewer',               note: 'Three.js OrbitControls, GLB load.', status: 'done', link: '/projects/kvm-board#mech' },
       { id: 'MECH-03', title: 'X-ray layer toggles',                 note: 'Composited per-layer SVGs with opacity slider, mirror toggle, presets.', status: 'done', link: '/projects/kvm-board#mech' },
-      { id: 'MECH-04', title: 'BOM ↔ board placement overlay',      note: 'Needs CPL (component placement) export from KiCad pipeline first — pad_positions.json is keyed by net not refdes.', status: 'todo' },
+      { id: 'MECH-04', title: 'BOM ↔ board placement overlay',      note: 'Component Map panel; hover BOM row → highlight refdes bbox. Powered by extract_placement.py → placement.json.', status: 'done', link: '/projects/door-sec#mech' },
       { id: 'MECH-05', title: 'Dimensional drawings',                note: 'Width × height × thickness with leader lines.', status: 'partial', link: '/projects/kvm-board#mech' },
       { id: 'MECH-06', title: 'Enclosure / mechanical drawings',     note: 'Optional 3D-printed enclosure model.', status: 'todo' },
       { id: 'MECH-07', title: 'Copper layer SVGs',                   note: 'All-layer SVG, scrollable.', status: 'done', link: '/projects/kvm-board#mech' },

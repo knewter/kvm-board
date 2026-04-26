@@ -42,6 +42,78 @@ const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers ||
         </div>
       )}
 
+      {project.placement && mech?.xray && mech.xray.find(l => l.id === 'fcu') && (
+        <div class="mt-8 border border-base-300">
+          <div class="flex items-center justify-between p-3 border-b border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Component Map</div>
+            <div class="text-[0.55rem] uppercase tracking-[0.1em] opacity-40">Hover BOM rows or this map → highlight</div>
+          </div>
+          <div class="relative bg-base-200">
+            <svg
+              viewBox={`${project.placement.board.x_min} ${project.placement.board.y_min} ${project.placement.board.width} ${project.placement.board.height}`}
+              preserveAspectRatio="xMidYMid meet"
+              class="w-full block"
+              style="aspect-ratio: var(--map-aspect, 1.0);"
+            >
+              <rect
+                x={project.placement.board.x_min}
+                y={project.placement.board.y_min}
+                width={project.placement.board.width}
+                height={project.placement.board.height}
+                fill="oklch(0.18 0.02 280)"
+                stroke="oklch(var(--color-warning))"
+                stroke-width="0.2"
+              />
+              <g id="mech-pcb-overlay">
+                {Object.entries(project.placement.components).map(([ref, c]) => (
+                  <g class="mech-overlay-group" data-ref={ref}>
+                    <rect
+                      class="mech-overlay-rect"
+                      data-ref={ref}
+                      x={c.x - c.w / 2}
+                      y={c.y - c.h / 2}
+                      width={c.w}
+                      height={c.h}
+                      fill="oklch(var(--color-primary) / 0.30)"
+                      stroke="oklch(var(--color-primary) / 0.7)"
+                      stroke-width="0.15"
+                      style="transition: stroke 0.12s, fill 0.12s, stroke-width 0.12s;"
+                    />
+                    <text
+                      x={c.x}
+                      y={c.y}
+                      class="mech-overlay-label"
+                      data-ref={ref}
+                      text-anchor="middle"
+                      dominant-baseline="middle"
+                      fill="white"
+                      style="font-size: 1.2px; font-family: 'JetBrains Mono', monospace; font-weight: 600; pointer-events: none; user-select: none;"
+                    >{ref}</text>
+                  </g>
+                ))}
+              </g>
+            </svg>
+            <style is:global>
+              #mech-pcb-overlay .mech-overlay-rect:hover,
+              #mech-pcb-overlay .mech-overlay-rect.bom-hover {
+                fill: oklch(var(--color-warning) / 0.5);
+                stroke: oklch(var(--color-warning));
+                stroke-width: 0.4;
+              }
+            </style>
+            <script is:inline define:vars={{
+              w: project.placement.board.width,
+              h: project.placement.board.height,
+            }}>
+              (function() {
+                const svg = document.querySelector('#mech-pcb-overlay');
+                if (svg) svg.parentElement.style.setProperty('--map-aspect', String(w / h));
+              })();
+            </script>
+          </div>
+        </div>
+      )}
+
       {mech?.glb && (
         <button id="mech-3d-btn" class="w-full border border-base-300 border-t-0 p-3 text-center cursor-pointer bg-base-200 hover:bg-base-300 transition-colors" data-glb={mech.glb}>
           <span class="text-[0.6rem] font-bold uppercase tracking-[0.15em]">View Interactive 3D Model</span>

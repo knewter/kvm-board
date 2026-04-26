@@ -63,7 +63,7 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
           </thead>
           <tbody>
             {project.bom.map((row) => (
-              <tr class="hover bom-row" data-cat={row.category ?? ''}>
+              <tr class="hover bom-row" data-cat={row.category ?? ''} data-refs={row.ref}>
                 <td class="font-mono text-[0.7rem]">{row.ref}</td>
                 <td class="text-[0.65rem] opacity-60">{row.category}</td>
                 <td class="font-mono text-[0.7rem] font-bold">{row.mpn}</td>
@@ -133,6 +133,47 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
             if (total) total.textContent = '$' + sum.toFixed(2);
           }
           chips.forEach((c) => c.addEventListener('click', () => setActive(c.dataset.cat)));
+        })();
+      </script>
+      <script is:inline>
+        // BOM row → board overlay highlight (uses MechSection's #mech-pcb-overlay)
+        (function() {
+          const overlay = document.getElementById('mech-pcb-overlay');
+          if (!overlay) return;
+          const rectsByRef = {};
+          overlay.querySelectorAll('.mech-overlay-rect').forEach((r) => {
+            rectsByRef[r.dataset.ref] = r;
+          });
+
+          function clear() {
+            for (const k in rectsByRef) {
+              rectsByRef[k].classList.remove('bom-hover');
+            }
+          }
+
+          function highlight(refStr) {
+            clear();
+            // refStr can be "U1" or '"U1, U2"' (CSV quoted) or "U1, U2"
+            const refs = refStr.replace(/^"|"$/g, '').split(/\s*,\s*/).filter(Boolean);
+            for (const ref of refs) {
+              const r = rectsByRef[ref];
+              if (r) {
+                r.classList.add('bom-hover');
+                // Scroll the map into view if not visible
+                if (!firstHover) {
+                  firstHover = true;
+                  r.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                  setTimeout(() => { firstHover = false; }, 1000);
+                }
+              }
+            }
+          }
+          let firstHover = false;
+
+          document.querySelectorAll('.bom-row').forEach((tr) => {
+            tr.addEventListener('mouseenter', () => highlight(tr.dataset.refs));
+            tr.addEventListener('mouseleave', clear);
+          });
         })();
       </script>
       <script is:inline define:vars={{ rows: project.bom, slug: project.slug }}>
