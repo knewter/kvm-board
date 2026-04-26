@@ -143,6 +143,13 @@ pub struct NetComponentPatchHint {
 }
 
 #[derive(Debug, Clone)]
+pub struct OrphanCleanupHint {
+    pub net_name: String,
+    pub location: (f64, f64, u8),
+    pub radius_mm: f64,
+}
+
+#[derive(Debug, Clone)]
 pub struct EscapeSiteAvoidHint {
     pub net_name: String,
     pub location: (f64, f64, u8),
@@ -4107,7 +4114,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             // geometry the actual DRC checker will catch, unlike the coarse
             // congestion-cell `overuse_count` that fires on harmless pad
             // coincidences as well as real shorts.
-            let routes_this_pass: Vec<Route3D> = pass_committed_routes.values().cloned().collect();
+            let mut routes_this_pass: Vec<Route3D> =
+                pass_committed_routes.values().cloned().collect();
+            routes_this_pass.sort_by(|a, b| a.net_name.cmp(&b.net_name));
             let mut conflict_vias: Vec<crate::congestion::ConflictVia> =
                 Vec::with_capacity(vias.len());
             for v in &vias {
@@ -4302,7 +4311,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         let mut new_vias: Vec<ViaResult> = Vec::new();
         let committed_nets: std::collections::HashSet<String> =
             best_committed_routes.keys().cloned().collect();
-        for (net_name, route3d) in &best_committed_routes {
+        let mut committed_sorted: Vec<_> = best_committed_routes.iter().collect();
+        committed_sorted.sort_by(|a, b| a.0.cmp(b.0));
+        for (net_name, route3d) in committed_sorted {
             new_routes.extend(route3d_to_results(route3d, net_name, &layer_name));
         }
         for v in &vias {
@@ -4573,7 +4584,11 @@ fn targeted_ripup_phase(
             .collect();
 
         // Sort by proximity (closest blocker first), limit candidates
-        candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        candidates.sort_by(|a, b| {
+            a.1.partial_cmp(&b.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.0.cmp(&b.0))
+        });
         candidates.truncate(max_candidates);
 
         let prioritized = prioritize_ripup_candidates(
@@ -5185,7 +5200,11 @@ fn targeted_ripup_phase(
                     }
                 })
                 .collect();
-            candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+            candidates.sort_by(|a, b| {
+                a.1.partial_cmp(&b.1)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.0.cmp(&b.0))
+            });
             candidates.truncate(max_candidates);
 
             candidates = prioritize_ripup_candidates(
@@ -6243,15 +6262,21 @@ fn build_rescue_obstacles(
         if via.net_name == net_name {
             continue;
         }
-        let radius = via.diameter * 0.5 + rescue_clearance;
-        obs_vec.push(Obstacle {
-            x_min: via.x - radius,
-            y_min: via.y - radius,
-            x_max: via.x + radius,
-            y_max: via.y + radius,
-            net: via.net_name.clone(),
-            layer: LAYER_ALL,
-        });
+        // The router checks zero-width candidate segments against inflated
+        // obstacles, while post-patch DRC sweeps check the real trace width.
+        // Include the candidate trace half-width here so the ECO router and
+        // validation sweep agree on via-to-track clearance.
+        let radius = via.diameter * 0.5 + config.trace_width * 0.5 + rescue_clearance;
+        for layer in via_signal_layers(via, LAYER_ALL, &config.stackup) {
+            obs_vec.push(Obstacle {
+                x_min: via.x - radius,
+                y_min: via.y - radius,
+                x_max: via.x + radius,
+                y_max: via.y + radius,
+                net: via.net_name.clone(),
+                layer,
+            });
+        }
     }
 
     LayeredObstacles::with_num_layers(config.stackup.num_layers, obs_vec)
@@ -7438,6 +7463,223 @@ pub fn apply_guided_patch_hints(
     run_guided_patch_pass(result, &[], pad_pos, config)
 }
 
+fn proposed_vias_fit_obstacles(
+    net_name: &str,
+    vias: &[ViaResult],
+    obstacles: &LayeredObstacles,
+    config: &RoutingConfig,
+    clearance: f64,
+) -> bool {
+    vias.iter().all(|via| {
+        let Some(from_layer) = signal_layer_index(&config.stackup, &via.layers.0) else {
+            return false;
+        };
+        let Some(to_layer) = signal_layer_index(&config.stackup, &via.layers.1) else {
+            return false;
+        };
+        let padstack = crate::geometry::ViaPadstack {
+            from_layer,
+            to_layer,
+            pad_diameter: via.diameter,
+            drill: via.drill,
+            clearance,
+        };
+        obstacles.via_fits_at(via.x, via.y, &padstack, Some(net_name))
+    })
+}
+
+fn attempt_offset_layer_stitch(
+    net_name: &str,
+    a: (f64, f64, u8),
+    b: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    config: &RoutingConfig,
+    patch_clearance: f64,
+) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
+    const MAX_OFFSET_STITCH_GAP_MM: f64 = 2.5;
+    if a.2 == b.2 || guided_dist_2d((a.0, a.1), (b.0, b.1)) > MAX_OFFSET_STITCH_GAP_MM {
+        return None;
+    }
+
+    let route_via_waypoint = |waypoint: (f64, f64, u8)| {
+        let Some((route_to_offset, vias_to_offset)) = route_one_net_3d(
+            net_name,
+            a,
+            waypoint,
+            obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            patch_clearance,
+        ) else {
+            return None;
+        };
+        let Some((route_to_target, vias_to_target)) = route_one_net_3d(
+            net_name,
+            waypoint,
+            b,
+            obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            patch_clearance,
+        ) else {
+            return None;
+        };
+
+        let mut net_routes = Vec::new();
+        let mut net_vias = Vec::new();
+        extend_route_results_from_route3d(
+            net_name,
+            &route_to_offset,
+            &vias_to_offset,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        extend_route_results_from_route3d(
+            net_name,
+            &route_to_target,
+            &vias_to_target,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        if !proposed_vias_fit_obstacles(net_name, &net_vias, obstacles, config, patch_clearance) {
+            return None;
+        }
+        if net_routes.is_empty() && net_vias.is_empty() {
+            return None;
+        }
+        Some((net_routes, net_vias))
+    };
+
+    let route_via_xy = |xy: (f64, f64)| {
+        let from_layer = a.2.min(b.2);
+        let to_layer = a.2.max(b.2);
+        let padstack = config
+            .stackup
+            .padstacks
+            .iter()
+            .filter(|padstack| {
+                padstack.from_layer.min(padstack.to_layer) <= from_layer
+                    && padstack.from_layer.max(padstack.to_layer) >= to_layer
+            })
+            .min_by(|a, b| a.pad_diameter.total_cmp(&b.pad_diameter))?;
+        let via = ViaResult {
+            net_name: net_name.to_string(),
+            x: xy.0,
+            y: xy.1,
+            diameter: padstack.pad_diameter,
+            drill: padstack.drill,
+            layers: (
+                config.stackup.layer_names[from_layer as usize].clone(),
+                config.stackup.layer_names[to_layer as usize].clone(),
+            ),
+        };
+        if !proposed_vias_fit_obstacles(
+            net_name,
+            std::slice::from_ref(&via),
+            obstacles,
+            config,
+            patch_clearance,
+        ) {
+            return None;
+        }
+
+        let source_waypoint = (xy.0, xy.1, a.2);
+        let target_waypoint = (xy.0, xy.1, b.2);
+        let Some((route_to_offset, vias_to_offset)) = route_one_net_3d(
+            net_name,
+            a,
+            source_waypoint,
+            obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            patch_clearance,
+        ) else {
+            return None;
+        };
+        let Some((route_to_target, vias_to_target)) = route_one_net_3d(
+            net_name,
+            target_waypoint,
+            b,
+            obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            patch_clearance,
+        ) else {
+            return None;
+        };
+
+        let mut net_routes = Vec::new();
+        let mut net_vias = Vec::new();
+        extend_route_results_from_route3d(
+            net_name,
+            &route_to_offset,
+            &vias_to_offset,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        extend_route_results_from_route3d(
+            net_name,
+            &route_to_target,
+            &vias_to_target,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        net_vias.push(via);
+        if !proposed_vias_fit_obstacles(net_name, &net_vias, obstacles, config, patch_clearance) {
+            return None;
+        }
+        if net_routes.is_empty() && net_vias.is_empty() {
+            return None;
+        }
+        Some((net_routes, net_vias))
+    };
+
+    const OFFSET_RADII_MM: [f64; 5] = [0.35, 0.50, 0.75, 1.00, 1.50];
+    const SQRT_1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    const OFFSET_DIRS: [(f64, f64); 8] = [
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (0.0, 1.0),
+        (0.0, -1.0),
+        (SQRT_1_2, SQRT_1_2),
+        (SQRT_1_2, -SQRT_1_2),
+        (-SQRT_1_2, SQRT_1_2),
+        (-SQRT_1_2, -SQRT_1_2),
+    ];
+
+    for radius in OFFSET_RADII_MM {
+        for (dx, dy) in OFFSET_DIRS {
+            let source_side = (a.0 + dx * radius, a.1 + dy * radius, b.2);
+            if let Some((net_routes, net_vias)) = route_via_waypoint(source_side) {
+                eprintln!(
+                    "  direct-patch: {} offset layer-stitch via candidate ({:.3},{:.3}) L{}→L{}",
+                    net_name, source_side.0, source_side.1, a.2, b.2
+                );
+                return Some((net_routes, net_vias));
+            }
+
+            let target_side = (b.0 + dx * radius, b.1 + dy * radius);
+            if let Some((net_routes, net_vias)) = route_via_xy(target_side) {
+                eprintln!(
+                    "  direct-patch: {} target-offset layer-stitch via candidate ({:.3},{:.3}) L{}→L{}",
+                    net_name, target_side.0, target_side.1, a.2, b.2
+                );
+                return Some((net_routes, net_vias));
+            }
+        }
+    }
+
+    None
+}
+
 pub fn apply_direct_patch_hints(
     result: &mut RoutingResult,
     hints: &[DirectPatchHint],
@@ -7449,7 +7691,7 @@ pub fn apply_direct_patch_hints(
     }
     result.refresh_fragment_index(config);
 
-    const PATCH_CLEARANCE: f64 = 0.05;
+    const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
     const MAX_DIRECT_PATCHES_PER_NET: usize = 3;
     const DIRECT_PATCH_QUANT: f64 = 10_000.0;
 
@@ -7491,32 +7733,53 @@ pub fn apply_direct_patch_hints(
             continue;
         }
 
-        let obstacles =
-            build_rescue_obstacles(&hint.net_name, result, pad_pos, config, PATCH_CLEARANCE);
-        let Some((route3d, vias)) = route_one_net_3d(
-            &hint.net_name,
-            hint.a,
-            hint.b,
-            &obstacles,
-            &config.stackup,
-            &config.cost_model,
-            config.trace_width,
-            PATCH_CLEARANCE,
-        ) else {
-            continue;
-        };
-
         let mut net_routes = Vec::new();
         let mut net_vias = Vec::new();
-        extend_route_results_from_route3d(
-            &hint.net_name,
-            &route3d,
-            &vias,
-            config,
-            &mut net_routes,
-            &mut net_vias,
-        );
-        if net_routes.is_empty() {
+        let mut patch_clearance_used = None;
+        for patch_clearance in PATCH_CLEARANCE_PASSES {
+            let obstacles =
+                build_rescue_obstacles(&hint.net_name, result, pad_pos, config, patch_clearance);
+
+            if hint.a.2 != hint.b.2 {
+                if let Some((routes, vias)) = attempt_offset_layer_stitch(
+                    &hint.net_name,
+                    hint.a,
+                    hint.b,
+                    &obstacles,
+                    config,
+                    patch_clearance,
+                ) {
+                    net_routes = routes;
+                    net_vias = vias;
+                }
+            }
+            if net_routes.is_empty() && net_vias.is_empty() {
+                if let Some((route3d, vias)) = route_one_net_3d(
+                    &hint.net_name,
+                    hint.a,
+                    hint.b,
+                    &obstacles,
+                    &config.stackup,
+                    &config.cost_model,
+                    config.trace_width,
+                    patch_clearance,
+                ) {
+                    extend_route_results_from_route3d(
+                        &hint.net_name,
+                        &route3d,
+                        &vias,
+                        config,
+                        &mut net_routes,
+                        &mut net_vias,
+                    );
+                }
+            }
+            if !net_routes.is_empty() || !net_vias.is_empty() {
+                patch_clearance_used = Some(patch_clearance);
+                break;
+            }
+        }
+        if net_routes.is_empty() && net_vias.is_empty() {
             continue;
         }
 
@@ -7526,8 +7789,14 @@ pub fn apply_direct_patch_hints(
         let pre_conflicts = routing_proxy_conflicts(&pre, config);
 
         eprintln!(
-            "  direct-patch: {} bridge {}.{} → {}.{} ({:.2} mm)",
-            hint.net_name, hint.a_ref, hint.a_pad, hint.b_ref, hint.b_pad, distance,
+            "  direct-patch: {} bridge {}.{} → {}.{} ({:.2} mm, clearance {:.3})",
+            hint.net_name,
+            hint.a_ref,
+            hint.a_pad,
+            hint.b_ref,
+            hint.b_pad,
+            distance,
+            patch_clearance_used.unwrap_or(PATCH_CLEARANCE_PASSES[0]),
         );
         result.routes.extend(net_routes);
         result.vias.extend(net_vias);
@@ -7545,9 +7814,15 @@ pub fn apply_direct_patch_hints(
             .filter(|failed| !pre_failed.contains(failed.as_str()))
             .cloned()
             .collect();
+        let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
+        let net_cleared = net_previously_failed && !result.failed.contains(&hint.net_name);
         let accept = new_failures.is_empty()
-            && post_failed_count <= pre_failed_count
-            && post_conflicts <= pre_conflicts;
+            && post_conflicts <= pre_conflicts
+            && if net_previously_failed {
+                net_cleared && post_failed_count <= pre_failed_count
+            } else {
+                post_failed_count == pre_failed_count
+            };
 
         if accept {
             eprintln!(
@@ -7883,7 +8158,7 @@ pub fn apply_net_component_patch_hints(
     }
     result.refresh_fragment_index(config);
 
-    const PATCH_CLEARANCE: f64 = 0.05;
+    const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
     const MAX_COMPONENT_PATCHES_PER_NET: usize = 3;
 
     let mut applied = 0usize;
@@ -7908,34 +8183,46 @@ pub fn apply_net_component_patch_hints(
         }
 
         for candidate in candidates {
-            let obstacles =
-                build_rescue_obstacles(&hint.net_name, result, pad_pos, config, PATCH_CLEARANCE);
-            let Some((route3d, vias)) = route_one_net_3d(
-                &hint.net_name,
-                candidate.a,
-                candidate.b,
-                &obstacles,
-                &config.stackup,
-                &config.cost_model,
-                config.trace_width,
-                PATCH_CLEARANCE,
-            ) else {
+            let mut routed_patch = None;
+            for patch_clearance in PATCH_CLEARANCE_PASSES {
+                let obstacles = build_rescue_obstacles(
+                    &hint.net_name,
+                    result,
+                    pad_pos,
+                    config,
+                    patch_clearance,
+                );
+                let Some((route3d, vias)) = route_one_net_3d(
+                    &hint.net_name,
+                    candidate.a,
+                    candidate.b,
+                    &obstacles,
+                    &config.stackup,
+                    &config.cost_model,
+                    config.trace_width,
+                    patch_clearance,
+                ) else {
+                    continue;
+                };
+
+                let mut net_routes = Vec::new();
+                let mut net_vias = Vec::new();
+                extend_route_results_from_route3d(
+                    &hint.net_name,
+                    &route3d,
+                    &vias,
+                    config,
+                    &mut net_routes,
+                    &mut net_vias,
+                );
+                if !net_routes.is_empty() || !net_vias.is_empty() {
+                    routed_patch = Some((net_routes, net_vias, patch_clearance));
+                    break;
+                }
+            }
+            let Some((net_routes, net_vias, patch_clearance)) = routed_patch else {
                 continue;
             };
-
-            let mut net_routes = Vec::new();
-            let mut net_vias = Vec::new();
-            extend_route_results_from_route3d(
-                &hint.net_name,
-                &route3d,
-                &vias,
-                config,
-                &mut net_routes,
-                &mut net_vias,
-            );
-            if net_routes.is_empty() && net_vias.is_empty() {
-                continue;
-            }
 
             let pre = result.clone();
             let pre_components = components.len();
@@ -7945,13 +8232,14 @@ pub fn apply_net_component_patch_hints(
             let pre_conflicts = routing_proxy_conflicts(&pre, config);
 
             eprintln!(
-                "  component-patch: {} bridge {} L{} → {} L{} ({:.2} mm, {} component(s))",
+                "  component-patch: {} bridge {} L{} → {} L{} ({:.2} mm, clearance {:.3}, {} component(s))",
                 hint.net_name,
                 candidate.a_label,
                 candidate.a.2,
                 candidate.b_label,
                 candidate.b.2,
                 candidate.distance,
+                patch_clearance,
                 pre_components,
             );
             result.routes.extend(net_routes);
@@ -7978,9 +8266,12 @@ pub fn apply_net_component_patch_hints(
                 .filter(|failed| !pre_failed.contains(failed.as_str()))
                 .cloned()
                 .collect();
+            // Component patches are exact-DRC gated by the pipeline. Do not
+            // reject solely on proxy conflicts here: dense BGA ECO stitches can
+            // transiently increase the proxy count while reducing real DRC
+            // unconnecteds after export/cleanup.
             let accept = new_failures.is_empty()
                 && post_failed_count <= pre_failed_count
-                && post_conflicts <= pre_conflicts
                 && post_components < pre_components;
 
             if accept {
@@ -8022,6 +8313,72 @@ pub fn apply_net_component_patch_hints(
         result.refresh_fragment_index(config);
     }
     applied
+}
+
+pub fn drop_orphan_via_hints(
+    result: &mut RoutingResult,
+    hints: &[OrphanCleanupHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) -> usize {
+    if hints.is_empty() || result.vias.is_empty() {
+        return 0;
+    }
+
+    let mut drop_indices = std::collections::HashSet::<usize>::new();
+
+    for hint in hints {
+        let components = build_net_patch_components(&hint.net_name, result, pad_pos, config);
+        let Some(component) = components.iter().find(|component| {
+            component.points.iter().any(|point| {
+                point.label == "via"
+                    && (hint.location.2 == crate::obstacles::LAYER_ALL
+                        || point.point.2 == hint.location.2)
+                    && guided_dist_2d(
+                        (point.point.0, point.point.1),
+                        (hint.location.0, hint.location.1),
+                    ) <= hint.radius_mm
+            })
+        }) else {
+            continue;
+        };
+
+        if component
+            .points
+            .iter()
+            .any(|point| point.label == "pad" || point.label == "track")
+        {
+            continue;
+        }
+
+        for (idx, via) in result.vias.iter().enumerate() {
+            if via.net_name != hint.net_name {
+                continue;
+            }
+            if guided_dist_2d((via.x, via.y), (hint.location.0, hint.location.1)) <= hint.radius_mm
+            {
+                drop_indices.insert(idx);
+            }
+        }
+    }
+
+    if drop_indices.is_empty() {
+        return 0;
+    }
+
+    let mut drops: Vec<_> = drop_indices.into_iter().collect();
+    drops.sort_unstable();
+    let dropped_count = drops.len();
+    for idx in drops.into_iter().rev() {
+        let via = result.vias.remove(idx);
+        eprintln!(
+            "  orphan-cleanup: drop isolated {} via ({:.3},{:.3}) {}↔{}",
+            via.net_name, via.x, via.y, via.layers.0, via.layers.1
+        );
+    }
+
+    result.refresh_fragment_index(config);
+    dropped_count
 }
 
 /// Parse a pin reference string to extract the component ref.
@@ -10971,6 +11328,235 @@ mod tests {
         assert_eq!(result.failed, Vec::<String>::new());
         assert_eq!(result.routes.len(), 1);
         assert_eq!(result.routes[0].net_name, "N1");
+    }
+
+    #[test]
+    fn direct_patch_hint_accepts_via_only_layer_stitch() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        let pad_pos = std::collections::HashMap::from([(
+            "N0".to_string(),
+            vec![(0.0, 0.0, 0.1, 0.1, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: vec!["N0".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![DirectPatchHint {
+            net_name: "N0".to_string(),
+            a_ref: "U1".to_string(),
+            a_pad: "1".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "track".to_string(),
+            b_pad: "In1.Cu".to_string(),
+            b: (0.0, 0.0, 1),
+            max_distance_mm: 1.0,
+        }];
+
+        let applied = apply_direct_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 1);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert_eq!(result.vias.len(), 1);
+        assert_eq!(result.vias[0].diameter, 0.23);
+    }
+
+    #[test]
+    fn direct_patch_hint_offsets_blocked_colocated_layer_stitch() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        config.trace_width = 0.10;
+        let pad_pos = std::collections::HashMap::from([(
+            "N0".to_string(),
+            vec![(0.0, 0.0, 0.1, 0.1, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "BLOCKER".to_string(),
+                points: vec![(-0.5, 0.17), (0.5, 0.17)],
+                layer: "B.Cu".to_string(),
+                width: 0.10,
+            }],
+            vias: Vec::new(),
+            failed: vec!["N0".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![DirectPatchHint {
+            net_name: "N0".to_string(),
+            a_ref: "U1".to_string(),
+            a_pad: "1".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "track".to_string(),
+            b_pad: "B.Cu".to_string(),
+            b: (0.0, 0.0, 1),
+            max_distance_mm: 1.0,
+        }];
+
+        let applied = apply_direct_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 1);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert_eq!(result.vias.len(), 1);
+        assert!(guided_dist_2d((result.vias[0].x, result.vias[0].y), (0.0, 0.0)) > 0.1);
+    }
+
+    #[test]
+    fn direct_patch_hint_offsets_short_cross_layer_gap() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        config.trace_width = 0.10;
+        let pad_pos = std::collections::HashMap::from([(
+            "N0".to_string(),
+            vec![(0.0, 0.0, 0.1, 0.1, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "BLOCKER".to_string(),
+                points: vec![(-0.5, 0.17), (0.5, 0.17)],
+                layer: "B.Cu".to_string(),
+                width: 0.10,
+            }],
+            vias: Vec::new(),
+            failed: vec!["N0".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![DirectPatchHint {
+            net_name: "N0".to_string(),
+            a_ref: "track".to_string(),
+            a_pad: "F.Cu".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "track".to_string(),
+            b_pad: "B.Cu".to_string(),
+            b: (1.0, 0.0, 1),
+            max_distance_mm: 2.0,
+        }];
+
+        let applied = apply_direct_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 1);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert!(!result.vias.is_empty());
+        assert!(result.vias.iter().any(|via| {
+            guided_dist_2d((via.x, via.y), (0.0, 0.0)) > 0.1
+                && guided_dist_2d((via.x, via.y), (1.0, 0.0)) > 0.1
+        }));
+    }
+
+    #[test]
+    fn orphan_cleanup_drops_isolated_via_only_component() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        let pad_pos = std::collections::HashMap::from([(
+            "N3".to_string(),
+            vec![(0.0, 0.0, 0.1, 0.1, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N3".to_string(),
+                points: vec![(0.0, 0.0), (2.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: vec![ViaResult {
+                net_name: "N3".to_string(),
+                x: 5.0,
+                y: 5.0,
+                diameter: 0.45,
+                drill: 0.20,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![OrphanCleanupHint {
+            net_name: "N3".to_string(),
+            location: (5.0, 5.0, crate::obstacles::LAYER_ALL),
+            radius_mm: 0.025,
+        }];
+
+        let dropped = drop_orphan_via_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(dropped, 1);
+        assert!(result.vias.is_empty());
+    }
+
+    #[test]
+    fn rescue_obstacles_match_via_track_sweep_clearance() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        config.trace_width = 0.10;
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: vec![ViaResult {
+                net_name: "BLOCKER".to_string(),
+                x: 0.0,
+                y: 0.0,
+                diameter: 0.23,
+                drill: 0.10,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let obstacles = build_rescue_obstacles(
+            "ROUTE",
+            &result,
+            &std::collections::HashMap::new(),
+            &config,
+            0.05,
+        );
+
+        assert!(obstacles.blocks_segment_on_layer(0.20, -1.0, 0.20, 1.0, 1, Some("ROUTE")));
     }
 
     #[test]
