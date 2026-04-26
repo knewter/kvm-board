@@ -172,13 +172,17 @@
     (add_net "HDMICN")
   )
 
-  (gr_line (start 0.0000 0.0000) (end 120.0000 0.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
-  (gr_line (start 120.0000 0.0000) (end 120.0000 92.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
-  (gr_line (start 120.0000 92.0000) (end 0.0000 92.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+
+
+
+
+  (gr_line (start 0.0000 0.0000) (end 105.5000 0.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+  (gr_line (start 105.5000 0.0000) (end 105.5000 92.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+  (gr_line (start 105.5000 92.0000) (end 0.0000 92.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
   (gr_line (start 0.0000 92.0000) (end 0.0000 0.0000) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
 
 	(footprint "R_0402_1005Metric"
-			(at 47.7924 19.6574 0)
+			(at 33.2924 19.6574 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -283,7 +287,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 60.0325 27.1162 0)
+			(at 45.5325 27.1162 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -388,7 +392,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 49.2678 21.7974 0)
+			(at 34.7678 21.7974 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -493,7 +497,7 @@
 	)
 
 	(footprint "LED_0805_2012Metric"
-			(at 46.9428 21.9000 0)
+			(at 32.4428 21.9000 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -642,7 +646,7 @@
 	)
 
 	(footprint "C_1206_3216Metric"
-			(at 69.6397 29.1819 0)
+			(at 55.1397 29.1819 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -747,7 +751,7 @@
 	)
 
 	(footprint "SOT-223-3_TabPin2"
-			(at 55.6672 21.6981 0)
+			(at 41.1672 21.6981 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "pcbnew")
@@ -1004,7 +1008,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 51.6000 25.7708 0)
+			(at 37.1000 25.7708 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -1109,7 +1113,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 51.4000 28.7208 0)
+			(at 36.9000 28.7208 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -1214,7 +1218,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 63.0821 54.7341 0)
+			(at 48.5821 54.7341 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -1319,7 +1323,7 @@
 	)
 
 	(footprint "SOT-223-3_TabPin2"
-			(at 50.4458 32.7935 0)
+			(at 35.9458 32.7935 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "pcbnew")
@@ -1576,7 +1580,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 41.9985 22.0176 0)
+			(at 27.4985 22.0176 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -1681,7 +1685,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 41.2228 30.0249 0)
+			(at 26.7228 30.0249 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -1786,7 +1790,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 44.7324 20.2021 0)
+			(at 30.2324 20.2021 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -1891,7 +1895,7 @@
 	)
 
 	(footprint "SOT-223-3_TabPin2"
-			(at 62.5397 32.0642 0)
+			(at 48.0397 32.0642 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "pcbnew")
@@ -2148,7 +2152,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 44.1305 32.9749 0)
+			(at 29.6305 32.9749 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -2253,7 +2257,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 39.7305 33.0500 0)
+			(at 25.2305 33.0500 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -2358,7 +2362,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 60.4005 55.9404 0)
+			(at 45.9005 55.9404 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -2463,7 +2467,7 @@
 	)
 
 	(footprint "SOT-223-3_TabPin2"
-			(at 65.7491 45.1523 0)
+			(at 51.2491 45.1523 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "pcbnew")
@@ -2720,7 +2724,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 68.6000 37.3392 0)
+			(at 54.1000 37.3392 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -2825,7 +2829,7 @@
 	)
 
 	(footprint "C_0805_2012Metric"
-			(at 64.7121 39.8858 0)
+			(at 50.2121 39.8858 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -2930,7 +2934,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 65.0200 37.3508 0)
+			(at 50.5200 37.3508 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -3035,7 +3039,7 @@
 	)
 
 	(footprint "csBGA-64_5x5mm_Layout8x8_P0.5mm"
-			(at 39.7385 48.0697 0)
+			(at 25.2385 48.0697 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -3642,7 +3646,7 @@
 	)
 
 	(footprint "Crystal_SMD_3225-4Pin_3.2x2.5mm"
-			(at 44.3924 45.8509 0)
+			(at 29.8924 45.8509 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -3765,7 +3769,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 46.2725 52.0850 0)
+			(at 31.7725 52.0850 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -3870,7 +3874,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 47.5737 47.0035 0)
+			(at 33.0737 47.0035 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -3975,7 +3979,7 @@
 	)
 
 	(footprint "L_0603_1608Metric"
-			(at 54.0027 52.9646 0)
+			(at 39.5027 52.9646 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4080,7 +4084,7 @@
 	)
 
 	(footprint "L_0603_1608Metric"
-			(at 60.7307 49.0765 0)
+			(at 46.2307 49.0765 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4185,7 +4189,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 68.0200 40.2923 0)
+			(at 53.5200 40.2923 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4290,7 +4294,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 77.0201 50.3300 0)
+			(at 62.5201 50.3300 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4395,7 +4399,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 51.8777 53.6757 0)
+			(at 37.3777 53.6757 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4500,7 +4504,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 50.7893 46.8250 0)
+			(at 36.2893 46.8250 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4605,7 +4609,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 58.1901 51.6573 0)
+			(at 43.6901 51.6573 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4710,7 +4714,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 56.8569 54.3363 0)
+			(at 42.3569 54.3363 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4815,7 +4819,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 60.3149 51.3715 0)
+			(at 45.8149 51.3715 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -4920,7 +4924,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 60.0621 53.8204 0)
+			(at 45.5621 53.8204 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -5025,7 +5029,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 58.1121 55.8523 0)
+			(at 43.6121 55.8523 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -5130,7 +5134,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 52.0415 54.7228 0)
+			(at 37.5415 54.7228 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -5235,7 +5239,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 57.0158 68.8156 0)
+			(at 42.5158 68.8156 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -5340,7 +5344,7 @@
 	)
 
 	(footprint "C_0402_1005Metric"
-			(at 47.8810 48.5707 0)
+			(at 33.3810 48.5707 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -5445,7 +5449,7 @@
 	)
 
 	(footprint "PinHeader_2x13_P2.54mm_Vertical"
-			(at 113.5500 15.5200 0)
+			(at 99.0500 15.5200 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -5833,7 +5837,7 @@
 	)
 
 	(footprint "PinHeader_2x13_P2.54mm_Vertical"
-			(at 75.5500 15.5200 0)
+			(at 61.0500 15.5200 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -6221,7 +6225,7 @@
 	)
 
 	(footprint "SOP-4_4.4x2.6mm_P1.27mm"
-			(at 50.7358 69.0185 0)
+			(at 36.2358 69.0185 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -6492,7 +6496,7 @@
 	)
 
 	(footprint "SOP-4_4.4x2.6mm_P1.27mm"
-			(at 70.7800 67.1488 0)
+			(at 56.2800 67.1488 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -6763,7 +6767,7 @@
 	)
 
 	(footprint "SOP-4_4.4x2.6mm_P1.27mm"
-			(at 61.2800 67.1617 0)
+			(at 46.7800 67.1617 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7034,7 +7038,7 @@
 	)
 
 	(footprint "SOP-4_4.4x2.6mm_P1.27mm"
-			(at 62.3622 62.7027 0)
+			(at 47.8622 62.7027 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7305,7 +7309,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 64.0031 64.3599 0)
+			(at 49.5031 64.3599 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7410,7 +7414,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 67.0631 64.3938 0)
+			(at 52.5631 64.3938 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7515,7 +7519,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 59.3875 68.5367 0)
+			(at 44.8875 68.5367 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7620,7 +7624,7 @@
 	)
 
 	(footprint "R_0402_1005Metric"
-			(at 58.9395 60.6522 0)
+			(at 44.4395 60.6522 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7725,7 +7729,7 @@
 	)
 
 	(footprint "PinHeader_2x05_P2.54mm_Vertical"
-			(at 60.0000 80.4900 0)
+			(at 45.5000 80.4900 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -7985,7 +7989,7 @@
 	)
 
 	(footprint "HDMI_A_Amphenol_10029449-x01xLF_Horizontal"
-			(at 24.0000 5.7950 180.0)
+			(at 9.5000 5.7950 180.0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "pcbnew")
@@ -8432,7 +8436,7 @@
 	)
 
 	(footprint "USB_C_Receptacle_HRO_TYPE-C-31-M-12"
-			(at 60.0000 2.3500 180.0)
+			(at 45.5000 2.3500 180.0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "pcbnew")
@@ -8811,7 +8815,7 @@
 	)
 
 	(footprint "Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal"
-			(at 24.0000 89.0000 0)
+			(at 9.5000 89.0000 0)
 			(layer "F.Cu")
 		(version 20241229)
 		(generator "kicad-footprint-generator")
@@ -9191,538 +9195,538 @@
 		)
 	)
 
-  (segment (start 47.2958 32.7935) (end 50.2800 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 50.2800 32.7935) (end 51.7750 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 51.7750 32.7935) (end 53.0958 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 53.0958 32.7935) (end 53.5958 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 53.5958 32.7935) (end 47.2958 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 47.2958 32.7935) (end 47.2958 31.7935) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 47.2958 31.7935) (end 40.2728 31.7685) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 40.2728 31.7685) (end 40.2728 30.5249) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 40.2728 30.5249) (end 40.2728 30.0249) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 40.2728 30.0249) (end 41.6870 28.6107) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 41.6870 28.6107) (end 43.8083 26.4894) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 43.8083 26.4894) (end 44.2524 26.0408) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 44.2524 26.0408) (end 44.2524 20.2021) (width 0.2500) (layer "F.Cu") (net 7))
-  (segment (start 39.9885 46.8197) (end 39.9885 46.8197) (width 0.2500) (layer "In1.Cu") (net 9))
-  (segment (start 39.9885 46.8197) (end 39.9885 46.3197) (width 0.2500) (layer "In1.Cu") (net 9))
-  (segment (start 39.9885 46.3197) (end 40.4385 45.8697) (width 0.2500) (layer "In1.Cu") (net 9))
-  (segment (start 40.4385 45.8697) (end 68.1920 45.8594) (width 0.2500) (layer "In1.Cu") (net 9))
-  (segment (start 68.1920 45.8594) (end 68.8991 45.1523) (width 0.2500) (layer "F.Cu") (net 9))
-  (segment (start 68.8991 45.1523) (end 68.3991 45.1523) (width 0.2500) (layer "F.Cu") (net 9))
-  (segment (start 68.3991 45.1523) (end 63.4085 40.2394) (width 0.2500) (layer "F.Cu") (net 9))
-  (segment (start 63.4085 40.2394) (end 63.7621 39.8858) (width 0.2500) (layer "F.Cu") (net 9))
-  (segment (start 63.7621 39.8858) (end 64.5371 39.8858) (width 0.2500) (layer "F.Cu") (net 9))
-  (segment (start 64.5371 39.8858) (end 64.5400 37.3508) (width 0.2500) (layer "F.Cu") (net 9))
-  (segment (start 48.7578 21.7974) (end 48.7578 24.5550) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 48.7578 24.5550) (end 60.2477 24.5808) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 60.2477 24.5808) (end 64.8871 29.1819) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 64.8871 29.1819) (end 68.1647 29.1819) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 68.1647 29.1819) (end 67.4576 28.4748) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 67.4576 28.4748) (end 54.9291 28.4540) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 54.9291 28.4540) (end 54.9050 23.9981) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 54.9050 23.9981) (end 52.5172 23.9981) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 52.5172 23.9981) (end 51.0065 23.9981) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 51.0065 23.9981) (end 51.0036 25.4172) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 51.0036 25.4172) (end 50.6500 25.7708) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 50.6500 25.7708) (end 52.0642 24.3566) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 52.0642 24.3566) (end 59.9727 24.3058) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 59.9727 24.3058) (end 68.7750 15.5200) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 68.7750 15.5200) (end 69.6700 15.5200) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 69.6700 15.5200) (end 71.0913 16.9338) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 71.0913 16.9338) (end 114.9650 16.6450) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 114.9650 16.6450) (end 116.0900 15.5200) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 116.0900 15.5200) (end 116.0900 17.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 116.0900 17.0600) (end 116.0900 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 116.0900 18.0600) (end 114.6758 16.6458) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 114.6758 16.6458) (end 48.3350 16.6383) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 48.3350 16.6383) (end 46.9125 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.9125 18.0600) (end 46.8725 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.8725 18.0600) (end 46.8325 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.8325 18.0600) (end 46.8225 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.8225 18.0600) (end 46.7387 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.7387 18.0600) (end 46.7374 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.7374 18.0600) (end 46.6725 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.6725 18.0600) (end 46.6325 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.6325 18.0600) (end 46.5925 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.5925 18.0600) (end 46.5387 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.5387 18.0600) (end 46.3387 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.3387 18.0600) (end 46.1975 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.1975 18.0600) (end 46.1753 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.1753 18.0600) (end 46.1653 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.1653 18.0600) (end 46.1253 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.1253 18.0600) (end 46.0853 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.0853 18.0600) (end 46.0753 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.0753 18.0600) (end 46.0208 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 46.0208 18.0600) (end 45.9925 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.9925 18.0600) (end 45.9253 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.9253 18.0600) (end 45.8853 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.8853 18.0600) (end 45.8453 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.8453 18.0600) (end 45.8353 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.8353 18.0600) (end 45.6624 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.6624 18.0600) (end 45.6524 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.6524 18.0600) (end 45.6124 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.6124 18.0600) (end 45.4124 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.4124 18.0600) (end 45.3824 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.3824 18.0600) (end 45.3724 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.3724 18.0600) (end 45.3324 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.3324 18.0600) (end 45.2924 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.2924 18.0600) (end 45.2505 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.2505 18.0600) (end 45.2405 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.2405 18.0600) (end 45.2005 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.2005 18.0600) (end 45.1605 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.1605 18.0600) (end 45.0924 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.0924 18.0600) (end 45.0524 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.0524 18.0600) (end 45.0105 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.0105 18.0600) (end 45.0005 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 45.0005 18.0600) (end 44.9605 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 44.9605 18.0600) (end 44.9205 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 44.9205 18.0600) (end 44.9105 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 44.9105 18.0600) (end 43.9774 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 43.9774 18.0600) (end 43.4124 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 43.4124 18.0600) (end 43.3724 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
-  (segment (start 43.3724 18.0600) (end 39.6978 14.3950) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 39.6978 14.3950) (end 31.2855 14.3305) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 31.2855 14.3305) (end 27.7500 10.7950) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 27.7500 10.7950) (end 29.1642 9.3808) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 29.1642 9.3808) (end 31.2855 7.2595) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 31.2855 7.2595) (end 61.7429 7.1021) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 61.7429 7.1021) (end 62.4500 6.3950) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 62.4500 6.3950) (end 57.5500 6.3950) (width 0.2500) (layer "In1.Cu") (net 5))
-  (segment (start 47.5483 68.3835) (end 47.5483 66.4467) (width 0.1000) (layer "F.Cu") (net 37))
-  (segment (start 47.5483 66.4467) (end 47.5483 65.9517) (width 0.1000) (layer "F.Cu") (net 37))
-  (segment (start 47.5483 65.9517) (end 64.5131 65.9388) (width 0.1000) (layer "F.Cu") (net 37))
-  (segment (start 64.5131 65.9388) (end 64.5131 64.3599) (width 0.1000) (layer "F.Cu") (net 37))
-  (segment (start 67.5925 66.5138) (end 67.5925 65.9517) (width 0.1000) (layer "F.Cu") (net 39))
-  (segment (start 67.5925 65.9517) (end 67.5731 65.9517) (width 0.1000) (layer "F.Cu") (net 39))
-  (segment (start 67.5731 65.9517) (end 67.5731 64.3938) (width 0.1000) (layer "F.Cu") (net 39))
-  (segment (start 38.9885 47.8197) (end 38.9885 47.8197) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 38.9885 47.8197) (end 39.3421 47.4661) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 39.3421 47.4661) (end 39.3228 31.5999) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 39.3228 31.5999) (end 38.7505 31.5999) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 38.7505 31.5999) (end 52.0365 45.0885) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 52.0365 45.0885) (end 52.0500 47.8197) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 52.0500 47.8197) (end 60.2399 47.8197) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 60.2399 47.8197) (end 61.5182 49.0765) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 61.5182 49.0765) (end 59.2302 51.3715) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 59.2302 51.3715) (end 59.8349 51.3715) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 59.8349 51.3715) (end 59.8349 52.5650) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 59.8349 52.5650) (end 59.5821 52.8204) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 59.5821 52.8204) (end 59.5821 53.8204) (width 0.1000) (layer "F.Cu") (net 36))
-  (segment (start 38.9885 48.8197) (end 38.9885 48.8197) (width 0.1000) (layer "In1.Cu") (net 35))
-  (segment (start 38.9885 48.8197) (end 49.0328 48.8197) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 32.7958 32.7935) (end 35.7800 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 35.7800 32.7935) (end 37.2750 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 37.2750 32.7935) (end 38.5958 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 38.5958 32.7935) (end 39.0958 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 39.0958 32.7935) (end 32.7958 32.7935) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 32.7958 32.7935) (end 32.7958 31.7935) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 32.7958 31.7935) (end 25.7728 31.7685) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 25.7728 31.7685) (end 25.7728 30.5249) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 25.7728 30.5249) (end 25.7728 30.0249) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 25.7728 30.0249) (end 27.1870 28.6107) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 27.1870 28.6107) (end 29.3083 26.4894) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 29.3083 26.4894) (end 29.7524 26.0408) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 29.7524 26.0408) (end 29.7524 20.2021) (width 0.2500) (layer "F.Cu") (net 7))
+  (segment (start 25.4885 46.8197) (end 25.4885 46.8197) (width 0.2500) (layer "In1.Cu") (net 9))
+  (segment (start 25.4885 46.8197) (end 25.4885 46.3197) (width 0.2500) (layer "In1.Cu") (net 9))
+  (segment (start 25.4885 46.3197) (end 25.9385 45.8697) (width 0.2500) (layer "In1.Cu") (net 9))
+  (segment (start 25.9385 45.8697) (end 53.6920 45.8594) (width 0.2500) (layer "In1.Cu") (net 9))
+  (segment (start 53.6920 45.8594) (end 54.3991 45.1523) (width 0.2500) (layer "F.Cu") (net 9))
+  (segment (start 54.3991 45.1523) (end 53.8991 45.1523) (width 0.2500) (layer "F.Cu") (net 9))
+  (segment (start 53.8991 45.1523) (end 48.9085 40.2394) (width 0.2500) (layer "F.Cu") (net 9))
+  (segment (start 48.9085 40.2394) (end 49.2621 39.8858) (width 0.2500) (layer "F.Cu") (net 9))
+  (segment (start 49.2621 39.8858) (end 50.0371 39.8858) (width 0.2500) (layer "F.Cu") (net 9))
+  (segment (start 50.0371 39.8858) (end 50.0400 37.3508) (width 0.2500) (layer "F.Cu") (net 9))
+  (segment (start 34.2578 21.7974) (end 34.2578 24.5550) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 34.2578 24.5550) (end 45.7477 24.5808) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 45.7477 24.5808) (end 50.3871 29.1819) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 50.3871 29.1819) (end 53.6647 29.1819) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 53.6647 29.1819) (end 52.9576 28.4748) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 52.9576 28.4748) (end 40.4291 28.4540) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 40.4291 28.4540) (end 40.4050 23.9981) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 40.4050 23.9981) (end 38.0172 23.9981) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 38.0172 23.9981) (end 36.5065 23.9981) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 36.5065 23.9981) (end 36.5036 25.4172) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 36.5036 25.4172) (end 36.1500 25.7708) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 36.1500 25.7708) (end 37.5642 24.3566) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 37.5642 24.3566) (end 45.4727 24.3058) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 45.4727 24.3058) (end 54.2750 15.5200) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 54.2750 15.5200) (end 55.1700 15.5200) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 55.1700 15.5200) (end 56.5913 16.9338) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 56.5913 16.9338) (end 100.4650 16.6450) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 100.4650 16.6450) (end 101.5900 15.5200) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 101.5900 15.5200) (end 101.5900 17.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 101.5900 17.0600) (end 101.5900 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 101.5900 18.0600) (end 100.1758 16.6458) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 100.1758 16.6458) (end 33.8350 16.6383) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 33.8350 16.6383) (end 32.4125 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.4125 18.0600) (end 32.3725 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.3725 18.0600) (end 32.3325 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.3325 18.0600) (end 32.3225 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.3225 18.0600) (end 32.2387 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.2387 18.0600) (end 32.2374 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.2374 18.0600) (end 32.1725 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.1725 18.0600) (end 32.1325 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.1325 18.0600) (end 32.0925 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.0925 18.0600) (end 32.0387 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 32.0387 18.0600) (end 31.8387 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.8387 18.0600) (end 31.6975 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.6975 18.0600) (end 31.6753 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.6753 18.0600) (end 31.6653 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.6653 18.0600) (end 31.6253 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.6253 18.0600) (end 31.5853 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.5853 18.0600) (end 31.5753 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.5753 18.0600) (end 31.5208 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.5208 18.0600) (end 31.4925 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.4925 18.0600) (end 31.4253 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.4253 18.0600) (end 31.3853 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.3853 18.0600) (end 31.3453 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.3453 18.0600) (end 31.3353 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.3353 18.0600) (end 31.1624 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.1624 18.0600) (end 31.1524 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.1524 18.0600) (end 31.1124 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 31.1124 18.0600) (end 30.9124 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.9124 18.0600) (end 30.8824 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.8824 18.0600) (end 30.8724 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.8724 18.0600) (end 30.8324 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.8324 18.0600) (end 30.7924 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.7924 18.0600) (end 30.7505 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.7505 18.0600) (end 30.7405 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.7405 18.0600) (end 30.7005 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.7005 18.0600) (end 30.6605 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.6605 18.0600) (end 30.5924 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.5924 18.0600) (end 30.5524 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.5524 18.0600) (end 30.5105 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.5105 18.0600) (end 30.5005 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.5005 18.0600) (end 30.4605 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.4605 18.0600) (end 30.4205 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.4205 18.0600) (end 30.4105 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 30.4105 18.0600) (end 29.4774 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 29.4774 18.0600) (end 28.9124 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 28.9124 18.0600) (end 28.8724 18.0600) (width 0.2500) (layer "F.Cu") (net 5))
+  (segment (start 28.8724 18.0600) (end 25.1978 14.3950) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 25.1978 14.3950) (end 16.7855 14.3305) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 16.7855 14.3305) (end 13.2500 10.7950) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 13.2500 10.7950) (end 14.6642 9.3808) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 14.6642 9.3808) (end 16.7855 7.2595) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 16.7855 7.2595) (end 47.2429 7.1021) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 47.2429 7.1021) (end 47.9500 6.3950) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 47.9500 6.3950) (end 43.0500 6.3950) (width 0.2500) (layer "In1.Cu") (net 5))
+  (segment (start 33.0483 68.3835) (end 33.0483 66.4467) (width 0.1000) (layer "F.Cu") (net 37))
+  (segment (start 33.0483 66.4467) (end 33.0483 65.9517) (width 0.1000) (layer "F.Cu") (net 37))
+  (segment (start 33.0483 65.9517) (end 50.0131 65.9388) (width 0.1000) (layer "F.Cu") (net 37))
+  (segment (start 50.0131 65.9388) (end 50.0131 64.3599) (width 0.1000) (layer "F.Cu") (net 37))
+  (segment (start 53.0925 66.5138) (end 53.0925 65.9517) (width 0.1000) (layer "F.Cu") (net 39))
+  (segment (start 53.0925 65.9517) (end 53.0731 65.9517) (width 0.1000) (layer "F.Cu") (net 39))
+  (segment (start 53.0731 65.9517) (end 53.0731 64.3938) (width 0.1000) (layer "F.Cu") (net 39))
+  (segment (start 24.4885 47.8197) (end 24.4885 47.8197) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.4885 47.8197) (end 24.8421 47.4661) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.8421 47.4661) (end 24.8228 31.5999) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.8228 31.5999) (end 24.2505 31.5999) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.2505 31.5999) (end 37.5365 45.0885) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 37.5365 45.0885) (end 37.5500 47.8197) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 37.5500 47.8197) (end 45.7399 47.8197) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 45.7399 47.8197) (end 47.0182 49.0765) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 47.0182 49.0765) (end 44.7302 51.3715) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 44.7302 51.3715) (end 45.3349 51.3715) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 45.3349 51.3715) (end 45.3349 52.5650) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 45.3349 52.5650) (end 45.0821 52.8204) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 45.0821 52.8204) (end 45.0821 53.8204) (width 0.1000) (layer "F.Cu") (net 36))
+  (segment (start 24.4885 48.8197) (end 24.4885 48.8197) (width 0.1000) (layer "In1.Cu") (net 35))
+  (segment (start 24.4885 48.8197) (end 34.5328 48.8197) (width 0.1000) (layer "B.Cu") (net 35))
 
-	(segment (start 49.0328 48.8197) (end 50.6100 48.8197) (width 0.1000) (layer "F.Cu") (net 35) (uuid "b3b3ae66-2989-4cc0-a92f-6cb471fbfba6"))
-  (segment (start 50.6100 48.8197) (end 54.7902 52.9646) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 54.7902 52.9646) (end 54.7902 53.7457) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 54.7902 53.7457) (end 55.3769 54.3363) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 55.3769 54.3363) (end 56.3769 54.3363) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 56.3769 54.3363) (end 56.3769 53.6604) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 56.3769 53.6604) (end 56.3769 53.1346) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 56.3769 53.1346) (end 56.3769 52.3650) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 56.3769 52.3650) (end 57.0030 52.3644) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 57.0030 52.3644) (end 57.3565 52.0109) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 57.3565 52.0109) (end 57.7101 51.6573) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 40.4885 46.8197) (end 40.8421 46.4661) (width 0.1000) (layer "In1.Cu") (net 34))
-  (segment (start 40.8421 46.4661) (end 47.4010 46.4397) (width 0.1000) (layer "In1.Cu") (net 34))
-  (segment (start 47.4010 46.4397) (end 47.4010 48.5707) (width 0.1000) (layer "In1.Cu") (net 34))
-  (segment (start 37.9885 46.3197) (end 37.9885 45.3197) (width 0.1000) (layer "F.Cu") (net 31))
-  (segment (start 37.9885 45.3197) (end 38.5385 45.8697) (width 0.1000) (layer "F.Cu") (net 31))
-  (segment (start 38.5385 45.8697) (end 50.2793 45.8250) (width 0.1000) (layer "F.Cu") (net 31))
-  (segment (start 50.2793 45.8250) (end 50.2793 46.8250) (width 0.1000) (layer "F.Cu") (net 31))
-  (segment (start 39.9885 49.8197) (end 39.9885 50.2268) (width 0.1000) (layer "In1.Cu") (net 32))
-  (segment (start 39.9885 50.2268) (end 39.9885 51.7000) (width 0.1000) (layer "In1.Cu") (net 32))
-  (segment (start 39.9885 51.7000) (end 43.2924 51.7000) (width 0.1000) (layer "B.Cu") (net 32))
-  (segment (start 43.2924 51.7000) (end 43.2924 47.7009) (width 0.1000) (layer "In1.Cu") (net 32))
-  (segment (start 43.2924 47.7009) (end 43.2924 46.7009) (width 0.1000) (layer "F.Cu") (net 32))
-  (segment (start 43.2924 46.7009) (end 43.6460 47.0545) (width 0.1000) (layer "F.Cu") (net 32))
-  (segment (start 43.6460 47.0545) (end 45.7925 49.2365) (width 0.1000) (layer "In1.Cu") (net 32))
-  (segment (start 45.7925 49.2365) (end 45.7925 52.0850) (width 0.1000) (layer "F.Cu") (net 32))
-  (segment (start 45.4924 46.7009) (end 45.9924 46.7009) (width 0.1000) (layer "F.Cu") (net 33))
-  (segment (start 45.9924 46.7009) (end 46.5387 46.7009) (width 0.1000) (layer "F.Cu") (net 33))
-  (segment (start 46.5387 46.7009) (end 46.5387 47.0035) (width 0.1000) (layer "F.Cu") (net 33))
-  (segment (start 46.5387 47.0035) (end 47.0937 47.0035) (width 0.1000) (layer "F.Cu") (net 33))
-  (segment (start 49.7778 21.7974) (end 49.7778 21.2024) (width 0.1000) (layer "F.Cu") (net 4))
-  (segment (start 49.7778 21.2024) (end 49.7778 21.0176) (width 0.1000) (layer "F.Cu") (net 4))
-  (segment (start 49.7778 21.0176) (end 49.7778 20.9250) (width 0.1000) (layer "F.Cu") (net 4))
-  (segment (start 49.7778 20.9250) (end 48.6423 20.9250) (width 0.1000) (layer "F.Cu") (net 4))
-  (segment (start 48.6423 20.9250) (end 47.8803 20.9250) (width 0.1000) (layer "F.Cu") (net 4))
-  (segment (start 47.8803 20.9250) (end 47.8803 21.9000) (width 0.1000) (layer "F.Cu") (net 4))
-  (segment (start 37.9885 49.3197) (end 25.8800 49.3197) (width 0.1000) (layer "In1.Cu") (net 28))
-  (segment (start 25.8800 49.3197) (end 25.5750 49.3197) (width 0.1000) (layer "F.Cu") (net 28))
-  (segment (start 25.5750 49.3197) (end 25.2500 11.9950) (width 0.1000) (layer "F.Cu") (net 28))
-  (segment (start 25.2500 11.9950) (end 25.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 28))
-  (segment (start 40.9885 47.3197) (end 40.9885 46.3197) (width 0.1000) (layer "B.Cu") (net 23))
-  (segment (start 40.9885 46.3197) (end 51.8443 46.2300) (width 0.1000) (layer "B.Cu") (net 23))
-  (segment (start 51.8443 46.2300) (end 51.8500 47.6197) (width 0.1000) (layer "B.Cu") (net 23))
-  (segment (start 51.8500 47.6197) (end 56.8030 52.5644) (width 0.1000) (layer "B.Cu") (net 23))
-  (segment (start 56.8030 52.5644) (end 56.9408 69.4006) (width 0.1000) (layer "B.Cu") (net 23))
-  (segment (start 56.9408 69.4006) (end 55.9808 69.4006) (width 0.1000) (layer "In1.Cu") (net 23))
-  (segment (start 55.9808 69.4006) (end 36.6095 89.0184) (width 0.1000) (layer "In1.Cu") (net 23))
-  (segment (start 36.6095 89.0184) (end 24.5000 88.9392) (width 0.1000) (layer "In1.Cu") (net 23))
-  (segment (start 24.5000 88.9392) (end 24.5000 87.1500) (width 0.1000) (layer "In1.Cu") (net 23))
-  (segment (start 41.4885 47.3197) (end 42.3174 47.3197) (width 0.1000) (layer "In1.Cu") (net 22))
-  (segment (start 42.3174 47.3197) (end 42.3174 47.5759) (width 0.1000) (layer "B.Cu") (net 22))
-  (segment (start 42.3174 47.5759) (end 46.5387 47.5885) (width 0.1000) (layer "B.Cu") (net 22))
-  (segment (start 46.5387 47.5885) (end 46.4613 67.8085) (width 0.1000) (layer "In1.Cu") (net 22))
-  (segment (start 46.4613 67.8085) (end 25.4142 88.5642) (width 0.1000) (layer "B.Cu") (net 22))
-  (segment (start 25.4142 88.5642) (end 24.9250 88.0750) (width 0.1000) (layer "F.Cu") (net 22))
-  (segment (start 24.9250 88.0750) (end 24.0000 88.0750) (width 0.1000) (layer "F.Cu") (net 22))
-  (segment (start 24.0000 88.0750) (end 24.0000 87.1500) (width 0.1000) (layer "F.Cu") (net 22))
-  (segment (start 40.9885 48.3197) (end 41.3421 48.6733) (width 0.1000) (layer "In1.Cu") (net 19))
-  (segment (start 41.3421 48.6733) (end 41.5990 83.5085) (width 0.1000) (layer "In1.Cu") (net 19))
-  (segment (start 41.5990 83.5085) (end 25.0355 83.6145) (width 0.1000) (layer "In1.Cu") (net 19))
-  (segment (start 25.0355 83.6145) (end 21.5000 87.1500) (width 0.1000) (layer "B.Cu") (net 19))
-  (segment (start 41.4885 48.3197) (end 41.9385 48.3197) (width 0.1000) (layer "In1.Cu") (net 18))
-  (segment (start 41.9385 48.3197) (end 42.0528 48.3197) (width 0.1000) (layer "In1.Cu") (net 18))
-  (segment (start 42.0528 48.3197) (end 42.0928 48.3197) (width 0.1000) (layer "F.Cu") (net 18))
-  (segment (start 42.0928 48.3197) (end 45.2375 51.5000) (width 0.1000) (layer "F.Cu") (net 18))
-  (segment (start 45.2375 51.5000) (end 34.1414 51.4078) (width 0.1000) (layer "F.Cu") (net 18))
-  (segment (start 34.1414 51.4078) (end 21.0000 64.5538) (width 0.1000) (layer "In1.Cu") (net 18))
-  (segment (start 21.0000 64.5538) (end 21.0000 85.3500) (width 0.1000) (layer "F.Cu") (net 18))
-  (segment (start 21.0000 85.3500) (end 21.0000 87.1500) (width 0.1000) (layer "F.Cu") (net 18))
-  (segment (start 40.9885 47.8197) (end 42.4278 47.8197) (width 0.1000) (layer "B.Cu") (net 21))
-  (segment (start 42.4278 47.8197) (end 42.4278 47.9447) (width 0.1000) (layer "B.Cu") (net 21))
-  (segment (start 42.4278 47.9447) (end 47.8060 47.9857) (width 0.1000) (layer "B.Cu") (net 21))
-  (segment (start 47.8060 47.9857) (end 47.8060 49.1557) (width 0.1000) (layer "In1.Cu") (net 21))
-  (segment (start 47.8060 49.1557) (end 47.7483 65.7517) (width 0.1000) (layer "In1.Cu") (net 21))
-  (segment (start 47.7483 65.7517) (end 47.3483 65.7517) (width 0.1000) (layer "In1.Cu") (net 21))
-  (segment (start 47.3483 65.7517) (end 40.9885 65.7388) (width 0.1000) (layer "B.Cu") (net 21))
-  (segment (start 40.9885 65.7388) (end 40.9885 65.5388) (width 0.1000) (layer "B.Cu") (net 21))
-  (segment (start 40.9885 65.5388) (end 38.7410 63.2876) (width 0.1000) (layer "B.Cu") (net 21))
-  (segment (start 38.7410 63.2876) (end 23.7482 78.3977) (width 0.1000) (layer "In1.Cu") (net 21))
-  (segment (start 23.7482 78.3977) (end 23.7071 86.4429) (width 0.1000) (layer "In1.Cu") (net 21))
-  (segment (start 23.7071 86.4429) (end 23.0000 87.1500) (width 0.1000) (layer "In1.Cu") (net 21))
-  (segment (start 41.4885 47.8197) (end 42.4885 47.8197) (width 0.1000) (layer "In1.Cu") (net 20))
-  (segment (start 42.4885 47.8197) (end 42.5363 61.0491) (width 0.1000) (layer "In1.Cu") (net 20))
-  (segment (start 42.5363 61.0491) (end 22.5000 81.4158) (width 0.1000) (layer "F.Cu") (net 20))
-  (segment (start 22.5000 81.4158) (end 22.5000 87.1500) (width 0.1000) (layer "F.Cu") (net 20))
-  (segment (start 38.9885 49.8197) (end 38.5385 50.2697) (width 0.1000) (layer "In1.Cu") (net 26))
-  (segment (start 38.5385 50.2697) (end 38.4385 50.2697) (width 0.1000) (layer "In1.Cu") (net 26))
-  (segment (start 38.4385 50.2697) (end 26.2500 50.1700) (width 0.1000) (layer "In1.Cu") (net 26))
-  (segment (start 26.2500 50.1700) (end 26.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 26))
-  (segment (start 38.9885 49.3197) (end 38.6349 49.6733) (width 0.1000) (layer "B.Cu") (net 27))
-  (segment (start 38.6349 49.6733) (end 26.7500 49.6947) (width 0.1000) (layer "B.Cu") (net 27))
-  (segment (start 26.7500 49.6947) (end 26.5750 12.2200) (width 0.1000) (layer "F.Cu") (net 27))
-  (segment (start 26.5750 12.2200) (end 26.7500 12.2200) (width 0.1000) (layer "F.Cu") (net 27))
-  (segment (start 26.7500 12.2200) (end 26.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 27))
-  (segment (start 59.1747 63.3377) (end 59.1747 64.2799) (width 0.1000) (layer "B.Cu") (net 45))
-  (segment (start 59.1747 64.2799) (end 59.1747 65.7388) (width 0.1000) (layer "B.Cu") (net 45))
-  (segment (start 59.1747 65.7388) (end 61.0037 67.5559) (width 0.1000) (layer "B.Cu") (net 45))
-  (segment (start 61.0037 67.5559) (end 61.1258 86.6958) (width 0.1000) (layer "B.Cu") (net 45))
-  (segment (start 61.1258 86.6958) (end 62.5400 88.1100) (width 0.1000) (layer "B.Cu") (net 45))
-  (segment (start 59.1747 62.0677) (end 58.8211 62.4213) (width 0.1000) (layer "B.Cu") (net 44))
-  (segment (start 58.8211 62.4213) (end 58.8750 86.9850) (width 0.1000) (layer "B.Cu") (net 44))
-  (segment (start 58.8750 86.9850) (end 60.0000 88.1100) (width 0.1000) (layer "B.Cu") (net 44))
-  (segment (start 65.5497 63.3377) (end 64.3975 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 64.3975 63.3377) (end 64.3875 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 64.3875 63.3377) (end 64.3131 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 64.3131 63.3377) (end 63.8741 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 63.8741 63.3377) (end 62.0750 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 62.0750 63.3377) (end 59.9945 61.2472) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 59.9945 61.2472) (end 58.4295 61.2472) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 58.4295 61.2472) (end 58.4295 60.6522) (width 0.1000) (layer "F.Cu") (net 46))
-  (segment (start 38.4885 47.3197) (end 38.9885 47.3197) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.9885 47.3197) (end 39.1228 31.3999) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 39.1228 31.3999) (end 38.9505 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.9505 10.7950) (end 38.9405 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.9405 10.7950) (end 38.9385 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.9385 10.7950) (end 38.9185 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.9185 10.7950) (end 38.8605 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.8605 10.7950) (end 38.7885 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.7885 10.7950) (end 38.4885 11.0950) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 38.4885 11.0950) (end 25.1036 11.1486) (width 0.1000) (layer "B.Cu") (net 17))
-  (segment (start 25.1036 11.1486) (end 24.7500 10.7950) (width 0.1000) (layer "In1.Cu") (net 17))
-  (segment (start 37.9885 47.3197) (end 35.9885 47.3197) (width 0.1000) (layer "F.Cu") (net 16))
-  (segment (start 35.9885 47.3197) (end 35.9289 12.5200) (width 0.1000) (layer "F.Cu") (net 16))
-  (segment (start 35.9289 12.5200) (end 23.7500 12.4200) (width 0.1000) (layer "B.Cu") (net 16))
-  (segment (start 23.7500 12.4200) (end 23.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 16))
-  (segment (start 38.4885 47.8197) (end 38.9885 47.8197) (width 0.1000) (layer "B.Cu") (net 11))
-  (segment (start 38.9885 47.8197) (end 39.4885 47.8197) (width 0.1000) (layer "B.Cu") (net 11))
-  (segment (start 39.4885 47.8197) (end 39.4978 31.0249) (width 0.1000) (layer "B.Cu") (net 11))
-  (segment (start 39.4978 31.0249) (end 23.2500 14.5950) (width 0.1000) (layer "In1.Cu") (net 11))
-  (segment (start 23.2500 14.5950) (end 23.2500 14.1950) (width 0.1000) (layer "In1.Cu") (net 11))
-  (segment (start 23.2500 14.1950) (end 23.2500 11.7950) (width 0.1000) (layer "F.Cu") (net 11))
-  (segment (start 23.2500 11.7950) (end 23.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 11))
-  (segment (start 37.9885 47.8197) (end 36.9885 47.8197) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 36.9885 47.8197) (end 33.7664 51.0328) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 33.7664 51.0328) (end 33.7664 10.7950) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 33.7664 10.7950) (end 32.4250 10.7950) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 32.4250 10.7950) (end 32.4250 8.6200) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 32.4250 8.6200) (end 22.2500 8.6200) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 22.2500 8.6200) (end 22.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 10))
-  (segment (start 38.4885 48.3197) (end 38.1349 47.9661) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 38.1349 47.9661) (end 19.4500 29.2119) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 29.2119) (end 19.4500 23.1731) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 23.1731) (end 19.4500 21.7781) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 21.7781) (end 19.4500 19.7581) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 19.7581) (end 19.4500 19.7231) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 19.7231) (end 19.4500 19.3581) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 19.3581) (end 19.4500 19.3231) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 19.3231) (end 19.4500 19.3181) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 19.3181) (end 19.4500 19.2624) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 19.4500 19.2624) (end 21.7500 16.9350) (width 0.1000) (layer "B.Cu") (net 13))
-  (segment (start 21.7500 16.9350) (end 21.7500 14.6700) (width 0.1000) (layer "In1.Cu") (net 13))
-  (segment (start 21.7500 14.6700) (end 21.7500 14.5950) (width 0.1000) (layer "In1.Cu") (net 13))
-  (segment (start 21.7500 14.5950) (end 21.7500 10.7950) (width 0.1000) (layer "In1.Cu") (net 13))
-  (segment (start 37.9885 48.3197) (end 19.2500 29.4119) (width 0.1000) (layer "In1.Cu") (net 12))
-  (segment (start 19.2500 29.4119) (end 19.2500 23.3731) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 19.2500 23.3731) (end 20.7500 21.8476) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 21.8476) (end 20.7500 21.4024) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 21.4024) (end 20.7500 21.2176) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 21.2176) (end 20.7500 21.0024) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 21.0024) (end 20.7500 20.8176) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 20.8176) (end 20.7500 19.9581) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 19.9581) (end 20.7500 19.9231) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 19.9231) (end 20.7500 14.0555) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 14.0555) (end 20.7500 12.2200) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 20.7500 12.2200) (end 20.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 12))
-  (segment (start 38.4885 48.8197) (end 19.0500 48.8197) (width 0.1000) (layer "B.Cu") (net 15))
-  (segment (start 19.0500 48.8197) (end 18.8750 17.9981) (width 0.1000) (layer "B.Cu") (net 15))
-  (segment (start 18.8750 17.9981) (end 18.8358 12.2092) (width 0.1000) (layer "B.Cu") (net 15))
-  (segment (start 18.8358 12.2092) (end 20.2500 10.7950) (width 0.1000) (layer "In1.Cu") (net 15))
-  (segment (start 37.9885 48.8197) (end 18.7200 48.8197) (width 0.1000) (layer "In1.Cu") (net 14))
-  (segment (start 18.7200 48.8197) (end 18.5692 20.8394) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 18.5692 20.8394) (end 19.2500 20.1581) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 19.2500 20.1581) (end 19.2500 20.1231) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 19.2500 20.1231) (end 19.2500 19.5231) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 19.2500 19.5231) (end 19.2500 17.2088) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 19.2500 17.2088) (end 19.2500 16.6450) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 19.2500 16.6450) (end 19.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 14))
-  (segment (start 37.9885 49.8197) (end 37.9885 50.7268) (width 0.1000) (layer "F.Cu") (net 29))
-  (segment (start 37.9885 50.7268) (end 28.2500 50.7268) (width 0.1000) (layer "In1.Cu") (net 29))
-  (segment (start 28.2500 50.7268) (end 28.2500 49.5197) (width 0.1000) (layer "F.Cu") (net 29))
-  (segment (start 28.2500 49.5197) (end 28.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 29))
-  (segment (start 39.4885 49.8197) (end 39.4885 52.2050) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 39.4885 52.2050) (end 48.1834 52.2446) (width 0.1000) (layer "B.Cu") (net 24))
-  (segment (start 48.1834 52.2446) (end 57.9101 52.2109) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 57.9101 52.2109) (end 57.9250 49.8197) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 57.9250 49.8197) (end 66.0958 41.7065) (width 0.1000) (layer "B.Cu") (net 24))
-  (segment (start 66.0958 41.7065) (end 67.5100 40.2923) (width 0.1000) (layer "B.Cu") (net 24))
-  (segment (start 67.5100 40.2923) (end 67.5100 26.3212) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 67.5100 26.3212) (end 74.4250 19.4750) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 74.4250 19.4750) (end 112.1358 19.4742) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 112.1358 19.4742) (end 113.5500 18.0600) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 39.4885 49.3197) (end 39.4885 50.9268) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 39.4885 50.9268) (end 47.2439 50.9932) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 47.2439 50.9932) (end 48.9328 49.3197) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 48.9328 49.3197) (end 49.9778 49.3197) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 49.9778 49.3197) (end 63.5731 49.3197) (width 0.1000) (layer "In1.Cu") (net 25))
-  (segment (start 63.5731 49.3197) (end 64.5875 50.3300) (width 0.1000) (layer "In1.Cu") (net 25))
-  (segment (start 64.5875 50.3300) (end 64.5875 50.3300) (width 0.1000) (layer "F.Cu") (net 25))
-  (segment (start 64.5875 50.3300) (end 76.5101 50.3300) (width 0.1000) (layer "F.Cu") (net 25))
-  (segment (start 76.5101 50.3300) (end 81.5101 50.3300) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 81.5101 50.3300) (end 111.5500 20.6000) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 111.5500 20.6000) (end 113.5500 20.6000) (width 0.1000) (layer "B.Cu") (net 25))
-  (segment (start 53.9233 69.6535) (end 53.9233 70.6535) (width 0.1000) (layer "F.Cu") (net 38))
-  (segment (start 53.9233 70.6535) (end 60.0000 76.7500) (width 0.1000) (layer "F.Cu") (net 38))
-  (segment (start 60.0000 76.7500) (end 60.0000 78.4900) (width 0.1000) (layer "F.Cu") (net 38))
-  (segment (start 60.0000 78.4900) (end 60.0000 80.4900) (width 0.1000) (layer "F.Cu") (net 38))
-  (segment (start 58.0925 67.7967) (end 58.7996 68.5038) (width 0.1000) (layer "In1.Cu") (net 42))
-  (segment (start 58.7996 68.5038) (end 58.8750 84.1550) (width 0.1000) (layer "In1.Cu") (net 42))
-  (segment (start 58.8750 84.1550) (end 61.1258 84.1558) (width 0.1000) (layer "In1.Cu") (net 42))
-  (segment (start 61.1258 84.1558) (end 62.5400 85.5700) (width 0.1000) (layer "In1.Cu") (net 42))
-  (segment (start 58.0925 66.5267) (end 57.7389 66.8803) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 57.7389 66.8803) (end 57.8925 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 57.8925 85.5700) (end 58.0925 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.0925 85.5700) (end 58.1147 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.1147 85.5700) (end 58.1250 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.1250 85.5700) (end 58.2295 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.2295 85.5700) (end 58.3250 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.3250 85.5700) (end 58.4221 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.4221 85.5700) (end 58.4321 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.4321 85.5700) (end 58.4675 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.4675 85.5700) (end 58.5001 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.5001 85.5700) (end 58.5101 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.5101 85.5700) (end 58.5221 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.5221 85.5700) (end 58.6001 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.6001 85.5700) (end 58.6295 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 58.6295 85.5700) (end 60.0000 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
-  (segment (start 64.4675 67.7967) (end 59.3795 67.7967) (width 0.1000) (layer "F.Cu") (net 43))
-  (segment (start 59.3795 67.7967) (end 59.3747 68.5367) (width 0.1000) (layer "F.Cu") (net 43))
-  (segment (start 59.3747 68.5367) (end 58.8775 68.5367) (width 0.1000) (layer "F.Cu") (net 43))
-  (segment (start 73.9675 67.7838) (end 72.9675 67.7838) (width 0.1000) (layer "F.Cu") (net 40))
-  (segment (start 72.9675 67.7838) (end 61.4150 79.3650) (width 0.1000) (layer "F.Cu") (net 40))
-  (segment (start 61.4150 79.3650) (end 61.4142 81.6158) (width 0.1000) (layer "F.Cu") (net 40))
-  (segment (start 61.4142 81.6158) (end 60.0000 83.0300) (width 0.1000) (layer "F.Cu") (net 40))
-  (segment (start 39.9885 49.3197) (end 40.6956 50.0268) (width 0.1000) (layer "In1.Cu") (net 30))
-  (segment (start 40.6956 50.0268) (end 40.7235 53.6757) (width 0.1000) (layer "In1.Cu") (net 30))
-  (segment (start 40.7235 53.6757) (end 51.3677 53.6757) (width 0.1000) (layer "F.Cu") (net 30))
-  (segment (start 47.2824 19.6574) (end 47.6360 20.0110) (width 0.1000) (layer "In1.Cu") (net 1))
-  (segment (start 47.6360 20.0110) (end 47.9895 20.3645) (width 0.1000) (layer "In1.Cu") (net 1))
-  (segment (start 47.9895 20.3645) (end 48.6966 21.0716) (width 0.1000) (layer "In1.Cu") (net 1))
-  (segment (start 48.6966 21.0716) (end 61.2500 8.3950) (width 0.1000) (layer "In1.Cu") (net 1))
-  (segment (start 61.2500 8.3950) (end 61.2500 7.3950) (width 0.1000) (layer "F.Cu") (net 1))
-  (segment (start 61.2500 7.3950) (end 61.2500 6.3950) (width 0.1000) (layer "F.Cu") (net 1))
-  (segment (start 59.5225 27.1162) (end 58.2500 25.8408) (width 0.1000) (layer "F.Cu") (net 2))
-  (segment (start 58.2500 25.8408) (end 58.2500 23.8731) (width 0.1000) (layer "In1.Cu") (net 2))
-  (segment (start 58.2500 23.8731) (end 58.2500 8.1950) (width 0.1000) (layer "B.Cu") (net 2))
-  (segment (start 58.2500 8.1950) (end 58.2500 7.5950) (width 0.1000) (layer "B.Cu") (net 2))
-  (segment (start 58.2500 7.5950) (end 58.2500 6.3950) (width 0.1000) (layer "F.Cu") (net 2))
-  (segment (start 59.3552 32.0297) (end 59.4242 32.0987) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 65.6552 32.0297) (end 65.7242 32.0987) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 38.7460 33.0155) (end 38.8150 33.0845) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 59.8860 55.9059) (end 59.9550 55.9749) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 38.9885 47.3197) (end 38.9885 44.3197) (width 0.2300) (layer "In1.Cu") (net 8))
-  (segment (start 40.4540 47.2852) (end 40.5230 47.3542) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 39.9540 48.7852) (end 40.0230 48.8542) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 40.4540 48.7852) (end 40.5230 48.8542) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 38.4540 49.2852) (end 38.5230 49.3542) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 59.9087 49.0420) (end 59.9777 49.1110) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 57.5976 55.8178) (end 57.6666 55.8868) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 51.5270 54.6883) (end 51.5960 54.7573) (width 0.2300) (layer "F.Cu") (net 8))
-  (segment (start 52.4827 21.6636) (end 52.5517 21.7326) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 58.7827 21.6636) (end 58.8517 21.7326) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 50.4155 28.6863) (end 50.4845 28.7553) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 62.5676 54.6996) (end 62.6366 54.7686) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 47.2613 35.0590) (end 47.3303 35.1280) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 41.0140 21.9831) (end 41.0830 22.0521) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 59.3552 34.3297) (end 59.4242 34.3987) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 43.1460 32.9404) (end 43.2150 33.0094) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 62.5646 47.4178) (end 62.6336 47.4868) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 67.6155 37.3047) (end 67.6845 37.3737) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 39.4540 48.7852) (end 39.5230 48.8542) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 40.9885 49.8197) (end 40.9885 51.8197) (width 0.2300) (layer "In1.Cu") (net 6))
-  (segment (start 53.1807 52.9301) (end 53.2497 52.9991) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 68.4955 40.2578) (end 68.5645 40.3268) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 77.4956 50.2955) (end 77.5646 50.3645) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 52.3532 53.6412) (end 52.4222 53.7102) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 56.5013 68.7811) (end 56.5703 68.8501) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 63.4586 64.3254) (end 63.5276 64.3944) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 66.5186 64.3593) (end 66.5876 64.4283) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 59.8630 68.5022) (end 59.9320 68.5712) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 59.4150 60.6177) (end 59.4840 60.6867) (width 0.2300) (layer "F.Cu") (net 6))
-  (segment (start 48.2679 19.6229) (end 48.3369 19.6919) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 60.5080 27.0817) (end 60.5770 27.1507) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 45.9708 21.8655) (end 46.0398 21.9345) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 71.0802 29.1474) (end 71.1492 29.2164) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 52.4827 19.3636) (end 52.5517 19.4326) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 52.5155 25.7363) (end 52.5845 25.8053) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 52.3155 28.6863) (end 52.3845 28.7553) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 63.5276 54.6996) (end 63.5966 54.7686) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 47.2613 30.4590) (end 47.3303 30.5280) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 42.9140 21.9831) (end 42.9830 22.0521) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 42.1383 29.9904) (end 42.2073 30.0594) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 45.1779 20.1676) (end 45.2469 20.2366) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 59.3552 29.7297) (end 59.4242 29.7987) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 45.0460 32.9404) (end 45.1150 33.0094) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 40.6460 33.0155) (end 40.7150 33.0845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 60.8460 55.9059) (end 60.9150 55.9749) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 62.5646 42.8178) (end 62.6336 42.8868) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 69.5155 37.3047) (end 69.5845 37.3737) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 65.6276 39.8513) (end 65.6966 39.9203) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 65.4655 37.3163) (end 65.5345 37.3853) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 38.4885 46.3197) (end 38.4885 44.3197) (width 0.2300) (layer "In1.Cu") (net 3))
-  (segment (start 38.9540 46.2852) (end 39.0230 46.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 40.4540 46.2852) (end 40.5230 46.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 39.9540 47.2852) (end 40.0230 47.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 39.4540 47.7852) (end 39.5230 47.8542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 39.9540 47.7852) (end 40.0230 47.8542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 40.4540 47.7852) (end 40.5230 47.8542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 38.9540 48.2852) (end 39.0230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 39.4540 48.2852) (end 39.5230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 39.9540 48.2852) (end 40.0230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 40.4540 48.2852) (end 40.5230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 45.4579 44.9664) (end 45.5269 45.0354) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 43.2579 44.9664) (end 43.3269 45.0354) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 46.7525 52.0850) (end 46.8025 52.0850) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 48.0192 46.9690) (end 48.0882 47.0380) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 51.2648 46.7905) (end 51.3338 46.8595) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 58.6356 51.6228) (end 58.7046 51.6918) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 57.3024 54.3018) (end 57.3714 54.3708) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 60.7604 51.3370) (end 60.8294 51.4060) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 60.5076 53.7859) (end 60.5766 53.8549) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 58.5576 55.8178) (end 58.6266 55.8868) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 52.4870 54.6883) (end 52.5560 54.7573) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 57.4613 68.7811) (end 57.5303 68.8501) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 48.3265 48.5362) (end 48.3955 48.6052) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 47.5138 69.6190) (end 47.5828 69.6880) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 53.8888 68.3490) (end 53.9578 68.4180) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 67.5580 67.7493) (end 67.6270 67.8183) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 73.9330 66.4793) (end 74.0020 66.5483) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 64.4330 66.4922) (end 64.5020 66.5612) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 65.5152 62.0332) (end 65.5842 62.1022) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 19.7155 10.7605) (end 19.7845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 21.2155 10.7605) (end 21.2845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 22.7155 10.7605) (end 22.7845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 24.2155 10.7605) (end 24.2845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 27.2155 10.7605) (end 27.2845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 63.2155 6.3605) (end 63.2845 6.4295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 56.7155 6.3605) (end 56.7845 6.4295) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 20.4655 87.1155) (end 20.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 21.9655 87.1155) (end 22.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 23.4655 87.1155) (end 23.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 24.9655 87.1155) (end 25.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 25.4655 87.1155) (end 25.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 25.9655 87.1155) (end 26.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 26.4655 87.1155) (end 26.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 26.9655 87.1155) (end 27.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 27.4655 87.1155) (end 27.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 18.5655 90.3655) (end 18.6345 90.4345) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 29.3655 90.3655) (end 29.4345 90.4345) (width 0.2300) (layer "F.Cu") (net 3))
-  (segment (start 39.9885 49.8197) (end 45.4455 49.8197) (width 0.1000) (layer "B.Cu") (net 32))
-  (segment (start 45.4455 49.8197) (end 43.2924 47.7009) (width 0.1000) (layer "In1.Cu") (net 32))
-  (segment (start 43.2924 47.7009) (end 43.2924 46.7009) (width 0.1000) (layer "F.Cu") (net 32))
-  (segment (start 43.2924 46.7009) (end 43.6460 47.0545) (width 0.1000) (layer "F.Cu") (net 32))
-	(segment (start 43.6460 47.0545) (end 45.7925 49.2365) (width 0.1000) (layer "In1.Cu") (net 32) (uuid "38586c1c-4624-4fbf-ba1d-d8fcf8fb8ef1"))
-	(segment (start 45.7925 49.2365) (end 45.7925 52.0850) (width 0.1000) (layer "F.Cu") (net 32) (uuid "a0b75249-cff8-4452-895c-76639e7d155c"))
-	(segment (start 39.4885 49.8197) (end 39.4885 52.2050) (width 0.1000) (layer "In1.Cu") (net 24) (uuid "b3f94383-d7fd-4d97-8fb3-ce4a627b7e3b"))
-	(segment (start 39.4885 52.2050) (end 40.2485 53.2007) (width 0.1000) (layer "B.Cu") (net 24) (uuid "a175262f-1093-4b79-9367-ea3d8bc1f734"))
-  (segment (start 40.2485 53.2007) (end 40.2485 54.1507) (width 0.1000) (layer "B.Cu") (net 24))
-  (segment (start 40.2485 54.1507) (end 53.0515 54.1628) (width 0.1000) (layer "B.Cu") (net 24))
-  (segment (start 53.0515 54.1628) (end 57.4158 49.8197) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 57.4158 49.8197) (end 67.0100 40.2923) (width 0.1000) (layer "B.Cu") (net 24))
-  (segment (start 67.0100 40.2923) (end 67.5100 40.2923) (width 0.1000) (layer "In1.Cu") (net 24))
-  (segment (start 67.5100 40.2923) (end 67.5100 39.9428) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 67.5100 39.9428) (end 67.5100 39.7223) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 67.5100 39.7223) (end 69.0500 39.7223) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 69.0500 39.7223) (end 74.4500 34.4000) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 74.4500 34.4000) (end 79.1900 34.4000) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 79.1900 34.4000) (end 79.1900 32.2000) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 79.1900 32.2000) (end 93.5500 18.0600) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 93.5500 18.0600) (end 111.5500 18.0600) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 111.5500 18.0600) (end 113.5500 18.0600) (width 0.1000) (layer "F.Cu") (net 24))
-  (segment (start 68.1920 45.8594) (end 67.4849 45.1523) (width 0.1000) (layer "F.Cu") (net 9))
-  (segment (start 67.4849 45.1523) (end 63.0991 45.1523) (width 0.1000) (layer "F.Cu") (net 9))
-  (segment (start 67.6845 37.3737) (end 68.5300 38.2142) (width 0.1000) (layer "F.Cu") (net 6))
-  (segment (start 68.5300 38.2142) (end 68.5300 40.2923) (width 0.1000) (layer "In1.Cu") (net 6))
-  (segment (start 38.5813 46.9125) (end 38.7035 46.9125) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 38.7035 46.9125) (end 38.7235 44.0547) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 38.7235 44.0547) (end 39.2535 44.0547) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 39.2535 44.0547) (end 39.2535 44.5847) (width 0.1000) (layer "In1.Cu") (net 36))
-  (segment (start 39.2535 44.5847) (end 39.2492 48.0804) (width 0.1000) (layer "In1.Cu") (net 36))
-	(segment (start 39.2492 48.0804) (end 38.9885 47.8197) (width 0.1000) (layer "In1.Cu") (net 36) (uuid "f8712556-784b-495f-9afb-a01ffdc406d0"))
-	(segment (start 38.1198 46.8197) (end 36.1676 46.8196) (width 0.1000) (layer "F.Cu") (net 35) (uuid "d0bee004-b792-4f00-8160-f09468922647"))
-	(segment (start 36.1676 46.8196) (end 36.3039 12.1450) (width 0.1000) (layer "F.Cu") (net 35) (uuid "f25cc410-9e47-4502-b560-601461b8e612"))
-  (segment (start 36.3039 12.1450) (end 31.0605 6.8771) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 31.0605 6.8771) (end 56.3300 6.6800) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 56.3300 6.6800) (end 45.1855 17.8350) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 45.1855 17.8350) (end 38.6385 11.2986) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 38.6385 11.2986) (end 38.6385 10.6450) (width 0.1000) (layer "F.Cu") (net 35))
-  (segment (start 38.6385 10.6450) (end 33.9164 10.6450) (width 0.1000) (layer "In1.Cu") (net 35))
-  (segment (start 33.9164 10.6450) (end 38.7105 10.6450) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 38.7105 10.6450) (end 38.7885 10.6450) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 38.7885 10.6450) (end 39.2728 10.6450) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 39.2728 10.6450) (end 46.3503 17.8350) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 46.3503 17.8350) (end 46.3503 18.2850) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 46.3503 18.2850) (end 41.6985 22.8926) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 41.6985 22.8926) (end 40.3985 22.8926) (width 0.1000) (layer "B.Cu") (net 35))
-  (segment (start 40.3985 22.8926) (end 40.3099 47.3127) (width 0.1000) (layer "B.Cu") (net 35))
-	(segment (start 40.3099 47.3127) (end 38.9885 48.8197) (width 0.1000) (layer "B.Cu") (net 35) (uuid "06b838d7-86b1-4f2e-a035-1528112bf875"))
-  (segment (start 43.2924 51.7000) (end 43.2924 51.7000) (width 0.1000) (layer "In1.Cu") (net 32))
-  (segment (start 38.4885 46.3197) (end 38.5535 46.3197) (width 0.1000) (layer "F.Cu") (net 3))
-  (segment (start 38.5535 46.3197) (end 38.5885 46.2852) (width 0.1000) (layer "F.Cu") (net 3))
-  (segment (start 38.5885 46.2852) (end 38.9540 46.2852) (width 0.1000) (layer "F.Cu") (net 3))
-  (segment (start 24.8295 11.1486) (end 25.1036 11.1486) (width 0.1000) (layer "B.Cu") (net 17))
-
-
+	(segment (start 34.5328 48.8197) (end 36.1100 48.8197) (width 0.1000) (layer "F.Cu") (net 35) (uuid "b3b3ae66-2989-4cc0-a92f-6cb471fbfba6"))
+  (segment (start 36.1100 48.8197) (end 40.2902 52.9646) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 40.2902 52.9646) (end 40.2902 53.7457) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 40.2902 53.7457) (end 40.8769 54.3363) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 40.8769 54.3363) (end 41.8769 54.3363) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 41.8769 54.3363) (end 41.8769 53.6604) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 41.8769 53.6604) (end 41.8769 53.1346) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 41.8769 53.1346) (end 41.8769 52.3650) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 41.8769 52.3650) (end 42.5030 52.3644) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 42.5030 52.3644) (end 42.8565 52.0109) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 42.8565 52.0109) (end 43.2101 51.6573) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 25.9885 46.8197) (end 26.3421 46.4661) (width 0.1000) (layer "In1.Cu") (net 34))
+  (segment (start 26.3421 46.4661) (end 32.9010 46.4397) (width 0.1000) (layer "In1.Cu") (net 34))
+  (segment (start 32.9010 46.4397) (end 32.9010 48.5707) (width 0.1000) (layer "In1.Cu") (net 34))
+  (segment (start 23.4885 46.3197) (end 23.4885 45.3197) (width 0.1000) (layer "F.Cu") (net 31))
+  (segment (start 23.4885 45.3197) (end 24.0385 45.8697) (width 0.1000) (layer "F.Cu") (net 31))
+  (segment (start 24.0385 45.8697) (end 35.7793 45.8250) (width 0.1000) (layer "F.Cu") (net 31))
+  (segment (start 35.7793 45.8250) (end 35.7793 46.8250) (width 0.1000) (layer "F.Cu") (net 31))
+  (segment (start 25.4885 49.8197) (end 25.4885 50.2268) (width 0.1000) (layer "In1.Cu") (net 32))
+  (segment (start 25.4885 50.2268) (end 25.4885 51.7000) (width 0.1000) (layer "In1.Cu") (net 32))
+  (segment (start 25.4885 51.7000) (end 28.7924 51.7000) (width 0.1000) (layer "B.Cu") (net 32))
+  (segment (start 28.7924 51.7000) (end 28.7924 47.7009) (width 0.1000) (layer "In1.Cu") (net 32))
+  (segment (start 28.7924 47.7009) (end 28.7924 46.7009) (width 0.1000) (layer "F.Cu") (net 32))
+  (segment (start 28.7924 46.7009) (end 29.1460 47.0545) (width 0.1000) (layer "F.Cu") (net 32))
+  (segment (start 29.1460 47.0545) (end 31.2925 49.2365) (width 0.1000) (layer "In1.Cu") (net 32))
+  (segment (start 31.2925 49.2365) (end 31.2925 52.0850) (width 0.1000) (layer "F.Cu") (net 32))
+  (segment (start 30.9924 46.7009) (end 31.4924 46.7009) (width 0.1000) (layer "F.Cu") (net 33))
+  (segment (start 31.4924 46.7009) (end 32.0387 46.7009) (width 0.1000) (layer "F.Cu") (net 33))
+  (segment (start 32.0387 46.7009) (end 32.0387 47.0035) (width 0.1000) (layer "F.Cu") (net 33))
+  (segment (start 32.0387 47.0035) (end 32.5937 47.0035) (width 0.1000) (layer "F.Cu") (net 33))
+  (segment (start 35.2778 21.7974) (end 35.2778 21.2024) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 35.2778 21.2024) (end 35.2778 21.0176) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 35.2778 21.0176) (end 35.2778 20.9250) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 35.2778 20.9250) (end 34.1423 20.9250) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 34.1423 20.9250) (end 33.3803 20.9250) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 33.3803 20.9250) (end 33.3803 21.9000) (width 0.1000) (layer "F.Cu") (net 4))
+  (segment (start 23.4885 49.3197) (end 11.3800 49.3197) (width 0.1000) (layer "In1.Cu") (net 28))
+  (segment (start 11.3800 49.3197) (end 11.0750 49.3197) (width 0.1000) (layer "F.Cu") (net 28))
+  (segment (start 11.0750 49.3197) (end 10.7500 11.9950) (width 0.1000) (layer "F.Cu") (net 28))
+  (segment (start 10.7500 11.9950) (end 10.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 28))
+  (segment (start 26.4885 47.3197) (end 26.4885 46.3197) (width 0.1000) (layer "B.Cu") (net 23))
+  (segment (start 26.4885 46.3197) (end 37.3443 46.2300) (width 0.1000) (layer "B.Cu") (net 23))
+  (segment (start 37.3443 46.2300) (end 37.3500 47.6197) (width 0.1000) (layer "B.Cu") (net 23))
+  (segment (start 37.3500 47.6197) (end 42.3030 52.5644) (width 0.1000) (layer "B.Cu") (net 23))
+  (segment (start 42.3030 52.5644) (end 42.4408 69.4006) (width 0.1000) (layer "B.Cu") (net 23))
+  (segment (start 42.4408 69.4006) (end 41.4808 69.4006) (width 0.1000) (layer "In1.Cu") (net 23))
+  (segment (start 41.4808 69.4006) (end 22.1095 89.0184) (width 0.1000) (layer "In1.Cu") (net 23))
+  (segment (start 22.1095 89.0184) (end 10.0000 88.9392) (width 0.1000) (layer "In1.Cu") (net 23))
+  (segment (start 10.0000 88.9392) (end 10.0000 87.1500) (width 0.1000) (layer "In1.Cu") (net 23))
+  (segment (start 26.9885 47.3197) (end 27.8174 47.3197) (width 0.1000) (layer "In1.Cu") (net 22))
+  (segment (start 27.8174 47.3197) (end 27.8174 47.5759) (width 0.1000) (layer "B.Cu") (net 22))
+  (segment (start 27.8174 47.5759) (end 32.0387 47.5885) (width 0.1000) (layer "B.Cu") (net 22))
+  (segment (start 32.0387 47.5885) (end 31.9613 67.8085) (width 0.1000) (layer "In1.Cu") (net 22))
+  (segment (start 31.9613 67.8085) (end 10.9142 88.5642) (width 0.1000) (layer "B.Cu") (net 22))
+  (segment (start 10.9142 88.5642) (end 10.4250 88.0750) (width 0.1000) (layer "F.Cu") (net 22))
+  (segment (start 10.4250 88.0750) (end 9.5000 88.0750) (width 0.1000) (layer "F.Cu") (net 22))
+  (segment (start 9.5000 88.0750) (end 9.5000 87.1500) (width 0.1000) (layer "F.Cu") (net 22))
+  (segment (start 26.4885 48.3197) (end 26.8421 48.6733) (width 0.1000) (layer "In1.Cu") (net 19))
+  (segment (start 26.8421 48.6733) (end 27.0990 83.5085) (width 0.1000) (layer "In1.Cu") (net 19))
+  (segment (start 27.0990 83.5085) (end 10.5355 83.6145) (width 0.1000) (layer "In1.Cu") (net 19))
+  (segment (start 10.5355 83.6145) (end 7.0000 87.1500) (width 0.1000) (layer "B.Cu") (net 19))
+  (segment (start 26.9885 48.3197) (end 27.4385 48.3197) (width 0.1000) (layer "In1.Cu") (net 18))
+  (segment (start 27.4385 48.3197) (end 27.5528 48.3197) (width 0.1000) (layer "In1.Cu") (net 18))
+  (segment (start 27.5528 48.3197) (end 27.5928 48.3197) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 27.5928 48.3197) (end 30.7375 51.5000) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 30.7375 51.5000) (end 19.6414 51.4078) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 19.6414 51.4078) (end 6.5000 64.5538) (width 0.1000) (layer "In1.Cu") (net 18))
+  (segment (start 6.5000 64.5538) (end 6.5000 85.3500) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 6.5000 85.3500) (end 6.5000 87.1500) (width 0.1000) (layer "F.Cu") (net 18))
+  (segment (start 26.4885 47.8197) (end 27.9278 47.8197) (width 0.1000) (layer "B.Cu") (net 21))
+  (segment (start 27.9278 47.8197) (end 27.9278 47.9447) (width 0.1000) (layer "B.Cu") (net 21))
+  (segment (start 27.9278 47.9447) (end 33.3060 47.9857) (width 0.1000) (layer "B.Cu") (net 21))
+  (segment (start 33.3060 47.9857) (end 33.3060 49.1557) (width 0.1000) (layer "In1.Cu") (net 21))
+  (segment (start 33.3060 49.1557) (end 33.2483 65.7517) (width 0.1000) (layer "In1.Cu") (net 21))
+  (segment (start 33.2483 65.7517) (end 32.8483 65.7517) (width 0.1000) (layer "In1.Cu") (net 21))
+  (segment (start 32.8483 65.7517) (end 26.4885 65.7388) (width 0.1000) (layer "B.Cu") (net 21))
+  (segment (start 26.4885 65.7388) (end 26.4885 65.5388) (width 0.1000) (layer "B.Cu") (net 21))
+  (segment (start 26.4885 65.5388) (end 24.2410 63.2876) (width 0.1000) (layer "B.Cu") (net 21))
+  (segment (start 24.2410 63.2876) (end 9.2482 78.3977) (width 0.1000) (layer "In1.Cu") (net 21))
+  (segment (start 9.2482 78.3977) (end 9.2071 86.4429) (width 0.1000) (layer "In1.Cu") (net 21))
+  (segment (start 9.2071 86.4429) (end 8.5000 87.1500) (width 0.1000) (layer "In1.Cu") (net 21))
+  (segment (start 26.9885 47.8197) (end 27.9885 47.8197) (width 0.1000) (layer "In1.Cu") (net 20))
+  (segment (start 27.9885 47.8197) (end 28.0363 61.0491) (width 0.1000) (layer "In1.Cu") (net 20))
+  (segment (start 28.0363 61.0491) (end 8.0000 81.4158) (width 0.1000) (layer "F.Cu") (net 20))
+  (segment (start 8.0000 81.4158) (end 8.0000 87.1500) (width 0.1000) (layer "F.Cu") (net 20))
+  (segment (start 24.4885 49.8197) (end 24.0385 50.2697) (width 0.1000) (layer "In1.Cu") (net 26))
+  (segment (start 24.0385 50.2697) (end 23.9385 50.2697) (width 0.1000) (layer "In1.Cu") (net 26))
+  (segment (start 23.9385 50.2697) (end 11.7500 50.1700) (width 0.1000) (layer "In1.Cu") (net 26))
+  (segment (start 11.7500 50.1700) (end 11.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 26))
+  (segment (start 24.4885 49.3197) (end 24.1349 49.6733) (width 0.1000) (layer "B.Cu") (net 27))
+  (segment (start 24.1349 49.6733) (end 12.2500 49.6947) (width 0.1000) (layer "B.Cu") (net 27))
+  (segment (start 12.2500 49.6947) (end 12.0750 12.2200) (width 0.1000) (layer "F.Cu") (net 27))
+  (segment (start 12.0750 12.2200) (end 12.2500 12.2200) (width 0.1000) (layer "F.Cu") (net 27))
+  (segment (start 12.2500 12.2200) (end 12.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 27))
+  (segment (start 44.6747 63.3377) (end 44.6747 64.2799) (width 0.1000) (layer "B.Cu") (net 45))
+  (segment (start 44.6747 64.2799) (end 44.6747 65.7388) (width 0.1000) (layer "B.Cu") (net 45))
+  (segment (start 44.6747 65.7388) (end 46.5037 67.5559) (width 0.1000) (layer "B.Cu") (net 45))
+  (segment (start 46.5037 67.5559) (end 46.6258 86.6958) (width 0.1000) (layer "B.Cu") (net 45))
+  (segment (start 46.6258 86.6958) (end 48.0400 88.1100) (width 0.1000) (layer "B.Cu") (net 45))
+  (segment (start 44.6747 62.0677) (end 44.3211 62.4213) (width 0.1000) (layer "B.Cu") (net 44))
+  (segment (start 44.3211 62.4213) (end 44.3750 86.9850) (width 0.1000) (layer "B.Cu") (net 44))
+  (segment (start 44.3750 86.9850) (end 45.5000 88.1100) (width 0.1000) (layer "B.Cu") (net 44))
+  (segment (start 51.0497 63.3377) (end 49.8975 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 49.8975 63.3377) (end 49.8875 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 49.8875 63.3377) (end 49.8131 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 49.8131 63.3377) (end 49.3741 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 49.3741 63.3377) (end 47.5750 63.3377) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 47.5750 63.3377) (end 45.4945 61.2472) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 45.4945 61.2472) (end 43.9295 61.2472) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 43.9295 61.2472) (end 43.9295 60.6522) (width 0.1000) (layer "F.Cu") (net 46))
+  (segment (start 23.9885 47.3197) (end 24.4885 47.3197) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.4885 47.3197) (end 24.6228 31.3999) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.6228 31.3999) (end 24.4505 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.4505 10.7950) (end 24.4405 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.4405 10.7950) (end 24.4385 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.4385 10.7950) (end 24.4185 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.4185 10.7950) (end 24.3605 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.3605 10.7950) (end 24.2885 10.7950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 24.2885 10.7950) (end 23.9885 11.0950) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 23.9885 11.0950) (end 10.6036 11.1486) (width 0.1000) (layer "B.Cu") (net 17))
+  (segment (start 10.6036 11.1486) (end 10.2500 10.7950) (width 0.1000) (layer "In1.Cu") (net 17))
+  (segment (start 23.4885 47.3197) (end 21.4885 47.3197) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 21.4885 47.3197) (end 21.4289 12.5200) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 21.4289 12.5200) (end 9.2500 12.4200) (width 0.1000) (layer "B.Cu") (net 16))
+  (segment (start 9.2500 12.4200) (end 9.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 16))
+  (segment (start 23.9885 47.8197) (end 24.4885 47.8197) (width 0.1000) (layer "B.Cu") (net 11))
+  (segment (start 24.4885 47.8197) (end 24.9885 47.8197) (width 0.1000) (layer "B.Cu") (net 11))
+  (segment (start 24.9885 47.8197) (end 24.9978 31.0249) (width 0.1000) (layer "B.Cu") (net 11))
+  (segment (start 24.9978 31.0249) (end 8.7500 14.5950) (width 0.1000) (layer "In1.Cu") (net 11))
+  (segment (start 8.7500 14.5950) (end 8.7500 14.1950) (width 0.1000) (layer "In1.Cu") (net 11))
+  (segment (start 8.7500 14.1950) (end 8.7500 11.7950) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 8.7500 11.7950) (end 8.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 11))
+  (segment (start 23.4885 47.8197) (end 22.4885 47.8197) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 22.4885 47.8197) (end 19.2664 51.0328) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 19.2664 51.0328) (end 19.2664 10.7950) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 19.2664 10.7950) (end 17.9250 10.7950) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 17.9250 10.7950) (end 17.9250 8.6200) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 17.9250 8.6200) (end 7.7500 8.6200) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 7.7500 8.6200) (end 7.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 10))
+  (segment (start 23.9885 48.3197) (end 23.6349 47.9661) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 23.6349 47.9661) (end 4.9500 29.2119) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 29.2119) (end 4.9500 23.1731) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 23.1731) (end 4.9500 21.7781) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 21.7781) (end 4.9500 19.7581) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 19.7581) (end 4.9500 19.7231) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 19.7231) (end 4.9500 19.3581) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 19.3581) (end 4.9500 19.3231) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 19.3231) (end 4.9500 19.3181) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 19.3181) (end 4.9500 19.2624) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 4.9500 19.2624) (end 7.2500 16.9350) (width 0.1000) (layer "B.Cu") (net 13))
+  (segment (start 7.2500 16.9350) (end 7.2500 14.6700) (width 0.1000) (layer "In1.Cu") (net 13))
+  (segment (start 7.2500 14.6700) (end 7.2500 14.5950) (width 0.1000) (layer "In1.Cu") (net 13))
+  (segment (start 7.2500 14.5950) (end 7.2500 10.7950) (width 0.1000) (layer "In1.Cu") (net 13))
+  (segment (start 23.4885 48.3197) (end 4.7500 29.4119) (width 0.1000) (layer "In1.Cu") (net 12))
+  (segment (start 4.7500 29.4119) (end 4.7500 23.3731) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 4.7500 23.3731) (end 6.2500 21.8476) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 21.8476) (end 6.2500 21.4024) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 21.4024) (end 6.2500 21.2176) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 21.2176) (end 6.2500 21.0024) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 21.0024) (end 6.2500 20.8176) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 20.8176) (end 6.2500 19.9581) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 19.9581) (end 6.2500 19.9231) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 19.9231) (end 6.2500 14.0555) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 14.0555) (end 6.2500 12.2200) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 6.2500 12.2200) (end 6.2500 10.7950) (width 0.1000) (layer "F.Cu") (net 12))
+  (segment (start 23.9885 48.8197) (end 4.5500 48.8197) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 4.5500 48.8197) (end 4.3750 17.9981) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 4.3750 17.9981) (end 4.3358 12.2092) (width 0.1000) (layer "B.Cu") (net 15))
+  (segment (start 4.3358 12.2092) (end 5.7500 10.7950) (width 0.1000) (layer "In1.Cu") (net 15))
+  (segment (start 23.4885 48.8197) (end 4.2200 48.8197) (width 0.1000) (layer "In1.Cu") (net 14))
+  (segment (start 4.2200 48.8197) (end 4.0692 20.8394) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 4.0692 20.8394) (end 4.7500 20.1581) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 4.7500 20.1581) (end 4.7500 20.1231) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 4.7500 20.1231) (end 4.7500 19.5231) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 4.7500 19.5231) (end 4.7500 17.2088) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 4.7500 17.2088) (end 4.7500 16.6450) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 4.7500 16.6450) (end 4.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 14))
+  (segment (start 23.4885 49.8197) (end 23.4885 50.7268) (width 0.1000) (layer "F.Cu") (net 29))
+  (segment (start 23.4885 50.7268) (end 13.7500 50.7268) (width 0.1000) (layer "In1.Cu") (net 29))
+  (segment (start 13.7500 50.7268) (end 13.7500 49.5197) (width 0.1000) (layer "F.Cu") (net 29))
+  (segment (start 13.7500 49.5197) (end 13.7500 10.7950) (width 0.1000) (layer "F.Cu") (net 29))
+  (segment (start 24.9885 49.8197) (end 24.9885 52.2050) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 24.9885 52.2050) (end 33.6834 52.2446) (width 0.1000) (layer "B.Cu") (net 24))
+  (segment (start 33.6834 52.2446) (end 43.4101 52.2109) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 43.4101 52.2109) (end 43.4250 49.8197) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 43.4250 49.8197) (end 51.5958 41.7065) (width 0.1000) (layer "B.Cu") (net 24))
+  (segment (start 51.5958 41.7065) (end 53.0100 40.2923) (width 0.1000) (layer "B.Cu") (net 24))
+  (segment (start 53.0100 40.2923) (end 53.0100 26.3212) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 53.0100 26.3212) (end 59.9250 19.4750) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 59.9250 19.4750) (end 97.6358 19.4742) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 97.6358 19.4742) (end 99.0500 18.0600) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 24.9885 49.3197) (end 24.9885 50.9268) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 24.9885 50.9268) (end 32.7439 50.9932) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 32.7439 50.9932) (end 34.4328 49.3197) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 34.4328 49.3197) (end 35.4778 49.3197) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 35.4778 49.3197) (end 49.0731 49.3197) (width 0.1000) (layer "In1.Cu") (net 25))
+  (segment (start 49.0731 49.3197) (end 50.0875 50.3300) (width 0.1000) (layer "In1.Cu") (net 25))
+  (segment (start 50.0875 50.3300) (end 50.0875 50.3300) (width 0.1000) (layer "F.Cu") (net 25))
+  (segment (start 50.0875 50.3300) (end 62.0101 50.3300) (width 0.1000) (layer "F.Cu") (net 25))
+  (segment (start 62.0101 50.3300) (end 67.0101 50.3300) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 67.0101 50.3300) (end 97.0500 20.6000) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 97.0500 20.6000) (end 99.0500 20.6000) (width 0.1000) (layer "B.Cu") (net 25))
+  (segment (start 39.4233 69.6535) (end 39.4233 70.6535) (width 0.1000) (layer "F.Cu") (net 38))
+  (segment (start 39.4233 70.6535) (end 45.5000 76.7500) (width 0.1000) (layer "F.Cu") (net 38))
+  (segment (start 45.5000 76.7500) (end 45.5000 78.4900) (width 0.1000) (layer "F.Cu") (net 38))
+  (segment (start 45.5000 78.4900) (end 45.5000 80.4900) (width 0.1000) (layer "F.Cu") (net 38))
+  (segment (start 43.5925 67.7967) (end 44.2996 68.5038) (width 0.1000) (layer "In1.Cu") (net 42))
+  (segment (start 44.2996 68.5038) (end 44.3750 84.1550) (width 0.1000) (layer "In1.Cu") (net 42))
+  (segment (start 44.3750 84.1550) (end 46.6258 84.1558) (width 0.1000) (layer "In1.Cu") (net 42))
+  (segment (start 46.6258 84.1558) (end 48.0400 85.5700) (width 0.1000) (layer "In1.Cu") (net 42))
+  (segment (start 43.5925 66.5267) (end 43.2389 66.8803) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.2389 66.8803) (end 43.3925 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.3925 85.5700) (end 43.5925 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.5925 85.5700) (end 43.6147 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.6147 85.5700) (end 43.6250 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.6250 85.5700) (end 43.7295 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.7295 85.5700) (end 43.8250 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.8250 85.5700) (end 43.9221 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.9221 85.5700) (end 43.9321 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.9321 85.5700) (end 43.9675 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 43.9675 85.5700) (end 44.0001 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 44.0001 85.5700) (end 44.0101 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 44.0101 85.5700) (end 44.0221 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 44.0221 85.5700) (end 44.1001 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 44.1001 85.5700) (end 44.1295 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 44.1295 85.5700) (end 45.5000 85.5700) (width 0.1000) (layer "In1.Cu") (net 41))
+  (segment (start 49.9675 67.7967) (end 44.8795 67.7967) (width 0.1000) (layer "F.Cu") (net 43))
+  (segment (start 44.8795 67.7967) (end 44.8747 68.5367) (width 0.1000) (layer "F.Cu") (net 43))
+  (segment (start 44.8747 68.5367) (end 44.3775 68.5367) (width 0.1000) (layer "F.Cu") (net 43))
+  (segment (start 59.4675 67.7838) (end 58.4675 67.7838) (width 0.1000) (layer "F.Cu") (net 40))
+  (segment (start 58.4675 67.7838) (end 46.9150 79.3650) (width 0.1000) (layer "F.Cu") (net 40))
+  (segment (start 46.9150 79.3650) (end 46.9142 81.6158) (width 0.1000) (layer "F.Cu") (net 40))
+  (segment (start 46.9142 81.6158) (end 45.5000 83.0300) (width 0.1000) (layer "F.Cu") (net 40))
+  (segment (start 25.4885 49.3197) (end 26.1956 50.0268) (width 0.1000) (layer "In1.Cu") (net 30))
+  (segment (start 26.1956 50.0268) (end 26.2235 53.6757) (width 0.1000) (layer "In1.Cu") (net 30))
+  (segment (start 26.2235 53.6757) (end 36.8677 53.6757) (width 0.1000) (layer "F.Cu") (net 30))
+  (segment (start 32.7824 19.6574) (end 33.1360 20.0110) (width 0.1000) (layer "In1.Cu") (net 1))
+  (segment (start 33.1360 20.0110) (end 33.4895 20.3645) (width 0.1000) (layer "In1.Cu") (net 1))
+  (segment (start 33.4895 20.3645) (end 34.1966 21.0716) (width 0.1000) (layer "In1.Cu") (net 1))
+  (segment (start 34.1966 21.0716) (end 46.7500 8.3950) (width 0.1000) (layer "In1.Cu") (net 1))
+  (segment (start 46.7500 8.3950) (end 46.7500 7.3950) (width 0.1000) (layer "F.Cu") (net 1))
+  (segment (start 46.7500 7.3950) (end 46.7500 6.3950) (width 0.1000) (layer "F.Cu") (net 1))
+  (segment (start 45.0225 27.1162) (end 43.7500 25.8408) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 43.7500 25.8408) (end 43.7500 23.8731) (width 0.1000) (layer "In1.Cu") (net 2))
+  (segment (start 43.7500 23.8731) (end 43.7500 8.1950) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 43.7500 8.1950) (end 43.7500 7.5950) (width 0.1000) (layer "B.Cu") (net 2))
+  (segment (start 43.7500 7.5950) (end 43.7500 6.3950) (width 0.1000) (layer "F.Cu") (net 2))
+  (segment (start 44.8552 32.0297) (end 44.9242 32.0987) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 51.1552 32.0297) (end 51.2242 32.0987) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 24.2460 33.0155) (end 24.3150 33.0845) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 45.3860 55.9059) (end 45.4550 55.9749) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 24.4885 47.3197) (end 24.4885 44.3197) (width 0.2300) (layer "In1.Cu") (net 8))
+  (segment (start 25.9540 47.2852) (end 26.0230 47.3542) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 25.4540 48.7852) (end 25.5230 48.8542) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 25.9540 48.7852) (end 26.0230 48.8542) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 23.9540 49.2852) (end 24.0230 49.3542) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 45.4087 49.0420) (end 45.4777 49.1110) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 43.0976 55.8178) (end 43.1666 55.8868) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 37.0270 54.6883) (end 37.0960 54.7573) (width 0.2300) (layer "F.Cu") (net 8))
+  (segment (start 37.9827 21.6636) (end 38.0517 21.7326) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 44.2827 21.6636) (end 44.3517 21.7326) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 35.9155 28.6863) (end 35.9845 28.7553) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 48.0676 54.6996) (end 48.1366 54.7686) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 32.7613 35.0590) (end 32.8303 35.1280) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 26.5140 21.9831) (end 26.5830 22.0521) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 44.8552 34.3297) (end 44.9242 34.3987) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 28.6460 32.9404) (end 28.7150 33.0094) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 48.0646 47.4178) (end 48.1336 47.4868) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 53.1155 37.3047) (end 53.1845 37.3737) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 24.9540 48.7852) (end 25.0230 48.8542) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 26.4885 49.8197) (end 26.4885 51.8197) (width 0.2300) (layer "In1.Cu") (net 6))
+  (segment (start 38.6807 52.9301) (end 38.7497 52.9991) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 53.9955 40.2578) (end 54.0645 40.3268) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 62.9956 50.2955) (end 63.0646 50.3645) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 37.8532 53.6412) (end 37.9222 53.7102) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 42.0013 68.7811) (end 42.0703 68.8501) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 48.9586 64.3254) (end 49.0276 64.3944) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 52.0186 64.3593) (end 52.0876 64.4283) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 45.3630 68.5022) (end 45.4320 68.5712) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 44.9150 60.6177) (end 44.9840 60.6867) (width 0.2300) (layer "F.Cu") (net 6))
+  (segment (start 33.7679 19.6229) (end 33.8369 19.6919) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 46.0080 27.0817) (end 46.0770 27.1507) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 31.4708 21.8655) (end 31.5398 21.9345) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 56.5802 29.1474) (end 56.6492 29.2164) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 37.9827 19.3636) (end 38.0517 19.4326) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 38.0155 25.7363) (end 38.0845 25.8053) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 37.8155 28.6863) (end 37.8845 28.7553) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 49.0276 54.6996) (end 49.0966 54.7686) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 32.7613 30.4590) (end 32.8303 30.5280) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 28.4140 21.9831) (end 28.4830 22.0521) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 27.6383 29.9904) (end 27.7073 30.0594) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 30.6779 20.1676) (end 30.7469 20.2366) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 44.8552 29.7297) (end 44.9242 29.7987) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 30.5460 32.9404) (end 30.6150 33.0094) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 26.1460 33.0155) (end 26.2150 33.0845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 46.3460 55.9059) (end 46.4150 55.9749) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 48.0646 42.8178) (end 48.1336 42.8868) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 55.0155 37.3047) (end 55.0845 37.3737) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 51.1276 39.8513) (end 51.1966 39.9203) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 50.9655 37.3163) (end 51.0345 37.3853) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 23.9885 46.3197) (end 23.9885 44.3197) (width 0.2300) (layer "In1.Cu") (net 3))
+  (segment (start 24.4540 46.2852) (end 24.5230 46.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.9540 46.2852) (end 26.0230 46.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.4540 47.2852) (end 25.5230 47.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 24.9540 47.7852) (end 25.0230 47.8542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.4540 47.7852) (end 25.5230 47.8542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.9540 47.7852) (end 26.0230 47.8542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 24.4540 48.2852) (end 24.5230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 24.9540 48.2852) (end 25.0230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.4540 48.2852) (end 25.5230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.9540 48.2852) (end 26.0230 48.3542) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 30.9579 44.9664) (end 31.0269 45.0354) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 28.7579 44.9664) (end 28.8269 45.0354) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 32.2525 52.0850) (end 32.3025 52.0850) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 33.5192 46.9690) (end 33.5882 47.0380) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 36.7648 46.7905) (end 36.8338 46.8595) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 44.1356 51.6228) (end 44.2046 51.6918) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 42.8024 54.3018) (end 42.8714 54.3708) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 46.2604 51.3370) (end 46.3294 51.4060) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 46.0076 53.7859) (end 46.0766 53.8549) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 44.0576 55.8178) (end 44.1266 55.8868) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 37.9870 54.6883) (end 38.0560 54.7573) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 42.9613 68.7811) (end 43.0303 68.8501) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 33.8265 48.5362) (end 33.8955 48.6052) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 33.0138 69.6190) (end 33.0828 69.6880) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 39.3888 68.3490) (end 39.4578 68.4180) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 53.0580 67.7493) (end 53.1270 67.8183) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 59.4330 66.4793) (end 59.5020 66.5483) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 49.9330 66.4922) (end 50.0020 66.5612) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 51.0152 62.0332) (end 51.0842 62.1022) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 5.2155 10.7605) (end 5.2845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 6.7155 10.7605) (end 6.7845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 8.2155 10.7605) (end 8.2845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 9.7155 10.7605) (end 9.7845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 12.7155 10.7605) (end 12.7845 10.8295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 48.7155 6.3605) (end 48.7845 6.4295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 42.2155 6.3605) (end 42.2845 6.4295) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 5.9655 87.1155) (end 6.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 7.4655 87.1155) (end 7.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 8.9655 87.1155) (end 9.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 10.4655 87.1155) (end 10.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 10.9655 87.1155) (end 11.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 11.4655 87.1155) (end 11.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 11.9655 87.1155) (end 12.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 12.4655 87.1155) (end 12.5345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 12.9655 87.1155) (end 13.0345 87.1845) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 4.0655 90.3655) (end 4.1345 90.4345) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 14.8655 90.3655) (end 14.9345 90.4345) (width 0.2300) (layer "F.Cu") (net 3))
+  (segment (start 25.4885 49.8197) (end 30.9455 49.8197) (width 0.1000) (layer "B.Cu") (net 32))
+  (segment (start 30.9455 49.8197) (end 28.7924 47.7009) (width 0.1000) (layer "In1.Cu") (net 32))
+  (segment (start 28.7924 47.7009) (end 28.7924 46.7009) (width 0.1000) (layer "F.Cu") (net 32))
+  (segment (start 28.7924 46.7009) (end 29.1460 47.0545) (width 0.1000) (layer "F.Cu") (net 32))
+	(segment (start 29.1460 47.0545) (end 31.2925 49.2365) (width 0.1000) (layer "In1.Cu") (net 32) (uuid "38586c1c-4624-4fbf-ba1d-d8fcf8fb8ef1"))
+	(segment (start 31.2925 49.2365) (end 31.2925 52.0850) (width 0.1000) (layer "F.Cu") (net 32) (uuid "a0b75249-cff8-4452-895c-76639e7d155c"))
+	(segment (start 24.9885 49.8197) (end 24.9885 52.2050) (width 0.1000) (layer "In1.Cu") (net 24) (uuid "b3f94383-d7fd-4d97-8fb3-ce4a627b7e3b"))
+	(segment (start 24.9885 52.2050) (end 25.7485 53.2007) (width 0.1000) (layer "B.Cu") (net 24) (uuid "a175262f-1093-4b79-9367-ea3d8bc1f734"))
+  (segment (start 25.7485 53.2007) (end 25.7485 54.1507) (width 0.1000) (layer "B.Cu") (net 24))
+  (segment (start 25.7485 54.1507) (end 38.5515 54.1628) (width 0.1000) (layer "B.Cu") (net 24))
+  (segment (start 38.5515 54.1628) (end 42.9158 49.8197) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 42.9158 49.8197) (end 52.5100 40.2923) (width 0.1000) (layer "B.Cu") (net 24))
+  (segment (start 52.5100 40.2923) (end 53.0100 40.2923) (width 0.1000) (layer "In1.Cu") (net 24))
+  (segment (start 53.0100 40.2923) (end 53.0100 39.9428) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 53.0100 39.9428) (end 53.0100 39.7223) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 53.0100 39.7223) (end 54.5500 39.7223) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 54.5500 39.7223) (end 59.9500 34.4000) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 59.9500 34.4000) (end 64.6900 34.4000) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 64.6900 34.4000) (end 64.6900 32.2000) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 64.6900 32.2000) (end 79.0500 18.0600) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 79.0500 18.0600) (end 97.0500 18.0600) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 97.0500 18.0600) (end 99.0500 18.0600) (width 0.1000) (layer "F.Cu") (net 24))
+  (segment (start 53.6920 45.8594) (end 52.9849 45.1523) (width 0.1000) (layer "F.Cu") (net 9))
+  (segment (start 52.9849 45.1523) (end 48.5991 45.1523) (width 0.1000) (layer "F.Cu") (net 9))
+  (segment (start 53.1845 37.3737) (end 54.0300 38.2142) (width 0.1000) (layer "F.Cu") (net 6))
+  (segment (start 54.0300 38.2142) (end 54.0300 40.2923) (width 0.1000) (layer "In1.Cu") (net 6))
+  (segment (start 24.0813 46.9125) (end 24.2035 46.9125) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.2035 46.9125) (end 24.2235 44.0547) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.2235 44.0547) (end 24.7535 44.0547) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.7535 44.0547) (end 24.7535 44.5847) (width 0.1000) (layer "In1.Cu") (net 36))
+  (segment (start 24.7535 44.5847) (end 24.7492 48.0804) (width 0.1000) (layer "In1.Cu") (net 36))
+	(segment (start 24.7492 48.0804) (end 24.4885 47.8197) (width 0.1000) (layer "In1.Cu") (net 36) (uuid "f8712556-784b-495f-9afb-a01ffdc406d0"))
+	(segment (start 23.6198 46.8197) (end 21.6676 46.8196) (width 0.1000) (layer "F.Cu") (net 35) (uuid "d0bee004-b792-4f00-8160-f09468922647"))
+	(segment (start 21.6676 46.8196) (end 21.8039 12.1450) (width 0.1000) (layer "F.Cu") (net 35) (uuid "f25cc410-9e47-4502-b560-601461b8e612"))
+  (segment (start 21.8039 12.1450) (end 16.5605 6.8771) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 16.5605 6.8771) (end 41.8300 6.6800) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 41.8300 6.6800) (end 30.6855 17.8350) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 30.6855 17.8350) (end 24.1385 11.2986) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 24.1385 11.2986) (end 24.1385 10.6450) (width 0.1000) (layer "F.Cu") (net 35))
+  (segment (start 24.1385 10.6450) (end 19.4164 10.6450) (width 0.1000) (layer "In1.Cu") (net 35))
+  (segment (start 19.4164 10.6450) (end 24.2105 10.6450) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 24.2105 10.6450) (end 24.2885 10.6450) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 24.2885 10.6450) (end 24.7728 10.6450) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 24.7728 10.6450) (end 31.8503 17.8350) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 31.8503 17.8350) (end 31.8503 18.2850) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 31.8503 18.2850) (end 27.1985 22.8926) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 27.1985 22.8926) (end 25.8985 22.8926) (width 0.1000) (layer "B.Cu") (net 35))
+  (segment (start 25.8985 22.8926) (end 25.8099 47.3127) (width 0.1000) (layer "B.Cu") (net 35))
+	(segment (start 25.8099 47.3127) (end 24.4885 48.8197) (width 0.1000) (layer "B.Cu") (net 35) (uuid "06b838d7-86b1-4f2e-a035-1528112bf875"))
+  (segment (start 28.7924 51.7000) (end 28.7924 51.7000) (width 0.1000) (layer "In1.Cu") (net 32))
+  (segment (start 23.9885 46.3197) (end 24.0535 46.3197) (width 0.1000) (layer "F.Cu") (net 3))
+  (segment (start 24.0535 46.3197) (end 24.0885 46.2852) (width 0.1000) (layer "F.Cu") (net 3))
+  (segment (start 24.0885 46.2852) (end 24.4540 46.2852) (width 0.1000) (layer "F.Cu") (net 3))
+  (segment (start 10.3295 11.1486) (end 10.6036 11.1486) (width 0.1000) (layer "B.Cu") (net 17))
 
 
-  (segment (start 39.4885 46.3197) (end 38.9885 46.3197) (width 0.1000) (layer "F.Cu") (net 3))
-  (segment (start 38.9885 46.3197) (end 38.9540 46.2852) (width 0.1000) (layer "F.Cu") (net 3))
+
+
+  (segment (start 24.9885 46.3197) (end 24.4885 46.3197) (width 0.1000) (layer "F.Cu") (net 3))
+  (segment (start 24.4885 46.3197) (end 24.4540 46.2852) (width 0.1000) (layer "F.Cu") (net 3))
 
 	(via
-		(at 38.9885 48.8197)
+		(at 24.4885 48.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "B.Cu")
@@ -9731,7 +9735,7 @@
 	)
 
 	(via
-		(at 38.4885 47.3197)
+		(at 23.9885 47.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -9740,7 +9744,7 @@
 	)
 
 	(via blind
-		(at 38.9885 47.8197)
+		(at 24.4885 47.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In1.Cu")
@@ -9749,34 +9753,34 @@
 	)
 
 	(via
-		(at 38.4885 47.8197)
+		(at 23.9885 47.8197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
 		(net 11)
 		(uuid "43484d42-4b76-4fa1-9590-0b6b46852ae1")
 	)
-  (via blind (at 37.9885 48.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 12))
+  (via blind (at 23.4885 48.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 12))
 	(via
-		(at 38.4885 48.3197)
+		(at 23.9885 48.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
 		(net 13)
 		(uuid "851f0a9a-1637-46a1-ab9c-08c4d2380940")
 	)
-  (via blind (at 37.9885 48.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 14))
+  (via blind (at 23.4885 48.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 14))
 	(via
-		(at 38.4885 48.8197)
+		(at 23.9885 48.8197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
 		(net 15)
 		(uuid "517b14c4-d0ea-4044-b34a-13d1a0f172e3")
 	)
-  (via blind (at 37.9885 49.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 28))
+  (via blind (at 23.4885 49.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 28))
 	(via blind
-		(at 39.9885 46.8197)
+		(at 25.4885 46.8197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "In1.Cu")
@@ -9784,18 +9788,18 @@
 		(uuid "9b67cc2c-95d1-4068-a6ad-4dd3ff654373")
 	)
 
-  (via blind (at 40.4885 46.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 34))
+  (via blind (at 25.9885 46.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 34))
 	(via
-		(at 38.9885 49.3197)
+		(at 24.4885 49.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
 		(net 27)
 		(uuid "b4a2a579-9a62-44c0-ac4d-f40b4dee6077")
 	)
-  (via blind (at 38.9885 49.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 26))
+  (via blind (at 24.4885 49.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 26))
 	(via
-		(at 39.4885 49.3197)
+		(at 24.9885 49.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -9803,16 +9807,16 @@
 		(uuid "f42a7451-dbcc-45a0-a96f-7dd65aca85b6")
 	)
 	(via
-		(at 40.9885 47.3197)
+		(at 26.4885 47.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
 		(net 23)
 		(uuid "47131b78-f8de-4b0c-9458-cf6140847642")
 	)
-  (via blind (at 41.4885 47.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 22))
+  (via blind (at 26.9885 47.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 22))
 	(via blind
-		(at 39.4885 49.8197)
+		(at 24.9885 49.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In1.Cu")
@@ -9820,39 +9824,39 @@
 		(uuid "0d87dee5-aaaa-44dd-9b39-033ee260deac")
 	)
 	(via
-		(at 40.9885 47.8197)
+		(at 26.4885 47.8197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
 		(net 21)
 		(uuid "fe5b8804-035c-4b6d-94dc-54502fe3b307")
 	)
-  (via blind (at 41.4885 47.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 20))
-  (via blind (at 39.9885 49.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 30))
-  (via blind (at 40.9885 48.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 19))
-  (via blind (at 41.4885 48.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 18))
+  (via blind (at 26.9885 47.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 20))
+  (via blind (at 25.4885 49.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 30))
+  (via blind (at 26.4885 48.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 19))
+  (via blind (at 26.9885 48.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 18))
 	(via
-		(at 39.9885 49.8197)
+		(at 25.4885 49.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "B.Cu")
 		(net 32)
 		(uuid "5204e0c0-bd21-4510-ac5e-36ccb956d3b4")
 	)
-  (via blind (at 58.0925 67.7967) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 42))
+  (via blind (at 43.5925 67.7967) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 42))
 	(via blind
-		(at 39.4978 31.0249)
+		(at 24.9978 31.0249)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 11)
 		(uuid "fc141c85-7e8b-447c-93ca-e2075e8c0ae5")
 	)
-  (via blind (at 23.2500 14.1950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 11))
+  (via blind (at 8.7500 14.1950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 11))
 
-  (via blind (at 68.1920 45.8594) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 9))
+  (via blind (at 53.6920 45.8594) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 9))
 	(via
-		(at 49.0328 48.8197)
+		(at 34.5328 48.8197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -9860,16 +9864,16 @@
 		(uuid "a5b1fd19-c9c3-4ecf-988b-0eacb2740d6e")
 	)
 
-  (via (at 59.1747 63.3377) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 45))
-  (via (at 59.1747 62.0677) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 44))
+  (via (at 44.6747 63.3377) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 45))
+  (via (at 44.6747 62.0677) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 44))
 
-  (via blind (at 24.7500 10.7950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 17))
-  (via blind (at 58.0925 66.5267) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 41))
-  (via blind (at 47.2824 19.6574) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 1))
-  (via blind (at 61.2500 8.3950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 1))
-  (via blind (at 58.2500 25.8408) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 2))
+  (via blind (at 10.2500 10.7950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 17))
+  (via blind (at 43.5925 66.5267) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 41))
+  (via blind (at 32.7824 19.6574) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 1))
+  (via blind (at 46.7500 8.3950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 1))
+  (via blind (at 43.7500 25.8408) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 2))
 	(via blind
-		(at 58.2500 23.8731)
+		(at 43.7500 23.8731)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -9877,7 +9881,7 @@
 		(uuid "c7d0db04-d97c-439f-b8b8-498ec1f8920c")
 	)
 	(via
-		(at 58.2500 7.5950)
+		(at 43.7500 7.5950)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -9885,37 +9889,37 @@
 		(uuid "7e73c4e9-0bd1-41d2-aa44-bf626b7ce3a6")
 	)
 	(via blind
-		(at 21.7500 16.9350)
+		(at 7.2500 16.9350)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 13)
 		(uuid "8640c811-20c6-4d48-b25c-4aff0c488b03")
 	)
-  (via blind (at 21.7500 10.7950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 13))
+  (via blind (at 7.2500 10.7950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 13))
 	(via blind
-		(at 18.8358 12.2092)
+		(at 4.3358 12.2092)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 15)
 		(uuid "7e1c9540-c07e-4cc0-beba-4ac305f01ec1")
 	)
-  (via blind (at 20.2500 10.7950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 15))
+  (via blind (at 5.7500 10.7950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 15))
 
 
-  (via blind (at 52.0365 45.0885) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 36))
+  (via blind (at 37.5365 45.0885) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 36))
 	(via blind
-		(at 25.0355 83.6145)
+		(at 10.5355 83.6145)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 19)
 		(uuid "ef308b7a-219b-4a5c-82df-1eefea37c9bf")
 	)
-  (via (at 21.5000 87.1500) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 19))
+  (via (at 7.0000 87.1500) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 19))
 	(via blind
-		(at 42.3174 47.3197)
+		(at 27.8174 47.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -9923,7 +9927,7 @@
 		(uuid "f548d4a2-4854-49e0-885f-06454d5f2394")
 	)
 	(via blind
-		(at 46.5387 47.5885)
+		(at 32.0387 47.5885)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -9931,7 +9935,7 @@
 		(uuid "26c81f79-3c17-4a33-9a9b-448b762d1a4f")
 	)
 	(via blind
-		(at 46.4613 67.8085)
+		(at 31.9613 67.8085)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -9939,7 +9943,7 @@
 		(uuid "181c5320-3760-4fd7-b033-f1c954d432c3")
 	)
 	(via
-		(at 25.4142 88.5642)
+		(at 10.9142 88.5642)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -9947,21 +9951,21 @@
 		(uuid "a6f1a8a8-b034-4f35-a1b6-58f5181d65fd")
 	)
 
-  (via blind (at 47.4010 48.5707) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 34))
-  (via blind (at 42.0528 48.3197) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 18))
-  (via blind (at 34.1414 51.4078) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 18))
-  (via blind (at 21.0000 64.5538) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 18))
+  (via blind (at 32.9010 48.5707) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 34))
+  (via blind (at 27.5528 48.3197) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 18))
+  (via blind (at 19.6414 51.4078) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 18))
+  (via blind (at 6.5000 64.5538) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 18))
 	(via blind
-		(at 56.9408 69.4006)
+		(at 42.4408 69.4006)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 23)
 		(uuid "b3cb9a69-4230-4ec6-aaa7-8f08cb508812")
 	)
-  (via blind (at 24.5000 87.1500) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 23))
+  (via blind (at 10.0000 87.1500) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 23))
 	(via blind
-		(at 47.8060 47.9857)
+		(at 33.3060 47.9857)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -9969,7 +9973,7 @@
 		(uuid "b1de2ab1-f246-4fc8-9308-e6e52c8f7f80")
 	)
 	(via blind
-		(at 47.3483 65.7517)
+		(at 32.8483 65.7517)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -9977,20 +9981,20 @@
 		(uuid "7f343fe6-2dae-4d2b-9c9c-92b1e8424633")
 	)
 	(via blind
-		(at 38.7410 63.2876)
+		(at 24.2410 63.2876)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 21)
 		(uuid "d7086cef-cef8-4ea4-830b-e90b903079e7")
 	)
-  (via blind (at 23.0000 87.1500) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 21))
-  (via blind (at 42.5363 61.0491) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 20))
-  (via blind (at 26.2500 50.1700) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 26))
-  (via blind (at 25.8800 49.3197) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 28))
+  (via blind (at 8.5000 87.1500) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 21))
+  (via blind (at 28.0363 61.0491) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 20))
+  (via blind (at 11.7500 50.1700) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 26))
+  (via blind (at 11.3800 49.3197) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 28))
 
 	(via
-		(at 26.7500 49.6947)
+		(at 12.2500 49.6947)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -10000,7 +10004,7 @@
 
 
 	(via
-		(at 35.9289 12.5200)
+		(at 21.4289 12.5200)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -10014,13 +10018,13 @@
 
 
 
-  (via blind (at 37.9885 50.7268) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 29))
-  (via blind (at 28.2500 50.7268) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 29))
+  (via blind (at 23.4885 50.7268) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 29))
+  (via blind (at 13.7500 50.7268) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 29))
 
 
 
 	(via
-		(at 23.7500 12.4200)
+		(at 9.2500 12.4200)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -10029,7 +10033,7 @@
 	)
 
 	(via
-		(at 67.5100 40.2923)
+		(at 53.0100 40.2923)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "B.Cu")
@@ -10038,9 +10042,9 @@
 	)
 
 
-  (via blind (at 43.3724 18.0600) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 5))
+  (via blind (at 28.8724 18.0600) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 5))
 	(via blind
-		(at 27.7500 10.7950)
+		(at 13.2500 10.7950)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "In1.Cu")
@@ -10049,7 +10053,7 @@
 	)
 
 	(via blind
-		(at 62.4500 6.3950)
+		(at 47.9500 6.3950)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "In1.Cu")
@@ -10057,19 +10061,19 @@
 		(uuid "9e041027-75d9-4659-a746-11ba452397de")
 	)
 
-  (via blind (at 57.5500 6.3950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 5))
+  (via blind (at 43.0500 6.3950) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 5))
 	(via blind
-		(at 49.9778 49.3197)
+		(at 35.4778 49.3197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
 		(net 25)
 		(uuid "1c876886-04a3-465b-ba11-a57119cf810a")
 	)
-  (via blind (at 64.5875 50.3300) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 25))
-  (via (at 76.5101 50.3300) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 25))
+  (via blind (at 50.0875 50.3300) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 25))
+  (via (at 62.0101 50.3300) (size 0.4500) (drill 0.2000) (layers "F.Cu" "B.Cu") (net 25))
 	(via blind
-		(at 39.4885 52.2050)
+		(at 24.9885 52.2050)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -10077,7 +10081,7 @@
 		(uuid "93729d22-aa90-4060-ab36-17a687136c15")
 	)
 	(via blind
-		(at 48.1834 52.2446)
+		(at 33.6834 52.2446)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -10085,7 +10089,7 @@
 		(uuid "4b5a5cc5-8898-40de-a06a-49e76507c1a1")
 	)
 	(via blind
-		(at 57.9250 49.8197)
+		(at 43.4250 49.8197)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "In1.Cu" "B.Cu")
@@ -10095,9 +10099,9 @@
 
 
 
-  (via blind (at 40.7235 53.6757) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 30))
+  (via blind (at 26.2235 53.6757) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 30))
 	(via blind
-		(at 43.2924 47.7009)
+		(at 28.7924 47.7009)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "In1.Cu")
@@ -10105,7 +10109,7 @@
 		(uuid "f13fa1e4-d2db-42b7-85e9-31d1081987fb")
 	)
 	(via blind
-		(at 43.6460 47.0545)
+		(at 29.1460 47.0545)
 		(size 0.4500)
 		(drill 0.2000)
 		(layers "F.Cu" "In1.Cu")
@@ -10113,17 +10117,17 @@
 		(uuid "d7fd9473-f386-4117-bf3d-c8c5346f55a1")
 	)
 	(via blind
-		(at 45.7925 49.2365)
+		(at 31.2925 49.2365)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In1.Cu")
 		(net 32)
 		(uuid "f244b91c-dca8-4662-a1e7-de7df96ae173")
 	)
-  (via blind (at 19.2500 29.4119) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 12))
-  (via blind (at 18.7200 48.8197) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 14))
+  (via blind (at 4.7500 29.4119) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 12))
+  (via blind (at 4.2200 48.8197) (size 0.4500) (drill 0.2000) (layers "F.Cu" "In1.Cu") (net 14))
 	(via blind
-		(at 59.3897 32.0642)
+		(at 44.8897 32.0642)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10134,7 +10138,7 @@
 
 
 	(via blind
-		(at 65.6897 32.0642)
+		(at 51.1897 32.0642)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10145,7 +10149,7 @@
 
 
 	(via blind
-		(at 38.7805 33.0500)
+		(at 24.2805 33.0500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10156,7 +10160,7 @@
 
 
 	(via blind
-		(at 59.9205 55.9404)
+		(at 45.4205 55.9404)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10166,9 +10170,9 @@
 
 
 
-  (via blind (at 38.9885 47.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 8))
+  (via blind (at 24.4885 47.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 8))
 	(via blind
-		(at 38.9885 44.3197)
+		(at 24.4885 44.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10179,7 +10183,7 @@
 
 
 	(via blind
-		(at 40.4885 47.3197)
+		(at 25.9885 47.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10190,7 +10194,7 @@
 
 
 	(via blind
-		(at 39.9885 48.8197)
+		(at 25.4885 48.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10201,7 +10205,7 @@
 
 
 	(via blind
-		(at 40.4885 48.8197)
+		(at 25.9885 48.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10212,7 +10216,7 @@
 
 
 	(via blind
-		(at 38.4885 49.3197)
+		(at 23.9885 49.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10223,7 +10227,7 @@
 
 
 	(via blind
-		(at 59.9432 49.0765)
+		(at 45.4432 49.0765)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10234,7 +10238,7 @@
 
 
 	(via blind
-		(at 57.6321 55.8523)
+		(at 43.1321 55.8523)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10245,7 +10249,7 @@
 
 
 	(via blind
-		(at 51.5615 54.7228)
+		(at 37.0615 54.7228)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In4.Cu")
@@ -10256,7 +10260,7 @@
 
 
 	(via blind
-		(at 52.5172 21.6981)
+		(at 38.0172 21.6981)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10266,7 +10270,7 @@
 
 
 	(via blind
-		(at 58.8172 21.6981)
+		(at 44.3172 21.6981)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10276,7 +10280,7 @@
 
 
 	(via blind
-		(at 50.4500 28.7208)
+		(at 35.9500 28.7208)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10286,7 +10290,7 @@
 
 
 	(via blind
-		(at 62.6021 54.7341)
+		(at 48.1021 54.7341)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10296,7 +10300,7 @@
 
 
 	(via blind
-		(at 47.2958 35.0935)
+		(at 32.7958 35.0935)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10306,7 +10310,7 @@
 
 
 	(via blind
-		(at 41.0485 22.0176)
+		(at 26.5485 22.0176)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10316,7 +10320,7 @@
 
 
 	(via blind
-		(at 59.3897 34.3642)
+		(at 44.8897 34.3642)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10326,7 +10330,7 @@
 
 
 	(via blind
-		(at 43.1805 32.9749)
+		(at 28.6805 32.9749)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10336,7 +10340,7 @@
 
 
 	(via blind
-		(at 62.5991 47.4523)
+		(at 48.0991 47.4523)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10346,7 +10350,7 @@
 
 
 	(via blind
-		(at 39.4885 48.8197)
+		(at 24.9885 48.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10355,9 +10359,9 @@
 	)
 
 
-  (via blind (at 40.9885 49.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 6))
+  (via blind (at 26.4885 49.8197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 6))
 	(via blind
-		(at 40.9885 51.8197)
+		(at 26.4885 51.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10367,7 +10371,7 @@
 
 
 	(via blind
-		(at 53.2152 52.9646)
+		(at 38.7152 52.9646)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10377,7 +10381,7 @@
 
 
 	(via blind
-		(at 68.5300 40.2923)
+		(at 54.0300 40.2923)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10387,7 +10391,7 @@
 
 
 	(via blind
-		(at 77.5301 50.3300)
+		(at 63.0301 50.3300)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10397,7 +10401,7 @@
 
 
 	(via blind
-		(at 52.3877 53.6757)
+		(at 37.8877 53.6757)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10407,7 +10411,7 @@
 
 
 	(via blind
-		(at 56.5358 68.8156)
+		(at 42.0358 68.8156)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10417,7 +10421,7 @@
 
 
 	(via blind
-		(at 63.4931 64.3599)
+		(at 48.9931 64.3599)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10427,7 +10431,7 @@
 
 
 	(via blind
-		(at 66.5531 64.3938)
+		(at 52.0531 64.3938)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10437,7 +10441,7 @@
 
 
 	(via blind
-		(at 59.8975 68.5367)
+		(at 45.3975 68.5367)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10447,7 +10451,7 @@
 
 
 	(via blind
-		(at 59.4495 60.6522)
+		(at 44.9495 60.6522)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In3.Cu")
@@ -10457,7 +10461,7 @@
 
 
 	(via blind
-		(at 48.3024 19.6574)
+		(at 33.8024 19.6574)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10466,7 +10470,7 @@
 	)
 
 	(via blind
-		(at 60.5425 27.1162)
+		(at 46.0425 27.1162)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10475,7 +10479,7 @@
 	)
 
 	(via blind
-		(at 46.0053 21.9000)
+		(at 31.5053 21.9000)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10484,7 +10488,7 @@
 	)
 
 	(via blind
-		(at 71.1147 29.1819)
+		(at 56.6147 29.1819)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10493,7 +10497,7 @@
 	)
 
 	(via blind
-		(at 52.5172 19.3981)
+		(at 38.0172 19.3981)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10502,7 +10506,7 @@
 	)
 
 	(via blind
-		(at 52.5500 25.7708)
+		(at 38.0500 25.7708)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10511,7 +10515,7 @@
 	)
 
 	(via blind
-		(at 52.3500 28.7208)
+		(at 37.8500 28.7208)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10520,7 +10524,7 @@
 	)
 
 	(via blind
-		(at 63.5621 54.7341)
+		(at 49.0621 54.7341)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10529,7 +10533,7 @@
 	)
 
 	(via blind
-		(at 47.2958 30.4935)
+		(at 32.7958 30.4935)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10538,7 +10542,7 @@
 	)
 
 	(via blind
-		(at 42.9485 22.0176)
+		(at 28.4485 22.0176)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10547,7 +10551,7 @@
 	)
 
 	(via blind
-		(at 42.1728 30.0249)
+		(at 27.6728 30.0249)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10556,7 +10560,7 @@
 	)
 
 	(via blind
-		(at 45.2124 20.2021)
+		(at 30.7124 20.2021)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10565,7 +10569,7 @@
 	)
 
 	(via blind
-		(at 59.3897 29.7642)
+		(at 44.8897 29.7642)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10574,7 +10578,7 @@
 	)
 
 	(via blind
-		(at 45.0805 32.9749)
+		(at 30.5805 32.9749)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10583,7 +10587,7 @@
 	)
 
 	(via blind
-		(at 40.6805 33.0500)
+		(at 26.1805 33.0500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10592,7 +10596,7 @@
 	)
 
 	(via blind
-		(at 60.8805 55.9404)
+		(at 46.3805 55.9404)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10601,7 +10605,7 @@
 	)
 
 	(via blind
-		(at 62.5991 42.8523)
+		(at 48.0991 42.8523)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10610,7 +10614,7 @@
 	)
 
 	(via blind
-		(at 69.5500 37.3392)
+		(at 55.0500 37.3392)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10619,7 +10623,7 @@
 	)
 
 	(via blind
-		(at 65.6621 39.8858)
+		(at 51.1621 39.8858)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10628,7 +10632,7 @@
 	)
 
 	(via blind
-		(at 65.5000 37.3508)
+		(at 51.0000 37.3508)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10636,9 +10640,9 @@
 		(uuid "dc318886-154c-49e0-9b11-a2bbec7db5d8")
 	)
 
-  (via blind (at 38.4885 46.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 3))
+  (via blind (at 23.9885 46.3197) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 3))
 	(via blind
-		(at 38.4885 44.3197)
+		(at 23.9885 44.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10647,7 +10651,7 @@
 	)
 
 	(via blind
-		(at 40.4885 46.3197)
+		(at 25.9885 46.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10656,7 +10660,7 @@
 	)
 
 	(via blind
-		(at 39.9885 47.3197)
+		(at 25.4885 47.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10665,7 +10669,7 @@
 	)
 
 	(via blind
-		(at 39.4885 47.8197)
+		(at 24.9885 47.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10674,7 +10678,7 @@
 	)
 
 	(via blind
-		(at 39.9885 47.8197)
+		(at 25.4885 47.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10683,7 +10687,7 @@
 	)
 
 	(via blind
-		(at 40.4885 47.8197)
+		(at 25.9885 47.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10692,7 +10696,7 @@
 	)
 
 	(via blind
-		(at 38.9885 48.3197)
+		(at 24.4885 48.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10701,7 +10705,7 @@
 	)
 
 	(via blind
-		(at 39.4885 48.3197)
+		(at 24.9885 48.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10710,7 +10714,7 @@
 	)
 
 	(via blind
-		(at 39.9885 48.3197)
+		(at 25.4885 48.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10719,7 +10723,7 @@
 	)
 
 	(via blind
-		(at 40.4885 48.3197)
+		(at 25.9885 48.3197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10728,7 +10732,7 @@
 	)
 
 	(via blind
-		(at 45.4924 45.0009)
+		(at 30.9924 45.0009)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10737,7 +10741,7 @@
 	)
 
 	(via blind
-		(at 43.2924 45.0009)
+		(at 28.7924 45.0009)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10746,7 +10750,7 @@
 	)
 
 	(via blind
-		(at 46.8025 52.0850)
+		(at 32.3025 52.0850)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10755,7 +10759,7 @@
 	)
 
 	(via blind
-		(at 48.0537 47.0035)
+		(at 33.5537 47.0035)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10764,7 +10768,7 @@
 	)
 
 	(via blind
-		(at 51.2993 46.8250)
+		(at 36.7993 46.8250)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10773,7 +10777,7 @@
 	)
 
 	(via blind
-		(at 58.6701 51.6573)
+		(at 44.1701 51.6573)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10782,7 +10786,7 @@
 	)
 
 	(via blind
-		(at 57.3369 54.3363)
+		(at 42.8369 54.3363)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10791,7 +10795,7 @@
 	)
 
 	(via blind
-		(at 60.7949 51.3715)
+		(at 46.2949 51.3715)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10800,7 +10804,7 @@
 	)
 
 	(via blind
-		(at 60.5421 53.8204)
+		(at 46.0421 53.8204)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10809,7 +10813,7 @@
 	)
 
 	(via blind
-		(at 58.5921 55.8523)
+		(at 44.0921 55.8523)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10818,7 +10822,7 @@
 	)
 
 	(via blind
-		(at 52.5215 54.7228)
+		(at 38.0215 54.7228)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10827,7 +10831,7 @@
 	)
 
 	(via blind
-		(at 57.4958 68.8156)
+		(at 42.9958 68.8156)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10836,7 +10840,7 @@
 	)
 
 	(via blind
-		(at 48.3610 48.5707)
+		(at 33.8610 48.5707)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10845,7 +10849,7 @@
 	)
 
 	(via blind
-		(at 47.5483 69.6535)
+		(at 33.0483 69.6535)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10854,7 +10858,7 @@
 	)
 
 	(via blind
-		(at 53.9233 68.3835)
+		(at 39.4233 68.3835)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10863,7 +10867,7 @@
 	)
 
 	(via blind
-		(at 67.5925 67.7838)
+		(at 53.0925 67.7838)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10872,7 +10876,7 @@
 	)
 
 	(via blind
-		(at 73.9675 66.5138)
+		(at 59.4675 66.5138)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10881,7 +10885,7 @@
 	)
 
 	(via blind
-		(at 64.4675 66.5267)
+		(at 49.9675 66.5267)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10890,7 +10894,7 @@
 	)
 
 	(via blind
-		(at 65.5497 62.0677)
+		(at 51.0497 62.0677)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10899,7 +10903,7 @@
 	)
 
 	(via blind
-		(at 19.7500 10.7950)
+		(at 5.2500 10.7950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10908,7 +10912,7 @@
 	)
 
 	(via blind
-		(at 21.2500 10.7950)
+		(at 6.7500 10.7950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10917,7 +10921,7 @@
 	)
 
 	(via blind
-		(at 22.7500 10.7950)
+		(at 8.2500 10.7950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10926,7 +10930,7 @@
 	)
 
 	(via blind
-		(at 24.2500 10.7950)
+		(at 9.7500 10.7950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10935,7 +10939,7 @@
 	)
 
 	(via blind
-		(at 27.2500 10.7950)
+		(at 12.7500 10.7950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10944,7 +10948,7 @@
 	)
 
 	(via blind
-		(at 63.2500 6.3950)
+		(at 48.7500 6.3950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10953,7 +10957,7 @@
 	)
 
 	(via blind
-		(at 56.7500 6.3950)
+		(at 42.2500 6.3950)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10962,7 +10966,7 @@
 	)
 
 	(via blind
-		(at 20.5000 87.1500)
+		(at 6.0000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10971,7 +10975,7 @@
 	)
 
 	(via blind
-		(at 22.0000 87.1500)
+		(at 7.5000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10980,7 +10984,7 @@
 	)
 
 	(via blind
-		(at 23.5000 87.1500)
+		(at 9.0000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10989,7 +10993,7 @@
 	)
 
 	(via blind
-		(at 25.0000 87.1500)
+		(at 10.5000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -10998,7 +11002,7 @@
 	)
 
 	(via blind
-		(at 25.5000 87.1500)
+		(at 11.0000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11007,7 +11011,7 @@
 	)
 
 	(via blind
-		(at 26.0000 87.1500)
+		(at 11.5000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11016,7 +11020,7 @@
 	)
 
 	(via blind
-		(at 26.5000 87.1500)
+		(at 12.0000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11025,7 +11029,7 @@
 	)
 
 	(via blind
-		(at 27.0000 87.1500)
+		(at 12.5000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11034,7 +11038,7 @@
 	)
 
 	(via blind
-		(at 27.5000 87.1500)
+		(at 13.0000 87.1500)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11043,7 +11047,7 @@
 	)
 
 	(via blind
-		(at 18.6000 90.4000)
+		(at 4.1000 90.4000)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11052,7 +11056,7 @@
 	)
 
 	(via blind
-		(at 29.4000 90.4000)
+		(at 14.9000 90.4000)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In2.Cu")
@@ -11060,7 +11064,7 @@
 		(uuid "3ddc947a-ddb3-4f92-ac90-f35ad27da9ee")
 	)
 	(via blind
-		(at 45.4455 49.8197)
+		(at 30.9455 49.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11068,7 +11072,7 @@
 		(uuid "16cdad37-3dbe-42d5-90ab-6a9732afdb80")
 	)
 	(via blind
-		(at 53.0515 54.1628)
+		(at 38.5515 54.1628)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11076,7 +11080,7 @@
 		(uuid "b23be49d-3754-4f23-8527-63057eb8c014")
 	)
 	(via blind
-		(at 57.4158 49.8197)
+		(at 42.9158 49.8197)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11084,7 +11088,7 @@
 		(uuid "48809a4d-8367-4646-a0d4-8a15c8714941")
 	)
 	(via blind
-		(at 67.0100 40.2923)
+		(at 52.5100 40.2923)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11092,9 +11096,9 @@
 		(uuid "cbb7b218-67d0-4f33-b91f-b32418351f70")
 	)
 
-  (via blind (at 68.5300 38.2142) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 6))
+  (via blind (at 54.0300 38.2142) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 6))
 	(via blind
-		(at 38.5813 46.9125)
+		(at 24.0813 46.9125)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "F.Cu" "In1.Cu")
@@ -11102,9 +11106,9 @@
 		(uuid "0b4f1fe7-6f12-40c3-b2b3-561bbaf3fa8b")
 	)
 
-  (via blind (at 38.6385 10.6450) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 35))
+  (via blind (at 24.1385 10.6450) (size 0.2300) (drill 0.1000) (layers "F.Cu" "In1.Cu") (net 35))
 	(via blind
-		(at 33.9164 10.6450)
+		(at 19.4164 10.6450)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11112,14 +11116,14 @@
 		(uuid "8ce93f7b-f9b9-434a-8cea-2ff0732c2319")
 	)
 	(via blind
-		(at 43.2924 51.7000)
+		(at 28.7924 51.7000)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
 		(net 32)
 		(uuid "1e62be43-c60b-4c18-8c55-5a83f83c80a3")
 	)
-  (via (at 24.8295 11.1486) (size 0.2300) (drill 0.1000) (layers "F.Cu" "B.Cu") (net 17))
+  (via (at 10.3295 11.1486) (size 0.2300) (drill 0.1000) (layers "F.Cu" "B.Cu") (net 17))
 
 
 
@@ -11130,8 +11134,8 @@
     (min_thickness 0.1)
     (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
     (polygon (pts
-      (xy 0.3 0.3) (xy 119.7 0.3)
-      (xy 119.7 91.7) (xy 0.3 91.7)
+      (xy 0.3 0.3) (xy 105.2 0.3)
+      (xy 105.2 91.7) (xy 0.3 91.7)
     ))
   )
   (zone (net 6) (net_name "+3V3") (layer "In3.Cu") (hatch edge 0.5)
@@ -11140,8 +11144,8 @@
     (min_thickness 0.1)
     (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
     (polygon (pts
-      (xy 0.3 0.3) (xy 119.7 0.3)
-      (xy 119.7 91.7) (xy 0.3 91.7)
+      (xy 0.3 0.3) (xy 105.2 0.3)
+      (xy 105.2 91.7) (xy 0.3 91.7)
     ))
   )
   (zone (net 3) (net_name "GND") (layer "F.Cu") (hatch edge 0.5)
@@ -11150,8 +11154,8 @@
     (min_thickness 0.1)
     (fill yes (thermal_gap 0) (thermal_bridge_width 0))
     (polygon (pts
-      (xy 0.3 0.3) (xy 119.7 0.3)
-      (xy 119.7 91.7) (xy 0.3 91.7)
+      (xy 0.3 0.3) (xy 105.2 0.3)
+      (xy 105.2 91.7) (xy 0.3 91.7)
     ))
   )
   (zone (net 3) (net_name "GND") (layer "B.Cu") (hatch edge 0.5)
@@ -11160,8 +11164,8 @@
     (min_thickness 0.1)
     (fill yes (thermal_gap 0) (thermal_bridge_width 0))
     (polygon (pts
-      (xy 0.3 0.3) (xy 119.7 0.3)
-      (xy 119.7 91.7) (xy 0.3 91.7)
+      (xy 0.3 0.3) (xy 105.2 0.3)
+      (xy 105.2 91.7) (xy 0.3 91.7)
     ))
   )
   (zone (net 3) (net_name "GND") (layer "In1.Cu") (hatch edge 0.5)
@@ -11170,8 +11174,8 @@
     (min_thickness 0.1)
     (fill yes (thermal_gap 0) (thermal_bridge_width 0))
     (polygon (pts
-      (xy 0.3 0.3) (xy 119.7 0.3)
-      (xy 119.7 91.7) (xy 0.3 91.7)
+      (xy 0.3 0.3) (xy 105.2 0.3)
+      (xy 105.2 91.7) (xy 0.3 91.7)
     ))
   )
   (zone (net 3) (net_name "GND") (layer "In2.Cu") (hatch edge 0.5)
@@ -11180,8 +11184,8 @@
     (min_thickness 0.1)
     (fill yes (thermal_gap 0) (thermal_bridge_width 0))
     (polygon (pts
-      (xy 0.3 0.3) (xy 119.7 0.3)
-      (xy 119.7 91.7) (xy 0.3 91.7)
+      (xy 0.3 0.3) (xy 105.2 0.3)
+      (xy 105.2 91.7) (xy 0.3 91.7)
     ))
   )
 
@@ -11200,7 +11204,7 @@
 
 
 	(via blind
-		(at 25.1036 11.1486)
+		(at 10.6036 11.1486)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11209,7 +11213,7 @@
 	)
 
 	(via blind
-		(at 39.9885 51.7000)
+		(at 25.4885 51.7000)
 		(size 0.2300)
 		(drill 0.1000)
 		(layers "In1.Cu" "B.Cu")
@@ -11232,58 +11236,58 @@
 
 
 	(gr_line
-		(start 71.5000 68.5000)
-		(end 118.5000 68.5000)
+		(start 62.8000 68.5000)
+		(end 104.0000 68.5000)
 		(stroke (width 0.2000) (type default))
 		(layer "F.SilkS")
-		(uuid "86ee2980-f1e3-5cd0-bb8c-7077a813e919")
+		(uuid "9aad8785-64f9-5c97-8c5c-3d71354de8ee")
 	)
 	(gr_line
-		(start 71.5000 90.5000)
-		(end 118.5000 90.5000)
+		(start 62.8000 90.5000)
+		(end 104.0000 90.5000)
 		(stroke (width 0.2000) (type default))
 		(layer "F.SilkS")
-		(uuid "efc18ef8-e24d-503c-ae90-97fe5787c0d3")
+		(uuid "29f3f40f-19b7-5b87-a8d8-3832b6f88319")
 	)
 	(gr_line
-		(start 71.5000 68.5000)
-		(end 71.5000 90.5000)
+		(start 62.8000 68.5000)
+		(end 62.8000 90.5000)
 		(stroke (width 0.2000) (type default))
 		(layer "F.SilkS")
-		(uuid "4a58ffef-b859-59e7-8ad8-1453c2b43f72")
+		(uuid "16fd0522-8e95-5fb7-977b-3172c2ff9796")
 	)
 	(gr_line
-		(start 118.5000 68.5000)
-		(end 118.5000 90.5000)
+		(start 104.0000 68.5000)
+		(end 104.0000 90.5000)
 		(stroke (width 0.2000) (type default))
 		(layer "F.SilkS")
-		(uuid "39b565a7-61ec-5ee7-b97a-3c16d3ac92cd")
+		(uuid "33cac9b3-4932-5569-96eb-cc14bda06dd9")
 	)
 	(gr_line
-		(start 71.5000 77.3000)
-		(end 118.5000 77.3000)
+		(start 62.8000 77.3000)
+		(end 104.0000 77.3000)
 		(stroke (width 0.1500) (type default))
 		(layer "F.SilkS")
-		(uuid "13376391-ceb2-5b2e-be2d-9a63bce4349e")
+		(uuid "ec375562-c18f-5f54-9e4e-326661f55666")
 	)
 	(gr_line
-		(start 71.5000 84.3400)
-		(end 118.5000 84.3400)
+		(start 62.8000 84.3400)
+		(end 104.0000 84.3400)
 		(stroke (width 0.1500) (type default))
 		(layer "F.SilkS")
-		(uuid "e2ef91de-4f9c-53cb-b324-e4b958dd64c2")
+		(uuid "40b9e7fa-13b5-52e4-b778-ab03409cdc17")
 	)
 	(gr_line
-		(start 92.6500 84.3400)
-		(end 92.6500 90.5000)
+		(start 81.3400 84.3400)
+		(end 81.3400 90.5000)
 		(stroke (width 0.1500) (type default))
 		(layer "F.SilkS")
-		(uuid "53798ef8-c936-593f-89ad-db3259c030a5")
+		(uuid "7f156eeb-876e-5993-8b47-41b34b2eeca9")
 	)
 	(gr_text "kehVM"
-		(at 95.0000 72.9000 0)
+		(at 83.4000 72.9000 0)
 		(layer "F.SilkS")
-		(uuid "cf2ae1cc-002f-5cc1-91ba-094caeb609b5")
+		(uuid "9bf41d0a-845a-5ef5-b232-bf5e4de431d0")
 		(effects
 			(font
 				(size 3.0000 3.0000)
@@ -11293,9 +11297,9 @@
 		)
 	)
 	(gr_text "KVM-OVER-IP CARRIER"
-		(at 72.5000 80.8200 0)
+		(at 63.8000 80.8200 0)
 		(layer "F.SilkS")
-		(uuid "b423e76e-ea2c-5599-a44d-9e76f379f9a4")
+		(uuid "3a59e6a0-bdb3-5f69-9c8a-8c3b790ead02")
 		(effects
 			(font
 				(size 0.8000 0.8000)
@@ -11305,9 +11309,9 @@
 		)
 	)
 	(gr_text "KVM.DBA.WTF"
-		(at 117.5000 80.8200 0)
+		(at 103.0000 80.8200 0)
 		(layer "F.SilkS")
-		(uuid "c5ed6889-81ad-51fd-a6b6-2cb3ff4646ac")
+		(uuid "76318a8c-a489-5fd3-a226-ae1b1d73aa4b")
 		(effects
 			(font
 				(size 0.8000 0.8000)
@@ -11317,9 +11321,9 @@
 		)
 	)
 	(gr_text "REV"
-		(at 82.0750 86.1880 0)
+		(at 72.0700 86.1880 0)
 		(layer "F.SilkS")
-		(uuid "fc4eca73-42ca-5770-a847-670babb0527d")
+		(uuid "cf70f6d1-3b5a-5051-be16-75b67710bb5d")
 		(effects
 			(font
 				(size 0.8000 0.8000)
@@ -11328,9 +11332,9 @@
 		)
 	)
 	(gr_text "0.1.1"
-		(at 82.0750 88.7752 0)
+		(at 72.0700 88.7752 0)
 		(layer "F.SilkS")
-		(uuid "d8e5b134-7d5e-5ff2-a1ee-de105317b4eb")
+		(uuid "00ffe9e2-8894-5678-b36a-ea0c8bdad8e3")
 		(effects
 			(font
 				(size 1.0000 1.0000)
@@ -11340,9 +11344,9 @@
 		)
 	)
 	(gr_text "DATE"
-		(at 105.5750 86.1880 0)
+		(at 92.6700 86.1880 0)
 		(layer "F.SilkS")
-		(uuid "a1975bc1-b0f9-57c0-8cde-29b7ebcfe6b0")
+		(uuid "f04a562c-53e0-5e17-acfb-dce64a9fc81e")
 		(effects
 			(font
 				(size 0.8000 0.8000)
@@ -11351,9 +11355,9 @@
 		)
 	)
 	(gr_text "2026-03"
-		(at 105.5750 88.7752 0)
+		(at 92.6700 88.7752 0)
 		(layer "F.SilkS")
-		(uuid "7464858f-95a0-5b05-9ff1-36efe87deba3")
+		(uuid "ee0671fd-ef94-58d9-b566-375fa3b8e469")
 		(effects
 			(font
 				(size 1.0000 1.0000)

@@ -267,7 +267,9 @@ def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
     with open(pcb_path) as f:
         content = f.read()
 
-    ox, oy = cfg.origin_x, cfg.origin_y
+    # DesignGraph exports board outlines at the KiCad file origin. Keep all
+    # generated board-level artwork in the same coordinate frame.
+    ox, oy = 0.0, 0.0
     bw, bh = cfg.width, cfg.height
     theme = cfg.theme
 
@@ -357,8 +359,8 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     gnd_net = net_nums.get("GND", 0)
     v33_net = net_nums.get("+3V3", 0)
 
-    # Board outline in page coordinates
-    ox, oy = cfg.origin_x, cfg.origin_y
+    # Board outline in file coordinates. DesignGraph writes Edge.Cuts at (0,0).
+    ox, oy = 0.0, 0.0
     x1, y1 = ox, oy
     x2, y2 = ox + cfg.width, oy + cfg.height
     margin = 0.3  # zone edge clearance
@@ -745,6 +747,8 @@ def main():
     parser.add_argument("--skip-legalize", action="store_true", help="Skip legalization")
     parser.add_argument("--clearance", type=float, default=None,
                         help="Component clearance in mm (default: from board config)")
+    parser.add_argument("--state-dir", type=Path, default=None,
+                        help="Dashboard/output state dir (default: site/public/pcb)")
     args = parser.parse_args()
 
     # Resolve design TOML path
@@ -755,6 +759,7 @@ def main():
     if not design_toml.exists():
         print(f"Error: design TOML not found: {design_toml}")
         sys.exit(1)
+    os.environ["DESIGN_TOML"] = str(design_toml)
 
     # Derive other paths from design TOML location
     # Convention: design/<name>.toml → constraints.toml is in parent dir
@@ -772,8 +777,15 @@ def main():
         board_info = tomllib.load(f).get("board", {})
 
     # Try to find project file to get the canonical name
-    pro_files = list(hw_dir.glob("*.kicad_pro"))
-    if pro_files:
+    pro_files = sorted(hw_dir.glob("*.kicad_pro"))
+    base_pro_files = [
+        path
+        for path in pro_files
+        if not path.stem.endswith(("-fanout", "-routed"))
+    ]
+    if base_pro_files:
+        board_name = base_pro_files[0].stem
+    elif pro_files:
         board_name = pro_files[0].stem
     else:
         board_name = board_info.get("name", design_toml.stem).lower().replace(" ", "-")
@@ -785,7 +797,7 @@ def main():
     total_t0 = time.time()
 
     # Dashboard state directory
-    state_dir = ROOT / "site" / "public" / "pcb"
+    state_dir = args.state_dir.resolve() if args.state_dir else ROOT / "site" / "public" / "pcb"
     state_dir.mkdir(parents=True, exist_ok=True)
 
     # Pipeline progress for /dev page
@@ -1187,13 +1199,13 @@ def main():
 
         # 7. Export PCB from DesignGraph with legalized positions + rotations
         # Positions from placer are board-relative (0,0 = top-left of board).
-        # DesignGraph exports to KiCad page coordinates, so add board origin offset.
+        # DesignGraph exports Edge.Cuts at the file origin, so keep component
+        # positions board-relative.
         t0 = time.time()
-        ox, oy = cfg.origin_x, cfg.origin_y
         design_fresh = DesignGraph.from_toml(str(design_toml))
         # Convert center coordinates to origin coordinates:
         # The placer works in center coords, but set_position sets the footprint
-        # origin. For pin headers, origin ≠ center (origin is at pin 1).
+        # origin. For pin headers, origin != center (origin is at pin 1).
         ref_to_idx_pi = {r: i for i, r in enumerate(pi.comp_refs)}
         for ref, (x, y) in positions.items():
             rot = rotations.get(ref, 0.0)
@@ -1201,9 +1213,9 @@ def main():
             idx = ref_to_idx_pi.get(ref)
             if idx is not None:
                 co_x, co_y = pi.comp_origin_offsets[idx]
-                design_fresh.set_position(ref, x + ox - co_x, y + oy - co_y, rot)
+                design_fresh.set_position(ref, x - co_x, y - co_y, rot)
             else:
-                design_fresh.set_position(ref, x + ox, y + oy, rot)
+                design_fresh.set_position(ref, x, y, rot)
         design_fresh.to_kicad_pcb(pcb_path)
 
         # Embed real footprints from KiCad library
@@ -1294,8 +1306,8 @@ def main():
                             "name": board_name,
                             "width": cfg.width,
                             "height": cfg.height,
-                            "origin_x": cfg.origin_x,
-                            "origin_y": cfg.origin_y,
+                            "origin_x": 0.0,
+                            "origin_y": 0.0,
                             "layers": cfg.layers,
                             "stackup": cfg.stackup,
                         },

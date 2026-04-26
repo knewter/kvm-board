@@ -363,8 +363,7 @@ if __name__ == "__main__":
 
     from designgraph import DesignGraph
     d = DesignGraph.from_toml(str(design_path))
-    ox, oy = cfg.origin_x, cfg.origin_y
     for ref, (x, y) in positions.items():
-        d.set_position(ref, x + ox, y + oy, 0.0)
+        d.set_position(ref, x, y, 0.0)
     d.to_kicad_pcb(cli.output)
     print(f"Exported to {cli.output}")

@@ -750,10 +750,12 @@ set -euo pipefail
 ROOT="{{config_root}}"
 PCB="${PCB:-$ROOT/hardware/kvm-carrier.kicad_pcb}"
 DRC="${DRC:-/tmp/kvm-finalize-drc.json}"
+DESIGN="${DESIGN:-$ROOT/hardware/design/kehvm.toml}"
+CONSTRAINTS="${CONSTRAINTS:-$ROOT/hardware/constraints.toml}"
 CLEANUP="$ROOT/scripts/kicad/pcb_drc_cleanup.py"
 
 echo "Finalizing PCB geometry: $PCB"
-uv run "$CLEANUP" "$PCB"
+uv run "$CLEANUP" "$PCB" --design "$DESIGN" --constraints "$CONSTRAINTS"
 
 for pass in 1 2 3 4 5; do
   kicad-cli pcb drc "$PCB" --format json --refill-zones --output "$DRC" >/tmp/kvm-finalize-drc.log 2>&1 || true
@@ -763,7 +765,7 @@ for pass in 1 2 3 4 5; do
   if [[ "$violations" == "0" && "$unconnected" == "0" ]]; then
     break
   fi
-  uv run "$CLEANUP" "$PCB" --drc-json "$DRC"
+  uv run "$CLEANUP" "$PCB" --design "$DESIGN" --constraints "$CONSTRAINTS" --drc-json "$DRC"
 done
 
 kicad-cli pcb drc "$PCB" --format json --exit-code-violations --refill-zones --output "$DRC"
@@ -824,6 +826,14 @@ echo "Done. Files:"
 ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-3d-bottom.png" "$SITE/pcb-hero.png" "$SITE/drc-results.json"
 """
 
+[tasks."kicad:shrink-benchmark"]
+description = "Benchmark candidate board sizes in isolated temp workspaces"
+run = "uv run {{config_root}}/scripts/kicad/benchmark_board_sizes.py \"$@\""
+
+[tasks."kicad:crop-board"]
+description = "Crop promoted PCB geometry to a smaller outline"
+run = "uv run {{config_root}}/scripts/kicad/crop_board.py {{config_root}}/hardware/kvm-carrier.kicad_pcb --design {{config_root}}/hardware/design/kehvm.toml \"$@\""
+
 [tasks."kicad:netlist"]
 description = "Sync PCB pad nets from schematic netlist (no pcbnew needed)"
 run = "uv run scripts/kicad/sync_netlist.py hardware/kvm-carrier.kicad_pcb"
@@ -870,7 +880,16 @@ run = "cargo test -p designgraph -- --nocapture"
 
 [tasks."designgraph:python"]
 description = "Build Python bindings for designgraph"
-run = "cd crates/designgraph && maturin develop --features python"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="{{config_root}}"
+cd "$ROOT/crates/designgraph"
+uv run --with maturin maturin build --features python --release -o "$ROOT/target/wheels"
+cd "$ROOT/scripts/kicad"
+WHEEL="$(ls -t "$ROOT"/target/wheels/designgraph-0.1.0-cp312-*.whl | head -1)"
+uv pip install --reinstall "$WHEEL"
+"""
 
 [tasks."designgraph:route"]
 description = "Route using Rust visibility-graph router"
