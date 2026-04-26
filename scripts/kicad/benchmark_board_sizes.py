@@ -102,6 +102,348 @@ def drc_summary(path: Path) -> dict:
     }
 
 
+def _append_category(categories: dict[str, dict], name: str, count: int, reason: str) -> None:
+    if count <= 0:
+        return
+    entry = categories.setdefault(name, {"count": 0, "reasons": []})
+    entry["count"] += count
+    if reason not in entry["reasons"]:
+        entry["reasons"].append(reason)
+
+
+def plane_nets_from_design(design_path: Path | None) -> set[str]:
+    if not design_path or not design_path.exists():
+        return set()
+    with design_path.open("rb") as f:
+        board = tomllib.load(f).get("board", {})
+    plane_nets: set[str] = set()
+    for entry in board.get("stackup", []) or []:
+        if not isinstance(entry, str) or ":" not in entry:
+            continue
+        _layer, net = entry.split(":", 1)
+        net = net.strip()
+        if net:
+            plane_nets.add(net)
+    return plane_nets
+
+
+def _drc_item_nets(item: dict) -> set[str]:
+    nets: set[str] = set()
+    for child in item.get("items", []):
+        for net in re.findall(r"\[([^\]]+)\]", child.get("description", "")):
+            if net and net != "<no net>":
+                nets.add(net)
+    return nets
+
+
+def classify_failures(
+    drc: dict,
+    log_path: Path,
+    *,
+    drc_json_path: Path | None = None,
+    design_path: Path | None = None,
+) -> dict:
+    """Classify why a candidate failed in pipeline terms.
+
+    The classifier is deliberately generic: it looks at DRC classes and
+    structured-ish log markers emitted by the placer/router. It does not know
+    board refs, net names, or coordinates.
+    """
+    types = drc.get("types") or {}
+    categories: dict[str, dict] = {}
+
+    if drc.get("unconnected"):
+        _append_category(
+            categories,
+            "connectivity",
+            int(drc["unconnected"]),
+            "KiCad reported unconnected items",
+        )
+
+    plane_nets = plane_nets_from_design(design_path)
+    if plane_nets and drc_json_path and drc_json_path.exists():
+        try:
+            drc_data = json.loads(drc_json_path.read_text())
+        except json.JSONDecodeError:
+            drc_data = {}
+        plane_unconnected = 0
+        plane_shorts = 0
+        for item in drc_data.get("unconnected_items", []):
+            if _drc_item_nets(item) & plane_nets:
+                plane_unconnected += 1
+        for item in drc_data.get("violations", []):
+            if item.get("type") == "shorting_items" and (_drc_item_nets(item) & plane_nets):
+                plane_shorts += 1
+        _append_category(
+            categories,
+            "plane_access",
+            plane_unconnected + plane_shorts,
+            "plane-backed nets from the stackup still have unconnected or shorting items",
+        )
+
+    routing_conflicts = sum(
+        int(types.get(kind, 0))
+        for kind in ("shorting_items", "tracks_crossing", "clearance")
+    )
+    _append_category(
+        categories,
+        "detailed_routing_conflict",
+        routing_conflicts,
+        "copper shorts/crossings/clearance DRCs remain",
+    )
+
+    dangling = int(types.get("track_dangling", 0)) + int(types.get("via_dangling", 0))
+    _append_category(
+        categories,
+        "dangling_geometry",
+        dangling,
+        "tracks or vias were emitted without validated connectivity",
+    )
+
+    via_geometry = sum(
+        int(types.get(kind, 0))
+        for kind in ("holes_co_located", "hole_to_hole", "hole_clearance")
+    )
+    _append_category(
+        categories,
+        "via_geometry",
+        via_geometry,
+        "via/hole spacing or duplicate-stack DRCs remain",
+    )
+
+    cosmetic = sum(
+        int(types.get(kind, 0))
+        for kind in ("silk_overlap", "silk_edge_clearance", "silk_over_copper")
+    )
+    _append_category(
+        categories,
+        "cosmetic_cleanup",
+        cosmetic,
+        "silkscreen/text cleanup DRCs remain",
+    )
+
+    text = routing_log_text(log_path)
+
+    if "Legalization incomplete" in text:
+        _append_category(
+            categories,
+            "placement_legalization",
+            1,
+            "placer legalized with unresolved footprint overlaps",
+        )
+
+    for match in re.finditer(r"legalize_greedy:\s+(\d+)\s+overlaps remain", text):
+        _append_category(
+            categories,
+            "placement_legalization",
+            int(match.group(1)),
+            "greedy legalizer reported remaining overlaps",
+        )
+
+    diff_fallbacks = 0
+    for match in re.finditer(r"Diff pairs:\s+(\d+)\s+twins accepted,\s+(\d+)\s+fell back", text):
+        diff_fallbacks += int(match.group(2))
+    _append_category(
+        categories,
+        "pair_routing_fallback",
+        diff_fallbacks,
+        "differential-pair router fell back to independent A*",
+    )
+
+    dense_package_failures = 0
+    for match in re.finditer(r"BGA fanout pre-pass:\s+(\d+)\s+escapes emitted \(of\s+(\d+)", text):
+        emitted = int(match.group(1))
+        expected = int(match.group(2))
+        dense_package_failures += max(0, expected - emitted)
+    dense_package_failures += len(re.findall(r"BGA fanout: suppressed", text))
+    _append_category(
+        categories,
+        "dense_package_escape",
+        dense_package_failures,
+        "dense package fanout did not produce durable escapes for all required pads",
+    )
+
+    power_summary_failed = 0
+    for match in re.finditer(
+        r"power_vias:\s+\d+\s+in-pad,\s+\d+\s+escape-then-plane,\s+\d+\s+radial \(\d+\s+stubs\),\s+(\d+)\s+failed",
+        text,
+    ):
+        power_summary_failed += int(match.group(1))
+    power_detail_failed = len(re.findall(r"power_vias: failed to place via", text))
+    power_failed = power_detail_failed or power_summary_failed
+    _append_category(
+        categories,
+        "plane_access",
+        power_failed,
+        "plane-backed pads could not all receive valid via access",
+    )
+
+    via_sweep_drops = 0
+    for match in re.finditer(r"via-sweep\[[^\]]+\]: dropped\s+(\d+)\s+vias", text):
+        via_sweep_drops += int(match.group(1))
+    _append_category(
+        categories,
+        "via_track_conflict",
+        via_sweep_drops,
+        "post-route validation removed vias that collided with foreign copper",
+    )
+
+    failed_nets = 0
+    for match in re.finditer(r"Failed:\s+([^\n]+)", text):
+        names = [name.strip() for name in match.group(1).split(",") if name.strip()]
+        failed_nets += len(names)
+    _append_category(
+        categories,
+        "router_failed_nets",
+        failed_nets,
+        "router reported failed nets before DRC cleanup",
+    )
+
+    ordered = dict(sorted(categories.items(), key=lambda item: (-item[1]["count"], item[0])))
+    primary = next(iter(ordered), None)
+    return {"primary": primary, "categories": ordered}
+
+
+def pipeline_failure_classification(reason: str) -> dict:
+    return {
+        "primary": "pipeline_execution",
+        "categories": {
+            "pipeline_execution": {
+                "count": 1,
+                "reasons": [reason],
+            }
+        },
+    }
+
+
+def routing_log_text(log_path: Path) -> str:
+    """Read the benchmark log plus per-round router logs when present."""
+    chunks: list[str] = []
+    seen: set[Path] = set()
+
+    def add(path: Path) -> None:
+        resolved = path.resolve()
+        if resolved in seen or not path.exists():
+            return
+        seen.add(resolved)
+        chunks.append(path.read_text(errors="replace"))
+
+    add(log_path)
+    state_dir = log_path.parent / "state"
+    if state_dir.exists():
+        for path in sorted(state_dir.glob("round-*-router-*.log")):
+            add(path)
+
+    return "\n".join(chunks)
+
+
+def extract_routing_metrics(log_path: Path) -> dict:
+    """Extract router metrics from logs without board-specific names."""
+    text = routing_log_text(log_path)
+    metrics: dict[str, object] = {}
+
+    diff_twins = 0
+    diff_fallbacks = 0
+    diff_coupled = 0
+    for match in re.finditer(
+        r"Diff pairs:\s+(\d+)\s+twins accepted,\s+(\d+)\s+fell back(?: to A\*)?(?:,\s+(\d+)\s+coupling-biased branches)?",
+        text,
+    ):
+        diff_twins += int(match.group(1))
+        diff_fallbacks += int(match.group(2))
+        diff_coupled += int(match.group(3) or 0)
+    if diff_twins or diff_fallbacks:
+        metrics["diff_pairs"] = {
+            "twins_accepted": diff_twins,
+            "fallbacks": diff_fallbacks,
+            "coupling_biased_branches": diff_coupled,
+        }
+
+    fanout_emitted = 0
+    fanout_expected = 0
+    for match in re.finditer(r"BGA fanout pre-pass:\s+(\d+)\s+escapes emitted \(of\s+(\d+)", text):
+        fanout_emitted += int(match.group(1))
+        fanout_expected += int(match.group(2))
+    if fanout_emitted or fanout_expected:
+        metrics["dense_package_escape"] = {
+            "emitted": fanout_emitted,
+            "expected": fanout_expected,
+            "missing": max(0, fanout_expected - fanout_emitted),
+        }
+
+    power_in_pad = 0
+    power_escape = 0
+    power_radial = 0
+    power_failed = 0
+    for match in re.finditer(
+        r"power_vias:\s+(\d+)\s+in-pad,\s+(\d+)\s+escape-then-plane,\s+(\d+)\s+radial \(\d+\s+stubs\),\s+(\d+)\s+failed",
+        text,
+    ):
+        power_in_pad += int(match.group(1))
+        power_escape += int(match.group(2))
+        power_radial += int(match.group(3))
+        power_failed += int(match.group(4))
+    if power_in_pad or power_escape or power_radial or power_failed:
+        metrics["plane_access"] = {
+            "in_pad": power_in_pad,
+            "escape_then_plane": power_escape,
+            "radial": power_radial,
+            "failed": power_failed,
+        }
+
+    ordering_attempts = []
+    for match in re.finditer(r"ordering attempt\s+(\d+):\s+(\d+)\s+routed,\s+(\d+)\s+failed,\s+score\s+(\d+)", text):
+        ordering_attempts.append(
+            {
+                "attempt": int(match.group(1)),
+                "routed": int(match.group(2)),
+                "failed": int(match.group(3)),
+                "score": int(match.group(4)),
+            }
+        )
+    if ordering_attempts:
+        metrics["ordering_attempts"] = ordering_attempts
+
+    pathfinder_passes = []
+    for match in re.finditer(
+        r"pathfinder pass\s+(\d+):\s+overuse_cells=(\d+)\s+drc_conflicts=(\d+)\s+routed=(\d+)\s+failed=(\d+)\s+score=(\d+)",
+        text,
+    ):
+        pathfinder_passes.append(
+            {
+                "pass": int(match.group(1)),
+                "overuse_cells": int(match.group(2)),
+                "drc_conflicts": int(match.group(3)),
+                "routed": int(match.group(4)),
+                "failed": int(match.group(5)),
+                "score": int(match.group(6)),
+            }
+        )
+    if pathfinder_passes:
+        best = min(pathfinder_passes, key=lambda item: item["score"])
+        metrics["pathfinder"] = {
+            "passes": pathfinder_passes,
+            "best": best,
+        }
+
+    ripup = []
+    for match in re.finditer(
+        r"ripup TOTAL:\s+(\d+)\s+recovered across\s+(\d+)\s+iters,\s+(\d+)\s+still failed",
+        text,
+    ):
+        ripup.append(
+            {
+                "recovered": int(match.group(1)),
+                "iterations": int(match.group(2)),
+                "still_failed": int(match.group(3)),
+            }
+        )
+    if ripup:
+        metrics["ripup"] = ripup
+
+    return metrics
+
+
 def finalize_candidate(
     pcb: Path,
     design: Path,
@@ -159,11 +501,15 @@ def copy_hardware(dest: Path) -> None:
             "-fanout.kicad_pro",
             "-routed.kicad_pcb",
             "-routed.kicad_pro",
+            ".drc.json",
+            ".pad_positions.json",
+            ".router_failures.json",
         )
         return {
             name
             for name in names
             if name in ignored or name.endswith("-backups") or name.endswith(generated_suffixes)
+            or re.search(r"_r\d+\.(?:kicad_pcb|kicad_dru|pad_positions\.json|drc\.json)$", name)
         }
 
     shutil.copytree(ROOT / "hardware", dest / "hardware", ignore=ignore)
@@ -226,6 +572,8 @@ def benchmark_one(
             "size": {"width": width, "height": height, "area": round(width * height, 2)},
             "status": "timeout",
             "seconds": round(time.time() - started, 1),
+            "failure_classification": pipeline_failure_classification("fast_loop timed out"),
+            "routing_metrics": extract_routing_metrics(log_path),
             "work_dir": str(case_dir),
         }
 
@@ -235,6 +583,10 @@ def benchmark_one(
             "status": "pipeline_failed",
             "seconds": round(time.time() - started, 1),
             "fast_loop_exit": fast_loop_exit,
+            "failure_classification": pipeline_failure_classification(
+                f"fast_loop exited with {fast_loop_exit}"
+            ),
+            "routing_metrics": extract_routing_metrics(log_path),
             "work_dir": str(case_dir),
             "log": str(log_path),
         }
@@ -242,12 +594,24 @@ def benchmark_one(
     drc = finalize_candidate(pcb, design, constraints, log_path, args.timeout)
     fit = measure(pcb, args.crop_margin) if pcb.exists() else None
     clean = drc.get("violations") == 0 and drc.get("unconnected") == 0
+    failure_classification = (
+        classify_failures(
+            drc,
+            log_path,
+            drc_json_path=pcb.parent / "candidate-drc.json",
+            design_path=design,
+        )
+        if not clean
+        else {"primary": None, "categories": {}}
+    )
     return {
         "size": {"width": width, "height": height, "area": round(width * height, 2)},
         "status": "clean" if clean else "dirty",
         "seconds": round(time.time() - started, 1),
         "fast_loop_exit": fast_loop_exit,
         "drc": drc,
+        "failure_classification": failure_classification,
+        "routing_metrics": extract_routing_metrics(log_path),
         "fit": fit,
         "work_dir": str(case_dir),
         "log": str(log_path),
@@ -290,10 +654,16 @@ def main() -> int:
         results["candidates"].append(candidate)
         args.results.write_text(json.dumps(results, indent=2))
         drc = candidate.get("drc", {})
+        primary = (candidate.get("failure_classification") or {}).get("primary")
+        primary_text = f", primary={primary}" if primary else ""
+        diff_fallbacks = (
+            ((candidate.get("routing_metrics") or {}).get("diff_pairs") or {}).get("fallbacks")
+        )
+        diff_text = f", dp_fallbacks={diff_fallbacks}" if diff_fallbacks is not None else ""
         print(
             f"{candidate['status']}: "
             f"{drc.get('violations')} DRC, {drc.get('unconnected')} unconnected, "
-            f"{candidate['seconds']}s",
+            f"{candidate['seconds']}s{primary_text}{diff_text}",
             flush=True,
         )
 

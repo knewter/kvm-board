@@ -1,6 +1,7 @@
 pub mod astar_3d;
 pub mod congestion;
 pub mod debug_viz;
+pub mod dense_package;
 pub mod geometry;
 pub mod net_route;
 pub mod obstacles;

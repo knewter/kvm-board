@@ -57,8 +57,21 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
         end = fp_starts[idx + 1] if idx + 1 < len(fp_starts) else start + 20000
         block = content[start:end]
 
-        # Try old format: footprint-level (at x y [rot]) within first 200 chars
-        old_at = _re.search(r'^\(footprint[^\n]*\n\s+\(at\s+([\d.]+)\s+([\d.]+)(?:\s+([\d.]+))?\)', block)
+        # Prefer the footprint-level (at x y [rot]). It may not be the first
+        # child: KiCad can emit fields like (locked yes) before (at ...).
+        # Do not fall through to the Reference property unless this top-level
+        # placement is genuinely absent; Reference text coordinates are local
+        # to the footprint and routing against them shifts every pad.
+        header_end = min(
+            [
+                pos
+                for marker in ("\n\t\t(property ", "\n\t\t(fp_text ", "\n\t\t(pad ")
+                if (pos := block.find(marker)) >= 0
+            ],
+            default=min(len(block), 1200),
+        )
+        header = block[:header_end]
+        old_at = _re.search(r'(?m)^\s+\(at\s+([-+\d.]+)\s+([-+\d.]+)(?:\s+([-+\d.]+))?\)', header)
         if old_at:
             fp_x, fp_y = float(old_at.group(1)), float(old_at.group(2))
             fp_rot = float(old_at.group(3) or 0)
@@ -88,7 +101,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
 
     for ref, fp_x, fp_y, fp_rot, start, end in footprints:
         block = content[start:end]
-        for pm in _re.finditer(r'\(pad\s+"([^"]+)"\s+(\w+)\s+(\w+)', block):
+        for pm in _re.finditer(r'\(pad\s+"([^"]*)"\s+(\w+)\s+(\w+)', block):
             pad_type = pm.group(2)
             pad_shape = pm.group(3)  # rect, roundrect, oval, circle, custom
             after = block[pm.start():pm.start()+500]
@@ -137,8 +150,8 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
                     net_pads.setdefault(nc_key, []).append(
                         [round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)]
                     )
-                    # PTH pads also block all layers
-                    if pad_type == "thru_hole":
+                    # PTH/NPTH pads also block all layers
+                    if pad_type in ("thru_hole", "np_thru_hole"):
                         pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                         if pth_key not in net_pads:
                             net_pads[pth_key] = []
@@ -166,8 +179,8 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
                     # layer: 0=F.Cu, 3=B.Cu, 255=all (PTH)
                     # shape: 0=rect, 1=roundrect, 2=oval, 3=circle
                     net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)])
-                # PTH pads block ALL layers — add as obstacle regardless of net
-                if pad_type == "thru_hole":
+                # PTH/NPTH pads block ALL layers — add as obstacle regardless of net
+                if pad_type in ("thru_hole", "np_thru_hole"):
                     pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                     if pth_key not in net_pads:
                         net_pads[pth_key] = []
@@ -181,8 +194,8 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
                 gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
                 nc_key = f"__pad_obstacle__nonet_{ref}_{pm.group(1)}"
                 net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)]]
-            # PTH pads without net assignment still block physically
-            if pad_type == "thru_hole" and at_m and not net_m:
+            # PTH/NPTH pads without net assignment still block physically
+            if pad_type in ("thru_hole", "np_thru_hole") and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
                 rot_r = _math.radians(fp_rot)
                 gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
@@ -454,6 +467,147 @@ def extract_netlist_from_toml(design_path: Path) -> dict[tuple[str, str], str]:
                 pin_to_net[(parts[0], parts[1])] = net_name
 
     return pin_to_net
+
+
+def base_routing_net_weights(
+    pin_to_net: dict[tuple[str, str], str],
+    pi,
+    net_meta: dict,
+    plane_nets: set[str],
+) -> dict[str, float]:
+    """Baseline HPWL weights for routing-critical nets.
+
+    Feedback weights only appear after a failed route. For dense boards, the
+    first placement needs to already respect escape-critical nets: declared
+    differential pairs and non-plane signals touching BGA/QFN-style parts.
+    """
+    weights: dict[str, float] = {}
+
+    for dp in net_meta.get("diff_pairs", []):
+        for net in list(dp.get("positive", [])) + list(dp.get("negative", [])):
+            weights[net] = max(weights.get(net, 1.0), 6.0)
+
+    power_nets = set(net_meta.get("power_nets", set()))
+    ground_nets = set(net_meta.get("ground_nets", set()))
+    bga_refs = {
+        pi.comp_refs[i]
+        for i in getattr(pi, "bga_indices", [])
+        if 0 <= i < len(pi.comp_refs)
+    }
+    for (ref, _pin), net in pin_to_net.items():
+        if ref not in bga_refs:
+            continue
+        if net in plane_nets or net in power_nets or net in ground_nets:
+            continue
+        weights[net] = max(weights.get(net, 1.0), 3.0)
+
+    return {net: weight for net, weight in weights.items() if weight > 1.0}
+
+
+def _drc_item_nets(item: dict) -> set[str]:
+    """Extract bracketed net names from a KiCad DRC item description."""
+    desc = str(item.get("description", ""))
+    return {net for net in re.findall(r"\[([^\]]+)\]", desc) if net and net != "<no net>"}
+
+
+def _drc_item_pos(item: dict) -> tuple[float, float] | None:
+    pos = item.get("pos")
+    if not isinstance(pos, dict):
+        return None
+    try:
+        return float(pos["x"]), float(pos["y"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def routing_feedback_exclusion_zones(
+    drc_data: dict,
+    plane_nets: set[str],
+    board_w: float,
+    board_h: float,
+    *,
+    max_zones: int = 12,
+    grid_mm: float = 3.0,
+    radius_mm: float = 1.1,
+) -> list[tuple[float, float, float, float]]:
+    """Convert DRC hotspots into small generic placement pressure zones.
+
+    This is intentionally board-agnostic: inputs are KiCad DRC item positions
+    plus stackup-derived plane nets. The zones are soft density obstacles for
+    the next placement round, not hard-routed geometry.
+    """
+    if max_zones <= 0 or grid_mm <= 0 or radius_mm <= 0:
+        return []
+
+    buckets: dict[tuple[int, int], list[float]] = {}
+
+    def add_point(x: float, y: float, weight: float) -> None:
+        if not (0.0 <= x <= board_w and 0.0 <= y <= board_h):
+            return
+        key = (int(round(x / grid_mm)), int(round(y / grid_mm)))
+        if key not in buckets:
+            buckets[key] = [0.0, 0.0, 0.0]
+        buckets[key][0] += weight
+        buckets[key][1] += x * weight
+        buckets[key][2] += y * weight
+
+    violation_weights = {
+        "shorting_items": 3.0,
+        "tracks_crossing": 2.5,
+        "clearance": 2.0,
+        "via_dangling": 1.2,
+        "track_dangling": 1.0,
+    }
+    for violation in drc_data.get("violations", []):
+        vtype = str(violation.get("type", ""))
+        weight = violation_weights.get(vtype)
+        if weight is None:
+            continue
+        for item in violation.get("items", []):
+            pos = _drc_item_pos(item)
+            if pos is not None:
+                add_point(pos[0], pos[1], weight)
+
+    for unconnected in drc_data.get("unconnected_items", []):
+        items = unconnected.get("items", [])
+        nets = set()
+        points = []
+        for item in items:
+            nets.update(_drc_item_nets(item))
+            pos = _drc_item_pos(item)
+            if pos is not None:
+                points.append(pos)
+        if not points:
+            continue
+
+        # Plane-backed missing connections are usually pin/via access pressure;
+        # non-plane misses are already handled mainly by failed-net HPWL weights.
+        if nets & plane_nets:
+            weight = 2.0
+        else:
+            weight = 0.8
+        for x, y in points:
+            add_point(x, y, weight)
+        if len(points) == 2:
+            (x1, y1), (x2, y2) = points
+            if abs(x2 - x1) + abs(y2 - y1) <= 12.0:
+                add_point((x1 + x2) / 2.0, (y1 + y2) / 2.0, weight * 0.75)
+
+    zones: list[tuple[float, float, float, float]] = []
+    ranked = sorted(buckets.values(), key=lambda b: b[0], reverse=True)
+    for score, sx, sy in ranked[:max_zones]:
+        if score <= 0:
+            continue
+        cx = sx / score
+        cy = sy / score
+        radius = min(radius_mm * 1.8, radius_mm * (1.0 + score / 20.0))
+        x0 = max(0.0, cx - radius)
+        y0 = max(0.0, cy - radius)
+        x1 = min(board_w, cx + radius)
+        y1 = min(board_h, cy + radius)
+        if x1 > x0 and y1 > y0:
+            zones.append((round(x0, 3), round(y0, 3), round(x1 - x0, 3), round(y1 - y0, 3)))
+    return zones
 
 
 def legalize_positions(
@@ -902,6 +1056,15 @@ def main():
     pin_to_net = extract_netlist_from_toml(design_toml)
     log(f"[{time.time()-t0:.3f}s] Netlist from TOML: {len(pin_to_net)} pin-net mappings")
 
+    plane_nets_from_stackup = {
+        entry.get("net")
+        for entry in cfg.stackup.values()
+        if isinstance(entry, dict) and entry.get("type") == "plane" and entry.get("net")
+    }
+    base_net_weights = base_routing_net_weights(pin_to_net, pi, net_meta, plane_nets_from_stackup)
+    if base_net_weights:
+        log(f"  Base routing weights: {len(base_net_weights)} critical nets")
+
     # Component sizes for legalization
     comp_widths = {ref: pi.comp_widths[i] for i, ref in enumerate(pi.comp_refs)}
     comp_heights = {ref: pi.comp_heights[i] for i, ref in enumerate(pi.comp_refs)}
@@ -930,6 +1093,13 @@ def main():
     best_round = -1
     feedback = None
     prev_placed: dict[str, tuple[float, float, float]] = {}
+    use_routing_feedback_zones = os.environ.get("KVM_ROUTING_FEEDBACK_ZONES", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    if use_routing_feedback_zones:
+        log("  Routing feedback zones: enabled")
 
     for rnd in range(args.rounds):
         round_t0 = time.time()
@@ -940,7 +1110,10 @@ def main():
         emit_step(f"R{rnd} Placement", "placer")
         t0 = time.time()
         from place_from_designgraph import place
-        net_weights = feedback.get("failed_net_weights", {}) if feedback else {}
+        net_weights = dict(base_net_weights)
+        if feedback:
+            for net, weight in feedback.get("failed_net_weights", {}).items():
+                net_weights[net] = max(net_weights.get(net, 1.0), weight)
         # Cartouche exclusion zone: the placer should avoid placing components here.
         # This is in board-relative coordinates (0,0 = top-left of board).
         cart_excl = [(cfg.width - cart_w - 1, cfg.height - cart_h - 1, cart_w + 1, cart_h + 1)]
@@ -967,6 +1140,11 @@ def main():
         if bga_corridors:
             log(f"  BGA corridors: {len(bga_corridors)} zones for {len(pi.bga_indices)} BGAs")
         cart_excl = cart_excl + bga_corridors
+
+        routing_excl = feedback.get("routing_exclusion_zones", []) if feedback else []
+        if routing_excl:
+            log(f"  Routing feedback zones: {len(routing_excl)}")
+            cart_excl = cart_excl + routing_excl
 
         # Connector body exclusion zones: prevent other components from
         # being placed inside the physical body of edge connectors.
@@ -1232,11 +1410,6 @@ def main():
         # Derive plane-backed nets from the design stackup. Only these get
         # re-keyed to __pad_obstacle__ — non-plane power rails (+5V, +1V2, etc.)
         # must be routed as signals by the 3D router.
-        plane_nets_from_stackup = {
-            entry.get("net")
-            for entry in cfg.stackup.values()
-            if isinstance(entry, dict) and entry.get("type") == "plane" and entry.get("net")
-        }
         log(f"  plane nets from stackup: {sorted(plane_nets_from_stackup)}")
         # Extract actual pad positions from embedded footprints for the router
         pad_positions = extract_pad_positions(pcb_path,
@@ -1350,6 +1523,8 @@ def main():
                  "--pad-positions", pad_pos_path],
                 capture_output=True, text=True, timeout=600,
             )
+            (state_dir / f"round-{rnd}-router-stderr.log").write_text(result.stderr or "")
+            (state_dir / f"round-{rnd}-router-stdout.log").write_text(result.stdout or "")
             if result.returncode == 0 and Path(rust_out).exists():
                 # Extract traces from Rust router output and inject into our PCB.
                 # Also inject (net_class ...) blocks — notably BGA_ESCAPE — so
@@ -1546,10 +1721,28 @@ def main():
         except (FileNotFoundError, json.JSONDecodeError):
             pass
 
-        feedback = {"failed_net_weights": failed_net_weights}
+        routing_exclusion_zones: list[tuple[float, float, float, float]] = []
+        if use_routing_feedback_zones:
+            try:
+                drc_data = json.loads((state_dir / "drc-results.json").read_text())
+                routing_exclusion_zones = routing_feedback_exclusion_zones(
+                    drc_data,
+                    plane_nets_from_stackup,
+                    cfg.width,
+                    cfg.height,
+                )
+            except (FileNotFoundError, json.JSONDecodeError):
+                pass
+
+        feedback = {
+            "failed_net_weights": failed_net_weights,
+            "routing_exclusion_zones": routing_exclusion_zones,
+        }
         if failed_net_weights:
             avg_w = sum(failed_net_weights.values()) / len(failed_net_weights)
             log(f"  Feedback: {len(failed_net_weights)} failed nets, {len(failed_segments)} failed segments (avg {avg_w:.1f}x)")
+        if routing_exclusion_zones:
+            log(f"  Feedback: {len(routing_exclusion_zones)} routing pressure zones")
 
     # Final state
     state["status"] = "complete"

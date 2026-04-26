@@ -1,6 +1,6 @@
 use designgraph::DesignGraph;
 
-use crate::astar_3d::{path_to_route, search as astar_search};
+use crate::astar_3d::{path_to_route, search_biased, ReferenceBias};
 use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
 use crate::vg_3d::ProductGraph;
@@ -1446,6 +1446,7 @@ pub fn route_one_net_3d(
         0.0,
         true,
         true,
+        None,
     )
 }
 
@@ -2258,6 +2259,7 @@ fn attempt_branch_guided_route(
                 via_keepout_radius,
                 is_first,
                 is_last,
+                None,
             );
             let Some((route_leg, vias_leg)) = leg else {
                 failed = true;
@@ -2326,6 +2328,7 @@ fn route_one_net_3d_with_locks_internal(
     via_keepout_radius: f64,
     src_endpoint_escape: bool,
     tgt_endpoint_escape: bool,
+    reference_bias: Option<ReferenceBias<'_>>,
 ) -> Option<(Route3D, Vec<Via>)> {
     let direct = {
         let src = Point::new(src_pad.0, src_pad.1);
@@ -2502,9 +2505,17 @@ fn route_one_net_3d_with_locks_internal(
         let mut best: Option<(f64, crate::astar_3d::Path)> = None;
         for &sl in &src_layers {
             for &tl in &tgt_layers {
-                if let Some(path) =
-                    astar_search(&graph, 0, sl, 1, tl, cost_model, congestion, p_fac)
-                {
+                if let Some(path) = search_biased(
+                    &graph,
+                    0,
+                    sl,
+                    1,
+                    tl,
+                    cost_model,
+                    congestion,
+                    p_fac,
+                    reference_bias,
+                ) {
                     let cost = path.g_cost;
                     if best.as_ref().map_or(true, |(c, _)| cost < *c) {
                         best = Some((cost, path));
@@ -2555,6 +2566,45 @@ pub fn route_one_net_3d_with_locks(
         via_keepout_radius,
         true,
         true,
+        None,
+    )
+}
+
+fn route_one_net_3d_with_pair_reference(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    cost_model: &CostModel,
+    width: f64,
+    corner_inflate: f64,
+    src_layer_locked: bool,
+    tgt_layer_locked: bool,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+    committed_routes: &[Route3D],
+    via_keepout_radius: f64,
+    reference_bias: Option<ReferenceBias<'_>>,
+) -> Option<(Route3D, Vec<Via>)> {
+    route_one_net_3d_with_locks_internal(
+        net_name,
+        src_pad,
+        tgt_pad,
+        obstacles,
+        stackup,
+        cost_model,
+        width,
+        corner_inflate,
+        src_layer_locked,
+        tgt_layer_locked,
+        congestion,
+        p_fac,
+        committed_routes,
+        via_keepout_radius,
+        true,
+        true,
+        reference_bias,
     )
 }
 
@@ -3079,24 +3129,34 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         .iter()
         .map(|(p, n, _)| (n.clone(), p.clone()))
         .collect();
-    let mut i = 0;
-    while i < ordered_pins.len() {
-        let n_name = ordered_pins[i].0.clone();
-        if let Some(p_name) = n_to_p.get(&n_name) {
-            if let Some(p_idx) = ordered_pins.iter().position(|(name, _)| name == p_name) {
-                if p_idx > i {
-                    // N is before P — move N to just after P. After
-                    // removing index `i`, the P net sits at index
-                    // `p_idx - 1`, so inserting at `p_idx` places N
-                    // immediately after P.
-                    let n_entry = ordered_pins.remove(i);
-                    ordered_pins.insert(p_idx, n_entry);
-                    continue;
+    let diff_pair_coupling_enabled = std::env::var("DIFF_PAIR_COUPLING")
+        .map(|value| value != "0")
+        .unwrap_or(false);
+    let diff_pair_coupling_strength: f64 = std::env::var("DIFF_PAIR_COUPLING_STRENGTH")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.35);
+    let enforce_diff_pair_order = |ordered: &mut Vec<(String, Vec<Point>)>| {
+        let mut i = 0;
+        while i < ordered.len() {
+            let n_name = ordered[i].0.clone();
+            if let Some(p_name) = n_to_p.get(&n_name) {
+                if let Some(p_idx) = ordered.iter().position(|(name, _)| name == p_name) {
+                    if p_idx > i {
+                        // N is before P — move N to just after P. After
+                        // removing index `i`, the P net sits at index
+                        // `p_idx - 1`, so inserting at `p_idx` places N
+                        // immediately after P.
+                        let n_entry = ordered.remove(i);
+                        ordered.insert(p_idx, n_entry);
+                        continue;
+                    }
                 }
             }
+            i += 1;
         }
-        i += 1;
-    }
+    };
+    enforce_diff_pair_order(&mut ordered_pins);
 
     // Track Route3D per successfully routed P net so the N-partner iteration
     // can call offset_twin against it. Multi-pin P nets concatenate segments
@@ -3105,6 +3165,13 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         std::collections::HashMap::new();
     let mut diff_pair_twin_count: usize = 0;
     let mut diff_pair_fallback_count: usize = 0;
+    let mut diff_pair_coupling_count: usize = 0;
+    if diff_pair_coupling_enabled && !config.diff_pairs.is_empty() {
+        eprintln!(
+            "  Diff pair coupling bias enabled (strength {:.2})",
+            diff_pair_coupling_strength
+        );
+    }
 
     // Precompute a BGA-discounted copy of the cost model so route_one_net_3d
     // sees cheaper vias when routing a BGA-source net.
@@ -3234,6 +3301,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     shuffleable.swap(i, j);
                 }
             }
+            if diff_pair_coupling_enabled {
+                enforce_diff_pair_order(&mut ordered_pins);
+            }
         }
 
         // Pathfinder-style negotiated congestion loop. Each pass rips up all
@@ -3357,6 +3427,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             routed_p_nets.clear();
             diff_pair_twin_count = 0;
             diff_pair_fallback_count = 0;
+            diff_pair_coupling_count = 0;
             pass_local_suppressed.clear();
             let mut pass_committed_routes: std::collections::HashMap<String, Route3D> =
                 std::collections::HashMap::new();
@@ -3378,6 +3449,12 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
                     a_succ.cmp(&b_succ).then_with(|| a.0.cmp(&b.0))
                 });
+                if diff_pair_coupling_enabled {
+                    // Preserve pair reference availability after the hard-net-first
+                    // difficulty sort. Without this, an N-side branch can route
+                    // before its P-side reference and silently disable pair bias.
+                    enforce_diff_pair_order(&mut ordered_pins);
+                }
                 eprintln!(
                     "  pathfinder HARDENING pass {} (hard obstacles, hardest nets first)",
                     pass,
@@ -3494,6 +3571,23 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     } else {
                         &config.cost_model
                     };
+                    let pair_reference_bias = if diff_pair_coupling_enabled {
+                        diff_pair_gap
+                            .get(net_name)
+                            .and_then(|(p_name, gap)| {
+                                routed_p_nets.get(p_name).map(|route| (route, *gap))
+                            })
+                            .map(|(route, gap)| ReferenceBias {
+                                route,
+                                gap,
+                                strength: diff_pair_coupling_strength,
+                            })
+                    } else {
+                        None
+                    };
+                    if pair_reference_bias.is_some() {
+                        diff_pair_coupling_count += 1;
+                    }
                     // Escape override fires only on the FIRST MST edge that touches
                     // pin 0 (the BGA escape pin). Once fired, it is never re-armed
                     // for subsequent edges of the same net.
@@ -3530,7 +3624,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         let mut best_cost = f64::INFINITY;
                         let mut best_layer: u8 = src_layer;
                         for &start_layer in &starting_layers {
-                            let r = route_one_net_3d_with_locks(
+                            let r = route_one_net_3d_with_pair_reference(
                                 net_name,
                                 (src.x, src.y, start_layer),
                                 (tgt.x, tgt.y, tgt_layer),
@@ -3545,6 +3639,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                 p_fac,
                                 &committed_routes_snapshot,
                                 via_keepout_r,
+                                pair_reference_bias,
                             );
                             let r = if r.is_none() && staged_guides_enabled {
                                 let guide_candidates = cached_branch_guides(
@@ -3599,7 +3694,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     );
                         }
                     } else {
-                        result = route_one_net_3d_with_locks(
+                        result = route_one_net_3d_with_pair_reference(
                             net_name,
                             (src.x, src.y, src_layer),
                             (tgt.x, tgt.y, tgt_layer),
@@ -3614,6 +3709,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
+                            pair_reference_bias,
                         );
                     }
                     if result.is_none() && has_escape_override {
@@ -3626,7 +3722,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         // microvia landing pad still has the via barrel connecting
                         // it, so it's not truly orphaned — the via IS the trace
                         // endpoint on In1.Cu. Only suppress if this also fails.
-                        result = route_one_net_3d_with_locks(
+                        result = route_one_net_3d_with_pair_reference(
                             net_name,
                             (src.x, src.y, src_layer),
                             (tgt.x, tgt.y, tgt_layer),
@@ -3641,6 +3737,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
+                            pair_reference_bias,
                         );
                         if result.is_none() && staged_guides_enabled {
                             let guide_candidates = cached_branch_guides(
@@ -3682,7 +3779,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         pass_local_suppressed.insert(net_name.clone());
                         let bga_src = &pins_orig[0];
                         let bga_src_layer = pad_layer(bga_src);
-                        result = route_one_net_3d_with_locks(
+                        result = route_one_net_3d_with_pair_reference(
                             net_name,
                             (bga_src.x, bga_src.y, bga_src_layer),
                             (tgt.x, tgt.y, tgt_layer),
@@ -3697,6 +3794,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
+                            pair_reference_bias,
                         );
                         if result.is_none() && staged_guides_enabled {
                             let guide_candidates = cached_branch_guides(
@@ -3894,7 +3992,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
                             let mut branch_ok = false;
                             for retry_iter in 1..=MAX_VIA_RETRIES {
-                                let retry = route_one_net_3d_with_locks(
+                                let retry = route_one_net_3d_with_pair_reference(
                                     net_name,
                                     (src.x, src.y, src_layer),
                                     (tgt.x, tgt.y, tgt_layer),
@@ -3909,6 +4007,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                     p_fac,
                                     &committed_routes_snapshot,
                                     via_keepout_r,
+                                    pair_reference_bias,
                                 );
                                 let (retry_route, retry_vias) = match retry {
                                     Some(x) => x,
@@ -4102,8 +4201,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     };
                     congestion.charge(&committed);
                     pass_committed_routes.insert(net_name.clone(), committed);
-                    // Track soft-pass success for hardening-pass ordering
-                    if pass_uses_soft_obstacles {
+                    // Track full soft-pass success for hardening-pass ordering.
+                    // Partial routes still need hardening priority because they
+                    // already proved at least one branch had poor access.
+                    if pass_uses_soft_obstacles && branches_failed == 0 {
                         *net_soft_successes.entry(net_name.clone()).or_insert(0) += 1;
                     }
                 }
@@ -4390,8 +4491,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
     if !config.diff_pairs.is_empty() {
         eprintln!(
-            "  Diff pairs: {} twins accepted, {} fell back to A*",
-            diff_pair_twin_count, diff_pair_fallback_count
+            "  Diff pairs: {} twins accepted, {} fell back to A*, {} coupling-biased branches",
+            diff_pair_twin_count, diff_pair_fallback_count, diff_pair_coupling_count
         );
     }
 
@@ -6251,6 +6352,18 @@ fn signal_layer_index(stackup: &crate::geometry::Stackup, layer_name: &str) -> O
         .iter()
         .position(|name| name == layer_name)
         .map(|idx| idx as u8)
+}
+
+fn via_span_layer_indices(stackup: &crate::geometry::Stackup, top: &str, bot: &str) -> Vec<u8> {
+    let Some(a) = stackup.layer_names.iter().position(|name| name == top) else {
+        return Vec::new();
+    };
+    let Some(b) = stackup.layer_names.iter().position(|name| name == bot) else {
+        return Vec::new();
+    };
+    let lo = a.min(b);
+    let hi = a.max(b);
+    (lo..=hi).map(|idx| idx as u8).collect()
 }
 
 fn escape_site_avoid_obstacles(config: &RoutingConfig) -> Vec<crate::obstacles::Obstacle> {
@@ -8773,7 +8886,13 @@ pub fn route_design_v2_with_debug(
     } else {
         crate::power_vias::PowerAccessPlan::default()
     };
-    {
+    let plane_access_reservations_enabled = std::env::var("KVM_PLANE_ACCESS_RESERVATIONS")
+        .map(|value| value != "0")
+        .unwrap_or(true);
+    let full_span_access_reservations = std::env::var("KVM_PLANE_ACCESS_RESERVATION_SPAN")
+        .map(|value| value == "full")
+        .unwrap_or(false);
+    if plane_access_reservations_enabled {
         let outer_top = config
             .stackup
             .layer_names
@@ -8793,31 +8912,58 @@ pub fn route_design_v2_with_debug(
                 continue;
             };
             for site in sites {
-                for layer_name in site.via_layers.iter().flat_map(|(top, bot)| [top, bot]) {
-                    if layer_name == &outer_top || layer_name == &outer_bot {
-                        continue;
-                    }
-                    let Some(layer_idx) = signal_layer_index(&config.stackup, layer_name) else {
-                        continue;
+                for (top, bot) in &site.via_layers {
+                    let reserved_layers = if full_span_access_reservations {
+                        via_span_layer_indices(&config.stackup, top, bot)
+                    } else {
+                        [top, bot]
+                            .into_iter()
+                            .filter_map(|layer_name| {
+                                signal_layer_index(&config.stackup, layer_name)
+                            })
+                            .collect()
                     };
-                    let key = (
-                        net_name.to_string(),
-                        (site.x * 10_000.0).round() as i64,
-                        (site.y * 10_000.0).round() as i64,
-                        layer_idx,
-                    );
-                    if !seen.insert(key) {
-                        continue;
+                    for layer_idx in reserved_layers {
+                        let Some(layer_name) = config.stackup.layer_names.get(layer_idx as usize)
+                        else {
+                            continue;
+                        };
+                        if layer_name == &outer_top || layer_name == &outer_bot {
+                            continue;
+                        }
+                        let key = (
+                            net_name.to_string(),
+                            (site.x * 10_000.0).round() as i64,
+                            (site.y * 10_000.0).round() as i64,
+                            layer_idx,
+                        );
+                        if !seen.insert(key) {
+                            continue;
+                        }
+                        let reserve_r = if full_span_access_reservations {
+                            site.pad_diameter * 0.5 + max_trace_width * 0.5 + site.clearance
+                        } else {
+                            site.drill * 0.5 + 0.02
+                        };
+                        initial_obs.push(crate::obstacles::Obstacle::from_pad(
+                            site.x, site.y, reserve_r, reserve_r, 0.0, net_name, layer_idx,
+                        ));
+                        reserved += 1;
                     }
-                    let reserve_r = site.drill * 0.5 + 0.02;
-                    initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                        site.x, site.y, reserve_r, reserve_r, 0.0, net_name, layer_idx,
-                    ));
-                    reserved += 1;
                 }
             }
         }
-        eprintln!("  access-site reservations: {} on signal layers", reserved);
+        eprintln!(
+            "  access-site reservations: {} on signal layers ({})",
+            reserved,
+            if full_span_access_reservations {
+                "full-span"
+            } else {
+                "endpoint"
+            }
+        );
+    } else {
+        eprintln!("  access-site reservations: disabled");
     }
 
     eprintln!(
@@ -9428,6 +9574,30 @@ mod tests {
     use designgraph::model::*;
     use indexmap::IndexMap;
     use std::collections::HashMap as StdHashMap;
+
+    #[test]
+    fn via_span_layer_indices_include_intermediate_layers() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "In2.Cu".to_string(),
+                "In3.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 5,
+            padstacks: Vec::new(),
+        };
+
+        assert_eq!(
+            via_span_layer_indices(&stackup, "F.Cu", "In3.Cu"),
+            vec![0, 1, 2, 3]
+        );
+        assert_eq!(
+            via_span_layer_indices(&stackup, "In3.Cu", "In1.Cu"),
+            vec![1, 2, 3]
+        );
+    }
 
     #[test]
     fn rmst_single_pin_returns_empty() {

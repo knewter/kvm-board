@@ -106,6 +106,37 @@ pub fn search(
     congestion: Option<&crate::congestion::Congestion>,
     p_fac: f64,
 ) -> Option<Path> {
+    search_biased(
+        graph,
+        start_node,
+        start_layer,
+        goal_node,
+        goal_layer,
+        cost_model,
+        congestion,
+        p_fac,
+        None,
+    )
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ReferenceBias<'a> {
+    pub route: &'a Route3D,
+    pub gap: f64,
+    pub strength: f64,
+}
+
+pub fn search_biased(
+    graph: &ProductGraph,
+    start_node: u32,
+    start_layer: u8,
+    goal_node: u32,
+    goal_layer: u8,
+    cost_model: &CostModel,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+    reference: Option<ReferenceBias<'_>>,
+) -> Option<Path> {
     let start = pack(start_node, start_layer);
     let goal = pack(goal_node, goal_layer);
     if start == goal {
@@ -155,7 +186,12 @@ pub fn search(
             };
 
             let nb_state = pack(edge.to, cur_layer);
-            let tentative = cur_g + edge.cost + bend + soft;
+            let base_edge_cost = edge.cost + bend + soft;
+            let reward = reference
+                .as_ref()
+                .map(|bias| reference_edge_reward(cur_pos, nb_pos, cur_layer, bias, cost_model))
+                .unwrap_or(0.0);
+            let tentative = cur_g + (base_edge_cost - reward).max(edge.cost * 0.2);
             if tentative < *g_score.get(&nb_state).unwrap_or(&f64::INFINITY) {
                 g_score.insert(nb_state, tentative);
                 came_from.insert(nb_state, cur);
@@ -188,6 +224,48 @@ pub fn search(
     }
 
     None
+}
+
+fn reference_edge_reward(
+    a: Point,
+    b: Point,
+    layer: u8,
+    bias: &ReferenceBias<'_>,
+    cost_model: &CostModel,
+) -> f64 {
+    let gap = bias.gap.max(0.05);
+    let window = (gap * 3.0).max(gap + 0.35);
+    let midx = (a.x + b.x) * 0.5;
+    let midy = (a.y + b.y) * 0.5;
+    let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
+    if len < 1e-9 {
+        return 0.0;
+    }
+
+    let mut best_shape = 0.0_f64;
+    for ref_seg in &bias.route.segments {
+        if ref_seg.layer != layer {
+            continue;
+        }
+        let dist = point_to_segment_distance(midx, midy, ref_seg.a, ref_seg.b);
+        if dist > window {
+            continue;
+        }
+        // Peak near the requested pair gap, tapering both toward overlap
+        // and far-away unrelated parallel tracks.
+        let shape = (1.0 - ((dist - gap).abs() / window)).clamp(0.0, 1.0);
+        best_shape = best_shape.max(shape);
+    }
+
+    if best_shape <= 0.0 {
+        return 0.0;
+    }
+    let layer_cost = cost_model
+        .layer_trace_cost
+        .get(layer as usize)
+        .copied()
+        .unwrap_or(1.0);
+    len * layer_cost * bias.strength.clamp(0.0, 0.8) * best_shape
 }
 
 fn reconstruct_path(
@@ -335,4 +413,67 @@ fn point_to_segment_distance(px: f64, py: f64, a: (f64, f64), b: (f64, f64)) -> 
     let nx = a.0 + t_clamped * dx;
     let ny = a.1 + t_clamped * dy;
     ((px - nx).powi(2) + (py - ny).powi(2)).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vg_3d::LayerEdge;
+
+    #[test]
+    fn biased_search_prefers_reference_corridor_when_costs_tie() {
+        let mut graph = ProductGraph::with_num_layers(1);
+        graph.nodes = vec![
+            Point::new(0.0, 0.0),
+            Point::new(2.0, 0.0),
+            Point::new(1.0, 0.25),
+            Point::new(1.0, 1.5),
+        ];
+        graph.layer_adj[0] = vec![
+            vec![
+                LayerEdge { to: 2, cost: 1.0 },
+                LayerEdge { to: 3, cost: 1.0 },
+            ],
+            vec![],
+            vec![LayerEdge { to: 1, cost: 1.0 }],
+            vec![LayerEdge { to: 1, cost: 1.0 }],
+        ];
+        let cost_model = CostModel {
+            layer_trace_cost: vec![1.0],
+            via_cost: vec![vec![0.0]],
+            bga_via_discount: 1.0,
+            power_via_discount: 1.0,
+            bend_cost_45: 0.0,
+            bend_cost_90: 0.0,
+            negotiation_multiplier: 1.0,
+        };
+        let reference = Route3D {
+            net_name: "P".to_string(),
+            segments: vec![Segment3D {
+                a: (0.0, 0.5),
+                b: (2.0, 0.5),
+                layer: 0,
+            }],
+            width: 0.1,
+        };
+
+        let path = search_biased(
+            &graph,
+            0,
+            0,
+            1,
+            0,
+            &cost_model,
+            None,
+            0.0,
+            Some(ReferenceBias {
+                route: &reference,
+                gap: 0.25,
+                strength: 0.5,
+            }),
+        )
+        .expect("biased search should find a path");
+
+        assert_eq!(state_node(path.states[1]), 2);
+    }
 }

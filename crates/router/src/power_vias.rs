@@ -17,6 +17,7 @@
 //! Physical-layer clearance is handled separately by the router, and the
 //! power vias only need to steer clear of other copper in 2D.
 
+use crate::dense_package::extract_dense_packages;
 use crate::geometry::Stackup;
 use crate::router::{RouteResult, ViaResult};
 use std::collections::HashMap;
@@ -100,6 +101,20 @@ pub fn power_access_pad_key(net_name: &str, px: f64, py: f64) -> String {
 fn offset_fits_inside_pad(dx: f64, dy: f64, hw: f64, hh: f64, pad_diameter: f64) -> bool {
     let pad_r = pad_diameter * 0.5;
     dx.abs() + pad_r <= hw + 1e-6 && dy.abs() + pad_r <= hh + 1e-6
+}
+
+fn expanded_bga_power_exit_enabled() -> bool {
+    std::env::var("KVM_POWER_VIA_EXPANDED_EXITS")
+        .map(|value| matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
+}
+
+fn bga_power_exit_margins(expanded: bool) -> &'static [f64] {
+    if expanded {
+        &[2.0, 3.0, 4.0]
+    } else {
+        &[2.0]
+    }
 }
 
 fn emit_vias_for_layers(
@@ -425,7 +440,7 @@ pub fn plan_power_access_sites(
     stackup: &Stackup,
     all_layers: Option<&[String]>,
 ) -> PowerAccessPlan {
-    let bga_bbox = compute_bga_bbox(pad_positions);
+    let dense_packages = extract_dense_packages(pad_positions);
     let micro_pad_d = stackup
         .padstacks
         .first()
@@ -479,13 +494,11 @@ pub fn plan_power_access_sites(
             } else {
                 &outer_top
             };
-            let pad_inside_bga = bga_bbox
-                .map(|(xmin, ymin, xmax, ymax)| {
-                    px >= xmin - 0.1 && px <= xmax + 0.1 && py >= ymin - 0.1 && py <= ymax + 0.1
-                })
-                .unwrap_or(false);
+            let pad_inside_dense_package = dense_packages
+                .iter()
+                .any(|package| package.contains(px, py, 0.1));
 
-            let (via_layers, mode) = if pad_inside_bga && copper_layer == outer_top {
+            let (via_layers, mode) = if pad_inside_dense_package && copper_layer == outer_top {
                 (
                     stacked_or_single_via_layers(&outer_top, &inner_top, &layer_order),
                     PowerAccessSiteMode::EscapeStage1,
@@ -520,39 +533,6 @@ pub fn plan_power_access_sites(
     }
 
     plan
-}
-
-/// Detect the axis-aligned bounding box of the BGA footprint region by
-/// finding the largest cluster of small, near-square F.Cu pads (BGA-ball
-/// heuristic: half-width ≤ 0.20mm and nearly square). Returns None if
-/// fewer than ~10 BGA-like pads are present (no BGA on this board).
-///
-/// Used by `place_power_vias_bounded` to switch to escape-then-plane
-/// strategy for GND/+3V3 pads inside the BGA area, where standard
-/// through-vias violate 0.5mm pitch clearance.
-fn compute_bga_bbox(
-    pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
-) -> Option<(f64, f64, f64, f64)> {
-    let mut bga_pts: Vec<(f64, f64)> = Vec::new();
-    for pads in pad_positions.values() {
-        for &(x, y, hw, hh, layer, _, _) in pads {
-            if layer == 0u8 && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05 {
-                bga_pts.push((x, y));
-            }
-        }
-    }
-    if bga_pts.len() < 10 {
-        return None;
-    }
-    let (mut x_min, mut x_max) = (f64::INFINITY, f64::NEG_INFINITY);
-    let (mut y_min, mut y_max) = (f64::INFINITY, f64::NEG_INFINITY);
-    for &(x, y) in &bga_pts {
-        x_min = x_min.min(x);
-        x_max = x_max.max(x);
-        y_min = y_min.min(y);
-        y_max = y_max.max(y);
-    }
-    Some((x_min, y_min, x_max, y_max))
 }
 
 pub fn place_power_vias_bounded(
@@ -591,10 +571,10 @@ pub fn place_power_vias_bounded_with_access_plan(
     all_layers: Option<&[String]>,
     access_plan: Option<&PowerAccessPlan>,
 ) -> PowerViaResult {
-    // BGA footprint bounding box. When a GND/+3V3 pad falls inside this
-    // region we use escape-then-plane instead of a single via so the
-    // through-via doesn't land at 0.5mm pitch.
-    let bga_bbox = compute_bga_bbox(pad_positions);
+    // Dense package regions. When a plane-backed pad falls inside one of
+    // these regions we use escape-then-plane instead of a single via so the
+    // through-via doesn't land in fine-pitch pad fields.
+    let dense_packages = extract_dense_packages(pad_positions);
     // ------------------------------------------------------------------
     // Padstack catalog
     // ------------------------------------------------------------------
@@ -932,16 +912,14 @@ pub fn place_power_vias_bounded_with_access_plan(
             // reach the plane layer. This sidesteps the 0.5mm-pitch
             // through-via clearance problem. All layer names come from
             // the stackup.
-            let pad_inside_bga = bga_bbox
-                .map(|(xmin, ymin, xmax, ymax)| {
-                    px >= xmin - 0.1 && px <= xmax + 0.1 && py >= ymin - 0.1 && py <= ymax + 0.1
-                })
-                .unwrap_or(false);
+            let dense_package = dense_packages
+                .iter()
+                .find(|package| package.contains(px, py, 0.1));
 
             // Only run escape-then-plane for top-side pads (we only have
             // a top-side stub layer derived above). Bottom-side pads are
             // outside this fast path; legacy logic still handles them.
-            if pad_inside_bga && copper_layer == outer_top {
+            if dense_package.is_some() && copper_layer == outer_top {
                 // Stage 1: microvia outer_top→inner_top at (or near) the pad.
                 // Try pad center first, then small radial offsets within the
                 // pad copper. BGA pads at 0.5mm pitch are ~0.35mm across; a
@@ -987,24 +965,29 @@ pub fn place_power_vias_bounded_with_access_plan(
                     // Find an escape point outside the BGA bbox in the
                     // shortest cardinal direction. Prefer exits that keep
                     // the trace octilinear.
-                    let (xmin, ymin, xmax, ymax) = bga_bbox.unwrap();
+                    let (xmin, ymin, xmax, ymax) = dense_package.unwrap().bbox();
                     // Exit margin must place the through-via well clear of
                     // BGA-pitch microvias. At 0.8mm the through-via still
                     // conflicts with edge microvias (0.375mm + 0.215mm =
                     // 0.59mm required). 2.0mm gives clean separation even
                     // if a signal escape landed right at the BGA edge.
-                    let exit_margin = 2.0;
-                    let exit_candidates: [(f64, f64); 4] = [
-                        (xmax + exit_margin, py), // east
-                        (xmin - exit_margin, py), // west
-                        (px, ymax + exit_margin), // south
-                        (px, ymin - exit_margin), // north
-                    ];
                     let mut escape: Option<(f64, f64, f64, f64, Vec<(String, String)>)> = None;
-                    // Try each exit in order of distance
-                    let mut candidates_sorted: Vec<(f64, (f64, f64))> = exit_candidates
+                    let exit_margins = bga_power_exit_margins(expanded_bga_power_exit_enabled());
+                    // Try each exit in order of distance. Real escape
+                    // routers search several legal landing sites per side;
+                    // a single fixed-margin point is too brittle when an
+                    // already-routed trace or via clips that exact landing.
+                    let mut candidates_sorted: Vec<(f64, (f64, f64))> = exit_margins
                         .iter()
-                        .map(|&(ex, ey)| {
+                        .flat_map(|&margin| {
+                            [
+                                (xmax + margin, py), // east
+                                (xmin - margin, py), // west
+                                (px, ymax + margin), // south
+                                (px, ymin - margin), // north
+                            ]
+                        })
+                        .map(|(ex, ey)| {
                             let d = ((ex - px).powi(2) + (ey - py).powi(2)).sqrt();
                             (d, (ex, ey))
                         })
@@ -1808,6 +1791,12 @@ mod tests {
             in1_stub.is_some(),
             "should have an In1.Cu stub between the two vias"
         );
+    }
+
+    #[test]
+    fn expanded_bga_power_exit_margins_are_opt_in() {
+        assert_eq!(bga_power_exit_margins(false), &[2.0]);
+        assert_eq!(bga_power_exit_margins(true), &[2.0, 3.0, 4.0]);
     }
 
     #[test]
