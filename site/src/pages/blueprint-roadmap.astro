@@ -175,11 +175,29 @@ const statusPill = (s: Status) => {
     </p>
 
     <div class="border border-success/40 bg-success/5 p-4 mb-10">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">Pipeline proven multi-project</div>
-      <div class="text-xs opacity-70 leading-relaxed">
-        <a href="/projects/door-sec" class="text-primary hover:underline">door-sec</a> was authored as a 13-component
-        designgraph TOML and built end-to-end by the same Rust pipeline that built kvm-board: place →
-        legalize → route → DRC. 48 seconds wall-clock, 0 shorts, 0 unconnected, 9 cosmetic warnings.
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-2">Pipeline proven across 4 boards</div>
+      <div class="text-xs opacity-70 leading-relaxed mb-3">
+        Same Rust pipeline (place → legalize → route → DRC) drives every project below. Each
+        was authored as a designgraph TOML and built end-to-end by
+        <code class="text-primary">target/release/pipeline &lt;design.toml&gt;</code>.
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-px bg-success/10">
+        <div class="bg-base-100 p-3">
+          <a href="/projects/kvm-board" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">KV-00 kvm-board</a>
+          <div class="text-[0.65rem] opacity-60 mt-1">78 cmp · 6-layer · 0S/0U · golden path</div>
+        </div>
+        <div class="bg-base-100 p-3">
+          <a href="/projects/door-sec" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">DS-01 door-sec</a>
+          <div class="text-[0.65rem] opacity-60 mt-1">13 cmp · 2-layer · 0S/0U · 48s</div>
+        </div>
+        <div class="bg-base-100 p-3">
+          <a href="/projects/greenhouse-ctl" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">GH-01 greenhouse</a>
+          <div class="text-[0.65rem] opacity-60 mt-1">24 cmp · 2-layer · 1S/0U · 31s</div>
+        </div>
+        <div class="bg-base-100 p-3">
+          <a href="/projects/robocar" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">RC-01 robocar</a>
+          <div class="text-[0.65rem] opacity-60 mt-1">15 cmp · 2-layer · 0S/2U · ~2 min</div>
+        </div>
       </div>
     </div>
 
