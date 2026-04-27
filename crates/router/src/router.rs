@@ -6346,11 +6346,34 @@ fn sweep_trace_via_collisions(
     stackup: &crate::geometry::Stackup,
     label: &str,
 ) {
+    sweep_trace_via_collisions_impl(result, stackup, label, None);
+}
+
+fn sweep_trace_via_collisions_for_nets(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    label: &str,
+    target_nets: &std::collections::HashSet<String>,
+) {
+    sweep_trace_via_collisions_impl(result, stackup, label, Some(target_nets));
+}
+
+fn sweep_trace_via_collisions_impl(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    label: &str,
+    target_nets: Option<&std::collections::HashSet<String>>,
+) {
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     let mut drops: Vec<(usize, usize, RoutingFailureRecord)> = Vec::new();
     let mut seen_routes = std::collections::HashSet::new();
 
     'routes: for (ri, route) in result.routes.iter().enumerate() {
+        if let Some(target_nets) = target_nets {
+            if !target_nets.contains(&route.net_name) {
+                continue;
+            }
+        }
         let Some(route_layer) = signal_layer_index(stackup, &route.layer) else {
             continue;
         };
@@ -6659,6 +6682,12 @@ fn candidate_geometry_collision(
 
 fn final_geometry_sanitizer_enabled() -> bool {
     std::env::var("KVM_FINAL_GEOMETRY_SANITIZER")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
+fn post_rescue_trace_via_sweep_enabled() -> bool {
+    std::env::var("KVM_POST_RESCUE_TRACE_VIA_SWEEP")
         .map(|value| value != "0")
         .unwrap_or(false)
 }
@@ -9884,6 +9913,7 @@ pub fn route_design_v2_with_debug(
         to_rescue.dedup();
 
         let mut rescued_count = 0usize;
+        let mut rescued_nets: std::collections::HashSet<String> = std::collections::HashSet::new();
         eprintln!(
             "  rescue: attempting {} nets: {:?}",
             to_rescue.len(),
@@ -9950,6 +9980,7 @@ pub fn route_design_v2_with_debug(
                     result.failed.retain(|n| n != net_name);
                     result.refresh_fragment_index(config);
                     rescued_count += 1;
+                    rescued_nets.insert(net_name.clone());
                     continue;
                 }
                 // Try to route consecutive pin pairs (simple chain). A real MST
@@ -10004,6 +10035,7 @@ pub fn route_design_v2_with_debug(
                     result.failed.retain(|n| n != net_name);
                     result.refresh_fragment_index(config);
                     rescued_count += 1;
+                    rescued_nets.insert(net_name.clone());
                 } else {
                     eprintln!(
                         "  rescue[pass{}]: {} FAILED (all_ok={}, routes={})",
@@ -10042,6 +10074,14 @@ pub fn route_design_v2_with_debug(
                 "  rescue: {} nets recovered (before validation)",
                 rescued_count
             );
+            if post_rescue_trace_via_sweep_enabled() {
+                sweep_trace_via_collisions_for_nets(
+                    &mut result,
+                    &config.stackup,
+                    "post-rescue",
+                    &rescued_nets,
+                );
+            }
             sweep_via_track_collisions(&mut result, &config.stackup, "post-rescue");
             sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
@@ -12199,6 +12239,60 @@ mod tests {
         assert_eq!(result.failed, vec!["+2V5".to_string()]);
         assert_eq!(result.failure_records.len(), 1);
         assert_eq!(result.failure_records[0].blockers, vec!["GND".to_string()]);
+    }
+
+    #[test]
+    fn trace_via_sweep_for_nets_limits_drops_to_targeted_rescues() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "In2.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 4,
+            padstacks: Vec::new(),
+        };
+        let mut result = RoutingResult {
+            routes: vec![
+                RouteResult {
+                    net_name: "RESCUED".to_string(),
+                    points: vec![(0.0, 0.0), (10.0, 0.0)],
+                    layer: "In1.Cu".to_string(),
+                    width: 0.1,
+                },
+                RouteResult {
+                    net_name: "STABLE".to_string(),
+                    points: vec![(0.0, 0.1), (10.0, 0.1)],
+                    layer: "In1.Cu".to_string(),
+                    width: 0.1,
+                },
+            ],
+            vias: vec![ViaResult {
+                net_name: "GND".to_string(),
+                x: 5.0,
+                y: 0.05,
+                diameter: 0.25,
+                drill: 0.15,
+                layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let target_nets = std::collections::HashSet::from(["RESCUED".to_string()]);
+
+        sweep_trace_via_collisions_for_nets(&mut result, &stackup, "unit", &target_nets);
+
+        assert_eq!(result.routes.len(), 1);
+        assert_eq!(result.routes[0].net_name, "STABLE");
+        assert_eq!(result.failed, vec!["RESCUED".to_string()]);
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(
+            result.failure_records[0].kind,
+            RoutingFailureKind::TraceViaCollisionDrop
+        );
     }
 
     #[test]
