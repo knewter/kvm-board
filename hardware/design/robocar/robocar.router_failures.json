@@ -1,26 +1,18 @@
 {
   "counts_by_kind": {
-    "main_route_failed": 12,
-    "partial_route_failed": 30
+    "main_route_failed": 4,
+    "partial_route_failed": 28,
+    "rescue_failed": 1,
+    "trace_pad_collision_drop": 3
   },
-  "failed_nets": [],
-  "failure_record_count": 42,
+  "failed_nets": [
+    "I2C_SCL"
+  ],
+  "failure_record_count": 36,
   "fragment_nets": 20,
   "records": [
     {
       "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order0.pass0"
-    },
-    {
-      "blockers": [],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
       "location": {
@@ -44,20 +36,8 @@
       "stage": "pathfinder.order0.pass0"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order0.pass1"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN"
+        "/rc/MOTOR_OUT_BN"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
@@ -84,20 +64,8 @@
       "stage": "pathfinder.order0.pass1"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order0.pass2"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN"
+        "/rc/MOTOR_OUT_BN"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
@@ -124,20 +92,8 @@
       "stage": "pathfinder.order0.pass2"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order0.pass3"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN"
+        "/rc/MOTOR_OUT_BN"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
@@ -162,18 +118,6 @@
       },
       "net_name": "I2C_SCL",
       "stage": "pathfinder.order0.pass3"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 54.1
-      },
-      "net_name": "/rc/U1_NSLEEP",
-      "stage": "pathfinder.order0.pass4"
     },
     {
       "blockers": [
@@ -195,18 +139,6 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 2.27,
-        "y": 41.4
-      },
-      "net_name": "MOTOR_BIN2",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
         "x": 87.73,
         "y": 18.54
       },
@@ -215,31 +147,19 @@
     },
     {
       "blockers": [],
-      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "detail": "2 branch(es) routed, 2 branch(es) failed",
       "kind": "partial_route_failed",
       "location": {
         "layer": 255,
         "x": 18.0,
-        "y": 6.64
+        "y": 4.1
       },
       "net_name": "VBAT",
       "stage": "pathfinder.order0.pass4"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order1.pass0"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
@@ -267,20 +187,8 @@
       "stage": "pathfinder.order1.pass0"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order1.pass1"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
@@ -308,20 +216,8 @@
       "stage": "pathfinder.order1.pass1"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order1.pass2"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
@@ -349,20 +245,8 @@
       "stage": "pathfinder.order1.pass2"
     },
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 12.92,
-        "y": 75.9
-      },
-      "net_name": "/rc/MOTOR_OUT_BN",
-      "stage": "pathfinder.order1.pass3"
-    },
-    {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
@@ -388,18 +272,6 @@
       },
       "net_name": "I2C_SCL",
       "stage": "pathfinder.order1.pass3"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 54.1
-      },
-      "net_name": "/rc/U1_NSLEEP",
-      "stage": "pathfinder.order1.pass4"
     },
     {
       "blockers": [
@@ -421,18 +293,6 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 2.27,
-        "y": 41.4
-      },
-      "net_name": "MOTOR_BIN2",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
         "x": 87.73,
         "y": 18.54
       },
@@ -441,19 +301,19 @@
     },
     {
       "blockers": [],
-      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "detail": "2 branch(es) routed, 2 branch(es) failed",
       "kind": "partial_route_failed",
       "location": {
         "layer": 255,
         "x": 18.0,
-        "y": 6.64
+        "y": 4.1
       },
       "net_name": "VBAT",
       "stage": "pathfinder.order1.pass4"
     },
     {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3"
       ],
       "detail": "15 branch(es) routed, 1 branch(es) failed",
@@ -480,7 +340,7 @@
     },
     {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3",
         "TOF_XSHUT_R"
       ],
@@ -510,7 +370,7 @@
     },
     {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3",
         "TOF_XSHUT_R"
       ],
@@ -540,7 +400,7 @@
     },
     {
       "blockers": [
-        "/rc/MOTOR_OUT_AN",
+        "/rc/MOTOR_OUT_BN",
         "+3V3",
         "TOF_XSHUT_R"
       ],
@@ -567,6 +427,84 @@
       },
       "net_name": "+3V3",
       "stage": "pathfinder.order2.pass3"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 38.86
+      },
+      "net_name": "MOTOR_BIN1",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 41.4
+      },
+      "net_name": "MOTOR_BIN2",
+      "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "trace on F.Cu seg (63.373,40.000)→(50.771,40.000) hits GND pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 51.7306,
+        "y": 40.0
+      },
+      "net_name": "+3V3",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_R"
+      ],
+      "detail": "trace on F.Cu seg (40.673,41.368)→(39.259,39.954) hits TOF_XSHUT_R pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 39.77175,
+        "y": 40.46655
+      },
+      "net_name": "I2C_SCL",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 64.26
+      },
+      "net_name": "I2C_SCL",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [
+        "TOF_XSHUT_L"
+      ],
+      "detail": "trace on F.Cu seg (39.966,39.247)→(39.259,39.954) hits TOF_XSHUT_L pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 39.75575,
+        "y": 39.45745
+      },
+      "net_name": "I2C_SCL",
+      "stage": "trace-sweep[post-rescue]"
     }
   ]
 }

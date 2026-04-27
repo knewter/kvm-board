@@ -93,6 +93,47 @@ def test_extract_pad_positions_treats_npth_as_obstacle(tmp_path: Path) -> None:
     assert pads["__pth_obstacle__J1_"][0][:5] == [11.5, 22.5, 0.5, 0.5, 255]
 
 
+def test_extract_pad_positions_does_not_leak_next_pad_net_into_npth(tmp_path: Path) -> None:
+    pcb = tmp_path / "board.kicad_pcb"
+    pcb.write_text(
+        """
+(kicad_pcb
+  (footprint "Connector:Test"
+    (at 10 20 0)
+    (property "Reference" "J1"
+      (at 0 0 0)
+      (layer "F.Fab")
+    )
+    (pad "" np_thru_hole circle
+      (at 1.5 2.5)
+      (size 1.0 1.0)
+      (layers "*.Cu" "*.Mask")
+    )
+    (pad "S1" thru_hole oval
+      (at 3.0 0.0)
+      (size 1.0 2.0)
+      (layers "*.Cu" "*.Mask")
+      (net "GND")
+    )
+    (pad "S2" thru_hole oval
+      (at 4.0 0.0)
+      (size 1.0 2.0)
+      (layers "*.Cu" "*.Mask")
+      (net "GND")
+    )
+  )
+)
+""".strip()
+    )
+
+    pads = extract_pad_positions(str(pcb))
+
+    assert pads["__pth_obstacle__J1_"][0][:2] == [11.5, 22.5]
+    assert pads["GND"][0][:2] == [13.0, 20.0]
+    assert pads["GND"][1][:2] == [14.0, 20.0]
+    assert all(p[:2] != [11.5, 22.5] for p in pads["GND"])
+
+
 def test_routing_feedback_exclusion_zones_uses_generic_drc_hotspots() -> None:
     drc = {
         "violations": [

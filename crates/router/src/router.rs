@@ -6182,6 +6182,7 @@ fn sweep_trace_pad_collisions(
     label: &str,
 ) {
     const DRU_MIN_CLEARANCE: f64 = 0.05;
+    const PAD_MATCH_EPS: f64 = 1e-4;
     let mut route_drops: Vec<usize> = Vec::new();
     let mut records: Vec<RoutingFailureRecord> = Vec::new();
     'routes: for (ri, route) in result.routes.iter().enumerate() {
@@ -6198,9 +6199,6 @@ fn sweep_trace_pad_collisions(
             if pad_real == own_real {
                 continue;
             }
-            if pad_net_raw.starts_with("__pth_obstacle__") {
-                continue;
-            }
             if pad_real.starts_with("nonet_")
                 || pad_real.starts_with("unconnected-(")
                 || pad_real.starts_with("Net-(")
@@ -6212,6 +6210,19 @@ fn sweep_trace_pad_collisions(
                     continue;
                 }
                 if pad_layer != crate::obstacles::LAYER_ALL && pad_layer != route_layer {
+                    continue;
+                }
+                if pad_net_raw.starts_with("__pth_obstacle__")
+                    && pad_pos.get(own_real).is_some_and(|own_pads| {
+                        own_pads.iter().any(|&(own_x, own_y, own_hw, own_hh, own_layer, _, _)| {
+                            own_layer == crate::obstacles::LAYER_ALL
+                                && (own_x - px).abs() < PAD_MATCH_EPS
+                                && (own_y - py).abs() < PAD_MATCH_EPS
+                                && (own_hw - phw).abs() < PAD_MATCH_EPS
+                                && (own_hh - phh).abs() < PAD_MATCH_EPS
+                        })
+                    })
+                {
                     continue;
                 }
                 let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
@@ -12215,6 +12226,91 @@ mod tests {
             result.failure_records[0].blockers,
             vec!["unconnected-(U5-PadG6)".to_string()]
         );
+    }
+
+    #[test]
+    fn trace_pad_sweep_drops_trace_on_npth_obstacle() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let pad_pos = std::collections::HashMap::from([(
+            "__pth_obstacle__J8_".to_string(),
+            vec![(
+                5.0,
+                5.0,
+                0.5,
+                0.5,
+                crate::obstacles::LAYER_ALL,
+                3,
+                0.0,
+            )],
+        )]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "+5V".to_string(),
+                points: vec![(4.6, 3.0), (4.6, 7.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_trace_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
+
+        assert!(result.routes.is_empty());
+        assert_eq!(result.failed, vec!["+5V".to_string()]);
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(
+            result.failure_records[0].kind,
+            RoutingFailureKind::TracePadCollisionDrop
+        );
+    }
+
+    #[test]
+    fn trace_pad_sweep_preserves_trace_to_own_pth_pad() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let pad = (
+            5.0,
+            5.0,
+            0.5,
+            0.5,
+            crate::obstacles::LAYER_ALL,
+            3,
+            0.0,
+        );
+        let pad_pos = std::collections::HashMap::from([
+            ("+5V".to_string(), vec![pad]),
+            ("__pth_obstacle__J1_2".to_string(), vec![pad]),
+        ]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "+5V".to_string(),
+                points: vec![(5.0, 3.0), (5.0, 5.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_trace_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
+
+        assert_eq!(result.routes.len(), 1);
+        assert!(result.failed.is_empty());
+        assert!(result.failure_records.is_empty());
     }
 
     #[test]

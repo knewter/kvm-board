@@ -45,6 +45,30 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
     with open(pcb_path) as f:
         content = f.read()
 
+    def _find_matching_close(text: str, open_idx: int) -> int:
+        depth = 0
+        in_string = False
+        escaped = False
+        for idx in range(open_idx, len(text)):
+            ch = text[idx]
+            if in_string:
+                if ch == "\\" and not escaped:
+                    escaped = True
+                    continue
+                if ch == '"' and not escaped:
+                    in_string = False
+                escaped = False
+                continue
+            if ch == '"':
+                in_string = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return idx
+        return len(text) - 1
+
     # Find footprints with positions and references.
     # KiCad 9/10 format: footprint has no inline (at ...) — position comes from
     # the Reference property's (at x y rot) which gives the global component origin.
@@ -104,11 +128,12 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
         for pm in _re.finditer(r'\(pad\s+"([^"]*)"\s+(\w+)\s+(\w+)', block):
             pad_type = pm.group(2)
             pad_shape = pm.group(3)  # rect, roundrect, oval, circle, custom
-            after = block[pm.start():pm.start()+500]
-            at_m = _re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
-            net_m = _re.search(r'\(net\s+"([^"]+)"\)', after)
+            pad_end = _find_matching_close(block, pm.start())
+            pad_text = block[pm.start():pad_end + 1]
+            at_m = _re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', pad_text)
+            net_m = _re.search(r'\(net\s+"([^"]+)"\)', pad_text)
             # Extract pad size — pass actual (half_w, half_h) for rectangular blocking.
-            size_m = _re.search(r'\(size\s+([\d.]+)\s+([\d.]+)\)', after)
+            size_m = _re.search(r'\(size\s+([\d.]+)\s+([\d.]+)\)', pad_text)
             pad_hw, pad_hh = 0.15, 0.15  # fallback
             if size_m:
                 pw, ph = float(size_m.group(1)), float(size_m.group(2))
@@ -116,14 +141,14 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
                     pw, ph = ph, pw
                 pad_hw, pad_hh = pw / 2.0, ph / 2.0
             # Extract roundrect ratio for precise shape modeling
-            rratio_m = _re.search(r'\(roundrect_rratio\s+([\d.]+)\)', after)
+            rratio_m = _re.search(r'\(roundrect_rratio\s+([\d.]+)\)', pad_text)
             pad_rratio = float(rratio_m.group(1)) if rratio_m else 0.0
             # Shape encoding: 0=rect, 1=roundrect, 2=oval, 3=circle
             shape_code = {"rect": 0, "roundrect": 1, "oval": 2, "circle": 3}.get(pad_shape, 0)
             # Extract pad layer: SMD pads are F.Cu or B.Cu only.
             # PTH pads (thru_hole) have copper on all layers.
             # Layer encoding: 0=F.Cu, 3=B.Cu, 255=all layers (PTH)
-            layers_m = _re.search(r'\(layers\s+"([^"]+)"', after)
+            layers_m = _re.search(r'\(layers\s+"([^"]+)"', pad_text)
             pad_layer = 255  # default: all layers (PTH)
             if pad_type == "smd":
                 if layers_m:

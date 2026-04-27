@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-26T21:54:05",
+    "date": "2026-04-26T22:38:37",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -31,7 +31,31 @@
     "kicad_version": "10.99.0",
     "schematic_parity": [],
     "source": "robocar.kicad_pcb",
-    "unconnected_items": [],
+    "unconnected_items": [
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 2 [I2C_SCL] of R2 on F.Cu",
+                    "pos": {
+                        "x": 39.2592,
+                        "y": 39.954
+                    },
+                    "uuid": "b20f1604-25e1-4f67-9a6b-c391f4f70bb7"
+                },
+                {
+                    "description": "Track [I2C_SCL] on F.Cu, length 8.6200 mm",
+                    "pos": {
+                        "x": 39.9983,
+                        "y": 42.24
+                    },
+                    "uuid": "2e31d0c9-4b66-4930-84a7-be74adc8d58f"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        }
+    ],
     "violations": [
         {
             "description": "Courtyards overlap",
@@ -42,7 +66,7 @@
                         "x": 38.9983,
                         "y": 26.0
                     },
-                    "uuid": "3c33e443-730f-43aa-a841-99ef6e7b7942"
+                    "uuid": "a2316e76-2ec8-4d78-9e7d-f03f684e1ce5"
                 },
                 {
                     "description": "Footprint R2",
@@ -50,126 +74,11 @@
                         "x": 38.7492,
                         "y": 39.954
                     },
-                    "uuid": "ffc0df01-fca6-4ce6-8194-d5f48efeba19"
+                    "uuid": "a2e4f927-b831-4745-8ad6-1f1ca175c912"
                 }
             ],
             "severity": "error",
             "type": "courtyards_overlap"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBAT] on F.Cu, length 0.5400 mm",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.64
-                    },
-                    "uuid": "3a4e3dd3-9abc-4261-9622-5981ccb7d2be"
-                },
-                {
-                    "description": "NPTH pad of J3",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.64
-                    },
-                    "uuid": "0af076df-1c6d-4d69-a18d-70495445e2f3"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBAT] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 18.54,
-                        "y": 6.64
-                    },
-                    "uuid": "46a8054f-9a78-404b-af05-ec2e94c71a2f"
-                },
-                {
-                    "description": "NPTH pad of J3",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.64
-                    },
-                    "uuid": "0af076df-1c6d-4d69-a18d-70495445e2f3"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBAT] on F.Cu, length 0.5400 mm",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.64
-                    },
-                    "uuid": "77efb726-b2cc-4708-92ce-1ebe1f4fb08c"
-                },
-                {
-                    "description": "NPTH pad of J3",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.64
-                    },
-                    "uuid": "0af076df-1c6d-4d69-a18d-70495445e2f3"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBAT] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.1
-                    },
-                    "uuid": "98ef03e3-29fa-4867-9e11-b712053da834"
-                },
-                {
-                    "description": "NPTH pad of J3",
-                    "pos": {
-                        "x": 18.0,
-                        "y": 6.64
-                    },
-                    "uuid": "0af076df-1c6d-4d69-a18d-70495445e2f3"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBAT] on F.Cu, length 0.8250 mm",
-                    "pos": {
-                        "x": 20.54,
-                        "y": 6.64
-                    },
-                    "uuid": "4a01036d-3504-4703-b269-c87de36f6dd8"
-                },
-                {
-                    "description": "NPTH pad of J3",
-                    "pos": {
-                        "x": 20.54,
-                        "y": 6.64
-                    },
-                    "uuid": "bec64c59-8629-49f9-b8c2-c0b3ed77776a"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
         },
         {
             "description": "Silkscreen clipped by solder mask",
@@ -180,7 +89,7 @@
                         "x": 38.7492,
                         "y": 38.784
                     },
-                    "uuid": "e1b9ccfd-b0f0-46a5-b4ef-22a147ffee20"
+                    "uuid": "14a61e81-0cca-4685-9c1f-5bc1bece32cb"
                 },
                 {
                     "description": "PTH pad 6 [TOF_XSHUT_L] of J5",
@@ -188,7 +97,7 @@
                         "x": 38.9983,
                         "y": 38.7
                     },
-                    "uuid": "0fd3b7eb-5ec8-4126-a3b6-6a3033ba538d"
+                    "uuid": "f53bae2a-6726-4913-bc01-4dba25a48c24"
                 }
             ],
             "severity": "warning",
@@ -203,7 +112,7 @@
                         "x": 38.595559,
                         "y": 39.574
                     },
-                    "uuid": "3b5922d4-8dba-4ece-8d1b-5c2cdbab1943"
+                    "uuid": "cf158209-ec21-4256-abda-2a8f5ffc38a9"
                 },
                 {
                     "description": "PTH pad 6 [TOF_XSHUT_L] of J5",
@@ -211,11 +120,172 @@
                         "x": 38.9983,
                         "y": 38.7
                     },
-                    "uuid": "0fd3b7eb-5ec8-4126-a3b6-6a3033ba538d"
+                    "uuid": "f53bae2a-6726-4913-bc01-4dba25a48c24"
                 }
             ],
             "severity": "warning",
             "type": "silk_over_copper"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 50.7706,
+                        "y": 40.0
+                    },
+                    "uuid": "b6cfe1df-b188-40ea-9331-47e62be58509"
+                },
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 50.7706,
+                        "y": 40.0
+                    },
+                    "uuid": "f64878f3-e7f1-4b5f-bf91-d8b1e8f92e5c"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.2392,
+                        "y": 39.954
+                    },
+                    "uuid": "1c2ae03c-34a9-4165-976d-acca19490e61"
+                },
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.2392,
+                        "y": 39.954
+                    },
+                    "uuid": "566a1c69-85ea-4e59-a2c6-19fb44639b8a"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.2392,
+                        "y": 39.954
+                    },
+                    "uuid": "1c2ae03c-34a9-4165-976d-acca19490e61"
+                },
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.2392,
+                        "y": 39.954
+                    },
+                    "uuid": "a4b420fa-c4b7-4fc7-93cf-ea6b21493e9a"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        },
+        {
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.1650 mm)",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 51.7306,
+                        "y": 42.365
+                    },
+                    "uuid": "36537229-236f-433a-9c91-8b8ff3cdc442"
+                },
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 51.7306,
+                        "y": 42.0
+                    },
+                    "uuid": "78a34694-7310-423d-aec6-a342d2fb9cd4"
+                }
+            ],
+            "severity": "warning",
+            "type": "hole_to_hole"
+        },
+        {
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 28.3634,
+                        "y": 40.0635
+                    },
+                    "uuid": "a8338514-8829-485a-baf8-1e494b8039ee"
+                },
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 28.1634,
+                        "y": 40.0635
+                    },
+                    "uuid": "db1c0876-0c32-4158-afc6-b5b0d1d47afb"
+                }
+            ],
+            "severity": "warning",
+            "type": "hole_to_hole"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 63.3732,
+                        "y": 40.0
+                    },
+                    "uuid": "4bb148e7-ba69-4787-901e-b288cef6f93a"
+                },
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 63.3732,
+                        "y": 40.0
+                    },
+                    "uuid": "5b6b7a78-b70f-40b0-936a-2100727f1de5"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.2392,
+                        "y": 39.954
+                    },
+                    "uuid": "566a1c69-85ea-4e59-a2c6-19fb44639b8a"
+                },
+                {
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.2392,
+                        "y": 39.954
+                    },
+                    "uuid": "a4b420fa-c4b7-4fc7-93cf-ea6b21493e9a"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
         },
         {
             "description": "Silkscreen clipped by board edge",
@@ -226,42 +296,34 @@
                         "x": 0.0,
                         "y": 0.0
                     },
-                    "uuid": "52f644b9-7e3e-4c9f-830c-b614429f423e"
+                    "uuid": "577a1fac-8b8c-4fe8-9bb3-e9ba5524b3f1"
                 },
                 {
-                    "description": "Reference field of J3",
+                    "description": "Polygon of J3 on F.Silkscreen",
                     "pos": {
-                        "x": 19.27,
-                        "y": -0.12
+                        "x": 18.0,
+                        "y": 0.53
                     },
-                    "uuid": "c6ef776e-2026-405f-9a8c-be52bb01f568"
+                    "uuid": "fb870fda-c1a5-4799-a765-09f7982c4e9b"
                 }
             ],
             "severity": "warning",
             "type": "silk_edge_clearance"
         },
         {
-            "description": "Silkscreen clipped by board edge",
+            "description": "Via is not connected or connected on only one layer",
             "items": [
                 {
-                    "description": "Segment on Edge.Cuts",
+                    "description": "Via [+3V3] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 90.0,
-                        "y": 80.0
+                        "x": 53.3732,
+                        "y": 40.0
                     },
-                    "uuid": "b58d4408-d2c2-4405-a62f-28fbd255c57c"
-                },
-                {
-                    "description": "Reference field of J4",
-                    "pos": {
-                        "x": 14.19,
-                        "y": 80.12
-                    },
-                    "uuid": "b9f63443-e9ff-4dfd-b40f-e299edbfc621"
+                    "uuid": "2dffd273-39a0-4be9-b80d-36c70e87c6fa"
                 }
             ],
             "severity": "warning",
-            "type": "silk_edge_clearance"
+            "type": "via_dangling"
         }
     ]
 }
