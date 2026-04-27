@@ -1,11 +1,20 @@
 ---
 interface Props {
   sections: { id: string; label: string }[];
+  code?: string;
+  name?: string;
 }
-const { sections } = Astro.props;
+const { sections, code, name } = Astro.props;
 ---
-<nav class="sticky top-12 z-30 bg-base-100/95 backdrop-blur border-b border-base-300 -mx-6 px-6">
-  <div class="flex items-center gap-1 overflow-x-auto py-3 text-[0.55rem] font-bold uppercase tracking-[0.2em]">
+<nav class="sticky top-0 z-40 bg-base-100/95 backdrop-blur border-b border-base-300 -mx-6 px-6">
+  {(code || name) && (
+    <div class="flex items-baseline gap-3 pt-2 pb-1 border-b border-base-300/40">
+      <a href="/projects" class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 hover:opacity-100 hover:text-primary transition-opacity">← Projects</a>
+      {code && <span class="text-[0.55rem] font-bold uppercase tracking-[0.2em] text-primary">{code}</span>}
+      {name && <span class="text-xs font-bold opacity-80 truncate">{name}</span>}
+    </div>
+  )}
+  <div class="flex items-center gap-1 overflow-x-auto py-2.5 text-[0.55rem] font-bold uppercase tracking-[0.2em]">
     {sections.map((s, i) => (
       <>
         {i > 0 && <span class="opacity-15 mx-2 select-none">/</span>}

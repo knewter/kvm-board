@@ -61,24 +61,34 @@ fn main() {
         }
     };
 
-    // Load constraints.toml (sibling of the design directory: hardware/constraints.toml)
-    let constraints_path = design_path
-        .parent()
-        .and_then(|p| p.parent())
-        .map(|hw| hw.join("constraints.toml"))
-        .unwrap_or_else(|| PathBuf::from("constraints.toml"));
-    if constraints_path.exists() {
-        eprintln!(
-            "pipeline: loading constraints from {}",
-            constraints_path.display()
-        );
-        if let Err(e) = designgraph::toml_parser::load_constraints(&mut design, &constraints_path) {
+    // Look for constraints.toml at:
+    //   1. <design_dir>/constraints.toml          (per-board, preferred)
+    //   2. <design_dir>/../constraints.toml       (kehvm convention: hardware/constraints.toml)
+    let candidates: Vec<PathBuf> = vec![
+        design_path
+            .parent()
+            .map(|p| p.join("constraints.toml"))
+            .unwrap_or_else(|| PathBuf::from("constraints.toml")),
+        design_path
+            .parent()
+            .and_then(|p| p.parent())
+            .map(|hw| hw.join("constraints.toml"))
+            .unwrap_or_else(|| PathBuf::from("constraints.toml")),
+    ];
+    let constraints_path = candidates.iter().find(|p| p.exists()).cloned();
+    if let Some(cp) = constraints_path {
+        eprintln!("pipeline: loading constraints from {}", cp.display());
+        if let Err(e) = designgraph::toml_parser::load_constraints(&mut design, &cp) {
             eprintln!("warning: failed to load constraints: {e}");
         }
     } else {
         eprintln!(
-            "pipeline: no constraints.toml found at {}",
-            constraints_path.display()
+            "pipeline: no constraints.toml found (checked: {})",
+            candidates
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
 

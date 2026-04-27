@@ -9,6 +9,12 @@
 
 set -euo pipefail
 
+# Make 3D model lookups deterministic across machines.
+export KICAD9_3DMODEL_DIR="${KICAD9_3DMODEL_DIR:-/usr/share/kicad/3dmodels}"
+# Project-bundled STEP models that aren't shipped with KiCad.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+export KVM_LOCAL_3DMODEL_DIR="${KVM_LOCAL_3DMODEL_DIR:-$SCRIPT_DIR/../../hardware/3dmodels}"
+
 PCB="$1"
 SITE="$2"
 SLUG="$3"

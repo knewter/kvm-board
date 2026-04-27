@@ -1,0 +1,397 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-04-26T21:20:18",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.99.0",
+    "schematic_parity": [],
+    "source": "door-sec.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 1.0000 mm",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 98.44
+                    },
+                    "uuid": "26629d7a-8a33-49a0-98c3-b311abee2c31"
+                },
+                {
+                    "description": "NPTH pad of J4",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 98.44
+                    },
+                    "uuid": "23cb805d-f730-4860-9b60-e02aee94cec9"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Tracks crossing",
+            "items": [
+                {
+                    "description": "Track [/ds/Q1_GATE] on F.Cu, length 12.5871 mm",
+                    "pos": {
+                        "x": 26.5105,
+                        "y": 49.9687
+                    },
+                    "uuid": "6088a2b8-0a1c-4032-88aa-4931a76f9955"
+                },
+                {
+                    "description": "Track [+12V] on F.Cu, length 34.6902 mm",
+                    "pos": {
+                        "x": 37.9955,
+                        "y": 32.9997
+                    },
+                    "uuid": "a347c3c8-3e70-464d-9489-34cf09471b9e"
+                }
+            ],
+            "severity": "error",
+            "type": "tracks_crossing"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 1.0000 mm",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 1.56
+                    },
+                    "uuid": "c013ccd0-67f9-4582-bba9-6ca77480f8ec"
+                },
+                {
+                    "description": "NPTH pad of J3",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 1.56
+                    },
+                    "uuid": "ddac7e4c-3f83-4baa-a220-ff174e9e4be3"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 1.5400 mm",
+                    "pos": {
+                        "x": 15.0,
+                        "y": 1.56
+                    },
+                    "uuid": "cb3b546d-dff3-494d-86d1-8e1f6a92e06b"
+                },
+                {
+                    "description": "NPTH pad of J3",
+                    "pos": {
+                        "x": 13.46,
+                        "y": 1.56
+                    },
+                    "uuid": "e354331d-83da-470c-b947-8f51f34fcb74"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [REED_SENSE] on F.Cu, length 1.5400 mm",
+                    "pos": {
+                        "x": 40.0,
+                        "y": 98.44
+                    },
+                    "uuid": "096e8291-d0ac-41ae-b656-e352b66f7503"
+                },
+                {
+                    "description": "NPTH pad of J5",
+                    "pos": {
+                        "x": 40.0,
+                        "y": 98.44
+                    },
+                    "uuid": "02f42e42-3a84-483e-9c94-c99fc501d93d"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 2.5400 mm",
+                    "pos": {
+                        "x": 13.46,
+                        "y": 1.56
+                    },
+                    "uuid": "1e132488-e8be-4f46-b618-585e2cd5fc66"
+                },
+                {
+                    "description": "NPTH pad of J3",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 1.56
+                    },
+                    "uuid": "ddac7e4c-3f83-4baa-a220-ff174e9e4be3"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 0.8250 mm",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 1.56
+                    },
+                    "uuid": "e22771d9-8e36-476e-a0e8-f4fdb11f0141"
+                },
+                {
+                    "description": "NPTH pad of J3",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 1.56
+                    },
+                    "uuid": "ddac7e4c-3f83-4baa-a220-ff174e9e4be3"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [REED_SENSE] on F.Cu, length 1.0000 mm",
+                    "pos": {
+                        "x": 41.54,
+                        "y": 98.44
+                    },
+                    "uuid": "363dfc96-5710-43b0-8373-5ab2971048b3"
+                },
+                {
+                    "description": "NPTH pad of J5",
+                    "pos": {
+                        "x": 42.54,
+                        "y": 98.44
+                    },
+                    "uuid": "05c0b69f-95e9-411c-83ca-38914f327bbe"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [REED_SENSE] on F.Cu, length 0.8250 mm",
+                    "pos": {
+                        "x": 40.0,
+                        "y": 97.615
+                    },
+                    "uuid": "a41cbf55-95f9-4b51-abf2-7733001059d6"
+                },
+                {
+                    "description": "NPTH pad of J5",
+                    "pos": {
+                        "x": 40.0,
+                        "y": 98.44
+                    },
+                    "uuid": "02f42e42-3a84-483e-9c94-c99fc501d93d"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 2.0000 mm",
+                    "pos": {
+                        "x": 19.9542,
+                        "y": 97.0258
+                    },
+                    "uuid": "396cf311-21d1-4fec-8ee5-adb567971e66"
+                },
+                {
+                    "description": "NPTH pad of J4",
+                    "pos": {
+                        "x": 18.54,
+                        "y": 98.44
+                    },
+                    "uuid": "9223f941-416d-44e2-8ed3-d204a864cf05"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 1.0000 mm",
+                    "pos": {
+                        "x": 18.54,
+                        "y": 98.44
+                    },
+                    "uuid": "1849b416-d708-42da-a6b3-3e9f56fd0a61"
+                },
+                {
+                    "description": "NPTH pad of J4",
+                    "pos": {
+                        "x": 18.54,
+                        "y": 98.44
+                    },
+                    "uuid": "9223f941-416d-44e2-8ed3-d204a864cf05"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [+12V] on F.Cu, length 1.5400 mm",
+                    "pos": {
+                        "x": 17.54,
+                        "y": 98.44
+                    },
+                    "uuid": "cffcb92a-ef33-44fb-94ac-fa63a83cf0a2"
+                },
+                {
+                    "description": "NPTH pad of J4",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 98.44
+                    },
+                    "uuid": "23cb805d-f730-4860-9b60-e02aee94cec9"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    "uuid": "441756b0-e4a7-4a54-9b5f-c9e4facf02ac"
+                },
+                {
+                    "description": "Polygon of J3 on F.Silkscreen",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 0.53
+                    },
+                    "uuid": "3b3f84b3-1456-4ad6-9662-9a50812e099f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 100.0
+                    },
+                    "uuid": "8b21ca43-19ac-4958-a3e3-0edb925b430a"
+                },
+                {
+                    "description": "Polygon of J4 on F.Silkscreen",
+                    "pos": {
+                        "x": 16.0,
+                        "y": 99.47
+                    },
+                    "uuid": "bcba4b09-9413-4971-8187-b235312a1a1f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 80.0,
+                        "y": 100.0
+                    },
+                    "uuid": "8b21ca43-19ac-4958-a3e3-0edb925b430a"
+                },
+                {
+                    "description": "Polygon of J5 on F.Silkscreen",
+                    "pos": {
+                        "x": 40.0,
+                        "y": 99.47
+                    },
+                    "uuid": "611fa012-3ad6-4859-b4f5-ba172455ae27"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Track has unconnected end",
+            "items": [
+                {
+                    "description": "Track [REED_SENSE] on F.Cu, length 1.0000 mm",
+                    "pos": {
+                        "x": 41.54,
+                        "y": 98.44
+                    },
+                    "uuid": "363dfc96-5710-43b0-8373-5ab2971048b3"
+                }
+            ],
+            "severity": "warning",
+            "type": "track_dangling"
+        }
+    ]
+}

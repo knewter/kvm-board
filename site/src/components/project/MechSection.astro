@@ -109,15 +109,27 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
       {project.placement && mech?.xray && mech.xray.find(l => l.id === 'fcu') && (
         <div class="mt-8 border border-base-300">
           <div class="flex items-center justify-between p-3 border-b border-base-300">
-            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Component Map</div>
-            <div class="text-[0.55rem] uppercase tracking-[0.1em] opacity-40">Hover BOM rows or this map → highlight</div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Component Map · Dimensions</div>
+            <div class="flex items-center gap-3 text-[0.55rem] uppercase tracking-[0.1em] opacity-40">
+              <label class="cursor-pointer flex items-center gap-1">
+                <input id="mech-dim-toggle" type="checkbox" checked class="checkbox checkbox-xs checkbox-primary" />
+                Dimensions
+              </label>
+              <span class="opacity-50">Hover BOM ↔ Map</span>
+            </div>
           </div>
           <div class="relative bg-base-200">
+            {(() => {
+              const b = project.placement.board;
+              // Pad viewBox to leave room for dimension lines (10% on each side)
+              const pad = Math.max(b.width, b.height) * 0.08;
+              const vb = `${b.x_min - pad} ${b.y_min - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`;
+              return (
             <svg
-              viewBox={`${project.placement.board.x_min} ${project.placement.board.y_min} ${project.placement.board.width} ${project.placement.board.height}`}
+              viewBox={vb}
               preserveAspectRatio="xMidYMid meet"
               class="w-full block"
-              style="aspect-ratio: var(--map-aspect, 1.0);"
+              style={`aspect-ratio: ${(b.width + 2 * pad) / (b.height + 2 * pad)};`}
             >
               <rect
                 x={project.placement.board.x_min}
@@ -128,6 +140,38 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                 stroke="#7a9c64"
                 stroke-width="0.25"
               />
+              <g id="mech-dimensions" data-dim style={`font-family: 'JetBrains Mono', monospace; font-size: ${pad * 0.35}px;`}>
+                {(() => {
+                  const tick = pad * 0.25;
+                  const off = pad * 0.5;
+                  const x0 = b.x_min, x1 = b.x_min + b.width;
+                  const y0 = b.y_min, y1 = b.y_min + b.height;
+                  const wTxtX = (x0 + x1) / 2;
+                  const hTxtY = (y0 + y1) / 2;
+                  const stroke = '#7a9c64';
+                  const strokeW = pad * 0.04;
+                  return (
+                    <>
+                      {/* Width — top */}
+                      <line x1={x0} y1={y0 - off} x2={x1} y2={y0 - off} stroke={stroke} stroke-width={strokeW} />
+                      <line x1={x0} y1={y0 - off - tick / 2} x2={x0} y2={y0 - off + tick / 2} stroke={stroke} stroke-width={strokeW} />
+                      <line x1={x1} y1={y0 - off - tick / 2} x2={x1} y2={y0 - off + tick / 2} stroke={stroke} stroke-width={strokeW} />
+                      {/* leader lines down to board */}
+                      <line x1={x0} y1={y0 - off + tick / 2} x2={x0} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
+                      <line x1={x1} y1={y0 - off + tick / 2} x2={x1} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
+                      <text x={wTxtX} y={y0 - off - tick * 0.5} fill={stroke} text-anchor="middle">{b.width.toFixed(1)} mm</text>
+
+                      {/* Height — right */}
+                      <line x1={x1 + off} y1={y0} x2={x1 + off} y2={y1} stroke={stroke} stroke-width={strokeW} />
+                      <line x1={x1 + off - tick / 2} y1={y0} x2={x1 + off + tick / 2} y2={y0} stroke={stroke} stroke-width={strokeW} />
+                      <line x1={x1 + off - tick / 2} y1={y1} x2={x1 + off + tick / 2} y2={y1} stroke={stroke} stroke-width={strokeW} />
+                      <line x1={x1 + off - tick / 2} y1={y0} x2={x1} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
+                      <line x1={x1 + off - tick / 2} y1={y1} x2={x1} y2={y1} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
+                      <text x={x1 + off + tick * 0.6} y={hTxtY} fill={stroke} text-anchor="start" dominant-baseline="middle" transform={`rotate(90 ${x1 + off + tick * 0.6} ${hTxtY})`}>{b.height.toFixed(1)} mm</text>
+                    </>
+                  );
+                })()}
+              </g>
               <g id="mech-pcb-overlay">
                 {Object.entries(project.placement.components).map(([ref, c]) => {
                   // Color-code by component letter prefix
@@ -163,6 +207,8 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                 })}
               </g>
             </svg>
+              );
+            })()}
             <style is:global>
               #mech-pcb-overlay .mech-overlay-rect:hover,
               #mech-pcb-overlay .mech-overlay-rect.bom-hover {
@@ -170,14 +216,17 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                 stroke: #fff !important;
                 stroke-width: 0.6 !important;
               }
+              #mech-dimensions[data-dim="off"] { display: none; }
             </style>
-            <script is:inline define:vars={{
-              w: project.placement.board.width,
-              h: project.placement.board.height,
-            }}>
+            <script is:inline>
               (function() {
-                const svg = document.querySelector('#mech-pcb-overlay');
-                if (svg) svg.parentElement.style.setProperty('--map-aspect', String(w / h));
+                const cb = document.getElementById('mech-dim-toggle');
+                const grp = document.getElementById('mech-dimensions');
+                if (cb && grp) {
+                  cb.addEventListener('change', () => {
+                    grp.setAttribute('data-dim', cb.checked ? 'on' : 'off');
+                  });
+                }
               })();
             </script>
           </div>

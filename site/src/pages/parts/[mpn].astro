@@ -1,0 +1,54 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PinoutDiagram from '../../components/PinoutDiagram.astro';
+import DatasheetModal from '../../components/DatasheetModal.astro';
+import { listPinoutMpns, getPinout, buildPartIndex } from '../../lib/projects';
+
+export function getStaticPaths() {
+  return listPinoutMpns().map((mpn) => ({ params: { mpn } }));
+}
+
+const { mpn } = Astro.params;
+const pinout = getPinout(mpn!);
+if (!pinout) {
+  return new Response('Not found', { status: 404 });
+}
+const part = buildPartIndex().find(p => p.mpn === mpn);
+---
+<Layout
+  title={`${pinout.name} pinout — KV Boards`}
+  description={pinout.description}
+>
+  <div class="max-w-[800px] mx-auto px-6 pt-12 pb-24">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+      <a href="/parts" class="hover:text-primary">← Parts</a>
+    </div>
+    <h1 class="display-serif text-[clamp(2rem,4vw,3rem)] font-light leading-[1.05] mb-2">{pinout.name}</h1>
+    {pinout.package && <div class="text-[0.65rem] uppercase tracking-[0.15em] opacity-50 mb-6">{pinout.package}</div>}
+
+    <PinoutDiagram pinout={pinout} />
+
+    {part && part.used_in.length > 0 && (
+      <section class="mt-8">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Used in</div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          {part.used_in.map(u => (
+            <a href={`/projects/${u.project_slug}#bom`} class="border border-base-300 hover:border-primary p-3 block">
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">{u.project_code}</div>
+              <div class="text-sm font-bold">{u.project_name}</div>
+              <div class="text-[0.6rem] opacity-50 mt-1">{u.refs} · ×{u.qty}</div>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {part?.datasheet && (
+      <div class="mt-8 flex gap-3">
+        <a class="text-[0.6rem] font-bold uppercase tracking-[0.15em] px-3 py-2 border border-base-300 hover:border-primary hover:text-primary" data-datasheet={part.datasheet} data-datasheet-mpn={part.mpn} href={part.datasheet}>↗ Datasheet</a>
+        {part.lcsc && <a class="text-[0.6rem] font-bold uppercase tracking-[0.15em] px-3 py-2 border border-base-300 hover:border-primary hover:text-primary" href={part.lcsc}>↗ LCSC</a>}
+      </div>
+    )}
+  </div>
+  <DatasheetModal />
+</Layout>

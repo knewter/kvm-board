@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DatasheetModal from '../components/DatasheetModal.astro';
 import { buildPartIndex } from '../lib/projects';
 
 const parts = buildPartIndex();
@@ -84,7 +85,8 @@ const categories = [...new Set(parts.map((p) => p.category).filter(Boolean))].so
                 </div>
               </td>
               <td class="text-[0.6rem] space-x-2 align-top">
-                {p.datasheet && <a href={p.datasheet} class="text-primary hover:underline">DS</a>}
+                {p.has_pinout && <a href={`/parts/${p.mpn}`} class="text-success font-bold hover:underline">PIN</a>}
+                {p.datasheet && <a href={p.datasheet} class="text-primary hover:underline" data-datasheet={p.datasheet} data-datasheet-mpn={p.mpn}>DS</a>}
                 {p.lcsc && <a href={p.lcsc} class="text-primary hover:underline">LCSC</a>}
               </td>
             </tr>
@@ -121,4 +123,5 @@ const categories = [...new Set(parts.map((p) => p.category).filter(Boolean))].so
       })();
     </script>
   </div>
+  <DatasheetModal />
 </Layout>

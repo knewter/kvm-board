@@ -2,6 +2,9 @@
 import Layout from '../layouts/Layout.astro';
 import ScreenshotViewer from '../components/ScreenshotViewer.astro';
 import BoardViewer from '../components/BoardViewer.astro';
+import { listProjects, statusBadgeClass } from '../lib/projects';
+
+const projects = listProjects().filter(p => p.slug !== 'kvm-board').slice(0, 6);
 ---
 <Layout>
   <!-- 3D board — fixed behind everything, portal-style -->
@@ -49,6 +52,43 @@ import BoardViewer from '../components/BoardViewer.astro';
     <!-- Theme button now in ThemeSelect component (via Layout) -->
 
     <!-- Divider -->
+    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+
+    <!-- Other projects in the catalog -->
+    {projects.length > 0 && (
+      <section class="mb-4">
+        <div class="flex items-end justify-between mb-5">
+          <div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-2">Catalog</div>
+            <h2 class="display-serif text-2xl font-light leading-tight">More open hardware projects</h2>
+            <p class="text-xs opacity-50 mt-1">Same pipeline. Each board is a single TOML.</p>
+          </div>
+          <a href="/projects" class="text-[0.6rem] font-bold uppercase tracking-[0.15em] text-primary hover:underline whitespace-nowrap">All projects →</a>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-px bg-base-300 border border-base-300">
+          {projects.map(p => (
+            <a href={`/projects/${p.slug}`} class="block bg-base-100 hover:bg-base-200 transition-colors group">
+              <div class="aspect-[4/3] bg-base-200 overflow-hidden">
+                {p.mech?.pcb_top ? (
+                  <img src={p.mech.pcb_top} alt={p.name} loading="lazy" class="w-full h-full object-cover" />
+                ) : (
+                  <div class="w-full h-full flex items-center justify-center text-[0.5rem] uppercase tracking-[0.2em] opacity-30">No render</div>
+                )}
+              </div>
+              <div class="p-3 border-t border-base-300">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">{p.code}</span>
+                  <span class={`text-[0.5rem] font-bold uppercase tracking-[0.1em] border px-1.5 py-px ${statusBadgeClass(p.status)}`}>{p.status}</span>
+                </div>
+                <div class="text-xs font-bold mb-0.5 group-hover:text-primary transition-colors">{p.name}</div>
+                <div class="text-[0.65rem] opacity-50 leading-snug">{p.tagline}</div>
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
     <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
 
     <!-- Specification -->

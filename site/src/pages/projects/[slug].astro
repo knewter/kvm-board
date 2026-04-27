@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import SectionNav from '../../components/project/SectionNav.astro';
+import DatasheetModal from '../../components/DatasheetModal.astro';
 import InfoSection from '../../components/project/InfoSection.astro';
 import BomSection from '../../components/project/BomSection.astro';
 import WiringSection from '../../components/project/WiringSection.astro';
@@ -150,7 +151,7 @@ const jsonLd = {
       </div>
     </section>
 
-    <SectionNav sections={sections} />
+    <SectionNav sections={sections} code={project.code} name={project.name} />
 
     <div class="space-y-20 pt-10 pb-24">
       <InfoSection project={project} />
@@ -187,4 +188,5 @@ const jsonLd = {
       update();
     })();
   </script>
+  <DatasheetModal />
 </Layout>

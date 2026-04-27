@@ -1,0 +1,34 @@
+# door-sec edge constraints — pin headers on side edges, terminal blocks on bottom
+
+[[edges]]
+ref = "ds.J1"   # ESP32 header L
+side = "left"
+align = "center"
+label = "ESP32"
+
+[[edges]]
+ref = "ds.J2"   # ESP32 header R
+side = "right"
+align = "center"
+label = "ESP32"
+
+[[edges]]
+ref = "ds.J3"   # 12V_IN
+side = "top"
+align = "flush"
+label = "12V"
+rotation = 180   # Phoenix wire entry +Y → -Y after 180° → toward top edge
+
+[[edges]]
+ref = "ds.J4"   # LATCH_OUT
+side = "bottom"
+align = "flush"
+label = "LATCH"
+rotation = 0     # Phoenix wire entry +Y → bottom edge
+
+[[edges]]
+ref = "ds.J5"   # REED_IN
+side = "bottom"
+align = "flush"
+label = "REED"
+rotation = 0

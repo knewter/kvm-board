@@ -1,0 +1,28 @@
+# relay4 edge constraints
+
+[[edges]]
+ref = "rl.J1"   # Logic in (1x6 header)
+side = "left"
+align = "center"
+label = "LOGIC"
+
+[[edges]]
+ref = "rl.J2"   # 5V_IN
+side = "top"
+align = "flush"
+label = "5V"
+rotation = 180
+
+[[edges]]
+ref = "rl.J3"   # RELAY_OUT_1
+side = "right"
+align = "center"
+label = "OUT1"
+rotation = 270   # Phoenix wire +Y → +X (right edge)
+
+[[edges]]
+ref = "rl.J4"   # RELAY_OUT_2
+side = "right"
+align = "center"
+label = "OUT2"
+rotation = 270

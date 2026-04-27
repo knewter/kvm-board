@@ -14,6 +14,9 @@ ref = "J1"
 value = "USB_C_Receptacle"
 footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
 mpn = "TYPE-C-31-M-12"
+# PCB-relative path. KiCad's stock footprint points at a model that is not
+# shipped in this environment, so reference the local copy.
+model = "3dmodels/Connector_USB.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
 
 # ── Output screw terminal ────────────────────────────────────────────
 

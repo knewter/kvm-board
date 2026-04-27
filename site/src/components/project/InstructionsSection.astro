@@ -6,7 +6,14 @@ interface Props {
 const { project } = Astro.props;
 ---
 <section id="instructions" class="scroll-mt-24">
-  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Instructions</div>
+  <div class="flex items-center justify-between mb-5">
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40">Instructions</div>
+    {project.instructions.length > 0 && (
+      <button id="print-guide-btn" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] px-2 py-1 border border-base-300 hover:border-primary hover:text-primary transition-colors no-print">
+        ↓ Print / PDF
+      </button>
+    )}
+  </div>
 
   {project.instructions.length === 0 ? (
     <div class="border border-base-300 border-dashed p-8 text-center text-xs opacity-40">
@@ -29,13 +36,78 @@ const { project } = Astro.props;
               </div>
             )}
           </div>
-          <ol class="p-4 space-y-2 list-decimal list-inside text-xs leading-relaxed">
-            {phase.steps.map((step) => (
-              <li class="opacity-70">{step}</li>
-            ))}
+          <ol class="p-4 space-y-3 list-decimal list-inside text-xs leading-relaxed">
+            {phase.steps.map((step) => {
+              const s = typeof step === 'string' ? { text: step } : step;
+              return (
+                <li class="opacity-70">
+                  <span>{s.text}</span>
+                  {s.image && (
+                    <figure class="mt-2 ml-4 inline-block max-w-[440px] border border-base-300">
+                      <img src={s.image} alt={s.caption ?? s.text} loading="lazy" class="w-full h-auto block" />
+                      {s.caption && (
+                        <figcaption class="text-[0.55rem] uppercase tracking-[0.1em] opacity-40 p-2 border-t border-base-300">{s.caption}</figcaption>
+                      )}
+                    </figure>
+                  )}
+                </li>
+              );
+            })}
           </ol>
+          {phase.photos && phase.photos.length > 0 && (
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-px bg-base-300 border-t border-base-300">
+              {phase.photos.map((p) => (
+                <a href={p} class="block aspect-[4/3] overflow-hidden">
+                  <img src={p} alt="" loading="lazy" class="w-full h-full object-cover hover:scale-105 transition-transform" />
+                </a>
+              ))}
+            </div>
+          )}
         </li>
       ))}
     </ol>
   )}
+  <script is:inline>
+    (function() {
+      const btn = document.getElementById('print-guide-btn');
+      if (btn) btn.addEventListener('click', () => {
+        document.body.classList.add('print-mode');
+        // Short delay to let layout settle before printing
+        setTimeout(() => {
+          window.print();
+          document.body.classList.remove('print-mode');
+        }, 50);
+      });
+    })();
+  </script>
+  <style is:global>
+    @media print {
+      /* Hide everything except the project header + #instructions */
+      body > nav, body > div.bg-warning\/10, #board-portal,
+      #ds-modal, .no-print, [data-active-section]::after { display: none !important; }
+      #info, #bom, #wiring, #mech { display: none !important; }
+      #instructions {
+        font-size: 11pt !important;
+        color: #000 !important;
+        background: #fff !important;
+      }
+      #instructions ol, #instructions li, #instructions section {
+        color: #000 !important;
+        opacity: 1 !important;
+        page-break-inside: avoid;
+      }
+      #instructions > ol > li {
+        page-break-inside: auto;
+        margin-bottom: 1.5rem;
+        border: 1px solid #888 !important;
+      }
+      #instructions img {
+        max-width: 60% !important;
+        height: auto !important;
+      }
+      a { color: #000 !important; text-decoration: none !important; }
+      .display-serif { color: #000 !important; }
+    }
+    body.print-mode { background: #fff; }
+  </style>
 </section>

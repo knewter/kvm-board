@@ -58,9 +58,11 @@
   <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
     <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
     <p class="text-xs font-light opacity-60 leading-relaxed">
-      The real placer does exactly this with <strong class="font-semibold opacity-80">40+ components and 100+ nets simultaneously</strong>.
-      PyTorch computes all gradients in one pass via autograd. The weights are scheduled —
-      density starts low (let things cluster) and ramps up (force spreading).
+      The real placer does exactly this with <strong class="font-semibold opacity-80">~40 components and ~150 nets simultaneously</strong>,
+      written in Rust (<code class="bg-base-200 px-1 border border-base-300 text-[0.7rem]">crates/placer</code>) with hand-derived
+      analytical gradients — no autograd needed. The weights are <em>not</em> manually scheduled:
+      density weight is closed-loop on overflow (Section 10), and γ doubles every 400 iterations
+      whenever overflow is improving (Section 7).
     </p>
   </div>
 </section>

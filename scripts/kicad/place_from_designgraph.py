@@ -15,14 +15,117 @@ import sys
 import time
 from pathlib import Path
 
-import torch
-
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 from designgraph_bridge import PlacerInput, footprint_size_mm
 from board_config import BoardConfig
 from placer.netlist import Netlist
+
+
+def _pack_intervals_1d(
+    items: list[tuple[int, float, float]],
+    *,
+    axis_min: float,
+    axis_max: float,
+    gap: float,
+) -> dict[int, float]:
+    """Pack fixed-edge component centers on one axis without overlap.
+
+    Each item is ``(idx, desired_center, half_extent)``. The pass preserves
+    order by desired position and only moves components along the constrained
+    edge axis. If the requested gap cannot fit, it degrades to the largest
+    non-negative gap that does fit rather than allowing overlap.
+    """
+    if not items:
+        return {}
+    ordered = sorted(items, key=lambda item: item[1])
+    span = axis_max - axis_min
+    total_width = sum(2.0 * half for _, _, half in ordered)
+    if len(ordered) > 1:
+        gap = min(gap, max(0.0, (span - total_width) / (len(ordered) - 1)))
+    else:
+        gap = 0.0
+
+    centers = [
+        max(axis_min + half, min(axis_max - half, desired))
+        for _, desired, half in ordered
+    ]
+
+    for i in range(1, len(ordered)):
+        _, _, prev_half = ordered[i - 1]
+        _, _, half = ordered[i]
+        centers[i] = max(centers[i], centers[i - 1] + prev_half + half + gap)
+
+    overflow = centers[-1] + ordered[-1][2] - axis_max
+    if overflow > 0:
+        centers[-1] -= overflow
+        for i in range(len(ordered) - 2, -1, -1):
+            _, _, half = ordered[i]
+            _, _, next_half = ordered[i + 1]
+            centers[i] = min(centers[i], centers[i + 1] - half - next_half - gap)
+
+    underflow = axis_min - (centers[0] - ordered[0][2])
+    if underflow > 0:
+        centers = [center + underflow for center in centers]
+
+    return {idx: center for (idx, _, _), center in zip(ordered, centers)}
+
+
+def _legalize_edge_connectors(
+    result: dict[str, tuple[float, float, float]],
+    pi: PlacerInput,
+    cfg: BoardConfig,
+) -> None:
+    """Keep same-edge connectors from overlapping after edge snapping.
+
+    Analytical placement is allowed to slide edge connectors for HPWL, but the
+    subsequent board-level legalization treats edge connectors as fixed. This
+    pass resolves collisions along each edge first, generically from constraints.
+    """
+    ref_to_idx = {r: i for i, r in enumerate(pi.kicad_refs)}
+    by_side: dict[str, list[tuple[int, str]]] = {}
+    for ec in pi.edge_constraints:
+        kref = ec.get("ref", "")
+        if kref in ref_to_idx:
+            by_side.setdefault(ec.get("side", "top"), []).append((ref_to_idx[kref], kref))
+
+    gap = max(0.2, getattr(cfg, "min_component_clearance", 0.5))
+    for side, refs in by_side.items():
+        if len(refs) < 2:
+            continue
+        if side in ("top", "bottom"):
+            items = []
+            for idx, _ in refs:
+                comp_ref = pi.comp_refs[idx]
+                x, _, _ = result[comp_ref]
+                items.append((idx, x, pi.comp_widths[idx] / 2.0))
+            packed = _pack_intervals_1d(
+                items,
+                axis_min=cfg.edge_margin,
+                axis_max=cfg.width - cfg.edge_margin,
+                gap=gap,
+            )
+            for idx, x in packed.items():
+                comp_ref = pi.comp_refs[idx]
+                _, y, rot = result[comp_ref]
+                result[comp_ref] = (x, y, rot)
+        elif side in ("left", "right"):
+            items = []
+            for idx, _ in refs:
+                comp_ref = pi.comp_refs[idx]
+                _, y, _ = result[comp_ref]
+                items.append((idx, y, pi.comp_heights[idx] / 2.0))
+            packed = _pack_intervals_1d(
+                items,
+                axis_min=cfg.edge_margin,
+                axis_max=cfg.height - cfg.edge_margin,
+                gap=gap,
+            )
+            for idx, y in packed.items():
+                comp_ref = pi.comp_refs[idx]
+                x, _, rot = result[comp_ref]
+                result[comp_ref] = (x, y, rot)
 
 
 def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
@@ -95,6 +198,54 @@ def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
     return netlist
 
 
+def _component_span(pi: PlacerInput, idx: int) -> float:
+    """Conservative center-to-edge span for proximity constraints."""
+    return max(pi.comp_widths[idx], pi.comp_heights[idx]) / 2.0
+
+
+def _add_near_pair(
+    pair_limits: dict[tuple[int, int], float],
+    a: int,
+    b: int,
+    max_distance: float,
+) -> None:
+    if a == b:
+        return
+    key = (a, b) if a < b else (b, a)
+    pair_limits[key] = min(pair_limits.get(key, max_distance), max_distance)
+
+
+def _group_near_pairs(
+    pi: PlacerInput,
+    ref_to_idx: dict[str, int],
+) -> dict[tuple[int, int], float]:
+    """Translate declared component groups into analytical proximity pairs.
+
+    The older constraint file has rich ``[[groups]]`` metadata, but the fast
+    analytical placer only understands pairwise near constraints. This bridges
+    that gap without hard-coding any refs or nets: group members are kept near
+    their first listed member and near their adjacent listed neighbors.
+    """
+    pair_limits: dict[tuple[int, int], float] = {}
+    for group in pi.group_constraints:
+        refs = [ref for ref in group.get("refs", []) if ref in ref_to_idx]
+        if len(refs) < 2:
+            continue
+        spacing = float(group.get("spacing", 2.0))
+        indices = [ref_to_idx[ref] for ref in refs]
+
+        def limit(a: int, b: int) -> float:
+            body_allowance = _component_span(pi, a) + _component_span(pi, b)
+            return max(3.0, min(25.0, body_allowance + spacing + 2.0))
+
+        anchor = indices[0]
+        for idx in indices[1:]:
+            _add_near_pair(pair_limits, anchor, idx, limit(anchor, idx))
+        for a, b in zip(indices, indices[1:]):
+            _add_near_pair(pair_limits, a, b, limit(a, b))
+    return pair_limits
+
+
 def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None, prev_positions: dict[str, tuple[float, float]] | None = None) -> dict[str, tuple[float, float]]:
     """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
 
@@ -107,15 +258,27 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
     fixed_mask = [False] * len(pi.comp_refs)
 
     # Near constraints
-    near_pairs = []
-    near_max_dists = []
+    pair_limits: dict[tuple[int, int], float] = {}
     ref_to_idx = {r: i for i, r in enumerate(pi.kicad_refs)}
     for nc in pi.near_constraints:
         ref = nc.get("ref", "")
         target = nc.get("target", "")
         if ref in ref_to_idx and target in ref_to_idx:
-            near_pairs.append((ref_to_idx[ref], ref_to_idx[target]))
-            near_max_dists.append(nc.get("max_distance", 10.0))
+            _add_near_pair(
+                pair_limits,
+                ref_to_idx[ref],
+                ref_to_idx[target],
+                float(nc.get("max_distance", 10.0)),
+            )
+
+    group_pairs = _group_near_pairs(pi, ref_to_idx)
+    for pair, max_distance in group_pairs.items():
+        pair_limits[pair] = min(pair_limits.get(pair, max_distance), max_distance)
+    if group_pairs:
+        print(f"  Group proximity: {len(group_pairs)} pairs from {len(pi.group_constraints)} groups")
+
+    near_pairs = list(pair_limits.keys())
+    near_max_dists = [pair_limits[pair] for pair in near_pairs]
 
     # Compute initial positions for edge-constrained components
     initial_positions: dict[int, tuple[float, float]] = {}
@@ -291,6 +454,8 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
         x = max(x_min, min(x, x_max))
         y = max(y_min, min(y, y_max))
         result[comp_ref] = (x, y, rot)
+
+    _legalize_edge_connectors(result, pi, cfg)
 
     # Apply module constraints: pair headers side by side.
     # spacing = distance between the two header rows (module width).

@@ -1,5 +1,6 @@
 ---
 import type { Project } from '../../lib/projects';
+import { stockBadgeClass, stockBadgeLabel } from '../../lib/projects';
 interface Props {
   project: Project;
 }
@@ -9,6 +10,7 @@ const total = project.bom.reduce(
   0,
 );
 const hasPricing = project.bom.some((r) => r.unit_price_usd != null);
+const hasStock = project.bom.some((r) => r.stock != null);
 const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean))].sort() as string[];
 ---
 <section id="bom" class="scroll-mt-24">
@@ -58,6 +60,7 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
               <th class="text-right">Qty</th>
               {hasPricing && <th class="text-right">Unit</th>}
               {hasPricing && <th class="text-right">Ext</th>}
+              {hasStock && <th>Stock</th>}
               <th>Links</th>
             </tr>
           </thead>
@@ -81,8 +84,19 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
                       : '—'}
                   </td>
                 )}
+                {hasStock && (
+                  <td class="text-[0.55rem]">
+                    {row.stock ? (
+                      <span class={`inline-block border px-1.5 py-0.5 font-bold uppercase tracking-[0.1em] ${stockBadgeClass(row.stock)}`} title={row.stock_qty != null ? `${row.stock_qty} avail` : undefined}>
+                        {stockBadgeLabel(row.stock)}
+                      </span>
+                    ) : (<span class="opacity-30">—</span>)}
+                  </td>
+                )}
                 <td class="text-[0.6rem] space-x-2">
-                  {row.datasheet && <a href={row.datasheet} class="text-primary hover:underline">DS</a>}
+                  {row.datasheet && (
+                    <a href={row.datasheet} class="text-primary hover:underline" data-datasheet={row.datasheet} data-datasheet-mpn={row.mpn}>DS</a>
+                  )}
                   {row.mouser && <a href={row.mouser} class="text-primary hover:underline">M</a>}
                   {row.digikey && <a href={row.digikey} class="text-primary hover:underline">D</a>}
                   {row.lcsc && <a href={row.lcsc} class="text-primary hover:underline">L</a>}
@@ -96,6 +110,7 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
                 <td colspan={5} class="text-right opacity-50">Total</td>
                 <td></td>
                 <td class="text-right tabular-nums">${total.toFixed(2)}</td>
+                {hasStock && <td></td>}
                 <td></td>
               </tr>
             </tfoot>

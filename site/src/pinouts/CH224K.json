@@ -1,0 +1,26 @@
+{
+  "name": "CH224K",
+  "package": "SOP-8",
+  "description": "USB-C PD3.0 sink trigger IC. CFG1/CFG2/CFG3 strapping selects 5V/9V/12V/15V/20V output.",
+  "pins": {
+    "left":  [
+      { "n": 1, "name": "VDD",  "kind": "power", "note": "VBUS sense input" },
+      { "n": 2, "name": "PG",   "kind": "out",   "note": "Power-good open drain" },
+      { "n": 3, "name": "GND",  "kind": "gnd"  },
+      { "n": 4, "name": "CC2",  "kind": "io",   "note": "USB-C CC line" }
+    ],
+    "right": [
+      { "n": 8, "name": "CFG1", "kind": "io", "note": "Voltage select strap" },
+      { "n": 7, "name": "CFG2", "kind": "io", "note": "Voltage select strap" },
+      { "n": 6, "name": "CFG3", "kind": "io", "note": "Voltage select strap" },
+      { "n": 5, "name": "CC1",  "kind": "io", "note": "USB-C CC line" }
+    ]
+  },
+  "voltage_table": [
+    { "vout": "5V",  "cfg1": "NC",  "cfg2": "NC",   "cfg3": "NC" },
+    { "vout": "9V",  "cfg1": "NC",  "cfg2": "NC",   "cfg3": "GND (10k)" },
+    { "vout": "12V", "cfg1": "NC",  "cfg2": "GND (4.7k)", "cfg3": "NC" },
+    { "vout": "15V", "cfg1": "NC",  "cfg2": "GND (1k)",   "cfg3": "GND (1k)" },
+    { "vout": "20V", "cfg1": "GND", "cfg2": "NC",   "cfg3": "NC" }
+  ]
+}

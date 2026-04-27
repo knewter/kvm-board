@@ -1,0 +1,24 @@
+# pd-trigger placement constraints
+# Pin connectors to board edges so cables / wires can be inserted from outside.
+#
+# `side`     — which board edge (top/bottom/left/right)
+# `align`    — pcb_edge_marker (overhang past edge), flush, inset, center
+# `rotation` — explicit rotation in degrees (otherwise derived from `side`)
+
+[[edges]]
+ref = "pd.J1"
+side = "top"
+align = "flush"
+label = "USB-C IN"
+# USB_C_Receptacle_HRO_TYPE-C-31-M-12: at rot 0 the cable mating face is at +Y.
+# To put the mating face at the TOP board edge (board -Y direction) we need 180°.
+rotation = 180
+
+[[edges]]
+ref = "pd.J2"
+side = "bottom"
+align = "flush"
+label = "VOUT"
+# Phoenix MPT_2P horizontal: at rot 0 the wire-entry holes are at +Y.
+# For wires to exit the BOTTOM board edge (board +Y direction), rotation 0 works.
+rotation = 0

@@ -1,0 +1,46 @@
+{
+  "counts_by_kind": {
+    "main_route_failed": 3
+  },
+  "failed_nets": [],
+  "failure_record_count": 3,
+  "fragment_nets": 9,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 26.9488,
+        "y": 32.838
+      },
+      "net_name": "/ds/LED_RES_TO_LED_A",
+      "stage": "pathfinder.order0.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 26.9488,
+        "y": 32.838
+      },
+      "net_name": "/ds/LED_RES_TO_LED_A",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 26.9488,
+        "y": 32.838
+      },
+      "net_name": "/ds/LED_RES_TO_LED_A",
+      "stage": "pathfinder.order2.pass4"
+    }
+  ]
+}

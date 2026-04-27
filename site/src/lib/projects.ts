@@ -24,6 +24,8 @@ export interface FeatureCard {
   description: string;
 }
 
+export type StockStatus = 'in' | 'low' | 'oos' | 'unknown';
+
 export interface BomRow {
   ref: string;
   mpn: string;
@@ -35,6 +37,26 @@ export interface BomRow {
   lcsc?: string;
   datasheet?: string;
   unit_price_usd?: number;
+  stock?: StockStatus;
+  stock_qty?: number;
+}
+
+export function stockBadgeClass(s: StockStatus | undefined): string {
+  switch (s) {
+    case 'in':  return 'text-success border-success/40 bg-success/10';
+    case 'low': return 'text-warning border-warning/40 bg-warning/10';
+    case 'oos': return 'text-error border-error/40 bg-error/10';
+    default:    return 'opacity-40 border-base-300';
+  }
+}
+
+export function stockBadgeLabel(s: StockStatus | undefined): string {
+  switch (s) {
+    case 'in':  return 'In stock';
+    case 'low': return 'Low';
+    case 'oos': return 'Out';
+    default:    return '—';
+  }
 }
 
 export interface WiringSheet {
@@ -85,10 +107,17 @@ export interface Placement {
   components: Record<string, ComponentPlacement>;
 }
 
+export interface InstructionStep {
+  text: string;
+  image?: string;
+  caption?: string;
+}
+
 export interface InstructionPhase {
   phase: string;
-  steps: string[];
+  steps: (string | InstructionStep)[];
   tools?: string[];
+  photos?: string[];
 }
 
 export interface StatusItem {
@@ -293,6 +322,8 @@ function parseBomCsv(text: string): BomRow[] {
   const dsIdx = idx('datasheet');
   const priceIdx = idx('unit price (usd)', 'unit price', 'price');
   const catIdx = idx('category');
+  const stockIdx = idx('stock', 'stock_status', 'stock status');
+  const stockQtyIdx = idx('stock_qty', 'stock qty', 'available');
 
   const rows: BomRow[] = [];
   for (let li = 1; li < lines.length; li++) {
@@ -309,6 +340,18 @@ function parseBomCsv(text: string): BomRow[] {
     const priceRaw = priceIdx !== -1 ? c[priceIdx].trim() : '';
     const cat = catIdx !== -1 ? c[catIdx] : (fp ?? undefined);
 
+    const stockRaw = stockIdx !== -1 ? c[stockIdx].trim().toLowerCase() : '';
+    const stockQtyRaw = stockQtyIdx !== -1 ? c[stockQtyIdx].trim() : '';
+    let stock: StockStatus | undefined;
+    if (stockRaw === 'in' || stockRaw === 'in_stock' || stockRaw === 'in stock') stock = 'in';
+    else if (stockRaw === 'low') stock = 'low';
+    else if (stockRaw === 'oos' || stockRaw === 'out' || stockRaw === 'out_of_stock' || stockRaw === '0') stock = 'oos';
+    else if (stockRaw === 'unknown') stock = 'unknown';
+    const stockQty = stockQtyRaw ? parseInt(stockQtyRaw, 10) : undefined;
+    if (!stock && Number.isFinite(stockQty)) {
+      stock = (stockQty as number) === 0 ? 'oos' : (stockQty as number) < 100 ? 'low' : 'in';
+    }
+
     rows.push({
       ref: ref.replace(/^"|"$/g, ''),
       mpn: mpn.trim(),
@@ -318,6 +361,8 @@ function parseBomCsv(text: string): BomRow[] {
       lcsc: lcscRaw ? `https://www.lcsc.com/search?q=${encodeURIComponent(lcscRaw)}` : undefined,
       datasheet: dsRaw || undefined,
       unit_price_usd: priceRaw ? parseFloat(priceRaw) : undefined,
+      stock,
+      stock_qty: Number.isFinite(stockQty) ? (stockQty as number) : undefined,
     });
   }
   return rows;
@@ -344,6 +389,35 @@ export interface PartUsage {
   qty: number;
 }
 
+export interface PinoutPin {
+  n: number;
+  name: string;
+  kind?: string;
+  note?: string;
+}
+export interface Pinout {
+  name: string;
+  package?: string;
+  description?: string;
+  pins: { left: PinoutPin[]; right: PinoutPin[] };
+  voltage_table?: Record<string, string>[];
+}
+
+const pinoutModules = import.meta.glob<{ default: Pinout }>('../pinouts/*.json', { eager: true });
+const pinoutsByMpn = new Map<string, Pinout>();
+for (const [path, mod] of Object.entries(pinoutModules)) {
+  const mpn = path.split('/').pop()!.replace(/\.json$/, '');
+  pinoutsByMpn.set(mpn, mod.default);
+}
+
+export function getPinout(mpn: string): Pinout | undefined {
+  return pinoutsByMpn.get(mpn);
+}
+
+export function listPinoutMpns(): string[] {
+  return [...pinoutsByMpn.keys()];
+}
+
 export interface PartIndexRow {
   mpn: string;
   description: string;
@@ -353,6 +427,7 @@ export interface PartIndexRow {
   datasheet?: string;
   lcsc?: string;
   used_in: PartUsage[];
+  has_pinout?: boolean;
 }
 
 export function buildPartIndex(): PartIndexRow[] {
@@ -373,6 +448,7 @@ export function buildPartIndex(): PartIndexRow[] {
           datasheet: row.datasheet,
           lcsc: row.lcsc,
           used_in: [],
+          has_pinout: pinoutsByMpn.has(row.mpn),
         };
         byMpn.set(key, entry);
       }

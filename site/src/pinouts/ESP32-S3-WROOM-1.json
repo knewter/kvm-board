@@ -1,0 +1,41 @@
+{
+  "name": "ESP32-S3-WROOM-1",
+  "package": "Module 18×25.5mm",
+  "description": "Espressif Wi-Fi/BT MCU module. Xtensa LX7 dual-core, 512KB SRAM, configurable flash/PSRAM. Edge-castellated for SMD assembly.",
+  "pins": {
+    "left": [
+      { "n": 1,  "name": "GND",      "kind": "gnd" },
+      { "n": 2,  "name": "3V3",      "kind": "power" },
+      { "n": 3,  "name": "EN",       "kind": "in",   "note": "Reset (active low)" },
+      { "n": 4,  "name": "IO4",      "kind": "io" },
+      { "n": 5,  "name": "IO5",      "kind": "io" },
+      { "n": 6,  "name": "IO6",      "kind": "io" },
+      { "n": 7,  "name": "IO7",      "kind": "io" },
+      { "n": 8,  "name": "IO15",     "kind": "io" },
+      { "n": 9,  "name": "IO16",     "kind": "io" },
+      { "n": 10, "name": "IO17",     "kind": "io" },
+      { "n": 11, "name": "IO18",     "kind": "io" },
+      { "n": 12, "name": "IO8",      "kind": "io" },
+      { "n": 13, "name": "IO19",     "kind": "io",   "note": "USB D-" },
+      { "n": 14, "name": "IO20",     "kind": "io",   "note": "USB D+" },
+      { "n": 15, "name": "IO3",      "kind": "io",   "note": "Strap" }
+    ],
+    "right": [
+      { "n": 38, "name": "GND",      "kind": "gnd" },
+      { "n": 37, "name": "IO0",      "kind": "io",   "note": "Strap (boot)" },
+      { "n": 36, "name": "IO1",      "kind": "io" },
+      { "n": 35, "name": "IO2",      "kind": "io" },
+      { "n": 34, "name": "IO46",     "kind": "io",   "note": "Strap" },
+      { "n": 33, "name": "IO45",     "kind": "io",   "note": "Strap" },
+      { "n": 32, "name": "IO48",     "kind": "io" },
+      { "n": 31, "name": "IO47",     "kind": "io" },
+      { "n": 30, "name": "IO21",     "kind": "io" },
+      { "n": 29, "name": "RXD0",     "kind": "in",   "note": "U0 UART RX" },
+      { "n": 28, "name": "TXD0",     "kind": "out",  "note": "U0 UART TX" },
+      { "n": 27, "name": "IO40",     "kind": "io" },
+      { "n": 26, "name": "IO39",     "kind": "io" },
+      { "n": 25, "name": "IO38",     "kind": "io" },
+      { "n": 24, "name": "IO37",     "kind": "io" }
+    ]
+  }
+}

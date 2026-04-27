@@ -30,18 +30,22 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
     <div class="border-l-2 border-error pl-4 py-2">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">THE PROBLEM</div>
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        Given 40+ electronic components and a 100mm × 80mm circuit board,
-        find the position for each component that minimizes total wire length, avoids overlap,
-        and leaves room for the router to connect everything. Our V3 placer did this
-        sequentially — one component at a time — and achieved <strong class="font-semibold opacity-80">56% route completion</strong>.
+        Given ~40 electronic components — a 30-pin Milk-V Duo S, a 31-ball BGA video bridge,
+        an HDMI receptacle, USB and Ethernet jacks, regulators, capacitors — and a
+        <strong class="font-semibold opacity-80">120 × 92 mm</strong>, 4-layer board, find the position and rotation
+        for each part that minimizes total wire length, leaves the courtyard around every footprint clear,
+        and leaves enough room in every routing channel for a downstream router to actually finish the job.
       </p>
     </div>
     <div class="border-l-2 border-success pl-4 py-2">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">THE NEW APPROACH</div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">THE APPROACH</div>
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        Treat placement as a <strong class="font-semibold opacity-80">continuous optimization</strong> problem. Encode all
-        component positions as a vector of (x, y) coordinates. Define a differentiable
-        loss function. Use gradient descent to minimize it — adjusting <strong class="font-semibold opacity-80">all positions simultaneously</strong>.
+        Treat placement as a <strong class="font-semibold opacity-80">continuous optimization</strong> problem.
+        Encode all component positions as a vector of (x, y) coordinates. Define a differentiable
+        loss function — wirelength, density, near-pair springs, module-pair springs. Use
+        Nesterov-accelerated gradient descent to minimize it, adjusting
+        <strong class="font-semibold opacity-80">all positions simultaneously</strong>. Then hand the result
+        to a 3D product-graph router that knows how to escape BGAs and negotiate congestion.
       </p>
     </div>
     <div class="border-l-2 border-warning pl-4 py-2">
@@ -50,7 +54,8 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
         The real objectives (bounding-box wirelength, binary overlap detection,
         routing feasibility) are <strong class="font-semibold opacity-80">not differentiable</strong>. They have sharp corners and discontinuities.
         The art of analytical placement is finding smooth approximations — close enough for optimization,
-        smooth enough for gradient descent.
+        smooth enough for gradient descent — and pairing that with a router whose obstacle model
+        and search space are sharp enough to actually be DRC-clean.
       </p>
     </div>
   </div>
@@ -76,10 +81,25 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
         <a href="#s5" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">05 Bell-Shaped Basis</a>
       </div>
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">PART III — OPTIMIZATION</div>
-      <div class="grid grid-cols-3 gap-1 ml-3">
+      <div class="grid grid-cols-3 gap-1 mb-4 ml-3">
         <a href="#s6" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">06 Combined Objective</a>
         <a href="#s7" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">07 γ Scheduling</a>
         <a href="#s8" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">08 RUDY Congestion</a>
+      </div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">PART IV — THE FULL ENGINE</div>
+      <div class="grid grid-cols-3 gap-1 mb-4 ml-3">
+        <a href="#s9" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">09 Nesterov Loop</a>
+        <a href="#s10" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">10 ePlace Feedback</a>
+        <a href="#s11" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">11 L-Shape Inflation</a>
+        <a href="#s12" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">12 Constraints &amp; Legalize</a>
+      </div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">PART V — ROUTER HANDOFF</div>
+      <div class="grid grid-cols-3 gap-1 ml-3">
+        <a href="#s13" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">13 Capsule Obstacles</a>
+        <a href="#s14" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">14 Octilinear VG</a>
+        <a href="#s15" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">15 BGA Fanout</a>
+        <a href="#s16" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">16 Pathfinder Loop</a>
+        <a href="#s17" class="text-xs font-light opacity-50 hover:opacity-100 hover:text-primary transition-all border-l border-base-300 pl-3 py-1">17 Steiner &amp; Rip-up</a>
       </div>
     </div>
   </div>
@@ -145,6 +165,521 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
 
   <S8_RUDY />
 
+  <!-- ═══ PART IV: THE FULL ENGINE ═══ -->
+  <div class="mt-16 border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">PART IV — THE FULL ENGINE</div>
+  </div>
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-10">
+    Sections 1–8 introduced the building blocks in isolation. This part shows how they fit together
+    inside <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">crates/placer/</code>:
+    a Nesterov-accelerated outer loop, ePlace-style adaptive density weighting, an L-shape global router
+    interleaved as a routability proxy, and a constraint layer that handles edges, near-pairs, BGA
+    exclusion zones, and overlap legalization.
+  </p>
+
+  <!-- Section 9: Nesterov Loop -->
+  <section class="mb-16" id="s9">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">09 — NESTEROV LOOP</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Acceleration with Lookahead</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        Section 6 toggled a Nesterov checkbox. Here's what it actually does inside the placer.
+        Plain gradient descent sets <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">x ← x − η ∇L(x)</code>.
+        Nesterov adds momentum and — crucially — evaluates the gradient at a <em>lookahead</em>
+        point, not at the current position:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 font-normal text-[0.8rem] opacity-80 space-y-1">
+        <div>y ← x + β · v &nbsp;&nbsp;&nbsp;<span class="opacity-50">// lookahead</span></div>
+        <div>v ← β · v − η · ∇L(y) &nbsp;&nbsp;&nbsp;<span class="opacity-50">// velocity update</span></div>
+        <div>x ← x + v &nbsp;&nbsp;&nbsp;<span class="opacity-50">// step</span></div>
+      </div>
+      <p>
+        With <strong class="font-semibold opacity-80">β = 0.9</strong> and base learning rate
+        <strong class="font-semibold opacity-80">η = 50 µm/step</strong>, the placer takes ~2000 steps
+        to converge from a uniform-grid initialization. Two more tricks tame the gradient before it
+        reaches the velocity update:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 font-normal text-[0.8rem] opacity-80 space-y-1">
+        <div>g̃<sub>i</sub> = g<sub>i</sub> · √n / ‖g‖<sub>2</sub> &nbsp;&nbsp;&nbsp;<span class="opacity-50">// global L2 normalization</span></div>
+        <div>g̃<sub>i</sub> ← g̃<sub>i</sub> / √(pin_count<sub>i</sub>) &nbsp;&nbsp;&nbsp;<span class="opacity-50">// preconditioning</span></div>
+        <div>g̃<sub>i</sub> ← clamp(g̃<sub>i</sub>, ±5000 µm) &nbsp;&nbsp;&nbsp;<span class="opacity-50">// clip</span></div>
+      </div>
+      <p>
+        Preconditioning by <strong class="font-semibold opacity-80">√pin_count</strong> is the analog of
+        diagonal Hessian scaling — high-fanout components (the SoC, the BGA bridge) accumulate
+        gradient from many nets, so their step sizes need to be damped relative to two-pin caps.
+        Without it, the BGA shoots across the board on early iterations and the LSE landscape
+        loses any sense of locality.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        Lookahead lets momentum <strong class="font-semibold opacity-80">slow itself down</strong> as it
+        approaches a minimum — the gradient at <em>where you'll land</em> already points back, so the
+        next velocity update damps. This is what gives Nesterov its
+        O(1/k²) convergence on smooth-convex objectives, and what makes it the default in modern
+        analytical placers (RePlAce, DREAMPlace, Ripple).
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 10: ePlace Feedback -->
+  <section class="mb-16" id="s10">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">10 — EPLACE FEEDBACK</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Adaptive Density Weight</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        Section 6 hand-tuned <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">w<sub>dn</sub></code>.
+        The real placer doesn't — it uses ePlace-style feedback control, watching the
+        <strong class="font-semibold opacity-80">overflow</strong> metric:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+        <div class="font-normal text-[0.8rem] opacity-80">
+          overflow = Σ<sub>bins</sub> max(0, density<sub>bin</sub> − target) &nbsp;/&nbsp; (n<sub>bins</sub> · target)
+        </div>
+      </div>
+      <p>
+        Each iteration:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 font-normal text-[0.8rem] opacity-80 space-y-1">
+        <div>if overflow &gt; 0.20: &nbsp;&nbsp;w<sub>dn</sub> ← w<sub>dn</sub> · 1.02 &nbsp;&nbsp;&nbsp;<span class="opacity-50">// crowded — push harder</span></div>
+        <div>if overflow &lt; 0.05: &nbsp;&nbsp;w<sub>dn</sub> ← w<sub>dn</sub> · 0.98 &nbsp;&nbsp;&nbsp;<span class="opacity-50">// spread enough — relax</span></div>
+      </div>
+      <p>
+        This is a slow proportional controller — 2% per iteration. It interacts with the
+        γ schedule (Section 7) in a useful way: early iterations have low γ (smooth wirelength)
+        and low w<sub>dn</sub> (let things cluster); as γ doubles every 400 iterations, the wirelength
+        gradient sharpens, components want to collapse onto each other, overflow spikes, and
+        w<sub>dn</sub> ramps up to compensate. The two schedules are
+        <strong class="font-semibold opacity-80">implicitly coupled through the loss landscape</strong>.
+      </p>
+      <p>
+        The target density is <strong class="font-semibold opacity-80">0.5</strong> — half the board area
+        is component, half is breathing room for routes, vias, and silkscreen. Density is
+        accumulated into a 1 mm × 1 mm bin grid using the tent basis from Section 5.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        The hyperparameter you'd most want to tune is the one most sensitive to the board.
+        ePlace dodges this by making it a <strong class="font-semibold opacity-80">closed-loop variable</strong>:
+        the placer measures actual overflow and adjusts w<sub>dn</sub> to track a target. You set the
+        <em>density target</em>, not the <em>density weight</em>.
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 11: L-Shape Inflation -->
+  <section class="mb-16" id="s11">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">11 — L-SHAPE INFLATION</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Cheap Global Routing in the Loop</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        RUDY (Section 8) spreads each net's demand uniformly across its bbox. That's a fine
+        signal for placement steering, but it overestimates demand in corners and underestimates it
+        on the routing corridor itself. The placer also runs a
+        <strong class="font-semibold opacity-80">coarse L-shape global router</strong> that decomposes each
+        net into 2-pin segments and routes each segment as one of two L-bends:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 font-normal text-[0.8rem] opacity-80 space-y-1">
+        <div>L<sub>HV</sub>: (a<sub>x</sub>, a<sub>y</sub>) → (b<sub>x</sub>, a<sub>y</sub>) → (b<sub>x</sub>, b<sub>y</sub>)</div>
+        <div>L<sub>VH</sub>: (a<sub>x</sub>, a<sub>y</sub>) → (a<sub>x</sub>, b<sub>y</sub>) → (b<sub>x</sub>, b<sub>y</sub>)</div>
+        <div>pick whichever crosses fewer already-congested cells</div>
+      </div>
+      <p>
+        This produces a per-cell demand grid that <em>concentrates</em> on the actual routing path,
+        not the bbox interior. After each placement run, an outer loop checks RUDY congestion;
+        components in cells where demand exceeds 0.2 get their footprint inflated by
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+        <div class="font-normal text-[0.8rem] opacity-80">
+          f = 1 + 0.15 · clamp(demand − 0.2, 0, 2)
+        </div>
+      </div>
+      <p>
+        and the placer is restarted with the inflated cells. This is the
+        <strong class="font-semibold opacity-80">Ripple 2.0 / DREAMPlace cell-inflation trick</strong>:
+        congested cells take more space, so on the re-place they push neighbors away and free up
+        the corridor. Up to 5 inflation rounds, or until <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">max(demand) ≤ 0.3</code>.
+      </p>
+      <p>
+        The L-shape demand also gets shipped downstream as the
+        <strong class="font-semibold opacity-80">initial Pathfinder history</strong> for the router (Section 16)
+        — bridging placer-side routability estimates into the router's cost surface so its first
+        pass already biases away from predicted hotspots.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        RUDY for inflation, L-shape for the router seed. RUDY is symmetric and well-suited
+        to feedback into a smooth density grid; L-shape is sharp and well-suited to a discrete
+        Pathfinder bin. Use the right routability proxy in the right place — neither one wears both hats well.
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 12: Constraints & Legalize -->
+  <section class="mb-16" id="s12">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">12 — CONSTRAINTS &amp; LEGALIZE</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Springs, Snaps, and Push-Apart</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        Pure WL + density gives you a layout that's mathematically optimal but practically wrong.
+        Decoupling caps want to sit <em>next to</em> the regulator pin, not somewhere on the wirelength
+        gradient. Edge connectors must be on the board edge. The BGA's footprint must stay clear
+        of other components even when its courtyard is much larger than its body. The placer adds
+        four constraint terms:
+      </p>
+      <div class="space-y-2 text-[0.8rem]">
+        <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+          <div class="font-semibold opacity-80 mb-1">Near-pair springs</div>
+          <div class="font-normal opacity-80">
+            For each (i, j, d) constraint: penalty = w<sub>nr</sub> · (‖x<sub>i</sub> − x<sub>j</sub>‖ − d)<sup>2</sup>.
+            Pulls component pairs toward a target separation.
+          </div>
+        </div>
+        <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+          <div class="font-semibold opacity-80 mb-1">Module-pair springs</div>
+          <div class="font-normal opacity-80">
+            Stronger version (weight 10×) for tightly-bound pairs — used for things like
+            crystal + load caps that must be co-located.
+          </div>
+        </div>
+        <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+          <div class="font-semibold opacity-80 mb-1">Edge snap</div>
+          <div class="font-normal opacity-80">
+            Post-process: connectors snap exactly to (top|bottom|left|right, offset). Their
+            positions are then fixed for any subsequent placer pass.
+          </div>
+        </div>
+        <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+          <div class="font-semibold opacity-80 mb-1">Exclusion zones</div>
+          <div class="font-normal opacity-80">
+            Rectangles seeded at density = 1.0 in the tent grid. Generated automatically around
+            BGAs (so the bridge has fanout breathing room) and manually for keep-outs around
+            HDMI / USB receptacles.
+          </div>
+        </div>
+      </div>
+      <p>
+        After the gradient loop converges, a <strong class="font-semibold opacity-80">push-apart legalizer</strong>
+        sweeps for any AABB overlaps left over and shoves overlapping pairs apart along the
+        minimum-overlap axis with a 1.5 mm <strong class="font-semibold opacity-80">nudge</strong>:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 font-normal text-[0.8rem] opacity-80 space-y-1">
+        <div>o<sub>x</sub> = (w<sub>i</sub> + w<sub>j</sub>)/2 − |b<sub>x</sub> − a<sub>x</sub>|</div>
+        <div>o<sub>y</sub> = (h<sub>i</sub> + h<sub>j</sub>)/2 − |b<sub>y</sub> − a<sub>y</sub>|</div>
+        <div>push along the smaller of o<sub>x</sub>, o<sub>y</sub> by (overlap + 1.5 mm) / 2</div>
+      </div>
+      <p>
+        The 1.5 mm nudge isn't arbitrary — it has to exceed the worst-case pad overhang past the
+        body edge (SOT-223 thermal tabs and 0805 passives can overhang ~0.5–0.8 mm), so neighboring
+        footprints don't end up with overlapping <em>pads</em> even after their <em>bodies</em> are separated.
+        Component dimensions come from
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">extract_extents.py</code> /
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">extract_placement.py</code>,
+        which read each footprint's <strong class="font-semibold opacity-80">courtyard layer</strong> rather than
+        body bounding boxes — so the placer is reasoning about the official keep-out, not just the
+        silk outline.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        The gradient loop produces a <em>good</em> placement; constraints + legalization produce a
+        <em>legal</em> one. The two stages are distinct because gradient descent on a hard-overlap
+        penalty would be miserable — better to let the smooth density field do the bulk of the work,
+        then close the last 5% of overlap with a discrete sweep.
+      </p>
+    </div>
+  </section>
+
+  <!-- ═══ PART V: ROUTER HANDOFF ═══ -->
+  <div class="mt-16 border-b border-primary/30 pb-2 mb-6">
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">PART V — ROUTER HANDOFF</div>
+  </div>
+  <p class="text-sm font-light opacity-50 leading-relaxed max-w-[720px] mb-10">
+    A placement is only as good as the router that can finish it. The downstream router
+    (<code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">crates/router/</code>)
+    is a 3D product-graph A* over an octilinear visibility graph, with a BGA fanout pre-pass,
+    capsule obstacles, Pathfinder negotiation seeded from the placer's L-shape demand, Steiner-MST
+    topology, and iterative rip-up + targeted rescue. These sections describe how the math
+    above turns into actual copper.
+  </p>
+
+  <!-- Section 13: Capsule Obstacles -->
+  <section class="mb-16" id="s13">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">13 — CAPSULE OBSTACLES</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Clearance That Tracks Trace Width</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        A trace isn't a line — it's a <strong class="font-semibold opacity-80">capsule</strong> of
+        half-width <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">w/2 + clearance</code>.
+        A naive AABB intersection test will let a centerline pass within 50 µm of a pad edge and
+        call it routed; DRC will then reject the result. The router uses a real capsule-vs-rectangle
+        check: the segment <strong class="font-semibold opacity-80">a→b</strong> blocks a rectangle iff the
+        minimum distance from the rectangle to the segment is less than the capsule half-width.
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+        <div class="font-normal text-[0.8rem] opacity-80">
+          dist<sub>seg→rect</sub>(a, b, R) &lt; (trace_width / 2) + clearance &nbsp;⇒ blocked
+        </div>
+      </div>
+      <p>
+        For vias and round pads, capsule-vs-circle has a closed form:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+        <div class="font-normal text-[0.8rem] opacity-80">
+          dist(point_to_segment(c, a, b)) &lt; r<sub>circle</sub> + (trace_width / 2) + clearance
+        </div>
+      </div>
+      <p>
+        The same primitive checks four things during search:
+        (1) trace centerlines against foreign pads, (2) trace centerlines against foreign vias,
+        (3) trace centerlines against foreign trace segments (capsule-vs-capsule reduces to two
+        capsule-vs-circle endpoint checks plus a bbox prune), and (4) candidate via barrels
+        against existing inner-layer tracks during multi-layer search. The
+        <strong class="font-semibold opacity-80">spatial oracle</strong> wraps a per-layer R-tree
+        (<code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">rstar</code>)
+        so each capsule query is logarithmic in obstacle count.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        Earlier router revisions used inflated AABBs as obstacles. At 0.5 mm BGA pitch, even a 50 µm
+        inflation error makes adjacent pad obstacles <em>overlap</em> by a few microns and blocks every
+        diagonal escape from interior balls. Capsules let clearance scale with trace width without
+        ever overestimating in the diagonal direction.
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 14: Octilinear VG -->
+  <section class="mb-16" id="s14">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">14 — OCTILINEAR VG</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Visibility Graph in 3D</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        Instead of routing on a uniform grid (millions of nodes, expensive A*), the router builds
+        a <strong class="font-semibold opacity-80">visibility graph</strong> on demand for each net.
+        Nodes are sampled from four sources:
+      </p>
+      <ul class="list-none space-y-1 ml-2 text-[0.8rem]">
+        <li><span class="opacity-50">▸</span> Source and target pads.</li>
+        <li><span class="opacity-50">▸</span> 3 radial × 8 angular escape nodes around src and tgt (24 each at 0.5/1/2 mm).</li>
+        <li><span class="opacity-50">▸</span> Obstacle <strong class="font-semibold opacity-80">corners</strong>, perturbed outward by ~50 µm so they don't sit exactly on the obstacle edge.</li>
+        <li><span class="opacity-50">▸</span> 80 <strong class="font-semibold opacity-80">Halton-sequence</strong> stepping stones inside the local bbox, dropped if they land inside any obstacle.</li>
+        <li><span class="opacity-50">▸</span> L-bend intermediates between every (endpoint, corner) pair, plus 8 octilinear directional samples at multiple radii.</li>
+      </ul>
+      <p>
+        Edges only connect node pairs whose connecting segment is (a) octilinear within
+        <strong class="font-semibold opacity-80">0.5°</strong> tolerance — i.e. parallel to one of
+        the set [0°, 45°, 90°, 135°, ...] — and (b) unblocked by the capsule check on the relevant layer.
+        A* runs on the <strong class="font-semibold opacity-80">product graph</strong> (node × layer),
+        with via edges between same-(x,y) nodes on different layers carrying a per-pair cost
+        from the stackup-derived cost model:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+        <div class="font-normal text-[0.8rem] opacity-80">
+          cost(edge) = octilinear_length · layer_trace_cost[L] + bend_penalty(prev_dir, new_dir)
+        </div>
+      </div>
+      <p>
+        The heuristic is the octilinear distance to target — admissible, tight, and gives
+        deterministic byte-identical output across runs. Halton stepping stones matter most in
+        BGA-dense regions where there are no naturally occurring corner anchors between
+        closely-packed pads.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        Visibility-graph routers are <strong class="font-semibold opacity-80">routes-as-hard-obstacles</strong>:
+        once a net is committed, its segments become real polygons in the obstacle set for every
+        following net. That's why pure visibility graphs need a <em>negotiation</em> mechanism
+        (Section 16) on top — without it, net order completely determines the outcome.
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 15: BGA Fanout -->
+  <section class="mb-16" id="s15">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">15 — BGA FANOUT</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Inside-Out Escape</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        The TC358743 video bridge is a 0.5 mm pitch BGA with interior balls that can't reach the
+        package edge laterally — there isn't enough room between adjacent balls for a 100 µm trace.
+        These balls have to escape <strong class="font-semibold opacity-80">downward</strong>, into an inner
+        layer, via a <strong class="font-semibold opacity-80">via-in-pad</strong> (POFV) microvia.
+      </p>
+      <p>
+        A pre-pass runs before main routing. For each BGA-resident net, it tries — in this order:
+      </p>
+      <ul class="list-none space-y-1 ml-2 text-[0.8rem]">
+        <li><span class="opacity-50">▸</span> <strong class="font-semibold opacity-80">POFV</strong> on F.Cu, dropping a microvia to In1.Cu using a tighter clearance (0.09 mm) than the global routing clearance.</li>
+        <li><span class="opacity-50">▸</span> <strong class="font-semibold opacity-80">Lateral escape</strong> on F.Cu in one of 8 octilinear directions, with the chosen direction determined by a 2-coloring of the BGA grid cell so neighbors escape in opposite directions.</li>
+        <li><span class="opacity-50">▸</span> <strong class="font-semibold opacity-80">Multi-layer</strong> drops: F.Cu→In4.Cu (blind via) or F.Cu→B.Cu (through via) for balls that can't escape to In1.</li>
+      </ul>
+      <p>
+        Crucially, escapes happen <strong class="font-semibold opacity-80">inside-out</strong> — interior
+        balls (whose escape options are most constrained) try first, then progressively outer rings.
+        This is the SOTA technique: claiming the scarce interior real estate before outer balls
+        have a chance to block it.
+      </p>
+      <p>
+        For diff-pair nets where both halves originate at adjacent BGA balls, the fanout pass emits
+        them as a coupled pair: same escape direction, perpendicular gap matching the diff-pair
+        spec, so the downstream segment already starts as a length-matched pair.
+      </p>
+      <p>
+        The crucial constant: BGA pad obstacle inflation is set to
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">bga_escape_clearance</code> alone
+        (0.09 mm), <strong class="font-semibold opacity-80">not</strong> <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">trace_width/2 + clearance</code>.
+        At 0.5 mm pitch, the extra trace half-width would make adjacent pad obstacles overlap by 5 µm
+        and block every POFV attempt. (This single fix moved BGA escape success from 13/30 to 25/30.)
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        BGA fanout is a separate problem from main routing — different clearance, different
+        cost model, different ordering, different padstacks. Trying to do it as part of A*
+        on the same graph means the router never gets a chance to plan escape-first.
+        The pre-pass is what makes the "padstack discount" trick from the
+        original placer V4 spec collapse into something workable in 3D.
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 16: Pathfinder Loop -->
+  <section class="mb-16" id="s16">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">16 — PATHFINDER LOOP</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Negotiated Congestion</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        Pathfinder (McMurchie &amp; Ebeling, 1995) is the canonical FPGA congestion-negotiation
+        algorithm and the same idea works for PCBs. Each cell in a fine grid (0.2 mm bins, per layer)
+        carries two scalars: <strong class="font-semibold opacity-80">present cost p</strong> (proportional
+        to current overuse) and <strong class="font-semibold opacity-80">history cost h</strong>
+        (accumulated overuse across all previous passes).
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50">
+        <div class="font-normal text-[0.8rem] opacity-80">
+          edge_cost = base_cost · (1 + p<sub>fac</sub> · present_overuse) · (1 + h)
+        </div>
+      </div>
+      <p>
+        Each pass: rip up all routes, re-route every net with the current cost surface, update
+        history on over-used cells, multiply <strong class="font-semibold opacity-80">p<sub>fac</sub></strong>
+        by a small factor to push convergence. Routes that consistently overlap competing demand
+        accumulate history and become progressively expensive — the next pass naturally finds
+        a different corridor.
+      </p>
+      <p>
+        Two important details for VG routers (which differ from FPGA channel routers):
+      </p>
+      <ul class="list-none space-y-1 ml-2 text-[0.8rem]">
+        <li><span class="opacity-50">▸</span> History is <strong class="font-semibold opacity-80">seeded</strong> from the placer's L-shape demand grid (Section 11). The first A* call already biases away from cells the placer flagged as routability hotspots — the router doesn't have to learn them from scratch.</li>
+        <li><span class="opacity-50">▸</span> The router tracks the <strong class="font-semibold opacity-80">single best pass</strong> (lowest <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">failed + overuse</code>) and restores its state at the end. Late passes with very high p<sub>fac</sub> can break previously-routing nets, so the algorithm is <em>monotonic in best-known-result</em> rather than in last-iteration.</li>
+      </ul>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        Pathfinder works because cost surface is a <em>pure function</em> of the history grid —
+        the actual committed routes are torn up between passes. This is what makes it converge
+        without explicit conflict resolution between nets. Soft costs in, hard routes out, history
+        as the persistent state.
+      </p>
+    </div>
+  </section>
+  <div class="text-center py-8 text-[0.8rem] tracking-[0.5em] opacity-15">* * *</div>
+
+  <!-- Section 17: Steiner & Rip-up -->
+  <section class="mb-16" id="s17">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">17 — STEINER &amp; RIP-UP</div>
+    <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Multi-Pin Topology and Last-Mile Recovery</h2>
+
+    <div class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[720px] space-y-3">
+      <p>
+        A net with <em>n</em> pins is routed as a <strong class="font-semibold opacity-80">Rectilinear
+        Minimum Spanning Tree</strong> (RMST) — a Prim's MST over Manhattan distances, emitting
+        edges in BFS order from pin 0. Each tree branch is routed by a separate A* call and committed
+        atomically: if any branch fails, the entire net is rolled back and re-attempted later.
+        This is much better than naive
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">pins.windows(2)</code>
+        chaining, which leaves a tail of long-distance segments instead of sharing trunk geometry.
+      </p>
+      <p>
+        After Pathfinder converges, some nets are still unrouted — typically because two or three
+        committed routes cooperatively block the only escape from a constrained pad. The router runs
+        a <strong class="font-semibold opacity-80">targeted rip-up</strong> phase:
+      </p>
+      <div class="border-l-2 border-secondary pl-4 py-2 bg-base-200/50 font-normal text-[0.8rem] opacity-80 space-y-1">
+        <div>for each failed net F:</div>
+        <div>&nbsp;&nbsp;for each committed net C whose route passes through F's corridor:</div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;tentatively rip up C</div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;if F now routes AND C re-routes around F → keep the swap</div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;else → restore C, try next blocker</div>
+      </div>
+      <p>
+        Each swap is a <strong class="font-semibold opacity-80">NetRoute</strong> transaction with full
+        commit/rollback. The spatial oracle and Pathfinder history are restored as part of the
+        rollback, so a failed swap is exactly equivalent to never having tried it.
+      </p>
+      <p>
+        Beyond single-blocker rip-up, the same machinery powers rescue layers driven by structured
+        DRC feedback from the previous round —
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">guided_rescue_hints</code>
+        anchor a short bridge to a specific failed pad and a known same-net via,
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">escape_site_avoid_hints</code>
+        seed synthetic obstacles at sites that failed last round, and
+        <code class="bg-base-200 px-1.5 py-0.5 border border-base-300 text-[0.75rem]">short_repair_hints</code>
+        re-route the via-owning net at known DRC short locations. Together with placer rotation
+        hints fed back from L-shape congestion, the system closes the loop:
+        <strong class="font-semibold opacity-80">DRC failures inform the next placement and routing pass</strong>,
+        not just the human reviewing the result.
+      </p>
+    </div>
+
+    <div class="border-l-2 border-primary pl-4 py-3 mt-6 bg-primary/5">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">KEY INSIGHT</div>
+      <p class="text-xs font-light opacity-60 leading-relaxed">
+        Atomic NetRoute transactions are the load-bearing primitive. They turn "rip up and reroute"
+        from a hand-coded special case into a composable operation: any future rescue phase
+        (multi-blocker swap, simulated annealing on net order, randomized retry) just becomes
+        another caller of the same commit/rollback API.
+      </p>
+    </div>
+  </section>
+
   <!-- ═══ WHAT YOU NOW KNOW ═══ -->
   <div class="mt-16 border-b border-primary/30 pb-2 mb-6">
     <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">TAKEAWAYS</div>
@@ -163,25 +698,35 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
     </div>
     <div class="border-l-2 border-primary/40 pl-4 py-1">
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        <strong class="font-semibold opacity-80">Electric field > overlap penalty.</strong> Smooth gradients everywhere vs. a step function at the boundary. This is why analytical placers converge reliably.
+        <strong class="font-semibold opacity-80">Electric field &gt; overlap penalty.</strong> Smooth gradients everywhere vs. a step function at the boundary. This is why analytical placers converge reliably.
       </p>
     </div>
     <div class="border-l-2 border-primary/40 pl-4 py-1">
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        <strong class="font-semibold opacity-80">Weight scheduling.</strong> Density weight starts low (let things cluster) and ramps up (force spreading). This mirrors the γ schedule — explore first, exploit later.
+        <strong class="font-semibold opacity-80">Closed-loop hyperparameters.</strong> The placer measures overflow and adjusts the density weight; the router measures overuse and adjusts Pathfinder history. Anything that matters is a feedback variable, not a hand-tuned constant.
       </p>
     </div>
     <div class="border-l-2 border-primary/40 pl-4 py-1">
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        <strong class="font-semibold opacity-80">Congestion steering.</strong> RUDY doesn't predict exact routes — it gives the placer enough signal to avoid bottlenecks. Good enough steering beats perfect prediction.
+        <strong class="font-semibold opacity-80">Right proxy in the right place.</strong> RUDY for cell inflation (smooth, symmetric); L-shape for the router seed (sharp, corridor-aligned); capsule clearance for actual obstacle checks (tight, geometry-aware). Different problems, different abstractions.
+      </p>
+    </div>
+    <div class="border-l-2 border-primary/40 pl-4 py-1">
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        <strong class="font-semibold opacity-80">Atomic transactions everywhere.</strong> Net routing, rip-up swaps, rescue patches — every mutation goes through commit/rollback so the system is always in a known state. This is what lets DRC feedback turn into the next round's input instead of a manual fix.
+      </p>
+    </div>
+    <div class="border-l-2 border-primary/40 pl-4 py-1">
+      <p class="text-sm font-light opacity-60 leading-relaxed">
+        <strong class="font-semibold opacity-80">Plan the escape first.</strong> BGA fanout is its own pre-pass with its own clearance and ordering. Trying to escape a 0.5 mm-pitch interior ball as a side effect of a global A* search means it never happens; making it a separate inside-out phase makes it routine.
       </p>
     </div>
   </div>
 
   <!-- ═══ FOOTER ═══ -->
   <footer class="text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30 pb-8">
-    KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/docs/setup" class="text-primary">Setup</a> —
-    Based on the <a href="/" class="text-primary">Placer V4 Design Spec</a>
+    KVM Board — <a href="/" class="text-primary">Home</a> — <a href="/dev" class="text-primary">Dev</a> —
+    Pipeline: <code class="opacity-50">crates/placer</code> + <code class="opacity-50">crates/router</code>
   </footer>
 
 </div>

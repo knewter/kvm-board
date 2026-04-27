@@ -89,10 +89,10 @@ import Layout from '../layouts/Layout.astro';
           <!-- Layer toggle buttons -->
           <div class="flex flex-wrap gap-2 mb-3" id="layer-toggles">
             <button class="layer-btn active" data-layer="fcu" style="--layer-color: var(--color-error)">F.Cu</button>
-            <button class="layer-btn active" data-layer="in1" style="--layer-color: var(--color-info)">In1.Cu</button>
-            <button class="layer-btn active" data-layer="in2" style="--layer-color: var(--color-accent)">In2.Cu</button>
-            <button class="layer-btn active" data-layer="in3" style="--layer-color: var(--color-warning)">In3.Cu</button>
-            <button class="layer-btn active" data-layer="in4" style="--layer-color: var(--color-success)">In4.Cu</button>
+            <button class="layer-btn" data-layer="in1" style="--layer-color: var(--color-info)">In1.Cu</button>
+            <button class="layer-btn" data-layer="in2" style="--layer-color: var(--color-accent)">In2.Cu</button>
+            <button class="layer-btn" data-layer="in3" style="--layer-color: var(--color-warning)">In3.Cu</button>
+            <button class="layer-btn" data-layer="in4" style="--layer-color: var(--color-success)">In4.Cu</button>
             <button class="layer-btn active" data-layer="bcu" style="--layer-color: var(--color-primary)">B.Cu</button>
             <button class="layer-btn active" data-layer="fsilk" style="--layer-color: var(--color-warning)">F.Silk</button>
             <button class="layer-btn active" data-layer="bsilk" style="--layer-color: var(--color-secondary)">B.Silk</button>
@@ -611,9 +611,10 @@ import Layout from '../layouts/Layout.astro';
     };
 
     // ---- Layer toggle + pan/zoom ----
-    const DEFAULT_OPACITY = { fcu: 1, in1: 1, in2: 0.8, in3: 0.8, in4: 0.8, bcu: 1, fsilk: 0.7, bsilk: 0.7, edge: 0.5 };
+    const DEFAULT_OPACITY = { fcu: 0.95, in1: 0.45, in2: 0.35, in3: 0.35, in4: 0.35, bcu: 0.85, fsilk: 0.75, bsilk: 0.55, edge: 0.9 };
 
     const LAYER_NAMES = ['fcu', 'in1', 'in2', 'in3', 'in4', 'bcu', 'fsilk', 'bsilk', 'edge'];
+    const COPPER_LAYERS = new Set(['fcu', 'in1', 'in2', 'in3', 'in4', 'bcu']);
 
     // Map layers to CSS variable references — inline SVGs resolve these dynamically,
     // so colors update automatically when the theme changes.
@@ -652,6 +653,12 @@ import Layout from '../layouts/Layout.astro';
         if (svgEl) {
           svgEl.classList.add('layer-svg');
           svgEl.dataset.layer = layer;
+          if (COPPER_LAYERS.has(layer)) {
+            svgEl.querySelectorAll('[style*="fill:"][style*="stroke:none"]').forEach(el => {
+              el.style.fillOpacity = '0.12';
+            });
+          }
+          svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
           svgEl.style.position = 'absolute';
           svgEl.style.inset = '0';
           svgEl.style.width = '100%';

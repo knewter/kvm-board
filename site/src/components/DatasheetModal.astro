@@ -1,0 +1,78 @@
+---
+// Click-to-preview datasheet modal. Place once per page.
+// Trigger by adding `data-datasheet="<url>"` (and optional `data-datasheet-mpn="MPN"`)
+// to any element. The modal opens with an iframe of the URL.
+---
+<div id="ds-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center" aria-hidden="true">
+  <div class="absolute inset-0 bg-black/80" data-ds-close></div>
+  <div class="relative bg-base-100 border border-base-300 w-[min(96vw,1100px)] h-[min(94vh,900px)] flex flex-col shadow-2xl">
+    <div class="flex items-center justify-between border-b border-base-300 p-3">
+      <div class="flex items-center gap-3 text-[0.65rem] font-bold uppercase tracking-[0.15em]">
+        <span class="opacity-40">Datasheet</span>
+        <span id="ds-modal-mpn" class="text-primary"></span>
+      </div>
+      <div class="flex items-center gap-3">
+        <a id="ds-modal-open" href="#" target="_blank" rel="noopener" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-60 hover:text-primary hover:opacity-100">
+          ↗ Open
+        </a>
+        <button data-ds-close class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-60 hover:text-primary hover:opacity-100">
+          ✕ Close
+        </button>
+      </div>
+    </div>
+    <div class="flex-1 bg-base-200 relative">
+      <iframe id="ds-modal-frame" class="w-full h-full border-0" allow="fullscreen" title="Datasheet preview"></iframe>
+      <div id="ds-modal-fallback" class="hidden absolute inset-0 flex items-center justify-center text-xs opacity-60 p-6 text-center">
+        Browser blocked inline preview. <a id="ds-modal-fallback-link" href="#" target="_blank" rel="noopener" class="text-primary underline ml-1">Open in new tab</a>.
+      </div>
+    </div>
+  </div>
+</div>
+<script is:inline>
+  (function() {
+    const modal = document.getElementById('ds-modal');
+    if (!modal) return;
+    const frame = document.getElementById('ds-modal-frame');
+    const open = document.getElementById('ds-modal-open');
+    const fbLink = document.getElementById('ds-modal-fallback-link');
+    const fb = document.getElementById('ds-modal-fallback');
+    const mpnEl = document.getElementById('ds-modal-mpn');
+
+    function show(url, mpn) {
+      mpnEl.textContent = mpn || '';
+      open.href = url;
+      fbLink.href = url;
+      fb.classList.add('hidden');
+      // Try to embed; some hosts (e.g. Google Drive raw) refuse with X-Frame-Options
+      frame.src = url;
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+      // If iframe fails to load within a few seconds, show fallback
+      const t = setTimeout(() => {
+        // Heuristic — we cannot inspect cross-origin frame state, so leave as-is
+      }, 3000);
+      frame.onerror = () => fb.classList.remove('hidden');
+    }
+    function hide() {
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden', 'true');
+      frame.src = 'about:blank';
+      document.body.style.overflow = '';
+    }
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-datasheet]');
+      if (t) {
+        e.preventDefault();
+        show(t.dataset.datasheet, t.dataset.datasheetMpn);
+        return;
+      }
+      if (e.target.closest('[data-ds-close]')) {
+        hide();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modal.classList.contains('hidden')) hide();
+    });
+  })();
+</script>

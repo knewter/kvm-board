@@ -1,0 +1,111 @@
+---
+interface Pin {
+  n: number;
+  name: string;
+  kind?: 'power' | 'gnd' | 'in' | 'out' | 'io' | string;
+  note?: string;
+}
+interface Pinout {
+  name: string;
+  package?: string;
+  description?: string;
+  pins: { left: Pin[]; right: Pin[] };
+  voltage_table?: Record<string, string>[];
+}
+interface Props {
+  pinout: Pinout;
+}
+const { pinout } = Astro.props;
+
+const leftPins = pinout.pins.left;
+const rightPins = pinout.pins.right;
+const maxPins = Math.max(leftPins.length, rightPins.length);
+
+const PIN_COLORS: Record<string, string> = {
+  power: '#a3d977',
+  gnd:   '#666666',
+  in:    '#8be1ff',
+  out:   '#f88379',
+  io:    '#c9a3e6',
+};
+
+const ROW_H = 22;
+const BODY_W = 240;
+const PIN_LABEL_W = 130;
+const SVG_W = BODY_W + 2 * PIN_LABEL_W;
+const SVG_H = maxPins * ROW_H + 50;
+const BODY_X = PIN_LABEL_W;
+const BODY_Y = 20;
+const BODY_H = maxPins * ROW_H + 10;
+---
+<div class="border border-base-300 bg-base-100">
+  <div class="p-3 border-b border-base-300 flex items-baseline justify-between">
+    <div>
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50">Pinout</div>
+      <div class="text-sm font-bold">{pinout.name}</div>
+    </div>
+    {pinout.package && <div class="text-[0.6rem] opacity-50 uppercase tracking-[0.1em]">{pinout.package}</div>}
+  </div>
+  {pinout.description && <p class="text-xs opacity-60 leading-relaxed p-3 border-b border-base-300">{pinout.description}</p>}
+  <div class="p-4">
+    <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} class="w-full max-w-[640px] mx-auto block" style="font-family: 'JetBrains Mono', monospace;">
+      <rect x={BODY_X} y={BODY_Y} width={BODY_W} height={BODY_H} fill="#222" stroke="#888" stroke-width="1" rx="3" />
+      <text x={BODY_X + BODY_W / 2} y={BODY_Y + BODY_H / 2} text-anchor="middle" dominant-baseline="middle" fill="#aaa" font-size="14" font-weight="bold">{pinout.name}</text>
+      <circle cx={BODY_X + 14} cy={BODY_Y + 14} r="3" fill="#aaa" />
+
+      {leftPins.map((p, i) => {
+        const y = BODY_Y + 10 + i * ROW_H;
+        const color = PIN_COLORS[p.kind ?? 'io'] ?? '#999';
+        return (
+          <g>
+            <rect x={BODY_X - 12} y={y - 4} width={12} height={8} fill="#cc9966" stroke="#888" stroke-width="0.5" />
+            <text x={BODY_X + 6} y={y} fill="#888" font-size="9" dominant-baseline="middle">{p.n}</text>
+            <line x1={BODY_X - 12} y1={y} x2={BODY_X - 18} y2={y} stroke={color} stroke-width="1.5" />
+            <text x={BODY_X - 22} y={y} fill={color} font-size="11" font-weight="bold" text-anchor="end" dominant-baseline="middle">{p.name}</text>
+            {p.note && <text x={BODY_X - 22} y={y + 10} fill="#888" font-size="7" text-anchor="end" dominant-baseline="middle">{p.note}</text>}
+          </g>
+        );
+      })}
+
+      {rightPins.map((p, i) => {
+        const y = BODY_Y + 10 + i * ROW_H;
+        const color = PIN_COLORS[p.kind ?? 'io'] ?? '#999';
+        return (
+          <g>
+            <rect x={BODY_X + BODY_W} y={y - 4} width={12} height={8} fill="#cc9966" stroke="#888" stroke-width="0.5" />
+            <text x={BODY_X + BODY_W - 6} y={y} fill="#888" font-size="9" text-anchor="end" dominant-baseline="middle">{p.n}</text>
+            <line x1={BODY_X + BODY_W + 12} y1={y} x2={BODY_X + BODY_W + 18} y2={y} stroke={color} stroke-width="1.5" />
+            <text x={BODY_X + BODY_W + 22} y={y} fill={color} font-size="11" font-weight="bold" text-anchor="start" dominant-baseline="middle">{p.name}</text>
+            {p.note && <text x={BODY_X + BODY_W + 22} y={y + 10} fill="#888" font-size="7" text-anchor="start" dominant-baseline="middle">{p.note}</text>}
+          </g>
+        );
+      })}
+    </svg>
+    <div class="flex gap-3 flex-wrap mt-3 text-[0.55rem] uppercase tracking-[0.1em] opacity-60 justify-center">
+      <span><span class="inline-block w-2 h-2 mr-1 align-middle" style="background:#a3d977"></span>Power</span>
+      <span><span class="inline-block w-2 h-2 mr-1 align-middle" style="background:#666"></span>GND</span>
+      <span><span class="inline-block w-2 h-2 mr-1 align-middle" style="background:#8be1ff"></span>Input</span>
+      <span><span class="inline-block w-2 h-2 mr-1 align-middle" style="background:#f88379"></span>Output</span>
+      <span><span class="inline-block w-2 h-2 mr-1 align-middle" style="background:#c9a3e6"></span>I/O</span>
+    </div>
+  </div>
+  {pinout.voltage_table && (
+    <div class="border-t border-base-300 p-3">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 mb-2">Configuration table</div>
+      <table class="text-[0.65rem] w-full">
+        <thead>
+          <tr class="opacity-50 text-left">
+            {Object.keys(pinout.voltage_table[0]).map(k => <th class="px-2 py-1 uppercase tracking-[0.1em]">{k}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {pinout.voltage_table.map(row => (
+            <tr class="hover">
+              {Object.values(row).map(v => <td class="px-2 py-0.5 font-mono">{v}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</div>

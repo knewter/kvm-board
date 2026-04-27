@@ -1,0 +1,27 @@
+# robocar edge constraints
+
+[[edges]]
+ref = "rc.J1"   # Pico header L
+side = "left"
+align = "center"
+label = "PICO"
+
+[[edges]]
+ref = "rc.J2"   # Pico header R
+side = "right"
+align = "center"
+label = "PICO"
+
+[[edges]]
+ref = "rc.J3"   # VBAT_IN
+side = "top"
+align = "flush"
+label = "VBAT"
+rotation = 180
+
+[[edges]]
+ref = "rc.J4"   # MOTOR_OUT (4-pin)
+side = "bottom"
+align = "flush"
+label = "MOTOR"
+rotation = 0

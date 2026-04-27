@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-26T18:46:48",
+    "date": "2026-04-26T20:39:34",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -41,7 +41,7 @@
                         "x": 27.5395,
                         "y": 14.5195
                     },
-                    "uuid": "897fcb19-ee48-4c87-b58f-4a478f73c21f"
+                    "uuid": "c4cd037d-693b-4093-96d7-9bc41aefafde"
                 },
                 {
                     "description": "Pad 2 [/pd/LED_R_TO_VBUS] of D1 on F.Cu",
@@ -49,7 +49,7 @@
                         "x": 30.3278,
                         "y": 13.76
                     },
-                    "uuid": "3fd1c742-2bc7-4c79-849f-7f4eed553cd7"
+                    "uuid": "8ec9d11a-b3ec-41eb-9625-f2bd3db170e8"
                 }
             ],
             "severity": "error",
@@ -153,6 +153,29 @@
             "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
+                    "description": "Pad A4 [unconnected-(J1-PadA4)] of J1 on F.Cu",
+                    "pos": {
+                        "x": 2.87,
+                        "y": 1.5852
+                    },
+                    "uuid": "412cd3c1-0d89-4ca6-be0e-1b17d8471f5a"
+                },
+                {
+                    "description": "Pad B9 [unconnected-(J1-PadB9)] of J1 on F.Cu",
+                    "pos": {
+                        "x": 2.87,
+                        "y": 1.5852
+                    },
+                    "uuid": "70539c09-2020-4a42-a156-43d1513170d0"
+                }
+            ],
+            "severity": "error",
+            "type": "solder_mask_bridge"
+        },
+        {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+                {
                     "description": "Pad A9 [unconnected-(J1-PadA9)] of J1 on F.Cu",
                     "pos": {
                         "x": 7.77,
@@ -176,43 +199,20 @@
             "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
-                    "description": "Pad B1 [unconnected-(J1-PadB1)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 8.57,
-                        "y": 1.5852
-                    },
-                    "uuid": "c9e8a0db-2a60-41d9-b783-6c4e64a8fb5d"
-                },
-                {
                     "description": "Pad A12 [unconnected-(J1-PadA12)] of J1 on F.Cu",
                     "pos": {
                         "x": 8.57,
                         "y": 1.5852
                     },
                     "uuid": "3795b0f1-50f9-473e-9d26-381fc08b3c2d"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
-            "description": "Front solder mask aperture bridges items with different nets",
-            "items": [
-                {
-                    "description": "Pad A4 [unconnected-(J1-PadA4)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.87,
-                        "y": 1.5852
-                    },
-                    "uuid": "412cd3c1-0d89-4ca6-be0e-1b17d8471f5a"
                 },
                 {
-                    "description": "Pad B9 [unconnected-(J1-PadB9)] of J1 on F.Cu",
+                    "description": "Pad B1 [unconnected-(J1-PadB1)] of J1 on F.Cu",
                     "pos": {
-                        "x": 2.87,
+                        "x": 8.57,
                         "y": 1.5852
                     },
-                    "uuid": "70539c09-2020-4a42-a156-43d1513170d0"
+                    "uuid": "c9e8a0db-2a60-41d9-b783-6c4e64a8fb5d"
                 }
             ],
             "severity": "error",
@@ -227,7 +227,7 @@
                         "x": 0.3,
                         "y": 0.3
                     },
-                    "uuid": "d67ae879-4277-4582-8350-f8f68efe1f79"
+                    "uuid": "560bf23a-65a6-40b6-ac6c-99caa96e5179"
                 },
                 {
                     "description": "PTH pad 2 [GND] of J2",
@@ -235,11 +235,34 @@
                         "x": 22.7424,
                         "y": 3.6
                     },
-                    "uuid": "60682932-cf26-44c1-a3be-e2b766f1782b"
+                    "uuid": "fd8b2e8d-48cb-40e4-a1cd-21fb71bb42bf"
                 }
             ],
             "severity": "error",
             "type": "starved_thermal"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [VBUS] on B.Cu, length 1.0000 mm",
+                    "pos": {
+                        "x": 20.2024,
+                        "y": 6.14
+                    },
+                    "uuid": "751e8e1a-a174-4a22-9987-4300ba2e3d38"
+                },
+                {
+                    "description": "NPTH pad of J2",
+                    "pos": {
+                        "x": 20.2024,
+                        "y": 6.14
+                    },
+                    "uuid": "59e99798-1ad5-4ecd-b78a-c65d1cae96f8"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
         },
         {
             "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
@@ -250,7 +273,7 @@
                         "x": 22.7424,
                         "y": 6.14
                     },
-                    "uuid": "2bb82d5d-22cb-46c3-b134-f812602491a9"
+                    "uuid": "453ca4ef-77d6-4e21-96d0-0c039de33038"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -258,30 +281,7 @@
                         "x": 22.7424,
                         "y": 6.14
                     },
-                    "uuid": "75326915-1340-48de-8f67-cb9384440f59"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.1205 mm",
-                    "pos": {
-                        "x": 20.2024,
-                        "y": 6.14
-                    },
-                    "uuid": "e632b241-3728-46ce-9864-6964b8193b45"
-                },
-                {
-                    "description": "NPTH pad of J2",
-                    "pos": {
-                        "x": 20.2024,
-                        "y": 6.14
-                    },
-                    "uuid": "606cb425-d833-4ed7-8154-d7ab752ceeb4"
+                    "uuid": "f2ca04d3-c903-4528-8e55-c7ac22101d33"
                 }
             ],
             "severity": "error",
@@ -296,7 +296,7 @@
                         "x": 20.2024,
                         "y": 6.14
                     },
-                    "uuid": "f04797dc-a90a-4a3f-a836-f6272008c44e"
+                    "uuid": "08f123bb-d649-40e7-aa6b-1797bb327de3"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -304,7 +304,30 @@
                         "x": 20.2024,
                         "y": 6.14
                     },
-                    "uuid": "606cb425-d833-4ed7-8154-d7ab752ceeb4"
+                    "uuid": "59e99798-1ad5-4ecd-b78a-c65d1cae96f8"
+                }
+            ],
+            "severity": "error",
+            "type": "hole_clearance"
+        },
+        {
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Track [VBUS] on B.Cu, length 1.1205 mm",
+                    "pos": {
+                        "x": 20.2024,
+                        "y": 6.14
+                    },
+                    "uuid": "f4931290-c84e-4326-90f2-21fedc104123"
+                },
+                {
+                    "description": "NPTH pad of J2",
+                    "pos": {
+                        "x": 20.2024,
+                        "y": 6.14
+                    },
+                    "uuid": "59e99798-1ad5-4ecd-b78a-c65d1cae96f8"
                 }
             ],
             "severity": "error",
@@ -319,7 +342,7 @@
                         "x": 21.3229,
                         "y": 6.14
                     },
-                    "uuid": "42fb68e6-0b1b-40ec-bbc0-d5c9d76bea63"
+                    "uuid": "c6949301-3903-461c-9381-aeaecad8ded8"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -327,30 +350,7 @@
                         "x": 22.7424,
                         "y": 6.14
                     },
-                    "uuid": "75326915-1340-48de-8f67-cb9384440f59"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 20.2024,
-                        "y": 6.14
-                    },
-                    "uuid": "5ab1ea4b-a06c-49c2-b45a-b427467c11be"
-                },
-                {
-                    "description": "NPTH pad of J2",
-                    "pos": {
-                        "x": 20.2024,
-                        "y": 6.14
-                    },
-                    "uuid": "606cb425-d833-4ed7-8154-d7ab752ceeb4"
+                    "uuid": "f2ca04d3-c903-4528-8e55-c7ac22101d33"
                 }
             ],
             "severity": "error",
@@ -365,7 +365,7 @@
                         "x": 20.2024,
                         "y": 7.14
                     },
-                    "uuid": "273a73c2-03bc-4d75-ad9c-1b08cbb92403"
+                    "uuid": "bb9c6b3e-d509-436f-bd85-e78fa47c6bf3"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -373,7 +373,7 @@
                         "x": 20.2024,
                         "y": 6.14
                     },
-                    "uuid": "606cb425-d833-4ed7-8154-d7ab752ceeb4"
+                    "uuid": "59e99798-1ad5-4ecd-b78a-c65d1cae96f8"
                 }
             ],
             "severity": "error",
@@ -388,7 +388,7 @@
                         "x": 22.7424,
                         "y": 7.14
                     },
-                    "uuid": "7fe9f7d4-adfb-4f3a-97db-46819739a97b"
+                    "uuid": "5217b9fd-dbce-4416-8da4-ccdc061ba39d"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -396,7 +396,7 @@
                         "x": 22.7424,
                         "y": 6.14
                     },
-                    "uuid": "75326915-1340-48de-8f67-cb9384440f59"
+                    "uuid": "f2ca04d3-c903-4528-8e55-c7ac22101d33"
                 }
             ],
             "severity": "error",
@@ -498,20 +498,20 @@
             "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Polygon of J2 on F.Silkscreen",
-                    "pos": {
-                        "x": 20.2024,
-                        "y": 7.17
-                    },
-                    "uuid": "3739e38d-0753-4b44-ab61-3875892af376"
-                },
-                {
                     "description": "Reference field of R3",
                     "pos": {
                         "x": 21.32,
                         "y": 7.7384
                     },
-                    "uuid": "43ce461d-74fd-4c60-b7c2-10f2de24f071"
+                    "uuid": "a01e2594-520b-4a89-8f33-bb48000260c8"
+                },
+                {
+                    "description": "Polygon of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 20.2024,
+                        "y": 7.17
+                    },
+                    "uuid": "fa869ce0-2ba3-4c2b-8831-fc99cda26722"
                 }
             ],
             "severity": "warning",
@@ -526,7 +526,7 @@
                         "x": 21.2438,
                         "y": 12.8684
                     },
-                    "uuid": "1d108fe0-3abd-4994-b610-3404acb143bd"
+                    "uuid": "c454960f-ad30-401c-957b-7e22f925fd0f"
                 }
             ],
             "severity": "warning",
@@ -541,7 +541,7 @@
                         "x": 0.0,
                         "y": 0.0
                     },
-                    "uuid": "ef050217-68c9-421c-9909-f5627f7a8b5a"
+                    "uuid": "ce29a018-0154-445a-b09c-f779ad66701d"
                 },
                 {
                     "description": "Reference field of J1",
@@ -564,7 +564,7 @@
                         "x": 5.32,
                         "y": 5.6302
                     },
-                    "uuid": "70c1b5ed-d66f-4055-be20-44e750479f4a"
+                    "uuid": "fbafa90b-b719-4641-8352-04ad159eed6e"
                 }
             ],
             "severity": "warning",
@@ -579,7 +579,7 @@
                         "x": 8.865,
                         "y": 10.508
                     },
-                    "uuid": "4acab7aa-c947-463f-9ab1-ab207ef3652d"
+                    "uuid": "ecde1926-bce3-4691-a1c1-2d598fe60b86"
                 }
             ],
             "severity": "warning",
@@ -594,7 +594,7 @@
                         "x": 5.32,
                         "y": 5.6302
                     },
-                    "uuid": "07133bbf-3627-404c-a296-7878f26bf92b"
+                    "uuid": "5f3cd11c-ea38-469f-b854-aa8c29847724"
                 }
             ],
             "severity": "warning",
@@ -609,7 +609,7 @@
                         "x": 6.95,
                         "y": 12.6764
                     },
-                    "uuid": "72906c68-feb1-4ea6-bd89-a0c14c313c63"
+                    "uuid": "257b8fbe-de6a-4ea5-ad4c-9c19bb361981"
                 }
             ],
             "severity": "warning",
@@ -624,7 +624,7 @@
                         "x": 21.32,
                         "y": 10.6684
                     },
-                    "uuid": "ac5a3c9f-7311-43cc-9e8e-c332ad6fc9f9"
+                    "uuid": "fa7251b5-4e3e-4a92-a622-162b5d237ce8"
                 }
             ],
             "severity": "warning",
@@ -639,7 +639,7 @@
                         "x": 27.5395,
                         "y": 14.5195
                     },
-                    "uuid": "897fcb19-ee48-4c87-b58f-4a478f73c21f"
+                    "uuid": "c4cd037d-693b-4093-96d7-9bc41aefafde"
                 }
             ],
             "severity": "warning",
@@ -654,7 +654,7 @@
                         "x": 28.6832,
                         "y": 13.0529
                     },
-                    "uuid": "c02353d6-e2bd-482a-980b-0c47fc62482c"
+                    "uuid": "ec21b0ce-98f0-49f5-a959-203b1bd3de50"
                 }
             ],
             "severity": "warning",
@@ -669,7 +669,7 @@
                         "x": 21.3229,
                         "y": 6.14
                     },
-                    "uuid": "42fb68e6-0b1b-40ec-bbc0-d5c9d76bea63"
+                    "uuid": "c6949301-3903-461c-9381-aeaecad8ded8"
                 }
             ],
             "severity": "warning",

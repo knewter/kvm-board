@@ -1,0 +1,34 @@
+# greenhouse-ctl edge constraints
+
+[[edges]]
+ref = "gh.J1"
+side = "left"
+align = "center"
+label = "ESP32"
+
+[[edges]]
+ref = "gh.J2"
+side = "right"
+align = "center"
+label = "ESP32"
+
+[[edges]]
+ref = "gh.J3"   # 12V_IN
+side = "top"
+align = "flush"
+label = "12V"
+rotation = 180
+
+[[edges]]
+ref = "gh.J4"   # FAN_OUT
+side = "bottom"
+align = "flush"
+label = "FAN"
+rotation = 0
+
+[[edges]]
+ref = "gh.J5"   # PUMP_OUT
+side = "bottom"
+align = "flush"
+label = "PUMP"
+rotation = 0

@@ -796,19 +796,19 @@ cp "$SITE/pcb-3d-top.png" "$SITE/pcb-hero.png"
 cp "$SITE/pcb-3d-top.png" "$SITE/pipeline-render.png"
 
 echo "Exporting SVG layer views..."
-kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-top.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,F.SilkS,F.Mask,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-bottom.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers B.Cu,B.SilkS,B.Mask,Edge.Cuts --mirror --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-all-layers.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.SilkS,B.SilkS,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-copper.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-fcu.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.Cu,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in1.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In1.Cu,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in2.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In2.Cu,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in3.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In3.Cu,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in4.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers In4.Cu,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bcu.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers B.Cu,Edge.Cuts --mirror --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-fsilk.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers F.SilkS,Edge.Cuts --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bsilk.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers B.SilkS,Edge.Cuts --mirror --check-zones
-kicad-cli pcb export svg "$PCB" -o "$SITE/layer-edge.svg" --mode-single --page-size-mode 2 --fit-page-to-board --layers Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-top.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers F.Cu,F.SilkS,F.Mask,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-bottom.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers B.Cu,B.SilkS,B.Mask,Edge.Cuts --mirror --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-all-layers.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,F.SilkS,B.SilkS,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/pcb-copper.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers F.Cu,In1.Cu,In2.Cu,In3.Cu,In4.Cu,B.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-fcu.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers F.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in1.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers In1.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in2.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers In2.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in3.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers In3.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-in4.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers In4.Cu,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bcu.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers B.Cu,Edge.Cuts --mirror --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-fsilk.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers F.SilkS,Edge.Cuts --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bsilk.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers B.SilkS,Edge.Cuts --mirror --check-zones
+kicad-cli pcb export svg "$PCB" -o "$SITE/layer-edge.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers Edge.Cuts --check-zones
 perl -pi -e 's/[ \t]+$//' "$SITE"/*.svg
 
 echo "Exporting GLB (full: tracks, pads, zones, silkscreen, soldermask, inner copper)..."

@@ -124,11 +124,21 @@ fn extract_pad_positions(
     args.push(design_path.to_str().unwrap_or_default().to_string());
 
     // Pass constraints TOML for power nets, diff pairs, BGA escape clearance
-    let constraints_toml = design_path
+    // Prefer per-board <design_dir>/constraints.toml, fall back to <design_dir>/../constraints.toml
+    let local_constraints = design_path
+        .parent()
+        .map(|p| p.join("constraints.toml"))
+        .unwrap_or_else(|| PathBuf::from("constraints.toml"));
+    let parent_constraints = design_path
         .parent()
         .and_then(|p| p.parent())
         .map(|hw| hw.join("constraints.toml"))
         .unwrap_or_else(|| PathBuf::from("constraints.toml"));
+    let constraints_toml = if local_constraints.exists() {
+        local_constraints
+    } else {
+        parent_constraints
+    };
     args.push(constraints_toml.to_str().unwrap_or_default().to_string());
 
     let output = Command::new("uv").args(&args).output();
@@ -1065,6 +1075,8 @@ fn routing_failure_kind_name(kind: RoutingFailureKind) -> &'static str {
         RoutingFailureKind::ViaTrackCollisionDrop => "via_track_collision_drop",
         RoutingFailureKind::ViaPadCollisionDrop => "via_pad_collision_drop",
         RoutingFailureKind::TracePadCollisionDrop => "trace_pad_collision_drop",
+        RoutingFailureKind::TraceViaCollisionDrop => "trace_via_collision_drop",
+        RoutingFailureKind::TraceTraceCollisionDrop => "trace_trace_collision_drop",
     }
 }
 

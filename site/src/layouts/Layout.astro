@@ -1,5 +1,6 @@
 ---
 import ThemeSelect from '../components/ThemeSelect.astro';
+import nowWorking from '../data/now-working.json';
 
 // Import CSS for production builds (bundled into _astro/)
 // In dev mode, also loaded via <link> below as a fast fallback
@@ -82,6 +83,21 @@ const canonicalUrl = `${origin}${Astro.url.pathname}`;
   </script>
 </head>
 <body class="bg-base-100 text-base-content">
+  {nowWorking?.active && (
+    <div class="bg-warning/10 border-b border-warning/40 text-warning-content/90">
+      <div class="max-w-[960px] mx-auto px-6 py-1.5 flex items-center gap-3 text-[0.6rem] font-bold uppercase tracking-[0.18em]">
+        <span class="inline-flex h-1.5 w-1.5 rounded-full bg-warning animate-pulse"></span>
+        <span class="text-warning">Live</span>
+        <span class="opacity-60">Agent working</span>
+        <span class="opacity-40">·</span>
+        <a href="/blueprint-roadmap" class="text-primary hover:underline">{nowWorking.item}</a>
+        <span class="opacity-80 normal-case tracking-normal text-[0.7rem] truncate">{nowWorking.title}</span>
+        {nowWorking.note && (
+          <span class="opacity-50 normal-case tracking-normal text-[0.7rem] truncate hidden sm:inline">— {nowWorking.note}</span>
+        )}
+      </div>
+    </div>
+  )}
   <!-- Navigation -->
   <nav class="border-b border-base-300 bg-base-100" style="z-index:50;position:relative;">
     <div class="max-w-[960px] mx-auto px-6 flex items-center justify-between h-12">
