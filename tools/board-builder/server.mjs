@@ -571,6 +571,61 @@ function generatedProjectForSession(session) {
   return project;
 }
 
+function buildPreviewArtifact(project, publicArtifacts) {
+  const byName = (names) => publicArtifacts.find((artifact) => artifact.exists && names.includes(artifact.name));
+  const bySuffix = (suffix) => publicArtifacts.find((artifact) => artifact.exists && artifact.name?.endsWith(suffix));
+  return byName(['pcb-3d-top.png'])
+    || byName(['pipeline-render.svg', 'pcb-top.svg'])
+    || bySuffix('.glb')
+    || project.artifacts?.find((artifact) => artifact.kind === 'schematic');
+}
+
+function buildSummaryForSession(session) {
+  const project = generatedProjectForSession(session);
+  const publicArtifacts = publicSession(session).artifacts;
+  const preview = buildPreviewArtifact(project, publicArtifacts);
+  const parts = project.bom.reduce((sum, row) => sum + row.qty, 0);
+  const cost = project.bom.reduce((sum, row) => sum + (Number(row.unit_price_usd) || 0) * row.qty, 0);
+  return {
+    id: session.id,
+    slug: project.slug,
+    route: `/builds/review?id=${encodeURIComponent(session.id)}`,
+    prompt: session.prompt,
+    name: project.name,
+    tagline: project.tagline,
+    status: project.status,
+    phase: session.phase,
+    sessionStatus: session.status,
+    updatedAt: session.updatedAt,
+    createdAt: session.createdAt,
+    pipeline: session.pipeline,
+    generated_by: project.generated_by,
+    preview: preview ? {
+      kind: preview.kind,
+      name: preview.name,
+      label: preview.label,
+      url: preview.url,
+    } : null,
+    counts: {
+      bom_rows: project.bom.length,
+      parts,
+      artifacts: publicArtifacts.filter((artifact) => artifact.exists).length,
+      schematics: project.wiring?.sheets?.length || 0,
+    },
+    cost_usd: cost || null,
+    drc: project.drc,
+    dimensions_mm: project.mech?.dimensions_mm,
+    layers: project.mech?.layers,
+  };
+}
+
+function sessionByBuildKey(key) {
+  if (sessions.has(key)) return sessions.get(key);
+  return [...sessions.values()]
+    .filter((session) => session.design?.slug === key || session.intent?.slug === key)
+    .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0] || null;
+}
+
 function runPipeline(session) {
   if (!session.design?.main || !existsSync(session.design.main)) {
     throw new Error('generate design before running the pipeline');
@@ -1162,6 +1217,27 @@ const server = createServer(async (req, res) => {
           type: url.searchParams.get('type') || 'all',
           limit: Number(url.searchParams.get('limit') || 40),
         }),
+      });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/builds') {
+      const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit') || 100)));
+      const items = [...sessions.values()]
+        .filter((session) => session.design || session.intent || session.pipeline)
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+        .slice(0, limit)
+        .map((session) => buildSummaryForSession(session));
+      return json(res, 200, { builds: items });
+    }
+
+    const buildMatch = url.pathname.match(/^\/api\/builds\/([^/]+)$/);
+    if (req.method === 'GET' && buildMatch) {
+      const session = sessionByBuildKey(decodeURIComponent(buildMatch[1]));
+      if (!session) return json(res, 404, { error: 'build not found' });
+      return json(res, 200, {
+        build: buildSummaryForSession(session),
+        session: publicSession(session),
+        project: generatedProjectForSession(session),
       });
     }
 

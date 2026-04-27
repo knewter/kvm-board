@@ -1,0 +1,148 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+<Layout
+  title="Builds — KV Boards"
+  description="Generated board-builder runs kept separate from curated projects."
+>
+  <main class="min-h-screen bg-base-100">
+    <div class="max-w-[1180px] mx-auto px-6 pt-12 pb-24">
+      <section class="border-b border-base-300 pb-8 mb-8 grid lg:grid-cols-[minmax(0,1fr)_260px] gap-8 items-end">
+        <div>
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Generated Builds</div>
+          <h1 class="display-serif text-[clamp(2.8rem,5.5vw,4.5rem)] font-light leading-[0.95] mb-5">Builder Archive</h1>
+          <p class="text-sm font-light opacity-55 max-w-[680px] leading-relaxed">
+            Local generated boards from the Codex-backed builder. These are saved runs for review and iteration,
+            separate from the curated project catalog.
+          </p>
+        </div>
+        <div class="lg:text-right">
+          <button id="refresh-builds" class="btn btn-primary btn-sm uppercase tracking-[0.14em] text-[0.62rem] font-bold">Refresh</button>
+          <a href="/builder" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold ml-2">Builder</a>
+        </div>
+      </section>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div id="builds-status" class="text-[0.62rem] font-mono opacity-45">loading local builder daemon</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-35">Newest First</div>
+      </div>
+
+      <section id="builds-grid" class="grid md:grid-cols-2 xl:grid-cols-3 gap-4"></section>
+      <section id="builds-empty" class="hidden border border-dashed border-base-300 p-10 text-center">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">No Builds Yet</div>
+        <p class="text-sm opacity-55 mb-5">Run the builder once and completed sessions will appear here automatically.</p>
+        <a href="/builder" class="btn btn-primary btn-sm uppercase tracking-[0.14em] text-[0.62rem] font-bold">Open Builder</a>
+      </section>
+    </div>
+  </main>
+
+  <script is:inline>
+    const API = localStorage.getItem('kvm-builder-api') || 'http://127.0.0.1:8787';
+    const grid = document.getElementById('builds-grid');
+    const empty = document.getElementById('builds-empty');
+    const statusEl = document.getElementById('builds-status');
+
+    function apiUrl(path) {
+      return API + path;
+    }
+
+    function artifactUrl(artifact) {
+      return artifact?.url ? API + artifact.url : '';
+    }
+
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[ch]));
+    }
+
+    function fmtDate(value) {
+      if (!value) return '';
+      try {
+        return new Intl.DateTimeFormat(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(value));
+      } catch {
+        return value;
+      }
+    }
+
+    function statusClass(build) {
+      if (build?.pipeline?.status === 'done' && build?.drc?.total_violations === 0 && build?.drc?.unconnected === 0) return 'text-success border-success/40 bg-success/10';
+      if (build?.pipeline?.status === 'failed' || build?.drc?.shorts > 0) return 'text-error border-error/40 bg-error/10';
+      if (build?.pipeline?.status === 'running') return 'text-primary border-primary/40 bg-primary/10';
+      return 'opacity-45 border-base-300';
+    }
+
+    function renderPreview(build) {
+      const preview = build.preview;
+      if (!preview) {
+        return '<div class="w-full h-full flex items-center justify-center text-[0.55rem] uppercase tracking-[0.2em] opacity-25">No preview</div>';
+      }
+      const url = artifactUrl(preview);
+      if (/\.(png|svg|jpg|jpeg)$/i.test(preview.name || '')) {
+        return `<img src="${esc(url)}" alt="${esc(build.name)}" loading="lazy" class="w-full h-full object-contain p-3" />`;
+      }
+      return `<div class="w-full h-full flex items-center justify-center text-[0.55rem] uppercase tracking-[0.2em] text-primary/70">${esc(preview.name || preview.kind)}</div>`;
+    }
+
+    function renderBuild(build) {
+      const a = document.createElement('a');
+      a.href = build.route || `/builds/review?id=${encodeURIComponent(build.id)}`;
+      a.className = 'border border-base-300 hover:border-primary transition-colors block group bg-base-100';
+      const drc = build.drc || {};
+      const dims = build.dimensions_mm ? `${build.dimensions_mm[0]} x ${build.dimensions_mm[1]} mm` : null;
+      a.innerHTML = `
+        <div class="aspect-[4/3] bg-base-200 border-b border-base-300 overflow-hidden">
+          ${renderPreview(build)}
+        </div>
+        <div class="p-4">
+          <div class="flex items-center justify-between gap-3 mb-2">
+            <span class="text-[0.52rem] font-bold uppercase tracking-[0.15em] text-primary truncate">${esc(build.slug || build.id)}</span>
+            <span class="text-[0.5rem] font-bold uppercase tracking-[0.12em] border px-2 py-0.5 whitespace-nowrap ${statusClass(build)}">${esc(build.pipeline?.status || build.sessionStatus || 'saved')}</span>
+          </div>
+          <div class="text-sm font-bold mb-1 group-hover:text-primary transition-colors">${esc(build.name || build.slug || build.id)}</div>
+          <div class="text-xs font-light opacity-55 leading-relaxed line-clamp-3 min-h-[3.75rem]">${esc(build.tagline || build.prompt || '')}</div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2 text-[0.52rem] uppercase tracking-[0.13em] opacity-45 pt-4 mt-4 border-t border-base-300">
+            ${dims ? `<span><strong class="text-primary tabular-nums">${esc(dims)}</strong></span>` : ''}
+            ${build.layers ? `<span><strong class="text-primary tabular-nums">${esc(build.layers)}</strong> layer</span>` : ''}
+            <span><strong class="text-primary tabular-nums">${build.counts?.bom_rows || 0}</strong> bom</span>
+            <span><strong class="${(drc.total_violations || drc.unconnected || drc.shorts) ? 'text-error' : 'text-success'} tabular-nums">${drc.shorts || 0}S/${drc.unconnected || 0}U</strong> drc</span>
+            <span><strong class="text-primary tabular-nums">${build.counts?.artifacts || 0}</strong> files</span>
+            <span class="text-right">${fmtDate(build.updatedAt)}</span>
+          </div>
+        </div>
+      `;
+      return a;
+    }
+
+    async function loadBuilds() {
+      statusEl.textContent = 'loading builds';
+      grid.innerHTML = '';
+      empty.classList.add('hidden');
+      try {
+        const data = await fetch(apiUrl('/api/builds?limit=120')).then((res) => {
+          if (!res.ok) throw new Error('builder daemon unavailable');
+          return res.json();
+        });
+        const builds = data.builds || [];
+        statusEl.textContent = `${builds.length} saved builds from ${API}`;
+        empty.classList.toggle('hidden', builds.length > 0);
+        for (const build of builds) grid.appendChild(renderBuild(build));
+      } catch (err) {
+        statusEl.textContent = err.message || 'failed to load builds';
+        empty.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('refresh-builds').addEventListener('click', loadBuilds);
+    loadBuilds();
+  </script>
+</Layout>

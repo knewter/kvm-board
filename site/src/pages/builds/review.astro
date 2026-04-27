@@ -1,0 +1,432 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+<Layout
+  title="Build Review — KV Boards"
+  description="Review a saved generated board-builder run."
+>
+  <main class="min-h-screen bg-base-100">
+    <div class="max-w-[1500px] mx-auto px-6 pt-10 pb-24">
+      <section class="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-8 items-end border-b border-base-300 pb-8">
+        <div>
+          <div class="flex items-center gap-3 mb-4">
+            <a href="/builds" class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-45 hover:opacity-100 hover:text-primary">Builds</a>
+            <span class="w-8 h-px bg-base-300"></span>
+            <span id="build-status-pill" class="text-[0.5rem] font-bold uppercase tracking-[0.15em] border border-base-300 px-2 py-0.5 opacity-60">loading</span>
+          </div>
+          <h1 id="build-title" class="display-serif text-[clamp(2.5rem,5vw,4.25rem)] font-light leading-[0.95]">Build Review</h1>
+          <p id="build-tagline" class="text-sm font-light opacity-60 max-w-[780px] mt-5 leading-relaxed"></p>
+        </div>
+        <div id="build-readout" class="border-t lg:border-t-0 lg:border-l border-base-300 pt-6 lg:pt-0 lg:pl-8 space-y-3"></div>
+      </section>
+
+      <nav class="sticky top-0 z-20 -mx-6 px-6 bg-base-100/95 backdrop-blur border-b border-base-300 h-12 flex items-center gap-6 text-[0.55rem] font-bold uppercase tracking-[0.16em]">
+        <a href="#viewer" class="opacity-45 hover:opacity-100 hover:text-primary">Viewer</a>
+        <a href="#bom" class="opacity-45 hover:opacity-100 hover:text-primary">BOM</a>
+        <a href="#drc" class="opacity-45 hover:opacity-100 hover:text-primary">DRC</a>
+        <a href="#artifacts" class="opacity-45 hover:opacity-100 hover:text-primary">Artifacts</a>
+        <a href="#intent" class="opacity-45 hover:opacity-100 hover:text-primary">Intent</a>
+        <a href="#conversation" class="opacity-45 hover:opacity-100 hover:text-primary">Conversation</a>
+      </nav>
+
+      <div id="load-error" class="hidden border border-error/40 bg-error/10 text-error p-4 mt-8 text-sm"></div>
+
+      <div id="build-content" class="space-y-12 pt-8">
+        <section id="viewer" class="scroll-mt-20 border border-base-300">
+          <div class="p-3 border-b border-base-300 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Generated Viewer</div>
+              <div id="viewer-meta" class="text-[0.6rem] opacity-40 mt-1"></div>
+            </div>
+            <a id="builder-link" href="/builder" class="px-2 py-1 border border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.14em] hover:border-primary hover:text-primary">Open In Builder</a>
+          </div>
+          <div id="viewer-tabs" class="flex flex-wrap gap-2 p-3 border-b border-base-300 bg-base-100"></div>
+          <div id="viewer-panel"></div>
+        </section>
+
+        <section id="bom" class="scroll-mt-20 border border-base-300">
+          <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Components / Sourcing</div>
+          <div id="bom-body"></div>
+        </section>
+
+        <section id="drc" class="scroll-mt-20 border border-base-300">
+          <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Validation</div>
+          <div id="drc-body" class="p-4"></div>
+        </section>
+
+        <section id="artifacts" class="scroll-mt-20 border border-base-300">
+          <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Artifacts</div>
+          <div id="artifacts-body" class="grid md:grid-cols-2 xl:grid-cols-3"></div>
+        </section>
+
+        <section id="intent" class="scroll-mt-20 border border-base-300">
+          <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Intent JSON</div>
+          <pre id="intent-body" class="m-0 p-4 text-xs leading-relaxed whitespace-pre-wrap overflow-auto max-h-[520px] bg-base-300/30"></pre>
+        </section>
+
+        <section id="conversation" class="scroll-mt-20 border border-base-300">
+          <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Conversation</div>
+          <div id="conversation-body" class="p-4 text-xs leading-relaxed bg-base-300/30 space-y-3"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <style>
+    .build-tab[data-active="true"] {
+      border-color: oklch(var(--color-primary));
+      color: oklch(var(--color-primary));
+      background: color-mix(in oklch, oklch(var(--color-primary)) 10%, transparent);
+    }
+  </style>
+
+  <script is:inline>
+    const API = localStorage.getItem('kvm-builder-api') || 'http://127.0.0.1:8787';
+    const params = new URLSearchParams(window.location.search);
+    const buildId = params.get('id') || params.get('build') || '';
+    let current = null;
+    let activeTab = '3d';
+    let serial = 0;
+    let cleanup = null;
+    let imports = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[ch]));
+    }
+
+    function urlFor(artifact) {
+      return artifact?.url ? API + artifact.url : '';
+    }
+
+    async function getJson(path) {
+      const res = await fetch(API + path);
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    function artifactByName(session, names) {
+      const wanted = new Set(names);
+      return (session?.artifacts || []).find((artifact) => wanted.has(artifact.name) && artifact.exists);
+    }
+
+    function artifactBySuffix(session, suffix) {
+      return (session?.artifacts || []).find((artifact) => artifact.name?.endsWith(suffix) && artifact.exists);
+    }
+
+    function artifactsByKind(session, kind) {
+      return (session?.artifacts || []).filter((artifact) => artifact.kind === kind && artifact.exists);
+    }
+
+    function previewItems(session) {
+      const slug = session?.design?.slug || '';
+      const glb = artifactByName(session, [`${slug}.glb`, 'renders.glb']) || artifactBySuffix(session, '.glb');
+      const top3d = artifactByName(session, ['pcb-3d-top.png']);
+      const top = artifactByName(session, ['pcb-top.svg']);
+      const bottom = artifactByName(session, ['pcb-bottom.svg']);
+      const all = artifactByName(session, ['pipeline-render.svg', 'pcb-all-layers.svg']);
+      const caseSvg = artifactByName(session, ['enclosure.svg']);
+      const caseScad = artifactByName(session, ['enclosure.scad', `${slug}.scad`]);
+      const items = [];
+      if (glb) items.push({ id: '3d', label: '3D Render', type: 'glb', artifact: glb });
+      else if (top3d) items.push({ id: '3d', label: '3D Render', type: 'image', artifact: top3d, dark: true });
+      artifactsByKind(session, 'schematic').forEach((schematic, index) => {
+        items.push({ id: `sch-${index}`, label: index === 0 ? 'Schematics' : `Sch ${index + 1}`, type: 'image', artifact: schematic, white: true });
+      });
+      if (top) items.push({ id: 'pcb-top', label: 'PCB Top', type: 'image', artifact: top, white: true });
+      if (bottom) items.push({ id: 'pcb-bottom', label: 'PCB Bottom', type: 'image', artifact: bottom, white: true });
+      if (all) items.push({ id: 'pcb-all', label: 'PCB All', type: 'image', artifact: all, white: true });
+      if (caseSvg) items.push({ id: 'case', label: 'Case', type: 'image', artifact: caseSvg, white: true, scad: caseScad });
+      return items;
+    }
+
+    function renderReadout(build, project) {
+      const host = $('build-readout');
+      host.innerHTML = '<div class="text-[0.5rem] font-bold uppercase tracking-[0.25em] opacity-40 mb-3">Readout</div>';
+      const rows = project?.spec || [];
+      for (const row of rows) {
+        const line = document.createElement('div');
+        line.className = 'flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2';
+        line.innerHTML = `<span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">${esc(row.key)}</span><span class="font-mono text-xs text-primary text-right">${esc(row.value)}</span>`;
+        host.appendChild(line);
+      }
+    }
+
+    function renderTabs(session) {
+      const items = previewItems(session);
+      const tabs = $('viewer-tabs');
+      const panel = $('viewer-panel');
+      tabs.innerHTML = '';
+      if (!items.length) {
+        panel.className = 'min-h-[520px] bg-base-300/30 flex items-center justify-center text-xs font-mono opacity-35';
+        panel.textContent = 'No renders yet.';
+        return;
+      }
+      if (!items.some((item) => item.id === activeTab)) activeTab = items[0].id;
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.className = 'build-tab px-2 py-1 border border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.14em] hover:border-primary hover:text-primary';
+        btn.dataset.active = item.id === activeTab ? 'true' : 'false';
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => {
+          activeTab = item.id;
+          renderTabs(session);
+        });
+        tabs.appendChild(btn);
+      }
+      const item = items.find((entry) => entry.id === activeTab) || items[0];
+      renderPanel(panel, item, ++serial);
+    }
+
+    async function renderGlb(host, artifact, viewSerial) {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'absolute inset-0 w-full h-full block';
+      const hint = document.createElement('div');
+      hint.className = 'absolute bottom-3 left-3 text-white/40 text-[0.55rem] uppercase tracking-[0.15em] pointer-events-none';
+      hint.textContent = 'Loading 3D';
+      host.className = 'relative bg-black h-[calc(100vh-250px)] min-h-[520px] overflow-hidden';
+      host.append(canvas, hint);
+      imports ||= Promise.all([
+        import('three'),
+        import('three/addons/loaders/GLTFLoader.js'),
+        import('three/addons/controls/OrbitControls.js'),
+      ]);
+      const [THREE, { GLTFLoader }, { OrbitControls }] = await imports;
+      if (viewSerial !== serial) return;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x09090d);
+      const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 1000);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.35;
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.autoRotate = false;
+      controls.enablePan = false;
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      const key = new THREE.DirectionalLight(0xffffff, 1.0);
+      key.position.set(30, 90, 70);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0xffffff, 0.35);
+      fill.position.set(-80, -40, 50);
+      scene.add(fill);
+
+      function resize() {
+        const w = canvas.clientWidth || 1000;
+        const h = canvas.clientHeight || 620;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+
+      function fit(model) {
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        model.position.sub(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 1);
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.1));
+        const distX = size.x / (2 * Math.tan(hFov / 2));
+        const distY = size.y / (2 * Math.tan(vFov / 2));
+        const dist = Math.max(distX, distY, size.z * 1.4, maxDim * 0.42) * 0.31;
+        camera.position.copy(new THREE.Vector3(0.24, 0.48, 0.84).normalize().multiplyScalar(dist));
+        camera.near = Math.max(maxDim * 0.001, 0.001);
+        camera.far = maxDim * 120;
+        camera.updateProjectionMatrix();
+        controls.target.set(0, 0, 0);
+        controls.minDistance = dist * 0.12;
+        controls.maxDistance = dist * 4;
+        controls.update();
+      }
+
+      let alive = true;
+      const ro = new ResizeObserver(resize);
+      ro.observe(canvas);
+      resize();
+      cleanup = () => {
+        alive = false;
+        ro.disconnect();
+        renderer.dispose();
+      };
+      new GLTFLoader().load(urlFor(artifact) + `?t=${Date.now()}`, (gltf) => {
+        if (viewSerial !== serial) return;
+        scene.add(gltf.scene);
+        fit(gltf.scene);
+        hint.textContent = artifact.name || '3D';
+      }, undefined, () => {
+        hint.textContent = 'Failed to load 3D';
+      });
+      function loop() {
+        if (!alive || viewSerial !== serial) return;
+        requestAnimationFrame(loop);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      loop();
+    }
+
+    function renderPanel(host, item, viewSerial) {
+      if (cleanup) {
+        cleanup();
+        cleanup = null;
+      }
+      host.innerHTML = '';
+      if (item.type === 'glb') {
+        renderGlb(host, item.artifact, viewSerial);
+        return;
+      }
+      host.className = `relative min-h-[520px] flex items-center justify-center p-3 ${item.white ? 'bg-white' : 'bg-base-300/30'}`;
+      const img = document.createElement('img');
+      img.src = urlFor(item.artifact) + `?t=${Date.now()}`;
+      img.alt = item.label;
+      img.className = 'max-w-full max-h-[calc(100vh-290px)] object-contain';
+      host.appendChild(img);
+      if (item.scad) {
+        const link = document.createElement('a');
+        link.href = urlFor(item.scad);
+        link.target = '_blank';
+        link.className = 'absolute top-3 right-3 px-2 py-1 border border-base-300 bg-base-100/90 text-[0.55rem] font-bold uppercase tracking-[0.14em] hover:text-primary hover:border-primary';
+        link.textContent = 'OpenSCAD';
+        host.appendChild(link);
+      }
+    }
+
+    function stockClass(stock) {
+      if (stock === 'in') return 'text-success border-success/40 bg-success/10';
+      if (stock === 'low') return 'text-warning border-warning/40 bg-warning/10';
+      if (stock === 'oos') return 'text-error border-error/40 bg-error/10';
+      return 'opacity-40 border-base-300';
+    }
+
+    function renderBom(project) {
+      const host = $('bom-body');
+      host.innerHTML = '';
+      const rows = project?.bom || [];
+      if (!rows.length) {
+        host.innerHTML = '<div class="p-4 text-xs font-mono opacity-35">No component rows were parsed.</div>';
+        return;
+      }
+      const total = rows.reduce((sum, row) => sum + (Number(row.unit_price_usd) || 0) * row.qty, 0);
+      const summary = document.createElement('div');
+      summary.className = 'p-4 border-b border-base-300 flex flex-wrap items-center justify-between gap-3';
+      summary.innerHTML = `<div class="text-sm opacity-70">${rows.length} BOM rows · ${rows.reduce((s, r) => s + r.qty, 0)} placed components</div><div class="font-mono text-xs text-primary">${total > 0 ? `$${total.toFixed(2)} known cached unit cost` : 'supplier search links only'}</div>`;
+      host.appendChild(summary);
+      const list = document.createElement('div');
+      list.className = 'divide-y divide-base-300';
+      for (const row of rows) {
+        const item = document.createElement('div');
+        item.className = 'grid lg:grid-cols-[100px_minmax(0,1fr)_190px] gap-4 p-4';
+        const links = (row.links || []).map((link) => `<a href="${esc(link.url)}" target="_blank" rel="noreferrer" class="px-2 py-1 border text-[0.52rem] font-bold uppercase tracking-[0.12em] hover:text-primary hover:border-primary ${link.exact ? 'border-primary/50 text-primary' : 'border-base-300 opacity-70'}">${esc(link.label)}</a>`).join('');
+        item.innerHTML = `
+          <div class="font-mono text-xs text-primary break-words">${esc(row.ref || row.refs?.join(', ') || '')}</div>
+          <div class="min-w-0">
+            <div class="font-semibold text-sm">${esc(row.mpn || row.value || row.description || row.category || 'Component')}</div>
+            <div class="text-[0.68rem] opacity-55 mt-1 leading-relaxed">${esc([row.description, row.category, row.package, row.footprint].filter(Boolean).join(' · '))}</div>
+            <div class="flex flex-wrap gap-2 mt-3">${links}</div>
+          </div>
+          <div class="lg:text-right space-y-2">
+            <div class="font-mono text-xs">qty ${esc(row.qty)}</div>
+            <div class="inline-block border px-2 py-0.5 text-[0.52rem] font-bold uppercase tracking-[0.12em] ${stockClass(row.stock)}">${esc(row.stock_qty != null ? `${row.stock} · ${row.stock_qty}` : row.stock || 'unknown')}</div>
+            <div class="font-mono text-[0.68rem] opacity-60">${row.unit_price_usd != null ? `$${Number(row.unit_price_usd).toFixed(4)} ea` : 'unpriced'}</div>
+          </div>
+        `;
+        list.appendChild(item);
+      }
+      host.appendChild(list);
+    }
+
+    function renderDrc(project) {
+      const host = $('drc-body');
+      const drc = project?.drc || {};
+      const stats = [
+        ['Shorts', drc.shorts ?? 0],
+        ['Unconnected', drc.unconnected ?? 0],
+        ['Parity', drc.parity ?? 0],
+        ['Violations', drc.total_violations ?? 0],
+      ];
+      host.innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">${stats.map(([label, value]) => {
+        const ok = Number(value) === 0;
+        return `<div class="border p-3 ${ok ? 'border-success/30 bg-success/5' : 'border-error/40 bg-error/10'}"><div class="text-[0.5rem] font-bold uppercase tracking-[0.16em] opacity-45">${label}</div><div class="font-mono text-lg mt-1 ${ok ? 'text-success' : 'text-error'}">${value}</div></div>`;
+      }).join('')}</div>`;
+      const list = document.createElement('div');
+      list.className = 'divide-y divide-base-300 border border-base-300';
+      for (const item of (drc.by_type || []).slice(0, 16)) {
+        const row = document.createElement('div');
+        row.className = 'grid md:grid-cols-[80px_160px_1fr] gap-3 p-3 text-xs';
+        row.innerHTML = `<div class="font-mono text-primary">${esc(item.count)}</div><div class="font-mono opacity-65">${esc(item.type)}</div><div class="opacity-65">${esc(item.description)}</div>`;
+        list.appendChild(row);
+      }
+      if (list.children.length) host.appendChild(list);
+    }
+
+    function renderArtifacts(session) {
+      const host = $('artifacts-body');
+      host.innerHTML = '';
+      for (const artifact of (session?.artifacts || []).filter((item) => item.exists)) {
+        const a = document.createElement('a');
+        a.href = urlFor(artifact);
+        a.target = '_blank';
+        a.className = 'block p-3 border-b md:border-r border-base-300 hover:bg-base-200/70';
+        a.innerHTML = `<div class="text-[0.5rem] font-bold uppercase tracking-[0.15em] opacity-35">${esc(artifact.kind)}</div><div class="font-mono text-xs text-primary truncate mt-1">${esc(artifact.name)}</div><div class="text-[0.62rem] opacity-45 truncate mt-1">${esc(artifact.label || '')}</div>`;
+        host.appendChild(a);
+      }
+      if (!host.children.length) host.innerHTML = '<div class="p-4 text-xs font-mono opacity-35">No artifacts yet.</div>';
+    }
+
+    function renderConversation(session) {
+      const host = $('conversation-body');
+      host.innerHTML = '';
+      for (const message of session?.conversation || []) {
+        const row = document.createElement('div');
+        row.className = 'border border-base-300 bg-base-100/70 p-3';
+        const role = document.createElement('div');
+        role.className = 'text-[0.52rem] font-bold uppercase tracking-[0.15em] opacity-35 mb-2';
+        role.textContent = message.role || 'assistant';
+        const text = document.createElement('pre');
+        text.className = 'm-0 whitespace-pre-wrap font-mono text-[0.68rem] leading-relaxed opacity-75';
+        text.textContent = message.text || '';
+        row.append(role, text);
+        host.appendChild(row);
+      }
+    }
+
+    async function loadBuild() {
+      if (!buildId) throw new Error('Missing build id. Open this page from /builds.');
+      current = await getJson(`/api/builds/${encodeURIComponent(buildId)}`);
+      const { build, project, session } = current;
+      document.title = `${project.name} Build — KV Boards`;
+      $('build-title').textContent = project.name || build.name || build.id;
+      $('build-tagline').textContent = project.tagline || build.prompt || '';
+      $('build-status-pill').textContent = build.pipeline?.status || build.sessionStatus || 'saved';
+      $('viewer-meta').textContent = `${build.id} · ${build.generated_by || 'builder'}`;
+      $('builder-link').href = `/builder#${encodeURIComponent(build.id)}`;
+      $('builder-link').addEventListener('click', () => {
+        localStorage.setItem('kvm-builder-session', build.id);
+      }, { once: true });
+      renderReadout(build, project);
+      renderTabs(session);
+      renderBom(project);
+      renderDrc(project);
+      renderArtifacts(session);
+      $('intent-body').textContent = session.intent ? JSON.stringify(session.intent, null, 2) : '';
+      renderConversation(session);
+    }
+
+    loadBuild().catch((err) => {
+      $('load-error').classList.remove('hidden');
+      $('load-error').textContent = err.message || String(err);
+      $('build-content').classList.add('hidden');
+      $('build-status-pill').textContent = 'error';
+    });
+  </script>
+</Layout>
