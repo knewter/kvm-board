@@ -1,0 +1,65 @@
+---
+import ScreenshotViewer from '../../ScreenshotViewer.astro';
+---
+{/* === Software stack — KVMD daemon, web UI, ATX control === */}
+<section id="extras-software" class="scroll-mt-24 space-y-10">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40">Extras · Software</div>
+  <h2 class="display-serif text-2xl font-light leading-tight -mt-4">Full software stack</h2>
+  <p class="text-xs opacity-60 leading-relaxed max-w-[640px] -mt-2">
+    The board is one half of the project. KVMD-on-Linux on the Milk-V, TinyUSB on the ESP32-S3,
+    and an Astro/DaisyUI web UI in the browser. Everything is simulation-first — nothing here
+    requires the physical board to develop.
+  </p>
+
+  <div class="overflow-x-auto">
+    <table class="table table-sm w-full">
+      <tbody>
+        <tr class="hover"><td class="w-[140px] text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Compositor</td><td><span class="text-primary font-semibold">MV-01</span> <strong>Milk-V Duo S</strong></td><td class="opacity-60">RISC-V SG2000, runs KVMD daemon</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">HID</td><td><span class="text-primary font-semibold">ES-01</span> <strong>ESP32-S3</strong></td><td class="opacity-60">USB HID composite via TinyUSB</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Video</td><td><span class="text-primary font-semibold">TC-01</span> <strong>TC358743XBG</strong></td><td class="opacity-60">HDMI 1.4 → MIPI CSI-2, 1080p30</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">USB Hub</td><td><span class="text-primary font-semibold">UH-01</span> <strong>USB2514B</strong></td><td class="opacity-60">4-port USB 2.0, single cable to target</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">ATX</td><td><span class="text-primary font-semibold">AT-01</span> <strong>PC817 ×4</strong></td><td class="opacity-60">Optocoupler front-panel control</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Protocol</td><td><span class="text-primary font-semibold">PR-01</span> <strong>UART</strong></td><td class="opacity-60">Binary HID packets, Duo S ↔ ESP32-S3</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Web UI</td><td><span class="text-primary font-semibold">KV-01</span> <strong>Astro + DaisyUI</strong></td><td class="opacity-60">WebRTC video, 17 themes, virtual media</td></tr>
+        <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Cost</td><td><span class="text-primary font-semibold">BM-01</span> <strong>~$62/unit</strong></td><td class="opacity-60">At qty 5, LCSC sourced</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div>
+    <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Data flow</div>
+    <pre class="bg-base-200 border border-base-300 p-6 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70">Browser → KVMD (aiohttp WebSocket) → UART → ESP32-S3 (USB HID) → Target Machine
+Browser ← WebRTC (go2rtc + H.264) ← FFmpeg ← VNC ← QEMU/TC358743 ← Target HDMI
+Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
+  </div>
+</section>
+
+{/* === Features grid === */}
+<section id="extras-features" class="scroll-mt-24 mt-16">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Features</div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border border-base-300">
+    {[
+      { id: 'KV-01', title: 'WebRTC Video', desc: 'H.264 over WebRTC via go2rtc. Low-latency, hardware-accelerated decode in browser.' },
+      { id: 'KV-02', title: 'Keyboard & Mouse', desc: 'Pointer-lock capture with full HID keycode translation. Modifier keys, scroll, absolute pointer.' },
+      { id: 'KV-03', title: 'ATX Power Control', desc: 'Power on/off, force off, reset via QMP (sim) or GPIO optocouplers (hardware).' },
+      { id: 'KV-04', title: 'Paste as Keystrokes', desc: 'Type text character-by-character over HID. ASCII-to-USB keycode mapping.' },
+      { id: 'KV-05', title: 'Virtual Media', desc: 'Upload ISOs, download presets (FreeBSD, Ubuntu, Arch, TempleOS), mount/eject.' },
+      { id: 'KV-06', title: '17 Themes', desc: 'Catppuccin, Gruvbox, Tokyo Night, Nord, and 13 more. Persisted to localStorage.' },
+    ].map(f => (
+      <div class="p-5 border-b border-r border-base-300">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">{f.id}</div>
+        <div class="text-sm font-bold mb-1">{f.title}</div>
+        <div class="text-xs font-light opacity-50">{f.desc}</div>
+      </div>
+    ))}
+  </div>
+</section>
+
+{/* === Screenshots / themes === */}
+<section id="extras-screenshots" class="scroll-mt-24 mt-16">
+  <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Web Interface — 17 Themes</div>
+  <p class="text-xs font-light opacity-50 mb-4">
+    Click any thumbnail to view fullscreen. Arrow keys: left/right to navigate, up/down to cycle themes.
+  </p>
+  <ScreenshotViewer />
+</section>

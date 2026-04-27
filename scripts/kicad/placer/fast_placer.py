@@ -23,6 +23,36 @@ from placer.netlist import Netlist
 MM_TO_UM = 1_000.0
 
 
+def pair_bundle_normalization(pin_comp_idx: Tensor, net_mask: Tensor) -> list[float]:
+    """Return WL scaling factors for repeated two-terminal component pairs.
+
+    PCB buses often appear as many two-pin nets between the same two
+    components. Treating each lane as a full-strength placement spring
+    over-pulls dense buses; the router/congestion terms should model demand.
+    For placement topology, normalize each repeated component pair so the
+    bundle contributes roughly one full spring.
+    """
+    comp_idx_cpu = pin_comp_idx.detach().cpu()
+    mask_cpu = net_mask.detach().cpu()
+    keys: list[tuple[int, int] | None] = []
+    counts: dict[tuple[int, int], int] = {}
+
+    for row in range(comp_idx_cpu.shape[0]):
+        valid = comp_idx_cpu[row][mask_cpu[row]].tolist()
+        unique = sorted(set(int(idx) for idx in valid))
+        if len(unique) != 2:
+            keys.append(None)
+            continue
+        key = (unique[0], unique[1])
+        keys.append(key)
+        counts[key] = counts.get(key, 0) + 1
+
+    return [
+        1.0 / counts[key] if key is not None and counts.get(key, 1) > 1 else 1.0
+        for key in keys
+    ]
+
+
 def place_fast(
     board_w_mm: float,
     board_h_mm: float,
@@ -102,15 +132,22 @@ def place_fast(
     pin_offset_y = tensors["pin_offset_y"] * MM_TO_UM
     net_mask = tensors["net_mask"]
 
-    # Per-net weight tensor for WL-LSE (feedback from routing failures)
+    # Per-net weight tensor for WL-LSE (feedback from routing failures plus
+    # generic bus-bundle normalization).
     net_names = tensors.get("net_names", [])
     wl_net_weights = None
-    if net_weights and net_names:
-        w_list = [net_weights.get(name, 1.0) for name in net_names]
-        if any(w != 1.0 for w in w_list):
+    if net_names:
+        w_list = [float(net_weights.get(name, 1.0)) if net_weights else 1.0 for name in net_names]
+        bundle_scale = pair_bundle_normalization(pin_comp_idx, net_mask)
+        normalized = sum(1 for scale in bundle_scale if scale < 1.0)
+        if normalized:
+            print(f"  Pair-bundle normalization: {normalized} repeated two-pin nets")
+        w_list = [weight * scale for weight, scale in zip(w_list, bundle_scale)]
+        if any(abs(w - 1.0) > 1e-6 for w in w_list):
             wl_net_weights = torch.tensor(w_list, dtype=torch.float32, device=dev)
             boosted = sum(1 for w in w_list if w > 1.0)
-            print(f"  Net weights: {boosted} nets boosted (from routing feedback)")
+            if boosted:
+                print(f"  Net weights: {boosted} nets boosted (from routing feedback)")
 
     # Near constraint tensors
     if near_pairs:

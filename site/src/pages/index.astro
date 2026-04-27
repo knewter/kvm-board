@@ -1,72 +1,127 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import ScreenshotViewer from '../components/ScreenshotViewer.astro';
 import BoardViewer from '../components/BoardViewer.astro';
-import { listProjects, statusBadgeClass } from '../lib/projects';
+import { listProjects, statusBadgeClass, buildPartIndex } from '../lib/projects';
 
-const projects = listProjects().filter(p => p.slug !== 'kvm-board').slice(0, 6);
+const all = listProjects();
+const featured = all.find(p => p.slug === 'kvm-board') ?? all[0];
+const others = all.filter(p => p.slug !== featured.slug);
+const parts = buildPartIndex();
+const totalComponents = parts.reduce((s, p) => s + p.total_qty, 0);
 ---
-<Layout>
-  <!-- 3D board — fixed behind everything, portal-style -->
-  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.4;">
+<Layout
+  title="KV Boards — Open Source Hardware"
+  description="A growing catalog of fully-automated PCB designs. Each project ships with a structured spec, BOM, schematics, mechanical renders, and assembly instructions — generated from a single TOML file via the same pipeline that builds the boards."
+>
+  {/* === 3D board portal — kvm-board hero === */}
+  <div id="board-portal" class="fixed inset-0 pointer-events-none" style="z-index:0;opacity:0.35;">
     <div class="w-full h-full">
       <BoardViewer />
     </div>
-    <!-- Strong fade at bottom so page content is readable -->
-    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to bottom, transparent 30%, oklch(var(--color-base-100) / 0.8) 60%, oklch(var(--color-base-100)) 80%);"></div>
-    <!-- Left fade for hero text -->
-    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to right, oklch(var(--color-base-100) / 0.9) 20%, oklch(var(--color-base-100) / 0.5) 40%, transparent 55%);"></div>
+    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to bottom, transparent 30%, oklch(var(--color-base-100) / 0.85) 65%, oklch(var(--color-base-100)) 85%);"></div>
+    <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(to right, oklch(var(--color-base-100) / 0.9) 18%, oklch(var(--color-base-100) / 0.5) 38%, transparent 55%);"></div>
   </div>
 
-  <!-- Hero — text over the 3D background -->
+  {/* === Hero === */}
   <section class="relative pt-16 pb-12 min-h-[70vh] flex items-center" style="z-index:1;">
     <div class="max-w-[960px] mx-auto px-6 w-full">
-      <div class="max-w-[480px]">
-        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">KV-00 — Open Source Hardware</div>
-        <h1 class="text-[2.8rem] font-extralight tracking-[-0.04em] leading-[1.2]">KVM Board</h1>
-        <p class="text-sm font-light opacity-50 max-w-[400px] mt-4 leading-relaxed">
-          Remote keyboard, video, and mouse control over IP. Built with RISC-V, designed in KiCad 10, simulation-first.
+      <div class="max-w-[520px]">
+        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">KV Boards · Open Hardware Catalog</div>
+        <h1 class="display-serif text-[clamp(3rem,6vw,5rem)] font-light tracking-[-0.025em] leading-[0.95]">
+          PCBs as code.<br/>
+          <span class="text-primary">Spec → board.</span>
+        </h1>
+        <p class="text-sm font-light opacity-60 max-w-[440px] mt-6 leading-relaxed">
+          Every project is a single TOML file. Placement, routing, schematics, BOM, 3D
+          renders, and the page you're reading are all generated from it by the same
+          Rust pipeline. Six boards live so far.
         </p>
         <div class="flex gap-3 mt-8">
-          <a href="https://gitlab.daringbit.com/josh/kvm-board" class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">View on GitLab →</a>
-          <a href="#screenshots" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Screenshots</a>
+          <a href="/projects" class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">Browse Projects →</a>
+          <a href="/blueprint-roadmap" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Roadmap</a>
         </div>
       </div>
     </div>
   </section>
 
-  <div class="max-w-[960px] mx-auto px-6">
+  <div class="max-w-[960px] mx-auto px-6 relative" style="z-index:2;">
 
-    <!-- Fade 3D board as user scrolls past hero -->
     <script is:inline>
       (function() {
         var portal = document.getElementById('board-portal');
         if (!portal) return;
         window.addEventListener('scroll', function() {
-          var opacity = Math.max(0.08, 0.4 * (1 - window.scrollY / (window.innerHeight * 0.8)));
+          var opacity = Math.max(0.06, 0.35 * (1 - window.scrollY / (window.innerHeight * 0.8)));
           portal.style.opacity = opacity;
         });
       })();
     </script>
 
-    <!-- Theme button now in ThemeSelect component (via Layout) -->
+    {/* === At-a-glance stats === */}
+    <section class="grid grid-cols-2 sm:grid-cols-4 border border-base-300 bg-base-100/80 backdrop-blur mt-4">
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{all.length}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Projects</div>
+      </div>
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{parts.length}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Unique parts</div>
+      </div>
+      <div class="p-4 border-r border-base-300">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{totalComponents}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Components</div>
+      </div>
+      <div class="p-4">
+        <div class="text-[2rem] font-extralight tabular-nums text-primary">{all.filter(p => p.status === 'designed' || p.status === 'fab' || p.status === 'built').length}</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Past concept</div>
+      </div>
+    </section>
 
-    <!-- Divider -->
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
+    {/* === Featured project — KVM Board === */}
+    {featured && (
+      <section class="mt-12">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Featured</div>
+        <a href={`/projects/${featured.slug}`} class="block border border-base-300 hover:border-primary transition-colors group">
+          <div class="grid sm:grid-cols-2">
+            <div class="aspect-[4/3] bg-base-200 overflow-hidden">
+              {featured.mech?.pcb_top ? (
+                <img src={featured.mech.pcb_top} alt={featured.name} loading="lazy" class="w-full h-full object-cover" />
+              ) : (
+                <div class="w-full h-full flex items-center justify-center text-[0.5rem] uppercase tracking-[0.25em] opacity-30">No render yet</div>
+              )}
+            </div>
+            <div class="p-6 sm:p-8 flex flex-col justify-center">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">{featured.code}</span>
+                <span class={`text-[0.5rem] font-bold uppercase tracking-[0.1em] border px-2 py-0.5 ${statusBadgeClass(featured.status)}`}>{featured.status}</span>
+              </div>
+              <h2 class="display-serif text-2xl font-light leading-tight mb-2 group-hover:text-primary transition-colors">{featured.name}</h2>
+              <p class="text-xs opacity-60 leading-relaxed mb-4">{featured.tagline}</p>
+              <div class="flex flex-wrap gap-3 text-[0.55rem] uppercase tracking-[0.15em] opacity-50">
+                {featured.spec.length > 0 && <span><strong class="text-primary tabular-nums">{featured.spec.length}</strong> spec rows</span>}
+                {featured.bom.length > 0 && <span><strong class="text-primary tabular-nums">{featured.bom.length}</strong> bom</span>}
+                {featured.wiring && <span><strong class="text-primary tabular-nums">{featured.wiring.sheets.length}</strong> sheets</span>}
+                {featured.instructions.length > 0 && <span><strong class="text-primary tabular-nums">{featured.instructions.length}</strong> phases</span>}
+              </div>
+            </div>
+          </div>
+        </a>
+      </section>
+    )}
 
-    <!-- Other projects in the catalog -->
-    {projects.length > 0 && (
-      <section class="mb-4">
+    {/* === Projects grid === */}
+    {others.length > 0 && (
+      <section class="mt-16">
         <div class="flex items-end justify-between mb-5">
           <div>
             <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-2">Catalog</div>
             <h2 class="display-serif text-2xl font-light leading-tight">More open hardware projects</h2>
-            <p class="text-xs opacity-50 mt-1">Same pipeline. Each board is a single TOML.</p>
+            <p class="text-xs opacity-50 mt-1">Each is a single TOML.</p>
           </div>
           <a href="/projects" class="text-[0.6rem] font-bold uppercase tracking-[0.15em] text-primary hover:underline whitespace-nowrap">All projects →</a>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-px bg-base-300 border border-base-300">
-          {projects.map(p => (
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-base-300 border border-base-300">
+          {others.map(p => (
             <a href={`/projects/${p.slug}`} class="block bg-base-100 hover:bg-base-200 transition-colors group">
               <div class="aspect-[4/3] bg-base-200 overflow-hidden">
                 {p.mech?.pcb_top ? (
@@ -75,12 +130,12 @@ const projects = listProjects().filter(p => p.slug !== 'kvm-board').slice(0, 6);
                   <div class="w-full h-full flex items-center justify-center text-[0.5rem] uppercase tracking-[0.2em] opacity-30">No render</div>
                 )}
               </div>
-              <div class="p-3 border-t border-base-300">
+              <div class="p-4 border-t border-base-300">
                 <div class="flex items-center justify-between mb-1">
                   <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary">{p.code}</span>
                   <span class={`text-[0.5rem] font-bold uppercase tracking-[0.1em] border px-1.5 py-px ${statusBadgeClass(p.status)}`}>{p.status}</span>
                 </div>
-                <div class="text-xs font-bold mb-0.5 group-hover:text-primary transition-colors">{p.name}</div>
+                <div class="text-sm font-bold mb-0.5 group-hover:text-primary transition-colors">{p.name}</div>
                 <div class="text-[0.65rem] opacity-50 leading-snug">{p.tagline}</div>
               </div>
             </a>
@@ -89,339 +144,38 @@ const projects = listProjects().filter(p => p.slug !== 'kvm-board').slice(0, 6);
       </section>
     )}
 
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Specification -->
-    <section>
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Specification</div>
-      <div class="overflow-x-auto">
-        <table class="table table-sm w-full">
-          <tbody>
-            <tr class="hover"><td class="w-[140px] text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Compositor</td><td><span class="text-primary font-semibold">MV-01</span> <strong>Milk-V Duo S</strong></td><td class="opacity-60">RISC-V SG2000, runs KVMD daemon</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">HID</td><td><span class="text-primary font-semibold">ES-01</span> <strong>ESP32-S3</strong></td><td class="opacity-60">USB HID composite via TinyUSB</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Video</td><td><span class="text-primary font-semibold">TC-01</span> <strong>TC358743XBG</strong></td><td class="opacity-60">HDMI 1.4 → MIPI CSI-2, 1080p30</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">USB Hub</td><td><span class="text-primary font-semibold">UH-01</span> <strong>USB2514B</strong></td><td class="opacity-60">4-port USB 2.0, single cable to target</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">ATX</td><td><span class="text-primary font-semibold">AT-01</span> <strong>PC817 ×4</strong></td><td class="opacity-60">Optocoupler front-panel control</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Protocol</td><td><span class="text-primary font-semibold">PR-01</span> <strong>UART</strong></td><td class="opacity-60">Binary HID packets, Duo S ↔ ESP32-S3</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Web UI</td><td><span class="text-primary font-semibold">KV-01</span> <strong>Astro + DaisyUI</strong></td><td class="opacity-60">WebRTC video, 17 themes, virtual media</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Board</td><td><span class="text-primary font-semibold">PB-01</span> <strong>6-layer PCB</strong></td><td class="opacity-60">120 × 92mm, 78 components, Rust VG router</td></tr>
-            <tr class="hover"><td class="text-[0.6rem] font-bold uppercase tracking-[0.12em] opacity-50">Cost</td><td><span class="text-primary font-semibold">BM-01</span> <strong>~$62/unit</strong></td><td class="opacity-60">At qty 5, LCSC sourced</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Architecture -->
-    <section>
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Architecture</div>
-      <pre class="bg-base-200 border border-base-300 p-6 text-[0.8rem] leading-relaxed overflow-x-auto opacity-70">Browser → KVMD (aiohttp WebSocket) → UART → ESP32-S3 (USB HID) → Target Machine
-Browser ← WebRTC (go2rtc + H.264) ← FFmpeg ← VNC ← QEMU/TC358743 ← Target HDMI
-Browser → KVMD (POST) → QMP/GPIO → ATX Power/Reset/LEDs</pre>
-    </section>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Features -->
-    <section>
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Features</div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border border-base-300">
-        {[
-          { id: 'KV-01', title: 'WebRTC Video', desc: 'H.264 over WebRTC via go2rtc. Low-latency, hardware-accelerated decode in browser.' },
-          { id: 'KV-02', title: 'Keyboard & Mouse', desc: 'Pointer-lock capture with full HID keycode translation. Modifier keys, scroll, absolute pointer.' },
-          { id: 'KV-03', title: 'ATX Power Control', desc: 'Power on/off, force off, reset via QMP (sim) or GPIO optocouplers (hardware).' },
-          { id: 'KV-04', title: 'Paste as Keystrokes', desc: 'Type text character-by-character over HID. ASCII-to-USB keycode mapping.' },
-          { id: 'KV-05', title: 'Virtual Media', desc: 'Upload ISOs, download presets (FreeBSD, Ubuntu, Arch, TempleOS), mount/eject.' },
-          { id: 'KV-06', title: '17 Themes', desc: 'Catppuccin, Gruvbox, Tokyo Night, Nord, and 13 more. Persisted to localStorage.' },
-        ].map(f => (
-          <div class="p-5 border-b border-r border-base-300">
-            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">{f.id}</div>
-            <div class="text-sm font-bold mb-1">{f.title}</div>
-            <div class="text-xs font-light opacity-50">{f.desc}</div>
+    {/* === How it works === */}
+    <section class="mt-20">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">How this site works</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-px bg-base-300 border border-base-300">
+        <div class="p-5 bg-base-100">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">01 — Author</div>
+          <div class="text-sm font-bold mb-1">One TOML per project</div>
+          <div class="text-xs opacity-50 leading-relaxed">
+            <code class="text-primary">site/src/projects/&lt;slug&gt;.toml</code> defines name, spec, BOM, schematics, mech, instructions.
           </div>
-        ))}
-      </div>
-    </section>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Screenshots -->
-    <section id="screenshots">
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Web Interface — 17 Themes</div>
-      <p class="text-xs font-light opacity-50 mb-4">Click any thumbnail to view fullscreen. Arrow keys: left/right to navigate, up/down to cycle themes.</p>
-      <ScreenshotViewer />
-    </section>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- PCB -->
-    <section>
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">PCB Layout</div>
-      <p class="text-xs font-light opacity-50 mb-4">6-layer board, 120 × 92mm. 78 components. GPU analytical placement, Rust VG routing (2-3s). 0 shorts, 0 unconnected.</p>
-      <div class="grid grid-cols-2 border border-base-300">
-        <div class="border-r border-base-300">
-          <img src="/pcb/pcb-3d-top.png" alt="PCB front" loading="lazy" class="w-full block bg-black" />
-          <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">PB-01 Front</div>
         </div>
-        <div>
-          <img src="/pcb/pcb-3d-bottom.png" alt="PCB back" loading="lazy" class="w-full block bg-black" />
-          <div class="p-2 px-3 border-t border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">PB-01 Back</div>
+        <div class="p-5 bg-base-100">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">02 — Generate</div>
+          <div class="text-sm font-bold mb-1">Rust pipeline runs it</div>
+          <div class="text-xs opacity-50 leading-relaxed">
+            <code class="text-primary">designgraph + placer + router</code> turn the TOML into a routed .kicad_pcb. KiCad CLI exports PNGs, SVGs, GLB.
+          </div>
+        </div>
+        <div class="p-5 bg-base-100">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">03 — Render</div>
+          <div class="text-sm font-bold mb-1">This site picks it up</div>
+          <div class="text-xs opacity-50 leading-relaxed">
+            Astro reads the TOML + render artifacts and templates each project page consistently.
+          </div>
         </div>
       </div>
-      <button id="btn-3d-viewer" class="w-full border border-base-300 border-t-0 p-3 text-center cursor-pointer bg-base-200 hover:bg-base-300 transition-colors">
-        <span class="text-[0.6rem] font-bold uppercase tracking-[0.15em]">View Interactive 3D Model</span>
-      </button>
-      <div class="border border-base-300 border-t-0">
-        <div class="p-2 px-3 border-b border-base-300 text-[0.55rem] font-semibold uppercase tracking-[0.12em] opacity-40">PB-01 Copper Layers</div>
-        <img src="/pcb/pcb-copper.svg" alt="Copper layers" loading="lazy" class="w-full block bg-white" />
-      </div>
     </section>
 
-    <!-- 3D Viewer overlay (loaded on demand) -->
-    <dialog id="viewer-3d" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
-      <div class="w-full h-full bg-black relative">
-        <canvas id="viewer-3d-canvas" class="w-full h-full"></canvas>
-        <button id="viewer-3d-close" class="absolute top-4 right-4 btn btn-sm btn-ghost text-white/60 hover:text-white border border-white/20 text-[0.6rem] uppercase tracking-[0.1em] font-bold z-10">Close</button>
-        <div id="viewer-3d-hint" class="absolute bottom-4 left-0 right-0 text-center text-white/30 text-[0.5rem] uppercase tracking-[0.15em]">Drag to rotate &middot; Pinch to zoom</div>
-      </div>
-    </dialog>
-
-    <style is:global>
-      #viewer-3d::backdrop { background: rgba(0,0,0,0.95); }
-      #viewer-3d:not([open]) { display: none; }
-      #viewer-3d[open] { display: flex; }
-    </style>
-
-    <script is:inline type="module">
-      const btn = document.getElementById('btn-3d-viewer');
-      const dialog = document.getElementById('viewer-3d');
-      const closeBtn = document.getElementById('viewer-3d-close');
-      const canvas = document.getElementById('viewer-3d-canvas');
-      const hint = document.getElementById('viewer-3d-hint');
-      let initialized = false;
-      let animating = false;
-
-      btn.addEventListener('click', async () => {
-        dialog.showModal();
-        if (!initialized) {
-          initialized = true;
-          const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js');
-          const { GLTFLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js');
-          const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js');
-
-          const scene = new THREE.Scene();
-          scene.background = new THREE.Color(0x111111);
-
-          const w = canvas.clientWidth || window.innerWidth;
-          const h = canvas.clientHeight || window.innerHeight;
-          const camera = new THREE.PerspectiveCamera(40, w / h, 0.001, 100);
-
-          const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-          renderer.setSize(w, h);
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-          renderer.toneMapping = THREE.ACESFilmicToneMapping;
-          renderer.toneMappingExposure = 1.4;
-
-          const controls = new OrbitControls(camera, canvas);
-          controls.enableDamping = true;
-          controls.dampingFactor = 0.08;
-          controls.autoRotate = true;
-          controls.autoRotateSpeed = 0.5;
-          controls.enableZoom = true;
-          controls.enablePan = false;
-          controls.minDistance = 15;
-          controls.maxDistance = 120;
-
-          scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-          const top = new THREE.DirectionalLight(0xffffff, 0.9);
-          top.position.set(0, 100, 30);
-          scene.add(top);
-          const side = new THREE.DirectionalLight(0xffffff, 0.4);
-          side.position.set(80, 40, 60);
-          scene.add(side);
-          const fill = new THREE.DirectionalLight(0xffffff, 0.2);
-          fill.position.set(-60, 20, -40);
-          scene.add(fill);
-
-          const loader = new GLTFLoader();
-          loader.load('/pcb/kvm-board.glb', (gltf) => {
-            const model = gltf.scene;
-            const box = new THREE.Box3().setFromObject(model);
-            const center = box.getCenter(new THREE.Vector3());
-            model.position.sub(center);
-            scene.add(model);
-            const sphere = box.getBoundingSphere(new THREE.Sphere());
-            const radius = sphere.radius;
-            const fov = THREE.MathUtils.degToRad(camera.fov);
-            const dist = (radius / Math.sin(fov / 2)) * 1.25;
-            camera.position.set(radius * 0.15, dist * 0.45, dist * 0.78);
-            camera.near = Math.max(radius * 0.001, 0.001);
-            camera.far = radius * 100;
-            camera.updateProjectionMatrix();
-            controls.target.set(0, 0, 0);
-            controls.minDistance = dist * 0.25;
-            controls.maxDistance = dist * 2.5;
-            controls.update();
-            hint.textContent = 'Drag to rotate \u00b7 Pinch to zoom';
-          }, (p) => {
-            if (p.total > 0) hint.textContent = 'Loading... ' + Math.round(p.loaded / p.total * 100) + '%';
-          });
-
-          function animate() {
-            if (!animating) return;
-            requestAnimationFrame(animate);
-            controls.update();
-            renderer.render(scene, camera);
-          }
-
-          window.__viewer3d = { renderer, camera, canvas, animate: () => { animating = true; animate(); }, stop: () => { animating = false; } };
-
-          const ro = new ResizeObserver(() => {
-            const nw = canvas.clientWidth;
-            const nh = canvas.clientHeight;
-            camera.aspect = nw / nh;
-            camera.updateProjectionMatrix();
-            renderer.setSize(nw, nh);
-          });
-          ro.observe(canvas);
-        }
-        animating = true;
-        window.__viewer3d?.animate();
-      });
-
-      closeBtn.addEventListener('click', () => {
-        dialog.close();
-        animating = false;
-      });
-
-      dialog.addEventListener('close', () => { animating = false; });
-    </script>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Status -->
-    <section>
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Project Status</div>
-      <ul class="space-y-1">
-        {[
-          'Design spec and BOM (~$62/unit at qty 5)',
-          'ESP32-S3 HID firmware (TinyUSB composite device)',
-          'KVMD daemon with WebRTC video + WebSocket HID',
-          'Web UI: Astro + Tailwind + DaisyUI, 17 themes',
-          'Virtual media (ISO upload/download/mount/eject)',
-          'QEMU VM simulation with full KVM pipeline',
-          'KiCad 10 schematics (7 sheets, 0 ERC errors)',
-          'PCB layout (6-layer, Rust VG router, 0 shorts, 0 unconnected, 2-3s route time)',
-          'Rust crates: designgraph (TOML→KiCad), router (VG+A*), simulator',
-        ].map(item => (
-          <li class="flex items-center gap-2 text-xs">
-            <span class="w-1.5 h-1.5 bg-success inline-block flex-shrink-0"></span>
-            {item}
-          </li>
-        ))}
-        {[
-          'Hardware prototype fabrication',
-          'Duo S Linux image + device tree',
-          'TC358743 CSI driver integration',
-        ].map(item => (
-          <li class="flex items-center gap-2 text-xs opacity-40">
-            <span class="w-1.5 h-1.5 border border-base-300 inline-block flex-shrink-0"></span>
-            {item}
-          </li>
-        ))}
-      </ul>
-    </section>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Schematics -->
-    <section>
-      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Schematics</div>
-      <p class="text-xs font-light opacity-50 mb-4">7 hierarchical sheets designed in KiCad 10. 78 components, 0 ERC errors.</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 border border-base-300">
-        {[
-          { name: 'Power Supply', file: 'power-supply' },
-          { name: 'HDMI Capture (TC358743)', file: 'hdmi-capture' },
-          { name: 'USB Hub (USB2514B)', file: 'usb-hub' },
-          { name: 'ATX Control', file: 'atx-control' },
-          { name: 'Milk-V Duo S', file: 'milkv-duos' },
-          { name: 'ESP32-S3', file: 'esp32-s3' },
-          { name: 'Connectors', file: 'connectors' },
-          { name: 'Top Level', file: 'kvm-carrier' },
-        ].map((s, i) => (
-          <button class="border-b border-r border-base-300 overflow-hidden cursor-zoom-in bg-transparent p-0 text-left font-inherit border-0 schematic-thumb" data-index={i} style="border-width:0 1px 1px 0;border-style:solid;border-color:oklch(var(--color-base-300));">
-            <div class="p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-40 border-b border-base-300">{s.name}</div>
-            <img src={`/schematics/${s.file}.svg`} alt={s.name} loading="lazy" class="w-full block bg-white" />
-          </button>
-        ))}
-      </div>
-    </section>
-
-    <!-- Schematic viewer dialog -->
-    <dialog id="schematic-viewer" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
-      <div class="flex flex-col items-center justify-center w-full h-full" id="schematic-backdrop">
-        <img id="schematic-img" src="" alt="" class="max-w-[95vw] max-h-[90vh] object-contain bg-white" />
-        <div id="schematic-label" class="mt-3 text-white/60 text-[0.65rem] uppercase tracking-[0.12em] font-semibold"></div>
-      </div>
-    </dialog>
-
-    <style is:global>
-      #schematic-viewer::backdrop { background: rgba(0,0,0,0.92); cursor: zoom-out; }
-      #schematic-viewer:not([open]) { display: none; }
-      #schematic-viewer[open] { display: flex; }
-      .schematic-thumb:hover { opacity: 0.85; }
-      .schematic-thumb { transition: opacity 0.15s; }
-    </style>
-
-    <script is:inline>
-      (function() {
-        const schematics = [
-          { name: 'Power Supply', file: 'power-supply' },
-          { name: 'HDMI Capture (TC358743)', file: 'hdmi-capture' },
-          { name: 'USB Hub (USB2514B)', file: 'usb-hub' },
-          { name: 'ATX Control', file: 'atx-control' },
-          { name: 'Milk-V Duo S', file: 'milkv-duos' },
-          { name: 'ESP32-S3', file: 'esp32-s3' },
-          { name: 'Connectors', file: 'connectors' },
-          { name: 'Top Level', file: 'kvm-carrier' },
-        ];
-        const dialog = document.getElementById('schematic-viewer');
-        const img = document.getElementById('schematic-img');
-        const label = document.getElementById('schematic-label');
-        let currentIndex = 0;
-
-        function show(index) {
-          currentIndex = ((index % schematics.length) + schematics.length) % schematics.length;
-          const s = schematics[currentIndex];
-          img.src = '/schematics/' + s.file + '.svg';
-          img.alt = s.name;
-          label.textContent = s.name + ' — ' + (currentIndex + 1) + '/' + schematics.length + ' — ←→ navigate';
-          if (!dialog.open) dialog.showModal();
-        }
-
-        document.querySelectorAll('.schematic-thumb').forEach(function(btn) {
-          btn.addEventListener('click', function() { show(parseInt(btn.dataset.index)); });
-        });
-
-        document.getElementById('schematic-backdrop').addEventListener('click', function(e) {
-          if (e.target === e.currentTarget) dialog.close();
-        });
-
-        document.addEventListener('keydown', function(e) {
-          if (!dialog.open) return;
-          if (e.key === 'ArrowRight') { e.preventDefault(); show(currentIndex + 1); }
-          if (e.key === 'ArrowLeft') { e.preventDefault(); show(currentIndex - 1); }
-        });
-      })();
-    </script>
-
-    <div class="text-center py-10 text-[0.8rem] tracking-[0.5em] opacity-20">* * *</div>
-
-    <!-- Footer -->
-    <footer class="pb-12 text-center text-[0.6rem] uppercase tracking-[0.1em] opacity-30">
-      KVM Board — <a href="https://gitlab.daringbit.com/josh/kvm-board" class="text-primary">Source on GitLab</a>
-    </footer>
-
+    <div class="mt-16 mb-24 border border-base-300 border-dashed p-6 text-center">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-2">Roadmap</div>
+      <p class="text-xs opacity-60 mb-3">More boards coming. Eventual goal: prompt → full hardware design.</p>
+      <a href="/blueprint-roadmap" class="text-[0.6rem] font-bold uppercase tracking-[0.15em] text-primary hover:underline">View feature roadmap →</a>
+    </div>
   </div>
 </Layout>

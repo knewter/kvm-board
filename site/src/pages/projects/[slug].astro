@@ -2,6 +2,10 @@
 import Layout from '../../layouts/Layout.astro';
 import SectionNav from '../../components/project/SectionNav.astro';
 import DatasheetModal from '../../components/DatasheetModal.astro';
+import KvmBoardExtras from '../../components/project/extras/KvmBoardExtras.astro';
+
+// Map of project slug → optional extras component to render after Instructions
+const EXTRAS = { 'kvm-board': KvmBoardExtras } as const;
 import InfoSection from '../../components/project/InfoSection.astro';
 import BomSection from '../../components/project/BomSection.astro';
 import WiringSection from '../../components/project/WiringSection.astro';
@@ -15,6 +19,7 @@ export function getStaticPaths() {
 
 const { slug } = Astro.params;
 const project = loadProject(slug!);
+const ExtrasComponent = (EXTRAS as Record<string, any>)[slug!] ?? null;
 
 const sections = [
   { id: 'info', label: 'Info' },
@@ -22,6 +27,7 @@ const sections = [
   { id: 'wiring', label: 'Wiring' },
   { id: 'mech', label: 'Mech' },
   { id: 'instructions', label: 'Instructions' },
+  ...(ExtrasComponent ? [{ id: 'extras-software', label: 'Extras' }] : []),
 ];
 
 const ogImage = project.hero?.hero_image ?? project.mech?.pcb_top;
@@ -163,6 +169,12 @@ const jsonLd = {
       <MechSection project={project} />
       <div class="text-center text-[0.7rem] tracking-[0.6em] opacity-15 select-none">— · — · —</div>
       <InstructionsSection project={project} />
+      {ExtrasComponent && (
+        <>
+          <div class="text-center text-[0.7rem] tracking-[0.6em] opacity-15 select-none">— · — · —</div>
+          <ExtrasComponent />
+        </>
+      )}
     </div>
   </div>
 
