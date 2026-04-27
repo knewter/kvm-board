@@ -5,17 +5,20 @@
 # ///
 """Annotate kicad-cli schematic SVGs with `data-ref="REFDES"` click targets.
 
-`kicad-cli sch export svg` draws labels as path strokes, with an invisible
-companion `<text opacity="0">R7</text>` at the same coordinates for
-accessibility. We use those invisible text elements as anchors:
+Two layers of hit targets are emitted:
 
-  - For each `<text ...>REF</text>` matching `[A-Z]+\\d+`, prepend a
-    transparent `<rect data-ref="REF">` centered on the label with
-    pointer-events: all so a click hits it.
+  1. **Body-bbox rect** — when a sidecar `<sheet>.bboxes.json` is present
+     (written by gen_kicad_schematic.py), each component gets a transparent
+     `<rect data-ref="REF">` covering its full body bbox in mm. This makes
+     clicks on the body interior register, not just the small refdes text.
+  2. **Refdes-text rect** — for each `<text ...>REF</text>` matching the
+     refdes pattern, a smaller hit rect + glyph tagging is added so hovers
+     over the visible label still light up.
 
 The site's WiringSection installs a click listener that maps `data-ref`
 to a BOM row highlight + scroll. Idempotent — skips files already annotated.
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -29,14 +32,14 @@ TEXT_RE = re.compile(
 ANNOTATED_MARK = "<!-- annotate_schematic_svg: refs -->"
 
 
-def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
+def annotate(svg_text: str, force: bool = False, bboxes: dict[str, list[float]] | None = None) -> tuple[str, int]:
     if ANNOTATED_MARK in svg_text:
         if not force:
             return svg_text, 0
-        # Strip prior annotation: <style> + marker, hit rects, and any
-        # data-ref attributes on stroked-text groups (we'll re-add them).
+        # Strip prior annotation: <style> + marker, hit rects, body-bbox rects,
+        # and any data-ref attributes on stroked-text groups (we'll re-add them).
         svg_text = re.sub(r'<style>[^<]*sch-ref-target[^<]*</style><!--[^>]*-->', '', svg_text)
-        svg_text = re.sub(r'<rect class="sch-ref-target"[^/]*/>', '', svg_text)
+        svg_text = re.sub(r'<rect class="sch-ref-target[^"]*"[^/]*/>', '', svg_text)
         svg_text = re.sub(
             r'<g class="stroked-text sch-ref-glyph" data-ref="[^"]*" style="[^"]*">',
             '<g class="stroked-text">',
@@ -85,7 +88,25 @@ def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
         )
         g_replacements.append((g_open_start, g_open_end, new_g))
 
-    if not inserts:
+    # Body-bbox hit rects: one per component from the sidecar JSON. Inserted
+    # at the end of the SVG (just before </svg>) so they render on top in
+    # z-order and catch clicks on the body interior. Transparent fill + a
+    # bounding-box pointer-events mode so the entire bbox is clickable.
+    body_rects: list[str] = []
+    if bboxes:
+        for ref, box in bboxes.items():
+            if not REFDES.match(ref):
+                continue
+            x0, y0, x1, y1 = box
+            body_rects.append(
+                f'<rect class="sch-ref-target sch-ref-body" data-ref="{ref}" '
+                f'x="{x0:.4f}" y="{y0:.4f}" '
+                f'width="{x1 - x0:.4f}" height="{y1 - y0:.4f}" '
+                f'fill="transparent" stroke="none" '
+                f'style="cursor:pointer;pointer-events:bounding-box;" />'
+            )
+
+    if not inserts and not body_rects:
         return svg_text, 0
 
     # Apply both kinds of edits in a single linear pass. Replacements (g_open)
@@ -130,7 +151,13 @@ def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
     )
     # Inject after opening <svg ...> tag
     out = re.sub(r'(<svg[^>]*>)', r'\1' + style + ANNOTATED_MARK, out, count=1)
-    return out, len(inserts)
+
+    # Inject body-bbox rects just before </svg>. Late-document order keeps
+    # them on top so they catch clicks anywhere inside the component body.
+    if body_rects:
+        body_block = "".join(body_rects)
+        out = re.sub(r'</svg>\s*\Z', body_block + '</svg>', out, count=1)
+    return out, len(inserts) + len(body_rects)
 
 
 def main():
@@ -155,7 +182,20 @@ def main():
     total_files = 0
     for svg_path in targets:
         text = svg_path.read_text()
-        new_text, n = annotate(text, force=force)
+        # Look for sidecar bboxes JSON next to the SVG (preferred) or next to
+        # the source .kicad_sch in hardware/design/<slug>/sch/.
+        bboxes: dict[str, list[float]] | None = None
+        candidates = [
+            svg_path.with_suffix(".bboxes.json"),
+        ]
+        for c in candidates:
+            if c.exists():
+                try:
+                    bboxes = json.loads(c.read_text())
+                    break
+                except json.JSONDecodeError:
+                    pass
+        new_text, n = annotate(text, force=force, bboxes=bboxes)
         if n > 0:
             svg_path.write_text(new_text)
             total_refs += n

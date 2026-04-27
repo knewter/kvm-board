@@ -1077,6 +1077,7 @@ fn routing_failure_kind_name(kind: RoutingFailureKind) -> &'static str {
         RoutingFailureKind::TracePadCollisionDrop => "trace_pad_collision_drop",
         RoutingFailureKind::TraceViaCollisionDrop => "trace_via_collision_drop",
         RoutingFailureKind::TraceTraceCollisionDrop => "trace_trace_collision_drop",
+        RoutingFailureKind::ViaViaCollisionDrop => "via_via_collision_drop",
     }
 }
 
@@ -1507,7 +1508,8 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
                 Err(e) => eprintln!("  warn: failed to run gen_kicad_schematic.py: {e}"),
             }
         }
-        // Export each .kicad_sch under <project>/sch/
+        // Export each .kicad_sch under <project>/sch/ and copy bbox sidecars
+        // into the site dir so the annotation script can find them.
         if let Ok(entries) = std::fs::read_dir(&project_sch_dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
@@ -1524,6 +1526,15 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
                             path.to_str().unwrap_or_default(),
                         ])
                         .output();
+                } else if path.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.ends_with(".bboxes.json"))
+                    .unwrap_or(false)
+                {
+                    if let Some(name) = path.file_name() {
+                        let dst = sch_out.join(name);
+                        let _ = std::fs::copy(&path, &dst);
+                    }
                 }
             }
         }

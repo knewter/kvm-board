@@ -23,6 +23,7 @@ written. For a single subcircuit TOML, a single .kicad_sch is written.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 import tomllib
@@ -245,7 +246,7 @@ def infer_pins(comp: dict, nets: list[dict]) -> list[str]:
         return sorted(keys)
 
 
-def build_schematic(sub: dict, sheet_name: str) -> str:
+def build_schematic(sub: dict, sheet_name: str) -> tuple[str, dict[str, list[float]]]:
     components = sub["components"]
     nets = sub["nets"]
     ports = sub["ports"]
@@ -284,6 +285,7 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
 
     placements: dict[str, tuple[float, float, list[tuple[float, float, str]]]] = {}
     comp_bboxes: list[tuple[float, float, float, float]] = []  # (x0, y0, x1, y1)
+    ref_bboxes: dict[str, list[float]] = {}  # ref → [x0, y0, x1, y1] in mm
     instance_blocks: list[str] = []
     text_instance_props: list[str] = []
 
@@ -344,7 +346,9 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
             abs_y = y - ly  # invert
             abs_pins.append((abs_x, abs_y, side, pins[k] if k < len(pins) else str(k + 1)))
         placements[ref] = (x, y, abs_pins)
-        comp_bboxes.append((x - 15.24 / 2, y - body_h / 2, x + 15.24 / 2, y + body_h / 2))
+        bbox = (x - 15.24 / 2, y - body_h / 2, x + 15.24 / 2, y + body_h / 2)
+        comp_bboxes.append(bbox)
+        ref_bboxes[ref] = [round(v, 3) for v in bbox]
 
     # Build a pin → (abs_x, abs_y, side) lookup
     pin_lookup: dict[str, tuple[float, float, str]] = {}
@@ -673,7 +677,7 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
   )
 )
 '''
-    return body
+    return body, ref_bboxes
 
 
 def parse_subcircuit(path: Path) -> dict:
@@ -719,9 +723,11 @@ def main() -> int:
 
     for sheet in sheets:
         sub = parse_subcircuit(sheet["path"])
-        text = build_schematic(sub, sheet["key"])
+        text, ref_bboxes = build_schematic(sub, sheet["key"])
         out_file = out / f"{prefix}-{sheet['key']}.kicad_sch"
         out_file.write_text(text)
+        bbox_file = out / f"{prefix}-{sheet['key']}.bboxes.json"
+        bbox_file.write_text(json.dumps(ref_bboxes, indent=2))
         print(f"  wrote {out_file} ({sub['name']}, {len(sub['components'])} comp, {len(sub['nets'])} nets)")
     return 0
 
