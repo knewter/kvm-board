@@ -1440,6 +1440,86 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
         return;
     }
 
+    // For sub-projects (design.toml lives in `hardware/design/<slug>/`), run
+    // gen_kicad_schematic.py to refresh the .kicad_sch from the designgraph
+    // before exporting SVGs. The kvm-board's main schematic is hand-authored
+    // (with hierarchical sheets) and lives in `hardware/`, so we skip the
+    // generator there.
+    let project_dir = design_path.parent().unwrap_or(Path::new("."));
+    let main_toml = project_dir.join("main.toml");
+    let project_sch_dir = project_dir.join("sch");
+    let is_subproject = main_toml.exists()
+        && project_dir
+            .parent()
+            .and_then(|p| p.file_name())
+            .map(|n| n == "design")
+            .unwrap_or(false);
+    if is_subproject {
+        // Find scripts dir relative to workspace root
+        let workspace = design_path
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .unwrap_or(Path::new("."));
+        let gen_script = workspace.join("scripts/kicad/gen_kicad_schematic.py");
+        if gen_script.exists() {
+            let _ = std::fs::create_dir_all(&project_sch_dir);
+            let r = Command::new("uv")
+                .args([
+                    "run",
+                    gen_script.to_str().unwrap_or_default(),
+                    main_toml.to_str().unwrap_or_default(),
+                    project_sch_dir.to_str().unwrap_or_default(),
+                ])
+                .current_dir(workspace)
+                .output();
+            match r {
+                Ok(o) if o.status.success() => {
+                    eprintln!("  schematics: regenerated from {}", main_toml.display());
+                }
+                Ok(o) => eprintln!(
+                    "  warn: schematic regen failed: {}",
+                    String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("?")
+                ),
+                Err(e) => eprintln!("  warn: failed to run gen_kicad_schematic.py: {e}"),
+            }
+        }
+        // Export each .kicad_sch under <project>/sch/
+        if let Ok(entries) = std::fs::read_dir(&project_sch_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().map(|e| e == "kicad_sch").unwrap_or(false) {
+                    let _ = Command::new("kicad-cli")
+                        .args([
+                            "sch",
+                            "export",
+                            "svg",
+                            "--exclude-drawing-sheet",
+                            "--no-background-color",
+                            "--output",
+                            sch_out.to_str().unwrap_or_default(),
+                            path.to_str().unwrap_or_default(),
+                        ])
+                        .output();
+                }
+            }
+        }
+        // Annotate refdes click targets
+        let annotate = workspace.join("scripts/kicad/annotate_schematic_svg.py");
+        if annotate.exists() {
+            let _ = Command::new("uv")
+                .args([
+                    "run",
+                    annotate.to_str().unwrap_or_default(),
+                    "--force",
+                    sch_out.to_str().unwrap_or_default(),
+                ])
+                .current_dir(workspace)
+                .output();
+        }
+        return;
+    }
+
     // Look for the main project schematic (kvm-carrier.kicad_sch) which has sub-sheets
     let main_sch = hw_dir.join("kvm-carrier.kicad_sch");
     if main_sch.exists() {
