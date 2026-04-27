@@ -1,0 +1,162 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const events = [
+  {
+    label: 'Observed',
+    title: 'The same board kept changing failure shape',
+    body:
+      'Single-round runs bounced between roughly four and seven failed router nets. The visible failures were concentrated around BGA and HDMI escape channels, but the specific victims changed between runs. That made cleanup sweeps look more effective than they really were.',
+  },
+  {
+    label: 'SOTA Gap',
+    title: 'We were missing detailed-router discipline',
+    body:
+      'The SOTA survey calls this out in two places: OpenROAD/TritonRoute-style flows use global guides plus pin-access/via candidates before detailed route commit, while KiCad/Freerouting-style flows rely on deterministic costs, legal local edits, and post-route optimization rather than random late cleanup.',
+  },
+  {
+    label: 'Tried',
+    title: 'Hard-net-first and final dangling-via cleanup were not enough',
+    body:
+      'Hard-net-first hardening sometimes improved one benchmark, then regressed later runs. A final dangling-signal-via filter removed via_dangling DRC markers but converted them into worse opens. Both were useful experiments, but neither was promoted as default behavior.',
+  },
+  {
+    label: 'Closed',
+    title: 'Power-via hole spacing and deterministic A* frontier ordering',
+    body:
+      'Same-net power vias now respect mechanical drill spacing unless they are exactly the same site and can be canonicalized. The 3D A* frontier now has explicit tie-breaks, and via edges are sorted by cost, target layer, and padstack. That does not solve all BGA escapes, but it closes a real reproducibility gap.',
+  },
+  {
+    label: 'Closed',
+    title: 'Candidate validation learned about pads',
+    body:
+      'A later run exposed a stricter detailed-router gap: rescue candidates were checked against traces and vias, but not foreign pads. That allowed a route to look legal to the router while KiCad DRC later reported a trace-pad short. Candidate validation now rejects trace-pad collisions before commit while preserving legitimate access to the route net’s own through-hole pad obstacle.',
+  },
+  {
+    label: 'Closed',
+    title: 'Benchmark promotion now treats shorts as fatal',
+    body:
+      'The three-round rerun reproduced the dangerous pattern: R2 reached 2 shorts / 4 opens, which looks better under a naive actionable-count score than R1 at 0 shorts / 10 opens. The loop now ranks candidates by short-free status, short count, open count, then total DRC, so it restored R1 instead of promoting an electrically invalid board.',
+  },
+  {
+    label: 'Tried',
+    title: 'Via-site retries helped locally but did not move the best score',
+    body:
+      'Component patching now turns illegal drill-spacing sites into temporary all-layer keepouts and retries the same bridge before asking ECO to move blockers. The next benchmark exercised that path and stayed safe, but the headline result was unchanged: R1 remained the best short-free board at 0 shorts / 10 opens, while R2 still regressed to 2 shorts / 4 opens.',
+  },
+  {
+    label: 'Still Open',
+    title: 'The remaining opens are pin-access and shove failures',
+    body:
+      'The current best is clean on shorts, but the last opens concentrate around dense HDMI/BGA escape nets and nearby power-filter islands. The logs show repeated rejected component patches, hole-spacing dead ends, and ECO attempts that cannot move enough neighboring geometry. That points back to the SOTA gaps we have not closed yet: a real pin-access oracle, global routing guides, and recursive shove/rollback.',
+  },
+  {
+    label: 'Closed',
+    title: 'Detailed ECO learned recursive shove and rollback',
+    body:
+      'The component patcher no longer treats a blocking track as immovable. It now tries a transactional shove: remove the target, reroute it, recursively reroute the blocker, and accept only if the full transaction reconnects cleanly. That is the first generic KiCad-PNS-style shove stack in our automated router, not a net-name special case.',
+  },
+  {
+    label: 'Closed',
+    title: 'Pin access is filtered before patch routing',
+    body:
+      'Patch candidate generation now builds pad-access points through the same obstacle model the router will use, then drops access nodes whose center-to-access segment or landing point is blocked. This is still smaller than a full TritonRoute pin-access oracle, but it moves the failure earlier: bad pad exits are rejected before they become misleading bridge candidates.',
+  },
+  {
+    label: 'Closed',
+    title: 'Global guides became route intent',
+    body:
+      'Coarse route guides are no longer only a last-ditch fallback after direct A* fails. Long/problematic branches try guide-first routing, and each guide is projected into a multi-layer sketch corridor that gives detailed A* a soft reward for staying near the intended topology. That closes the Siemens/Altium sketch-routing gap in generic, machine-generated form.',
+  },
+  {
+    label: 'Closed',
+    title: 'Strict candidate validation moved ahead of commit',
+    body:
+      'Rescue, direct patch, and detailed ECO candidates now run through a pre-commit geometry validator that rejects trace-via, trace-pad, trace-trace, via-track, via-via, and via-pad conflicts. The important architectural change is that cleanup sweeps are no longer the first place those illegal candidates are discovered.',
+  },
+  {
+    label: 'Closed',
+    title: 'Global routing started reserving capacity before detailed A*',
+    body:
+      'The router now builds a full set of coarse branch guides before pathfinding, sorts harder branches earlier, reserves their guide corridors into Pathfinder history, and seeds the branch guide cache. This is the first real OpenROAD/FastRoute-style global-routing stage in our flow, although it is still a capacity bias rather than a complete guide database.',
+  },
+  {
+    label: 'Measured',
+    title: 'The first reservation benchmark improved the compact board',
+    body:
+      'With global capacity reservation enabled, the one-round compact-board benchmark reached 0 shorts / 8 actionable opens. That beat the prior one-round 0 / 10 baseline and the previous 0 / 9 best-open count, while leaving non-routing DRC noise mostly in silkscreen/courtyard categories.',
+  },
+  {
+    label: 'Closed',
+    title: 'Endpoint access and pair coupling moved on by default',
+    body:
+      'Endpoint radial access is now enabled by default so starved pads get legal nearby access nodes instead of becoming zero-edge graph endpoints. Differential-pair coupling bias is also on by default, so an N-side route can follow the already-routed P-side path. Both are generic knobs, not net-name special cases.',
+  },
+  {
+    label: 'Still Open',
+    title: 'The next misses are main-route transactionality and true co-routing',
+    body:
+      'The remaining failures still look like dense HDMI/CSI escape lanes, an I2C tree split, and a small filtered power island. The logs show via-on-track conflicts that retries and sweeps can see but not reliably solve. That means the next SOTA closures should be transactional main-route commit with shove/rollback, a full pin-access oracle for every pad/via site, and true bundle/diff-pair co-routing rather than independent A* with a reference bias.',
+  },
+];
+---
+<Layout
+  title="Router Via-Site War Story - kehVM Worklog"
+  description="A short worklog entry on closing router gaps from the SOTA placer/router comparison: deterministic via-site choices, power-via hole spacing, and rejected cleanup hacks."
+>
+  <div class="max-w-[860px] mx-auto px-6 pt-12 pb-24">
+    <a href="/sota-eda" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-colors">
+      Back to SOTA Gap Survey
+    </a>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mt-8 mb-3">Worklog - Detailed Router</div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.15] mb-4">The Via-Site Roulette Problem</h1>
+    <p class="text-sm font-light opacity-65 leading-relaxed max-w-[720px] mb-8">
+      This is the short version of a router debugging loop: the board was close, but the last opens
+      kept moving. The lesson matched our own SOTA survey: detailed routing needs deterministic
+      candidate ordering and a real pin-access/via-site plan, not another blind cleanup sweep.
+    </p>
+
+    <div class="grid md:grid-cols-3 gap-3 mb-12">
+      <a href="/sota-eda/openroad-replace-tritonroute" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Reference</div>
+        <div class="text-sm font-light opacity-75">OpenROAD / TritonRoute</div>
+      </a>
+      <a href="/sota-eda/kicad-freerouting" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Reference</div>
+        <div class="text-sm font-light opacity-75">KiCad / Freerouting</div>
+      </a>
+      <a href="/sota-eda" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Summary</div>
+        <div class="text-sm font-light opacity-75">SOTA Gap Survey</div>
+      </a>
+    </div>
+
+    <div class="space-y-5 mb-12">
+      {events.map((event) => (
+        <section class="border-l-2 border-primary/50 bg-base-100 pl-4 py-3">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70 mb-1">{event.label}</div>
+          <h2 class="text-lg font-light tracking-[-0.02em] mb-2">{event.title}</h2>
+          <p class="text-sm font-light opacity-65 leading-relaxed">{event.body}</p>
+        </section>
+      ))}
+    </div>
+
+    <section class="border border-base-300 bg-base-200/40 p-5">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Current Status</div>
+      <p class="text-sm font-light opacity-65 leading-relaxed mb-3">
+        Best observed benchmark in the latest global-reservation loop reached
+        <code class="px-1.5 py-0.5 bg-base-300 border border-base-300 text-[0.75rem]">0 shorts / 8 actionable opens</code>
+        on the compact board. The current implementation round has closed or partially closed the most
+        directly relevant SOTA gaps: global capacity reservation, recursive shove/rollback,
+        pin-access filtering, endpoint access, guide-first routing, strict pre-commit validation,
+        sketch-style route-intent corridors, and pair coupling bias.
+      </p>
+      <p class="text-xs font-light opacity-50 leading-relaxed">
+        The next engineering rule is stricter: if the main detailed router emits geometry that a later
+        sweep has to delete, the commit path is incomplete. The route should be rejected, shoved, or
+        rerouted transactionally before it becomes board state.
+      </p>
+    </section>
+  </div>
+</Layout>

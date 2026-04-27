@@ -1,0 +1,1967 @@
+Loading design from "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml"...
+  Loaded 57 positions from "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/kvm-carrier.kicad_pcb"
+  Board: kehVM (102.7x91.4 mm, 6 layers)
+  Components: 57
+  Nets: 46
+  6 layers, 3 signal, 3 planes, signal: ["F.Cu", "In1.Cu", "B.Cu"]
+  Sibling net groups: 43
+  Loaded 7 diff pair constraints
+  Loaded 9 direct DRC patch hints
+  Loaded 9 component DRC patch hints
+  Loaded 173 nets with pad positions from "/tmp/kvm-carrier-pad-positions.json"
+  Detected 30 BGA pad nets (from 1 BGA components)
+Routing with clearance=0.1 mm, trace_width=0.1 mm, max_iterations=10, multilayer=true, grid_step=0.1...
+  173 nets from pad positions, 3 plane-backed nets skipped
+  access-site reservations: 21 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 43 nets, 389 initial obstacles
+  BGA fanout target layers: [(1, 0), (2, 1)]
+  pair-escape POFV: CSI_CKN / CSI_CKP L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_D1N / CSI_D1P L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMICN / HDMICP L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_D0N / CSI_D0P L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID0N / HDMID0P L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID1N / HDMID1P L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID2N / HDMID2P L1 (via-in-pad at both balls)
+  BGA fanout pre-pass: 29 escapes emitted (of 30 BGA nets), 0 stacked microvias emitted
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    [guide] CSI_D1N staged coarse-a* with 3 waypoints
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    [diag] HDMICN locked A* failed from (35.482,47.529) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (35.482,47.529) layer=0 to tgt (47.200,13.175) layer=0
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (35.336,50.383) hits DDC_SDA track
+    via collision retry 1: blacklisting (35.336,50.383) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (34.532,48.080) for HDMI_HPD (collider=/hdmi/AVDD12_FILT)
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    endpoint escape: +1V8 added 13 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    endpoint escape: /hdmi/XTAL_OUT added 16 legal offset via node(s) near endpoint 1
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 0: overuse_cells=854 drc_conflicts=130 routed=38 failed=5 score=50130
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (34.532,48.080) for CEC
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    via-on-track collision: DDC_SDA via (34.532,50.479) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.532,50.479) for DDC_SDA
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    [guide] HDMICN staged coarse-alt with 3 waypoints
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (36.432,50.479) hits DDC_SDA track
+    via collision retry 2: blacklisting (36.432,50.479) for HDMI_HPD (collider=DDC_SDA)
+    via-on-track collision: HDMI_HPD via (34.262,50.029) hits DDC_SCL track
+    via collision retry 3: blacklisting (34.262,50.029) for HDMI_HPD (collider=DDC_SCL)
+    via-on-track collision: HDMI_HPD via (34.982,50.767) hits DDC_SCL track
+    via collision retry 4: blacklisting (34.982,50.767) for HDMI_HPD (collider=DDC_SCL)
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry stalled for HDMI_HPD at (34.982,50.029); site already blacklisted
+    via collision retry exhausted after 4 attempts for HDMI_HPD (colliders: ["DDC_SCL", "DDC_SDA", "DDC_SCL", "DDC_SCL", "DDC_SCL"])
+    endpoint escape: +1V8 added 14 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 1: overuse_cells=727 drc_conflicts=85 routed=38 failed=5 score=50085
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (34.532,48.080) for CEC
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    via-on-track collision: DDC_SCL via (37.396,51.444) hits CSI_CKN track
+    via collision retry 2: blacklisting (37.396,51.444) for DDC_SCL (collider=CSI_CKN)
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMICP via (34.275,46.822) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.275,46.822) for HDMICP
+    via-on-track collision: HDMICP via (34.982,47.529) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (34.982,47.529) for HDMICP (collider=/hdmi/AVDD33_FILT)
+    [diag] HDMICN locked A* failed from (35.482,47.529) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (35.482,47.529) layer=0 to tgt (47.200,13.175) layer=0
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (35.932,50.479) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (35.932,50.479) for HDMI_HPD (collider=/hdmi/AVDD33_FILT)
+    endpoint escape: +1V8 added 15 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 2: overuse_cells=635 drc_conflicts=78 routed=38 failed=5 score=50078
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0N via (38.932,49.479) hits CSI_CKP track
+    via collision retry 1: blacklisting (38.932,49.479) for CSI_D0N
+    via collision retry exhausted after 1 attempts for CSI_D0N (colliders: ["CSI_CKP"])
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    via-on-track collision: DDC_SCL via (36.689,50.737) hits /hdmi/XTAL_IN track
+    via collision retry 2: blacklisting (36.689,50.737) for DDC_SCL (collider=/hdmi/XTAL_IN)
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMICP via (34.275,46.822) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.275,46.822) for HDMICP
+    via-on-track collision: HDMICP via (34.982,47.529) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (34.982,47.529) for HDMICP (collider=/hdmi/AVDD33_FILT)
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.532,48.479) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.532,48.479) for HDMI_HPD
+    via-on-track collision: I2C_SCL via (36.482,50.029) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (36.482,50.029) for I2C_SCL
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    endpoint escape: +1V8 added 13 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 3: overuse_cells=618 drc_conflicts=101 routed=37 failed=6 score=60101
+  pathfinder HARDENING pass 4 (hard obstacles, order=original)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [diag] CSI_CKN locked A* failed from (37.982,47.529) layer=1 → trying unlocked
+    [diag] CSI_CKN unlocked A* also failed → trying from BGA pad (37.982,47.529) layer=0 to tgt (32.186,82.700) layer=0
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [diag] CSI_D0N locked A* failed from (37.982,48.529) layer=1 → trying unlocked
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (37.982,48.529) layer=0 to tgt (29.186,82.700) layer=0
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [diag] DDC_SCL locked A* failed from (35.982,50.029) layer=1 → trying unlocked
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [diag] DDC_SDA locked A* failed from (35.982,49.529) layer=1 → trying unlocked
+    [diag] DDC_SDA unlocked A* also failed → trying from BGA pad (35.982,49.529) layer=0 to tgt (49.200,13.175) layer=0
+    [guide] HDMICP staged coarse-a* with 3 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-alt with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [diag] HDMID1P locked A* failed from (34.982,48.529) layer=1 → trying unlocked
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (34.982,48.529) layer=0 to tgt (43.200,13.175) layer=0
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [diag] HDMI_HPD locked A* failed from (34.982,50.029) layer=1 → trying unlocked
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits CEC track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits CEC track
+    via collision retry stalled for HDMI_HPD at (34.982,50.029); site already blacklisted
+    via collision retry exhausted after 1 attempts for HDMI_HPD (colliders: ["CEC", "CEC"])
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 3 waypoints
+    via-on-pad collision: +5V via (50.700,13.175) hits HDMI_HPD pad (50.700,13.175)
+    via collision retry 1: blacklisting (50.700,13.175) for +5V
+    via-on-track collision: /hdmi/XTAL_OUT via (39.078,41.858) hits HDMID2P track
+    via collision retry 1: blacklisting (39.078,41.858) for /hdmi/XTAL_OUT
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 9 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 4: overuse_cells=425 drc_conflicts=10 routed=33 failed=10 score=110
+  pathfinder selecting best pass 4 (score=110)
+  ordering attempt 0: 82 routed, 10 failed, score 100110
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    [guide] CSI_D1N staged coarse-a* with 3 waypoints
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    [diag] HDMICN locked A* failed from (35.482,47.529) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (35.482,47.529) layer=0 to tgt (47.200,13.175) layer=0
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (35.336,50.383) hits DDC_SDA track
+    via collision retry 1: blacklisting (35.336,50.383) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (34.532,48.080) for HDMI_HPD (collider=/hdmi/AVDD12_FILT)
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    endpoint escape: +1V8 added 13 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: /hdmi/XTAL_OUT added 16 legal offset via node(s) near endpoint 1
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 0: overuse_cells=854 drc_conflicts=130 routed=38 failed=5 score=50130
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (34.532,48.080) for CEC
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    via-on-track collision: DDC_SDA via (34.532,50.479) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.532,50.479) for DDC_SDA
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    [guide] HDMICN staged coarse-alt with 3 waypoints
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (36.432,50.479) hits DDC_SDA track
+    via collision retry 2: blacklisting (36.432,50.479) for HDMI_HPD (collider=DDC_SDA)
+    via-on-track collision: HDMI_HPD via (34.262,50.029) hits DDC_SCL track
+    via collision retry 3: blacklisting (34.262,50.029) for HDMI_HPD (collider=DDC_SCL)
+    via-on-track collision: HDMI_HPD via (34.982,50.767) hits DDC_SCL track
+    via collision retry 4: blacklisting (34.982,50.767) for HDMI_HPD (collider=DDC_SCL)
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry stalled for HDMI_HPD at (34.982,50.029); site already blacklisted
+    via collision retry exhausted after 4 attempts for HDMI_HPD (colliders: ["DDC_SCL", "DDC_SDA", "DDC_SCL", "DDC_SCL", "DDC_SCL"])
+    endpoint escape: +1V8 added 14 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 1: overuse_cells=725 drc_conflicts=85 routed=38 failed=5 score=50085
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (34.532,48.080) for CEC
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    via-on-track collision: DDC_SCL via (37.396,51.444) hits CSI_CKN track
+    via collision retry 2: blacklisting (37.396,51.444) for DDC_SCL (collider=CSI_CKN)
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMICP via (34.275,46.822) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.275,46.822) for HDMICP
+    via-on-track collision: HDMICP via (34.982,47.529) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (34.982,47.529) for HDMICP (collider=/hdmi/AVDD33_FILT)
+    [diag] HDMICN locked A* failed from (35.482,47.529) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (35.482,47.529) layer=0 to tgt (47.200,13.175) layer=0
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (35.932,50.479) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (35.932,50.479) for HDMI_HPD (collider=/hdmi/AVDD33_FILT)
+    endpoint escape: +1V8 added 15 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: /pwr/LED_ANODE added 15 legal offset via node(s) near endpoint 1
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 2: overuse_cells=635 drc_conflicts=79 routed=38 failed=5 score=50079
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0N via (38.932,49.479) hits CSI_CKP track
+    via collision retry 1: blacklisting (38.932,49.479) for CSI_D0N
+    via collision retry exhausted after 1 attempts for CSI_D0N (colliders: ["CSI_CKP"])
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    via-on-track collision: DDC_SCL via (36.689,50.737) hits /hdmi/XTAL_IN track
+    via collision retry 2: blacklisting (36.689,50.737) for DDC_SCL (collider=/hdmi/XTAL_IN)
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMICP via (34.275,46.822) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.275,46.822) for HDMICP
+    via-on-track collision: HDMICP via (34.982,47.529) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (34.982,47.529) for HDMICP (collider=/hdmi/AVDD33_FILT)
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.532,48.479) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.532,48.479) for HDMI_HPD
+    via-on-track collision: I2C_SCL via (36.482,50.029) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (36.482,50.029) for I2C_SCL
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    endpoint escape: +1V8 added 13 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: /pwr/LED_ANODE added 15 legal offset via node(s) near endpoint 1
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+  pathfinder pass 3: overuse_cells=617 drc_conflicts=102 routed=37 failed=6 score=60102
+  pathfinder HARDENING pass 4 (hard obstacles, order=original)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [diag] CSI_CKN locked A* failed from (37.982,47.529) layer=1 → trying unlocked
+    [diag] CSI_CKN unlocked A* also failed → trying from BGA pad (37.982,47.529) layer=0 to tgt (32.186,82.700) layer=0
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [diag] CSI_D0N locked A* failed from (37.982,48.529) layer=1 → trying unlocked
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (37.982,48.529) layer=0 to tgt (29.186,82.700) layer=0
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [diag] DDC_SCL locked A* failed from (35.982,50.029) layer=1 → trying unlocked
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [diag] DDC_SDA locked A* failed from (35.982,49.529) layer=1 → trying unlocked
+    [diag] DDC_SDA unlocked A* also failed → trying from BGA pad (35.982,49.529) layer=0 to tgt (49.200,13.175) layer=0
+    [guide] HDMICP staged coarse-a* with 3 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-alt with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [diag] HDMID1P locked A* failed from (34.982,48.529) layer=1 → trying unlocked
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (34.982,48.529) layer=0 to tgt (43.200,13.175) layer=0
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [diag] HDMI_HPD locked A* failed from (34.982,50.029) layer=1 → trying unlocked
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits CEC track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits CEC track
+    via collision retry stalled for HDMI_HPD at (34.982,50.029); site already blacklisted
+    via collision retry exhausted after 1 attempts for HDMI_HPD (colliders: ["CEC", "CEC"])
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: /pwr/LED_ANODE added 15 legal offset via node(s) near endpoint 1
+    via-on-track collision: /hdmi/XTAL_OUT via (39.078,41.858) hits HDMID2P track
+    via collision retry 1: blacklisting (39.078,41.858) for /hdmi/XTAL_OUT
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 3 waypoints
+    via-on-pad collision: +5V via (50.700,13.175) hits HDMI_HPD pad (50.700,13.175)
+    via collision retry 1: blacklisting (50.700,13.175) for +5V
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 4: overuse_cells=454 drc_conflicts=10 routed=33 failed=10 score=110
+  pathfinder selecting best pass 4 (score=110)
+  ordering attempt 1: 81 routed, 10 failed, score 100110
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    [guide] CSI_D1N staged coarse-a* with 3 waypoints
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    [diag] HDMICN locked A* failed from (35.482,47.529) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (35.482,47.529) layer=0 to tgt (47.200,13.175) layer=0
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (35.336,50.383) hits DDC_SDA track
+    via collision retry 1: blacklisting (35.336,50.383) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (34.532,48.080) for HDMI_HPD (collider=/hdmi/AVDD12_FILT)
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+    endpoint escape: +1V8 added 13 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    endpoint escape: /hdmi/XTAL_OUT added 16 legal offset via node(s) near endpoint 1
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+  pathfinder pass 0: overuse_cells=854 drc_conflicts=130 routed=38 failed=5 score=50130
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (34.532,48.080) for CEC
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    via-on-track collision: DDC_SDA via (34.532,50.479) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.532,50.479) for DDC_SDA
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    [guide] HDMICN staged coarse-alt with 3 waypoints
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (36.432,50.479) hits DDC_SDA track
+    via collision retry 2: blacklisting (36.432,50.479) for HDMI_HPD (collider=DDC_SDA)
+    via-on-track collision: HDMI_HPD via (34.262,50.029) hits DDC_SCL track
+    via collision retry 3: blacklisting (34.262,50.029) for HDMI_HPD (collider=DDC_SCL)
+    via-on-track collision: HDMI_HPD via (34.982,50.767) hits DDC_SCL track
+    via collision retry 4: blacklisting (34.982,50.767) for HDMI_HPD (collider=DDC_SCL)
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry stalled for HDMI_HPD at (34.982,50.029); site already blacklisted
+    via collision retry exhausted after 4 attempts for HDMI_HPD (colliders: ["DDC_SCL", "DDC_SDA", "DDC_SCL", "DDC_SCL", "DDC_SCL"])
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+    endpoint escape: +1V8 added 14 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+  pathfinder pass 1: overuse_cells=727 drc_conflicts=85 routed=38 failed=5 score=50085
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (34.532,48.080) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (34.532,48.080) for CEC
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    via-on-track collision: DDC_SCL via (37.396,51.444) hits CSI_CKN track
+    via collision retry 2: blacklisting (37.396,51.444) for DDC_SCL (collider=CSI_CKN)
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMICP via (34.275,46.822) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.275,46.822) for HDMICP
+    via-on-track collision: HDMICP via (34.982,47.529) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (34.982,47.529) for HDMICP (collider=/hdmi/AVDD33_FILT)
+    [diag] HDMICN locked A* failed from (35.482,47.529) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (35.482,47.529) layer=0 to tgt (47.200,13.175) layer=0
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits DDC_SCL track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (35.932,50.479) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (35.932,50.479) for HDMI_HPD (collider=/hdmi/AVDD33_FILT)
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+    endpoint escape: +1V8 added 15 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+  pathfinder pass 2: overuse_cells=637 drc_conflicts=79 routed=38 failed=5 score=50079
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [guide] CSI_CKN staged coarse-a* with 4 waypoints
+    via-on-track collision: CSI_CKN via (39.210,49.404) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.210,49.404) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0N via (38.932,49.479) hits CSI_CKP track
+    via collision retry 1: blacklisting (38.932,49.479) for CSI_D0N
+    via collision retry exhausted after 1 attempts for CSI_D0N (colliders: ["CSI_CKP"])
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (39.059,48.202) hits CSI_CKP track
+    via collision retry 1: blacklisting (39.059,48.202) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: DDC_SCL via (35.982,50.029) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (35.982,50.029) for DDC_SCL
+    via-on-track collision: DDC_SCL via (36.689,50.737) hits /hdmi/XTAL_IN track
+    via collision retry 2: blacklisting (36.689,50.737) for DDC_SCL (collider=/hdmi/XTAL_IN)
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMICP via (34.275,46.822) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.275,46.822) for HDMICP
+    via-on-track collision: HDMICP via (34.982,47.529) hits /hdmi/AVDD33_FILT track
+    via collision retry 2: blacklisting (34.982,47.529) for HDMICP (collider=/hdmi/AVDD33_FILT)
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-a* with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.532,48.479) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (34.532,48.479) for HDMI_HPD
+    via-on-track collision: I2C_SCL via (36.482,50.029) hits /hdmi/XTAL_IN track
+    via collision retry 1: blacklisting (36.482,50.029) for I2C_SCL
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+    endpoint escape: +1V8 added 13 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+  pathfinder pass 3: overuse_cells=619 drc_conflicts=102 routed=37 failed=6 score=60102
+  pathfinder HARDENING pass 4 (hard obstacles, order=original)
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 2 waypoints
+    [diag] CSI_CKN locked A* failed from (37.982,47.529) layer=1 → trying unlocked
+    [diag] CSI_CKN unlocked A* also failed → trying from BGA pad (37.982,47.529) layer=0 to tgt (32.186,82.700) layer=0
+    [guide] CSI_D0P staged coarse-a* with 2 waypoints
+    [diag] CSI_D0N locked A* failed from (37.982,48.529) layer=1 → trying unlocked
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (37.982,48.529) layer=0 to tgt (29.186,82.700) layer=0
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    [diag] CSI_D1N locked A* failed from (37.982,48.029) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (37.982,48.029) layer=0 to tgt (30.686,82.700) layer=0
+    [diag] DDC_SCL locked A* failed from (35.982,50.029) layer=1 → trying unlocked
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [diag] DDC_SDA locked A* failed from (35.982,49.529) layer=1 → trying unlocked
+    [diag] DDC_SDA unlocked A* also failed → trying from BGA pad (35.982,49.529) layer=0 to tgt (49.200,13.175) layer=0
+    [guide] HDMICP staged coarse-a* with 3 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-alt with 4 waypoints
+    [diag] HDMID0N locked A* failed from (35.482,48.029) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (35.482,48.029) layer=0 to tgt (45.700,13.175) layer=0
+    [diag] HDMID1P locked A* failed from (34.982,48.529) layer=1 → trying unlocked
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (34.982,48.529) layer=0 to tgt (43.200,13.175) layer=0
+    [diag] HDMID1N locked A* failed from (35.482,48.529) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (35.482,48.529) layer=0 to tgt (44.200,13.175) layer=0
+    [guide] HDMID2P staged coarse-a* with 4 waypoints
+    [diag] HDMID2N locked A* failed from (35.482,49.029) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (35.482,49.029) layer=0 to tgt (42.700,13.175) layer=0
+    [diag] HDMI_HPD locked A* failed from (34.982,50.029) layer=1 → trying unlocked
+    [guide] HDMI_HPD staged coarse-a* with 4 waypoints
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits CEC track
+    via collision retry 1: blacklisting (34.982,50.029) for HDMI_HPD
+    via-on-track collision: HDMI_HPD via (34.982,50.029) hits CEC track
+    via collision retry stalled for HDMI_HPD at (34.982,50.029); site already blacklisted
+    via collision retry exhausted after 1 attempts for HDMI_HPD (colliders: ["CEC", "CEC"])
+    [diag] I2C_SDA locked A* failed from (36.482,49.529) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (36.482,49.529) layer=0 to tgt (30.773,54.544) layer=0
+    [guide] USB_CC2 staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 3 waypoints
+    via-on-track collision: +5V via (50.200,13.175) hits +1V8 track
+    via collision retry 1: blacklisting (50.200,13.175) for +5V
+    via-on-track collision: /hdmi/XTAL_OUT via (39.078,41.858) hits HDMID2P track
+    via collision retry 1: blacklisting (39.078,41.858) for /hdmi/XTAL_OUT
+    [guide] PWR_LED_SENSE staged coarse-a* with 2 waypoints
+  pathfinder pass 4: overuse_cells=436 drc_conflicts=10 routed=33 failed=10 score=110
+  pathfinder selecting best pass 4 (score=110)
+  ordering attempt 2: 80 routed, 10 failed, score 100110
+  ripup check: failed=10 committed_routes=33
+  ripup iter 0: 10 failed nets to recover
+    ripup: CSI_CKN via-collision priority blockers: ["CSI_CKP"]
+    ripup: CSI_CKN recovered by ripping CEC
+    ripup: CSI_D0N recovered by ripping CSI_D0P
+    ripup: CSI_D1N recovered by ripping CSI_D0P
+    ripup: DDC_SDA via-collision priority blockers: ["DDC_SCL"]
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: rejecting DDC_SDA reroute — via-on-track collision with committed foreign route
+    ripup: DDC_SDA recovered by ripping CEC
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    ripup: rejecting HDMID1P reroute — via-on-track collision with committed foreign route
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    ripup: rejecting HDMID1P reroute — via-on-track collision with committed foreign route
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    ripup: HDMI_HPD via-collision priority blockers: ["DDC_SDA", "/hdmi/AVDD12_FILT", "DDC_SCL", "/hdmi/AVDD33_FILT", "/hdmi/XTAL_IN"]
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2P added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2P added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0P added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0P added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0P added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0P added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: /hdmi/AVDD12_FILT added 11 legal offset via node(s) near endpoint 1
+    ripup: HDMI_HPD recovered by ripping /hdmi/AVDD12_FILT + /hdmi/AVDD33_FILT (multi-blocker)
+  ripup iter 0 complete: recovered=5 still_failed=5
+  ripup iter 1: 5 failed nets to recover
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID0N added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2P added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2P added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1P added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+  ripup iter 1: no nets recovered, stopping
+  ripup TOTAL: 5 recovered across 6 iters, 5 still failed
+  Diff pairs: 0 twins accepted, 7 fell back to A*, 0 coupling-biased branches
+  Coarse guides: 516 guide-first attempts, 285 routed branches, 0 generic fallback attempts, 0 recovered branches, 53 cached branch plans
+  via-sweep[pre-pv]: drop HDMID2P via (41.700,13.175) F.Cu↔B.Cu — hits CEC track on In1.Cu
+  via-sweep[pre-pv]: drop /pwr/LED_ANODE via (32.012,16.716) F.Cu↔In1.Cu — hits USB_CC1 track on F.Cu
+  via-sweep[pre-pv]: drop /hdmi/AVDD12_FILT via (32.562,48.855) F.Cu↔B.Cu — hits /hdmi/AVDD33_FILT track on In1.Cu
+  via-sweep[pre-pv]: dropped 3 vias (incl. 0 stack members)
+  via-via-sweep[pre-pv]: drop DDC_SDA via (35.032,50.479) In1.Cu↔B.Cu — hits HDMI_HPD via (34.982,50.029) F.Cu↔In1.Cu
+  via-via-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 11 routes + 14 vias from 9 failed nets
+  Power plane map: {"GND": "In2.Cu", "+3V3": "In3.Cu", "+1V2": "In4.Cu"}
+  power_vias: failed to place via for GND pad at (46.700, 13.175) — in-pad blocked by seg +1V8 on In1.Cu (46.575,19.500)→(46.625,11.950) hw=0.125
+  power_vias: failed to place via for GND pad at (49.700, 13.175) — in-pad blocked by seg +1V8 on In1.Cu (49.775,11.950)→(49.814,18.086) hw=0.125
+  power_vias: 84 in-pad, 5 escape-then-plane, 13 radial (102 stubs), 2 failed
+  Power vias: 103 added (175 total)
+  rescue: attempting 9 nets: ["/hdmi/AVDD12_FILT", "/pwr/LED_ANODE", "DDC_SDA", "HDMID0N", "HDMID1N", "HDMID1P", "HDMID2N", "HDMID2P", "I2C_SDA"]
+  rescue[pass0]: /hdmi/AVDD12_FILT FAILED (all_ok=false, routes=0)
+  rescue: /pwr/LED_ANODE re-routed (1 segs, 2 vias)
+  rescue[pass0]: DDC_SDA FAILED (all_ok=false, routes=0)
+    endpoint escape: HDMID0N added 5 legal offset via node(s) near endpoint 1
+  rescue[pass0]: HDMID0N FAILED (all_ok=true, routes=3)
+  rescue[pass0]: HDMID0N rejected by geometry validation: HDMID0N trace on B.Cu hits GND pad 39.200,12.175
+    endpoint escape: HDMID1N added 9 legal offset via node(s) near endpoint 1
+  rescue[pass0]: HDMID1N FAILED (all_ok=true, routes=3)
+  rescue[pass0]: HDMID1N rejected by geometry validation: HDMID1N trace on B.Cu hits GND pad 39.200,12.175
+    endpoint escape: HDMID1P added 9 legal offset via node(s) near endpoint 1
+  rescue[pass0]: HDMID1P FAILED (all_ok=false, routes=0)
+    endpoint escape: HDMID2N added 9 legal offset via node(s) near endpoint 1
+  rescue: HDMID2N re-routed (3 segs, 4 vias)
+    endpoint escape: HDMID2P added 6 legal offset via node(s) near endpoint 1
+  rescue[pass0]: HDMID2P FAILED (all_ok=false, routes=0)
+  rescue[pass0]: I2C_SDA FAILED (all_ok=false, routes=0)
+  rescue: retry pass with clearance=0.05
+    endpoint escape: HDMID0N added 6 legal offset via node(s) near endpoint 1
+  rescue: HDMID0N re-routed (5 segs, 5 vias)
+    endpoint escape: HDMID1P added 8 legal offset via node(s) near endpoint 1
+  rescue: HDMID1P re-routed (4 segs, 4 vias)
+    endpoint escape: HDMID1N added 10 legal offset via node(s) near endpoint 1
+  rescue[pass1]: HDMID1N FAILED (all_ok=false, routes=0)
+  rescue[pass1]: I2C_SDA FAILED (all_ok=false, routes=0)
+  rescue[pass1]: /hdmi/AVDD12_FILT FAILED (all_ok=false, routes=0)
+    endpoint escape: HDMID2P added 9 legal offset via node(s) near endpoint 1
+  rescue[pass1]: HDMID2P FAILED (all_ok=false, routes=0)
+  rescue: DDC_SDA re-routed (1 segs, 2 vias)
+  rescue: 5 nets recovered (before validation)
+  direct-patch: applying 9 DRC endpoint hint(s)
+  direct-patch: +2V5 bridge U4.2 → U4.2 (0.00 mm, clearance 0.050)
+  direct-patch: +2V5 reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: +2V5 bridge U4.2 → U4.2 (0.00 mm, clearance 0.025)
+  direct-patch: +2V5 reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: +2V5 bridge U4.2 → U4.2 (0.00 mm, clearance 0.000)
+  direct-patch: +2V5 reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: +2V5 bridge U4.2 → C13.1 (10.92 mm, clearance 0.050)
+  direct-patch: +2V5 reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: +2V5 bridge U4.2 → C13.1 (10.92 mm, clearance 0.025)
+  direct-patch: +2V5 reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: +2V5 bridge U4.2 → C13.1 (10.92 mm, clearance 0.000)
+  direct-patch: +2V5 reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: /hdmi/AVDD12_FILT skipped stale synthetic endpoint blind via@19.913,34.506.blind via → via@20.413,35.506.via
+  direct-patch: /hdmi/AVDD33_FILT skipped stale synthetic endpoint via@20.413,36.506.via → blind via@19.413,34.506.blind via
+  direct-patch: /hdmi/PCKIN_FILT candidate rejected by pre-commit geometry validation: /hdmi/PCKIN_FILT via 37.482,47.029 hits CSI_D1N trace on B.Cu
+  direct-patch: /hdmi/PCKIN_FILT bridge C24.1 → U5.B6 (6.52 mm, clearance 0.025)
+  direct-patch: /hdmi/PCKIN_FILT reverted (components 1 -> 1, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: /hdmi/PCKIN_FILT bridge C24.1 → U5.B6 (6.52 mm, clearance 0.000)
+  direct-patch: /hdmi/PCKIN_FILT reverted (components 1 -> 1, endpoints_joined=true, new_failures=[], failed 4 -> 4, conflicts 24 -> 24)
+  direct-patch: /hdmi/REXT_PIN candidate rejected by pre-commit geometry validation: /hdmi/REXT_PIN via 29.831,40.958 hits DDC_SDA trace on B.Cu
+  direct-patch: /hdmi/REXT_PIN candidate rejected by pre-commit geometry validation: /hdmi/REXT_PIN via 29.831,40.958 hits DDC_SDA trace on B.Cu
+  direct-patch: /hdmi/REXT_PIN candidate rejected by pre-commit geometry validation: /hdmi/REXT_PIN via 29.831,40.958 hits DDC_SDA trace on B.Cu
+  component-patch: applying 9 DRC split-net hint(s)
+  component-patch: +2V5 bridge track L0 → pad-access L0 (10.76 mm, clearance 0.050, 2 component(s))
+  component-patch: +2V5 committed (components 2 -> 1, failed 4 -> 4, conflicts 24 -> 24)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (34.889,47.122) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (34.982,47.161) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (34.889,47.122) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (34.851,47.029) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (34.982,47.161) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (34.851,47.029) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT candidate rejected by hole spacing: via (35.075,47.122) too close to existing via (34.982,47.029)
+  component-patch: /hdmi/AVDD33_FILT bridge track L2 → pad L0 (1.93 mm, clearance 0.050, 2 component(s))
+  via-via-sweep[post-component-patch]: drop /hdmi/AVDD33_FILT via (34.982,47.029) F.Cu↔B.Cu — hits HDMICP via (34.532,47.080) In1.Cu↔B.Cu
+  via-via-sweep[post-component-patch]: dropped 2 vias (incl. 1 stack members)
+  recursive-shove: HDMICP trying blocker +1V8 (depth 2)
+  recursive-shove: HDMICP trying blocker +2V5 (depth 2)
+  recursive-shove: HDMICP trying blocker /hdmi/PCKIN_FILT (depth 2)
+  recursive-shove: HDMICP trying blocker /hdmi/REXT_PIN (depth 2)
+  recursive-shove: HDMICP recovered by moving /hdmi/REXT_PIN
+  detailed-eco: /hdmi/AVDD33_FILT committed by rerouting ["HDMICP"] (components 2 -> 1, failed 4 -> 4, conflicts 24 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.87 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.88 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.96 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,47.122 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.94 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.98 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.95 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.613,47.029 hits +1V2 trace on In1.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.95 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.96 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (0.99 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (35.482,46.029)→(35.707,46.255) — hits GND pad (35.482,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.257,46.255)→(36.189,46.322)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu violates HDMICN trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (1.00 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 3 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.02 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (36.257,46.255)→(36.707,46.255) — hits GND pad (35.982,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,47.122 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad L0 (0.99 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +3V3 via (36.482,44.529) F.Cu↔In3.Cu — hits /hdmi/AVDD12_FILT track on F.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 5 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.351,47.029 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+3V3", "+1V2"], failed 4 -> 6, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.02 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.613,47.029 hits +1V2 trace on In1.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.07 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.04 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,46.937 hits GND trace on F.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.03 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.613,47.029 hits +1V2 trace on In1.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.06 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,47.122 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (1.07 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (35.482,46.029)→(35.707,46.255) — hits GND pad (35.482,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.257,46.255)→(36.189,46.322)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu violates HDMICN trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad L0 (1.08 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,48.122) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (1.08 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 1 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu violates HDMICN trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 5, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (35.389,45.937)→(35.707,46.255) — hits GND pad (35.482,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,46.937 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.113,48.029) F.Cu↔B.Cu — hits +3V3 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.197,44.315)→(36.197,44.744)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad L0 (1.07 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +3V3 via (36.482,44.529) F.Cu↔In3.Cu — hits /hdmi/AVDD12_FILT track on F.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 5 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.351,47.029 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+3V3", "+1V2"], failed 4 -> 6, conflicts 22 -> 24)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.13 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,48.122) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: dropped 1 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 5, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,46.937 hits GND trace on F.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.13 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,46.937 hits GND trace on F.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.16 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.351,47.029 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 24)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.113,48.029) F.Cu↔B.Cu — hits +3V3 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.197,44.315)→(36.197,44.744)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +3V3 via (36.482,44.529) F.Cu↔In3.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,48.161) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+3V3", "+1V2"], failed 4 -> 6, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,48.122) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.197,44.315)→(36.197,44.744)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.13 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,48.122) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: committed 2 net-level bridge(s)
+  component-patch: auto-discovered 2 split-net hint(s)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.87 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.88 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.94 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.95 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.613,47.029 hits +1V2 trace on In1.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.95 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.96 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,47.122 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.96 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (0.98 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (0.99 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (35.482,46.029)→(35.707,46.255) — hits GND pad (35.482,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.257,46.255)→(36.189,46.322)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu violates HDMICN trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad L0 (0.99 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (1.00 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 3 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.02 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (36.257,46.255)→(36.707,46.255) — hits GND pad (35.982,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,47.122 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.02 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.613,47.029 hits +1V2 trace on In1.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.03 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.613,47.029 hits +1V2 trace on In1.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.04 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,46.937 hits GND trace on F.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,48.122) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +3V3 via (36.482,44.529) F.Cu↔In3.Cu — hits /hdmi/AVDD12_FILT track on F.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 5 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.351,47.029 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+3V3", "+1V2"], failed 4 -> 6, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.05 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.113,48.029) F.Cu↔B.Cu — hits +3V3 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.197,44.315)→(36.197,44.744)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.06 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,47.122 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (1.07 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (35.482,46.029)→(35.707,46.255) — hits GND pad (35.482,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.257,46.255)→(36.189,46.322)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu violates HDMICN trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad L0 (1.07 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.07 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad-access L0 (1.08 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 1 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu violates HDMICN trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 5, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad L0 (1.08 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +3V3 via (36.482,44.529) F.Cu↔In3.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,48.161) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+3V3", "+1V2"], failed 4 -> 6, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on F.Cu seg (35.389,45.937)→(35.707,46.255) — hits GND pad (35.482,46.529)
+  trace-sweep[post-component-patch]: dropped 1 traces
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.389,46.937 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +3V3 via (36.482,44.529) F.Cu↔In3.Cu — hits /hdmi/AVDD12_FILT track on F.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 5 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.351,47.029 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+3V3", "+1V2"], failed 4 -> 6, conflicts 22 -> 24)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,46.937 hits GND trace on F.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: dropped 1 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 5, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,48.122) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.113,48.029) F.Cu↔B.Cu — hits +3V3 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.197,44.315)→(36.197,44.744)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.12 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,47.122) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,48.122) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (36.197,44.315)→(36.197,44.744)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,47.122 violates HDMICN pad 35.482,47.529
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.13 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.575,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.851,48.029) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop +1V2 trace on In1.Cu seg (35.982,47.529)→(35.982,44.529)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.575,46.937 hits GND trace on F.Cu
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.13 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.613,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.889,48.122) F.Cu↔B.Cu — hits GND track on F.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 23)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.13 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,47.529) F.Cu↔In1.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop +1V2 via (35.982,44.529) F.Cu↔In4.Cu — hits /hdmi/AVDD12_FILT track on In1.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.389,46.937) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.982,47.898) F.Cu↔B.Cu — hits +1V2 track on In1.Cu
+  via-sweep[post-component-patch]: dropped 4 vias (incl. 0 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (35.982,44.130)→(35.982,44.315)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 7, new_failures=["+1V2"], failed 4 -> 5, conflicts 22 -> 22)
+  component-patch: /hdmi/AVDD12_FILT bridge pad-access L0 → pad-access L0 (1.16 mm, clearance 0.025, 5 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (35.351,47.029) F.Cu↔B.Cu — hits HDMICN track on B.Cu
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (36.075,47.937) F.Cu↔B.Cu — hits HDMID0N track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 0 stack members)
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN"]: pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates +1V2 trace
+  detailed-eco: /hdmi/AVDD12_FILT rejected with blockers ["HDMICN", "HDMID0N"]: pre-commit geometry validation: /hdmi/AVDD12_FILT via 35.351,47.029 hits /hdmi/AVDD33_FILT via 34.982,47.029
+  component-patch: /hdmi/AVDD12_FILT reverted (components 5 -> 6, new_failures=[], failed 4 -> 4, conflicts 22 -> 24)
+  component-patch: CSI_D0P bridge pad-access L0 → via L0 (2.40 mm, clearance 0.050, 3 component(s))
+  component-patch: CSI_D0P committed (components 3 -> 2, failed 4 -> 4, conflicts 22 -> 22)
+  component-patch: committed 1 net-level bridge(s)
+
+--- Routing Summary ---
+  Iterations: 5
+  Routed: 196 trace segments
+  Vias: 191
+  Failed: 4 nets
+  Failed nets:
+    - HDMID1N
+    - I2C_SDA
+    - /hdmi/AVDD12_FILT
+    - HDMID2P
+  Emitting BGA_ESCAPE net class with 30 nets (clearance 0.09 mm)
+Wrote /tmp/kvm-carrier-rust-routed.kicad_pcb (93807 bytes)

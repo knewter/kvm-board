@@ -180,6 +180,18 @@ impl Congestion {
         }
     }
 
+    pub fn add_history_at(&mut self, x: f64, y: f64, layer: u8, cost: f64) {
+        if cost <= 0.0 || !cost.is_finite() {
+            return;
+        }
+        let key = self.cell_of(x, y, layer);
+        *self.history.entry(key).or_insert(0.0) += cost;
+    }
+
+    pub fn history_len(&self) -> usize {
+        self.history.len()
+    }
+
     /// Move the history out so the caller can hand it to a fresh
     /// `new_with_history`. Leaves `self` with an empty history.
     pub fn take_history(&mut self) -> HashMap<CellKey, f64> {

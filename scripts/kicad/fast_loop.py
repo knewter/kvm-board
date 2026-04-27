@@ -1431,6 +1431,8 @@ def main():
 
     best_v = float("inf")
     best_total_drc = float("inf")
+    best_score = (True, float("inf"), float("inf"), float("inf"))
+    best_shorts = float("inf")
     best_round = -1
     best_pcb_path = state_dir / "best-round.kicad_pcb"
     best_drc_path = state_dir / "best-round-drc.json"
@@ -2077,13 +2079,23 @@ def main():
         # Snapshot the best routed board. Feedback rounds are exploratory and
         # can regress, so callers must finalize the best candidate found rather
         # than whatever the last round happened to leave on disk.
-        if (v, total_drc) < (best_v, best_total_drc):
+        # A board with hard shorts is not a real "best" if any short-free
+        # candidate exists. Prefer 0-short boards first, then fewer shorts,
+        # then fewer opens, then total DRC noise. This keeps exploratory
+        # rounds from promoting a low-open but electrically invalid board.
+        score = (shorts > 0, shorts, unconnected, total_drc)
+        if score < best_score:
+            best_score = score
             best_v = v
             best_total_drc = total_drc
+            best_shorts = shorts
             best_round = rnd
             shutil.copy2(str(pcb_path), str(best_pcb_path))
             shutil.copy2(str(drc_path), str(best_drc_path))
-            log(f"  New best: R{best_round} ({best_v} actionable, {best_total_drc} total DRC)")
+            log(
+                f"  New best: R{best_round} "
+                f"({shorts} shorts, {best_v} actionable, {best_total_drc} total DRC)"
+            )
 
         # Renders on first and last rounds
         if is_last_round or rnd == 0:
@@ -2132,6 +2144,7 @@ def main():
             "current_round": rnd,
             "best_round": best_round,
             "best_violations": int(best_v) if best_v < float("inf") else v,
+            "best_shorts": int(best_shorts) if best_shorts < float("inf") else shorts,
             "status": "running",
             "rounds": [],
         }
@@ -2140,7 +2153,7 @@ def main():
         round_dt = time.time() - round_t0
         log(f"  Round {rnd}: {v} violations [{round_dt:.0f}s]")
 
-        if (v, total_drc) > (best_v, best_total_drc) and rnd > 0 and rnd - best_round >= 3:
+        if (shorts > 0, shorts, unconnected, total_drc) > best_score and rnd > 0 and rnd - best_round >= 3:
             log(f"  No improvement for 3 rounds (best: R{best_round}={best_v})")
             break
 
@@ -2284,6 +2297,7 @@ def main():
     state["status"] = "complete"
     state["best_violations"] = int(best_v)
     state["best_total_drc"] = int(best_total_drc)
+    state["best_shorts"] = int(best_shorts)
     state["best_round"] = best_round
     (state_dir / "convergence_state.json").write_text(json.dumps(state, indent=2))
 
@@ -2292,7 +2306,10 @@ def main():
     write_progress()
 
     total_dt = time.time() - total_t0
-    log(f"\n=== BEST: R{best_round} = {best_v} violations [{total_dt:.0f}s total] ===")
+    log(
+        f"\n=== BEST: R{best_round} = {best_v} violations, "
+        f"{int(best_shorts)} shorts [{total_dt:.0f}s total] ==="
+    )
 
 
 if __name__ == "__main__":

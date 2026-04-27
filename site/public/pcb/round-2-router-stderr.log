@@ -1,0 +1,934 @@
+Loading design from "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml"...
+  Loaded 57 positions from "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/kvm-carrier.kicad_pcb"
+  Board: kehVM (102.7x91.4 mm, 6 layers)
+  Components: 57
+  Nets: 46
+  6 layers, 3 signal, 3 planes, signal: ["F.Cu", "In1.Cu", "B.Cu"]
+  Sibling net groups: 43
+  Loaded 7 diff pair constraints
+  Loaded 8 direct DRC patch hints
+  Loaded 8 component DRC patch hints
+  Loaded 173 nets with pad positions from "/tmp/kvm-carrier-pad-positions.json"
+  Detected 30 BGA pad nets (from 1 BGA components)
+Routing with clearance=0.1 mm, trace_width=0.1 mm, max_iterations=10, multilayer=true, grid_step=0.1...
+  173 nets from pad positions, 3 plane-backed nets skipped
+  access-site reservations: 21 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 43 nets, 389 initial obstacles
+  BGA fanout target layers: [(1, 0), (2, 1)]
+  pair-escape POFV: HDMICP / HDMICN L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID0P / HDMID0N L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID1P / HDMID1N L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID2P / HDMID2N L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_CKN / CSI_CKP L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_D1N / CSI_D1P L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_D0N / CSI_D0P L1 (via-in-pad at both balls)
+  BGA fanout pre-pass: 29 escapes emitted (of 30 BGA nets), 0 stacked microvias emitted
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-a* with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-alt with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0P via (30.415,39.758) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.758) for CSI_D0P
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry 2: blacklisting (17.375,82.700) for CSI_D0N (collider=CSI_D0P)
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry stalled for CSI_D0N at (17.375,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D0N (colliders: ["__pad_obstacle__unconnected-(U5-PadF8)", "CSI_D0P", "CSI_D0P"])
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    [guide] I2C_SCL staged coarse-a* with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: /pwr/LED_ANODE added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+  pathfinder pass 0: overuse_cells=628 drc_conflicts=92 routed=40 failed=3 score=30092
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-a* with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-alt with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0P via (30.415,39.758) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.758) for CSI_D0P
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry 2: blacklisting (17.375,82.700) for CSI_D0N (collider=CSI_D0P)
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry stalled for CSI_D0N at (17.375,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D0N (colliders: ["__pad_obstacle__unconnected-(U5-PadF8)", "CSI_D0P", "CSI_D0P"])
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (30.865,39.707) hits CSI_D0P track
+    via collision retry 1: blacklisting (30.865,39.707) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    via-on-track collision: HDMICN via (25.356,13.175) hits CEC track
+    via collision retry 1: blacklisting (25.356,13.175) for HDMICN
+    via-on-track collision: HDMICN via (26.000,37.343) hits CEC track
+    via collision retry 2: blacklisting (26.000,37.343) for HDMICN (collider=CEC)
+    via-on-track collision: HDMICN via (25.356,14.400) hits CEC track
+    via collision retry 3: blacklisting (25.356,14.400) for HDMICN (collider=CEC)
+    via-on-track collision: HDMICN via (25.356,13.175) hits CEC track
+    via collision retry stalled for HDMICN at (25.356,13.175); site already blacklisted
+    via collision retry exhausted after 3 attempts for HDMICN (colliders: ["CEC", "CEC", "CEC", "CEC"])
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMID1N via (22.356,13.175) hits HDMID0P track
+    via collision retry 1: blacklisting (22.356,13.175) for HDMID1N
+    via-on-track collision: HDMID1N via (22.356,13.175) hits HDMID0P track
+    via collision retry stalled for HDMID1N at (22.356,13.175); site already blacklisted
+    via collision retry exhausted after 1 attempts for HDMID1N (colliders: ["HDMID0P", "HDMID0P"])
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 2 waypoints
+    via-on-track collision: PWR_LED_SENSE via (57.033,66.574) hits PWR_BTN_L track
+    via collision retry 1: blacklisting (57.033,66.574) for PWR_LED_SENSE
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+  pathfinder pass 1: overuse_cells=587 drc_conflicts=73 routed=38 failed=5 score=50073
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    via-on-pad collision: CSI_CKN via (29.915,38.258) hits __pad_obstacle__unconnected-(U5-PadB7) pad (29.915,38.258)
+    via collision retry 1: blacklisting (29.915,38.258) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    via-on-track collision: HDMID0P via (26.431,39.258) hits CEC track
+    via collision retry 1: blacklisting (26.431,39.258) for HDMID0P
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    via-on-track collision: HDMI_HPD via (25.562,33.823) hits CEC track
+    via collision retry 1: blacklisting (25.562,33.823) for HDMI_HPD
+    [guide] I2C_SCL staged coarse-a* with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+  pathfinder pass 2: overuse_cells=573 drc_conflicts=78 routed=40 failed=3 score=30078
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (26.465,40.308) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (26.465,40.308) for CEC
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_CKP via (30.415,38.758) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (30.415,38.758) for CSI_CKP
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    via-on-pad collision: CSI_CKN via (29.915,38.258) hits __pad_obstacle__unconnected-(U5-PadB7) pad (29.915,38.258)
+    via collision retry 1: blacklisting (29.915,38.258) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits CSI_CKP track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [guide] CSI_D1N staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1N via (18.875,82.200) hits CSI_D1P track
+    via collision retry 1: blacklisting (18.875,82.200) for CSI_D1N
+    via-on-track collision: CSI_D1N via (18.875,82.700) hits CSI_D1P track
+    via collision retry 2: blacklisting (18.875,82.700) for CSI_D1N (collider=CSI_D1P)
+    via-on-track collision: CSI_D1N via (18.875,82.700) hits CSI_D1P track
+    via collision retry stalled for CSI_D1N at (18.875,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1N (colliders: ["CSI_D1P", "CSI_D1P", "CSI_D1P"])
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    via-on-track collision: HDMICP via (26.915,38.758) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (26.915,38.758) for HDMICP
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    via-on-track collision: HDMID0P via (26.431,39.258) hits CSI_CKN track
+    via collision retry 1: blacklisting (26.431,39.258) for HDMID0P
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-a* with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    via-on-track collision: HDMI_HPD via (26.561,41.611) hits DDC_SDA track
+    via collision retry 1: blacklisting (26.561,41.611) for HDMI_HPD
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+  pathfinder pass 3: overuse_cells=539 drc_conflicts=69 routed=40 failed=3 score=30069
+  pathfinder HARDENING pass 4 (hard obstacles, order=original)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (30.836,37.293) hits +2V5 track
+    via collision retry 1: blacklisting (30.836,37.293) for /hdmi/PCKIN_FILT
+    [guide] CEC staged coarse-alt with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [diag] CSI_D0P locked A* failed from (30.415,39.758) layer=1 → trying unlocked
+    [diag] CSI_D0P unlocked A* also failed → trying from BGA pad (30.415,39.758) layer=0 to tgt (16.875,82.700) layer=0
+    [diag] CSI_D0N locked A* failed from (29.915,39.758) layer=1 → trying unlocked
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (29.915,39.758) layer=0 to tgt (17.375,82.700) layer=0
+    [diag] CSI_D1P locked A* failed from (30.415,39.258) layer=1 → trying unlocked
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (30.415,39.258) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.258) for CSI_D1P
+    via-on-track collision: CSI_D1P via (30.415,39.258) hits CSI_CKP track
+    via collision retry stalled for CSI_D1P at (30.415,39.258); site already blacklisted
+    via collision retry exhausted after 1 attempts for CSI_D1P (colliders: ["CSI_CKP", "CSI_CKP"])
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [diag] HDMICP locked A* failed from (26.915,38.758) layer=1 → trying unlocked
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [diag] HDMID0P locked A* failed from (26.915,39.258) layer=1 → trying unlocked
+    [diag] HDMID0P unlocked A* also failed → trying from BGA pad (26.915,39.258) layer=0 to tgt (22.856,13.175) layer=0
+    [diag] HDMID0N locked A* failed from (27.415,39.258) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (27.415,39.258) layer=0 to tgt (23.856,13.175) layer=0
+    [diag] HDMID1P locked A* failed from (26.915,39.758) layer=1 → trying unlocked
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (26.915,39.758) layer=0 to tgt (21.356,13.175) layer=0
+    [diag] HDMID1N locked A* failed from (27.415,39.758) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (27.415,39.758) layer=0 to tgt (22.356,13.175) layer=0
+    [diag] HDMID2P locked A* failed from (26.915,40.258) layer=1 → trying unlocked
+    [diag] HDMID2P unlocked A* also failed → trying from BGA pad (26.915,40.258) layer=0 to tgt (19.856,13.175) layer=0
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [diag] HDMI_HPD locked A* failed from (26.915,41.258) layer=1 → trying unlocked
+    [diag] HDMI_HPD unlocked A* also failed → trying from BGA pad (26.915,41.258) layer=0 to tgt (28.856,13.175) layer=0
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: I2C_SCL via (39.915,37.293) hits +2V5 track
+    via collision retry 1: blacklisting (39.915,37.293) for I2C_SCL
+    [diag] I2C_SDA locked A* failed from (28.415,40.758) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (28.415,40.758) layer=0 to tgt (47.249,38.952) layer=0
+    [diag] TC358743_RESETN locked A* failed from (28.915,40.758) layer=1 → trying unlocked
+    [diag] TC358743_RESETN unlocked A* also failed → trying from BGA pad (28.915,40.758) layer=0 to tgt (21.504,37.221) layer=0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC1 added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 10 legal offset via node(s) near endpoint 1
+  pathfinder pass 4: overuse_cells=390 drc_conflicts=5 routed=30 failed=14 score=145
+  pathfinder selecting best pass 4 (score=145)
+  ordering attempt 0: 68 routed, 14 failed, score 140145
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-a* with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-alt with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0P via (30.415,39.758) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.758) for CSI_D0P
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry 2: blacklisting (17.375,82.700) for CSI_D0N (collider=CSI_D0P)
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry stalled for CSI_D0N at (17.375,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D0N (colliders: ["__pad_obstacle__unconnected-(U5-PadF8)", "CSI_D0P", "CSI_D0P"])
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    [guide] I2C_SCL staged coarse-a* with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: /pwr/LED_ANODE added 12 legal offset via node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    endpoint escape: PWR_LED_N added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=625 drc_conflicts=92 routed=40 failed=3 score=30092
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-a* with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-alt with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0P via (30.415,39.758) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.758) for CSI_D0P
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry 2: blacklisting (17.375,82.700) for CSI_D0N (collider=CSI_D0P)
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry stalled for CSI_D0N at (17.375,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D0N (colliders: ["__pad_obstacle__unconnected-(U5-PadF8)", "CSI_D0P", "CSI_D0P"])
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (30.865,39.707) hits CSI_D0P track
+    via collision retry 1: blacklisting (30.865,39.707) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    via-on-track collision: HDMICN via (25.356,13.175) hits CEC track
+    via collision retry 1: blacklisting (25.356,13.175) for HDMICN
+    via-on-track collision: HDMICN via (26.000,37.343) hits CEC track
+    via collision retry 2: blacklisting (26.000,37.343) for HDMICN (collider=CEC)
+    via-on-track collision: HDMICN via (25.356,14.400) hits CEC track
+    via collision retry 3: blacklisting (25.356,14.400) for HDMICN (collider=CEC)
+    via-on-track collision: HDMICN via (25.356,13.175) hits CEC track
+    via collision retry stalled for HDMICN at (25.356,13.175); site already blacklisted
+    via collision retry exhausted after 3 attempts for HDMICN (colliders: ["CEC", "CEC", "CEC", "CEC"])
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMID1N via (22.356,13.175) hits HDMID0P track
+    via collision retry 1: blacklisting (22.356,13.175) for HDMID1N
+    via-on-track collision: HDMID1N via (22.356,13.175) hits HDMID0P track
+    via collision retry stalled for HDMID1N at (22.356,13.175); site already blacklisted
+    via collision retry exhausted after 1 attempts for HDMID1N (colliders: ["HDMID0P", "HDMID0P"])
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    via-on-track collision: PWR_LED_P via (61.547,65.765) hits PWR_LED_SENSE track
+    via collision retry 1: blacklisting (61.547,65.765) for PWR_LED_P
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    endpoint escape: PWR_LED_N added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=586 drc_conflicts=71 routed=38 failed=5 score=50071
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    via-on-pad collision: CSI_CKN via (29.915,38.258) hits __pad_obstacle__unconnected-(U5-PadB7) pad (29.915,38.258)
+    via collision retry 1: blacklisting (29.915,38.258) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    via-on-track collision: HDMID0P via (26.431,39.258) hits CEC track
+    via collision retry 1: blacklisting (26.431,39.258) for HDMID0P
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    via-on-track collision: HDMI_HPD via (25.562,33.823) hits CEC track
+    via collision retry 1: blacklisting (25.562,33.823) for HDMI_HPD
+    [guide] I2C_SCL staged coarse-a* with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    via-on-track collision: PWR_LED_P via (61.547,65.765) hits PWR_LED_SENSE track
+    via collision retry 1: blacklisting (61.547,65.765) for PWR_LED_P
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    endpoint escape: PWR_LED_N added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=571 drc_conflicts=78 routed=40 failed=3 score=30078
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (26.465,40.308) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (26.465,40.308) for CEC
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_CKP via (30.415,38.758) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (30.415,38.758) for CSI_CKP
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    via-on-pad collision: CSI_CKN via (29.915,38.258) hits __pad_obstacle__unconnected-(U5-PadB7) pad (29.915,38.258)
+    via collision retry 1: blacklisting (29.915,38.258) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits CSI_CKP track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [guide] CSI_D1N staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1N via (18.875,82.200) hits CSI_D1P track
+    via collision retry 1: blacklisting (18.875,82.200) for CSI_D1N
+    via-on-track collision: CSI_D1N via (18.875,82.700) hits CSI_D1P track
+    via collision retry 2: blacklisting (18.875,82.700) for CSI_D1N (collider=CSI_D1P)
+    via-on-track collision: CSI_D1N via (18.875,82.700) hits CSI_D1P track
+    via collision retry stalled for CSI_D1N at (18.875,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1N (colliders: ["CSI_D1P", "CSI_D1P", "CSI_D1P"])
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    via-on-track collision: HDMICP via (26.915,38.758) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (26.915,38.758) for HDMICP
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    via-on-track collision: HDMID0P via (26.431,39.258) hits CSI_CKN track
+    via collision retry 1: blacklisting (26.431,39.258) for HDMID0P
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-a* with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    via-on-track collision: HDMI_HPD via (26.561,41.611) hits DDC_SDA track
+    via collision retry 1: blacklisting (26.561,41.611) for HDMI_HPD
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    via-on-track collision: PWR_LED_P via (61.547,65.765) hits PWR_LED_SENSE track
+    via collision retry 1: blacklisting (61.547,65.765) for PWR_LED_P
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    endpoint escape: PWR_LED_N added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=537 drc_conflicts=69 routed=40 failed=3 score=30069
+  pathfinder HARDENING pass 4 (hard obstacles, order=original)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (30.836,37.293) hits +2V5 track
+    via collision retry 1: blacklisting (30.836,37.293) for /hdmi/PCKIN_FILT
+    [guide] CEC staged coarse-alt with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [diag] CSI_D0P locked A* failed from (30.415,39.758) layer=1 → trying unlocked
+    [diag] CSI_D0P unlocked A* also failed → trying from BGA pad (30.415,39.758) layer=0 to tgt (16.875,82.700) layer=0
+    [diag] CSI_D0N locked A* failed from (29.915,39.758) layer=1 → trying unlocked
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (29.915,39.758) layer=0 to tgt (17.375,82.700) layer=0
+    [diag] CSI_D1P locked A* failed from (30.415,39.258) layer=1 → trying unlocked
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (30.415,39.258) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.258) for CSI_D1P
+    via-on-track collision: CSI_D1P via (30.415,39.258) hits CSI_CKP track
+    via collision retry stalled for CSI_D1P at (30.415,39.258); site already blacklisted
+    via collision retry exhausted after 1 attempts for CSI_D1P (colliders: ["CSI_CKP", "CSI_CKP"])
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [diag] HDMICP locked A* failed from (26.915,38.758) layer=1 → trying unlocked
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [diag] HDMID0P locked A* failed from (26.915,39.258) layer=1 → trying unlocked
+    [diag] HDMID0P unlocked A* also failed → trying from BGA pad (26.915,39.258) layer=0 to tgt (22.856,13.175) layer=0
+    [diag] HDMID0N locked A* failed from (27.415,39.258) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (27.415,39.258) layer=0 to tgt (23.856,13.175) layer=0
+    [diag] HDMID1P locked A* failed from (26.915,39.758) layer=1 → trying unlocked
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (26.915,39.758) layer=0 to tgt (21.356,13.175) layer=0
+    [diag] HDMID1N locked A* failed from (27.415,39.758) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (27.415,39.758) layer=0 to tgt (22.356,13.175) layer=0
+    [diag] HDMID2P locked A* failed from (26.915,40.258) layer=1 → trying unlocked
+    [diag] HDMID2P unlocked A* also failed → trying from BGA pad (26.915,40.258) layer=0 to tgt (19.856,13.175) layer=0
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [diag] HDMI_HPD locked A* failed from (26.915,41.258) layer=1 → trying unlocked
+    [diag] HDMI_HPD unlocked A* also failed → trying from BGA pad (26.915,41.258) layer=0 to tgt (28.856,13.175) layer=0
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: I2C_SCL via (39.915,37.293) hits +2V5 track
+    via collision retry 1: blacklisting (39.915,37.293) for I2C_SCL
+    [diag] I2C_SDA locked A* failed from (28.415,40.758) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (28.415,40.758) layer=0 to tgt (47.249,38.952) layer=0
+    [diag] TC358743_RESETN locked A* failed from (28.915,40.758) layer=1 → trying unlocked
+    [diag] TC358743_RESETN unlocked A* also failed → trying from BGA pad (28.915,40.758) layer=0 to tgt (21.504,37.221) layer=0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    [guide] +5V staged coarse-a* with 2 waypoints
+    endpoint escape: USB_CC2 added 10 legal offset via node(s) near endpoint 1
+  pathfinder pass 4: overuse_cells=402 drc_conflicts=5 routed=30 failed=14 score=145
+  pathfinder selecting best pass 4 (score=145)
+  ordering attempt 1: 67 routed, 14 failed, score 140145
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-a* with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-alt with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0P via (30.415,39.758) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.758) for CSI_D0P
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry 2: blacklisting (17.375,82.700) for CSI_D0N (collider=CSI_D0P)
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry stalled for CSI_D0N at (17.375,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D0N (colliders: ["__pad_obstacle__unconnected-(U5-PadF8)", "CSI_D0P", "CSI_D0P"])
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    [guide] I2C_SCL staged coarse-a* with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    endpoint escape: /pwr/LED_ANODE added 12 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 2 waypoints
+  pathfinder pass 0: overuse_cells=628 drc_conflicts=93 routed=40 failed=3 score=30093
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-a* with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-alt with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D0P via (30.415,39.758) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.758) for CSI_D0P
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry 2: blacklisting (17.375,82.700) for CSI_D0N (collider=CSI_D0P)
+    via-on-track collision: CSI_D0N via (17.375,82.700) hits CSI_D0P track
+    via collision retry stalled for CSI_D0N at (17.375,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D0N (colliders: ["__pad_obstacle__unconnected-(U5-PadF8)", "CSI_D0P", "CSI_D0P"])
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (30.865,39.707) hits CSI_D0P track
+    via collision retry 1: blacklisting (30.865,39.707) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [guide] HDMICN staged coarse-a* with 3 waypoints
+    via-on-track collision: HDMICN via (25.356,13.175) hits CEC track
+    via collision retry 1: blacklisting (25.356,13.175) for HDMICN
+    via-on-track collision: HDMICN via (26.000,37.343) hits CEC track
+    via collision retry 2: blacklisting (26.000,37.343) for HDMICN (collider=CEC)
+    via-on-track collision: HDMICN via (25.356,14.400) hits CEC track
+    via collision retry 3: blacklisting (25.356,14.400) for HDMICN (collider=CEC)
+    via-on-track collision: HDMICN via (25.356,13.175) hits CEC track
+    via collision retry stalled for HDMICN at (25.356,13.175); site already blacklisted
+    via collision retry exhausted after 3 attempts for HDMICN (colliders: ["CEC", "CEC", "CEC", "CEC"])
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-alt with 3 waypoints
+    via-on-track collision: HDMID1N via (22.356,13.175) hits HDMID0P track
+    via collision retry 1: blacklisting (22.356,13.175) for HDMID1N
+    via-on-track collision: HDMID1N via (22.356,13.175) hits HDMID0P track
+    via collision retry stalled for HDMID1N at (22.356,13.175); site already blacklisted
+    via collision retry exhausted after 1 attempts for HDMID1N (colliders: ["HDMID0P", "HDMID0P"])
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    endpoint escape: PWR_LED_N added 17 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 2 waypoints
+    via-on-track collision: PWR_LED_SENSE via (57.033,66.574) hits PWR_BTN_L track
+    via collision retry 1: blacklisting (57.033,66.574) for PWR_LED_SENSE
+  pathfinder pass 1: overuse_cells=589 drc_conflicts=74 routed=38 failed=5 score=50074
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    via-on-pad collision: CSI_CKN via (29.915,38.258) hits __pad_obstacle__unconnected-(U5-PadB7) pad (29.915,38.258)
+    via collision retry 1: blacklisting (29.915,38.258) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    [guide] CSI_D1P staged coarse-alt with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-alt with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    via-on-track collision: HDMID0P via (26.431,39.258) hits CEC track
+    via collision retry 1: blacklisting (26.431,39.258) for HDMID0P
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-alt with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    via-on-track collision: HDMI_HPD via (25.562,33.823) hits CEC track
+    via collision retry 1: blacklisting (25.562,33.823) for HDMI_HPD
+    [guide] I2C_SCL staged coarse-a* with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    endpoint escape: PWR_LED_N added 16 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 2 waypoints
+  pathfinder pass 2: overuse_cells=575 drc_conflicts=79 routed=40 failed=3 score=30079
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    [guide] CEC staged coarse-a* with 3 waypoints
+    via-on-track collision: CEC via (26.465,40.308) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (26.465,40.308) for CEC
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_CKP via (30.415,38.758) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (30.415,38.758) for CSI_CKP
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    via-on-pad collision: CSI_CKN via (29.915,38.258) hits __pad_obstacle__unconnected-(U5-PadB7) pad (29.915,38.258)
+    via collision retry 1: blacklisting (29.915,38.258) for CSI_CKN
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [guide] CSI_D0N staged coarse-a* with 3 waypoints
+    via-on-pad collision: CSI_D0N via (30.622,40.465) hits __pad_obstacle__unconnected-(U5-PadF8) pad (30.415,40.258)
+    via collision retry 1: blacklisting (30.415,40.258) for CSI_D0N
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (31.122,39.965) hits CSI_CKP track
+    via collision retry 1: blacklisting (31.122,39.965) for CSI_D1P
+    [guide] CSI_D1N staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1N via (18.875,82.200) hits CSI_D1P track
+    via collision retry 1: blacklisting (18.875,82.200) for CSI_D1N
+    via-on-track collision: CSI_D1N via (18.875,82.700) hits CSI_D1P track
+    via collision retry 2: blacklisting (18.875,82.700) for CSI_D1N (collider=CSI_D1P)
+    via-on-track collision: CSI_D1N via (18.875,82.700) hits CSI_D1P track
+    via collision retry stalled for CSI_D1N at (18.875,82.700); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1N (colliders: ["CSI_D1P", "CSI_D1P", "CSI_D1P"])
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-alt with 3 waypoints
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    via-on-track collision: HDMICP via (26.915,38.758) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (26.915,38.758) for HDMICP
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    via-on-track collision: HDMID0P via (26.431,39.258) hits CSI_CKN track
+    via collision retry 1: blacklisting (26.431,39.258) for HDMID0P
+    [guide] HDMID0N staged coarse-a* with 3 waypoints
+    [guide] HDMID1P staged coarse-alt with 1 waypoints
+    [guide] HDMID1N staged coarse-a* with 3 waypoints
+    [guide] HDMID2P staged coarse-a* with 1 waypoints
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [guide] HDMI_HPD staged coarse-alt with 4 waypoints
+    via-on-track collision: HDMI_HPD via (26.561,41.611) hits DDC_SDA track
+    via collision retry 1: blacklisting (26.561,41.611) for HDMI_HPD
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    [guide] I2C_SDA staged coarse-a* with 3 waypoints
+    endpoint escape: PWR_LED_N added 16 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 18 legal offset via node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 2 waypoints
+  pathfinder pass 3: overuse_cells=540 drc_conflicts=70 routed=40 failed=3 score=30070
+  pathfinder HARDENING pass 4 (hard obstacles, order=original)
+    [guide] +2V5 staged coarse-a* with 4 waypoints
+    [guide] +2V5 staged coarse-a* with 1 waypoints
+    [guide] /hdmi/AVDD12_FILT staged coarse-alt with 3 waypoints
+    [guide] /hdmi/PCKIN_FILT staged coarse-alt with 2 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (30.836,37.293) hits +2V5 track
+    via collision retry 1: blacklisting (30.836,37.293) for /hdmi/PCKIN_FILT
+    [guide] CEC staged coarse-alt with 3 waypoints
+    [guide] CSI_CKP staged coarse-a* with 3 waypoints
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [diag] CSI_D0P locked A* failed from (30.415,39.758) layer=1 → trying unlocked
+    [diag] CSI_D0P unlocked A* also failed → trying from BGA pad (30.415,39.758) layer=0 to tgt (16.875,82.700) layer=0
+    [diag] CSI_D0N locked A* failed from (29.915,39.758) layer=1 → trying unlocked
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (29.915,39.758) layer=0 to tgt (17.375,82.700) layer=0
+    [diag] CSI_D1P locked A* failed from (30.415,39.258) layer=1 → trying unlocked
+    [guide] CSI_D1P staged coarse-a* with 3 waypoints
+    via-on-track collision: CSI_D1P via (30.415,39.258) hits CSI_CKP track
+    via collision retry 1: blacklisting (30.415,39.258) for CSI_D1P
+    via-on-track collision: CSI_D1P via (30.415,39.258) hits CSI_CKP track
+    via collision retry stalled for CSI_D1P at (30.415,39.258); site already blacklisted
+    via collision retry exhausted after 1 attempts for CSI_D1P (colliders: ["CSI_CKP", "CSI_CKP"])
+    [diag] CSI_D1N locked A* failed from (29.915,39.258) layer=1 → trying unlocked
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (29.915,39.258) layer=0 to tgt (18.875,82.700) layer=0
+    [guide] DDC_SCL staged coarse-a* with 3 waypoints
+    [guide] DDC_SDA staged coarse-a* with 3 waypoints
+    [diag] HDMICP locked A* failed from (26.915,38.758) layer=1 → trying unlocked
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [diag] HDMICN locked A* failed from (27.415,38.758) layer=1 → trying unlocked
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (27.415,38.758) layer=0 to tgt (25.356,13.175) layer=0
+    [diag] HDMID0P locked A* failed from (26.915,39.258) layer=1 → trying unlocked
+    [diag] HDMID0P unlocked A* also failed → trying from BGA pad (26.915,39.258) layer=0 to tgt (22.856,13.175) layer=0
+    [diag] HDMID0N locked A* failed from (27.415,39.258) layer=1 → trying unlocked
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (27.415,39.258) layer=0 to tgt (23.856,13.175) layer=0
+    [diag] HDMID1P locked A* failed from (26.915,39.758) layer=1 → trying unlocked
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (26.915,39.758) layer=0 to tgt (21.356,13.175) layer=0
+    [diag] HDMID1N locked A* failed from (27.415,39.758) layer=1 → trying unlocked
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (27.415,39.758) layer=0 to tgt (22.356,13.175) layer=0
+    [diag] HDMID2P locked A* failed from (26.915,40.258) layer=1 → trying unlocked
+    [diag] HDMID2P unlocked A* also failed → trying from BGA pad (26.915,40.258) layer=0 to tgt (19.856,13.175) layer=0
+    [diag] HDMID2N locked A* failed from (27.415,40.258) layer=1 → trying unlocked
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (27.415,40.258) layer=0 to tgt (20.856,13.175) layer=0
+    [diag] HDMI_HPD locked A* failed from (26.915,41.258) layer=1 → trying unlocked
+    [diag] HDMI_HPD unlocked A* also failed → trying from BGA pad (26.915,41.258) layer=0 to tgt (28.856,13.175) layer=0
+    [guide] I2C_SCL staged coarse-alt with 3 waypoints
+    via-on-track collision: I2C_SCL via (39.915,37.293) hits +2V5 track
+    via collision retry 1: blacklisting (39.915,37.293) for I2C_SCL
+    [diag] I2C_SDA locked A* failed from (28.415,40.758) layer=1 → trying unlocked
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (28.415,40.758) layer=0 to tgt (47.249,38.952) layer=0
+    [diag] TC358743_RESETN locked A* failed from (28.915,40.758) layer=1 → trying unlocked
+    [diag] TC358743_RESETN unlocked A* also failed → trying from BGA pad (28.915,40.758) layer=0 to tgt (21.504,37.221) layer=0
+    endpoint escape: PWR_LED_N added 8 legal offset via node(s) near endpoint 0
+    [guide] +1V8 staged coarse-a* with 2 waypoints
+    endpoint escape: +5V added 12 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 12 legal offset via node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 2 waypoints
+    [diag] PWR_LED_SENSE tgt node: 0 layer_edges, 6 via_edges, pos=(57.033,67.074)
+  pathfinder pass 4: overuse_cells=392 drc_conflicts=5 routed=29 failed=15 score=155
+  pathfinder selecting best pass 4 (score=155)
+  ordering attempt 2: 66 routed, 15 failed, score 150155
+  ripup check: failed=14 committed_routes=30
+  ripup iter 0: 14 failed nets to recover
+    ripup: CSI_D0P via-collision priority blockers: ["CSI_CKP"]
+    ripup: CSI_D0P recovered by ripping CSI_CKP
+    ripup: CSI_D0N recovered by ripping CSI_D0P
+    ripup: CSI_D1P via-collision priority blockers: ["/hdmi/AVDD33_FILT", "CSI_D0P", "CSI_CKP"]
+    ripup: CSI_D1P recovered by ripping CSI_CKP
+    ripup: HDMID0P via-collision priority blockers: ["CEC", "CSI_CKN"]
+    ripup: HDMI_HPD via-collision priority blockers: ["CEC", "DDC_SDA"]
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    ripup: rejecting HDMI_HPD reroute — via-on-track collision with committed foreign route
+    [diag] /hdmi/AVDD33_FILT tgt node: 1 layer_edges, 2 via_edges, pos=(27.915,40.258)
+    ripup: I2C_SDA recovered by ripping /hdmi/AVDD12_FILT
+    ripup: HDMID0P recovered by ripping CSI_CKN + DDC_SDA (multi-blocker)
+  ripup iter 0 complete: recovered=5 still_failed=9
+  ripup iter 1: 9 failed nets to recover
+    ripup: HDMID0N recovered by ripping /hdmi/AVDD33_FILT
+    ripup: HDMID1P recovered by ripping /hdmi/REXT_PIN
+    ripup: HDMID1N recovered by ripping /hdmi/AVDD33_FILT
+    ripup: HDMID2P recovered by ripping /hdmi/REXT_PIN
+    ripup: HDMI_HPD via-collision priority blockers: ["CEC", "DDC_SDA"]
+  ripup iter 1 complete: recovered=4 still_failed=5
+  ripup iter 2: 5 failed nets to recover
+    ripup: HDMI_HPD via-collision priority blockers: ["CEC", "DDC_SDA"]
+  ripup iter 2: no nets recovered, stopping
+  ripup TOTAL: 9 recovered across 6 iters, 5 still failed
+  Diff pairs: 0 twins accepted, 7 fell back to A*, 0 coupling-biased branches
+  Coarse guides: 522 guide-first attempts, 327 routed branches, 0 generic fallback attempts, 0 recovered branches, 60 cached branch plans
+  via-sweep[pre-pv]: drop /hdmi/PCKIN_FILT via (29.415,38.258) F.Cu↔B.Cu — hits CSI_CKN track on B.Cu
+  via-sweep[pre-pv]: drop /hdmi/XTAL_IN via (34.883,48.066) F.Cu↔In1.Cu — hits CSI_D0P track on In1.Cu
+  via-sweep[pre-pv]: drop CSI_D0P via (16.875,82.700) F.Cu↔B.Cu — hits CSI_CKN track on In1.Cu
+  via-sweep[pre-pv]: drop /hdmi/AVDD33_FILT via (22.018,39.707) F.Cu↔B.Cu — hits HDMID1N track on In1.Cu
+  via-sweep[pre-pv]: drop /hdmi/AVDD33_FILT via (22.018,38.883) In1.Cu↔B.Cu — hits HDMID1N track on In1.Cu
+  via-sweep[pre-pv]: dropped 5 vias (incl. 0 stack members)
+  trace-sweep[pre-pv]: drop +5V trace on F.Cu seg (28.356,13.175)→(26.201,16.047) — hits GND pad (27.856,13.175)
+  trace-sweep[pre-pv]: dropped 1 traces
+  failed-net rollback[pre-pv]: dropped 16 routes + 21 vias from 10 failed nets
+  Power plane map: {"GND": "In2.Cu", "+1V2": "In4.Cu", "+3V3": "In3.Cu"}
+  power_vias: 95 in-pad, 4 escape-then-plane, 5 radial (104 stubs), 0 failed
+  Power vias: 106 added (175 total)
+  rescue: attempting 10 nets: ["+5V", "/hdmi/AVDD33_FILT", "/hdmi/PCKIN_FILT", "/hdmi/XTAL_IN", "CSI_D0P", "CSI_D1N", "HDMICN", "HDMID2N", "HDMI_HPD", "TC358743_RESETN"]
+  rescue: +5V re-routed (10 segs, 5 vias)
+  rescue[pass0]: /hdmi/AVDD33_FILT FAILED (all_ok=false, routes=0)
+  rescue[pass0]: /hdmi/PCKIN_FILT FAILED (all_ok=false, routes=0)
+  rescue[pass0]: /hdmi/XTAL_IN FAILED (all_ok=false, routes=0)
+    endpoint escape: CSI_D0P added 7 legal offset via node(s) near endpoint 1
+  rescue[pass0]: CSI_D0P FAILED (all_ok=false, routes=0)
+  rescue[pass0]: CSI_D1N FAILED (all_ok=false, routes=0)
+  rescue[pass0]: HDMICN FAILED (all_ok=false, routes=0)
+  rescue: HDMID2N re-routed (2 segs, 3 vias)
+  rescue[pass0]: HDMI_HPD FAILED (all_ok=false, routes=0)
+  rescue[pass0]: TC358743_RESETN FAILED (all_ok=false, routes=0)
+  rescue: retry pass with clearance=0.05
+  rescue[pass1]: CSI_D1N FAILED (all_ok=false, routes=0)
+  rescue[pass1]: HDMICN FAILED (all_ok=false, routes=0)
+  rescue: HDMI_HPD re-routed (2 segs, 2 vias)
+    endpoint escape: TC358743_RESETN added 1 legal offset via node(s) near endpoint 0
+  rescue[pass1]: TC358743_RESETN FAILED (all_ok=false, routes=0)
+  rescue[pass1]: /hdmi/AVDD33_FILT FAILED (all_ok=false, routes=0)
+    endpoint escape: CSI_D0P added 7 legal offset via node(s) near endpoint 1
+  rescue[pass1]: CSI_D0P FAILED (all_ok=false, routes=0)
+  rescue[pass1]: /hdmi/XTAL_IN FAILED (all_ok=false, routes=0)
+  rescue: /hdmi/PCKIN_FILT re-routed (2 segs, 3 vias)
+  rescue: 4 nets recovered (before validation)
+  direct-patch: applying 8 DRC endpoint hint(s)
+  direct-patch: /hdmi/AVDD12_FILT candidate rejected by pre-commit geometry validation: /hdmi/AVDD12_FILT trace on In1.Cu violates HDMID1P trace
+  direct-patch: /hdmi/AVDD12_FILT candidate rejected by pre-commit geometry validation: /hdmi/AVDD12_FILT trace on B.Cu hits CSI_CKN via 20.375,38.476
+  direct-patch: /hdmi/AVDD12_FILT candidate rejected by pre-commit geometry validation: /hdmi/AVDD12_FILT via 27.415,38.258 hits CSI_CKN trace on B.Cu
+  direct-patch: /hdmi/AVDD12_FILT bridge C19.1 → C18.1 (4.71 mm, clearance 0.050)
+  direct-patch: /hdmi/AVDD12_FILT reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 11)
+  direct-patch: /hdmi/AVDD12_FILT bridge C19.1 → C18.1 (4.71 mm, clearance 0.025)
+  direct-patch: /hdmi/AVDD12_FILT reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 11)
+  direct-patch: /hdmi/AVDD12_FILT bridge C19.1 → C18.1 (4.71 mm, clearance 0.000)
+  direct-patch: /hdmi/AVDD12_FILT reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 11)
+  direct-patch: /hdmi/AVDD12_FILT bridge C18.1 → FB2.2 (3.58 mm, clearance 0.050)
+  direct-patch: /hdmi/AVDD12_FILT reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 11)
+  direct-patch: /hdmi/AVDD12_FILT bridge C18.1 → FB2.2 (3.58 mm, clearance 0.025)
+  direct-patch: /hdmi/AVDD12_FILT reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 11)
+  direct-patch: /hdmi/AVDD12_FILT bridge C18.1 → FB2.2 (3.58 mm, clearance 0.000)
+  direct-patch: /hdmi/AVDD12_FILT reverted (components 2 -> 2, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 11)
+  direct-patch: CSI_D0P skipped stale synthetic endpoint track@39.482,48.529.track → blind via@40.989,63.879.blind via
+  direct-patch: HDMID1N bridge U5.E2 → J6.6 (27.06 mm, clearance 0.050)
+  direct-patch: HDMID1N reverted (components 1 -> 1, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 13)
+  direct-patch: HDMID1N bridge U5.E2 → J6.6 (27.06 mm, clearance 0.025)
+  direct-patch: HDMID1N reverted (components 1 -> 1, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 13)
+  direct-patch: HDMID1N bridge U5.E2 → J6.6 (27.06 mm, clearance 0.000)
+  direct-patch: HDMID1N reverted (components 1 -> 1, endpoints_joined=true, new_failures=[], failed 6 -> 6, conflicts 11 -> 13)
+  direct-patch: HDMID2P candidate rejected by pre-commit geometry validation: HDMID2P trace on In1.Cu violates HDMID1P trace
+  direct-patch: HDMID2P bridge U5.F1 → J6.1 (27.99 mm, clearance 0.025)
+  via-sweep[post-direct-patch]: drop HDMID2N via (25.270,40.258) In1.Cu↔B.Cu — hits HDMID2P track on In1.Cu
+  via-sweep[post-direct-patch]: drop HDMID2N via (25.270,40.258) F.Cu↔In1.Cu — hits HDMID2P track on In1.Cu
+  via-sweep[post-direct-patch]: dropped 2 vias (incl. 0 stack members)
+  direct-patch: HDMID2P reverted (components 1 -> 1, endpoints_joined=true, new_failures=["HDMID2N"], failed 6 -> 7, conflicts 11 -> 11)
+  component-patch: applying 8 DRC split-net hint(s)
+  component-patch: /hdmi/AVDD12_FILT bridge pad L0 → pad L0 (1.12 mm, clearance 0.050, 2 component(s))
+  via-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT via (27.415,38.258) F.Cu↔B.Cu — hits CSI_CKN track on B.Cu
+  via-sweep[post-component-patch]: dropped 2 vias (incl. 1 stack members)
+  trace-trace-sweep[post-component-patch]: drop /hdmi/AVDD12_FILT trace on In1.Cu seg (27.415,38.258)→(26.540,38.258)
+  detailed-eco: /hdmi/AVDD12_FILT committed by rerouting ["CSI_CKN"] (components 2 -> 1, failed 6 -> 6, conflicts 11 -> 11)
+  component-patch: committed 1 net-level bridge(s)
+  component-patch: auto-discovered 3 split-net hint(s)
+  component-patch: /hdmi/REXT_PIN bridge via L1 → track L1 (0.11 mm, clearance 0.050, 4 component(s))
+  component-patch: /hdmi/REXT_PIN committed (components 4 -> 3, failed 6 -> 6, conflicts 11 -> 11)
+  component-patch: /hdmi/AVDD33_FILT bridge pad-access L0 → pad-access L0 (2.89 mm, clearance 0.050, 5 component(s))
+  component-patch: /hdmi/AVDD33_FILT committed (components 5 -> 4, failed 6 -> 6, conflicts 11 -> 11)
+  component-patch: /hdmi/XTAL_IN bridge pad-access L0 → pad-access L0 (4.98 mm, clearance 0.050, 3 component(s))
+  component-patch: /hdmi/XTAL_IN committed (components 3 -> 2, failed 6 -> 6, conflicts 11 -> 11)
+  component-patch: committed 3 net-level bridge(s)
+  failed-net rollback[final]: dropped 3 routes + 2 vias from 6 failed nets
+
+--- Routing Summary ---
+  Iterations: 5
+  Routed: 186 trace segments
+  Vias: 185
+  Failed: 6 nets
+  Failed nets:
+    - CSI_D1N
+    - HDMICN
+    - TC358743_RESETN
+    - /hdmi/AVDD33_FILT
+    - CSI_D0P
+    - /hdmi/XTAL_IN
+  Emitting BGA_ESCAPE net class with 30 nets (clearance 0.09 mm)
+Wrote /tmp/kvm-carrier-rust-routed.kicad_pcb (81048 bytes)

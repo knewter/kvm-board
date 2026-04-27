@@ -1,0 +1,232 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { sotaProfiles, summaryRecommendations } from '../../data/sota-eda';
+
+const gapCards = [
+  {
+    title: 'Constraint System',
+    current: 'TOML constraints, Python board config, Rust router flags, KiCad DRC, and cleanup heuristics all carry part of the truth.',
+    sota: 'Commercial PCB flows use one constraint database that placement, routing, tuning, checking, and reporting all consult.',
+    next: 'Promote constraints into a typed design graph with rule provenance on every placement, routing, and DRC decision.',
+  },
+  {
+    title: 'Placement',
+    current: 'Our placer is already in the analytical/Nesterov family, but routability feedback is still coarse and legalization is mostly greedy.',
+    sota: 'OpenROAD/DREAMPlace-style flows separate global placement, detailed placement, legalization, routability, and timing feedback.',
+    next: 'Add global/detailed/legalize phases with congestion inflation, pin-access cost, board-edge mechanics, and benchmarked seeds.',
+  },
+  {
+    title: 'Routing',
+    current: 'Our router has 3D A*, BGA fanout, congestion negotiation, and emerging ECO patching, but detailed routing is still late and local.',
+    sota: 'SOTA routers use route guides, pin-access oracles, recursive shove, transactional edits, and rule-aware glossing as core stages.',
+    next: 'Insert global routing before detailed routing, then make the detailed router guide-aware, shove-capable, and transactional.',
+  },
+  {
+    title: 'Verification Feedback',
+    current: 'We check with KiCad DRC and our own overlap/connectivity tools after generation, then feed some failure state into reruns.',
+    sota: 'Enterprise PCB flows bring SI, PI, thermal, DFM, mechanical, and rule checks earlier so they influence layout decisions.',
+    next: 'Turn verification outputs into weighted maps and structured failure records that can drive placement and routing, not just report pass/fail.',
+  },
+  {
+    title: 'Benchmarking',
+    current: 'We have repeatable scripts and fast loops, but benchmark datasets, fixed seeds, competitor harnesses, and per-commit quality dashboards are incomplete.',
+    sota: 'OpenROAD, DREAMPlace, and TILOS-style work make quality claims against shared suites and full-flow post-route metrics.',
+    next: 'Track area, HPWL, wirelength, vias, shorts, opens, DRC, runtime, seed, and knobs for every benchmarked board.',
+  },
+];
+
+const closedItems = [
+  {
+    title: 'Global Capacity Reservation',
+    body: 'Before detailed A*, the router now builds coarse guide reservations, charges congestion history, and seeds guide candidates. The first benchmark moved the compact board from the prior 0 shorts / 10 opens baseline to 0 shorts / 8 actionable opens.',
+  },
+  {
+    title: 'Guide-First Route Intent',
+    body: 'Branch guides are no longer only fallback hints. Long or hard branches try guide-first routing, and the guide centerline becomes a soft multi-layer sketch corridor for detailed A*.',
+  },
+  {
+    title: 'Recursive ECO Shove',
+    body: 'Detailed ECO can now remove a target route, reroute it, recursively reroute blockers, and rollback the whole transaction if the result is worse.',
+  },
+  {
+    title: 'Pin Access Started',
+    body: 'Patch routing filters pad-access candidates through the obstacle model, and endpoint radial access is enabled by default for starved dense pads.',
+  },
+  {
+    title: 'Strict Candidate Validation',
+    body: 'Rescue and patch candidates are pre-checked for trace-via, trace-pad, trace-trace, via-track, via-via, and via-pad conflicts before commit.',
+  },
+  {
+    title: 'Pair Coupling Bias',
+    body: 'Differential-pair N-side routing now defaults to reference-biasing against the P-side route. This is useful, but still short of true simultaneous pair routing.',
+  },
+];
+
+const nextGapItems = [
+  {
+    title: 'Transactional Main-Route Commit',
+    body: 'The remaining HDMI/CSI failures still show via-on-track conflicts that later sweeps remove, creating opens. The main sequential router needs the same strict pre-commit validation and shove/rollback behavior that rescue and patch candidates now have.',
+  },
+  {
+    title: 'Full Pin-Access Oracle',
+    body: 'Endpoint access nodes help, but the router still discovers blocked pad exits too late. We need per-pad legal access points, via sites, escape channels, and blocker explanations before global and detailed routing start.',
+  },
+  {
+    title: 'True Bundle and Diff-Pair Routing',
+    body: 'The current pair coupling is a bias, not a coupled search. HDMI/CSI lanes should be planned as bundles with lane order, shared corridors, pair spacing, skew, and capacity reservations solved together.',
+  },
+  {
+    title: 'Guide Database and Violation Repair',
+    body: 'Global reservations should become owned guide boxes with capacity, layer assignment, and explicit guide-violation repair. Right now they bias A*, but they do not yet enforce or negotiate lane ownership.',
+  },
+  {
+    title: 'Filtered Power Island Routing',
+    body: 'The remaining AVDD-style failures are small island/power-filter connections near dense BGA escapes. Treat these as local supply Steiner problems with plane/via awareness and transactional blocker movement.',
+  },
+];
+---
+<Layout
+  title="SOTA EDA Survey - kehVM"
+  description="A survey of state-of-the-art PCB and IC placer/router architectures, compared with the kehVM automated board pipeline."
+>
+  <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">EDA-01 - Placement and Routing Survey</div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-3">State of the Art vs Our Pipeline</h1>
+    <p class="text-sm font-light opacity-60 max-w-[720px] leading-relaxed mb-10">
+      This survey compares our scripted KiCad/TOML/Rust/PyTorch flow against commercial PCB tools,
+      open-source PCB routing, and IC physical-design research. The useful lesson is not that we
+      should clone any one tool. It is that mature flows split placement and routing into clearer
+      stages, keep constraints active everywhere, and benchmark post-route outcomes instead of
+      trusting a single objective score.
+    </p>
+
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-12">
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-2xl font-light text-primary">7</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">References</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-2xl font-light text-primary">3</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">PCB Classes</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-2xl font-light text-primary">2</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">IC Flows</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-2xl font-light text-primary">1</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">Learning Track</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-2xl font-light text-primary">0</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mt-1">Net Hardcodes</div>
+      </div>
+    </div>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Survey Pages</div>
+    <div class="grid md:grid-cols-2 gap-4 mb-14">
+      {sotaProfiles.map((profile) => (
+        <a href={`/sota-eda/${profile.slug}`} class="group border border-base-300 bg-base-100 p-5 hover:border-primary/50 transition-colors">
+          <div class="flex items-start justify-between gap-4 mb-3">
+            <div>
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">{profile.vendor}</div>
+              <h2 class="text-lg font-light tracking-[-0.02em] group-hover:text-primary transition-colors">{profile.title}</h2>
+            </div>
+            <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-30 group-hover:opacity-80">Open</span>
+          </div>
+          <p class="text-xs font-light opacity-60 leading-relaxed mb-3">{profile.summary}</p>
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70">{profile.kind}</div>
+        </a>
+      ))}
+    </div>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Closed Or Partially Closed This Round</div>
+    <div class="grid md:grid-cols-2 gap-3 mb-14">
+      {closedItems.map((item) => (
+        <section class="border border-success/25 bg-success/5 p-4">
+          <h2 class="text-sm font-light tracking-[-0.01em] text-success mb-2">{item.title}</h2>
+          <p class="text-xs font-light opacity-65 leading-relaxed">{item.body}</p>
+        </section>
+      ))}
+    </div>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Gap Summary</div>
+    <div class="space-y-4 mb-14">
+      {gapCards.map((gap) => (
+        <section class="border-l-2 border-primary/50 bg-base-100 pl-4 py-3">
+          <h2 class="text-lg font-light tracking-[-0.02em] mb-3">{gap.title}</h2>
+          <div class="grid md:grid-cols-3 gap-4">
+            <div>
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Our Current Shape</div>
+              <p class="text-xs font-light opacity-60 leading-relaxed">{gap.current}</p>
+            </div>
+            <div>
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">SOTA Pattern</div>
+              <p class="text-xs font-light opacity-60 leading-relaxed">{gap.sota}</p>
+            </div>
+            <div>
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Next Move</div>
+              <p class="text-xs font-light opacity-60 leading-relaxed">{gap.next}</p>
+            </div>
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Next Gaps Most Likely To Fix Current Opens</div>
+    <div class="space-y-3 mb-14">
+      {nextGapItems.map((item) => (
+        <section class="border-l-2 border-warning/60 bg-warning/5 pl-4 py-3">
+          <h2 class="text-base font-light tracking-[-0.01em] mb-2">{item.title}</h2>
+          <p class="text-xs font-light opacity-65 leading-relaxed">{item.body}</p>
+        </section>
+      ))}
+    </div>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Top Recommendations</div>
+    <div class="border border-base-300 bg-base-200/40 p-5 mb-14">
+      <ol class="space-y-3">
+        {summaryRecommendations.map((recommendation) => (
+          <li class="flex gap-3 text-sm font-light opacity-70 leading-relaxed">
+            <span class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary pt-1">Do</span>
+            <span>{recommendation}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="border-l-2 border-success pl-4 py-3">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">What We Already Have</div>
+        <p class="text-sm font-light opacity-60 leading-relaxed">
+          The foundation is credible: source-generated schematics, a typed design graph, an analytical
+          placer, Rust routing, live logs, renders, and scripted validation. That is stronger
+          reproducibility than many GUI-first flows.
+        </p>
+      </div>
+      <div class="border-l-2 border-warning pl-4 py-3">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">What Is Being Closed</div>
+        <p class="text-sm font-light opacity-60 leading-relaxed">
+          The gap is narrowing but still concentrated in detailed-router discipline. Global capacity
+          reservation, sketch-style guide intent, endpoint access, recursive ECO shove, and strict
+          candidate validation have moved into the core flow. The next closures are transactional
+          main-route commit, full pin-access oracle, and true bundle/pair co-routing.
+        </p>
+      </div>
+    </div>
+
+    <section class="mt-12 border border-base-300 bg-base-200/40 p-5">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Latest Worklog</div>
+      <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Via-site roulette, power vias, and deterministic detailed routing</h2>
+      <p class="text-sm font-light opacity-60 leading-relaxed mb-4">
+        The latest router loop closed the survey gaps most likely to explain the current failures:
+        global capacity reservation, recursive shove/rollback, pad-aware pin access, endpoint access,
+        guide-first routing, strict pre-commit geometry validation, pair coupling bias, and
+        machine-generated sketch corridors for detailed A*.
+      </p>
+      <a href="/worklog/router-via-sites" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/80 hover:text-primary transition-colors">
+        Read the war story
+      </a>
+    </section>
+  </div>
+</Layout>

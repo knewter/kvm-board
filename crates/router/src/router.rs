@@ -1772,6 +1772,52 @@ fn cached_branch_guides(
         .clone()
 }
 
+fn route_intent_strength() -> f64 {
+    std::env::var("ROUTER_ROUTE_INTENT_STRENGTH")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.18)
+}
+
+fn route_intent_centerline_gap_mm() -> f64 {
+    std::env::var("ROUTER_ROUTE_INTENT_CENTERLINE_GAP_MM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.05)
+}
+
+fn route_intent_from_guide(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    guide: &BranchGuide,
+    stackup: &Stackup,
+    width: f64,
+) -> Route3D {
+    let mut points = Vec::with_capacity(guide.waypoints.len() + 2);
+    points.push((src_pad.0, src_pad.1));
+    points.extend(guide.waypoints.iter().copied());
+    points.push((tgt_pad.0, tgt_pad.1));
+
+    let mut segments = Vec::new();
+    for window in points.windows(2) {
+        let a = window[0];
+        let b = window[1];
+        if guided_dist_2d(a, b) < 1e-6 {
+            continue;
+        }
+        for layer in 0..stackup.num_layers as u8 {
+            segments.push(Segment3D { a, b, layer });
+        }
+    }
+
+    Route3D {
+        net_name: net_name.to_string(),
+        segments,
+        width,
+    }
+}
+
 fn coarse_segment_score(
     net_name: &str,
     a: (f64, f64),
@@ -2258,6 +2304,180 @@ fn build_coarse_branch_guides(
     guides
 }
 
+#[derive(Debug, Clone)]
+struct GlobalGuideReservation {
+    guides: std::collections::HashMap<BranchGuideKey, Vec<BranchGuide>>,
+    history: std::collections::HashMap<crate::congestion::CellKey, f64>,
+    branch_count: usize,
+    reserved_samples: usize,
+}
+
+fn global_capacity_reservation_enabled() -> bool {
+    std::env::var("ROUTER_GLOBAL_CAPACITY")
+        .map(|value| value != "0")
+        .unwrap_or(true)
+}
+
+fn global_capacity_reservation_cost() -> f64 {
+    std::env::var("ROUTER_GLOBAL_CAPACITY_COST")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.42)
+}
+
+fn charge_guide_reservation(
+    congestion: &mut crate::congestion::Congestion,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    guide: &BranchGuide,
+    stackup: &Stackup,
+    cost: f64,
+) -> usize {
+    let mut points = Vec::with_capacity(guide.waypoints.len() + 2);
+    points.push((src_pad.0, src_pad.1));
+    points.extend(guide.waypoints.iter().copied());
+    points.push((tgt_pad.0, tgt_pad.1));
+
+    let mut samples = 0usize;
+    for window in points.windows(2) {
+        let a = window[0];
+        let b = window[1];
+        let dx = b.0 - a.0;
+        let dy = b.1 - a.1;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-6 {
+            continue;
+        }
+        let steps = ((len / congestion.cell_size).ceil() as usize).max(1);
+        for i in 0..=steps {
+            let t = i as f64 / steps as f64;
+            let x = a.0 + dx * t;
+            let y = a.1 + dy * t;
+            for layer in 0..stackup.num_layers as u8 {
+                congestion.add_history_at(x, y, layer, cost);
+                samples += 1;
+            }
+        }
+    }
+    samples
+}
+
+fn branch_difficulty_score(
+    net_name: &str,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    pins_len: usize,
+    config: &RoutingConfig,
+) -> f64 {
+    let dx = tgt_pad.0 - src_pad.0;
+    let dy = tgt_pad.1 - src_pad.1;
+    let distance = (dx * dx + dy * dy).sqrt();
+    let mut score = distance + pins_len.saturating_sub(2) as f64 * 12.0;
+    if config.bga_pad_nets.contains(net_name) {
+        score += 40.0;
+    }
+    if config
+        .diff_pairs
+        .iter()
+        .any(|(p, n, _)| p == net_name || n == net_name)
+    {
+        score += 25.0;
+    }
+    if is_power_net(net_name) {
+        score += 10.0;
+    }
+    score
+}
+
+fn build_global_guide_reservations(
+    ordered_pins: &[(String, Vec<Point>)],
+    guide_obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    config: &RoutingConfig,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+) -> GlobalGuideReservation {
+    let mut branches = Vec::new();
+    for (net_name, pins_orig) in ordered_pins {
+        if pins_orig.len() < 2 {
+            continue;
+        }
+        let pins_owned;
+        let pins = if let Some(escape) = escape_overrides.get(net_name) {
+            let mut replaced = pins_orig.clone();
+            if !replaced.is_empty() {
+                replaced[0] = Point::with_layer(escape.x, escape.y, escape.inner_layer);
+            }
+            pins_owned = replaced;
+            &pins_owned
+        } else {
+            pins_orig
+        };
+        for (src_idx, tgt_idx) in rectilinear_mst_edges(pins) {
+            let src = &pins[src_idx];
+            let tgt = &pins[tgt_idx];
+            let src_layer = src.layer.unwrap_or(255);
+            let tgt_layer = tgt.layer.unwrap_or(255);
+            let src_pad = (src.x, src.y, default_route_layer(src_layer, stackup));
+            let tgt_pad = (tgt.x, tgt.y, default_route_layer(tgt_layer, stackup));
+            let src_locked =
+                escape_overrides.contains_key(net_name) && (src_idx == 0 || tgt_idx == 0);
+            if !branch_needs_guides(src_pad, tgt_pad, src_locked, false) {
+                continue;
+            }
+            branches.push((
+                branch_difficulty_score(net_name, src_pad, tgt_pad, pins.len(), config),
+                net_name.clone(),
+                src_pad,
+                tgt_pad,
+                src_locked,
+            ));
+        }
+    }
+    branches.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+
+    let mut congestion = crate::congestion::Congestion::new();
+    let mut guides_by_key: std::collections::HashMap<BranchGuideKey, Vec<BranchGuide>> =
+        std::collections::HashMap::new();
+    let mut reserved_samples = 0usize;
+    let reservation_cost = global_capacity_reservation_cost();
+
+    for (_difficulty, net_name, src_pad, tgt_pad, src_locked) in branches {
+        let key = branch_guide_key(src_pad, tgt_pad, src_locked, false);
+        if guides_by_key.contains_key(&key) {
+            continue;
+        }
+        let guides = build_coarse_branch_guides(
+            &net_name,
+            src_pad,
+            tgt_pad,
+            guide_obstacles,
+            stackup,
+            Some(&congestion),
+            1.0,
+        );
+        if let Some(best) = guides.first() {
+            reserved_samples += charge_guide_reservation(
+                &mut congestion,
+                src_pad,
+                tgt_pad,
+                best,
+                stackup,
+                reservation_cost,
+            );
+        }
+        if !guides.is_empty() {
+            guides_by_key.insert(key, guides);
+        }
+    }
+
+    GlobalGuideReservation {
+        branch_count: guides_by_key.len(),
+        reserved_samples,
+        history: congestion.take_history(),
+        guides: guides_by_key,
+    }
+}
+
 fn push_same_net_route_obstacles(
     obstacles: &mut LayeredObstacles,
     net_name: &str,
@@ -2344,11 +2564,16 @@ fn attempt_branch_guided_route(
         .get(1)
         .map(|ps| ps.pad_diameter)
         .unwrap_or(0.45);
+    let intent_strength = route_intent_strength();
+    let intent_gap = route_intent_centerline_gap_mm();
     for (_score, candidate) in ranked.into_iter().take(2) {
         let mut staged_obstacles = LayeredObstacles::with_num_layers(
             stackup.num_layers,
             obstacles.all_obstacles().to_vec(),
         );
+        let intent_route = (intent_strength > 0.0).then(|| {
+            route_intent_from_guide(net_name, src_pad, tgt_pad, candidate, stackup, width)
+        });
         let mut current = src_pad;
         let mut all_segments = Vec::new();
         let mut all_vias = Vec::new();
@@ -2381,7 +2606,11 @@ fn attempt_branch_guided_route(
                 via_keepout_radius,
                 is_first,
                 is_last,
-                None,
+                intent_route.as_ref().map(|route| ReferenceBias {
+                    route,
+                    gap: intent_gap,
+                    strength: intent_strength,
+                }),
             );
             let Some((route_leg, vias_leg)) = leg else {
                 failed = true;
@@ -2485,7 +2714,7 @@ fn route_one_net_3d_with_locks_internal(
             tgt_endpoint_escape,
             std::env::var("ROUTER_ENDPOINT_ACCESS")
                 .map(|value| value != "0")
-                .unwrap_or(false),
+                .unwrap_or(true),
         );
 
         // BGA fanout layer lock: prevent A* from immediately hopping back to
@@ -3631,7 +3860,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         .collect();
     let diff_pair_coupling_enabled = std::env::var("DIFF_PAIR_COUPLING")
         .map(|value| value != "0")
-        .unwrap_or(false);
+        .unwrap_or(true);
     let diff_pair_coupling_strength: f64 = std::env::var("DIFF_PAIR_COUPLING_STRENGTH")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -3787,10 +4016,37 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let staged_guides_enabled = std::env::var("ROUTER_COARSE_PATCH")
         .map(|value| value != "0")
         .unwrap_or(true);
+    let guide_first_enabled = std::env::var("ROUTER_GUIDE_FIRST")
+        .map(|value| value != "0")
+        .unwrap_or(true);
     let mut branch_guide_cache: std::collections::HashMap<BranchGuideKey, Vec<BranchGuide>> =
         std::collections::HashMap::new();
+    let global_reservation_history: std::collections::HashMap<crate::congestion::CellKey, f64> =
+        if staged_guides_enabled && global_capacity_reservation_enabled() {
+            let reservation = build_global_guide_reservations(
+                &base_ordered_pins,
+                &guide_base_obstacles,
+                &config.stackup,
+                config,
+                escape_overrides,
+            );
+            eprintln!(
+                "  Global capacity: seeded {} branch plan(s), {} samples, {} history cells",
+                reservation.branch_count,
+                reservation.reserved_samples,
+                reservation.history.len()
+            );
+            for (key, guides) in reservation.guides {
+                branch_guide_cache.insert(key, guides);
+            }
+            reservation.history
+        } else {
+            std::collections::HashMap::new()
+        };
     let mut generic_guide_attempts: usize = 0;
     let mut generic_guide_successes: usize = 0;
+    let mut guide_first_attempts: usize = 0;
+    let mut guide_first_successes: usize = 0;
     let mut guide_records: Vec<serde_json::Value> = Vec::new();
 
     for ordering_attempt in 0..ORDERING_ATTEMPTS {
@@ -3873,6 +4129,24 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             }
             eprintln!(
                 "  pathfinder: seeded {} layer-specific history cells",
+                added
+            );
+        }
+        if !global_reservation_history.is_empty() {
+            let strength: f64 = std::env::var("ROUTER_GLOBAL_CAPACITY_STRENGTH")
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(1.0);
+            let mut added = 0usize;
+            for (&(layer, cx, cy), &cost) in &global_reservation_history {
+                if cost <= 0.0 {
+                    continue;
+                }
+                *seeded.entry((layer, cx, cy)).or_insert(0.0) += cost * strength;
+                added += 1;
+            }
+            eprintln!(
+                "  pathfinder: seeded {} global guide reservation cells",
                 added
             );
         }
@@ -4182,23 +4456,78 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         let mut best_cost = f64::INFINITY;
                         let mut best_layer: u8 = src_layer;
                         for &start_layer in &starting_layers {
-                            let r = route_one_net_3d_with_pair_reference(
-                                net_name,
-                                (src.x, src.y, start_layer),
-                                (tgt.x, tgt.y, tgt_layer),
-                                &obstacles,
-                                &config.stackup,
-                                effective_cost_model,
-                                net_trace_width,
-                                corner_inflate,
-                                true, // src_layer_locked
-                                false,
-                                Some(&congestion),
-                                p_fac,
-                                &committed_routes_snapshot,
-                                via_keepout_r,
-                                route_reference_bias,
-                            );
+                            let mut r = None;
+                            if staged_guides_enabled && guide_first_enabled {
+                                let guide_candidates = cached_branch_guides(
+                                    &mut branch_guide_cache,
+                                    net_name,
+                                    (src.x, src.y, start_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    true,
+                                    false,
+                                    &guide_base_obstacles,
+                                    &config.stackup,
+                                );
+                                if !guide_candidates.is_empty() {
+                                    guide_first_attempts += 1;
+                                    let candidate_count = guide_candidates.len();
+                                    let best_candidate = guide_candidates.first().cloned();
+                                    r = attempt_branch_guided_route(
+                                        net_name,
+                                        (src.x, src.y, start_layer),
+                                        (tgt.x, tgt.y, tgt_layer),
+                                        &guide_candidates,
+                                        &obstacles,
+                                        &config.stackup,
+                                        effective_cost_model,
+                                        net_trace_width,
+                                        corner_inflate,
+                                        true,
+                                        false,
+                                        Some(&congestion),
+                                        p_fac,
+                                        &committed_routes_snapshot,
+                                        via_keepout_r,
+                                    );
+                                    if r.is_some() {
+                                        guide_first_successes += 1;
+                                    }
+                                    guide_records.push(serde_json::json!({
+                                        "net": net_name,
+                                        "stage": "guide-first-escape-locked",
+                                        "src": {"x": src.x, "y": src.y, "layer": start_layer},
+                                        "tgt": {"x": tgt.x, "y": tgt.y, "layer": tgt_layer},
+                                        "candidate_count": candidate_count,
+                                        "best": best_candidate.as_ref().map(|guide| serde_json::json!({
+                                            "mode": guide.mode,
+                                            "score": guide.score,
+                                            "waypoints": guide.waypoints.iter().map(|(x, y)| {
+                                                serde_json::json!({"x": x, "y": y})
+                                            }).collect::<Vec<_>>(),
+                                        })),
+                                        "outcome": if r.is_some() { "routed" } else { "fallback-direct" },
+                                    }));
+                                }
+                            }
+                            if r.is_none() {
+                                r = route_one_net_3d_with_pair_reference(
+                                    net_name,
+                                    (src.x, src.y, start_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    true, // src_layer_locked
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                    route_reference_bias,
+                                );
+                            }
                             let r = if r.is_none() && staged_guides_enabled {
                                 let guide_candidates = cached_branch_guides(
                                     &mut branch_guide_cache,
@@ -4252,23 +4581,77 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     );
                         }
                     } else {
-                        result = route_one_net_3d_with_pair_reference(
-                            net_name,
-                            (src.x, src.y, src_layer),
-                            (tgt.x, tgt.y, tgt_layer),
-                            &obstacles,
-                            &config.stackup,
-                            effective_cost_model,
-                            net_trace_width,
-                            corner_inflate,
-                            false, // src_layer_locked
-                            false,
-                            Some(&congestion),
-                            p_fac,
-                            &committed_routes_snapshot,
-                            via_keepout_r,
-                            route_reference_bias,
-                        );
+                        if staged_guides_enabled && guide_first_enabled {
+                            let guide_candidates = cached_branch_guides(
+                                &mut branch_guide_cache,
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                false,
+                                false,
+                                &guide_base_obstacles,
+                                &config.stackup,
+                            );
+                            if !guide_candidates.is_empty() {
+                                guide_first_attempts += 1;
+                                let candidate_count = guide_candidates.len();
+                                let best_candidate = guide_candidates.first().cloned();
+                                result = attempt_branch_guided_route(
+                                    net_name,
+                                    (src.x, src.y, src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &guide_candidates,
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    false,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                );
+                                if result.is_some() {
+                                    guide_first_successes += 1;
+                                }
+                                guide_records.push(serde_json::json!({
+                                    "net": net_name,
+                                    "stage": "guide-first",
+                                    "src": {"x": src.x, "y": src.y, "layer": src_layer},
+                                    "tgt": {"x": tgt.x, "y": tgt.y, "layer": tgt_layer},
+                                    "candidate_count": candidate_count,
+                                    "best": best_candidate.as_ref().map(|guide| serde_json::json!({
+                                        "mode": guide.mode,
+                                        "score": guide.score,
+                                        "waypoints": guide.waypoints.iter().map(|(x, y)| {
+                                            serde_json::json!({"x": x, "y": y})
+                                        }).collect::<Vec<_>>(),
+                                    })),
+                                    "outcome": if result.is_some() { "routed" } else { "fallback-direct" },
+                                }));
+                            }
+                        }
+                        if result.is_none() {
+                            result = route_one_net_3d_with_pair_reference(
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                false, // src_layer_locked
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                                route_reference_bias,
+                            );
+                        }
                     }
                     if result.is_none() && has_escape_override {
                         eprintln!("    [diag] {} locked A* failed from ({:.3},{:.3}) layer={} → trying unlocked",
@@ -4280,23 +4663,77 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         // microvia landing pad still has the via barrel connecting
                         // it, so it's not truly orphaned — the via IS the trace
                         // endpoint on In1.Cu. Only suppress if this also fails.
-                        result = route_one_net_3d_with_pair_reference(
-                            net_name,
-                            (src.x, src.y, src_layer),
-                            (tgt.x, tgt.y, tgt_layer),
-                            &obstacles,
-                            &config.stackup,
-                            effective_cost_model,
-                            net_trace_width,
-                            corner_inflate,
-                            false, // unlocked
-                            false,
-                            Some(&congestion),
-                            p_fac,
-                            &committed_routes_snapshot,
-                            via_keepout_r,
-                            route_reference_bias,
-                        );
+                        if staged_guides_enabled && guide_first_enabled {
+                            let guide_candidates = cached_branch_guides(
+                                &mut branch_guide_cache,
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                false,
+                                false,
+                                &guide_base_obstacles,
+                                &config.stackup,
+                            );
+                            if !guide_candidates.is_empty() {
+                                guide_first_attempts += 1;
+                                let candidate_count = guide_candidates.len();
+                                let best_candidate = guide_candidates.first().cloned();
+                                result = attempt_branch_guided_route(
+                                    net_name,
+                                    (src.x, src.y, src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &guide_candidates,
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    false,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                );
+                                if result.is_some() {
+                                    guide_first_successes += 1;
+                                }
+                                guide_records.push(serde_json::json!({
+                                    "net": net_name,
+                                    "stage": "guide-first-escape-unlocked",
+                                    "src": {"x": src.x, "y": src.y, "layer": src_layer},
+                                    "tgt": {"x": tgt.x, "y": tgt.y, "layer": tgt_layer},
+                                    "candidate_count": candidate_count,
+                                    "best": best_candidate.as_ref().map(|guide| serde_json::json!({
+                                        "mode": guide.mode,
+                                        "score": guide.score,
+                                        "waypoints": guide.waypoints.iter().map(|(x, y)| {
+                                            serde_json::json!({"x": x, "y": y})
+                                        }).collect::<Vec<_>>(),
+                                    })),
+                                    "outcome": if result.is_some() { "routed" } else { "fallback-direct" },
+                                }));
+                            }
+                        }
+                        if result.is_none() {
+                            result = route_one_net_3d_with_pair_reference(
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                false, // unlocked
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                                route_reference_bias,
+                            );
+                        }
                         if result.is_none() && staged_guides_enabled {
                             let guide_candidates = cached_branch_guides(
                                 &mut branch_guide_cache,
@@ -4337,23 +4774,77 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         pass_local_suppressed.insert(net_name.clone());
                         let bga_src = &pins_orig[0];
                         let bga_src_layer = pad_layer(bga_src);
-                        result = route_one_net_3d_with_pair_reference(
-                            net_name,
-                            (bga_src.x, bga_src.y, bga_src_layer),
-                            (tgt.x, tgt.y, tgt_layer),
-                            &obstacles,
-                            &config.stackup,
-                            effective_cost_model,
-                            net_trace_width,
-                            corner_inflate,
-                            false,
-                            false,
-                            Some(&congestion),
-                            p_fac,
-                            &committed_routes_snapshot,
-                            via_keepout_r,
-                            route_reference_bias,
-                        );
+                        if staged_guides_enabled && guide_first_enabled {
+                            let guide_candidates = cached_branch_guides(
+                                &mut branch_guide_cache,
+                                net_name,
+                                (bga_src.x, bga_src.y, bga_src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                false,
+                                false,
+                                &guide_base_obstacles,
+                                &config.stackup,
+                            );
+                            if !guide_candidates.is_empty() {
+                                guide_first_attempts += 1;
+                                let candidate_count = guide_candidates.len();
+                                let best_candidate = guide_candidates.first().cloned();
+                                result = attempt_branch_guided_route(
+                                    net_name,
+                                    (bga_src.x, bga_src.y, bga_src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &guide_candidates,
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    false,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                );
+                                if result.is_some() {
+                                    guide_first_successes += 1;
+                                }
+                                guide_records.push(serde_json::json!({
+                                    "net": net_name,
+                                    "stage": "guide-first-native-pad",
+                                    "src": {"x": bga_src.x, "y": bga_src.y, "layer": bga_src_layer},
+                                    "tgt": {"x": tgt.x, "y": tgt.y, "layer": tgt_layer},
+                                    "candidate_count": candidate_count,
+                                    "best": best_candidate.as_ref().map(|guide| serde_json::json!({
+                                        "mode": guide.mode,
+                                        "score": guide.score,
+                                        "waypoints": guide.waypoints.iter().map(|(x, y)| {
+                                            serde_json::json!({"x": x, "y": y})
+                                        }).collect::<Vec<_>>(),
+                                    })),
+                                    "outcome": if result.is_some() { "routed" } else { "fallback-direct" },
+                                }));
+                            }
+                        }
+                        if result.is_none() {
+                            result = route_one_net_3d_with_pair_reference(
+                                net_name,
+                                (bga_src.x, bga_src.y, bga_src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                false,
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                                route_reference_bias,
+                            );
+                        }
                         if result.is_none() && staged_guides_enabled {
                             let guide_candidates = cached_branch_guides(
                                 &mut branch_guide_cache,
@@ -5238,7 +5729,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     }
     if staged_guides_enabled {
         eprintln!(
-            "  Coarse guides: {} generic fallback attempts, {} recovered branches, {} cached branch plans",
+            "  Coarse guides: {} guide-first attempts, {} routed branches, {} generic fallback attempts, {} recovered branches, {} cached branch plans",
+            guide_first_attempts,
+            guide_first_successes,
             generic_guide_attempts,
             generic_guide_successes,
             branch_guide_cache.len()
@@ -5253,6 +5746,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 );
             } else {
                 let payload = serde_json::json!({
+                    "guide_first_attempts": guide_first_attempts,
+                    "guide_first_successes": guide_first_successes,
                     "generic_fallback_attempts": generic_guide_attempts,
                     "generic_fallback_successes": generic_guide_successes,
                     "cached_branch_plans": branch_guide_cache.len(),
@@ -7091,6 +7586,16 @@ fn sweep_trace_pad_collisions(
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     label: &str,
 ) {
+    sweep_trace_pad_collisions_with_pad_margin(result, stackup, pad_pos, label, 0.0);
+}
+
+fn sweep_trace_pad_collisions_with_pad_margin(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    label: &str,
+    pad_model_margin: f64,
+) {
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     const PAD_MATCH_EPS: f64 = 1e-4;
     let mut route_drops: Vec<usize> = Vec::new();
@@ -7137,8 +7642,8 @@ fn sweep_trace_pad_collisions(
                 {
                     continue;
                 }
-                let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
-                let threshold_y = phh + half_w + DRU_MIN_CLEARANCE;
+                let threshold_x = phw + half_w + DRU_MIN_CLEARANCE + pad_model_margin;
+                let threshold_y = phh + half_w + DRU_MIN_CLEARANCE + pad_model_margin;
                 for w in route.points.windows(2) {
                     let (ax, ay) = w[0];
                     let (bx, by) = w[1];
@@ -7637,6 +8142,54 @@ fn via_hits_foreign_via(
     None
 }
 
+fn via_hits_foreign_pad(
+    via: &ViaResult,
+    stackup: &crate::geometry::Stackup,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    clearance: f64,
+) -> Option<String> {
+    let top = signal_layer_index(stackup, &via.layers.0)?;
+    let bot = signal_layer_index(stackup, &via.layers.1)?;
+    let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+    let via_radius = via.diameter * 0.5 + clearance;
+    let via_radius_sq = via_radius * via_radius;
+
+    let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
+    pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+    for (pad_net_raw, pads) in pad_pos_sorted {
+        let pad_real = pad_net_raw
+            .strip_prefix("__pad_obstacle__")
+            .unwrap_or(pad_net_raw.as_str());
+        if pad_real == via.net_name {
+            continue;
+        }
+        if pad_net_raw.starts_with("__") && !pad_net_raw.starts_with("__pad_obstacle__") {
+            continue;
+        }
+        for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
+            if phw < 0.05 && phh < 0.05 {
+                continue;
+            }
+            if pad_layer != crate::obstacles::LAYER_ALL
+                && (pad_layer < via_lo || pad_layer > via_hi)
+            {
+                continue;
+            }
+            let nearest_x = via.x.max(px - phw).min(px + phw);
+            let nearest_y = via.y.max(py - phh).min(py + phh);
+            let dx = via.x - nearest_x;
+            let dy = via.y - nearest_y;
+            if dx * dx + dy * dy <= via_radius_sq {
+                return Some(format!(
+                    "{} via {:.3},{:.3} violates {} pad {:.3},{:.3}",
+                    via.net_name, via.x, via.y, pad_real, px, py
+                ));
+            }
+        }
+    }
+    None
+}
+
 fn route_hits_foreign_route(
     route: &RouteResult,
     result: &RoutingResult,
@@ -7711,6 +8264,13 @@ fn candidate_geometry_collision(
         {
             return Some(reason);
         }
+        if let Some(ref pad_pos) = config.pad_positions {
+            if let Some(reason) =
+                via_hits_foreign_pad(via, &config.stackup, pad_pos, DRU_MIN_CLEARANCE)
+            {
+                return Some(reason);
+            }
+        }
     }
     None
 }
@@ -7723,6 +8283,12 @@ fn final_geometry_sanitizer_enabled() -> bool {
 
 fn final_via_track_sweep_enabled() -> bool {
     std::env::var("KVM_FINAL_VIA_TRACK_SWEEP")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
+fn final_trace_pad_sweep_enabled() -> bool {
+    std::env::var("KVM_FINAL_TRACE_PAD_SWEEP")
         .map(|value| value != "0")
         .unwrap_or(false)
 }
@@ -8348,9 +8914,248 @@ fn attempt_repair_route_with_obstacles(
 
     if net_routes.is_empty() {
         None
+    } else if let Some(reason) = rescue_geometry_validation_enabled()
+        .then(|| candidate_geometry_collision(&net_routes, &net_vias, result, config))
+        .flatten()
+    {
+        eprintln!(
+            "  repair: {} rejected by pre-commit geometry validation: {}",
+            net_name, reason
+        );
+        None
     } else {
         Some((net_routes, net_vias))
     }
+}
+
+fn recursive_shove_enabled() -> bool {
+    std::env::var("KVM_RECURSIVE_SHOVE")
+        .map(|value| value != "0")
+        .unwrap_or(true)
+}
+
+fn recursive_shove_depth() -> usize {
+    std::env::var("KVM_RECURSIVE_SHOVE_DEPTH")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2)
+}
+
+fn recursive_shove_max_candidates() -> usize {
+    std::env::var("KVM_RECURSIVE_SHOVE_MAX_CANDIDATES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(8)
+}
+
+fn net_pin_bbox(
+    net_name: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Option<(f64, f64, f64, f64)> {
+    let pins = pad_pos.get(net_name).filter(|pins| !pins.is_empty())?;
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for &(x, y, hw, hh, _, _, _) in pins {
+        min_x = min_x.min(x - hw);
+        min_y = min_y.min(y - hh);
+        max_x = max_x.max(x + hw);
+        max_y = max_y.max(y + hh);
+    }
+    Some((min_x, min_y, max_x, max_y))
+}
+
+fn point_to_bbox_distance_sq(x: f64, y: f64, bbox: (f64, f64, f64, f64)) -> f64 {
+    let dx = if x < bbox.0 {
+        bbox.0 - x
+    } else if x > bbox.2 {
+        x - bbox.2
+    } else {
+        0.0
+    };
+    let dy = if y < bbox.1 {
+        bbox.1 - y
+    } else if y > bbox.3 {
+        y - bbox.3
+    } else {
+        0.0
+    };
+    dx * dx + dy * dy
+}
+
+fn recursive_shove_candidate_blockers(
+    net_name: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    protected: &std::collections::HashSet<String>,
+) -> Vec<String> {
+    const BBOX_MARGIN_MM: f64 = 8.0;
+
+    let Some((min_x, min_y, max_x, max_y)) = net_pin_bbox(net_name, pad_pos) else {
+        return Vec::new();
+    };
+    let bbox = (
+        min_x - BBOX_MARGIN_MM,
+        min_y - BBOX_MARGIN_MM,
+        max_x + BBOX_MARGIN_MM,
+        max_y + BBOX_MARGIN_MM,
+    );
+
+    let mut scores = std::collections::HashMap::<String, (usize, f64)>::new();
+    let mut bump = |candidate: &str, priority: usize, distance_sq: f64| {
+        if candidate == net_name
+            || protected.contains(candidate)
+            || !detailed_eco_reroutable_net(candidate, net_name, pad_pos)
+        {
+            return;
+        }
+        let entry = scores
+            .entry(candidate.to_string())
+            .or_insert((0, f64::INFINITY));
+        entry.0 = entry.0.max(priority);
+        entry.1 = entry.1.min(distance_sq);
+    };
+
+    for record in result.failure_records.iter().rev() {
+        if record.net_name != net_name {
+            continue;
+        }
+        for blocker in normalized_failure_blockers(record) {
+            bump(&blocker, 3, 0.0);
+        }
+    }
+
+    for route in &result.routes {
+        if route.net_name == net_name || route.points.len() < 2 {
+            continue;
+        }
+        let mut best = f64::INFINITY;
+        for segment in route.points.windows(2) {
+            let sx_min = segment[0].0.min(segment[1].0);
+            let sx_max = segment[0].0.max(segment[1].0);
+            let sy_min = segment[0].1.min(segment[1].1);
+            let sy_max = segment[0].1.max(segment[1].1);
+            if sx_max < bbox.0 || sx_min > bbox.2 || sy_max < bbox.1 || sy_min > bbox.3 {
+                continue;
+            }
+            let mid_x = (segment[0].0 + segment[1].0) * 0.5;
+            let mid_y = (segment[0].1 + segment[1].1) * 0.5;
+            best = best.min(point_to_bbox_distance_sq(mid_x, mid_y, bbox));
+        }
+        if best.is_finite() {
+            bump(&route.net_name, 1, best);
+        }
+    }
+
+    for via in &result.vias {
+        let distance_sq = point_to_bbox_distance_sq(via.x, via.y, bbox);
+        if distance_sq <= BBOX_MARGIN_MM * BBOX_MARGIN_MM {
+            bump(&via.net_name, 2, distance_sq);
+        }
+    }
+
+    let mut ranked: Vec<_> = scores.into_iter().collect();
+    ranked.sort_by(|a, b| {
+        b.1 .0
+            .cmp(&a.1 .0)
+            .then_with(|| a.1 .1.total_cmp(&b.1 .1))
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    ranked.truncate(recursive_shove_max_candidates());
+    ranked.into_iter().map(|(net, _)| net).collect()
+}
+
+fn repair_net_with_recursive_shove(
+    net_name: &str,
+    result: &mut RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    rescue_clearance: f64,
+    physical_layers: Option<&[String]>,
+    depth_remaining: usize,
+    protected: &mut std::collections::HashSet<String>,
+) -> bool {
+    remove_net_geometry(result, net_name);
+    result.refresh_fragment_index(config);
+
+    if let Some((routes, vias)) = attempt_repair_route_with_physical_layers(
+        net_name,
+        result,
+        pad_pos,
+        config,
+        rescue_clearance,
+        physical_layers,
+    ) {
+        result.routes.extend(routes);
+        result.vias.extend(vias);
+        result.failed.retain(|failed| failed != net_name);
+        result.refresh_fragment_index(config);
+        return true;
+    }
+
+    if depth_remaining == 0 || !recursive_shove_enabled() {
+        return false;
+    }
+
+    let blockers = recursive_shove_candidate_blockers(net_name, result, pad_pos, protected);
+    if blockers.is_empty() {
+        return false;
+    }
+
+    for blocker in blockers {
+        let snapshot = result.clone();
+        eprintln!(
+            "  recursive-shove: {} trying blocker {} (depth {})",
+            net_name, blocker, depth_remaining
+        );
+
+        protected.insert(net_name.to_string());
+        remove_net_geometry(result, &blocker);
+        result.refresh_fragment_index(config);
+
+        let target_ok = attempt_repair_route_with_physical_layers(
+            net_name,
+            result,
+            pad_pos,
+            config,
+            rescue_clearance,
+            physical_layers,
+        )
+        .map(|(routes, vias)| {
+            result.routes.extend(routes);
+            result.vias.extend(vias);
+            result.failed.retain(|failed| failed != net_name);
+            result.refresh_fragment_index(config);
+        })
+        .is_some();
+
+        let blocker_ok = target_ok
+            && repair_net_with_recursive_shove(
+                &blocker,
+                result,
+                pad_pos,
+                config,
+                rescue_clearance,
+                physical_layers,
+                depth_remaining - 1,
+                protected,
+            );
+
+        protected.remove(net_name);
+
+        if blocker_ok {
+            eprintln!(
+                "  recursive-shove: {} recovered by moving {}",
+                net_name, blocker
+            );
+            return true;
+        }
+
+        *result = snapshot;
+    }
+
+    false
 }
 
 fn routing_proxy_conflicts(result: &RoutingResult, config: &RoutingConfig) -> usize {
@@ -9922,6 +10727,23 @@ fn apply_direct_patch_hints_with_physical_layers(
                 if candidate.routes.is_empty() && candidate.vias.is_empty() {
                     continue;
                 }
+                if let Some(reason) = rescue_geometry_validation_enabled()
+                    .then(|| {
+                        candidate_geometry_collision(
+                            &candidate.routes,
+                            &candidate.vias,
+                            result,
+                            config,
+                        )
+                    })
+                    .flatten()
+                {
+                    eprintln!(
+                        "  direct-patch: {} candidate rejected by pre-commit geometry validation: {}",
+                        hint.net_name, reason
+                    );
+                    continue;
+                }
 
                 let pre = result.clone();
                 let pre_failed: std::collections::HashSet<String> =
@@ -10171,6 +10993,23 @@ fn net_patch_pad_access_points(x: f64, y: f64, hw: f64, hh: f64, layer: u8) -> V
     points
 }
 
+fn net_patch_legal_pad_access_points(
+    net_name: &str,
+    x: f64,
+    y: f64,
+    hw: f64,
+    hh: f64,
+    layer: u8,
+    obstacles: &crate::obstacles::LayeredObstacles,
+) -> Vec<(f64, f64, u8)> {
+    let mut points = net_patch_pad_access_points(x, y, hw, hh, layer);
+    points.retain(|&(ax, ay, access_layer)| {
+        !obstacles.blocks_segment_on_layer(x, y, ax, ay, access_layer, Some(net_name))
+            && !obstacles.blocks_segment_on_layer(ax, ay, ax, ay, access_layer, Some(net_name))
+    });
+    points
+}
+
 fn build_net_patch_components(
     net_name: &str,
     result: &RoutingResult,
@@ -10225,13 +11064,24 @@ fn build_net_patch_components(
         }
     }
 
+    let pad_access_obstacles =
+        build_rescue_obstacles_with_physical_layers(net_name, result, pad_pos, config, 0.05, None);
+
     if let Some(pads) = pad_pos.get(net_name) {
         for &(x, y, hw, hh, layer, _shape, _radius) in pads {
             let mut center_indices = Vec::new();
             for pad_layer in net_patch_pad_layers(layer, config) {
                 let center_idx = add_point((x, y, pad_layer), "pad", &mut dsu);
                 center_indices.push(center_idx);
-                for access in net_patch_pad_access_points(x, y, hw, hh, pad_layer) {
+                for access in net_patch_legal_pad_access_points(
+                    net_name,
+                    x,
+                    y,
+                    hw,
+                    hh,
+                    pad_layer,
+                    &pad_access_obstacles,
+                ) {
                     let access_idx = add_point(access, "pad-access", &mut dsu);
                     dsu.union(center_idx, access_idx);
                 }
@@ -10502,6 +11352,9 @@ fn component_patch_min_via_hole_clearance_mm() -> f64 {
 struct HoleClearanceIssue {
     reason: String,
     blockers: Vec<String>,
+    x: f64,
+    y: f64,
+    keepout_radius: f64,
 }
 
 fn component_patch_hole_clearance_issue(
@@ -10536,6 +11389,9 @@ fn component_patch_hole_clearance_issue(
                         via.x, via.y, existing.x, existing.y
                     ),
                     blockers: vec![existing.net_name.clone()],
+                    x: via.x,
+                    y: via.y,
+                    keepout_radius: min_via_clearance,
                 });
             }
         }
@@ -10561,6 +11417,9 @@ fn component_patch_hole_clearance_issue(
                             via.x, via.y, pad_net, px, py
                         ),
                         blockers: vec![real],
+                        x: via.x,
+                        y: via.y,
+                        keepout_radius: min_pth_clearance,
                     });
                 }
             }
@@ -10743,6 +11602,16 @@ fn run_component_patch_detailed_eco(
         if patch_routes.is_empty() && patch_vias.is_empty() {
             continue;
         }
+        if let Some(reason) = rescue_geometry_validation_enabled()
+            .then(|| candidate_geometry_collision(&patch_routes, &patch_vias, &txn, config))
+            .flatten()
+        {
+            eprintln!(
+                "  detailed-eco: {} rejected with blockers {:?}: pre-commit geometry validation: {}",
+                hint.net_name, active_blockers, reason
+            );
+            continue;
+        }
         if let Some(issue) = component_patch_hole_clearance_issue(&patch_vias, &txn, pad_pos) {
             eprintln!(
                 "  detailed-eco: {} rejected with blockers {:?}: {}",
@@ -10757,28 +11626,26 @@ fn run_component_patch_detailed_eco(
 
         let mut rerouted_all = true;
         for blocker in active_blockers {
-            match attempt_repair_route_with_physical_layers(
+            let mut protected = std::collections::HashSet::from([hint.net_name.clone()]);
+            if repair_net_with_recursive_shove(
                 blocker,
-                &txn,
+                &mut txn,
                 pad_pos,
                 config,
                 0.05,
                 physical_layers,
+                recursive_shove_depth(),
+                &mut protected,
             ) {
-                Some((routes, vias)) => {
-                    txn.routes.extend(routes);
-                    txn.vias.extend(vias);
-                    txn.failed.retain(|failed| failed != blocker);
-                    txn.refresh_fragment_index(config);
-                }
-                None => {
-                    rerouted_all = false;
-                    eprintln!(
-                        "  detailed-eco: {} blocker reroute failed for {}",
-                        hint.net_name, blocker
-                    );
-                    break;
-                }
+                txn.failed.retain(|failed| failed != blocker);
+                txn.refresh_fragment_index(config);
+            } else {
+                rerouted_all = false;
+                eprintln!(
+                    "  detailed-eco: {} blocker reroute failed for {}",
+                    hint.net_name, blocker
+                );
+                break;
             }
         }
         if !rerouted_all {
@@ -10915,6 +11782,7 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
 
     const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
     const MAX_COMPONENT_PATCHES_PER_NET: usize = 3;
+    const MAX_COMPONENT_PATCH_HOLE_RETRIES: usize = 4;
 
     let mut outcome = NetComponentPatchOutcome::default();
     let mut patches_per_net = std::collections::HashMap::<String, usize>::new();
@@ -10944,8 +11812,9 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
             }
 
             let mut routed_patch = None;
+            let mut rejected_hole_issue = None;
             for patch_clearance in PATCH_CLEARANCE_PASSES {
-                let obstacles = build_rescue_obstacles_with_physical_layers(
+                let mut obstacles = build_rescue_obstacles_with_physical_layers(
                     &hint.net_name,
                     result,
                     pad_pos,
@@ -10953,35 +11822,104 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
                     patch_clearance,
                     physical_layers,
                 );
-                let Some((route3d, vias)) = route_one_net_3d(
-                    &hint.net_name,
-                    candidate.a,
-                    candidate.b,
-                    &obstacles,
-                    &config.stackup,
-                    &config.cost_model,
-                    config.trace_width,
-                    patch_clearance,
-                ) else {
-                    continue;
-                };
 
-                let mut net_routes = Vec::new();
-                let mut net_vias = Vec::new();
-                extend_route_results_from_route3d(
-                    &hint.net_name,
-                    &route3d,
-                    &vias,
-                    config,
-                    &mut net_routes,
-                    &mut net_vias,
-                );
-                if !net_routes.is_empty() || !net_vias.is_empty() {
+                for _retry in 0..MAX_COMPONENT_PATCH_HOLE_RETRIES {
+                    let Some((route3d, vias)) = route_one_net_3d(
+                        &hint.net_name,
+                        candidate.a,
+                        candidate.b,
+                        &obstacles,
+                        &config.stackup,
+                        &config.cost_model,
+                        config.trace_width,
+                        patch_clearance,
+                    ) else {
+                        break;
+                    };
+
+                    let mut net_routes = Vec::new();
+                    let mut net_vias = Vec::new();
+                    extend_route_results_from_route3d(
+                        &hint.net_name,
+                        &route3d,
+                        &vias,
+                        config,
+                        &mut net_routes,
+                        &mut net_vias,
+                    );
+                    if net_routes.is_empty() && net_vias.is_empty() {
+                        break;
+                    }
+
+                    if let Some(issue) =
+                        component_patch_hole_clearance_issue(&net_vias, result, pad_pos)
+                    {
+                        rejected_hole_issue = Some((issue.clone(), patch_clearance));
+                        obstacles.push(crate::obstacles::Obstacle::from_pad(
+                            issue.x,
+                            issue.y,
+                            issue.keepout_radius,
+                            issue.keepout_radius,
+                            0.0,
+                            "__component_patch_hole_keepout__",
+                            crate::obstacles::LAYER_ALL,
+                        ));
+                        continue;
+                    }
+
                     routed_patch = Some((net_routes, net_vias, patch_clearance));
+                    break;
+                }
+                if routed_patch.is_some() {
                     break;
                 }
             }
             let Some((net_routes, net_vias, patch_clearance)) = routed_patch else {
+                if let Some((issue, patch_clearance)) = rejected_hole_issue {
+                    eprintln!(
+                        "  component-patch: {} candidate rejected by hole spacing: {}",
+                        hint.net_name, issue.reason
+                    );
+                    let pre = result.clone();
+                    let pre_failed: std::collections::HashSet<String> =
+                        pre.failed.iter().cloned().collect();
+                    let pre_record_count = pre.failure_records.len();
+                    let blockers = detailed_eco_blockers_from_rejection(
+                        &hint.net_name,
+                        &pre_failed,
+                        pre_record_count,
+                        &pre,
+                        pad_pos,
+                        &issue.blockers,
+                    );
+                    if let Some((txn, eco)) = run_component_patch_detailed_eco(
+                        &pre,
+                        hint,
+                        &candidate,
+                        &blockers,
+                        patch_clearance,
+                        pad_pos,
+                        config,
+                        physical_layers,
+                    ) {
+                        eprintln!(
+                            "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
+                            hint.net_name,
+                            eco.blockers,
+                            eco.components_before,
+                            eco.components_after,
+                            eco.failed_before,
+                            eco.failed_after,
+                            eco.conflicts_before,
+                            eco.conflicts_after,
+                        );
+                        *result = txn;
+                        *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                        outcome.applied += 1;
+                        outcome.accepted_candidates.push(candidate_key.clone());
+                        break;
+                    }
+                }
                 continue;
             };
 
@@ -10992,49 +11930,6 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
             let pre_failed_count = pre.failed.len();
             let pre_conflicts = routing_proxy_conflicts(&pre, config);
             let pre_record_count = pre.failure_records.len();
-
-            if let Some(issue) = component_patch_hole_clearance_issue(&net_vias, result, pad_pos) {
-                eprintln!(
-                    "  component-patch: {} candidate rejected by hole spacing: {}",
-                    hint.net_name, issue.reason
-                );
-                let blockers = detailed_eco_blockers_from_rejection(
-                    &hint.net_name,
-                    &pre_failed,
-                    pre_record_count,
-                    &pre,
-                    pad_pos,
-                    &issue.blockers,
-                );
-                if let Some((txn, eco)) = run_component_patch_detailed_eco(
-                    &pre,
-                    hint,
-                    &candidate,
-                    &blockers,
-                    patch_clearance,
-                    pad_pos,
-                    config,
-                    physical_layers,
-                ) {
-                    eprintln!(
-                        "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
-                        hint.net_name,
-                        eco.blockers,
-                        eco.components_before,
-                        eco.components_after,
-                        eco.failed_before,
-                        eco.failed_after,
-                        eco.conflicts_before,
-                        eco.conflicts_after,
-                    );
-                    *result = txn;
-                    *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                    outcome.applied += 1;
-                    outcome.accepted_candidates.push(candidate_key.clone());
-                    break;
-                }
-                continue;
-            }
 
             eprintln!(
                 "  component-patch: {} bridge {} L{} → {} L{} ({:.2} mm, clearance {:.3}, {} component(s))",
@@ -12436,6 +13331,23 @@ pub fn route_design_v2_with_debug(
     drop_failed_net_geometry(&mut result, "failed-net rollback[final]");
     result.refresh_fragment_index(config);
 
+    // Narrow final detailed-DRC guard. Earlier stages should reject invalid
+    // candidates before commit, but connector pad geometry is easy to
+    // under-model. Keep the broad-margin sweep opt-in: it is useful for
+    // experiments, but too destructive to run by default.
+    if final_trace_pad_sweep_enabled() {
+        if let Some(ref pad_pos) = config.pad_positions {
+            sweep_trace_pad_collisions_with_pad_margin(
+                &mut result,
+                &config.stackup,
+                pad_pos,
+                "final-trace-pad",
+                0.20,
+            );
+            result.refresh_fragment_index(config);
+        }
+    }
+
     // A narrow final safety pass for vias introduced by guided/short repair.
     // This drops only conflicting vias, not traces or whole routes, so it avoids
     // the connectivity regressions of the broader final sanitizer while still
@@ -12949,6 +13861,28 @@ mod tests {
             "guide should leave the blocked corridor: {:?}",
             guides
         );
+    }
+
+    #[test]
+    fn route_intent_from_guide_projects_corridor_to_all_layers() {
+        let stackup = Stackup::synthetic_4layer();
+        let guide = BranchGuide {
+            waypoints: vec![(10.0, 4.0), (20.0, 4.0)],
+            score: 1.0,
+            mode: "unit",
+        };
+
+        let intent =
+            route_intent_from_guide("N1", (0.0, 0.0, 0), (30.0, 0.0, 3), &guide, &stackup, 0.1);
+
+        assert_eq!(intent.segments.len(), 3 * stackup.num_layers);
+        for layer in 0..stackup.num_layers as u8 {
+            assert!(
+                intent.segments.iter().any(|segment| segment.layer == layer),
+                "intent corridor should be available on layer {}",
+                layer
+            );
+        }
     }
 
     #[test]
@@ -14874,7 +15808,7 @@ mod tests {
             failure_records: Vec::new(),
         };
 
-        sweep_trace_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
+        sweep_trace_pad_collisions_with_pad_margin(&mut result, &stackup, &pad_pos, "unit", 0.20);
 
         assert!(result.routes.is_empty());
         assert_eq!(result.failed, vec!["+5V".to_string()]);
@@ -14883,6 +15817,37 @@ mod tests {
             result.failure_records[0].kind,
             RoutingFailureKind::TracePadCollisionDrop
         );
+    }
+
+    #[test]
+    fn trace_pad_sweep_drops_connector_pad_near_miss() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: Vec::new(),
+        };
+        let pad_pos = std::collections::HashMap::from([(
+            "GND".to_string(),
+            vec![(33.0911, 13.175, 0.15, 0.95, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "+5V".to_string(),
+                points: vec![(33.5911, 14.4), (33.5911, 13.175)],
+                layer: "F.Cu".to_string(),
+                width: 0.25,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_trace_pad_collisions_with_pad_margin(&mut result, &stackup, &pad_pos, "unit", 0.20);
+
+        assert!(result.routes.is_empty());
+        assert_eq!(result.failed, vec!["+5V".to_string()]);
     }
 
     #[test]
@@ -15131,6 +16096,86 @@ mod tests {
         assert!(
             rejection.as_deref().unwrap_or("").contains("GND pad"),
             "expected candidate to reject foreign pad collision: {:?}",
+            rejection
+        );
+    }
+
+    #[test]
+    fn candidate_validation_rejects_exact_pad_collision() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: Vec::new(),
+        };
+        config.pad_positions = Some(std::collections::HashMap::from([(
+            "FOREIGN_PAD".to_string(),
+            vec![(5.0, 0.0, 0.15, 0.725, 0, 0, 0.0)],
+        )]));
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let candidate = vec![RouteResult {
+            net_name: "CANDIDATE".to_string(),
+            points: vec![(4.8, 0.0), (6.0, 0.0)],
+            layer: "F.Cu".to_string(),
+            width: 0.25,
+        }];
+
+        let rejection = candidate_geometry_collision(&candidate, &[], &result, &config);
+
+        assert!(
+            rejection
+                .as_deref()
+                .unwrap_or("")
+                .contains("FOREIGN_PAD pad"),
+            "expected exact pad collision to reject: {:?}",
+            rejection
+        );
+    }
+
+    #[test]
+    fn candidate_validation_rejects_via_pad_collision() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        config.pad_positions = Some(std::collections::HashMap::from([(
+            "FOREIGN_PAD".to_string(),
+            vec![(5.0, 0.0, 0.2, 0.2, 1, 0, 0.0)],
+        )]));
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let candidate_vias = vec![ViaResult {
+            net_name: "CANDIDATE".to_string(),
+            x: 5.0,
+            y: 0.0,
+            diameter: 0.45,
+            drill: 0.2,
+            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+        }];
+
+        let rejection = candidate_geometry_collision(&[], &candidate_vias, &result, &config);
+
+        assert!(
+            rejection
+                .as_deref()
+                .unwrap_or("")
+                .contains("FOREIGN_PAD pad"),
+            "expected via-pad collision to reject: {:?}",
             rejection
         );
     }
@@ -15907,6 +16952,45 @@ mod tests {
     }
 
     #[test]
+    fn net_component_patch_filters_blocked_pad_access_points() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        let pad_pos = std::collections::HashMap::from([
+            ("N1".to_string(), vec![(0.0, 0.0, 0.20, 0.20, 0, 0, 0.0)]),
+            ("N2".to_string(), vec![(0.25, 0.0, 0.10, 0.10, 0, 0, 0.0)]),
+        ]);
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        let components = build_net_patch_components("N1", &result, &pad_pos, &config);
+        let access_points: Vec<_> = components[0]
+            .points
+            .iter()
+            .filter(|point| point.label == "pad-access")
+            .map(|point| point.point)
+            .collect();
+
+        assert!(
+            access_points.len() < 8,
+            "foreign pad should remove at least one blind access point: {:?}",
+            access_points
+        );
+        assert!(
+            !access_points
+                .iter()
+                .any(|&(x, y, layer)| layer == 0 && x > 0.0 && y.abs() < 1e-6),
+            "access oracle should not choose the blocked east pad edge: {:?}",
+            access_points
+        );
+    }
+
+    #[test]
     fn net_component_patch_treats_pth_as_connected_barrel() {
         let mut config = RoutingConfig::default();
         config.stackup = crate::geometry::Stackup::synthetic_4layer();
@@ -16156,10 +17240,7 @@ mod tests {
             build_net_patch_components("N1", &result, &pad_pos, &config).len(),
             1
         );
-        assert!(result
-            .vias
-            .iter()
-            .any(|via| via.net_name == "N1" && (via.x, via.y) == (0.0, 0.0)));
+        assert!(result.routes.iter().any(|route| route.net_name == "N1"));
         assert!(
             !result
                 .vias

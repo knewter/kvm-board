@@ -1,6 +1,7 @@
 ---
 import ThemeSelect from '../components/ThemeSelect.astro';
 import nowWorking from '../data/now-working.json';
+import { sotaProfiles } from '../data/sota-eda';
 
 // Import CSS for production builds (bundled into _astro/)
 // In dev mode, also loaded via <link> below as a fast fallback
@@ -26,6 +27,22 @@ const origin =
   `${Astro.url.protocol}//${Astro.url.host}`;
 const fullImage = canonicalImage.startsWith('http') ? canonicalImage : `${origin}${canonicalImage}`;
 const canonicalUrl = `${origin}${Astro.url.pathname}`;
+const sotaFooterLabels: Record<string, string> = {
+  'altium-activeroute': 'Altium',
+  'cadence-allegro-x': 'Cadence',
+  'siemens-xpedition': 'Siemens',
+  'kicad-freerouting': 'KiCad/Freerouting',
+  'openroad-replace-tritonroute': 'OpenROAD',
+  dreamplace: 'DREAMPlace',
+  'learning-based-macro-placement': 'Learning',
+};
+const footerSotaLinks = [
+  { href: '/sota-eda', label: 'SOTA Summary' },
+  ...sotaProfiles.map((profile) => ({
+    href: `/sota-eda/${profile.slug}`,
+    label: sotaFooterLabels[profile.slug] ?? profile.vendor,
+  })),
+];
 ---
 <!DOCTYPE html>
 <html lang="en" data-theme="catppuccin">
@@ -121,6 +138,31 @@ const canonicalUrl = `${origin}${Astro.url.pathname}`;
   </nav>
 
   <slot />
+  <footer class="mt-16 border-t border-base-300 bg-base-100">
+    <div class="max-w-[960px] mx-auto px-6 py-8">
+      <div class="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+        <div class="max-w-[340px]">
+          <a href="/" class="text-[0.65rem] font-bold uppercase tracking-[0.15em] hover:text-primary transition-colors">KV Boards</a>
+          <p class="text-xs font-light opacity-50 leading-relaxed mt-3">
+            Scripted PCB generation, placement, routing, validation, rendering, and benchmark reporting.
+          </p>
+        </div>
+        <div class="md:text-right">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-3">SOTA Placer/Router Survey</div>
+          <div class="flex flex-wrap gap-x-4 gap-y-2 md:justify-end max-w-[520px]">
+            <a href="/worklog/router-via-sites" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all">
+              Via-Site War Story
+            </a>
+            {footerSotaLinks.map((link) => (
+              <a href={link.href} class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all">
+                {link.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  </footer>
   <ThemeSelect />
 </body>
 </html>

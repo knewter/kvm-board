@@ -1,0 +1,121 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { sotaProfiles, type SotaProfile } from '../../data/sota-eda';
+
+export function getStaticPaths() {
+  return sotaProfiles.map((profile) => ({
+    params: { slug: profile.slug },
+    props: { profile },
+  }));
+}
+
+type Props = {
+  profile: SotaProfile;
+};
+
+const { profile } = Astro.props;
+const peerProfiles = sotaProfiles.filter((item) => item.slug !== profile.slug);
+
+const sections = [
+  {
+    id: 'how-it-works',
+    label: 'Architecture',
+    title: 'How It Works',
+    items: profile.howItWorks,
+  },
+  {
+    id: 'comparison',
+    label: 'Comparison',
+    title: 'Compared With Our Flow',
+    items: profile.comparedToOurs,
+  },
+  {
+    id: 'gaps',
+    label: 'Gaps',
+    title: 'Gaps It Exposes',
+    items: profile.gaps,
+  },
+  {
+    id: 'recommendations',
+    label: 'Actions',
+    title: 'What We Should Steal',
+    items: profile.recommendations,
+  },
+];
+---
+<Layout
+  title={`${profile.title} - SOTA EDA Survey`}
+  description={`${profile.title}: how the architecture works, how it compares with the kehVM placer/router, and what we should adopt.`}
+>
+  <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+    <div class="mb-10">
+      <a href="/sota-eda" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-colors">
+        Back to SOTA Summary
+      </a>
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mt-6 mb-3">{profile.vendor}</div>
+      <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-3">{profile.title}</h1>
+      <p class="text-sm font-light opacity-60 max-w-[720px] leading-relaxed mb-5">{profile.summary}</p>
+      <div class="grid md:grid-cols-2 gap-3">
+        <div class="border border-base-300 bg-base-100 p-4">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Class</div>
+          <p class="text-sm font-light opacity-70 leading-relaxed">{profile.kind}</p>
+        </div>
+        <div class="border border-base-300 bg-base-100 p-4">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Core Stance</div>
+          <p class="text-sm font-light opacity-70 leading-relaxed">{profile.stance}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="border border-base-300 bg-base-200/40 p-4 mb-12">
+      <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-3">Page Sections</div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+        {sections.map((section) => (
+          <a href={`#${section.id}`} class="border-l border-base-300 pl-3 py-1 text-xs font-light opacity-60 hover:opacity-100 hover:text-primary transition-colors">
+            {section.title}
+          </a>
+        ))}
+      </div>
+    </div>
+
+    <div class="space-y-12">
+      {sections.map((section) => (
+        <section id={section.id}>
+          <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">{section.label}</div>
+          <h2 class="text-xl font-extralight tracking-[-0.02em] mb-5">{section.title}</h2>
+          <div class="space-y-3">
+            {section.items.map((item) => (
+              <div class="border-l-2 border-primary/50 pl-4 py-2">
+                <p class="text-sm font-light opacity-65 leading-relaxed">{item}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <section class="mt-14 border-t border-base-300 pt-8">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Sources</div>
+      <div class="grid md:grid-cols-2 gap-3">
+        {profile.sources.map((source) => (
+          <a href={source.url} target="_blank" rel="noreferrer" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
+            <div class="text-xs font-light opacity-70 leading-relaxed mb-2">{source.label}</div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70 break-all">{source.url}</div>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section class="mt-14 border-t border-base-300 pt-8">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Other SOTA Pages</div>
+      <div class="grid md:grid-cols-3 gap-3">
+        {peerProfiles.map((peer) => (
+          <a href={`/sota-eda/${peer.slug}`} class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">{peer.vendor}</div>
+            <div class="text-sm font-light opacity-75 leading-relaxed">{peer.title}</div>
+          </a>
+        ))}
+      </div>
+    </section>
+  </div>
+</Layout>
