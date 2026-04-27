@@ -7,6 +7,44 @@ const { project } = Astro.props;
 const mech = project.mech;
 const hasAny = mech && (mech.pcb_top || mech.pcb_bottom || mech.copper_layers || mech.glb);
 
+// Real-world component height (mm) from footprint name. Used to draw the
+// side-profile silhouettes at to-scale Z. Values are conservative typicals
+// for the footprint family — exact heights vary by MPN, but the silhouette
+// just needs to read as a credible cross-section.
+function heightForFootprint(fp: string): number {
+  if (!fp) return 1.5;
+  const f = fp.toLowerCase();
+  // Tall through-hole / connector
+  if (f.includes('terminalblock_phoenix')) return 10.0;
+  if (f.includes('terminal') && f.includes('horizontal')) return 8.5;
+  if (f.includes('pinheader_1x') || f.includes('pinsocket_1x')) return 8.5;
+  if (f.includes('pinheader_2x') || f.includes('pinsocket_2x')) return 8.5;
+  if (f.includes('usb_c_receptacle')) return 3.3;
+  if (f.includes('rj45')) return 13.0;
+  if (f.includes('hdmi')) return 5.5;
+  if (f.includes('barrel') || f.includes('jack_dc')) return 11.0;
+  // Crystals / oscillators
+  if (f.includes('crystal_smd') || f.includes('osc_smd')) return 2.6;
+  // Standard SMT IC packages
+  if (f.includes('package_so:sop') || f.includes('soic')) return 1.4;
+  if (f.includes('tssop') || f.includes('msop')) return 1.1;
+  if (f.includes('qfn') || f.includes('dfn')) return 0.9;
+  if (f.includes('lqfp') || f.includes('tqfp')) return 1.4;
+  if (f.includes('bga')) return 1.0;
+  if (f.includes('to-220') || f.includes('to220')) return 4.5;
+  if (f.includes('sot-23') || f.includes('sot23')) return 1.1;
+  // 0402/0603/0805 passives + LEDs
+  if (f.includes('_0402_') || f.includes('_1005metric')) return 0.55;
+  if (f.includes('_0603_') || f.includes('_1608metric')) return 0.85;
+  if (f.includes('_0805_') || f.includes('_2012metric')) return 1.0;
+  if (f.includes('_1206_') || f.includes('_3216metric')) return 1.1;
+  // Diodes / fuses
+  if (f.includes('sma') && f.includes('handsolder')) return 2.3;
+  if (f.includes('smb')) return 2.6;
+  // Default: low-profile SMT
+  return 1.2;
+}
+
 // Color-code component refdes letters in the placement overlay
 const COMPONENT_PALETTE: Record<string, [string, string]> = {
   J: ['#a3d977', '#3d6e1a'],   // connectors — bright green
@@ -469,16 +507,19 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                   ))}
                   {/* PCB cross-section */}
                   <rect x={b.x_min} y={pcbTopY} width={b.width} height={pcbT} fill="#0d2119" stroke="#7a9c64" stroke-width={mar * 0.04} />
-                  {/* Other top-side components as faint silhouettes */}
+                  {/* Other top-side components as faint silhouettes drawn
+                      at their real Z-height per footprint heuristic. */}
                   {Object.entries(project.placement.components)
                     .filter(([ref, c]) => !sideEdgeRefs.has(ref) && c.w >= 1 && c.h >= 1)
-                    .map(([ref, c]) => {
+                    .map(([_ref, c]) => {
                       const rot = (c.rot % 180);
                       const sw = rot === 90 ? c.h : c.w;
                       const x0 = c.x - sw / 2;
-                      return <rect x={x0} y={pcbTopY - totalH * 0.18} width={sw} height={totalH * 0.18} fill="#5b8a4a" opacity="0.4" />;
+                      const compH = heightForFootprint(c.footprint ?? '');
+                      return <rect x={x0} y={pcbTopY - compH} width={sw} height={compH} fill="#5b8a4a" opacity="0.5" />;
                     })}
-                  {/* Edge connectors highlighted in yellow */}
+                  {/* Edge connectors highlighted in yellow at their real
+                      heights — these are typically the tallest parts. */}
                   {(project.edges ?? []).map(e => {
                     const localRef = e.ref.includes('.') ? e.ref.slice(e.ref.lastIndexOf('.') + 1) : e.ref;
                     const c = project.placement!.components[localRef];
@@ -486,8 +527,8 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                     const rot = (c.rot % 180);
                     const sw = rot === 90 ? c.h : c.w;
                     const x0 = c.x - sw / 2;
-                    const h = totalH * 0.45;
-                    return <rect x={x0} y={pcbTopY - h} width={sw} height={h} fill={cutColor} opacity="0.85" />;
+                    const compH = heightForFootprint(c.footprint ?? '');
+                    return <rect x={x0} y={pcbTopY - compH} width={sw} height={compH} fill={cutColor} opacity="0.85" />;
                   })}
                   {/* Side-profile dimension labels */}
                   <text x={(ex0 + ex1) / 2} y={floorY + mar * 0.9} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm wide</text>
