@@ -274,7 +274,10 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
         const inset = enc.mount_inset_mm ?? 4;
         const standoffR = (enc.mount_dia_mm ?? 6) / 2;
         const holeR = (enc.hole_dia_mm ?? 3.2) / 2;
+        const pcbT = enc.pcb_thickness_mm ?? 1.6;
+        const totalH = enc.height_mm ?? 12;
         const stroke = '#a3d977';
+        const cutColor = '#facc15';
         const ex0 = b.x_min - mar, ex1 = b.x_max + mar;
         const ey0 = b.y_min - mar, ey1 = b.y_max + mar;
         const pad = mar * 2.5;
@@ -285,6 +288,79 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
           [ex0 + inset, ey1 - inset],
           [ex1 - inset, ey1 - inset],
         ];
+
+        // Resolve edges → cutouts using placement bboxes.
+        // constraints.toml uses prefixed refs like "pd.J1"; placement keys
+        // are the bare suffix ("J1"). Strip up to the last dot.
+        const cutouts = [];
+        if (project.edges && project.placement) {
+          for (const e of project.edges) {
+            const localRef = e.ref.includes('.') ? e.ref.slice(e.ref.lastIndexOf('.') + 1) : e.ref;
+            const c = project.placement.components[localRef];
+            if (!c) continue;
+            const rot = (c.rot % 180);
+            const sw = rot === 90 ? c.h : c.w;
+            const sh = rot === 90 ? c.w : c.h;
+            const x0 = c.x - sw / 2, x1 = c.x + sw / 2;
+            const y0 = c.y - sh / 2, y1 = c.y + sh / 2;
+            const lab = e.label ?? localRef;
+            if (e.side === 'top')    cutouts.push({ side: 'top',    a: x0, b: x1, label: lab });
+            if (e.side === 'bottom') cutouts.push({ side: 'bottom', a: x0, b: x1, label: lab });
+            if (e.side === 'left')   cutouts.push({ side: 'left',   a: y0, b: y1, label: lab });
+            if (e.side === 'right')  cutouts.push({ side: 'right',  a: y0, b: y1, label: lab });
+          }
+        }
+
+        // Pre-compute wall segments by slicing out cutouts.
+        function wallSegments(side, from, to) {
+          const cuts = cutouts
+            .filter(c => c.side === side)
+            .map(c => [Math.max(c.a, from), Math.min(c.b, to)])
+            .filter(([a, b]) => b > a)
+            .sort((a, b) => a[0] - b[0]);
+          let cursor = from;
+          const segs = [];
+          for (const [a, b] of cuts) {
+            if (a > cursor) segs.push([cursor, a]);
+            cursor = Math.max(cursor, b);
+          }
+          if (cursor < to) segs.push([cursor, to]);
+          return segs;
+        }
+        const topSegs = wallSegments('top', ex0, ex1);
+        const bottomSegs = wallSegments('bottom', ex0, ex1);
+        const leftSegs = wallSegments('left', ey0, ey1);
+        const rightSegs = wallSegments('right', ey0, ey1);
+        const wallSW = mar * 0.08;
+        const wallDash = `${mar * 0.4} ${mar * 0.2}`;
+
+        // Pre-compute side-profile component bodies.
+        const sideEdgeRefs = new Set();
+        if (project.edges) {
+          for (const e of project.edges) {
+            sideEdgeRefs.add(e.ref.includes('.') ? e.ref.slice(e.ref.lastIndexOf('.') + 1) : e.ref);
+          }
+        }
+
+        // Side-profile geometry: looking at the FRONT (the +Y board edge,
+        // i.e. side="bottom" in our convention), so width = X span, height = Z.
+        // Floor of enclosure at z=0; PCB sits on standoffs.
+        const standoffH = Math.max(2, (totalH - pcbT) * 0.4);
+        const sideW = ex1 - ex0;
+        const sideH = totalH;
+        const sidePadX = mar * 6;     // room for side dimension label
+        const sidePadTop = mar;
+        const sidePadBot = mar * 2;   // room for "wide" label
+        const sideVbW = sideW + 2 * sidePadX;
+        const sideVbH = sideH + sidePadTop + sidePadBot;
+        const sideVb = `${ex0 - sidePadX} ${-sidePadTop} ${sideVbW} ${sideVbH}`;
+        // PCB y-position (z, drawn from floor). SVG y grows downward, so floor
+        // is at sideH and ceiling is at 0.
+        const floorY = sideH;
+        const pcbZ_mm = standoffH; // distance from floor to PCB underside
+        const pcbTopY = floorY - pcbZ_mm - pcbT;
+        const pcbBotY = floorY - pcbZ_mm;
+
         return (
           <div class="mt-6 border border-base-300">
             <div class="flex items-center justify-between p-3 border-b border-base-300">
@@ -293,29 +369,105 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                 {`+${mar}mm margin`}
                 {enc.height_mm && ` · ${enc.height_mm}mm tall`}
                 {enc.mount_dia_mm && ` · ${enc.mount_dia_mm}mm standoffs`}
+                {cutouts.length > 0 && ` · ${cutouts.length} cutouts`}
               </div>
             </div>
-            <div class="relative bg-base-200">
-              <svg viewBox={vb} preserveAspectRatio="xMidYMid meet" class="w-full block" style={`aspect-ratio: ${(ex1 - ex0 + 2 * pad) / (ey1 - ey0 + 2 * pad)}; max-height: 540px;`}>
-                {/* Enclosure outer wall */}
-                <rect x={ex0} y={ey0} width={ex1 - ex0} height={ey1 - ey0} fill="none" stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
-                {/* PCB outline */}
-                <rect x={b.x_min} y={b.y_min} width={b.width} height={b.height} fill="#0d2119" stroke="#7a9c64" stroke-width={mar * 0.04} />
-                {/* Mounting standoffs */}
-                {corners.map(([cx, cy]) => (
-                  <g>
-                    <circle cx={cx} cy={cy} r={standoffR} fill="#244a30" stroke={stroke} stroke-width={mar * 0.04} />
-                    <circle cx={cx} cy={cy} r={holeR} fill="#000" />
-                  </g>
-                ))}
-                {/* Margin fill (subtle) */}
-                <path d={`M${ex0},${ey0} L${ex1},${ey0} L${ex1},${ey1} L${ex0},${ey1} Z M${b.x_min},${b.y_min} L${b.x_min},${b.y_max} L${b.x_max},${b.y_max} L${b.x_max},${b.y_min} Z`} fill={stroke} fill-rule="evenodd" opacity="0.06" />
-                {/* Dimension labels */}
-                <text x={(ex0 + ex1) / 2} y={ey0 - mar * 0.3} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm</text>
-                <text x={ex1 + mar * 0.4} y={(ey0 + ey1) / 2} text-anchor="start" dominant-baseline="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`} transform={`rotate(90 ${ex1 + mar * 0.4} ${(ey0 + ey1) / 2})`}>{(ey1 - ey0).toFixed(1)} mm</text>
-              </svg>
-              {enc.notes && <div class="text-[0.65rem] opacity-60 leading-relaxed p-3 border-t border-base-300">{enc.notes}</div>}
+            <div class="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] bg-base-200">
+              {/* Top-down view */}
+              <div class="relative border-b lg:border-b-0 lg:border-r border-base-300">
+                <div class="absolute top-2 left-2 text-[0.5rem] font-bold uppercase tracking-[0.2em] opacity-40 z-10">Top-down</div>
+                <svg viewBox={vb} preserveAspectRatio="xMidYMid meet" class="w-full block" style={`aspect-ratio: ${(ex1 - ex0 + 2 * pad) / (ey1 - ey0 + 2 * pad)}; max-height: 480px;`}>
+                  {/* Margin fill (subtle) */}
+                  <path d={`M${ex0},${ey0} L${ex1},${ey0} L${ex1},${ey1} L${ex0},${ey1} Z M${b.x_min},${b.y_min} L${b.x_min},${b.y_max} L${b.x_max},${b.y_max} L${b.x_max},${b.y_min} Z`} fill={stroke} fill-rule="evenodd" opacity="0.06" />
+                  {/* Enclosure outer wall (with cutout gaps) */}
+                  {topSegs.map(([s, e]) => (
+                    <line x1={s} y1={ey0} x2={e} y2={ey0} stroke={stroke} stroke-width={wallSW} stroke-dasharray={wallDash} />
+                  ))}
+                  {bottomSegs.map(([s, e]) => (
+                    <line x1={s} y1={ey1} x2={e} y2={ey1} stroke={stroke} stroke-width={wallSW} stroke-dasharray={wallDash} />
+                  ))}
+                  {leftSegs.map(([s, e]) => (
+                    <line x1={ex0} y1={s} x2={ex0} y2={e} stroke={stroke} stroke-width={wallSW} stroke-dasharray={wallDash} />
+                  ))}
+                  {rightSegs.map(([s, e]) => (
+                    <line x1={ex1} y1={s} x2={ex1} y2={e} stroke={stroke} stroke-width={wallSW} stroke-dasharray={wallDash} />
+                  ))}
+                  {/* PCB outline */}
+                  <rect x={b.x_min} y={b.y_min} width={b.width} height={b.height} fill="#0d2119" stroke="#7a9c64" stroke-width={mar * 0.04} />
+                  {/* Mounting standoffs */}
+                  {corners.map(([cx, cy]) => (
+                    <g>
+                      <circle cx={cx} cy={cy} r={standoffR} fill="#244a30" stroke={stroke} stroke-width={mar * 0.04} />
+                      <circle cx={cx} cy={cy} r={holeR} fill="#000" />
+                    </g>
+                  ))}
+                  {/* Cutout markers (yellow tabs perpendicular to the wall) */}
+                  {cutouts.map(c => {
+                    const tabT = mar * 0.6;
+                    if (c.side === 'top')    return <rect x={c.a} y={ey0 - tabT/2} width={c.b - c.a} height={tabT} fill={cutColor} opacity="0.7" />;
+                    if (c.side === 'bottom') return <rect x={c.a} y={ey1 - tabT/2} width={c.b - c.a} height={tabT} fill={cutColor} opacity="0.7" />;
+                    if (c.side === 'left')   return <rect x={ex0 - tabT/2} y={c.a} width={tabT} height={c.b - c.a} fill={cutColor} opacity="0.7" />;
+                    if (c.side === 'right')  return <rect x={ex1 - tabT/2} y={c.a} width={tabT} height={c.b - c.a} fill={cutColor} opacity="0.7" />;
+                    return null;
+                  })}
+                  {/* Cutout labels */}
+                  {cutouts.map(c => {
+                    const fs = mar * 0.5;
+                    if (c.side === 'top')    return <text x={(c.a + c.b)/2} y={ey0 - mar * 0.9} text-anchor="middle" fill={cutColor} style={`font-family:'JetBrains Mono',monospace;font-size:${fs}px;`}>{c.label}</text>;
+                    if (c.side === 'bottom') return <text x={(c.a + c.b)/2} y={ey1 + mar * 1.4} text-anchor="middle" fill={cutColor} style={`font-family:'JetBrains Mono',monospace;font-size:${fs}px;`}>{c.label}</text>;
+                    if (c.side === 'left')   return <text x={ex0 - mar * 0.9} y={(c.a + c.b)/2} text-anchor="end" dominant-baseline="middle" fill={cutColor} style={`font-family:'JetBrains Mono',monospace;font-size:${fs}px;`}>{c.label}</text>;
+                    if (c.side === 'right')  return <text x={ex1 + mar * 0.9} y={(c.a + c.b)/2} text-anchor="start" dominant-baseline="middle" fill={cutColor} style={`font-family:'JetBrains Mono',monospace;font-size:${fs}px;`}>{c.label}</text>;
+                    return null;
+                  })}
+                  {/* Dimension labels */}
+                  <text x={(ex0 + ex1) / 2} y={ey0 - mar * 1.7} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm</text>
+                  <text x={ex1 + mar * 1.7} y={(ey0 + ey1) / 2} text-anchor="start" dominant-baseline="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`} transform={`rotate(90 ${ex1 + mar * 1.7} ${(ey0 + ey1) / 2})`}>{(ey1 - ey0).toFixed(1)} mm</text>
+                </svg>
+              </div>
+              {/* Side-profile view */}
+              <div class="relative">
+                <div class="absolute top-2 left-2 text-[0.5rem] font-bold uppercase tracking-[0.2em] opacity-40 z-10">Side profile</div>
+                <svg viewBox={sideVb} preserveAspectRatio="xMidYMid meet" class="w-full block" style={`aspect-ratio: ${sideVbW / sideVbH}; max-height: 480px;`}>
+                  {/* Floor */}
+                  <line x1={ex0} y1={floorY} x2={ex1} y2={floorY} stroke={stroke} stroke-width={mar * 0.08} />
+                  {/* Walls (left + right) */}
+                  <line x1={ex0} y1={floorY} x2={ex0} y2={0} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
+                  <line x1={ex1} y1={floorY} x2={ex1} y2={0} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
+                  {/* Lid (dashed) */}
+                  <line x1={ex0} y1={0} x2={ex1} y2={0} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.2} ${mar * 0.4}`} opacity="0.6" />
+                  {/* Mounting standoffs (vertical pillars under the PCB) */}
+                  {[ex0 + inset, ex1 - inset].map(cx => (
+                    <rect x={cx - standoffR} y={pcbBotY} width={standoffR * 2} height={floorY - pcbBotY} fill="#244a30" stroke={stroke} stroke-width={mar * 0.04} />
+                  ))}
+                  {/* PCB cross-section */}
+                  <rect x={b.x_min} y={pcbTopY} width={b.width} height={pcbT} fill="#0d2119" stroke="#7a9c64" stroke-width={mar * 0.04} />
+                  {/* Other top-side components as faint silhouettes */}
+                  {Object.entries(project.placement.components)
+                    .filter(([ref, c]) => !sideEdgeRefs.has(ref) && c.w >= 1 && c.h >= 1)
+                    .map(([ref, c]) => {
+                      const rot = (c.rot % 180);
+                      const sw = rot === 90 ? c.h : c.w;
+                      const x0 = c.x - sw / 2;
+                      return <rect x={x0} y={pcbTopY - totalH * 0.18} width={sw} height={totalH * 0.18} fill="#5b8a4a" opacity="0.4" />;
+                    })}
+                  {/* Edge connectors highlighted in yellow */}
+                  {(project.edges ?? []).map(e => {
+                    const localRef = e.ref.includes('.') ? e.ref.slice(e.ref.lastIndexOf('.') + 1) : e.ref;
+                    const c = project.placement!.components[localRef];
+                    if (!c) return null;
+                    const rot = (c.rot % 180);
+                    const sw = rot === 90 ? c.h : c.w;
+                    const x0 = c.x - sw / 2;
+                    const h = totalH * 0.45;
+                    return <rect x={x0} y={pcbTopY - h} width={sw} height={h} fill={cutColor} opacity="0.85" />;
+                  })}
+                  {/* Side-profile dimension labels */}
+                  <text x={(ex0 + ex1) / 2} y={floorY + mar * 0.9} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm wide</text>
+                  <text x={ex1 + mar * 0.4} y={floorY / 2} text-anchor="start" dominant-baseline="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{totalH.toFixed(1)} mm tall</text>
+                </svg>
+              </div>
             </div>
+            {enc.notes && <div class="text-[0.65rem] opacity-60 leading-relaxed p-3 border-t border-base-300">{enc.notes}</div>}
           </div>
         );
       })()}

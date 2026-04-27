@@ -7,6 +7,9 @@ const csvFiles = import.meta.glob('../projects/*.csv', { query: '?raw', import: 
 const placementFiles = import.meta.glob('../projects/*-placement.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const drcFiles = import.meta.glob('../projects/*-drc.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const netsFiles = import.meta.glob('../projects/*-nets.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+// Edge connector constraints — read straight from the hardware design tree so
+// edits to constraints.toml flow into the site automatically.
+const edgeConstraintsFiles = import.meta.glob('../../../hardware/design/*/constraints.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 // Live LCSC/JLCPCB pricing cache (populated by scripts/fetch_lcsc_pricing.py)
 interface LcscCacheEntry {
@@ -191,6 +194,15 @@ export interface Project {
   placement?: Placement;
   drc?: DrcSummary;
   nets?: Record<string, string[]>;
+  edges?: EdgeConstraint[];
+}
+
+export interface EdgeConstraint {
+  ref: string;          // designgraph reference (e.g. "pd.J1")
+  side: 'top' | 'bottom' | 'left' | 'right';
+  align?: 'pcb_edge_marker' | 'flush' | 'inset' | 'center';
+  rotation?: number;
+  label?: string;
 }
 
 export interface DrcViolationGroup {
@@ -292,6 +304,20 @@ export function loadProject(slug: string): Project {
     if (p.endsWith(`/${slug}-nets.json`)) {
       try {
         project.nets = JSON.parse(content) as Record<string, string[]>;
+      } catch {}
+      break;
+    }
+  }
+
+  // Auto-load edge connector constraints from hardware/design/<slug>/constraints.toml.
+  // The slug here matches the design dir name. The file may also live as
+  // <slug>/main.toml's edges, but constraints.toml is canonical.
+  for (const [p, content] of Object.entries(edgeConstraintsFiles)) {
+    if (p.endsWith(`/${slug}/constraints.toml`)) {
+      try {
+        const raw = parseToml(content) as Record<string, unknown>;
+        const edges = (raw.edges as EdgeConstraint[] | undefined) ?? [];
+        if (edges.length) project.edges = edges;
       } catch {}
       break;
     }

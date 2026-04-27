@@ -84,6 +84,15 @@ glb = "/pd-trigger/pd-trigger.glb"
 dimensions_mm = [35, 25]
 layers = 2
 
+[mech.enclosure]
+margin_mm = 2
+height_mm = 14
+pcb_thickness_mm = 1.6
+mount_inset_mm = 3
+mount_dia_mm = 4
+hole_dia_mm = 2.2
+notes = "Pocket-sized enclosure: PCB outline + 2mm wall clearance, four M2 standoffs near the corners. USB-C plug enters from the top edge, screw terminal exits the bottom."
+
 [[mech.xray]]
 id = "fsilk"
 label = "F.Silkscreen"
