@@ -151,6 +151,36 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
         })();
       </script>
       <script is:inline>
+        // Schematic ref-click → scroll BOM section into view + flash row highlight
+        (function() {
+          window.addEventListener('schematic-ref-click', function(e) {
+            const target = e.detail && e.detail.ref;
+            if (!target) return;
+            const rows = document.querySelectorAll('.bom-row');
+            let match = null;
+            rows.forEach(function(r) {
+              const refs = (r.dataset.refs || '').replace(/^"|"$/g, '').split(/\s*,\s*/);
+              if (refs.includes(target)) match = r;
+            });
+            if (!match) return;
+            // Scroll BOM section + the matching row into view
+            document.getElementById('bom').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setTimeout(function() {
+              match.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              match.classList.add('bom-flash');
+              setTimeout(function() { match.classList.remove('bom-flash'); }, 2400);
+            }, 350);
+          });
+        })();
+      </script>
+      <style is:global>
+        .bom-flash { animation: bom-flash 2.4s ease; }
+        @keyframes bom-flash {
+          0%, 100% { background: transparent; }
+          15%, 60% { background: oklch(var(--color-warning) / 0.25); }
+        }
+      </style>
+      <script is:inline>
         // BOM row → board overlay highlight (uses MechSection's #mech-pcb-overlay)
         (function() {
           const overlay = document.getElementById('mech-pcb-overlay');

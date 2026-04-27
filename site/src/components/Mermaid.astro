@@ -12,10 +12,11 @@ let svg = renderMermaidSVG(chart.trim(), { theme });
 // Strip inline style on <svg> (sets --bg:#FFF etc that overrides our theme)
 svg = svg.replace(/<svg([^>]*)\s*style="[^"]*"/, '<svg$1');
 
-// Replace Inter font with JetBrains Mono
+// Replace Inter font with JetBrains Mono. Scope the rule to .mermaid-diagram
+// so it doesn't leak to other SVGs on the page (e.g. the Component Map).
 svg = svg.replace(
   /@import url\([^)]+\);\s*text \{ font-family: [^}]+\}/,
-  "text { font-family: 'JetBrains Mono', monospace; font-size: 13px; }"
+  ".mermaid-diagram text { font-family: 'JetBrains Mono', monospace; font-size: 13px; }"
 );
 ---
 <div

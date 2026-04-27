@@ -128,10 +128,14 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
               // Font + stroke sizes are a tiny fraction of board size — these are
               // SVG user units (mm), not screen pixels. Keeping them small means
               // the dimension callouts sit cleanly inside the padded margin.
-              const fontSize = maxDim * 0.025;
-              const strokeW = maxDim * 0.0025;
+              // Sizes are SVG user units (mm). Once the SVG is scaled to
+              // fill its CSS container, these scale with it — so we use
+              // small fractions of the board so the on-screen result stays
+              // consistent across boards of very different sizes.
+              const fontSize = maxDim * 0.018;
+              const strokeW = maxDim * 0.002;
               const tick = maxDim * 0.012;
-              const off = maxDim * 0.03;
+              const off = maxDim * 0.025;
               return (
             <svg
               viewBox={vb}
@@ -194,7 +198,7 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                         height={c.h}
                         fill={fill}
                         stroke={stroke}
-                        stroke-width="0.2"
+                        stroke-width={strokeW}
                         style="transition: stroke 0.12s, fill 0.12s, stroke-width 0.12s;"
                       />
                       <text
@@ -205,7 +209,13 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                         text-anchor="middle"
                         dominant-baseline="middle"
                         fill="#fff"
-                        style="font-size: 1.4px; font-family: 'JetBrains Mono', monospace; font-weight: 600; pointer-events: none; user-select: none; paint-order: stroke; stroke: rgba(0,0,0,0.6); stroke-width: 0.3px;"
+                        font-family="JetBrains Mono, monospace"
+                        font-weight="600"
+                        font-size={maxDim * 0.014}
+                        stroke="rgba(0,0,0,0.6)"
+                        stroke-width={maxDim * 0.003}
+                        paint-order="stroke"
+                        style="pointer-events: none; user-select: none;"
                       >{ref}</text>
                     </g>
                   );

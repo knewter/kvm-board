@@ -6211,7 +6211,7 @@ fn sweep_trace_pad_collisions(
                 if phw < 0.05 && phh < 0.05 {
                     continue;
                 }
-                if pad_layer != route_layer {
+                if pad_layer != crate::obstacles::LAYER_ALL && pad_layer != route_layer {
                     continue;
                 }
                 let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;

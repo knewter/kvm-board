@@ -35,7 +35,7 @@ const sheets = project.wiring?.sheets ?? [];
       <dialog id="wiring-viewer" class="border-none bg-transparent p-0 m-auto w-screen h-screen max-w-none max-h-none">
         <div class="relative w-full h-full overflow-hidden" id="wiring-backdrop">
           <div id="wiring-pan" class="absolute inset-0 cursor-grab active:cursor-grabbing select-none touch-none">
-            <img id="wiring-img" src="" alt="" class="absolute origin-center bg-white pointer-events-none" draggable="false" />
+            <div id="wiring-svg-host" class="absolute origin-center bg-white"></div>
           </div>
           <div class="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 text-white/60 text-[0.6rem] uppercase tracking-[0.12em] font-semibold pointer-events-none">
             <span id="wiring-label"></span>
@@ -64,16 +64,29 @@ const sheets = project.wiring?.sheets ?? [];
         (function() {
           const dialog = document.getElementById('wiring-viewer');
           const pan = document.getElementById('wiring-pan');
-          const img = document.getElementById('wiring-img');
+          const host = document.getElementById('wiring-svg-host');
           const label = document.getElementById('wiring-label');
           const zoomLabel = document.getElementById('wiring-zoom');
           let currentIndex = 0;
           let scale = 1, tx = 0, ty = 0;
           let naturalW = 0, naturalH = 0;
+          const svgCache = new Map();
 
           function apply() {
-            img.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + scale + ')';
+            host.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + scale + ')';
             zoomLabel.textContent = Math.round(scale * 100) + '%';
+          }
+
+          function attachRefHandlers(svg) {
+            svg.querySelectorAll('[data-ref]').forEach(function(el) {
+              el.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const ref = el.dataset.ref;
+                dialog.close();
+                window.dispatchEvent(new CustomEvent('schematic-ref-click', { detail: { ref: ref } }));
+              });
+            });
           }
 
           function fit() {
@@ -81,33 +94,51 @@ const sheets = project.wiring?.sheets ?? [];
             const cw = pan.clientWidth, ch = pan.clientHeight;
             const s = Math.min(cw / naturalW, ch / naturalH) * 0.95;
             scale = s;
-            // center: image is at (0,0) top-left after position:absolute; translate to center it scaled
-            tx = (cw - naturalW * scale) / 2;
-            ty = (ch - naturalH * scale) / 2;
-            // We use origin-center, so adjust for that:
             tx = (cw - naturalW) / 2;
             ty = (ch - naturalH) / 2;
-            // Reset scale around centered position via transform-origin center
             apply();
           }
 
-          function show(index) {
+          async function loadSvg(url) {
+            if (svgCache.has(url)) return svgCache.get(url);
+            const r = await fetch(url);
+            const text = await r.text();
+            svgCache.set(url, text);
+            return text;
+          }
+
+          async function show(index) {
             currentIndex = ((index % sheets.length) + sheets.length) % sheets.length;
             const s = sheets[currentIndex];
-            img.onload = function() {
-              naturalW = img.naturalWidth;
-              naturalH = img.naturalHeight;
-              img.style.width = naturalW + 'px';
-              img.style.height = naturalH + 'px';
-              img.style.left = '0';
-              img.style.top = '0';
-              img.style.transformOrigin = 'center center';
-              fit();
-            };
-            img.src = s.src || ('/schematics/' + s.file + '.svg');
-            img.alt = s.name;
+            const url = s.src || ('/schematics/' + s.file + '.svg');
             label.textContent = s.name + ' — ' + (currentIndex + 1) + '/' + sheets.length;
             if (!dialog.open) dialog.showModal();
+            const svgText = await loadSvg(url);
+            host.innerHTML = svgText;
+            const svgEl = host.querySelector('svg');
+            if (!svgEl) return;
+            // Read intrinsic size from viewBox or width/height attributes
+            const vb = (svgEl.getAttribute('viewBox') || '').split(/\s+/).map(parseFloat);
+            if (vb.length === 4) {
+              naturalW = vb[2];
+              naturalH = vb[3];
+            } else {
+              naturalW = parseFloat(svgEl.getAttribute('width')) || 800;
+              naturalH = parseFloat(svgEl.getAttribute('height')) || 600;
+            }
+            // Force a reasonable on-screen pixel scale: 1 svg unit ≈ 5 px → fits typical schematic
+            const pxPerUnit = 5;
+            const pixelW = naturalW * pxPerUnit;
+            const pixelH = naturalH * pxPerUnit;
+            host.style.width = pixelW + 'px';
+            host.style.height = pixelH + 'px';
+            host.style.transformOrigin = 'center center';
+            svgEl.setAttribute('width', pixelW);
+            svgEl.setAttribute('height', pixelH);
+            naturalW = pixelW;
+            naturalH = pixelH;
+            attachRefHandlers(svgEl);
+            fit();
           }
 
           document.querySelectorAll('.wiring-thumb').forEach(function(btn) {

@@ -1365,6 +1365,8 @@ def main():
         cart_x1 = cfg.width - cart_w - 1
         cart_y1 = cfg.height - cart_h - 1
         for ref, (cx, cy) in list(positions.items()):
+            if ref in fixed_refs:
+                continue
             w = comp_widths.get(ref, 1.0)
             h = comp_heights.get(ref, 1.0)
             # Check if component overlaps cartouche zone

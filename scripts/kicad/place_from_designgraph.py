@@ -90,6 +90,30 @@ def _legalize_edge_connectors(
         if kref in ref_to_idx:
             by_side.setdefault(ec.get("side", "top"), []).append((ref_to_idx[kref], kref))
 
+    def axis_limits(side: str) -> tuple[float, float]:
+        axis_min = cfg.edge_margin
+        axis_max = cfg.width - cfg.edge_margin
+        if side == "top":
+            for mc in getattr(pi, "module_constraints", []):
+                headers = mc.get("headers", [])
+                spacing = float(mc.get("spacing", 25.0))
+                edge = mc.get("edge", "")
+                if not headers or not edge:
+                    continue
+                header_w = max(
+                    (pi.comp_widths[pi.comp_refs.index(h)] for h in headers if h in pi.comp_refs),
+                    default=6.0,
+                )
+                if edge == "left":
+                    axis_min = max(axis_min, header_w + spacing + cfg.edge_margin + 2.0)
+                elif edge == "right":
+                    axis_max = min(axis_max, cfg.width - header_w - spacing - cfg.edge_margin - 2.0)
+        elif side == "bottom":
+            # Keep bottom-edge connectors out of the bottom-right cartouche
+            # reserved by the board artwork pipeline.
+            axis_max = min(axis_max, cfg.width * 0.6 - 1.0)
+        return axis_min, axis_max
+
     gap = max(0.2, getattr(cfg, "min_component_clearance", 0.5))
     for side, refs in by_side.items():
         if len(refs) < 2:
@@ -100,10 +124,11 @@ def _legalize_edge_connectors(
                 comp_ref = pi.comp_refs[idx]
                 x, _, _ = result[comp_ref]
                 items.append((idx, x, pi.comp_widths[idx] / 2.0))
+            axis_min, axis_max = axis_limits(side)
             packed = _pack_intervals_1d(
                 items,
-                axis_min=cfg.edge_margin,
-                axis_max=cfg.width - cfg.edge_margin,
+                axis_min=axis_min,
+                axis_max=axis_max,
                 gap=gap,
             )
             for idx, x in packed.items():

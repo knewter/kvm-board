@@ -67,6 +67,31 @@ def test_edge_connector_legalizer_moves_only_along_edge_axis():
     assert result["J8"][0] - result["J6"][0] >= 18.0 / 2.0 + 10.0 / 2.0 + 1.0
 
 
+def test_bottom_edge_connector_legalizer_avoids_cartouche_slot():
+    pi = SimpleNamespace(
+        kicad_refs=["J5", "J10"],
+        comp_refs=["J5", "J10"],
+        comp_widths=[12.0, 14.0],
+        comp_heights=[8.0, 8.0],
+        edge_constraints=[
+            {"ref": "J5", "side": "bottom"},
+            {"ref": "J10", "side": "bottom"},
+        ],
+        module_constraints=[],
+    )
+    cfg = SimpleNamespace(width=100.0, height=80.0, edge_margin=1.0, min_component_clearance=1.0)
+    result = {
+        "J5": (82.0, 75.0, 0.0),
+        "J10": (90.0, 75.0, 0.0),
+    }
+
+    _legalize_edge_connectors(result, pi, cfg)
+
+    cartouche_start = cfg.width * 0.6 - 1.0
+    assert result["J5"][0] + pi.comp_widths[0] / 2.0 <= cartouche_start
+    assert result["J10"][0] + pi.comp_widths[1] / 2.0 <= cartouche_start
+
+
 def test_group_constraints_become_proximity_pairs():
     pi = SimpleNamespace(
         comp_widths=[7.0, 2.0, 2.0],
