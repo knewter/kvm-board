@@ -283,6 +283,7 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
     ROW_DY = 50.0  # baseline; adjusted per row if components are tall
 
     placements: dict[str, tuple[float, float, list[tuple[float, float, str]]]] = {}
+    comp_bboxes: list[tuple[float, float, float, float]] = []  # (x0, y0, x1, y1)
     instance_blocks: list[str] = []
     text_instance_props: list[str] = []
 
@@ -343,6 +344,7 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
             abs_y = y - ly  # invert
             abs_pins.append((abs_x, abs_y, side, pins[k] if k < len(pins) else str(k + 1)))
         placements[ref] = (x, y, abs_pins)
+        comp_bboxes.append((x - 15.24 / 2, y - body_h / 2, x + 15.24 / 2, y + body_h / 2))
 
     # Build a pin → (abs_x, abs_y, side) lookup
     pin_lookup: dict[str, tuple[float, float, str]] = {}
@@ -382,6 +384,33 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         if side == 'D': return (ax, ay + length)
         return (ax, ay)
 
+    def in_any_bbox(px: float, py: float, pad: float = 1.5) -> bool:
+        for (x0, y0, x1, y1) in comp_bboxes:
+            if (x0 - pad) <= px <= (x1 + pad) and (y0 - pad) <= py <= (y1 + pad):
+                return True
+        return False
+
+    def push_clear(cx: float, cy: float, ref_y: float) -> tuple[float, float]:
+        """If (cx, cy) lands inside (or near) any component bbox, slide horizontally
+        to the nearest clear column gap. Components are placed in 3 columns at
+        COL_X with body width 15.24, so the empty gutters are roughly between
+        columns. We snap to the nearest 1.27mm grid in clear space."""
+        if not in_any_bbox(cx, cy):
+            return (cx, cy)
+        # Try sliding along X first (preserve the wire row), then Y.
+        for delta in range(1, 40):
+            for sign in (-1, 1):
+                tx = cx + sign * delta * 1.27
+                if not in_any_bbox(tx, cy):
+                    return (tx, cy)
+        # Fallback: slide Y.
+        for delta in range(1, 40):
+            for sign in (-1, 1):
+                ty = cy + sign * delta * 1.27
+                if not in_any_bbox(cx, ty):
+                    return (cx, ty)
+        return (cx, cy)
+
     # Track nets that got fully wired so we can suppress redundant per-pin labels.
     # Maps net id (id(net) of the dict) → (cx, cy) junction point.
     wired_nets: dict[int, tuple[float, float]] = {}
@@ -405,6 +434,7 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
             endpoints.append((ax, ay, side, sx, sy))
         cx = round(sum(e[3] for e in endpoints) / len(endpoints) / 1.27) * 1.27
         cy = round(sum(e[4] for e in endpoints) / len(endpoints) / 1.27) * 1.27
+        cx, cy = push_clear(cx, cy, cy)
         for ax, ay, side, sx, sy in endpoints:
             # 1) short stub from pin in the outward direction
             add_wire(ax, ay, sx, sy)
@@ -419,6 +449,37 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
     # Build labels for nets
     label_blocks: list[str] = []
     power_port_blocks: list[str] = []
+    # Track placed label bboxes to avoid label↔label collision
+    placed_labels: list[tuple[float, float, float, float]] = []  # (x0, y0, x1, y1)
+
+    def reserve_label(cx: float, cy: float, text: str) -> tuple[float, float]:
+        """Reserve a slot for a label of `text` at (cx, cy). Slides vertically
+        if it would overlap a previously placed label or component bbox."""
+        # Approximate bbox: 1.27mm font → roughly 1.0mm tall, 0.7mm per char
+        w = max(0.7 * len(text), 2.0)
+        h = 1.4
+        # Try the requested position first, then alternate above/below by 1.27mm
+        for k in range(0, 24):
+            for sign in (1, -1) if k > 0 else (1,):
+                ty = cy + sign * k * 1.27
+                bx0, by0, bx1, by1 = cx - w / 2, ty - h / 2, cx + w / 2, ty + h / 2
+                collide = False
+                for (x0, y0, x1, y1) in placed_labels:
+                    if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                        collide = True
+                        break
+                if collide:
+                    continue
+                for (x0, y0, x1, y1) in comp_bboxes:
+                    if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                        collide = True
+                        break
+                if not collide:
+                    placed_labels.append((bx0, by0, bx1, by1))
+                    return (cx, ty)
+        placed_labels.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+        return (cx, cy)
+
     for net in nets:
         net_name = net.get("name", "")
         port = net.get("port", "")
@@ -432,10 +493,11 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         # connectivity visually obvious; one label names the net.
         if id(net) in wired_nets and not is_power and not port:
             cx, cy = wired_nets[id(net)]
+            lx, ly = reserve_label(cx, cy - 1.0, label_name)
             u_w = uid()
             label_blocks.append(
                 f'  (label "{label_name}"\n'
-                f'    (at {cx:.3f} {cy - 1.0:.3f} 0)\n'
+                f'    (at {lx:.3f} {ly:.3f} 0)\n'
                 f'    (effects (font (size 1.27 1.27)) (justify left bottom))\n'
                 f'    (uuid "{u_w}")\n'
                 f'  )'
