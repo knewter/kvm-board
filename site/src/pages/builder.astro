@@ -131,12 +131,22 @@ import Layout from '../layouts/Layout.astro';
       gap: 0.75rem;
       padding: 0.75rem 1rem;
     }
+    .builder-preview-tab[data-active="true"] {
+      border-color: oklch(var(--color-primary));
+      color: oklch(var(--color-primary));
+      background: color-mix(in oklch, oklch(var(--color-primary)) 10%, transparent);
+    }
   </style>
 
   <script is:inline>
     const API = localStorage.getItem('kvm-builder-api') || 'http://127.0.0.1:8787';
     let currentSession = null;
     let events = null;
+    let activePreviewTab = '3d';
+    let previewSerial = 0;
+    let previewSignature = '';
+    let glbImports = null;
+    let glbCleanup = null;
 
     const $ = (id) => document.getElementById(id);
     const statusEl = $('builder-status');
@@ -174,6 +184,14 @@ import Layout from '../layouts/Layout.astro';
     function artifactByName(session, names) {
       const wanted = new Set(names);
       return (session?.artifacts || []).find((artifact) => wanted.has(artifact.name) && artifact.exists);
+    }
+
+    function artifactByKind(session, kind) {
+      return (session?.artifacts || []).find((artifact) => artifact.kind === kind && artifact.exists);
+    }
+
+    function artifactBySuffix(session, suffix) {
+      return (session?.artifacts || []).find((artifact) => artifact.name?.endsWith(suffix) && artifact.exists);
     }
 
     function renderConversation(session) {
@@ -214,57 +232,213 @@ import Layout from '../layouts/Layout.astro';
       }
     }
 
+    function previewItems(session) {
+      const slug = session?.design?.slug || '';
+      const glb = artifactByName(session, [`${slug}.glb`, 'renders.glb']) || artifactBySuffix(session, '.glb');
+      const top3d = artifactByName(session, ['pcb-3d-top.png']);
+      const schematic = artifactByKind(session, 'schematic');
+      const top = artifactByName(session, ['pcb-top.svg']);
+      const bottom = artifactByName(session, ['pcb-bottom.svg']);
+      const all = artifactByName(session, ['pipeline-render.svg', 'pcb-all-layers.svg']);
+      const caseSvg = artifactByName(session, ['enclosure.svg']);
+      const caseScad = artifactByName(session, ['enclosure.scad', `${slug}.scad`]);
+      const items = [];
+      if (glb) items.push({ id: '3d', label: '3D Render', type: 'glb', artifact: glb });
+      else if (top3d) items.push({ id: '3d', label: '3D Render', type: 'image', artifact: top3d, dark: true });
+      if (schematic) items.push({ id: 'schematic', label: 'Schematics', type: 'image', artifact: schematic, white: true });
+      if (top) items.push({ id: 'pcb-top', label: 'PCB Top', type: 'image', artifact: top, white: true });
+      if (bottom) items.push({ id: 'pcb-bottom', label: 'PCB Bottom', type: 'image', artifact: bottom, white: true });
+      if (all) items.push({ id: 'pcb-all', label: 'PCB All', type: 'image', artifact: all, white: true });
+      if (caseSvg) items.push({ id: 'case', label: 'Case', type: 'image', artifact: caseSvg, white: true, scad: caseScad });
+      else if (caseScad) items.push({ id: 'case', label: 'Case', type: 'text', artifact: caseScad });
+      return items;
+    }
+
+    async function renderGlbPreview(host, artifact, serial) {
+      const url = artifactUrl(artifact) + `?t=${Date.now()}`;
+      const canvas = document.createElement('canvas');
+      canvas.className = 'absolute inset-0 w-full h-full block';
+      const hint = document.createElement('div');
+      hint.className = 'absolute bottom-3 left-3 text-white/40 text-[0.55rem] uppercase tracking-[0.15em] pointer-events-none';
+      hint.textContent = 'Loading 3D';
+      const rotate = document.createElement('label');
+      rotate.className = 'absolute top-3 right-3 flex items-center gap-1.5 text-[0.55rem] uppercase tracking-[0.1em] text-white/55 cursor-pointer';
+      rotate.innerHTML = '<input type="checkbox" class="checkbox checkbox-xs" checked /><span>Rotate</span>';
+      host.className = 'relative bg-black aspect-[16/10] min-h-[360px] overflow-hidden';
+      host.append(canvas, hint, rotate);
+
+      glbImports ||= Promise.all([
+        import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js'),
+      ]);
+      const [THREE, { GLTFLoader }, { OrbitControls }] = await glbImports;
+      if (serial !== previewSerial) return;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x09090d);
+      const camera = new THREE.PerspectiveCamera(40, 1, 0.001, 1000);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.35;
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.65;
+      controls.enablePan = false;
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      const key = new THREE.DirectionalLight(0xffffff, 1.0); key.position.set(30, 90, 70); scene.add(key);
+      const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(-80, -40, 50); scene.add(fill);
+
+      function resize() {
+        const w = canvas.clientWidth || 900;
+        const h = canvas.clientHeight || 560;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+
+      function fit(model) {
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        model.position.sub(center);
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        const radius = Math.max(sphere.radius, 1);
+        const fov = THREE.MathUtils.degToRad(camera.fov);
+        const dist = (radius / Math.sin(fov / 2)) * 1.2;
+        camera.position.set(radius * 0.2, dist * 0.45, dist * 0.82);
+        camera.near = Math.max(radius * 0.001, 0.001);
+        camera.far = radius * 100;
+        camera.updateProjectionMatrix();
+        controls.target.set(0, 0, 0);
+        controls.minDistance = dist * 0.25;
+        controls.maxDistance = dist * 2.8;
+        controls.update();
+      }
+
+      let alive = true;
+      const ro = new ResizeObserver(resize);
+      ro.observe(canvas);
+      resize();
+      rotate.querySelector('input')?.addEventListener('change', (event) => {
+        controls.autoRotate = event.target.checked;
+      });
+      glbCleanup = () => {
+        alive = false;
+        ro.disconnect();
+        renderer.dispose();
+      };
+      new GLTFLoader().load(url, (gltf) => {
+        if (serial !== previewSerial) return;
+        scene.add(gltf.scene);
+        fit(gltf.scene);
+        hint.textContent = artifact.name || '3D';
+      }, (progress) => {
+        if (progress.total > 0) hint.textContent = `Loading 3D ${Math.round((progress.loaded / progress.total) * 100)}%`;
+      }, () => {
+        hint.textContent = 'Failed to load 3D';
+      });
+      function loop() {
+        if (!alive || serial !== previewSerial) return;
+        requestAnimationFrame(loop);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      loop();
+    }
+
+    function renderPreviewPanel(host, item, serial) {
+      host.innerHTML = '';
+      if (glbCleanup) {
+        glbCleanup();
+        glbCleanup = null;
+      }
+      if (item.type === 'glb') {
+        renderGlbPreview(host, item.artifact, serial);
+        return;
+      }
+      if (item.type === 'image') {
+        host.className = `bg-base-300/30 min-h-[360px] flex items-center justify-center p-3 ${item.white ? 'bg-white' : ''}`;
+        const img = document.createElement('img');
+        img.src = artifactUrl(item.artifact) + `?t=${Date.now()}`;
+        img.alt = item.label;
+        img.className = 'max-w-full max-h-[520px] object-contain';
+        host.appendChild(img);
+        if (item.scad) {
+          const link = document.createElement('a');
+          link.href = artifactUrl(item.scad);
+          link.target = '_blank';
+          link.className = 'absolute top-3 right-3 px-2 py-1 border border-base-300 bg-base-100/90 text-[0.55rem] font-bold uppercase tracking-[0.14em] hover:text-primary hover:border-primary';
+          link.textContent = 'OpenSCAD';
+          host.classList.add('relative');
+          host.appendChild(link);
+        }
+        return;
+      }
+      host.className = 'bg-base-300/30 min-h-[360px] p-4 overflow-auto';
+      const link = document.createElement('a');
+      link.href = artifactUrl(item.artifact);
+      link.target = '_blank';
+      link.className = 'text-primary text-xs font-bold uppercase tracking-[0.14em]';
+      link.textContent = item.artifact.name;
+      host.appendChild(link);
+    }
+
     function renderBoardPreview(session) {
       $('drc-summary').textContent = '';
-      const render = artifactByName(session, ['pipeline-render.svg', 'pcb-all-layers.svg', 'pcb-top.svg']);
-      const top3d = artifactByName(session, ['pcb-3d-top.png']);
-      const glb = artifactByName(session, [`${session?.design?.slug || ''}.glb`]);
+      const items = previewItems(session);
+      const nextSignature = JSON.stringify({
+        id: session?.id,
+        status: session?.pipeline?.status,
+        stale: session?.pipelineStale,
+        tab: activePreviewTab,
+        artifacts: items.map((item) => [item.id, item.artifact.name, item.artifact.exists]),
+      });
+      if (nextSignature === previewSignature && boardPreviewEl.children.length) {
+        renderDrcSummary(session);
+        return;
+      }
+      previewSignature = nextSignature;
       $('board-preview-meta').textContent = session?.pipeline
         ? `${session.pipeline.status}${session.pipelineStale ? ' · stale' : ''}`
         : 'no board';
       boardPreviewEl.innerHTML = '';
-      if (!render && !top3d) {
+      if (!items.length) {
+        if (glbCleanup) {
+          glbCleanup();
+          glbCleanup = null;
+        }
         const empty = document.createElement('div');
         empty.className = 'text-xs font-mono opacity-35';
         empty.textContent = session?.pipeline?.status === 'running' ? 'Rendering...' : 'No pipeline render yet.';
         boardPreviewEl.appendChild(empty);
         return;
       }
-      const wrap = document.createElement('div');
-      wrap.className = 'grid grid-cols-1 xl:grid-cols-2 gap-3 w-full items-center';
-      if (render) {
-        const panel = document.createElement('a');
-        panel.href = artifactUrl(render);
-        panel.target = '_blank';
-        panel.className = 'block bg-base-100 border border-base-300 p-3 min-h-[230px]';
-        const img = document.createElement('img');
-        img.src = artifactUrl(render) + `?t=${Date.now()}`;
-        img.alt = 'Generated PCB render';
-        img.className = 'w-full h-[230px] object-contain';
-        panel.appendChild(img);
-        wrap.appendChild(panel);
+      if (!items.some((item) => item.id === activePreviewTab)) {
+        activePreviewTab = items[0].id;
       }
-      if (top3d) {
-        const panel = document.createElement('a');
-        panel.href = artifactUrl(top3d);
-        panel.target = '_blank';
-        panel.className = 'block bg-base-100 border border-base-300 p-3 min-h-[230px]';
-        const img = document.createElement('img');
-        img.src = artifactUrl(top3d) + `?t=${Date.now()}`;
-        img.alt = 'Generated PCB 3D render';
-        img.className = 'w-full h-[230px] object-contain';
-        panel.appendChild(img);
-        wrap.appendChild(panel);
+      const serial = ++previewSerial;
+      const shell = document.createElement('div');
+      shell.className = 'w-full';
+      const tabs = document.createElement('div');
+      tabs.className = 'flex flex-wrap gap-2 p-3 border-b border-base-300 bg-base-100';
+      const panel = document.createElement('div');
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.className = 'builder-preview-tab px-2 py-1 border border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.14em] hover:border-primary hover:text-primary';
+        btn.dataset.active = item.id === activePreviewTab ? 'true' : 'false';
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => {
+          activePreviewTab = item.id;
+          renderBoardPreview(currentSession);
+        });
+        tabs.appendChild(btn);
       }
-      if (glb) {
-        const link = document.createElement('a');
-        link.href = artifactUrl(glb);
-        link.target = '_blank';
-        link.className = 'text-[0.55rem] font-bold uppercase tracking-[0.14em] text-primary/70 hover:text-primary';
-        link.textContent = 'GLB';
-        $('board-preview-meta').append(' · ', link);
-      }
-      boardPreviewEl.appendChild(wrap);
+      shell.append(tabs, panel);
+      boardPreviewEl.appendChild(shell);
+      renderPreviewPanel(panel, items.find((item) => item.id === activePreviewTab) || items[0], serial);
       renderDrcSummary(session);
     }
 

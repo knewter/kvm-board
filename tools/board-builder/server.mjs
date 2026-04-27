@@ -730,6 +730,7 @@ function ensureDerivedArtifacts(session) {
     { kind: 'render', label: '3D Top', path: join(renderDir, 'pcb-3d-top.png') },
     { kind: 'render', label: '3D Bottom', path: join(renderDir, 'pcb-3d-bottom.png') },
     { kind: 'render', label: '3D Model', path: join(renderDir, `${session.design.slug}.glb`) },
+    { kind: 'render', label: '3D Model', path: join(renderDir, 'renders.glb') },
     { kind: 'drc', label: 'Rendered DRC JSON', path: join(renderDir, 'drc-results.json') },
     { kind: 'routing', label: 'Rendered Router Failures', path: join(renderDir, 'router-failures.json') },
     { kind: 'progress', label: 'Pipeline Progress', path: join(renderDir, 'pipeline-progress.json') },
@@ -738,6 +739,14 @@ function ensureDerivedArtifacts(session) {
     { kind: 'enclosure', label: 'TurboCase PCB', path: join(renderDir, 'enclosure.turbocase.kicad_pcb') },
   ];
   for (const artifact of candidates) recordArtifact(session, artifact);
+  const schematicDir = join(renderDir, 'schematics');
+  try {
+    for (const name of readdirSync(schematicDir)) {
+      if (name.endsWith('.svg')) {
+        recordArtifact(session, { kind: 'schematic', label: `Schematic ${name.replace(/\.svg$/, '')}`, path: join(schematicDir, name) });
+      }
+    }
+  } catch {}
 }
 
 function runPipeline(session) {

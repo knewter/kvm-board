@@ -1438,12 +1438,23 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
     // GLB export for the interactive 3D viewer.  Sub-project pages load
     // /<slug>/<slug>.glb, while the legacy KVM board page still loads
     // /pcb/kvm-board.glb.
-    let glb_filename = site_pcb_dir
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| *name != "pcb")
-        .map(|slug| format!("{slug}.glb"))
-        .unwrap_or_else(|| "kvm-board.glb".to_string());
+    let is_builder_session = site_pcb_dir
+        .components()
+        .any(|component| component.as_os_str().to_string_lossy() == ".board-builder");
+    let glb_filename = if is_builder_session {
+        pcb_path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .map(|slug| format!("{slug}.glb"))
+            .unwrap_or_else(|| "board.glb".to_string())
+    } else {
+        site_pcb_dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| *name != "pcb")
+            .map(|slug| format!("{slug}.glb"))
+            .unwrap_or_else(|| "kvm-board.glb".to_string())
+    };
     let glb_out = site_pcb_dir.join(&glb_filename);
     match Command::new("kicad-cli")
         .args([
@@ -1572,19 +1583,28 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
     let project_dir = design_path.parent().unwrap_or(Path::new("."));
     let main_toml = project_dir.join("main.toml");
     let project_sch_dir = project_dir.join("sch");
+    let is_builder_session = design_path
+        .components()
+        .any(|component| component.as_os_str().to_string_lossy() == ".board-builder");
     let is_subproject = main_toml.exists()
-        && project_dir
-            .parent()
-            .and_then(|p| p.file_name())
-            .map(|n| n == "design")
-            .unwrap_or(false);
+        && (is_builder_session
+            || project_dir
+                .parent()
+                .and_then(|p| p.file_name())
+                .map(|n| n == "design")
+                .unwrap_or(false));
     if is_subproject {
         // Find scripts dir relative to workspace root
-        let workspace = design_path
-            .parent()
-            .and_then(|p| p.parent())
-            .and_then(|p| p.parent())
-            .unwrap_or(Path::new("."));
+        let workspace = if is_builder_session {
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+        } else {
+            design_path
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+                .unwrap_or(Path::new("."))
+                .to_path_buf()
+        };
         let gen_script = workspace.join("scripts/kicad/gen_kicad_schematic.py");
         if gen_script.exists() {
             let _ = std::fs::create_dir_all(&project_sch_dir);
@@ -1595,7 +1615,7 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
                     main_toml.to_str().unwrap_or_default(),
                     project_sch_dir.to_str().unwrap_or_default(),
                 ])
-                .current_dir(workspace)
+                .current_dir(&workspace)
                 .output();
             match r {
                 Ok(o) if o.status.success() => {
@@ -1652,7 +1672,7 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
                     "--force",
                     sch_out.to_str().unwrap_or_default(),
                 ])
-                .current_dir(workspace)
+                .current_dir(&workspace)
                 .output();
         }
         return;

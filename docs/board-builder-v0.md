@@ -26,5 +26,7 @@ Then open the Astro site at `/builder`. The daemon listens on
 - Pipeline renders, DRC output, router failures, GLB, and TurboCase artifacts
   are served back through the daemon as session artifacts for the `/builder`
   preview.
+- The builder preview opens on the interactive GLB view when available, with
+  tabs for schematics, PCB top/bottom/all-layer renders, and enclosure output.
 - Follow-up messages reuse the same Codex thread and revise the current board
   intent. Regenerate TOML and rerun the pipeline after an intent tweak.
