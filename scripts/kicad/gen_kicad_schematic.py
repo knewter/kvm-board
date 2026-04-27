@@ -487,6 +487,68 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         placed_labels.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
         return (cx, cy)
 
+    def place_pin_label(ax: float, ay: float, side: str, text: str) -> tuple[float, float]:
+        """Place a label outward from pin (ax, ay) in the side direction so it
+        clears the component body. Walks outward in 1.27mm increments until
+        the label bbox no longer overlaps any component or other label, then
+        emits a stub wire from the pin to the anchor."""
+        w = max(0.7 * len(text), 2.0) + 0.8
+        h = 1.6
+        if side == 'L':
+            dx, dy = -1, 0
+        elif side == 'R':
+            dx, dy = 1, 0
+        elif side == 'U':
+            dx, dy = 0, -1
+        elif side == 'D':
+            dx, dy = 0, 1
+        else:
+            dx, dy = -1, 0
+
+        def fits(tx, ty):
+            # Label bbox extends from the anchor in the OUTWARD direction
+            # (toward dx, dy). For L: bbox goes from anchor leftward; for U
+            # text rotates 90° CW so the bbox is tall (h wide × w tall).
+            if dx < 0:
+                bx0, by0, bx1, by1 = tx - w, ty - h / 2, tx, ty + h / 2
+            elif dx > 0:
+                bx0, by0, bx1, by1 = tx, ty - h / 2, tx + w, ty + h / 2
+            elif dy < 0:
+                bx0, by0, bx1, by1 = tx - h / 2, ty - w, tx + h / 2, ty
+            else:
+                bx0, by0, bx1, by1 = tx - h / 2, ty, tx + h / 2, ty + w
+            for (x0, y0, x1, y1) in placed_labels:
+                if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                    return None
+            for (x0, y0, x1, y1) in comp_bboxes:
+                if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                    return None
+            return (bx0, by0, bx1, by1)
+
+        for step in range(2, 40):
+            tx = ax + dx * step * 1.27
+            ty = ay + dy * step * 1.27
+            box = fits(tx, ty)
+            if box is not None:
+                placed_labels.append(box)
+                if step > 0:
+                    add_wire(ax, ay, tx, ty)
+                return (tx, ty)
+        # Fallback: 2 grid steps out, ignore collisions.
+        tx = ax + dx * 2 * 1.27
+        ty = ay + dy * 2 * 1.27
+        if dx < 0:
+            box = (tx - w, ty - h / 2, tx, ty + h / 2)
+        elif dx > 0:
+            box = (tx, ty - h / 2, tx + w, ty + h / 2)
+        elif dy < 0:
+            box = (tx - w / 2, ty - h, tx + w / 2, ty)
+        else:
+            box = (tx - w / 2, ty, tx + w / 2, ty + h)
+        placed_labels.append(box)
+        add_wire(ax, ay, tx, ty)
+        return (tx, ty)
+
     for net in nets:
         net_name = net.get("name", "")
         port = net.get("port", "")
@@ -543,28 +605,38 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
                     f'  )'
                 )
             else:
-                # Plain local label at the pin
-                # Justify based on side (label trails outward)
-                justify = "left" if side == "L" else "right"
-                # If port-bound, use a global label instead of a local one
+                # Push the label outward from the pin so it clears the body.
+                lx, ly = place_pin_label(ax, ay, side, label_name)
+                # Anchor sits OUTSIDE the body; angle/justify points text
+                # back along the stub toward the pin so it doesn't extend
+                # further outward into other elements.
+                # Anchor is at the inner end of the label bbox; text trails
+                # outward away from the body in the side direction.
+                if side == 'L':
+                    angle, justify = 0, "right"
+                elif side == 'R':
+                    angle, justify = 0, "left"
+                elif side == 'U':
+                    angle, justify = 270, "left"
+                elif side == 'D':
+                    angle, justify = 90, "left"
+                else:
+                    angle, justify = 0, "left"
                 if port and port == label_name:
-                    shape = "bidirectional"
-                    angle = 180 if side == "L" else 0
                     u3 = uid()
                     label_blocks.append(
                         f'  (global_label "{label_name}"\n'
-                        f'    (shape {shape})\n'
-                        f'    (at {ax:.3f} {ay:.3f} {angle})\n'
+                        f'    (shape bidirectional)\n'
+                        f'    (at {lx:.3f} {ly:.3f} {angle})\n'
                         f'    (effects (font (size 1.27 1.27)) (justify {justify}))\n'
                         f'    (uuid "{u3}")\n'
                         f'  )'
                     )
                 else:
-                    angle = 180 if side == "L" else 0
                     u4 = uid()
                     label_blocks.append(
                         f'  (label "{label_name}"\n'
-                        f'    (at {ax:.3f} {ay:.3f} {angle})\n'
+                        f'    (at {lx:.3f} {ly:.3f} {angle})\n'
                         f'    (effects (font (size 1.27 1.27)) (justify {justify}))\n'
                         f'    (uuid "{u4}")\n'
                         f'  )'
