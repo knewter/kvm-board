@@ -6692,6 +6692,12 @@ fn post_rescue_trace_via_sweep_enabled() -> bool {
         .unwrap_or(false)
 }
 
+fn rescue_proxy_score_guard_enabled() -> bool {
+    std::env::var("KVM_RESCUE_PROXY_SCORE_GUARD")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
 fn rescue_geometry_validation_enabled() -> bool {
     std::env::var("KVM_RESCUE_GEOMETRY_VALIDATION")
         .map(|value| value != "0")
@@ -9901,6 +9907,9 @@ pub fn route_design_v2_with_debug(
     // If the rescue introduces new collisions that drop more existing
     // routes/vias than it recovers, revert to the pre-rescue state.
     let pre_rescue = result.clone();
+    let use_rescue_proxy_score_guard = rescue_proxy_score_guard_enabled();
+    let pre_rescue_score =
+        use_rescue_proxy_score_guard.then(|| routing_proxy_score(&pre_rescue, config));
     if let Some(ref pad_pos) = config.pad_positions {
         // Snapshot failed nets (result.failed will be mutated during rescue).
         let mut to_rescue: Vec<String> = result
@@ -10087,7 +10096,16 @@ pub fn route_design_v2_with_debug(
             sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             // Compare: did rescue help? pre_rescue has full failed list;
             // post-rescue+sweep has rescued nets removed + any new shorts.
-            if result.failed.len() >= pre_rescue.failed.len() {
+            if let Some(pre_rescue_score) = pre_rescue_score {
+                let post_rescue_score = routing_proxy_score(&result, config);
+                if post_rescue_score >= pre_rescue_score {
+                    eprintln!(
+                        "  rescue: post-sweep score {} >= pre-rescue {} — reverting",
+                        post_rescue_score, pre_rescue_score,
+                    );
+                    result = pre_rescue;
+                }
+            } else if result.failed.len() >= pre_rescue.failed.len() {
                 eprintln!(
                     "  rescue: post-sweep failed {} >= pre-rescue {} — reverting",
                     result.failed.len(),
