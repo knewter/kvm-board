@@ -382,6 +382,9 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         if side == 'D': return (ax, ay + length)
         return (ax, ay)
 
+    # Track nets that got fully wired so we can suppress redundant per-pin labels.
+    # Maps net id (id(net) of the dict) → (cx, cy) junction point.
+    wired_nets: dict[int, tuple[float, float]] = {}
     for net in nets:
         port = net.get('port', '')
         net_name = net.get('name', '')
@@ -411,6 +414,7 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         # Junction dot at the centroid (only useful for 3+ pin nets)
         if len(endpoints) >= 3:
             add_junction(cx, cy)
+        wired_nets[id(net)] = (cx, cy)
 
     # Build labels for nets
     label_blocks: list[str] = []
@@ -422,6 +426,21 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         # The displayed label name
         label_name = port if port else net_name
         is_power = label_name == "GND" or label_name.startswith("+")
+
+        # If this net was wired up via L-bends, drop the redundant per-pin
+        # labels and place a single label at the junction. The wire makes
+        # connectivity visually obvious; one label names the net.
+        if id(net) in wired_nets and not is_power and not port:
+            cx, cy = wired_nets[id(net)]
+            u_w = uid()
+            label_blocks.append(
+                f'  (label "{label_name}"\n'
+                f'    (at {cx:.3f} {cy - 1.0:.3f} 0)\n'
+                f'    (effects (font (size 1.27 1.27)) (justify left bottom))\n'
+                f'    (uuid "{u_w}")\n'
+                f'  )'
+            )
+            continue
 
         for p in net_pins:
             if p not in pin_lookup:
