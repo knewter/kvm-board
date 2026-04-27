@@ -17,18 +17,18 @@ ref = "ds.J3"   # 12V_IN
 side = "top"
 align = "flush"
 label = "12V"
-rotation = 180   # Phoenix wire entry +Y → -Y after 180° → toward top edge
+rotation = 0     # Phoenix wire entry at -Y default → faces top edge
 
 [[edges]]
 ref = "ds.J4"   # LATCH_OUT
 side = "bottom"
 align = "flush"
 label = "LATCH"
-rotation = 0     # Phoenix wire entry +Y → bottom edge
+rotation = 180   # Phoenix wire entry at -Y → +Y after 180° → faces bottom edge
 
 [[edges]]
 ref = "ds.J5"   # REED_IN
 side = "bottom"
 align = "flush"
 label = "REED"
-rotation = 0
+rotation = 180

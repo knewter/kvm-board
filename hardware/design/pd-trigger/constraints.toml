@@ -19,6 +19,6 @@ ref = "pd.J2"
 side = "bottom"
 align = "flush"
 label = "VOUT"
-# Phoenix MPT_2P horizontal: at rot 0 the wire-entry holes are at +Y.
-# For wires to exit the BOTTOM board edge (board +Y direction), rotation 0 works.
-rotation = 0
+# Phoenix MPT_2P horizontal: at rot 0 the wire-entry triangle is at -Y.
+# For wires to exit the BOTTOM board edge (board +Y direction), rotate 180°.
+rotation = 180

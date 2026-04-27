@@ -1,4 +1,5 @@
 # relay4 edge constraints
+# Phoenix wire-entry conventions: top=0, bottom=180, left=270, right=90.
 
 [[edges]]
 ref = "rl.J1"   # Logic in (1x6 header)
@@ -11,18 +12,18 @@ ref = "rl.J2"   # 5V_IN
 side = "top"
 align = "flush"
 label = "5V"
-rotation = 180
+rotation = 0
 
 [[edges]]
 ref = "rl.J3"   # RELAY_OUT_1
 side = "right"
 align = "center"
 label = "OUT1"
-rotation = 270   # Phoenix wire +Y → +X (right edge)
+rotation = 90
 
 [[edges]]
 ref = "rl.J4"   # RELAY_OUT_2
 side = "right"
 align = "center"
 label = "OUT2"
-rotation = 270
+rotation = 90

@@ -2,7 +2,7 @@
 //!
 //! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use pcb_pipeline::orchestrate::{run_pipeline, PipelineConfig};
@@ -127,4 +127,50 @@ fn main() {
     );
     eprintln!("  output: {}", result.output_path.display());
     eprintln!("  total: {:.1}s", total_ms as f64 / 1000.0);
+
+    finalize_artifacts(&result.output_path, &design);
+}
+
+/// Post-pipeline finalization: rewrite local 3D model paths so
+/// project-bundled STEP files resolve, and stamp the engineering cartouche
+/// on F.SilkS in the bottom-right corner that the placer left empty.
+///
+/// Runs after every pipeline invocation so re-routing never wipes them.
+fn finalize_artifacts(pcb_path: &Path, design: &designgraph::model::DesignGraph) {
+    use std::process::Command;
+
+    let pcb_str = pcb_path.to_string_lossy().to_string();
+
+    // 1. Local 3D-model path rewrite
+    let patch_script = repo_relative("scripts/kicad/patch_local_3d_models.py");
+    if patch_script.exists() {
+        let _ = Command::new("uv")
+            .args(["run", patch_script.to_str().unwrap_or_default(), &pcb_str])
+            .status();
+    }
+
+    // 2. Cartouche on F.SilkS
+    let cart_script = repo_relative("scripts/kicad/add_cartouche.py");
+    if cart_script.exists() {
+        let board_name = design.board.name.clone();
+        let _ = Command::new("uv")
+            .args([
+                "run",
+                cart_script.to_str().unwrap_or_default(),
+                &pcb_str,
+                &board_name,
+            ])
+            .status();
+    }
+}
+
+fn repo_relative(rel: &str) -> PathBuf {
+    // The pipeline binary may be invoked from anywhere; resolve scripts
+    // against the source repo root via CARGO_MANIFEST_DIR.
+    let manifest = env!("CARGO_MANIFEST_DIR"); // .../crates/pipeline
+    let mut p = PathBuf::from(manifest);
+    p.pop(); // crates
+    p.pop(); // repo root
+    p.push(rel);
+    p
 }
