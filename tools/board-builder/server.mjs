@@ -285,6 +285,292 @@ function ensureDerivedArtifacts(session) {
   } catch {}
 }
 
+let lcscCache = null;
+
+function loadLcscCache() {
+  if (lcscCache) return lcscCache;
+  lcscCache = {};
+  const path = join(repoRoot, 'site', 'src', 'data', 'lcsc-cache.json');
+  try {
+    lcscCache = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {}
+  return lcscCache;
+}
+
+function stripTomlValue(value) {
+  const trimmed = String(value || '').trim().replace(/\s+#.*$/, '');
+  if (/^".*"$/.test(trimmed)) return trimmed.slice(1, -1).replace(/\\"/g, '"');
+  if (/^'.*'$/.test(trimmed)) return trimmed.slice(1, -1);
+  if (/^\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  if (trimmed === 'true') return true;
+  if (trimmed === 'false') return false;
+  return trimmed;
+}
+
+function parseComponentBlocks(tomlText) {
+  const components = [];
+  const blockRe = /\[\[component\]\]([\s\S]*?)(?=\n\[\[|\n\[|$)/g;
+  let match;
+  while ((match = blockRe.exec(tomlText))) {
+    const component = {};
+    for (const line of match[1].split(/\r?\n/)) {
+      const kv = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*(.+?)\s*$/);
+      if (!kv) continue;
+      component[kv[1]] = stripTomlValue(kv[2]);
+    }
+    if (component.ref) components.push(component);
+  }
+  return components.sort((a, b) => String(a.ref).localeCompare(String(b.ref), undefined, { numeric: true }));
+}
+
+function readArtifactJson(session, artifact) {
+  if (!artifact) return null;
+  const path = sessionArtifactPath(session, session.artifacts.findIndex((item) => item.path === artifact.path));
+  if (!path) return null;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function readArtifactText(session, artifact) {
+  if (!artifact) return '';
+  const path = sessionArtifactPath(session, session.artifacts.findIndex((item) => item.path === artifact.path));
+  if (!path) return '';
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function summarizeDrc(raw) {
+  if (!raw) {
+    return {
+      shorts: 0,
+      unconnected: 0,
+      parity: 0,
+      total_violations: 0,
+      by_type: [],
+    };
+  }
+  const violations = Array.isArray(raw.violations) ? raw.violations : [];
+  const unconnected = Array.isArray(raw.unconnected_items) ? raw.unconnected_items : [];
+  const parity = Array.isArray(raw.schematic_parity) ? raw.schematic_parity : [];
+  const typeCounts = new Map();
+  let shorts = 0;
+  for (const violation of violations) {
+    const type = String(violation.type || 'unknown');
+    const description = String(violation.description || type);
+    const severity = String(violation.severity || 'warning');
+    if (/short|copper.*short|net.*short/i.test(type) || /short/i.test(description)) shorts++;
+    const entry = typeCounts.get(type);
+    if (entry) entry.count++;
+    else typeCounts.set(type, { description, severity, count: 1 });
+  }
+  return {
+    shorts,
+    unconnected: unconnected.length,
+    parity: parity.length,
+    total_violations: violations.length,
+    by_type: [...typeCounts.entries()]
+      .map(([type, entry]) => ({ type, ...entry }))
+      .sort((a, b) => b.count - a.count),
+    date: raw.date,
+  };
+}
+
+function categoryForComponent(component) {
+  const ref = String(component.ref || '');
+  const footprint = String(component.footprint || '').toLowerCase();
+  const symbol = String(component.symbol || '').toLowerCase();
+  if (/^R/.test(ref)) return 'Resistor';
+  if (/^C/.test(ref)) return 'Capacitor';
+  if (/^D/.test(ref)) return symbol.includes('led') ? 'LED' : 'Diode';
+  if (/^U/.test(ref)) return 'IC';
+  if (/^Q/.test(ref)) return 'Transistor';
+  if (/^J|^K/.test(ref) || footprint.includes('connector') || symbol.includes('connector')) return 'Connector';
+  if (/^MH/.test(ref) || footprint.includes('mountinghole')) return 'Mechanical';
+  return 'Component';
+}
+
+function packageForFootprint(footprint) {
+  const text = String(footprint || '');
+  const metric = text.match(/([A-Z]+_)?(0[2468]0[235]|1206|1210|2012Metric|1608Metric|3216Metric|3225Metric)/i);
+  if (metric) return metric[0].replace(/^(R_|C_)/i, '');
+  const last = text.split(':').pop() || text;
+  return last.replace(/_/g, ' ');
+}
+
+function suggestedMpn(component) {
+  if (component.mpn) return String(component.mpn);
+  const footprint = String(component.footprint || '');
+  if (/HRO_TYPE-C-31-M-12|TYPE-C-31-M-12/i.test(footprint)) return 'TYPE-C-31-M-12';
+  return '';
+}
+
+function lcscEntryFor(component, mpn) {
+  const cache = loadLcscCache();
+  const keys = [
+    mpn,
+    component.mpn,
+    component.value,
+    String(component.footprint || '').split(/[/:]/).pop(),
+  ].filter(Boolean).map((item) => String(item).trim());
+  for (const key of keys) {
+    if (cache[key] && !cache[key].miss) return cache[key];
+  }
+  return null;
+}
+
+function supplierLinks(search, cached) {
+  const q = encodeURIComponent(search || '');
+  const links = [];
+  if (cached?.lcsc) {
+    links.push({ label: `LCSC ${cached.lcsc}`, url: `https://www.lcsc.com/product-detail/${cached.lcsc}.html`, exact: true });
+  } else if (q) {
+    links.push({ label: 'Search LCSC', url: `https://www.lcsc.com/search?q=${q}`, exact: false });
+  }
+  if (q) {
+    links.push({ label: 'Digi-Key', url: `https://www.digikey.com/en/products?keywords=${q}`, exact: false });
+    links.push({ label: 'Mouser', url: `https://www.mouser.com/c/?q=${q}`, exact: false });
+  }
+  return links;
+}
+
+function buildBomRows(components) {
+  const grouped = new Map();
+  for (const component of components) {
+    const mpn = suggestedMpn(component);
+    const category = categoryForComponent(component);
+    const pkg = packageForFootprint(component.footprint);
+    const search = [mpn, component.value, pkg].filter(Boolean).join(' ');
+    const key = [mpn || component.value || category, component.footprint || pkg].join('|');
+    const cached = lcscEntryFor(component, mpn);
+    let row = grouped.get(key);
+    if (!row) {
+      row = {
+        ref: '',
+        refs: [],
+        qty: 0,
+        mpn: mpn || '',
+        value: component.value || '',
+        category: cached?.category || category,
+        description: component.value || component.symbol || category,
+        footprint: component.footprint || '',
+        package: cached?.package || pkg,
+        symbol: component.symbol || '',
+        mfr: cached?.mfr || '',
+        unit_price_usd: cached?.headline_price_usd,
+        stock_qty: cached?.stock,
+        stock: cached?.stock == null ? 'unknown' : cached.stock === 0 ? 'oos' : cached.stock < 1000 ? 'low' : 'in',
+        jlc_basic: cached?.is_basic,
+        jlc_preferred: cached?.is_preferred,
+        live_pricing_at: cached?.fetched_at,
+        links: supplierLinks(search, cached),
+      };
+      grouped.set(key, row);
+    }
+    row.refs.push(component.ref);
+    row.qty++;
+    row.ref = row.refs.join(', ');
+  }
+  return [...grouped.values()].sort((a, b) => a.refs[0].localeCompare(b.refs[0], undefined, { numeric: true }));
+}
+
+function generatedProjectForSession(session) {
+  const publicArtifacts = publicSession(session).artifacts;
+  const board = session.design?.board || {};
+  const intentBoard = session.intent?.board || {};
+  const circuitArtifact = publicArtifacts.find((artifact) => artifact.exists && artifact.kind === 'circuit' && artifact.name?.endsWith('.toml'));
+  const components = parseComponentBlocks(readArtifactText(session, circuitArtifact));
+  const bom = buildBomRows(components);
+  const drcArtifact = publicArtifacts.find((artifact) => artifact.exists && artifact.kind === 'drc' && artifact.name === 'drc-results.json')
+    || publicArtifacts.find((artifact) => artifact.exists && artifact.kind === 'drc');
+  const drc = summarizeDrc(readArtifactJson(session, drcArtifact));
+  const slug = board.slug || session.intent?.slug || session.id;
+  const width = board.width || intentBoard.width_mm;
+  const height = board.height || intentBoard.height_mm;
+  const layers = board.layers || intentBoard.layers;
+  const glb = publicArtifacts.find((artifact) => artifact.exists && artifact.name?.endsWith('.glb'));
+  const top = publicArtifacts.find((artifact) => artifact.exists && artifact.name === 'pcb-top.svg');
+  const bottom = publicArtifacts.find((artifact) => artifact.exists && artifact.name === 'pcb-bottom.svg');
+  const all = publicArtifacts.find((artifact) => artifact.exists && ['pipeline-render.svg', 'pcb-all-layers.svg'].includes(artifact.name));
+  const caseScad = publicArtifacts.find((artifact) => artifact.exists && artifact.name?.endsWith('.scad'));
+  const caseSvg = publicArtifacts.find((artifact) => artifact.exists && artifact.name === 'enclosure.svg')
+    || publicArtifacts.find((artifact) => artifact.exists && artifact.name?.endsWith('.svg') && artifact.kind === 'enclosure');
+  const schematicArtifacts = publicArtifacts.filter((artifact) => artifact.exists && artifact.kind === 'schematic');
+  const features = [
+    ...(session.intent?.functional_blocks || []).map((item, index) => ({ id: `block-${index}`, title: item, description: 'Functional block requested by the board intent.' })),
+    ...(session.intent?.interfaces || []).map((item, index) => ({ id: `interface-${index}`, title: item, description: 'External interface that needs placement, routing, and mechanical access.' })),
+    ...(session.intent?.power || []).map((item, index) => ({ id: `power-${index}`, title: item, description: 'Power path or rail requirement from the generated design.' })),
+  ];
+  const totalCost = bom.reduce((sum, row) => sum + (Number(row.unit_price_usd) || 0) * row.qty, 0);
+  const project = {
+    slug,
+    code: `GEN-${slug}`,
+    name: board.name || session.intent?.name || slug,
+    tagline: board.description || session.intent?.summary || session.prompt || '',
+    status: drc.total_violations || drc.unconnected || drc.parity ? 'designed-with-drc' : (session.pipeline?.status === 'done' ? 'designed' : 'concept'),
+    generated_by: session.intent?.designgraph ? 'Codex app-server + DesignGraph' : 'Builder template + DesignGraph',
+    spec: [
+      width && height ? { key: 'Board', code: 'XY', value: `${width} x ${height} mm` } : null,
+      layers ? { key: 'Layers', code: 'L', value: `${layers} layer` } : null,
+      { key: 'Pipeline', code: 'PIPE', value: session.pipeline?.status || session.status || 'not run' },
+      { key: 'Components', code: 'BOM', value: `${bom.length} rows / ${bom.reduce((sum, row) => sum + row.qty, 0)} placements` },
+      totalCost > 0 ? { key: 'Known BOM', code: 'COST', value: `$${totalCost.toFixed(2)} / unit`, note: 'Only rows matched to the local LCSC cache are priced.' } : null,
+      { key: 'DRC', code: 'DRC', value: `${drc.shorts} shorts / ${drc.unconnected} unconnected / ${drc.total_violations} violations` },
+      board.cartouche ? { key: 'Cartouche', code: 'ID', value: 'included' } : null,
+      board.includeMounting ? { key: 'Mounting', code: 'MH', value: 'included' } : null,
+    ].filter(Boolean),
+    feature: features,
+    bom,
+    drc,
+    wiring: {
+      notes: schematicArtifacts.length ? 'Generated KiCad schematic sheets from the DesignGraph export.' : 'No schematic SVG artifact has been emitted yet.',
+      sheets: schematicArtifacts.map((artifact) => ({ name: artifact.label || artifact.name, src: artifact.url })),
+    },
+    mech: {
+      notes: 'Generated artifacts from the local pipeline. Review DRC before fabrication.',
+      dimensions_mm: width && height ? [width, height] : null,
+      layers: layers || null,
+      glb: glb?.url,
+      pcb_top: top?.url,
+      pcb_bottom: bottom?.url,
+      copper_layers: all?.url,
+      enclosure: caseScad || caseSvg ? {
+        generator: 'TurboCase',
+        scad: caseScad?.url,
+        svg: caseSvg?.url,
+      } : null,
+    },
+    artifacts: publicArtifacts.map((artifact) => ({
+      kind: artifact.kind,
+      label: artifact.label,
+      name: artifact.name,
+      url: artifact.url,
+      size: artifact.size,
+    })),
+    status_done: [
+      session.intent ? { text: 'Intent parsed into a board-level DesignGraph request.' } : null,
+      session.design ? { text: 'DesignGraph TOML generated.' } : null,
+      session.pipeline?.status === 'done' ? { text: 'KiCad project, renders, and validation artifacts generated.' } : null,
+    ].filter(Boolean),
+    status_todo: [
+      drc.total_violations || drc.unconnected || drc.parity ? { text: 'Resolve DRC, unconnected, and schematic parity items before fabrication.' } : null,
+      bom.some((row) => !row.mpn && row.links?.length) ? { text: 'Choose exact manufacturer part numbers for generic passive and commodity rows.' } : null,
+      !glb ? { text: 'Emit a GLB render for default mechanical review.' } : null,
+    ].filter(Boolean),
+  };
+  try {
+    const manifestPath = join(session.dir, 'project.json');
+    writeFileSync(manifestPath, JSON.stringify(project, null, 2));
+    recordArtifact(session, { kind: 'project', label: 'Generated Project Manifest', path: manifestPath });
+  } catch {}
+  return project;
+}
+
 function runPipeline(session) {
   if (!session.design?.main || !existsSync(session.design.main)) {
     throw new Error('generate design before running the pipeline');
@@ -907,6 +1193,13 @@ const server = createServer(async (req, res) => {
           artifactCount: session.artifacts?.length || 0,
         }));
       return json(res, 200, { sessions: items });
+    }
+
+    const projectMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/project$/);
+    if (req.method === 'GET' && projectMatch) {
+      const session = sessions.get(projectMatch[1]);
+      if (!session) return json(res, 404, { error: 'session not found' });
+      return json(res, 200, generatedProjectForSession(session));
     }
 
     const sessionMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)$/);

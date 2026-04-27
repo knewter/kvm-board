@@ -156,6 +156,9 @@ import Layout from '../layouts/Layout.astro';
 
           <nav class="sticky top-16 z-10 -mx-6 px-6 bg-base-100/95 backdrop-blur border-b border-base-300 h-12 flex items-center gap-6 text-[0.55rem] font-bold uppercase tracking-[0.16em]">
             <a href="#builder-generated-viewer" class="opacity-45 hover:opacity-100 hover:text-primary">Viewer</a>
+            <a href="#builder-generated-info" class="opacity-45 hover:opacity-100 hover:text-primary">Info</a>
+            <a href="#builder-generated-bom" class="opacity-45 hover:opacity-100 hover:text-primary">BOM</a>
+            <a href="#builder-generated-drc" class="opacity-45 hover:opacity-100 hover:text-primary">DRC</a>
             <a href="#builder-generated-artifacts" class="opacity-45 hover:opacity-100 hover:text-primary">Artifacts</a>
             <a href="#builder-generated-intent" class="opacity-45 hover:opacity-100 hover:text-primary">Intent</a>
             <a href="#builder-generated-chat" class="opacity-45 hover:opacity-100 hover:text-primary">Conversation</a>
@@ -171,6 +174,21 @@ import Layout from '../layouts/Layout.astro';
               </div>
               <div id="builder-project-tabs" class="flex flex-wrap gap-2 p-3 border-b border-base-300 bg-base-100"></div>
               <div id="builder-project-panel"></div>
+            </section>
+
+            <section id="builder-generated-info" class="scroll-mt-32 border border-base-300">
+              <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Product Info</div>
+              <div id="builder-project-info" class="p-4"></div>
+            </section>
+
+            <section id="builder-generated-bom" class="scroll-mt-32 border border-base-300">
+              <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Components / Sourcing</div>
+              <div id="builder-project-bom"></div>
+            </section>
+
+            <section id="builder-generated-drc" class="scroll-mt-32 border border-base-300">
+              <div class="p-3 border-b border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Validation</div>
+              <div id="builder-project-drc" class="p-4"></div>
             </section>
 
             <section id="builder-generated-artifacts" class="scroll-mt-32 border border-base-300">
@@ -223,6 +241,9 @@ import Layout from '../layouts/Layout.astro';
     let activeTomlName = '';
     let glbImports = null;
     let glbCleanup = null;
+    let generatedProject = null;
+    let generatedProjectSessionId = '';
+    let generatedProjectLoading = false;
 
     const $ = (id) => document.getElementById(id);
     const statusEl = $('builder-status');
@@ -905,10 +926,32 @@ import Layout from '../layouts/Layout.astro';
       }
     }
 
-    function renderReadout(session) {
+    function activeGeneratedProject(session) {
+      return session?.id && generatedProjectSessionId === session.id ? generatedProject : null;
+    }
+
+    async function fetchGeneratedProject(session) {
+      if (!session?.id || generatedProjectLoading) return;
+      if (generatedProjectSessionId === session.id && generatedProject) return;
+      generatedProjectLoading = true;
+      generatedProjectSessionId = session.id;
+      generatedProject = null;
+      renderGeneratedProject();
+      try {
+        generatedProject = await getJson(`/api/sessions/${session.id}/project`);
+      } catch (err) {
+        addLog('error', `project manifest: ${err.message}`);
+      } finally {
+        generatedProjectLoading = false;
+        if ($('builder-project-dialog').open) renderGeneratedProject();
+      }
+    }
+
+    function renderReadout(session, project = null) {
       const host = $('builder-project-readout');
       const board = session?.design?.board || {};
-      const rows = [
+      const projectRows = project?.spec?.map((row) => [row.key, row.value]) || [];
+      const rows = projectRows.length ? projectRows : [
         ['Board', board.width && board.height ? `${board.width} x ${board.height} mm` : null],
         ['Layers', board.layers ? `${board.layers} layer` : null],
         ['Mounting', board.includeMounting ? 'included' : null],
@@ -921,9 +964,190 @@ import Layout from '../layouts/Layout.astro';
       for (const [label, value] of rows) {
         const row = document.createElement('div');
         row.className = 'flex items-baseline justify-between gap-3 border-b border-base-300/40 pb-2';
-        row.innerHTML = `<span class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50">${label}</span><span class="font-mono text-xs text-primary">${value}</span>`;
+        const l = document.createElement('span');
+        l.className = 'text-[0.55rem] uppercase tracking-[0.15em] opacity-50';
+        l.textContent = label;
+        const v = document.createElement('span');
+        v.className = 'font-mono text-xs text-primary text-right';
+        v.textContent = value;
+        row.append(l, v);
         host.appendChild(row);
       }
+    }
+
+    function renderProjectInfo(project, session) {
+      const host = $('builder-project-info');
+      host.innerHTML = '';
+      if (!project) {
+        host.innerHTML = `<div class="text-xs font-mono opacity-35">${generatedProjectLoading ? 'Building project manifest...' : 'No project manifest yet.'}</div>`;
+        return;
+      }
+      const shell = document.createElement('div');
+      shell.className = 'grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6';
+      const features = document.createElement('div');
+      features.className = 'grid sm:grid-cols-2 gap-3';
+      for (const feature of project.feature || []) {
+        const card = document.createElement('div');
+        card.className = 'border border-base-300 bg-base-100/70 p-3 min-h-28';
+        const title = document.createElement('div');
+        title.className = 'text-sm font-semibold';
+        title.textContent = feature.title;
+        const desc = document.createElement('div');
+        desc.className = 'text-[0.68rem] opacity-60 mt-2 leading-relaxed';
+        desc.textContent = feature.description || '';
+        card.append(title, desc);
+        features.appendChild(card);
+      }
+      if (!features.children.length) {
+        features.innerHTML = '<div class="text-xs font-mono opacity-35">No functional blocks were emitted by the agent.</div>';
+      }
+      const status = document.createElement('div');
+      status.className = 'border-t lg:border-t-0 lg:border-l border-base-300 pt-4 lg:pt-0 lg:pl-6 space-y-4';
+      const generated = document.createElement('div');
+      generated.innerHTML = `
+        <div class="text-[0.5rem] font-bold uppercase tracking-[0.18em] opacity-35 mb-2">Generated By</div>
+        <div class="font-mono text-xs text-primary">${project.generated_by || 'Builder'}</div>
+      `;
+      status.appendChild(generated);
+      const doneItems = [...(project.status_done || []), ...(project.status_todo || [])];
+      for (const item of doneItems) {
+        const row = document.createElement('div');
+        row.className = 'border-b border-base-300/50 pb-3 text-[0.68rem] opacity-70 leading-relaxed';
+        row.textContent = item.text;
+        status.appendChild(row);
+      }
+      shell.append(features, status);
+      host.appendChild(shell);
+    }
+
+    function stockClass(stock) {
+      if (stock === 'in') return 'text-success border-success/40 bg-success/10';
+      if (stock === 'low') return 'text-warning border-warning/40 bg-warning/10';
+      if (stock === 'oos') return 'text-error border-error/40 bg-error/10';
+      return 'opacity-40 border-base-300';
+    }
+
+    function stockLabel(stock) {
+      if (stock === 'in') return 'In stock';
+      if (stock === 'low') return 'Low';
+      if (stock === 'oos') return 'Out';
+      return 'Unknown';
+    }
+
+    function renderProjectBom(project) {
+      const host = $('builder-project-bom');
+      host.innerHTML = '';
+      if (!project) {
+        host.innerHTML = `<div class="p-4 text-xs font-mono opacity-35">${generatedProjectLoading ? 'Resolving components...' : 'No component data yet.'}</div>`;
+        return;
+      }
+      const rows = project.bom || [];
+      if (!rows.length) {
+        host.innerHTML = '<div class="p-4 text-xs font-mono opacity-35">No components were parsed from generated TOML.</div>';
+        return;
+      }
+      const total = rows.reduce((sum, row) => sum + (Number(row.unit_price_usd) || 0) * row.qty, 0);
+      const summary = document.createElement('div');
+      summary.className = 'p-4 border-b border-base-300 flex flex-wrap items-center justify-between gap-3';
+      summary.innerHTML = `
+        <div class="text-sm opacity-70">${rows.length} BOM rows · ${rows.reduce((s, r) => s + r.qty, 0)} placed components</div>
+        <div class="font-mono text-xs text-primary">${total > 0 ? `$${total.toFixed(2)} known cached unit cost` : 'supplier search links only'}</div>
+      `;
+      host.appendChild(summary);
+      const list = document.createElement('div');
+      list.className = 'divide-y divide-base-300';
+      for (const row of rows) {
+        const item = document.createElement('div');
+        item.className = 'grid lg:grid-cols-[90px_minmax(0,1fr)_190px] gap-4 p-4';
+        const refs = document.createElement('div');
+        refs.className = 'font-mono text-xs text-primary break-words';
+        refs.textContent = row.ref || row.refs?.join(', ') || '';
+        const main = document.createElement('div');
+        main.className = 'min-w-0';
+        const title = document.createElement('div');
+        title.className = 'font-semibold text-sm';
+        title.textContent = row.mpn || row.value || row.description || row.category || 'Component';
+        const meta = document.createElement('div');
+        meta.className = 'text-[0.68rem] opacity-55 mt-1 leading-relaxed';
+        meta.textContent = [row.description, row.category, row.package, row.footprint].filter(Boolean).join(' · ');
+        const links = document.createElement('div');
+        links.className = 'flex flex-wrap gap-2 mt-3';
+        for (const link of row.links || []) {
+          const a = document.createElement('a');
+          a.href = link.url;
+          a.target = '_blank';
+          a.rel = 'noreferrer';
+          a.className = `px-2 py-1 border text-[0.52rem] font-bold uppercase tracking-[0.12em] hover:text-primary hover:border-primary ${link.exact ? 'border-primary/50 text-primary' : 'border-base-300 opacity-70'}`;
+          a.textContent = link.label;
+          links.appendChild(a);
+        }
+        main.append(title, meta, links);
+        const side = document.createElement('div');
+        side.className = 'lg:text-right space-y-2';
+        const qty = document.createElement('div');
+        qty.className = 'font-mono text-xs';
+        qty.textContent = `qty ${row.qty}`;
+        const stock = document.createElement('div');
+        stock.className = `inline-block border px-2 py-0.5 text-[0.52rem] font-bold uppercase tracking-[0.12em] ${stockClass(row.stock)}`;
+        stock.textContent = row.stock_qty != null ? `${stockLabel(row.stock)} · ${row.stock_qty}` : stockLabel(row.stock);
+        const price = document.createElement('div');
+        price.className = 'font-mono text-[0.68rem] opacity-60';
+        price.textContent = row.unit_price_usd != null ? `$${Number(row.unit_price_usd).toFixed(4)} ea` : 'unpriced';
+        side.append(qty, stock, price);
+        item.append(refs, main, side);
+        list.appendChild(item);
+      }
+      host.appendChild(list);
+    }
+
+    function renderProjectDrc(project) {
+      const host = $('builder-project-drc');
+      host.innerHTML = '';
+      if (!project) {
+        host.innerHTML = `<div class="text-xs font-mono opacity-35">${generatedProjectLoading ? 'Loading DRC summary...' : 'No DRC summary yet.'}</div>`;
+        return;
+      }
+      const drc = project.drc || {};
+      const stats = [
+        ['Shorts', drc.shorts ?? 0],
+        ['Unconnected', drc.unconnected ?? 0],
+        ['Parity', drc.parity ?? 0],
+        ['Violations', drc.total_violations ?? 0],
+      ];
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4';
+      for (const [label, value] of stats) {
+        const box = document.createElement('div');
+        const ok = Number(value) === 0;
+        box.className = `border p-3 ${ok ? 'border-success/30 bg-success/5' : 'border-error/40 bg-error/10'}`;
+        box.innerHTML = `
+          <div class="text-[0.5rem] font-bold uppercase tracking-[0.16em] opacity-45">${label}</div>
+          <div class="font-mono text-lg mt-1 ${ok ? 'text-success' : 'text-error'}">${value}</div>
+        `;
+        grid.appendChild(box);
+      }
+      host.appendChild(grid);
+      const types = drc.by_type || [];
+      if (!types.length) {
+        const clean = document.createElement('div');
+        clean.className = 'text-xs opacity-55';
+        clean.textContent = 'No DRC violation groups were reported.';
+        host.appendChild(clean);
+        return;
+      }
+      const list = document.createElement('div');
+      list.className = 'divide-y divide-base-300 border border-base-300';
+      for (const item of types.slice(0, 12)) {
+        const row = document.createElement('div');
+        row.className = 'grid md:grid-cols-[80px_150px_1fr] gap-3 p-3 text-xs';
+        row.innerHTML = `
+          <div class="font-mono text-primary">${item.count}</div>
+          <div class="font-mono opacity-65">${item.type}</div>
+          <div class="opacity-65">${item.description}</div>
+        `;
+        list.appendChild(row);
+      }
+      host.appendChild(list);
     }
 
     function renderProjectArtifacts(session) {
@@ -975,18 +1199,22 @@ import Layout from '../layouts/Layout.astro';
     function renderGeneratedProject() {
       const session = currentSession;
       if (!session) return;
-      const name = boardName(session);
-      $('builder-project-code').textContent = session.design?.slug || session.id;
+      const project = activeGeneratedProject(session);
+      const name = project?.name || boardName(session);
+      $('builder-project-code').textContent = project?.code || session.design?.slug || session.id;
       $('builder-project-title').textContent = name;
       $('builder-project-heading').textContent = name;
-      $('builder-project-description').textContent = boardDescription(session);
-      $('builder-project-status').textContent = session.pipeline?.status || session.status || 'local';
+      $('builder-project-description').textContent = project?.tagline || boardDescription(session);
+      $('builder-project-status').textContent = project?.status || session.pipeline?.status || session.status || 'local';
       $('builder-project-viewer-meta').textContent = session.pipeline
         ? `${session.pipeline.status}${session.pipelineStale ? ' · stale' : ''}`
         : 'no board';
       $('builder-project-intent').textContent = session.intent ? JSON.stringify(session.intent, null, 2) : '';
-      renderReadout(session);
+      renderReadout(session, project);
       renderProjectTabs(session);
+      renderProjectInfo(project, session);
+      renderProjectBom(project);
+      renderProjectDrc(project);
       renderProjectArtifacts(session);
       renderProjectConversation(session);
     }
@@ -996,6 +1224,7 @@ import Layout from '../layouts/Layout.astro';
       const dialog = $('builder-project-dialog');
       if (!dialog.open) dialog.showModal();
       renderGeneratedProject();
+      fetchGeneratedProject(currentSession);
     }
 
     async function refreshHealth() {
@@ -1026,7 +1255,10 @@ import Layout from '../layouts/Layout.astro';
       renderConversation(session);
       renderBuildStages(session);
       renderBoardPreview(session);
-      if ($('builder-project-dialog').open) renderGeneratedProject();
+      if ($('builder-project-dialog').open) {
+        renderGeneratedProject();
+        fetchGeneratedProject(session);
+      }
       const artifacts = $('artifacts');
       artifacts.innerHTML = '';
       for (const artifact of session?.artifacts || []) {
