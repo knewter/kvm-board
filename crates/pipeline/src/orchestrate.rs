@@ -30,6 +30,46 @@ use crate::feedback::{
 use crate::finalize::finalize_pcb;
 use crate::pcb_io::{apply_placement, build_placer_input, extract_footprint_extents};
 
+fn repo_relative(rel: &str) -> PathBuf {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest)
+        .join(rel)
+}
+
+fn with_kicad_model_env(command: &mut Command) -> &mut Command {
+    command.env("KVM_LOCAL_3DMODEL_DIR", repo_relative("hardware/3dmodels"));
+    if std::env::var_os("KICAD9_3DMODEL_DIR").is_none() {
+        command.env("KICAD9_3DMODEL_DIR", "/usr/share/kicad/3dmodels");
+    }
+    command
+}
+
+fn prepare_pcb_for_viewer_exports(pcb_path: &Path, board_name: &str) {
+    let pcb = pcb_path.to_string_lossy().to_string();
+
+    let patch_script = repo_relative("scripts/kicad/patch_local_3d_models.py");
+    if patch_script.exists() {
+        let _ = Command::new("uv")
+            .args(["run", patch_script.to_str().unwrap_or_default(), &pcb])
+            .status();
+    }
+
+    let cartouche_script = repo_relative("scripts/kicad/add_cartouche.py");
+    if cartouche_script.exists() {
+        let _ = Command::new("uv")
+            .args([
+                "run",
+                cartouche_script.to_str().unwrap_or_default(),
+                &pcb,
+                board_name,
+            ])
+            .status();
+    }
+}
+
 /// Pipeline configuration.
 #[derive(Debug, Clone)]
 pub struct PipelineConfig {
@@ -1340,7 +1380,8 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
         args.extend_from_slice(extra);
         args.push(pcb);
 
-        match Command::new("kicad-cli").args(&args).output() {
+        let mut command = Command::new("kicad-cli");
+        match with_kicad_model_env(&mut command).args(&args).output() {
             Ok(o) if o.status.success() => {
                 eprintln!("  render: {} written", name);
             }
@@ -1377,7 +1418,8 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
 
     for (layer, filename) in &individual_layers {
         let out = site_pcb_dir.join(filename.as_str());
-        match Command::new("kicad-cli")
+        let mut command = Command::new("kicad-cli");
+        match with_kicad_model_env(&mut command)
             .args([
                 "pcb",
                 "export",
@@ -1406,7 +1448,8 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
     // 3D renders: top + bottom PNG via kicad-cli pcb render
     for (side_name, output_name) in &[("top", "pcb-3d-top.png"), ("bottom", "pcb-3d-bottom.png")] {
         let out = site_pcb_dir.join(output_name);
-        match Command::new("kicad-cli")
+        let mut command = Command::new("kicad-cli");
+        match with_kicad_model_env(&mut command)
             .args([
                 "pcb",
                 "render",
@@ -1456,7 +1499,8 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
             .unwrap_or_else(|| "kvm-board.glb".to_string())
     };
     let glb_out = site_pcb_dir.join(&glb_filename);
-    match Command::new("kicad-cli")
+    let mut command = Command::new("kicad-cli");
+    match with_kicad_model_env(&mut command)
         .args([
             "pcb",
             "export",
@@ -2973,7 +3017,9 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 eprintln!("  warn: failed to write router failures: {e}");
             }
 
-            // Generate board renders for the dev site
+            // Generate board renders for the dev site. The viewer exports
+            // need the same post-pipeline artifacts as the final PCB file.
+            prepare_pcb_for_viewer_exports(&round_pcb, &design.board.name);
             generate_renders(&round_pcb, &site_pcb, design.board.stackup.as_ref());
 
             // Export schematics on the first round only

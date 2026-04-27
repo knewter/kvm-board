@@ -428,16 +428,41 @@ import Layout from '../layouts/Layout.astro';
     async function renderDrcSummary(session) {
       const summary = $('drc-summary');
       summary.textContent = '';
+      summary.title = '';
       const drc = artifactByName(session, ['drc-results.json', `${session?.design?.slug || 'board'}.drc.json`])
         || (session?.artifacts || []).find((artifact) => artifact.kind === 'drc' && artifact.exists);
       if (!drc) return;
       try {
         const data = await fetch(artifactUrl(drc) + `?t=${Date.now()}`).then((r) => r.json());
-        const violations = data.violations || data.items || [];
-        const shorts = JSON.stringify(data).match(/short/gi)?.length ?? 0;
-        summary.textContent = Array.isArray(violations)
-          ? `${violations.length} DRC items`
-          : `${shorts} short refs`;
+        const violations = Array.isArray(data.violations)
+          ? data.violations
+          : (Array.isArray(data.items) ? data.items : []);
+        const unconnected = Array.isArray(data.unconnected_items) ? data.unconnected_items : [];
+        const textFor = (item) => `${item?.type || ''} ${item?.description || ''} ${item?.message || ''}`;
+        const shorts = violations.filter((item) => /\bshort|shorted/i.test(textFor(item))).length;
+        const clearance = violations.filter((item) => /clearance|solder.?mask.?bridge/i.test(textFor(item))).length;
+        const errors = violations.filter((item) => `${item?.severity || ''}`.toLowerCase() === 'error').length;
+        const warnings = violations.filter((item) => `${item?.severity || ''}`.toLowerCase() === 'warning').length;
+        const typeCounts = new Map();
+        violations.forEach((item) => {
+          const type = item?.type || item?.description || 'DRC';
+          typeCounts.set(type, (typeCounts.get(type) || 0) + 1);
+        });
+        const topTypes = [...typeCounts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([type, count]) => `${count} ${String(type).replace(/_/g, ' ')}`);
+        summary.textContent = [
+          `${violations.length} DRC`,
+          `${shorts} shorts`,
+          `${clearance} clearance`,
+          `${unconnected.length} unconnected`,
+          errors ? `${errors} errors` : null,
+          warnings ? `${warnings} warnings` : null,
+        ].filter(Boolean).join(' · ');
+        summary.title = topTypes.length ? `Top DRC: ${topTypes.join(', ')}` : 'No DRC violations reported';
+        summary.classList.toggle('text-red-300', violations.length > 0 || unconnected.length > 0);
+        summary.classList.toggle('opacity-50', violations.length === 0 && unconnected.length === 0);
       } catch {
         summary.textContent = 'DRC ready';
       }

@@ -305,17 +305,32 @@ pins = []
 `;
 }
 
-function mountingHolePositions(board) {
+function mountingHolePositions(board, mode) {
   const edgeInset = Math.min(board.width, board.height) < 35 ? 3 : 5;
   const visualRadius = 5;
   const cartoucheLeft = board.width * 0.6 - 0.5;
+  const topY = Math.min(board.height - edgeInset, Math.max(edgeInset, 12));
+  const rightY = mode === 'relay'
+    ? Math.min(board.height - edgeInset, Math.max(topY + visualRadius + 2, board.height * 0.5))
+    : topY;
   const safeBottomRightX = Math.max(
     edgeInset,
     Math.min(board.width - edgeInset, cartoucheLeft - visualRadius - 1)
   );
+  if (mode === 'relay') {
+    return {
+      // The relay starter has USB on the top edge and logic/output terminals
+      // near the upper left/right edges, so use a top-center mount instead of
+      // forcing a corner hole through those connector courtyards.
+      MH1: [board.width * 0.5, edgeInset],
+      MH2: [board.width - edgeInset, rightY],
+      MH3: [edgeInset, board.height - edgeInset],
+      MH4: [safeBottomRightX, board.height - edgeInset],
+    };
+  }
   return {
-    MH1: [edgeInset, edgeInset],
-    MH2: [board.width - edgeInset, edgeInset],
+    MH1: [edgeInset, topY],
+    MH2: [board.width - edgeInset, rightY],
     MH3: [edgeInset, board.height - edgeInset],
     // Keep the fourth mounting hole clear of the engineering cartouche. On
     // small boards this deliberately lands left of the title block instead of
@@ -353,7 +368,7 @@ footprint = "MountingHole:MountingHole_${drill}"
 }
 
 function constraintsToml(board, mode) {
-  const holes = mountingHolePositions(board);
+  const holes = mountingHolePositions(board, mode);
   const fixed = board.includeMounting
     ? `
 [[fixed]]
@@ -390,7 +405,7 @@ ref = "gen.J3"
 side = "right"
 align = "flush"
 label = "OUT"
-rotation = 270
+rotation = 90
 `
     : `
 [[edges]]
