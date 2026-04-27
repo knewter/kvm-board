@@ -361,6 +361,23 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
         const pcbTopY = floorY - pcbZ_mm - pcbT;
         const pcbBotY = floorY - pcbZ_mm;
 
+        // Side-profile wall cutouts: left/right edge connectors poke through
+        // the side walls. We project them as a Z-range above the PCB.
+        const sideEdgeHeight = totalH * 0.45;
+        const leftSideEdges = (project.edges ?? []).filter(e => e.side === 'left');
+        const rightSideEdges = (project.edges ?? []).filter(e => e.side === 'right');
+        const sideCutTop = pcbTopY - sideEdgeHeight;
+        const sideCutBot = pcbTopY;
+        function sideWallSegs(hasCut) {
+          if (!hasCut) return [[0, floorY]];
+          const segs = [];
+          if (sideCutTop > 0) segs.push([0, sideCutTop]);
+          if (sideCutBot < floorY) segs.push([sideCutBot, floorY]);
+          return segs;
+        }
+        const leftWallSegs = sideWallSegs(leftSideEdges.length > 0);
+        const rightWallSegs = sideWallSegs(rightSideEdges.length > 0);
+
         return (
           <div class="mt-6 border border-base-300">
             <div class="flex items-center justify-between p-3 border-b border-base-300">
@@ -430,9 +447,20 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                 <svg viewBox={sideVb} preserveAspectRatio="xMidYMid meet" class="w-full block" style={`aspect-ratio: ${sideVbW / sideVbH}; max-height: 480px;`}>
                   {/* Floor */}
                   <line x1={ex0} y1={floorY} x2={ex1} y2={floorY} stroke={stroke} stroke-width={mar * 0.08} />
-                  {/* Walls (left + right) */}
-                  <line x1={ex0} y1={floorY} x2={ex0} y2={0} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
-                  <line x1={ex1} y1={floorY} x2={ex1} y2={0} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
+                  {/* Walls (left + right), with cutouts for left/right edge connectors */}
+                  {leftWallSegs.map(([s, e]) => (
+                    <line x1={ex0} y1={s} x2={ex0} y2={e} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
+                  ))}
+                  {rightWallSegs.map(([s, e]) => (
+                    <line x1={ex1} y1={s} x2={ex1} y2={e} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
+                  ))}
+                  {/* Tab on outside of wall to mark left/right cutouts */}
+                  {leftSideEdges.length > 0 && (
+                    <rect x={ex0 - mar * 0.6} y={sideCutTop} width={mar * 0.6} height={sideCutBot - sideCutTop} fill={cutColor} opacity="0.6" />
+                  )}
+                  {rightSideEdges.length > 0 && (
+                    <rect x={ex1} y={sideCutTop} width={mar * 0.6} height={sideCutBot - sideCutTop} fill={cutColor} opacity="0.6" />
+                  )}
                   {/* Lid (dashed) */}
                   <line x1={ex0} y1={0} x2={ex1} y2={0} stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.2} ${mar * 0.4}`} opacity="0.6" />
                   {/* Mounting standoffs (vertical pillars under the PCB) */}
