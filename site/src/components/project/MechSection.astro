@@ -951,19 +951,22 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
 
           function fitCamera(viewer, model) {
             const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
             const center = box.getCenter(new THREE.Vector3());
             model.position.sub(center);
-            const sphere = box.getBoundingSphere(new THREE.Sphere());
-            const radius = sphere.radius;
-            const fov = THREE.MathUtils.degToRad(viewer.camera.fov);
-            const dist = (radius / Math.sin(fov / 2)) * 1.25;
-            viewer.camera.position.set(radius * 0.15, dist * 0.45, dist * 0.78);
-            viewer.camera.near = Math.max(radius * 0.001, 0.001);
-            viewer.camera.far = radius * 100;
+            const maxDim = Math.max(size.x, size.y, size.z, 1);
+            const vFov = THREE.MathUtils.degToRad(viewer.camera.fov);
+            const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(viewer.camera.aspect, 0.1));
+            const distX = size.x / (2 * Math.tan(hFov / 2));
+            const distY = size.y / (2 * Math.tan(vFov / 2));
+            const dist = Math.max(distX, distY, size.z * 2, maxDim * 0.55) * 1.08;
+            viewer.camera.position.copy(new THREE.Vector3(0.24, 0.48, 0.84).normalize().multiplyScalar(dist));
+            viewer.camera.near = Math.max(maxDim * 0.001, 0.001);
+            viewer.camera.far = maxDim * 120;
             viewer.camera.updateProjectionMatrix();
             viewer.controls.target.set(0, 0, 0);
-            viewer.controls.minDistance = dist * 0.25;
-            viewer.controls.maxDistance = dist * 2.5;
+            viewer.controls.minDistance = dist * 0.12;
+            viewer.controls.maxDistance = dist * 4;
             viewer.controls.update();
           }
 
