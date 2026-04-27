@@ -1206,9 +1206,32 @@ fn write_progress(
     }
 }
 
-/// Resolve the site/public/pcb directory relative to the workspace root.
+/// Resolve the site/public/<slug> directory relative to the workspace root.
+///
+/// kvm-board (`hardware/design/kehvm.toml`) → `<workspace>/site/public/pcb`
+/// Sub-projects (`hardware/design/<slug>/main.toml`) → `<workspace>/site/public/<slug>`
 fn resolve_site_pcb_dir(design_path: &Path) -> PathBuf {
-    // design_path is typically: <workspace>/hardware/design/kehvm.toml
+    let project_dir = design_path.parent().unwrap_or(Path::new("."));
+    let main_toml = project_dir.join("main.toml");
+    let is_subproject = main_toml.exists()
+        && project_dir
+            .parent()
+            .and_then(|p| p.file_name())
+            .map(|n| n == "design")
+            .unwrap_or(false);
+    if is_subproject {
+        let workspace = project_dir
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .unwrap_or(Path::new("."));
+        let slug = project_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("project");
+        return workspace.join("site/public").join(slug);
+    }
+    // Legacy kvm-board layout: `hardware/design/kehvm.toml` (no per-project dir).
     design_path
         .parent()
         .and_then(|p| p.parent())
