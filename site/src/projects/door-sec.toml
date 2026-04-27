@@ -97,6 +97,15 @@ glb = "/door-sec/door-sec.glb"
 dimensions_mm = [80, 100]
 layers = 2
 
+[mech.enclosure]
+margin_mm = 4
+height_mm = 22
+pcb_thickness_mm = 1.6
+mount_inset_mm = 5
+mount_dia_mm = 8
+hole_dia_mm = 3.2
+notes = "Suggested enclosure footprint: PCB outline + 4mm wall clearance, four M3 standoffs at corners. Top cover should clear the 12V terminal block screws (≈10mm above PCB)."
+
 [[mech.xray]]
 id = "fsilk"
 label = "F.Silkscreen"

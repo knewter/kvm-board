@@ -81,6 +81,16 @@ export interface XrayLayer {
   locked?: boolean;
 }
 
+export interface Enclosure {
+  margin_mm?: number;        // outward offset from PCB outline
+  height_mm?: number;        // total enclosure height
+  pcb_thickness_mm?: number; // PCB thickness for visual scale
+  mount_inset_mm?: number;   // distance from corner to mounting standoff center
+  mount_dia_mm?: number;     // mounting standoff outer diameter
+  hole_dia_mm?: number;      // mounting hole through-bore
+  notes?: string;
+}
+
 export interface Mech {
   notes?: string;
   pcb_top?: string;
@@ -90,6 +100,7 @@ export interface Mech {
   dimensions_mm?: [number, number];
   layers?: number;
   xray?: XrayLayer[];
+  enclosure?: Enclosure;
 }
 
 export interface ComponentPlacement {

@@ -233,6 +233,59 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
         </div>
       )}
 
+      {project.placement && mech?.enclosure && (() => {
+        const b = project.placement.board;
+        const enc = mech.enclosure;
+        const mar = enc.margin_mm ?? 3;
+        const inset = enc.mount_inset_mm ?? 4;
+        const standoffR = (enc.mount_dia_mm ?? 6) / 2;
+        const holeR = (enc.hole_dia_mm ?? 3.2) / 2;
+        const stroke = '#a3d977';
+        const ex0 = b.x_min - mar, ex1 = b.x_max + mar;
+        const ey0 = b.y_min - mar, ey1 = b.y_max + mar;
+        const pad = mar * 2.5;
+        const vb = `${ex0 - pad} ${ey0 - pad} ${ex1 - ex0 + 2 * pad} ${ey1 - ey0 + 2 * pad}`;
+        const corners = [
+          [ex0 + inset, ey0 + inset],
+          [ex1 - inset, ey0 + inset],
+          [ex0 + inset, ey1 - inset],
+          [ex1 - inset, ey1 - inset],
+        ];
+        return (
+          <div class="mt-6 border border-base-300">
+            <div class="flex items-center justify-between p-3 border-b border-base-300">
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Enclosure (suggested)</div>
+              <div class="text-[0.55rem] uppercase tracking-[0.1em] opacity-40">
+                {`+${mar}mm margin`}
+                {enc.height_mm && ` · ${enc.height_mm}mm tall`}
+                {enc.mount_dia_mm && ` · ${enc.mount_dia_mm}mm standoffs`}
+              </div>
+            </div>
+            <div class="relative bg-base-200">
+              <svg viewBox={vb} preserveAspectRatio="xMidYMid meet" class="w-full block" style={`aspect-ratio: ${(ex1 - ex0 + 2 * pad) / (ey1 - ey0 + 2 * pad)}; max-height: 540px;`}>
+                {/* Enclosure outer wall */}
+                <rect x={ex0} y={ey0} width={ex1 - ex0} height={ey1 - ey0} fill="none" stroke={stroke} stroke-width={mar * 0.08} stroke-dasharray={`${mar * 0.4} ${mar * 0.2}`} />
+                {/* PCB outline */}
+                <rect x={b.x_min} y={b.y_min} width={b.width} height={b.height} fill="#0d2119" stroke="#7a9c64" stroke-width={mar * 0.04} />
+                {/* Mounting standoffs */}
+                {corners.map(([cx, cy]) => (
+                  <g>
+                    <circle cx={cx} cy={cy} r={standoffR} fill="#244a30" stroke={stroke} stroke-width={mar * 0.04} />
+                    <circle cx={cx} cy={cy} r={holeR} fill="#000" />
+                  </g>
+                ))}
+                {/* Margin fill (subtle) */}
+                <path d={`M${ex0},${ey0} L${ex1},${ey0} L${ex1},${ey1} L${ex0},${ey1} Z M${b.x_min},${b.y_min} L${b.x_min},${b.y_max} L${b.x_max},${b.y_max} L${b.x_max},${b.y_min} Z`} fill={stroke} fill-rule="evenodd" opacity="0.06" />
+                {/* Dimension labels */}
+                <text x={(ex0 + ex1) / 2} y={ey0 - mar * 0.3} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm</text>
+                <text x={ex1 + mar * 0.4} y={(ey0 + ey1) / 2} text-anchor="start" dominant-baseline="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`} transform={`rotate(90 ${ex1 + mar * 0.4} ${(ey0 + ey1) / 2})`}>{(ey1 - ey0).toFixed(1)} mm</text>
+              </svg>
+              {enc.notes && <div class="text-[0.65rem] opacity-60 leading-relaxed p-3 border-t border-base-300">{enc.notes}</div>}
+            </div>
+          </div>
+        );
+      })()}
+
       {mech?.glb && (
         <div class="mt-6 border border-base-300">
           <div class="flex items-center justify-between p-3 border-b border-base-300">
