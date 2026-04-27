@@ -1,9 +1,12 @@
 # pd-trigger placement constraints
 # Pin connectors to board edges so cables / wires can be inserted from outside.
 #
+# Phoenix MPT_2P horizontal: at rot 0 the wire-entry face is at +Y.
+# Conventions: top=180, bottom=0, left=90, right=270.
+#
 # `side`     — which board edge (top/bottom/left/right)
 # `align`    — pcb_edge_marker (overhang past edge), flush, inset, center
-# `rotation` — explicit rotation in degrees (otherwise derived from `side`)
+# `rotation` — explicit rotation in degrees
 
 [[edges]]
 ref = "pd.J1"
@@ -19,6 +22,7 @@ ref = "pd.J2"
 side = "bottom"
 align = "flush"
 label = "VOUT"
-# Phoenix MPT_2P horizontal: at rot 0 the wire-entry triangle is at -Y.
-# For wires to exit the BOTTOM board edge (board +Y direction), rotate 180°.
-rotation = 180
+# Phoenix MPT_2P horizontal silk shows wire-entry openings on the +Y face
+# at rot 0 (silk breaks at y=+2.6). To send wires off the BOTTOM board edge
+# (which is the +Y direction in board coordinates), keep rot 0.
+rotation = 0

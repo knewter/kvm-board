@@ -1,6 +1,5 @@
 # greenhouse-ctl edge constraints
-# Phoenix MPT_2P horizontal: at rot 0 the wire-entry face is at -Y.
-# top: rot 0 · bottom: 180 · left: 270 · right: 90.
+# Phoenix wire-entry conventions: top=180, bottom=0, left=90, right=270.
 
 [[edges]]
 ref = "gh.J1"
@@ -19,18 +18,18 @@ ref = "gh.J3"   # 12V_IN
 side = "top"
 align = "flush"
 label = "12V"
-rotation = 0
+rotation = 180
 
 [[edges]]
 ref = "gh.J4"   # FAN_OUT
 side = "bottom"
 align = "flush"
 label = "FAN"
-rotation = 180
+rotation = 0
 
 [[edges]]
 ref = "gh.J5"   # PUMP_OUT
 side = "bottom"
 align = "flush"
 label = "PUMP"
-rotation = 180
+rotation = 0

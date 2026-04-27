@@ -1,25 +1,21 @@
 {
   "counts_by_kind": {
-    "main_route_failed": 6,
-    "ripup_exhausted": 2
+    "main_route_failed": 3
   },
-  "failed_nets": [
-    "/rl/K1_NO",
-    "/rl/K2_NO"
-  ],
-  "failure_record_count": 8,
-  "fragment_nets": 14,
+  "failed_nets": [],
+  "failure_record_count": 3,
+  "fragment_nets": 9,
   "records": [
     {
       "blockers": [],
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
       "location": {
-        "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
+        "layer": 0,
+        "x": 26.9488,
+        "y": 32.838
       },
-      "net_name": "/rl/K1_NO",
+      "net_name": "/ds/LED_RES_TO_LED_A",
       "stage": "pathfinder.order0.pass4"
     },
     {
@@ -27,23 +23,11 @@
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
       "location": {
-        "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
+        "layer": 0,
+        "x": 26.9488,
+        "y": 32.838
       },
-      "net_name": "/rl/K2_NO",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
-      },
-      "net_name": "/rl/K1_NO",
+      "net_name": "/ds/LED_RES_TO_LED_A",
       "stage": "pathfinder.order1.pass4"
     },
     {
@@ -51,101 +35,12 @@
       "detail": "all 1 branch(es) failed to route",
       "kind": "main_route_failed",
       "location": {
-        "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
+        "layer": 0,
+        "x": 26.9488,
+        "y": 32.838
       },
-      "net_name": "/rl/K2_NO",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
-      },
-      "net_name": "/rl/K1_NO",
+      "net_name": "/ds/LED_RES_TO_LED_A",
       "stage": "pathfinder.order2.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
-      },
-      "net_name": "/rl/K2_NO",
-      "stage": "pathfinder.order2.pass4"
-    },
-    {
-      "blockers": [
-        "/rl/K1_NC",
-        "/rl/K1_LOW",
-        "/rl/K1_NC",
-        "",
-        "5V",
-        "/rl/K1_NC",
-        "/rl/K1_COM",
-        "/rl/K1_LOW",
-        "",
-        "5V",
-        "/rl/K1_LOW",
-        "/rl/K1_COM",
-        "",
-        "5V",
-        "/rl/K1_COM"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
-      },
-      "net_name": "/rl/K1_NO",
-      "stage": "ripup.iter0"
-    },
-    {
-      "blockers": [
-        "/rl/K2_NC",
-        "/rl/K2_COM",
-        "/rl/K2_NC",
-        "",
-        "5V",
-        "/rl/K2_NC",
-        "/rl/U2_OUT_TO_GATE2",
-        "/rl/K2_NC",
-        "GND",
-        "/rl/K2_COM",
-        "",
-        "5V",
-        "/rl/K2_COM",
-        "/rl/U2_OUT_TO_GATE2",
-        "/rl/K2_COM",
-        "GND",
-        "",
-        "5V",
-        "/rl/U2_OUT_TO_GATE2",
-        "",
-        "5V",
-        "GND",
-        "/rl/U2_OUT_TO_GATE2",
-        "GND"
-      ],
-      "detail": "single+multi blocker search exhausted",
-      "kind": "ripup_exhausted",
-      "location": {
-        "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
-      },
-      "net_name": "/rl/K2_NO",
-      "stage": "ripup.iter0"
     }
   ]
 }

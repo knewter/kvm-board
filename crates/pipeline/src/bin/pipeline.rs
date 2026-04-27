@@ -162,6 +162,35 @@ fn finalize_artifacts(pcb_path: &Path, design: &designgraph::model::DesignGraph)
             ])
             .status();
     }
+
+    // 3. Refresh per-board placement.json so the Component Map on the site
+    //    reflects the actual placed components after the latest pipeline run.
+    let extract = repo_relative("scripts/kicad/extract_placement.py");
+    let placement_dst = repo_relative("site/src/projects").join(format!(
+        "{}-placement.json",
+        design.board.name
+    ));
+    if extract.exists() && placement_dst.parent().map(|p| p.exists()).unwrap_or(false) {
+        match Command::new("uv")
+            .args(["run", extract.to_str().unwrap_or_default(), &pcb_str])
+            .output()
+        {
+            Ok(o) if o.status.success() => {
+                if let Err(e) = std::fs::write(&placement_dst, &o.stdout) {
+                    eprintln!("  warn: failed to write {}: {e}", placement_dst.display());
+                } else {
+                    eprintln!("  refreshed {}", placement_dst.display());
+                }
+            }
+            Ok(o) => {
+                eprintln!(
+                    "  warn: extract_placement.py failed (exit {})",
+                    o.status
+                );
+            }
+            Err(e) => eprintln!("  warn: failed to invoke extract_placement.py: {e}"),
+        }
+    }
 }
 
 fn repo_relative(rel: &str) -> PathBuf {

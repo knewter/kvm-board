@@ -1,4 +1,11 @@
-# door-sec edge constraints — pin headers on side edges, terminal blocks on bottom
+# door-sec edge constraints — pin headers on side edges, terminal blocks at top/bottom
+#
+# Phoenix MPT_2P horizontal: at rot 0 the wire-entry face is at +Y (south).
+# Conventions for off-board wire direction:
+#   top    edge → rot 180  (wire face at -Y, north)
+#   bottom edge → rot 0    (wire face at +Y, south)
+#   left   edge → rot 90   (wire face at -X, west)
+#   right  edge → rot 270  (wire face at +X, east)
 
 [[edges]]
 ref = "ds.J1"   # ESP32 header L
@@ -17,18 +24,18 @@ ref = "ds.J3"   # 12V_IN
 side = "top"
 align = "flush"
 label = "12V"
-rotation = 0     # Phoenix wire entry at -Y default → faces top edge
+rotation = 180
 
 [[edges]]
 ref = "ds.J4"   # LATCH_OUT
 side = "bottom"
 align = "flush"
 label = "LATCH"
-rotation = 180   # Phoenix wire entry at -Y → +Y after 180° → faces bottom edge
+rotation = 0
 
 [[edges]]
 ref = "ds.J5"   # REED_IN
 side = "bottom"
 align = "flush"
 label = "REED"
-rotation = 180
+rotation = 0

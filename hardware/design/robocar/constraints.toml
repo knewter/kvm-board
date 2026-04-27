@@ -1,5 +1,5 @@
 # robocar edge constraints
-# Phoenix wire-entry conventions: top=0, bottom=180, left=270, right=90.
+# Phoenix wire-entry conventions: top=180, bottom=0, left=90, right=270.
 
 [[edges]]
 ref = "rc.J1"   # Pico header L
@@ -18,11 +18,11 @@ ref = "rc.J3"   # VBAT_IN
 side = "top"
 align = "flush"
 label = "VBAT"
-rotation = 0
+rotation = 180
 
 [[edges]]
 ref = "rc.J4"   # MOTOR_OUT (4-pin)
 side = "bottom"
 align = "flush"
 label = "MOTOR"
-rotation = 180
+rotation = 0
