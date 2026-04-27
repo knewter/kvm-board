@@ -121,9 +121,17 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
           <div class="relative bg-base-200">
             {(() => {
               const b = project.placement.board;
-              // Pad viewBox to leave room for dimension lines (10% on each side)
-              const pad = Math.max(b.width, b.height) * 0.08;
+              const maxDim = Math.max(b.width, b.height);
+              // Modest viewBox padding for dimension lines + label
+              const pad = maxDim * 0.06;
               const vb = `${b.x_min - pad} ${b.y_min - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`;
+              // Font + stroke sizes are a tiny fraction of board size — these are
+              // SVG user units (mm), not screen pixels. Keeping them small means
+              // the dimension callouts sit cleanly inside the padded margin.
+              const fontSize = maxDim * 0.025;
+              const strokeW = maxDim * 0.0025;
+              const tick = maxDim * 0.012;
+              const off = maxDim * 0.03;
               return (
             <svg
               viewBox={vb}
@@ -138,36 +146,33 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                 height={project.placement.board.height}
                 fill="#0d2119"
                 stroke="#7a9c64"
-                stroke-width="0.25"
+                stroke-width={strokeW}
               />
-              <g id="mech-dimensions" data-dim style={`font-family: 'JetBrains Mono', monospace; font-size: ${pad * 0.35}px;`}>
+              <g id="mech-dimensions" data-dim font-family="JetBrains Mono, monospace" font-size={fontSize}>
                 {(() => {
-                  const tick = pad * 0.25;
-                  const off = pad * 0.5;
                   const x0 = b.x_min, x1 = b.x_min + b.width;
                   const y0 = b.y_min, y1 = b.y_min + b.height;
                   const wTxtX = (x0 + x1) / 2;
                   const hTxtY = (y0 + y1) / 2;
                   const stroke = '#7a9c64';
-                  const strokeW = pad * 0.04;
+                  const dash = `${tick * 0.5} ${tick * 0.5}`;
                   return (
                     <>
                       {/* Width — top */}
                       <line x1={x0} y1={y0 - off} x2={x1} y2={y0 - off} stroke={stroke} stroke-width={strokeW} />
                       <line x1={x0} y1={y0 - off - tick / 2} x2={x0} y2={y0 - off + tick / 2} stroke={stroke} stroke-width={strokeW} />
                       <line x1={x1} y1={y0 - off - tick / 2} x2={x1} y2={y0 - off + tick / 2} stroke={stroke} stroke-width={strokeW} />
-                      {/* leader lines down to board */}
-                      <line x1={x0} y1={y0 - off + tick / 2} x2={x0} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
-                      <line x1={x1} y1={y0 - off + tick / 2} x2={x1} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
-                      <text x={wTxtX} y={y0 - off - tick * 0.5} fill={stroke} text-anchor="middle">{b.width.toFixed(1)} mm</text>
+                      <line x1={x0} y1={y0 - off + tick / 2} x2={x0} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={dash} opacity="0.5" />
+                      <line x1={x1} y1={y0 - off + tick / 2} x2={x1} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={dash} opacity="0.5" />
+                      <text x={wTxtX} y={y0 - off - tick * 0.6} fill={stroke} text-anchor="middle">{b.width.toFixed(1)} mm</text>
 
                       {/* Height — right */}
                       <line x1={x1 + off} y1={y0} x2={x1 + off} y2={y1} stroke={stroke} stroke-width={strokeW} />
                       <line x1={x1 + off - tick / 2} y1={y0} x2={x1 + off + tick / 2} y2={y0} stroke={stroke} stroke-width={strokeW} />
                       <line x1={x1 + off - tick / 2} y1={y1} x2={x1 + off + tick / 2} y2={y1} stroke={stroke} stroke-width={strokeW} />
-                      <line x1={x1 + off - tick / 2} y1={y0} x2={x1} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
-                      <line x1={x1 + off - tick / 2} y1={y1} x2={x1} y2={y1} stroke={stroke} stroke-width={strokeW} stroke-dasharray={`${pad * 0.05} ${pad * 0.05}`} opacity="0.5" />
-                      <text x={x1 + off + tick * 0.6} y={hTxtY} fill={stroke} text-anchor="start" dominant-baseline="middle" transform={`rotate(90 ${x1 + off + tick * 0.6} ${hTxtY})`}>{b.height.toFixed(1)} mm</text>
+                      <line x1={x1 + off - tick / 2} y1={y0} x2={x1} y2={y0} stroke={stroke} stroke-width={strokeW} stroke-dasharray={dash} opacity="0.5" />
+                      <line x1={x1 + off - tick / 2} y1={y1} x2={x1} y2={y1} stroke={stroke} stroke-width={strokeW} stroke-dasharray={dash} opacity="0.5" />
+                      <text x={x1 + off + tick * 0.6} y={hTxtY} fill={stroke} text-anchor="middle" dominant-baseline="hanging" transform={`rotate(90 ${x1 + off + tick * 0.6} ${hTxtY})`}>{b.height.toFixed(1)} mm</text>
                     </>
                   );
                 })()}
