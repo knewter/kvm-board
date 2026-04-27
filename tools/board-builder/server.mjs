@@ -262,6 +262,7 @@ function baseBoard(session, fallbackW, fallbackH) {
     height,
     layers,
     includeMounting,
+    cartouche: true,
   };
 }
 
@@ -304,6 +305,25 @@ pins = []
 `;
 }
 
+function mountingHolePositions(board) {
+  const edgeInset = Math.min(board.width, board.height) < 35 ? 3 : 5;
+  const visualRadius = 5;
+  const cartoucheLeft = board.width * 0.6 - 0.5;
+  const safeBottomRightX = Math.max(
+    edgeInset,
+    Math.min(board.width - edgeInset, cartoucheLeft - visualRadius - 1)
+  );
+  return {
+    MH1: [edgeInset, edgeInset],
+    MH2: [board.width - edgeInset, edgeInset],
+    MH3: [edgeInset, board.height - edgeInset],
+    // Keep the fourth mounting hole clear of the engineering cartouche. On
+    // small boards this deliberately lands left of the title block instead of
+    // in the physical bottom-right corner.
+    MH4: [safeBottomRightX, board.height - edgeInset],
+  };
+}
+
 function mountingToml(board) {
   const drill = Math.min(board.width, board.height) < 35 ? '2.2mm_M2' : '3.2mm_M3';
   return `[subcircuit]
@@ -333,28 +353,28 @@ footprint = "MountingHole:MountingHole_${drill}"
 }
 
 function constraintsToml(board, mode) {
-  const hole = Math.min(board.width, board.height) < 35 ? 3 : 5;
+  const holes = mountingHolePositions(board);
   const fixed = board.includeMounting
     ? `
 [[fixed]]
 ref = "mech.MH1"
-x = ${hole.toFixed(1)}
-y = ${hole.toFixed(1)}
+x = ${holes.MH1[0].toFixed(1)}
+y = ${holes.MH1[1].toFixed(1)}
 
 [[fixed]]
 ref = "mech.MH2"
-x = ${(board.width - hole).toFixed(1)}
-y = ${hole.toFixed(1)}
+x = ${holes.MH2[0].toFixed(1)}
+y = ${holes.MH2[1].toFixed(1)}
 
 [[fixed]]
 ref = "mech.MH3"
-x = ${hole.toFixed(1)}
-y = ${(board.height - hole).toFixed(1)}
+x = ${holes.MH3[0].toFixed(1)}
+y = ${holes.MH3[1].toFixed(1)}
 
 [[fixed]]
 ref = "mech.MH4"
-x = ${(board.width - hole).toFixed(1)}
-y = ${(board.height - hole).toFixed(1)}
+x = ${holes.MH4[0].toFixed(1)}
+y = ${holes.MH4[1].toFixed(1)}
 `
     : '';
   const terminalEdge = mode === 'relay'
@@ -380,6 +400,8 @@ align = "inset"
 label = "BTN"
 `;
   return `# Generated builder constraints
+# The Rust pipeline stamps the F.SilkS engineering cartouche after routing.
+# Keep generated fixed features out of the same bottom-right title-block zone.
 ${fixed}
 [[edges]]
 ref = "gen.J1"

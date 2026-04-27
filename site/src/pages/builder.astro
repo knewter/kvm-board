@@ -68,9 +68,9 @@ import Layout from '../layouts/Layout.astro';
           <div id="artifacts" class="space-y-1 text-[0.62rem] font-mono opacity-70"></div>
         </div>
 
-        <div class="p-4 flex-1 overflow-hidden flex flex-col">
+        <div class="p-4 overflow-hidden flex flex-col">
           <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Log</div>
-          <div id="log" class="bg-base-200 border border-base-300 p-3 text-[0.62rem] leading-relaxed font-mono opacity-70 overflow-y-auto flex-1"></div>
+          <div id="log" class="bg-base-200 border border-base-300 p-3 text-[0.62rem] leading-relaxed font-mono opacity-70 overflow-y-auto h-[260px] max-h-[32vh]"></div>
         </div>
       </section>
 
@@ -327,8 +327,8 @@ import Layout from '../layouts/Layout.astro';
       if (top) items.push({ id: 'pcb-top', label: 'PCB Top', type: 'image', artifact: top, white: true });
       if (bottom) items.push({ id: 'pcb-bottom', label: 'PCB Bottom', type: 'image', artifact: bottom, white: true });
       if (all) items.push({ id: 'pcb-all', label: 'PCB All', type: 'image', artifact: all, white: true });
-      if (caseSvg) items.push({ id: 'case', label: 'Case', type: 'image', artifact: caseSvg, white: true, scad: caseScad });
-      else if (caseScad) items.push({ id: 'case', label: 'Case', type: 'text', artifact: caseScad });
+      if (caseScad) items.push({ id: 'case', label: 'Case', type: 'openscad', artifact: caseScad, svg: caseSvg });
+      else if (caseSvg) items.push({ id: 'case', label: 'Case', type: 'image', artifact: caseSvg, white: true });
       return items;
     }
 
@@ -400,7 +400,7 @@ import Layout from '../layouts/Layout.astro';
         const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.1));
         const distX = size.x / (2 * Math.tan(hFov / 2));
         const distY = size.y / (2 * Math.tan(vFov / 2));
-        const dist = Math.max(distX, distY, size.z * 2, maxDim * 0.55) * 1.08;
+        const dist = Math.max(distX, distY, size.z * 2, maxDim * 0.55) * 0.9;
         camera.position.copy(new THREE.Vector3(0.24, 0.48, 0.84).normalize().multiplyScalar(dist));
         camera.near = Math.max(maxDim * 0.001, 0.001);
         camera.far = maxDim * 120;
@@ -442,6 +442,177 @@ import Layout from '../layouts/Layout.astro';
       loop();
     }
 
+    async function renderOpenScadPreview(host, item, serial, options = {}) {
+      const scadUrl = artifactUrl(item.artifact) + `?t=${Date.now()}`;
+      host.className = options.expanded
+        ? 'grid xl:grid-cols-[minmax(0,1fr)_360px] bg-base-200 min-h-[calc(100vh-250px)]'
+        : 'grid lg:grid-cols-[minmax(0,1fr)_260px] bg-base-200 min-h-[360px]';
+      const viewer = document.createElement('div');
+      viewer.className = options.expanded
+        ? 'relative bg-black h-[calc(100vh-250px)] min-h-[520px] overflow-hidden'
+        : 'relative bg-black aspect-[16/10] min-h-[360px] overflow-hidden';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'absolute inset-0 w-full h-full block';
+      const status = document.createElement('div');
+      status.className = 'absolute bottom-3 left-3 text-white/45 text-[0.55rem] uppercase tracking-[0.15em] pointer-events-none';
+      status.textContent = 'Loading OpenSCAD';
+      const controlsBar = document.createElement('div');
+      controlsBar.className = 'absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2';
+      const left = document.createElement('div');
+      left.className = 'flex items-center gap-2';
+      const mode = document.createElement('select');
+      mode.className = 'select select-xs bg-black/60 text-white/70 border-white/20 rounded-none text-[0.55rem] uppercase tracking-[0.1em]';
+      mode.innerHTML = '<option value="case">Case</option><option value="lid">Lid</option><option value="all">All</option>';
+      const renderBtn = document.createElement('button');
+      renderBtn.className = 'px-2 py-1 border border-white/20 bg-black/60 text-white/70 hover:text-white hover:border-white/50 text-[0.55rem] font-bold uppercase tracking-[0.12em]';
+      renderBtn.textContent = 'Render';
+      left.append(mode, renderBtn);
+      const rotate = document.createElement('label');
+      rotate.className = 'flex items-center gap-1.5 text-[0.55rem] uppercase tracking-[0.1em] text-white/55 cursor-pointer bg-black/60 border border-white/10 px-2 py-1';
+      rotate.innerHTML = '<input type="checkbox" class="checkbox checkbox-xs" checked /><span>Rotate</span>';
+      controlsBar.append(left, rotate);
+      viewer.append(canvas, status, controlsBar);
+      host.appendChild(viewer);
+      if (item.svg) {
+        const side = document.createElement('div');
+        side.className = 'border-t xl:border-t-0 xl:border-l border-base-300 p-4 flex items-center bg-base-100/40';
+        const img = document.createElement('img');
+        img.src = artifactUrl(item.svg) + `?t=${Date.now()}`;
+        img.alt = 'TurboCase enclosure outline';
+        img.className = 'w-full max-h-[420px] object-contain block';
+        side.appendChild(img);
+        host.appendChild(side);
+      }
+
+      const [THREE, { STLLoader }, { OrbitControls }, { createOpenSCAD }] = await Promise.all([
+        import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/STLLoader.js'),
+        import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js'),
+        import('https://cdn.jsdelivr.net/npm/openscad-wasm@0.0.4/openscad.js'),
+      ]);
+      if (serial !== previewSerial) return;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x09090d);
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.001, 2000);
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.35;
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.enablePan = false;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.7;
+      scene.add(new THREE.HemisphereLight(0xe8f7ff, 0x15120c, 0.65));
+      const key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(70, -90, 120); scene.add(key);
+      const rim = new THREE.DirectionalLight(0x9ec5ff, 0.55); rim.position.set(-90, 60, 70); scene.add(rim);
+      const fill = new THREE.DirectionalLight(0xfff0cc, 0.28); fill.position.set(20, 90, 30); scene.add(fill);
+
+      let alive = true;
+      let currentMesh = null;
+      let currentEdges = null;
+      let openscad = null;
+      const loader = new STLLoader();
+
+      function resize() {
+        const w = canvas.clientWidth || 800;
+        const h = canvas.clientHeight || 500;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+
+      function fitObject(object) {
+        const box = new THREE.Box3().setFromObject(object);
+        const center = box.getCenter(new THREE.Vector3());
+        object.position.sub(center);
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        const radius = Math.max(sphere.radius, 1);
+        const fov = THREE.MathUtils.degToRad(camera.fov);
+        const dist = (radius / Math.sin(fov / 2)) * 0.98;
+        camera.position.set(radius * 0.75, -dist * 0.72, radius * 0.68);
+        camera.near = Math.max(radius * 0.001, 0.001);
+        camera.far = radius * 80;
+        camera.updateProjectionMatrix();
+        controls.target.set(0, 0, 0);
+        controls.minDistance = dist * 0.18;
+        controls.maxDistance = dist * 3.2;
+        controls.update();
+      }
+
+      function scadWithRenderMode(scad, selectedMode) {
+        const assignment = 'render = "' + selectedMode + '";';
+        if (/^render\s*=\s*"[^"]*";/m.test(scad)) return scad.replace(/^render\s*=\s*"[^"]*";/m, assignment);
+        return assignment + '\n' + scad;
+      }
+
+      async function renderScad() {
+        try {
+          renderBtn.disabled = true;
+          status.textContent = 'Fetching SCAD';
+          const scad = await fetch(scadUrl).then((res) => {
+            if (!res.ok) throw new Error('SCAD fetch failed');
+            return res.text();
+          });
+          status.textContent = 'Compiling ' + mode.value;
+          openscad ||= await createOpenSCAD({
+            print: (line) => console.debug('[OpenSCAD]', line),
+            printErr: (line) => console.warn('[OpenSCAD]', line),
+          });
+          const stl = await openscad.renderToStl(scadWithRenderMode(scad, mode.value));
+          if (serial !== previewSerial || !alive) return;
+          status.textContent = 'Drawing';
+          if (currentMesh) scene.remove(currentMesh);
+          if (currentEdges) scene.remove(currentEdges);
+          const geometry = loader.parse(stl);
+          geometry.computeVertexNormals();
+          currentMesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+            color: 0x9fe870,
+            roughness: 0.58,
+            metalness: 0.03,
+            side: THREE.DoubleSide,
+          }));
+          currentEdges = new THREE.LineSegments(
+            new THREE.EdgesGeometry(geometry, 30),
+            new THREE.LineBasicMaterial({ color: 0x1b2a14, transparent: true, opacity: 0.28 })
+          );
+          currentMesh.add(currentEdges);
+          scene.add(currentMesh);
+          fitObject(currentMesh);
+          status.textContent = mode.value.toUpperCase();
+        } catch (err) {
+          console.error(err);
+          status.textContent = 'Render failed: ' + (err?.message || err);
+        } finally {
+          renderBtn.disabled = false;
+        }
+      }
+
+      const ro = new ResizeObserver(resize);
+      ro.observe(canvas);
+      resize();
+      renderBtn.addEventListener('click', renderScad);
+      mode.addEventListener('change', () => { if (currentMesh) renderScad(); });
+      rotate.querySelector('input')?.addEventListener('change', (event) => {
+        controls.autoRotate = event.target.checked;
+      });
+      glbCleanup = () => {
+        alive = false;
+        ro.disconnect();
+        renderer.dispose();
+      };
+      function loop() {
+        if (!alive || serial !== previewSerial) return;
+        requestAnimationFrame(loop);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      loop();
+      renderScad();
+    }
+
     function renderPreviewPanel(host, item, serial, options = {}) {
       host.innerHTML = '';
       if (glbCleanup) {
@@ -450,6 +621,10 @@ import Layout from '../layouts/Layout.astro';
       }
       if (item.type === 'glb') {
         renderGlbPreview(host, item.artifact, serial, options);
+        return;
+      }
+      if (item.type === 'openscad') {
+        renderOpenScadPreview(host, item, serial, options);
         return;
       }
       if (item.type === 'image') {
@@ -571,6 +746,7 @@ import Layout from '../layouts/Layout.astro';
         ['Board', board.width && board.height ? `${board.width} x ${board.height} mm` : null],
         ['Layers', board.layers ? `${board.layers} layer` : null],
         ['Mounting', board.includeMounting ? 'included' : null],
+        ['Cartouche', board.cartouche ? 'included' : null],
         ['Phase', session ? `${session.phase} / ${session.status}` : null],
         ['Pipeline', session?.pipeline?.status || null],
         ['Artifacts', session?.artifacts?.filter((a) => a.exists).length ? `${session.artifacts.filter((a) => a.exists).length} files` : null],
