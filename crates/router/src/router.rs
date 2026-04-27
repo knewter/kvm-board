@@ -366,6 +366,8 @@ pub enum RoutingFailureKind {
     ViaTrackCollisionDrop,
     ViaPadCollisionDrop,
     TracePadCollisionDrop,
+    TraceViaCollisionDrop,
+    TraceTraceCollisionDrop,
 }
 
 #[derive(Debug, Clone)]
@@ -6268,6 +6270,405 @@ fn sweep_trace_pad_collisions(
     result.failure_records.extend(records);
 }
 
+fn point_to_segment_distance_sq(px: f64, py: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let len_sq = dx * dx + dy * dy;
+    if len_sq < 1e-20 {
+        return (px - a.0).powi(2) + (py - a.1).powi(2);
+    }
+    let t = (((px - a.0) * dx + (py - a.1) * dy) / len_sq).clamp(0.0, 1.0);
+    let qx = a.0 + t * dx;
+    let qy = a.1 + t * dy;
+    (px - qx).powi(2) + (py - qy).powi(2)
+}
+
+fn route_segment_len(route: &RouteResult, seg_idx: usize) -> f64 {
+    let Some(a) = route.points.get(seg_idx).copied() else {
+        return f64::INFINITY;
+    };
+    let Some(b) = route.points.get(seg_idx + 1).copied() else {
+        return f64::INFINITY;
+    };
+    ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt()
+}
+
+fn remove_route_segment(
+    result: &mut RoutingResult,
+    route_idx: usize,
+    seg_idx: usize,
+) -> Option<(RouteResult, (f64, f64), (f64, f64))> {
+    if route_idx >= result.routes.len() {
+        return None;
+    }
+    if seg_idx + 1 >= result.routes[route_idx].points.len() {
+        return None;
+    }
+
+    let route = result.routes.remove(route_idx);
+    let seg_a = route.points[seg_idx];
+    let seg_b = route.points[seg_idx + 1];
+
+    let mut replacements = Vec::new();
+    let before = route.points[..=seg_idx].to_vec();
+    if before.len() >= 2 {
+        replacements.push(RouteResult {
+            net_name: route.net_name.clone(),
+            points: before,
+            layer: route.layer.clone(),
+            width: route.width,
+        });
+    }
+    let after = route.points[seg_idx + 1..].to_vec();
+    if after.len() >= 2 {
+        replacements.push(RouteResult {
+            net_name: route.net_name.clone(),
+            points: after,
+            layer: route.layer.clone(),
+            width: route.width,
+        });
+    }
+    for replacement in replacements.into_iter().rev() {
+        result.routes.insert(route_idx, replacement);
+    }
+
+    Some((route, seg_a, seg_b))
+}
+
+/// Drop trace segments that collide with foreign vias on layers the via spans.
+///
+/// This is intentionally route-destructive rather than via-destructive. It runs
+/// as a late sanitizer after rescue/ECO passes, where preserving already-placed
+/// plane-access vias is usually preferable to keeping a newly introduced trace
+/// short.
+fn sweep_trace_via_collisions(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    label: &str,
+) {
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
+    let mut drops: Vec<(usize, usize, RoutingFailureRecord)> = Vec::new();
+    let mut seen_routes = std::collections::HashSet::new();
+
+    'routes: for (ri, route) in result.routes.iter().enumerate() {
+        let Some(route_layer) = signal_layer_index(stackup, &route.layer) else {
+            continue;
+        };
+        for via in &result.vias {
+            if via.net_name == route.net_name {
+                continue;
+            }
+            let Some(top) = signal_layer_index(stackup, &via.layers.0) else {
+                continue;
+            };
+            let Some(bot) = signal_layer_index(stackup, &via.layers.1) else {
+                continue;
+            };
+            let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+            if route_layer < via_lo || route_layer > via_hi {
+                continue;
+            }
+            let threshold = via.diameter * 0.5 + route.width * 0.5 + DRU_MIN_CLEARANCE;
+            let threshold_sq = threshold * threshold;
+            for (seg_idx, window) in route.points.windows(2).enumerate() {
+                let dist_sq = point_to_segment_distance_sq(via.x, via.y, window[0], window[1]);
+                if dist_sq < threshold_sq && seen_routes.insert(ri) {
+                    drops.push((
+                        ri,
+                        seg_idx,
+                        RoutingFailureRecord {
+                            net_name: route.net_name.clone(),
+                            kind: RoutingFailureKind::TraceViaCollisionDrop,
+                            stage: format!("trace-via-sweep[{label}]"),
+                            detail: format!(
+                                "trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) hits {} via ({:.3},{:.3}) {}↔{}",
+                                route.layer,
+                                window[0].0,
+                                window[0].1,
+                                window[1].0,
+                                window[1].1,
+                                via.net_name,
+                                via.x,
+                                via.y,
+                                via.layers.0,
+                                via.layers.1
+                            ),
+                            location: Some((via.x, via.y, route_layer)),
+                            blockers: vec![via.net_name.clone()],
+                        },
+                    ));
+                    continue 'routes;
+                }
+            }
+        }
+    }
+
+    drops.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut records = Vec::new();
+    for (route_idx, seg_idx, record) in drops {
+        if let Some((route, seg_a, seg_b)) = remove_route_segment(result, route_idx, seg_idx) {
+            eprintln!(
+                "  trace-via-sweep[{}]: drop {} trace on {} seg ({:.3},{:.3})→({:.3},{:.3})",
+                label, route.net_name, route.layer, seg_a.0, seg_a.1, seg_b.0, seg_b.1,
+            );
+            if !result.failed.contains(&route.net_name) {
+                result.failed.push(route.net_name);
+            }
+            records.push(record);
+        }
+    }
+    result.failure_records.extend(records);
+}
+
+/// Drop same-layer trace segments that cross or violate the DRC floor clearance.
+fn sweep_trace_trace_collisions(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    label: &str,
+) {
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
+    let failed: std::collections::HashSet<&str> =
+        result.failed.iter().map(|net| net.as_str()).collect();
+    let mut drops: Vec<(usize, usize, RoutingFailureRecord)> = Vec::new();
+    let mut seen_routes = std::collections::HashSet::new();
+
+    for ai in 0..result.routes.len() {
+        if seen_routes.contains(&ai) {
+            continue;
+        }
+        let a = &result.routes[ai];
+        let Some(a_layer) = signal_layer_index(stackup, &a.layer) else {
+            continue;
+        };
+        for bi in (ai + 1)..result.routes.len() {
+            if seen_routes.contains(&ai) {
+                break;
+            }
+            if seen_routes.contains(&bi) {
+                continue;
+            }
+            let b = &result.routes[bi];
+            if a.net_name == b.net_name {
+                continue;
+            }
+            let Some(b_layer) = signal_layer_index(stackup, &b.layer) else {
+                continue;
+            };
+            if a_layer != b_layer {
+                continue;
+            }
+            let threshold = a.width * 0.5 + b.width * 0.5 + DRU_MIN_CLEARANCE;
+            for (a_seg_idx, a_window) in a.points.windows(2).enumerate() {
+                let a_seg = crate::geometry::Segment::new(
+                    crate::geometry::Point::new(a_window[0].0, a_window[0].1),
+                    crate::geometry::Point::new(a_window[1].0, a_window[1].1),
+                );
+                for (b_seg_idx, b_window) in b.points.windows(2).enumerate() {
+                    let b_seg = crate::geometry::Segment::new(
+                        crate::geometry::Point::new(b_window[0].0, b_window[0].1),
+                        crate::geometry::Point::new(b_window[1].0, b_window[1].1),
+                    );
+                    if a_seg.min_distance_to(&b_seg) >= threshold {
+                        continue;
+                    }
+
+                    let a_failed = failed.contains(a.net_name.as_str());
+                    let b_failed = failed.contains(b.net_name.as_str());
+                    let drop_a = if a_failed != b_failed {
+                        a_failed
+                    } else {
+                        route_segment_len(a, a_seg_idx) <= route_segment_len(b, b_seg_idx)
+                    };
+                    let (drop_idx, drop_seg_idx, drop_route, keep_route, location) = if drop_a {
+                        (ai, a_seg_idx, a, b, a_window[0])
+                    } else {
+                        (bi, b_seg_idx, b, a, b_window[0])
+                    };
+                    if !seen_routes.insert(drop_idx) {
+                        continue;
+                    }
+                    drops.push((
+                        drop_idx,
+                        drop_seg_idx,
+                        RoutingFailureRecord {
+                            net_name: drop_route.net_name.clone(),
+                            kind: RoutingFailureKind::TraceTraceCollisionDrop,
+                            stage: format!("trace-trace-sweep[{label}]"),
+                            detail: format!(
+                                "trace on {} violates {} trace on {}",
+                                drop_route.layer, keep_route.net_name, keep_route.layer
+                            ),
+                            location: Some((location.0, location.1, a_layer)),
+                            blockers: vec![keep_route.net_name.clone()],
+                        },
+                    ));
+                    break;
+                }
+                if seen_routes.contains(&ai) || seen_routes.contains(&bi) {
+                    break;
+                }
+            }
+        }
+    }
+
+    drops.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut records = Vec::new();
+    for (route_idx, seg_idx, record) in drops {
+        if let Some((route, seg_a, seg_b)) = remove_route_segment(result, route_idx, seg_idx) {
+            eprintln!(
+                "  trace-trace-sweep[{}]: drop {} trace on {} seg ({:.3},{:.3})→({:.3},{:.3})",
+                label, route.net_name, route.layer, seg_a.0, seg_a.1, seg_b.0, seg_b.1,
+            );
+            if !result.failed.contains(&route.net_name) {
+                result.failed.push(route.net_name);
+            }
+            records.push(record);
+        }
+    }
+    result.failure_records.extend(records);
+}
+
+fn route_hits_foreign_via(
+    route: &RouteResult,
+    result: &RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    clearance: f64,
+) -> Option<String> {
+    let route_layer = signal_layer_index(stackup, &route.layer)?;
+    for via in &result.vias {
+        if via.net_name == route.net_name {
+            continue;
+        }
+        let top = signal_layer_index(stackup, &via.layers.0)?;
+        let bot = signal_layer_index(stackup, &via.layers.1)?;
+        let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+        if route_layer < via_lo || route_layer > via_hi {
+            continue;
+        }
+        let threshold = via.diameter * 0.5 + route.width * 0.5 + clearance;
+        let threshold_sq = threshold * threshold;
+        for window in route.points.windows(2) {
+            if point_to_segment_distance_sq(via.x, via.y, window[0], window[1]) < threshold_sq {
+                return Some(format!(
+                    "{} trace on {} hits {} via {:.3},{:.3}",
+                    route.net_name, route.layer, via.net_name, via.x, via.y
+                ));
+            }
+        }
+    }
+    None
+}
+
+fn via_hits_foreign_route(
+    via: &ViaResult,
+    result: &RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    clearance: f64,
+) -> Option<String> {
+    let top = signal_layer_index(stackup, &via.layers.0)?;
+    let bot = signal_layer_index(stackup, &via.layers.1)?;
+    let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+    for route in &result.routes {
+        if route.net_name == via.net_name {
+            continue;
+        }
+        let route_layer = signal_layer_index(stackup, &route.layer)?;
+        if route_layer < via_lo || route_layer > via_hi {
+            continue;
+        }
+        let threshold = via.diameter * 0.5 + route.width * 0.5 + clearance;
+        let threshold_sq = threshold * threshold;
+        for window in route.points.windows(2) {
+            if point_to_segment_distance_sq(via.x, via.y, window[0], window[1]) < threshold_sq {
+                return Some(format!(
+                    "{} via {:.3},{:.3} hits {} trace on {}",
+                    via.net_name, via.x, via.y, route.net_name, route.layer
+                ));
+            }
+        }
+    }
+    None
+}
+
+fn route_hits_foreign_route(
+    route: &RouteResult,
+    result: &RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    clearance: f64,
+) -> Option<String> {
+    let route_layer = signal_layer_index(stackup, &route.layer)?;
+    for other in &result.routes {
+        if other.net_name == route.net_name {
+            continue;
+        }
+        let other_layer = signal_layer_index(stackup, &other.layer)?;
+        if route_layer != other_layer {
+            continue;
+        }
+        let threshold = route.width * 0.5 + other.width * 0.5 + clearance;
+        for window in route.points.windows(2) {
+            let segment = crate::geometry::Segment::new(
+                crate::geometry::Point::new(window[0].0, window[0].1),
+                crate::geometry::Point::new(window[1].0, window[1].1),
+            );
+            for other_window in other.points.windows(2) {
+                let other_segment = crate::geometry::Segment::new(
+                    crate::geometry::Point::new(other_window[0].0, other_window[0].1),
+                    crate::geometry::Point::new(other_window[1].0, other_window[1].1),
+                );
+                if segment.min_distance_to(&other_segment) < threshold {
+                    return Some(format!(
+                        "{} trace on {} violates {} trace",
+                        route.net_name, route.layer, other.net_name
+                    ));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn candidate_geometry_collision(
+    routes: &[RouteResult],
+    vias: &[ViaResult],
+    result: &RoutingResult,
+    config: &RoutingConfig,
+) -> Option<String> {
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
+    for route in routes {
+        if let Some(reason) =
+            route_hits_foreign_via(route, result, &config.stackup, DRU_MIN_CLEARANCE)
+        {
+            return Some(reason);
+        }
+        if let Some(reason) =
+            route_hits_foreign_route(route, result, &config.stackup, DRU_MIN_CLEARANCE)
+        {
+            return Some(reason);
+        }
+    }
+    for via in vias {
+        if let Some(reason) =
+            via_hits_foreign_route(via, result, &config.stackup, DRU_MIN_CLEARANCE)
+        {
+            return Some(reason);
+        }
+    }
+    None
+}
+
+fn final_geometry_sanitizer_enabled() -> bool {
+    std::env::var("KVM_FINAL_GEOMETRY_SANITIZER")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
+fn rescue_geometry_validation_enabled() -> bool {
+    std::env::var("KVM_RESCUE_GEOMETRY_VALIDATION")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
 /// Overall routing result.
 #[derive(Debug, Clone)]
 pub struct RoutingResult {
@@ -6596,6 +6997,8 @@ fn select_blocker_repair_records(
             RoutingFailureKind::ViaTrackCollisionDrop
                 | RoutingFailureKind::ViaPadCollisionDrop
                 | RoutingFailureKind::TracePadCollisionDrop
+                | RoutingFailureKind::TraceViaCollisionDrop
+                | RoutingFailureKind::TraceTraceCollisionDrop
         ) {
             continue;
         }
@@ -7546,6 +7949,18 @@ fn attempt_guided_rescue(
                 &mut via_results,
             );
             if route_results.is_empty() {
+                continue;
+            }
+            if let Some(reason) = rescue_geometry_validation_enabled()
+                .then(|| candidate_geometry_collision(&route_results, &via_results, result, config))
+                .flatten()
+            {
+                if debug {
+                    eprintln!(
+                        "  guided-debug: {} candidate rejected by geometry validation: {}",
+                        net_name, reason
+                    );
+                }
                 continue;
             }
             eprintln!(
@@ -9569,7 +9984,13 @@ pub fn route_design_v2_with_debug(
                         }
                     }
                 }
-                if all_ok && !net_routes.is_empty() {
+                let geometry_rejection =
+                    if rescue_geometry_validation_enabled() && all_ok && !net_routes.is_empty() {
+                        candidate_geometry_collision(&net_routes, &net_vias, &result, config)
+                    } else {
+                        None
+                    };
+                if all_ok && !net_routes.is_empty() && geometry_rejection.is_none() {
                     eprintln!(
                         "  rescue: {} re-routed ({} segs, {} vias)",
                         net_name,
@@ -9589,15 +10010,25 @@ pub fn route_design_v2_with_debug(
                         all_ok,
                         net_routes.len()
                     );
+                    if let Some(reason) = geometry_rejection.as_ref() {
+                        eprintln!(
+                            "  rescue[pass{}]: {} rejected by geometry validation: {}",
+                            pass_idx, net_name, reason
+                        );
+                    }
                     result.push_failure_record(
                         net_name.clone(),
                         RoutingFailureKind::RescueFailed,
                         format!("rescue.pass{}", pass_idx),
-                        format!(
-                            "pair reroute failed (all_ok={}, routes={})",
-                            all_ok,
-                            net_routes.len()
-                        ),
+                        if let Some(reason) = geometry_rejection {
+                            format!("pair reroute rejected by geometry validation: {reason}")
+                        } else {
+                            format!(
+                                "pair reroute failed (all_ok={}, routes={})",
+                                all_ok,
+                                net_routes.len()
+                            )
+                        },
                         pins.first().map(|point| (point.0, point.1, point.4)),
                         Vec::new(),
                     );
@@ -9656,6 +10087,21 @@ pub fn route_design_v2_with_debug(
         run_short_repair_pass(&mut result, &all_layers, pad_pos, config);
     }
     result.refresh_fragment_index(config);
+
+    // ----- 10. Optional final geometry sanitization -----
+    // Useful as a diagnostic, but not a default router strategy: blind
+    // destructive cleanup can trade shorts for too many opens. The default path
+    // rejects invalid rescue/patch candidates before commit instead.
+    if final_geometry_sanitizer_enabled() {
+        sweep_trace_via_collisions(&mut result, &config.stackup, "final");
+        sweep_via_track_collisions(&mut result, &config.stackup, "final");
+        if let Some(ref pad_pos) = config.pad_positions {
+            sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "final");
+            sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "final");
+        }
+        sweep_trace_trace_collisions(&mut result, &config.stackup, "final");
+        result.refresh_fragment_index(config);
+    }
 
     result
 }
@@ -11708,6 +12154,173 @@ mod tests {
         assert_eq!(
             result.failure_records[0].blockers,
             vec!["unconnected-(U5-PadG6)".to_string()]
+        );
+    }
+
+    #[test]
+    fn trace_via_sweep_drops_trace_and_preserves_via() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "In2.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 4,
+            padstacks: Vec::new(),
+        };
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "+2V5".to_string(),
+                points: vec![(0.0, 0.0), (10.0, 0.0)],
+                layer: "In1.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: vec![ViaResult {
+                net_name: "GND".to_string(),
+                x: 5.0,
+                y: 0.08,
+                diameter: 0.25,
+                drill: 0.15,
+                layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_trace_via_collisions(&mut result, &stackup, "unit");
+
+        assert!(result.routes.is_empty());
+        assert_eq!(result.vias.len(), 1, "late sanitizer should preserve via");
+        assert_eq!(result.failed, vec!["+2V5".to_string()]);
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(result.failure_records[0].blockers, vec!["GND".to_string()]);
+    }
+
+    #[test]
+    fn trace_trace_sweep_drops_shorter_crossing_segment() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: Vec::new(),
+        };
+        let mut result = RoutingResult {
+            routes: vec![
+                RouteResult {
+                    net_name: "SHORT_PATCH".to_string(),
+                    points: vec![(0.0, 0.0), (0.5, 0.0)],
+                    layer: "B.Cu".to_string(),
+                    width: 0.1,
+                },
+                RouteResult {
+                    net_name: "LONG_ROUTE".to_string(),
+                    points: vec![(0.25, -2.0), (0.25, 2.0)],
+                    layer: "B.Cu".to_string(),
+                    width: 0.1,
+                },
+            ],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_trace_trace_collisions(&mut result, &stackup, "unit");
+
+        assert_eq!(result.routes.len(), 1);
+        assert_eq!(result.routes[0].net_name, "LONG_ROUTE");
+        assert_eq!(result.failed, vec!["SHORT_PATCH".to_string()]);
+        assert_eq!(result.failure_records.len(), 1);
+        assert_eq!(
+            result.failure_records[0].blockers,
+            vec!["LONG_ROUTE".to_string()]
+        );
+    }
+
+    #[test]
+    fn candidate_validation_rejects_trace_via_collision() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "In2.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 4,
+            padstacks: Vec::new(),
+        };
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: vec![ViaResult {
+                net_name: "GND".to_string(),
+                x: 5.0,
+                y: 0.08,
+                diameter: 0.25,
+                drill: 0.15,
+                layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let candidate = vec![RouteResult {
+            net_name: "+2V5".to_string(),
+            points: vec![(0.0, 0.0), (10.0, 0.0)],
+            layer: "In1.Cu".to_string(),
+            width: 0.1,
+        }];
+
+        let rejection = candidate_geometry_collision(&candidate, &[], &result, &config);
+
+        assert!(
+            rejection.as_deref().unwrap_or("").contains("GND via"),
+            "expected candidate to reject foreign via collision: {:?}",
+            rejection
+        );
+    }
+
+    #[test]
+    fn candidate_validation_rejects_trace_trace_collision() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: Vec::new(),
+        };
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "LONG_ROUTE".to_string(),
+                points: vec![(0.25, -2.0), (0.25, 2.0)],
+                layer: "B.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let candidate = vec![RouteResult {
+            net_name: "SHORT_PATCH".to_string(),
+            points: vec![(0.0, 0.0), (0.5, 0.0)],
+            layer: "B.Cu".to_string(),
+            width: 0.1,
+        }];
+
+        let rejection = candidate_geometry_collision(&candidate, &[], &result, &config);
+
+        assert!(
+            rejection
+                .as_deref()
+                .unwrap_or("")
+                .contains("LONG_ROUTE trace"),
+            "expected candidate to reject same-layer trace collision: {:?}",
+            rejection
         );
     }
 
