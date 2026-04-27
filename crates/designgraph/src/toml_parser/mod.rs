@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::model::board::ViaPadstackSpec;
-use crate::model::constraint::{EdgeConstraint, GroupConstraint, ModuleConstraint, NearConstraint};
+use crate::model::constraint::{
+    EdgeConstraint, FixedConstraint, GroupConstraint, ModuleConstraint, NearConstraint,
+};
 use crate::model::{Board, Component, Constraints, DesignGraph, Net};
 
 use resolve::resolve_subcircuit;
@@ -195,6 +197,21 @@ pub fn load_constraints(design: &mut DesignGraph, path: &Path) -> Result<(), Loa
                     .collect(),
             )
         },
+        fixed: if ct.fixed.is_empty() {
+            None
+        } else {
+            Some(
+                ct.fixed
+                    .into_iter()
+                    .map(|f| FixedConstraint {
+                        ref_: f.ref_,
+                        x: f.x,
+                        y: f.y,
+                        rotation: f.rotation,
+                    })
+                    .collect(),
+            )
+        },
     };
 
     design.constraints = Some(constraints);
@@ -305,6 +322,12 @@ spacing = 2.0
 ref = "psu.C1"
 target = "psu.U1"
 max_distance = 5.0
+
+[[fixed]]
+ref = "psu.C2"
+x = 12.5
+y = 30.0
+rotation = 90.0
 "#;
 
         fs::write(dir.join("constraints.toml"), constraints_toml).unwrap();
@@ -384,6 +407,14 @@ max_distance = 5.0
         assert_eq!(near[0].ref_, "psu.C1");
         assert_eq!(near[0].target, "psu.U1");
         assert_eq!(near[0].max_distance, Some(5.0));
+
+        // Fixed constraints
+        let fixed = constraints.fixed.as_ref().unwrap();
+        assert_eq!(fixed.len(), 1);
+        assert_eq!(fixed[0].ref_, "psu.C2");
+        assert_eq!(fixed[0].x, 12.5);
+        assert_eq!(fixed[0].y, 30.0);
+        assert_eq!(fixed[0].rotation, Some(90.0));
     }
 
     #[test]

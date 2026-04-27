@@ -58,12 +58,37 @@ def extract_extents(pcb_path: str) -> dict:
             else:
                 continue
 
-        # Collect all pad local positions and sizes
+        def _scan_balanced(opener: str) -> list[str]:
+            """Yield every balanced (opener ...) block starting in `block`."""
+            blocks: list[str] = []
+            i = 0
+            tag = "(" + opener
+            while True:
+                i = block.find(tag, i)
+                if i < 0:
+                    return blocks
+                depth = 0
+                j = i
+                while j < len(block):
+                    if block[j] == "(":
+                        depth += 1
+                    elif block[j] == ")":
+                        depth -= 1
+                        if depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                blocks.append(block[i:j])
+                i = j
+
+        # Collect all pad local positions and sizes. KiCad may write pad names
+        # as quoted strings, empty strings for NPTHs, or unquoted atoms in
+        # older/generated footprints.
         pad_extents = []  # list of (min_x, max_x, min_y, max_y) per pad
         pad_locals = {}   # pad_name -> [local_x, local_y]
-        pad_pattern = re.compile(r'\(pad\s+"([^"]+)"\s+\w+\s+\w+')
+        pad_pattern = re.compile(r'\(pad\s+(?:"([^"]*)"|([^\s()]+))\s+\w+\s+\w+')
         for pm in pad_pattern.finditer(block):
-            pad_name = pm.group(1)
+            pad_name = pm.group(1) if pm.group(1) is not None else pm.group(2)
             after = block[pm.start():pm.start() + 500]
             at_m = re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
             size_m = re.search(r'\(size\s+([\d.]+)\s+([\d.]+)\)', after)
@@ -93,13 +118,13 @@ def extract_extents(pcb_path: str) -> dict:
             ))
 
         if not pad_extents:
-            continue
-
-        # Overall bounding box in local footprint coordinates
-        min_x = min(e[0] for e in pad_extents)
-        max_x = max(e[1] for e in pad_extents)
-        min_y = min(e[2] for e in pad_extents)
-        max_y = max(e[3] for e in pad_extents)
+            min_x = max_x = min_y = max_y = None
+        else:
+            # Overall bounding box in local footprint coordinates
+            min_x = min(e[0] for e in pad_extents)
+            max_x = max(e[1] for e in pad_extents)
+            min_y = min(e[2] for e in pad_extents)
+            max_y = max(e[3] for e in pad_extents)
 
         # Expand bbox by F.CrtYd / B.CrtYd footprint outline if present.
         # Courtyards represent the keep-out zone the placer should respect;
@@ -108,30 +133,6 @@ def extract_extents(pcb_path: str) -> dict:
         # that pad bboxes silently allow.
         crty_xs: list[float] = []
         crty_ys: list[float] = []
-
-        def _scan_balanced(opener: str) -> list[str]:
-            """Yield every balanced (opener ...) block starting in `block`."""
-            blocks: list[str] = []
-            i = 0
-            tag = "(" + opener
-            while True:
-                i = block.find(tag, i)
-                if i < 0:
-                    return blocks
-                # Walk balanced parens
-                depth = 0
-                j = i
-                while j < len(block):
-                    if block[j] == "(":
-                        depth += 1
-                    elif block[j] == ")":
-                        depth -= 1
-                        if depth == 0:
-                            j += 1
-                            break
-                    j += 1
-                blocks.append(block[i:j])
-                i = j
 
         for fp_block in _scan_balanced("fp_line"):
             if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
@@ -157,12 +158,31 @@ def extract_extents(pcb_path: str) -> dict:
             if sm and em:
                 crty_xs.extend([float(sm.group(1)), float(em.group(1))])
                 crty_ys.extend([float(sm.group(2)), float(em.group(2))])
+        for fp_block in _scan_balanced("fp_circle"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            cm = re.search(
+                r'\(center\s+([-\d.]+)\s+([-\d.]+)\).*?\(end\s+([-\d.]+)\s+([-\d.]+)\)',
+                fp_block,
+                re.DOTALL,
+            )
+            if cm:
+                cx = float(cm.group(1))
+                cy = float(cm.group(2))
+                ex = float(cm.group(3))
+                ey = float(cm.group(4))
+                r = math.hypot(ex - cx, ey - cy)
+                crty_xs.extend([cx - r, cx + r])
+                crty_ys.extend([cy - r, cy + r])
 
         if crty_xs:
-            min_x = min(min_x, min(crty_xs))
-            max_x = max(max_x, max(crty_xs))
-            min_y = min(min_y, min(crty_ys))
-            max_y = max(max_y, max(crty_ys))
+            min_x = min(crty_xs) if min_x is None else min(min_x, min(crty_xs))
+            max_x = max(crty_xs) if max_x is None else max(max_x, max(crty_xs))
+            min_y = min(crty_ys) if min_y is None else min(min_y, min(crty_ys))
+            max_y = max(crty_ys) if max_y is None else max(max_y, max(crty_ys))
+
+        if min_x is None or max_x is None or min_y is None or max_y is None:
+            continue
 
         # If footprint is rotated 90/270, the placed bounding box swaps w/h
         # But we report in LOCAL coords (before rotation) so the placer can

@@ -1428,8 +1428,16 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
         }
     }
 
-    // GLB export for interactive 3D viewer
-    let glb_out = site_pcb_dir.join("kvm-board.glb");
+    // GLB export for the interactive 3D viewer.  Sub-project pages load
+    // /<slug>/<slug>.glb, while the legacy KVM board page still loads
+    // /pcb/kvm-board.glb.
+    let glb_filename = site_pcb_dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| *name != "pcb")
+        .map(|slug| format!("{slug}.glb"))
+        .unwrap_or_else(|| "kvm-board.glb".to_string());
+    let glb_out = site_pcb_dir.join(&glb_filename);
     match Command::new("kicad-cli")
         .args([
             "pcb",
@@ -1437,15 +1445,93 @@ fn generate_renders(pcb_path: &Path, site_pcb_dir: &Path, stackup: Option<&Vec<S
             "glb",
             "--output",
             glb_out.to_str().unwrap_or_default(),
+            "--include-tracks",
+            "--include-pads",
+            "--include-zones",
+            "--include-silkscreen",
+            "--include-soldermask",
+            "--include-inner-copper",
+            "--subst-models",
+            "--cut-vias-in-body",
             pcb_path.to_str().unwrap_or_default(),
         ])
         .output()
     {
         Ok(o) if o.status.success() => {
-            eprintln!("  render: kvm-board.glb written");
+            eprintln!("  render: {} written", glb_filename);
         }
         _ => {
             eprintln!("  warn: failed to export GLB");
+        }
+    }
+
+    generate_enclosure_artifacts(pcb_path, site_pcb_dir);
+}
+
+fn find_generate_enclosure_script(pcb_path: &Path) -> Option<PathBuf> {
+    let cwd_script = Path::new("scripts/kicad/generate_enclosure.py");
+    if cwd_script.exists() {
+        return Some(cwd_script.to_path_buf());
+    }
+
+    let canonical = pcb_path.canonicalize().ok()?;
+    for ancestor in canonical.ancestors() {
+        let candidate = ancestor.join("scripts/kicad/generate_enclosure.py");
+        if candidate.exists() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn generate_enclosure_artifacts(pcb_path: &Path, site_pcb_dir: &Path) {
+    let Some(script) = find_generate_enclosure_script(pcb_path) else {
+        eprintln!("  warn: generate_enclosure.py not found, skipping enclosure");
+        return;
+    };
+
+    let root = script
+        .parent()
+        .and_then(|p| p.parent())
+        .and_then(|p| p.parent())
+        .unwrap_or_else(|| Path::new("."));
+    let stem = pcb_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("board");
+    let output = root.join("enclosure").join(format!("{stem}.scad"));
+
+    match Command::new("uv")
+        .args([
+            "run",
+            script.to_str().unwrap_or_default(),
+            pcb_path.to_str().unwrap_or_default(),
+            "--output",
+            output.to_str().unwrap_or_default(),
+            "--site-dir",
+            site_pcb_dir.to_str().unwrap_or_default(),
+        ])
+        .output()
+    {
+        Ok(o) if o.status.success() => {
+            eprintln!("  enclosure: enclosure.scad written");
+            let stdout = String::from_utf8_lossy(&o.stdout);
+            for line in stdout.lines().filter(|line| !line.trim().is_empty()) {
+                eprintln!("    {line}");
+            }
+        }
+        Ok(o) => {
+            eprintln!(
+                "  warn: TurboCase enclosure generation failed (exit {})",
+                o.status
+            );
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            for line in stderr.lines().take(20) {
+                eprintln!("    {line}");
+            }
+        }
+        Err(e) => {
+            eprintln!("  warn: failed to run TurboCase enclosure generation: {e}");
         }
     }
 }
@@ -1503,7 +1589,10 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
                 }
                 Ok(o) => eprintln!(
                     "  warn: schematic regen failed: {}",
-                    String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("?")
+                    String::from_utf8_lossy(&o.stderr)
+                        .lines()
+                        .next()
+                        .unwrap_or("?")
                 ),
                 Err(e) => eprintln!("  warn: failed to run gen_kicad_schematic.py: {e}"),
             }
@@ -1526,7 +1615,8 @@ fn export_schematics(design_path: &Path, site_pcb_dir: &Path) {
                             path.to_str().unwrap_or_default(),
                         ])
                         .output();
-                } else if path.file_name()
+                } else if path
+                    .file_name()
                     .and_then(|n| n.to_str())
                     .map(|n| n.ends_with(".bboxes.json"))
                     .unwrap_or(false)

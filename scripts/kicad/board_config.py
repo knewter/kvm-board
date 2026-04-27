@@ -46,6 +46,24 @@ def _stackup_for_layers(layers: int, plane_nets: dict[str, str] | None = None) -
     return stackup
 
 
+def _stackup_from_entries(entries: list[str]) -> dict:
+    """Preserve the explicit TOML stackup order and plane annotations."""
+    stackup: dict = {}
+    for raw in entries:
+        if ":" in raw:
+            layer, net = raw.split(":", 1)
+            stackup[layer] = {"type": "plane", "net": net}
+        else:
+            # Unannotated layers are routable signal layers. Add GND pours only
+            # on outer layers; inner signal layers should not silently become
+            # planes just because they are first in the stack.
+            layer_cfg = {"type": "signal", "net": None}
+            if raw in {"F.Cu", "B.Cu"}:
+                layer_cfg["pour"] = "GND"
+            stackup[raw] = layer_cfg
+    return stackup
+
+
 def _load_theme(constraints_path: str | Path | None = None) -> dict:
     """Load theme from constraints.toml [board] section."""
     board = {}
@@ -130,19 +148,19 @@ class BoardConfig:
                 board = tomllib.load(f).get("board", {})
 
         layers = board.get("layers", 4)
-        plane_nets = {}
-        for entry in board.get("stackup", []):
-            if isinstance(entry, str) and ":" in entry:
-                # Format: "In1.Cu:GND"
-                layer, net = entry.split(":", 1)
-                plane_nets[layer] = net
-            elif isinstance(entry, dict):
-                name = entry.get("layer", "")
-                net = entry.get("net")
-                if net:
-                    plane_nets[name] = net
+        stackup_entries = board.get("stackup", [])
+        if stackup_entries and all(isinstance(entry, str) for entry in stackup_entries):
+            stackup = _stackup_from_entries(stackup_entries)
+        else:
+            plane_nets = {}
+            for entry in stackup_entries:
+                if isinstance(entry, dict):
+                    name = entry.get("layer", "")
+                    net = entry.get("net")
+                    if net:
+                        plane_nets[name] = net
 
-        stackup = _stackup_for_layers(layers, plane_nets)
+            stackup = _stackup_for_layers(layers, plane_nets)
 
         # Derive constraints path if not given
         if constraints_path is None:

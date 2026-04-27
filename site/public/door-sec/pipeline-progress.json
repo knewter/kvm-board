@@ -1,0 +1,59 @@
+{
+  "best_round": 0,
+  "best_score": 2.0,
+  "drc": {
+    "shorts": 0,
+    "unconnected": 2,
+    "violations": 2
+  },
+  "started_at": 1777309324.0683806,
+  "status": "done",
+  "steps": [
+    {
+      "completed_at": 1777309324.456105,
+      "details": {
+        "components": 17
+      },
+      "name": "R0 Placement",
+      "started_at": 1777309324.0683806,
+      "status": "done",
+      "tool": "placer"
+    },
+    {
+      "completed_at": 1777309324.4959955,
+      "details": {
+        "displacement_mm": 0.0
+      },
+      "name": "R0 Legalization",
+      "started_at": 1777309324.4940724,
+      "status": "done",
+      "tool": "legalize"
+    },
+    {
+      "completed_at": 1777309351.5249517,
+      "details": {
+        "failed": 0,
+        "failure_records": 1,
+        "fragment_nets": 9,
+        "traces": 27,
+        "vias": 12
+      },
+      "name": "R0 Routing",
+      "started_at": 1777309324.8592167,
+      "status": "done",
+      "tool": "router"
+    },
+    {
+      "completed_at": 1777309351.5449405,
+      "details": {
+        "shorts": 0,
+        "unconnected": 2,
+        "violations": 2
+      },
+      "name": "R0 DRC",
+      "started_at": 1777309351.5449393,
+      "status": "done",
+      "tool": "drc"
+    }
+  ]
+}

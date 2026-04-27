@@ -1,7 +1,51 @@
 {
-  "counts_by_kind": {},
-  "failed_nets": [],
-  "failure_record_count": 0,
-  "fragment_nets": 9,
-  "records": []
+  "counts_by_kind": {
+    "rescue_failed": 2,
+    "trace_pad_collision_drop": 1
+  },
+  "failed_nets": [
+    "+12V"
+  ],
+  "failure_record_count": 3,
+  "fragment_nets": 8,
+  "records": [
+    {
+      "blockers": [
+        "LATCH_OUT"
+      ],
+      "detail": "trace on F.Cu seg (17.375,94.525)→(16.000,95.900) hits LATCH_OUT pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 17.270000000000017,
+        "y": 94.63000000000001
+      },
+      "net_name": "+12V",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=2)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 16.0,
+        "y": 4.1
+      },
+      "net_name": "+12V",
+      "stage": "rescue.pass0"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=2)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 16.0,
+        "y": 4.1
+      },
+      "net_name": "+12V",
+      "stage": "rescue.pass1"
+    }
+  ]
 }

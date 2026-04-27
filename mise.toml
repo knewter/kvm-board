@@ -826,6 +826,26 @@ echo "Done. Files:"
 ls -lh "$SITE/kvm-board.glb" "$SITE/pcb-3d-top.png" "$SITE/pcb-3d-bottom.png" "$SITE/pcb-hero.png" "$SITE/drc-results.json"
 """
 
+[tasks."kicad:enclosure"]
+description = "Generate TurboCase OpenSCAD enclosure artifacts"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="{{config_root}}"
+PCB="${PCB:-$ROOT/hardware/kvm-carrier.kicad_pcb}"
+PROJECT_TOML="${PROJECT_TOML:-$ROOT/site/src/projects/kvm-board.toml}"
+CONSTRAINTS="${CONSTRAINTS:-$ROOT/hardware/constraints.toml}"
+OUT="${OUT:-$ROOT/enclosure/kvm-carrier.scad}"
+SITE_DIR="${SITE_DIR:-$ROOT/site/public/pcb}"
+
+uv run "$ROOT/scripts/kicad/generate_enclosure.py" "$PCB" \
+  --project-toml "$PROJECT_TOML" \
+  --constraints "$CONSTRAINTS" \
+  --output "$OUT" \
+  --site-dir "$SITE_DIR" \
+  "$@"
+"""
+
 [tasks."kicad:shrink-benchmark"]
 description = "Benchmark candidate board sizes in isolated temp workspaces"
 run = "uv run {{config_root}}/scripts/kicad/benchmark_board_sizes.py \"$@\""
@@ -865,6 +885,9 @@ mise run kicad:drc || echo "WARNING: DRC violations found"
 echo ""
 echo "Step 7: Render..."
 mise run kicad:render
+echo ""
+echo "Step 8: TurboCase enclosure..."
+mise run kicad:enclosure
 echo ""
 echo "=== Pipeline complete ==="
 echo "Render: hardware/exports/render.png"
@@ -1100,4 +1123,11 @@ cargo build --workspace -p simulator --release 2>&1 | tee /tmp/kvm-sim/build.log
 SIM_PID=$!
 trap "kill $SIM_PID 2>/dev/null" EXIT
 cd site && npm run dev
+"""
+
+[tasks."site:builder"]
+description = "Run the local Codex app-server backed board-builder daemon"
+run = """
+cd site
+npm run builder
 """

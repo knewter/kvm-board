@@ -1,6 +1,26 @@
 # robocar edge constraints
 # Phoenix wire-entry conventions: top=180, bottom=0, left=90, right=270.
 
+[[fixed]]
+ref = "mech.MH1"
+x = 8.5
+y = 5.0
+
+[[fixed]]
+ref = "mech.MH2"
+x = 81.5
+y = 5.0
+
+[[fixed]]
+ref = "mech.MH3"
+x = 5.0
+y = 75.0
+
+[[fixed]]
+ref = "mech.MH4"
+x = 81.5
+y = 52.0
+
 [[edges]]
 ref = "rc.J1"   # Pico header L
 side = "left"

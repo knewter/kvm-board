@@ -305,7 +305,205 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
         </div>
       )}
 
-      {project.placement && mech?.enclosure && (() => {
+      {mech?.enclosure && (mech.enclosure.scad || mech.enclosure.svg) && (
+        <div class="mt-6 border border-base-300">
+          <div class="flex items-center justify-between gap-3 p-3 border-b border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40">Enclosure ({mech.enclosure.generator ?? 'TurboCase'})</div>
+            <div class="flex flex-wrap items-center justify-end gap-2 text-[0.55rem] font-bold uppercase tracking-[0.12em]">
+              {mech.enclosure.scad && <a href={mech.enclosure.scad} class="px-2 py-1 border border-base-300 hover:border-primary hover:text-primary">OpenSCAD</a>}
+              {mech.enclosure.prepared_pcb && <a href={mech.enclosure.prepared_pcb} class="px-2 py-1 border border-base-300 hover:border-primary hover:text-primary">PCB</a>}
+            </div>
+          </div>
+          {mech.enclosure.scad ? (
+            <div class="grid lg:grid-cols-[minmax(0,1fr)_300px] bg-base-200">
+              <div class="relative bg-black aspect-[16/10] min-h-[340px]" id="openscad-viewer" data-scad={mech.enclosure.scad}>
+                <canvas id="openscad-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+                <div id="openscad-status" class="absolute bottom-3 left-3 text-white/45 text-[0.55rem] uppercase tracking-[0.15em] pointer-events-none">Ready</div>
+                <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <select id="openscad-mode" class="select select-xs bg-black/60 text-white/70 border-white/20 rounded-none text-[0.55rem] uppercase tracking-[0.1em]">
+                      <option value="case">Case</option>
+                      <option value="lid">Lid</option>
+                      <option value="all">All</option>
+                    </select>
+                    <button id="openscad-render" class="px-2 py-1 border border-white/20 bg-black/60 text-white/70 hover:text-white hover:border-white/50 text-[0.55rem] font-bold uppercase tracking-[0.12em]">Render</button>
+                  </div>
+                  <label class="flex items-center gap-1.5 text-[0.55rem] uppercase tracking-[0.1em] text-white/55 cursor-pointer">
+                    <input type="checkbox" id="openscad-rotate" class="checkbox checkbox-xs" checked />
+                    <span>Rotate</span>
+                  </label>
+                </div>
+              </div>
+              {mech.enclosure.svg ? (
+                <div class="border-t lg:border-t-0 lg:border-l border-base-300 p-4 flex items-center bg-base-100/40">
+                  <img src={mech.enclosure.svg} alt="TurboCase enclosure outline" loading="lazy" class="w-full max-h-[320px] object-contain block" />
+                </div>
+              ) : (
+                <div class="hidden lg:block border-l border-base-300"></div>
+              )}
+            </div>
+          ) : mech.enclosure.svg ? (
+            <div class="bg-base-200 p-4">
+              <img src={mech.enclosure.svg} alt="TurboCase enclosure outline" loading="lazy" class="w-full max-h-[460px] object-contain block" />
+            </div>
+          ) : (
+            <div class="bg-base-200 p-8 text-center text-xs opacity-40">
+              TurboCase OpenSCAD artifact available.
+            </div>
+          )}
+          {mech.enclosure.notes && <div class="text-[0.65rem] opacity-60 leading-relaxed p-3 border-t border-base-300">{mech.enclosure.notes}</div>}
+          {mech.enclosure.scad && (
+            <script is:inline type="module">
+              const enclosureHost = document.getElementById('openscad-viewer');
+              const enclosureCanvas = document.getElementById('openscad-canvas');
+              if (enclosureHost && enclosureCanvas) {
+                const status = document.getElementById('openscad-status');
+                const renderBtn = document.getElementById('openscad-render');
+                const modeSelect = document.getElementById('openscad-mode');
+                const rotateBox = document.getElementById('openscad-rotate');
+                const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js');
+                const { STLLoader } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/STLLoader.js');
+                const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js');
+
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x09090d);
+                const camera = new THREE.PerspectiveCamera(38, 1, 0.001, 2000);
+                const renderer = new THREE.WebGLRenderer({ canvas: enclosureCanvas, antialias: true });
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.35;
+                const controls = new OrbitControls(camera, enclosureCanvas);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.08;
+                controls.enablePan = false;
+                controls.autoRotate = rotateBox?.checked ?? true;
+                controls.autoRotateSpeed = 0.7;
+                scene.add(new THREE.HemisphereLight(0xe8f7ff, 0x15120c, 0.65));
+                const key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(70, -90, 120); scene.add(key);
+                const rim = new THREE.DirectionalLight(0x9ec5ff, 0.55); rim.position.set(-90, 60, 70); scene.add(rim);
+                const fill = new THREE.DirectionalLight(0xfff0cc, 0.28); fill.position.set(20, 90, 30); scene.add(fill);
+
+                let currentMesh = null;
+                let currentEdges = null;
+                let openscadModule = null;
+                const loader = new STLLoader();
+
+                function setStatus(text) {
+                  if (status) status.textContent = text;
+                }
+
+                function resize() {
+                  const w = enclosureCanvas.clientWidth || 800;
+                  const h = enclosureCanvas.clientHeight || 500;
+                  camera.aspect = w / h;
+                  camera.updateProjectionMatrix();
+                  renderer.setSize(w, h, false);
+                }
+
+                function fitObject(object) {
+                  const box = new THREE.Box3().setFromObject(object);
+                  const center = box.getCenter(new THREE.Vector3());
+                  object.position.sub(center);
+                  const sphere = box.getBoundingSphere(new THREE.Sphere());
+                  const radius = Math.max(sphere.radius, 1);
+                  const fov = THREE.MathUtils.degToRad(camera.fov);
+                  const dist = (radius / Math.sin(fov / 2)) * 1.15;
+                  camera.position.set(radius * 0.75, -dist * 0.72, radius * 0.68);
+                  camera.near = Math.max(radius * 0.001, 0.001);
+                  camera.far = radius * 80;
+                  camera.updateProjectionMatrix();
+                  controls.target.set(0, 0, 0);
+                  controls.minDistance = dist * 0.25;
+                  controls.maxDistance = dist * 2.8;
+                  controls.update();
+                }
+
+                function installGeometry(geometry) {
+                  if (currentMesh) scene.remove(currentMesh);
+                  if (currentEdges) scene.remove(currentEdges);
+                  geometry.computeVertexNormals();
+                  const material = new THREE.MeshStandardMaterial({
+                    color: 0x9fe870,
+                    roughness: 0.58,
+                    metalness: 0.03,
+                    side: THREE.DoubleSide,
+                  });
+                  currentMesh = new THREE.Mesh(geometry, material);
+                  currentEdges = new THREE.LineSegments(
+                    new THREE.EdgesGeometry(geometry, 30),
+                    new THREE.LineBasicMaterial({ color: 0x1b2a14, transparent: true, opacity: 0.28 })
+                  );
+                  currentMesh.add(currentEdges);
+                  scene.add(currentMesh);
+                  fitObject(currentMesh);
+                }
+
+                async function createOpenSCADRunner() {
+                  setStatus('Loading OpenSCAD');
+                  openscadModule ||= import('https://cdn.jsdelivr.net/npm/openscad-wasm@0.0.4/openscad.js');
+                  const { createOpenSCAD } = await openscadModule;
+                  return createOpenSCAD({
+                    print: (line) => console.debug('[OpenSCAD]', line),
+                    printErr: (line) => console.warn('[OpenSCAD]', line),
+                  });
+                }
+
+                function scadWithRenderMode(scad, mode) {
+                  const assignment = 'render = "' + mode + '";';
+                  if (/^render\s*=\s*"[^"]*";/m.test(scad)) {
+                    return scad.replace(/^render\s*=\s*"[^"]*";/m, assignment);
+                  }
+                  return assignment + '\n' + scad;
+                }
+
+                async function renderScad() {
+                  try {
+                    renderBtn.disabled = true;
+                    const mode = modeSelect?.value || 'case';
+                    setStatus('Fetching SCAD');
+                    const scad = await fetch(enclosureHost.dataset.scad).then((r) => {
+                      if (!r.ok) throw new Error('SCAD fetch failed');
+                      return r.text();
+                    });
+                    const instance = await createOpenSCADRunner();
+                    setStatus('Compiling ' + mode);
+                    const stl = await instance.renderToStl(scadWithRenderMode(scad, mode));
+                    setStatus('Drawing');
+                    installGeometry(loader.parse(stl));
+                    setStatus(mode.toUpperCase());
+                  } catch (err) {
+                    console.error(err);
+                    setStatus('Render failed: ' + (err?.message || err));
+                  } finally {
+                    renderBtn.disabled = false;
+                  }
+                }
+
+                const ro = new ResizeObserver(resize);
+                ro.observe(enclosureCanvas);
+                resize();
+                renderBtn?.addEventListener('click', renderScad);
+                modeSelect?.addEventListener('change', () => {
+                  if (currentMesh) renderScad();
+                });
+                rotateBox?.addEventListener('change', () => {
+                  controls.autoRotate = rotateBox.checked;
+                });
+
+                function loop() {
+                  requestAnimationFrame(loop);
+                  controls.update();
+                  renderer.render(scene, camera);
+                }
+                loop();
+                renderScad();
+              }
+            </script>
+          )}
+        </div>
+      )}
+
+      {project.placement && mech?.enclosure && !(mech.enclosure.scad || mech.enclosure.svg) && (() => {
         const b = project.placement.board;
         const enc = mech.enclosure;
         const mar = enc.margin_mm ?? 3;

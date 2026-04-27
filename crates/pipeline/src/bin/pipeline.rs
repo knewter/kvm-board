@@ -133,7 +133,7 @@ fn main() {
 
 /// Post-pipeline finalization: rewrite local 3D model paths so
 /// project-bundled STEP files resolve, and stamp the engineering cartouche
-/// on F.SilkS in the bottom-right corner that the placer left empty.
+/// on F.SilkS in the bottom-right corner.
 ///
 /// Runs after every pipeline invocation so re-routing never wipes them.
 fn finalize_artifacts(pcb_path: &Path, design: &designgraph::model::DesignGraph) {
@@ -163,13 +163,19 @@ fn finalize_artifacts(pcb_path: &Path, design: &designgraph::model::DesignGraph)
             .status();
     }
 
+    if pcb_path
+        .components()
+        .any(|component| component.as_os_str().to_string_lossy() == ".board-builder")
+    {
+        eprintln!("  skipped site placement refresh for board-builder session");
+        return;
+    }
+
     // 3. Refresh per-board placement.json so the Component Map on the site
     //    reflects the actual placed components after the latest pipeline run.
     let extract = repo_relative("scripts/kicad/extract_placement.py");
-    let placement_dst = repo_relative("site/src/projects").join(format!(
-        "{}-placement.json",
-        design.board.name
-    ));
+    let placement_dst =
+        repo_relative("site/src/projects").join(format!("{}-placement.json", design.board.name));
     if extract.exists() && placement_dst.parent().map(|p| p.exists()).unwrap_or(false) {
         match Command::new("uv")
             .args(["run", extract.to_str().unwrap_or_default(), &pcb_str])
@@ -183,10 +189,7 @@ fn finalize_artifacts(pcb_path: &Path, design: &designgraph::model::DesignGraph)
                 }
             }
             Ok(o) => {
-                eprintln!(
-                    "  warn: extract_placement.py failed (exit {})",
-                    o.status
-                );
+                eprintln!("  warn: extract_placement.py failed (exit {})", o.status);
             }
             Err(e) => eprintln!("  warn: failed to invoke extract_placement.py: {e}"),
         }

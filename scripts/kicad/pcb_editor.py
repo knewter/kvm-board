@@ -675,28 +675,43 @@ class PCBEditor:
             if not isinstance(item, FootprintProxy):
                 continue
             target_uuid = item._uuid
-            if not target_uuid:
-                continue
             new_x = item.position.x_mm
             new_y = item.position.y_mm
             new_rot = item.orientation.degrees
 
-            # Find the footprint block containing this UUID
-            uuid_pattern = f'(uuid "{target_uuid}")'
-            uuid_pos = self._content.find(uuid_pattern)
-            if uuid_pos < 0:
-                print(f"  WARNING: UUID {target_uuid} not found in PCB file")
-                continue
+            # Find the footprint block. Prefer UUIDs, but generated footprints
+            # such as MountingHole may not carry one; fall back to the unique
+            # Reference property in that case.
+            if target_uuid:
+                uuid_pattern = f'(uuid "{target_uuid}")'
+                uuid_pos = self._content.find(uuid_pattern)
+                if uuid_pos < 0:
+                    print(f"  WARNING: UUID {target_uuid} not found in PCB file")
+                    continue
 
-            # Walk backwards to find the enclosing (footprint
-            fp_start = self._content.rfind('(footprint ', 0, uuid_pos)
-            if fp_start < 0:
-                continue
+                fp_start = self._content.rfind('(footprint ', 0, uuid_pos)
+                if fp_start < 0:
+                    continue
+                fp_end = _find_matching_close(self._content, fp_start)
+            else:
+                ref = re.escape(item.reference_field.text.value)
+                ref_pattern = re.compile(rf'\(property\s+"Reference"\s+"{ref}"')
+                fp_start = -1
+                fp_end = -1
+                search_from = 0
+                while True:
+                    fp_start = self._content.find('(footprint ', search_from)
+                    if fp_start < 0:
+                        break
+                    fp_end = _find_matching_close(self._content, fp_start)
+                    fp_block = self._content[fp_start:fp_end + 1]
+                    if ref_pattern.search(fp_block):
+                        break
+                    search_from = fp_end + 1
+                if fp_start < 0 or fp_end < 0:
+                    print(f"  WARNING: footprint ref {item.reference_field.text.value} not found")
+                    continue
 
-            # Find the (at ...) within this footprint (first occurrence after
-            # the footprint start, which is the footprint's position, not a
-            # pad's or property's position)
-            fp_end = _find_matching_close(self._content, fp_start)
             fp_block = self._content[fp_start:fp_end + 1]
 
             # The footprint-level (at ...) comes before any (pad or (property

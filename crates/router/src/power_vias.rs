@@ -244,26 +244,9 @@ fn segment_vs_rect(x1: f64, y1: f64, x2: f64, y2: f64, hw: f64, o: &Obs) -> bool
 
 /// Check if a stub trace (capsule) from (sx,sy) to (ex,ey) with half-width `hw`
 /// crosses any foreign obstacle (rect, segment, or circular via).
-fn stub_crosses_foreign(
-    sx: f64,
-    sy: f64,
-    ex: f64,
-    ey: f64,
-    hw: f64,
-    own_net: &str,
-    rect_obs: &[Obs],
-    seg_obs: &[Seg],
-    circle_obs: &[Keepout],
-) -> bool {
-    stub_crosses_foreign_on_layer(
-        sx, sy, ex, ey, hw, own_net, "", rect_obs, seg_obs, circle_obs,
-    )
-}
-
 /// Layer-aware stub check. Pass `stub_layer` (e.g. "In1.Cu") to filter
 /// out trace segments on other layers — they don't physically interact
-/// with a stub on a different copper layer. Empty `stub_layer` falls
-/// back to checking all segments (legacy behavior).
+/// with a stub on a different copper layer.
 fn stub_crosses_foreign_on_layer(
     sx: f64,
     sy: f64,
@@ -285,10 +268,9 @@ fn stub_crosses_foreign_on_layer(
             return true;
         }
     }
-    // Check vs trace segments: minimum distance between two segments must exceed
-    // sum of half-widths. Layer-aware: a stub on layer X is not blocked
-    // by a trace on a different layer Y. When stub_layer is empty, fall
-    // back to checking all segments (legacy behavior).
+    // Check vs trace segments: minimum distance between two same-layer segments
+    // must exceed the sum of half-widths. A stub on layer X is not blocked by a
+    // trace on a different copper layer.
     for s in seg_obs {
         if s.net == own_net {
             continue;
@@ -600,6 +582,33 @@ pub fn place_power_vias_bounded_with_access_plan(
     all_layers: Option<&[String]>,
     access_plan: Option<&PowerAccessPlan>,
 ) -> PowerViaResult {
+    let reserve_planned_access_sites = std::env::var("KVM_POWER_VIA_PLANNED_SITE_RESERVATIONS")
+        .map(|value| value != "0")
+        .unwrap_or(false);
+    place_power_vias_bounded_with_access_plan_options(
+        routes,
+        existing_vias,
+        pad_positions,
+        plane_map,
+        stackup,
+        board_bounds,
+        all_layers,
+        access_plan,
+        reserve_planned_access_sites,
+    )
+}
+
+fn place_power_vias_bounded_with_access_plan_options(
+    routes: &[RouteResult],
+    existing_vias: &[ViaResult],
+    pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    plane_map: &HashMap<String, String>,
+    stackup: &Stackup,
+    board_bounds: Option<&BoardBounds>,
+    all_layers: Option<&[String]>,
+    access_plan: Option<&PowerAccessPlan>,
+    reserve_planned_access_sites: bool,
+) -> PowerViaResult {
     // Dense package regions. When a plane-backed pad falls inside one of
     // these regions we use escape-then-plane instead of a single via so the
     // through-via doesn't land in fine-pitch pad fields.
@@ -730,6 +739,43 @@ pub fn place_power_vias_bounded_with_access_plan(
             net: v.net_name.clone(),
         });
     }
+    // Reserve the primary planned access site for every plane pad before the
+    // greedy pass emits any stubs. Otherwise an early plane-net escape can run
+    // across a later pad's future microvia landing and make the later access
+    // impossible. Same-net reservations are ignored by the fit/stub checks, so
+    // this only prevents cross-net power-access starvation.
+    if reserve_planned_access_sites {
+        if let Some(plan) = access_plan {
+            let mut seen_sites = std::collections::HashSet::new();
+            let mut planned = 0usize;
+            for (pad_key, sites) in &plan.by_pad {
+                let Some(net_name) = pad_key.split(':').next() else {
+                    continue;
+                };
+                let Some(site) = sites.first() else {
+                    continue;
+                };
+                let key = (
+                    net_name.to_string(),
+                    (site.x * 10_000.0).round() as i64,
+                    (site.y * 10_000.0).round() as i64,
+                );
+                if !seen_sites.insert(key) {
+                    continue;
+                }
+                circle_obs.push(Keepout {
+                    x: site.x,
+                    y: site.y,
+                    r: site.pad_diameter * 0.5 + site.clearance,
+                    net: net_name.to_string(),
+                });
+                planned += 1;
+            }
+            if planned > 0 {
+                eprintln!("  power_vias: reserved {} planned access site(s)", planned);
+            }
+        }
+    }
 
     // Clearance check: circle at (cx, cy) with padstack clearance `clear`.
     // Its keep-out radius is `pad_radius + clear`; a foreign obstacle must
@@ -814,12 +860,15 @@ pub fn place_power_vias_bounded_with_access_plan(
                 ));
             }
         }
-        // Circular via keepouts
+        // Circular via keepouts. Same-net copper may overlap electrically, but
+        // drilled holes still need mechanical spacing. Allow exact same-net
+        // site reuse (later canonicalization merges the padstack); reject
+        // nearby distinct same-net holes just like foreign holes.
         for v in circle_obs {
-            if v.net == own_net {
+            let d2 = (cx - v.x).powi(2) + (cy - v.y).powi(2);
+            if v.net == own_net && d2 < 1e-12 {
                 continue;
             }
-            let d2 = (cx - v.x).powi(2) + (cy - v.y).powi(2);
             let min_d = pad_r + v.r + clear;
             if d2 < min_d * min_d {
                 return Err(format!(
@@ -1297,13 +1346,14 @@ pub fn place_power_vias_bounded_with_access_plan(
                             // any foreign obstacle — this prevents power via stubs
                             // from shorting across BGA pads of a different net.
                             let stub_hw = micro_pad_d / 2.0;
-                            if stub_crosses_foreign(
+                            if stub_crosses_foreign_on_layer(
                                 px,
                                 py,
                                 vx,
                                 vy,
                                 stub_hw,
                                 &real_net,
+                                copper_layer,
                                 &rect_obs,
                                 &seg_obs,
                                 &circle_obs,
@@ -1417,6 +1467,7 @@ pub fn place_power_vias_bounded_with_access_plan(
 ///
 /// Returns empty Vec when either layer name is unknown OR the span
 /// equals the full stack (= through-via, caller handles separately).
+#[cfg(test)]
 fn stacked_via_layers(top: &str, bot: &str, all_layers: &[String]) -> Vec<(String, String)> {
     let top_idx = all_layers.iter().position(|l| l == top);
     let bot_idx = all_layers.iter().position(|l| l == bot);
@@ -1481,6 +1532,51 @@ mod tests {
         assert_eq!(segs[0].net, "+1V2");
         assert_eq!(segs[0].layer, "In1.Cu");
         assert!((segs[0].half_w - 0.125).abs() < 1e-9);
+    }
+
+    #[test]
+    fn outer_power_stub_ignores_inner_layer_trace() {
+        let inner_trace = vec![Seg {
+            x1: 1.5,
+            y1: 0.0,
+            x2: 1.5,
+            y2: 2.0,
+            half_w: 0.05,
+            net: "SIG".to_string(),
+            layer: "In1.Cu".to_string(),
+        }];
+
+        assert!(
+            !stub_crosses_foreign_on_layer(
+                1.0,
+                1.0,
+                2.0,
+                1.0,
+                0.05,
+                "GND",
+                "F.Cu",
+                &[],
+                &inner_trace,
+                &[],
+            ),
+            "F.Cu power stub should not be blocked by an In1.Cu trace"
+        );
+
+        assert!(
+            stub_crosses_foreign_on_layer(
+                1.0,
+                1.0,
+                2.0,
+                1.0,
+                0.05,
+                "GND",
+                "In1.Cu",
+                &[],
+                &inner_trace,
+                &[],
+            ),
+            "same-layer power stub should still see the In1.Cu trace"
+        );
     }
 
     #[test]
@@ -1850,6 +1946,87 @@ mod tests {
         assert!(
             in1_stub.is_some(),
             "should have an In1.Cu stub between the two vias"
+        );
+    }
+
+    #[test]
+    fn planned_access_sites_block_foreign_bga_power_stubs() {
+        let mut pad_positions = HashMap::new();
+        let pwr_x = 9.25;
+        let pwr_y = 10.25;
+        for row in 0..4 {
+            for col in 0..4 {
+                let x = 10.0 + (col as f64 - 1.5) * 0.5;
+                let y = 10.0 + (row as f64 - 1.5) * 0.5;
+                let name = if row == 2 && col == 0 {
+                    "+3V3".to_string()
+                } else {
+                    format!("N{}_{}", row, col)
+                };
+                pad_positions
+                    .entry(name)
+                    .or_insert_with(Vec::new)
+                    .push((x, y, 0.125, 0.125, 0u8, 0u8, 0.0));
+            }
+        }
+
+        let mut plan = PowerAccessPlan::default();
+        plan.by_pad.insert(
+            power_access_pad_key("+3V3", pwr_x, pwr_y),
+            vec![PowerAccessSite {
+                x: pwr_x,
+                y: pwr_y,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+                via_layers: vec![("F.Cu".to_string(), "In1.Cu".to_string())],
+                mode: PowerAccessSiteMode::EscapeStage1,
+            }],
+        );
+        // This planned GND site is not a current pad in the fixture; it models
+        // a later plane pad's reserved access landing on the same inner layer.
+        // The +3V3 west escape would pass through it unless planned sites are
+        // registered before greedy power stubs are emitted.
+        plan.by_pad.insert(
+            power_access_pad_key("GND", 8.5, pwr_y),
+            vec![PowerAccessSite {
+                x: 8.5,
+                y: pwr_y,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+                via_layers: vec![("F.Cu".to_string(), "In1.Cu".to_string())],
+                mode: PowerAccessSiteMode::EscapeStage1,
+            }],
+        );
+
+        let stackup = Stackup::synthetic_4layer();
+        let pv = place_power_vias_bounded_with_access_plan_options(
+            &[],
+            &[],
+            &pad_positions,
+            &gnd_plane_map(),
+            &stackup,
+            None,
+            Some(&[
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "In2.Cu".to_string(),
+                "B.Cu".to_string(),
+            ]),
+            Some(&plan),
+            true,
+        );
+        let in1_stub = pv
+            .stubs
+            .iter()
+            .find(|stub| stub.net_name == "+3V3" && stub.layer == "In1.Cu")
+            .expect("+3V3 should still find a BGA escape stub");
+
+        assert!(
+            in1_stub.points.iter().all(|(x, _)| *x >= pwr_x),
+            "stub should avoid westward path through reserved GND site: {:?}",
+            in1_stub.points
         );
     }
 

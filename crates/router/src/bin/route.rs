@@ -3,7 +3,22 @@ use std::process;
 
 use designgraph::model::routing::{Routing, Trace, Via};
 use designgraph::toml_parser::load_design;
-use pcb_router::router::{route_design_v2_with_debug, RoutingConfig};
+use pcb_router::geometry::{CostModel, Stackup};
+use pcb_router::router::{
+    route_design_v2_with_debug, DirectPatchHint, NetComponentPatchHint, RoutingConfig,
+};
+
+fn json_string(value: &serde_json::Value) -> Option<String> {
+    value.as_str().map(String::from)
+}
+
+fn json_f64(value: &serde_json::Value) -> Option<f64> {
+    value.as_f64()
+}
+
+fn json_u8(value: &serde_json::Value) -> Option<u8> {
+    value.as_u64().and_then(|v| u8::try_from(v).ok())
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -65,6 +80,21 @@ fn main() {
     // Route
     let multilayer = args.iter().any(|a| a == "--multilayer");
     let mut config = RoutingConfig::default();
+
+    // Use the TOML-declared stackup and padstack catalog as one coherent
+    // runtime model. Mutating only the layer names on the synthetic default
+    // leaves stale padstack indices behind and can export vias to missing
+    // KiCad layers.
+    if design.board.stackup.is_some() {
+        let design_stackup = Stackup::from_design(&design);
+        if !design_stackup.layer_names.is_empty() {
+            config.signal_layers = design_stackup.layer_names.clone();
+            config.num_signal_layers = design_stackup.num_layers;
+            config.stackup = design_stackup;
+            config.cost_model = CostModel::from_stackup(&config.stackup);
+        }
+    }
+
     config.multilayer = multilayer;
     if multilayer {
         config.via_cost = 10.0;
@@ -87,12 +117,6 @@ fn main() {
                 .collect();
             if config.signal_layers.is_empty() {
                 config.signal_layers = vec!["F.Cu".to_string(), "B.Cu".to_string()];
-            }
-            // Also update the Stackup's layer_names so Route3D → RouteResult
-            // conversion uses the real physical layer names, not the default.
-            if !config.signal_layers.is_empty() {
-                config.stackup.layer_names = config.signal_layers.clone();
-                config.stackup.num_layers = config.signal_layers.len();
             }
         }
         eprintln!(
@@ -147,8 +171,44 @@ fn main() {
                     String,
                     Vec<(f64, f64, f64, f64, u8, u8, f64)>,
                 > = std::collections::HashMap::new();
+                let mut pad_ref_positions =
+                    std::collections::HashMap::<(String, String, String), (f64, f64, u8)>::new();
                 let mut sibling_nets = std::collections::HashMap::new();
                 let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
+
+                if let Some(value) = parsed.get("__pad_refs__") {
+                    if let Some(arr) = value.as_array() {
+                        for entry in arr {
+                            let Some(tuple) = entry.as_array() else {
+                                continue;
+                            };
+                            if tuple.len() < 8 {
+                                continue;
+                            }
+                            let parsed = (
+                                json_string(&tuple[0]),
+                                json_string(&tuple[1]),
+                                json_string(&tuple[2]),
+                                json_f64(&tuple[3]),
+                                json_f64(&tuple[4]),
+                                json_u8(&tuple[7]),
+                            );
+                            if let (
+                                Some(net_name),
+                                Some(ref_name),
+                                Some(pad_name),
+                                Some(x),
+                                Some(y),
+                                Some(layer),
+                            ) = parsed
+                            {
+                                pad_ref_positions
+                                    .insert((net_name, ref_name, pad_name), (x, y, layer));
+                            }
+                        }
+                    }
+                }
+
                 for (net, value) in &parsed {
                     // Parse diff pair constraints: [[p_net, n_net, gap_mm], ...]
                     if net == "__diff_pairs__" {
@@ -179,6 +239,116 @@ fn main() {
                         }
                         continue;
                     }
+                    // DRC feedback from a previous placement/routing round:
+                    // exact endpoint bridges and net-fragment evidence.
+                    if net == "__direct_patch_hints__" {
+                        if let Some(arr) = value.as_array() {
+                            for entry in arr {
+                                let Some(tuple) = entry.as_array() else {
+                                    continue;
+                                };
+                                if tuple.len() < 12 {
+                                    continue;
+                                }
+                                let parsed = (
+                                    json_string(&tuple[0]),
+                                    json_string(&tuple[1]),
+                                    json_string(&tuple[2]),
+                                    json_f64(&tuple[3]),
+                                    json_f64(&tuple[4]),
+                                    json_u8(&tuple[5]),
+                                    json_string(&tuple[6]),
+                                    json_string(&tuple[7]),
+                                    json_f64(&tuple[8]),
+                                    json_f64(&tuple[9]),
+                                    json_u8(&tuple[10]),
+                                    json_f64(&tuple[11]),
+                                );
+                                if let (
+                                    Some(net_name),
+                                    Some(a_ref),
+                                    Some(a_pad),
+                                    Some(ax),
+                                    Some(ay),
+                                    Some(alayer),
+                                    Some(b_ref),
+                                    Some(b_pad),
+                                    Some(bx),
+                                    Some(by),
+                                    Some(blayer),
+                                    Some(max_distance_mm),
+                                ) = parsed
+                                {
+                                    let a = pad_ref_positions
+                                        .get(&(net_name.clone(), a_ref.clone(), a_pad.clone()))
+                                        .copied()
+                                        .unwrap_or((ax, ay, alayer));
+                                    let b = pad_ref_positions
+                                        .get(&(net_name.clone(), b_ref.clone(), b_pad.clone()))
+                                        .copied()
+                                        .unwrap_or((bx, by, blayer));
+                                    config.direct_patch_hints.push(DirectPatchHint {
+                                        net_name,
+                                        a_ref,
+                                        a_pad,
+                                        a,
+                                        b_ref,
+                                        b_pad,
+                                        b,
+                                        max_distance_mm,
+                                    });
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    if net == "__net_component_patch_hints__" {
+                        if let Some(arr) = value.as_array() {
+                            for entry in arr {
+                                let Some(tuple) = entry.as_array() else {
+                                    continue;
+                                };
+                                if tuple.len() < 3 {
+                                    continue;
+                                }
+                                let Some(net_name) = json_string(&tuple[0]) else {
+                                    continue;
+                                };
+                                let Some(max_distance_mm) = json_f64(&tuple[1]) else {
+                                    continue;
+                                };
+                                let Some(points) = tuple[2].as_array() else {
+                                    continue;
+                                };
+                                let mut evidence = Vec::new();
+                                for point in points {
+                                    let Some(point_tuple) = point.as_array() else {
+                                        continue;
+                                    };
+                                    if point_tuple.len() < 3 {
+                                        continue;
+                                    }
+                                    if let (Some(x), Some(y), Some(layer)) = (
+                                        json_f64(&point_tuple[0]),
+                                        json_f64(&point_tuple[1]),
+                                        json_u8(&point_tuple[2]),
+                                    ) {
+                                        evidence.push((x, y, layer));
+                                    }
+                                }
+                                if evidence.len() >= 2 {
+                                    config
+                                        .net_component_patch_hints
+                                        .push(NetComponentPatchHint {
+                                            net_name,
+                                            evidence,
+                                            max_distance_mm,
+                                        });
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     // Legacy __layer_prefs__ key is intentionally ignored —
                     // layer selection is the 3D router's job (cost-based).
                     if net == "__layer_prefs__" {
@@ -202,7 +372,7 @@ fn main() {
                     }
                     // Parse pad positions: [[x, y, half_w, half_h, layer], ...]
                     // Each pad carries rectangular dimensions + copper layer.
-                    // layer: 0=F.Cu, 3=B.Cu, 255=all (PTH). Missing = 255.
+                    // layer: router signal-layer index, 255=all (PTH). Missing = 255.
                     let positions: Vec<Vec<f64>> = match serde_json::from_value(value.clone()) {
                         Ok(v) => v,
                         Err(_) => continue,
@@ -242,6 +412,18 @@ fn main() {
                 if !diff_pairs.is_empty() {
                     eprintln!("  Loaded {} diff pair constraints", diff_pairs.len());
                     config.diff_pairs = diff_pairs;
+                }
+                if !config.direct_patch_hints.is_empty() {
+                    eprintln!(
+                        "  Loaded {} direct DRC patch hints",
+                        config.direct_patch_hints.len()
+                    );
+                }
+                if !config.net_component_patch_hints.is_empty() {
+                    eprintln!(
+                        "  Loaded {} component DRC patch hints",
+                        config.net_component_patch_hints.len()
+                    );
                 }
                 eprintln!(
                     "  Loaded {} nets with pad positions from {:?}",
@@ -305,6 +487,44 @@ fn main() {
         eprintln!("  Failed nets:");
         for name in &result.failed {
             eprintln!("    - {name}");
+        }
+    }
+
+    if let Some(debug_dir) = debug_dir.as_deref() {
+        if let Err(err) = std::fs::create_dir_all(debug_dir) {
+            eprintln!(
+                "  Warning: could not create debug dir {:?}: {err}",
+                debug_dir
+            );
+        } else {
+            let summary = serde_json::json!({
+                "iterations": result.iterations,
+                "trace_segments": result.routes.len(),
+                "vias": result.vias.len(),
+                "failed": result.failed.len(),
+                "failed_nets": &result.failed,
+                "failure_records": result.failure_records.iter().map(|record| {
+                    serde_json::json!({
+                        "net": &record.net_name,
+                        "kind": format!("{:?}", record.kind),
+                        "stage": &record.stage,
+                        "detail": &record.detail,
+                        "location": record.location.map(|(x, y, layer)| {
+                            serde_json::json!({"x": x, "y": y, "layer": layer})
+                        }),
+                        "blockers": &record.blockers,
+                    })
+                }).collect::<Vec<_>>(),
+            });
+            let path = debug_dir.join("route-summary.json");
+            match serde_json::to_string_pretty(&summary) {
+                Ok(json) => {
+                    if let Err(err) = std::fs::write(&path, json) {
+                        eprintln!("  Warning: could not write {:?}: {err}", path);
+                    }
+                }
+                Err(err) => eprintln!("  Warning: could not serialize route summary: {err}"),
+            }
         }
     }
 

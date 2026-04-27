@@ -9,6 +9,7 @@ stackup = ["F.Cu", "B.Cu"]
 
 [imports]
 rl = "circuits/relay4.toml"
+mech = "circuits/mounting.toml"
 
 [[stackup_vias]]
 name = "v_thru"

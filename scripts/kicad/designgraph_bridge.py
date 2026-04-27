@@ -140,6 +140,7 @@ class PlacerInput:
     edge_constraints: list[dict]
     group_constraints: list[dict]
     near_constraints: list[dict]
+    fixed_constraints: list[dict]
     module_constraints: list[dict]
 
     # Initial positions (if available)
@@ -205,13 +206,14 @@ class PlacerInput:
             pass
 
         # Load constraints
-        edge_c, group_c, near_c, module_c = [], [], [], []
+        edge_c, group_c, near_c, fixed_c, module_c = [], [], [], [], []
         if constraints_path and os.path.exists(constraints_path):
             with open(constraints_path, "rb") as f:
                 ct = tomllib.load(f)
             edge_c = ct.get("edges", [])
             group_c = ct.get("groups", [])
             near_c = ct.get("near", [])
+            fixed_c = ct.get("fixed", [])
             module_c = ct.get("modules", [])
 
         # Seed positions
@@ -231,7 +233,8 @@ class PlacerInput:
             nets=nets,
             bga_indices=bga_indices, bga_radii=bga_radii,
             edge_constraints=edge_c, group_constraints=group_c,
-            near_constraints=near_c, module_constraints=module_c,
+            near_constraints=near_c, fixed_constraints=fixed_c,
+            module_constraints=module_c,
             initial_positions=positions,
         )
 
@@ -246,4 +249,4 @@ if __name__ == "__main__":
     print(f"BGA/QFN: {len(pi.bga_indices)} at indices {pi.bga_indices}")
     print(f"Footprint sizes: {list(zip(pi.kicad_refs[:5], pi.comp_widths[:5], pi.comp_heights[:5]))}")
     print(f"Positions loaded: {len(pi.initial_positions)}")
-    print(f"Constraints: {len(pi.edge_constraints)}E {len(pi.group_constraints)}G {len(pi.near_constraints)}N {len(pi.module_constraints)}M")
+    print(f"Constraints: {len(pi.edge_constraints)}E {len(pi.group_constraints)}G {len(pi.near_constraints)}N {len(pi.fixed_constraints)}F {len(pi.module_constraints)}M")

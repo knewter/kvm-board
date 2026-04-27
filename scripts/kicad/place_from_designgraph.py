@@ -83,7 +83,10 @@ def _legalize_edge_connectors(
     subsequent board-level legalization treats edge connectors as fixed. This
     pass resolves collisions along each edge first, generically from constraints.
     """
-    ref_to_idx = {r: i for i, r in enumerate(pi.kicad_refs)}
+    ref_to_idx: dict[str, int] = {}
+    for i, full_ref in enumerate(pi.comp_refs):
+        ref_to_idx[full_ref] = i
+        ref_to_idx.setdefault(pi.kicad_refs[i], i)
     by_side: dict[str, list[tuple[int, str]]] = {}
     for ec in pi.edge_constraints:
         kref = ec.get("ref", "")
@@ -274,6 +277,7 @@ def _group_near_pairs(
 
 def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None, prev_positions: dict[str, tuple[float, float]] | None = None) -> dict[str, tuple[float, float]]:
     """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
+    device = os.environ.get("KVM_PLACER_DEVICE", device)
 
     # Build netlist from TOML
     netlist = build_netlist_from_toml(pi)
@@ -285,7 +289,10 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
 
     # Near constraints
     pair_limits: dict[tuple[int, int], float] = {}
-    ref_to_idx = {r: i for i, r in enumerate(pi.kicad_refs)}
+    ref_to_idx: dict[str, int] = {}
+    for i, full_ref in enumerate(pi.comp_refs):
+        ref_to_idx[full_ref] = i
+        ref_to_idx.setdefault(pi.kicad_refs[i], i)
     for nc in pi.near_constraints:
         ref = nc.get("ref", "")
         target = nc.get("target", "")
@@ -309,6 +316,14 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
     # Compute initial positions for edge-constrained components
     initial_positions: dict[int, tuple[float, float]] = {}
     bw, bh = cfg.width, cfg.height
+
+    for fc in pi.fixed_constraints:
+        ref = fc.get("ref", "")
+        if ref not in ref_to_idx:
+            continue
+        idx = ref_to_idx[ref]
+        initial_positions[idx] = (float(fc["x"]), float(fc["y"]))
+        fixed_mask[idx] = True
 
     # Edge connectors: place along specified board edge
     top_connectors = []
@@ -384,7 +399,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
     # The post-placement constraint (below) will pair them with correct spacing.
 
     if initial_positions:
-        print(f"  Fixed positions: {len(initial_positions)} edge/module components")
+        print(f"  Fixed positions: {len(initial_positions)} components")
 
     # Warm-start from previous round's positions (if available).
     # Edge/fixed positions already set above take priority.
@@ -524,6 +539,18 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
             x = max(w / 2 + cfg.edge_margin - co_x, min(x, bw - w / 2 - cfg.edge_margin - co_x))
             y_clamped = max(h_comp / 2 + cfg.edge_margin - co_y, min(avg_y, bh - h_comp / 2 - cfg.edge_margin - co_y))
             result[pi.comp_refs[idx]] = (x, y_clamped, 0.0)
+
+    for fc in pi.fixed_constraints:
+        ref = fc.get("ref", "")
+        if ref not in ref_to_idx:
+            continue
+        idx = ref_to_idx[ref]
+        comp_ref = pi.comp_refs[idx]
+        result[comp_ref] = (
+            float(fc["x"]),
+            float(fc["y"]),
+            float(fc.get("rotation", 0.0) or 0.0),
+        )
 
     return result
 

@@ -183,6 +183,21 @@ impl DesignGraph {
                 }
             }
         }
+
+        // Fixed placement constraints
+        if let Some(fixed) = &constraints.fixed {
+            for fc in fixed {
+                if !valid_refs.contains(&fc.ref_) {
+                    errors.push(ValidationError {
+                        kind: ValidationErrorKind::UnknownRefInConstraint,
+                        message: format!(
+                            "fixed constraint references unknown component '{}'",
+                            fc.ref_
+                        ),
+                    });
+                }
+            }
+        }
     }
 }
 
@@ -201,7 +216,9 @@ fn extract_component_ref(pin_ref: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::constraint::{EdgeConstraint, GroupConstraint, NearConstraint};
+    use crate::model::constraint::{
+        EdgeConstraint, FixedConstraint, GroupConstraint, NearConstraint,
+    };
     use crate::model::{Board, Component, Constraints, Net};
     use indexmap::IndexMap;
 
@@ -266,6 +283,12 @@ mod tests {
                     ref_: "C1".into(),
                     target: "U1".into(),
                     max_distance: Some(5.0),
+                }]),
+                fixed: Some(vec![FixedConstraint {
+                    ref_: "R1".into(),
+                    x: 10.0,
+                    y: 20.0,
+                    rotation: None,
                 }]),
             }),
             placement: None,
@@ -368,6 +391,24 @@ mod tests {
                 zone: None,
                 stack: None,
                 spacing: None,
+            }]);
+        }
+
+        let errors = graph.validate().unwrap_err();
+        assert!(errors.iter().any(|e| {
+            e.kind == ValidationErrorKind::UnknownRefInConstraint && e.message.contains("NOPE")
+        }));
+    }
+
+    #[test]
+    fn test_unknown_ref_in_fixed_constraint() {
+        let mut graph = valid_graph();
+        if let Some(ref mut constraints) = graph.constraints {
+            constraints.fixed = Some(vec![FixedConstraint {
+                ref_: "NOPE".into(),
+                x: 10.0,
+                y: 20.0,
+                rotation: None,
             }]);
         }
 

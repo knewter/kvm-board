@@ -79,12 +79,16 @@ pub struct Path {
 #[derive(Eq, PartialEq)]
 struct HeapEntry {
     f: u64, // f-value scaled by 1000 for Ord
+    h: u64, // heuristic scaled by 1000; lower means closer to the target
     state: State,
 }
 
 impl Ord for HeapEntry {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.f.cmp(&other.f)
+        self.f
+            .cmp(&other.f)
+            .then_with(|| self.h.cmp(&other.h))
+            .then_with(|| self.state.cmp(&other.state))
     }
 }
 
@@ -160,10 +164,11 @@ pub fn search_biased(
     let h_start = heuristic(start, goal_node, goal_layer, &graph.nodes, cost_model);
     open.push(Reverse(HeapEntry {
         f: scale_cost(h_start),
+        h: scale_cost(h_start),
         state: start,
     }));
 
-    while let Some(Reverse(HeapEntry { f: _, state: cur })) = open.pop() {
+    while let Some(Reverse(HeapEntry { state: cur, .. })) = open.pop() {
         if cur == goal {
             return Some(reconstruct_path(cur, &came_from, &g_score));
         }
@@ -203,6 +208,7 @@ pub fn search_biased(
                 let h = heuristic(nb_state, goal_node, goal_layer, &graph.nodes, cost_model);
                 open.push(Reverse(HeapEntry {
                     f: scale_cost(tentative + h),
+                    h: scale_cost(h),
                     state: nb_state,
                 }));
             }
@@ -220,6 +226,7 @@ pub fn search_biased(
                     let h = heuristic(nb_state, goal_node, goal_layer, &graph.nodes, cost_model);
                     open.push(Reverse(HeapEntry {
                         f: scale_cost(tentative + h),
+                        h: scale_cost(h),
                         state: nb_state,
                     }));
                 }
@@ -530,5 +537,41 @@ mod tests {
 
         assert_eq!(vias.len(), 1);
         assert_eq!(vias[0].padstack_idx, 1);
+    }
+
+    #[test]
+    fn equal_cost_frontier_uses_deterministic_state_tiebreak() {
+        let mut graph = ProductGraph::with_num_layers(1);
+        graph.nodes = vec![
+            Point::new(0.0, 0.0),
+            Point::new(2.0, 0.0),
+            Point::new(1.0, -1.0),
+            Point::new(1.0, 1.0),
+        ];
+        graph.layer_adj[0] = vec![
+            vec![
+                // Deliberately insert the higher node first; the heap
+                // tiebreak should still choose node 2.
+                LayerEdge { to: 3, cost: 1.0 },
+                LayerEdge { to: 2, cost: 1.0 },
+            ],
+            vec![],
+            vec![LayerEdge { to: 1, cost: 1.0 }],
+            vec![LayerEdge { to: 1, cost: 1.0 }],
+        ];
+        let cost_model = CostModel {
+            layer_trace_cost: vec![1.0],
+            via_cost: vec![vec![0.0]],
+            bga_via_discount: 1.0,
+            power_via_discount: 1.0,
+            bend_cost_45: 0.0,
+            bend_cost_90: 0.0,
+            negotiation_multiplier: 1.0,
+        };
+
+        let path =
+            search(&graph, 0, 0, 1, 0, &cost_model, None, 0.0).expect("tie route should exist");
+
+        assert_eq!(state_node(path.states[1]), 2);
     }
 }

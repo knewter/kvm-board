@@ -85,6 +85,10 @@ dimensions_mm = [35, 25]
 layers = 2
 
 [mech.enclosure]
+generator = "TurboCase"
+scad = "/pd-trigger/enclosure.scad"
+svg = "/pd-trigger/enclosure.svg"
+prepared_pcb = "/pd-trigger/enclosure.turbocase.kicad_pcb"
 margin_mm = 2
 height_mm = 14
 pcb_thickness_mm = 1.6

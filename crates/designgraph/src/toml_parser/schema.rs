@@ -113,6 +113,8 @@ pub struct ConstraintsToml {
     pub groups: Vec<GroupDef>,
     #[serde(default)]
     pub near: Vec<NearDef>,
+    #[serde(default)]
+    pub fixed: Vec<FixedDef>,
     /// Routing config — consumed by the routing pipeline, not the DesignGraph.
     #[serde(default)]
     pub routing: Option<toml::Value>,
@@ -163,4 +165,13 @@ pub struct NearDef {
     pub ref_: String,
     pub target: String,
     pub max_distance: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FixedDef {
+    #[serde(rename = "ref")]
+    pub ref_: String,
+    pub x: f64,
+    pub y: f64,
+    pub rotation: Option<f64>,
 }

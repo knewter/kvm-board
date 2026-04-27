@@ -106,6 +106,10 @@ dimensions_mm = [100, 90]
 layers = 2
 
 [mech.enclosure]
+generator = "TurboCase"
+scad = "/greenhouse-ctl/enclosure.scad"
+svg = "/greenhouse-ctl/enclosure.svg"
+prepared_pcb = "/greenhouse-ctl/enclosure.turbocase.kicad_pcb"
 margin_mm = 5
 height_mm = 28
 pcb_thickness_mm = 1.6

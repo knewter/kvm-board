@@ -1,46 +1,24 @@
 {
   "counts_by_kind": {
-    "main_route_failed": 3
+    "trace_pad_collision_drop": 1
   },
   "failed_nets": [],
-  "failure_record_count": 3,
+  "failure_record_count": 1,
   "fragment_nets": 9,
   "records": [
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
+      "blockers": [
+        "__pth_obstacle__J4_2"
+      ],
+      "detail": "trace on F.Cu seg (17.375,94.525)→(16.000,95.900) hits __pth_obstacle__J4_2 pad",
+      "kind": "trace_pad_collision_drop",
       "location": {
         "layer": 0,
-        "x": 26.9488,
-        "y": 32.838
+        "x": 17.270000000000017,
+        "y": 94.63000000000001
       },
-      "net_name": "/ds/LED_RES_TO_LED_A",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 0,
-        "x": 26.9488,
-        "y": 32.838
-      },
-      "net_name": "/ds/LED_RES_TO_LED_A",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 0,
-        "x": 26.9488,
-        "y": 32.838
-      },
-      "net_name": "/ds/LED_RES_TO_LED_A",
-      "stage": "pathfinder.order2.pass4"
+      "net_name": "+12V",
+      "stage": "trace-sweep[pre-pv]"
     }
   ]
 }

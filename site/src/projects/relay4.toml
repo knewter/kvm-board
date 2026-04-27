@@ -90,6 +90,10 @@ dimensions_mm = [80, 65]
 layers = 2
 
 [mech.enclosure]
+generator = "TurboCase"
+scad = "/relay4/enclosure.scad"
+svg = "/relay4/enclosure.svg"
+prepared_pcb = "/relay4/enclosure.turbocase.kicad_pcb"
 margin_mm = 4
 height_mm = 22
 pcb_thickness_mm = 1.6

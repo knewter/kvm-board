@@ -326,7 +326,13 @@ pub fn build_layer_edges(
 }
 
 /// Build via edges: for each node × each padstack × each spanned layer pair,
-/// add an edge iff `via_fits_at(node)` succeeds. Cost = `cost_model.via_cost[from][to]`.
+/// add an edge iff `via_fits_at(node)` succeeds.
+///
+/// A padstack may physically span more layers than the logical transition
+/// needs. Keep those edges as a fallback, but charge an overspan penalty so A*
+/// prefers the least invasive blind/buried padstack when one exists. This
+/// avoids "escaping" with a through via that unnecessarily collides on an
+/// unrelated outer layer.
 pub fn build_via_edges(
     nodes: &[Point],
     obstacles: &LayeredObstacles,
@@ -359,10 +365,15 @@ pub fn build_via_edges(
                     if from == to {
                         continue;
                     }
-                    let cost = cost_model.via_cost[from as usize][to as usize];
-                    if !cost.is_finite() {
+                    let base_cost = cost_model.via_cost[from as usize][to as usize];
+                    if !base_cost.is_finite() {
                         continue;
                     }
+                    let physical_span = (hi - lo) as f64;
+                    let transition_span = from.abs_diff(to) as f64;
+                    let overspan_penalty = (physical_span - transition_span).max(0.0);
+                    let geometry_tiebreaker = padstack.pad_diameter * 0.01;
+                    let cost = base_cost + overspan_penalty + geometry_tiebreaker;
                     out.entry((node_idx, from)).or_default().push(ViaEdge {
                         to_layer: to,
                         padstack_idx: ps_idx as u32,
@@ -372,7 +383,70 @@ pub fn build_via_edges(
             }
         }
     }
+    for edges in out.values_mut() {
+        edges.sort_by(|a, b| {
+            a.cost
+                .partial_cmp(&b.cost)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| a.to_layer.cmp(&b.to_layer))
+                .then_with(|| a.padstack_idx.cmp(&b.padstack_idx))
+        });
+    }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::obstacles::ViaPadstack;
+
+    #[test]
+    fn via_edges_prefer_narrow_padstack_for_same_transition() {
+        let stackup = Stackup {
+            num_layers: 3,
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+            padstacks: vec![
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 2,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+                ViaPadstack {
+                    from_layer: 1,
+                    to_layer: 2,
+                    pad_diameter: 0.40,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+            ],
+        };
+        let obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, Vec::new());
+        let cost_model = CostModel::from_stackup(&stackup);
+        let edges = build_via_edges(
+            &[Point::new(0.0, 0.0)],
+            &obstacles,
+            &stackup,
+            Some("N"),
+            &cost_model,
+        );
+
+        let in1_edges = edges.get(&(0, 1)).expect("In1 via edges");
+        let through = in1_edges
+            .iter()
+            .find(|edge| edge.to_layer == 2 && edge.padstack_idx == 0)
+            .expect("through padstack edge");
+        let blind = in1_edges
+            .iter()
+            .find(|edge| edge.to_layer == 2 && edge.padstack_idx == 1)
+            .expect("blind padstack edge");
+
+        assert!(
+            blind.cost < through.cost,
+            "logical In1->B escape should prefer the narrower blind padstack"
+        );
+    }
 }
 
 impl ProductGraph {

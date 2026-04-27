@@ -82,6 +82,17 @@ import Layout from '../layouts/Layout.astro';
         </div>
       </div>
 
+      <!-- Row 1b: Router live log -->
+      <div>
+        <div class="flex items-center justify-between mb-2 px-1">
+          <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30">Router Live Log</div>
+          <div id="router-log-meta" class="text-[0.55rem] font-mono text-base-content/25">idle</div>
+        </div>
+        <div class="bg-base-100 p-3">
+          <pre id="router-live-log" class="text-[0.58rem] leading-tight text-base-content/45 font-mono max-h-72 overflow-y-auto whitespace-pre-wrap bg-base-300/40 p-3">Waiting for router...</pre>
+        </div>
+      </div>
+
       <!-- Row 2: Interactive layer viewer -->
       <div>
         <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Board Layers</div>
@@ -541,6 +552,70 @@ import Layout from '../layouts/Layout.astro';
       el.scrollTop = el.scrollHeight;
     }
 
+    const MAX_ROUTER_LOG_LINES = 140;
+    const ROUTER_LOG_FOLLOW_THRESHOLD_PX = 48;
+    let currentRouterLog = '';
+    let lastRouterLogText = '';
+    let routerLogAutoFollow = true;
+    function tailLines(text, maxLines) {
+      const lines = text.replace(/\s+$/g, '').split('\n');
+      return lines.slice(Math.max(0, lines.length - maxLines)).join('\n');
+    }
+
+    function isNearBottom(el) {
+      return el.scrollHeight - el.scrollTop - el.clientHeight <= ROUTER_LOG_FOLLOW_THRESHOLD_PX;
+    }
+
+    function setupRouterLogFollow() {
+      const panel = $('router-live-log');
+      if (!panel) return;
+      panel.addEventListener('scroll', () => {
+        routerLogAutoFollow = isNearBottom(panel);
+      }, { passive: true });
+    }
+
+    async function renderLiveLogs(d) {
+      const live = d.live_logs;
+      const panel = $('router-live-log');
+      const meta = $('router-log-meta');
+      if (!panel || !meta) return;
+      if (!live?.router_stderr) {
+        currentRouterLog = '';
+        lastRouterLogText = '';
+        routerLogAutoFollow = true;
+        meta.textContent = 'idle';
+        panel.textContent = 'Waiting for router...';
+        return;
+      }
+
+      const logPath = `/pcb/${live.router_stderr}`;
+      const switchedLogs = logPath !== currentRouterLog;
+      if (switchedLogs) {
+        routerLogAutoFollow = true;
+      }
+      currentRouterLog = logPath;
+      const guideText = live.route_guides
+        ? ` · guides ${live.route_guides.generic_fallback_successes ?? 0}/${live.route_guides.generic_fallback_attempts ?? 0}`
+        : '';
+      const routeSummaryText = live.route_summary
+        ? ` · failed ${live.route_summary.failed ?? 0} · records ${live.route_summary.failure_records ?? 0}`
+        : '';
+      meta.textContent = `R${live.round ?? '?'} ${live.status || 'running'} · ${live.router_stderr}${routeSummaryText}${guideText}${routerLogAutoFollow ? ' · follow' : ' · paused'}`;
+      try {
+        const r = await fetch(`${logPath}?t=${Date.now()}`);
+        if (!r.ok) return;
+        const text = await r.text();
+        if (logPath !== currentRouterLog || text === lastRouterLogText) return;
+        const shouldFollow = routerLogAutoFollow || isNearBottom(panel);
+        lastRouterLogText = text;
+        panel.textContent = tailLines(text || 'Router log is empty so far...', MAX_ROUTER_LOG_LINES);
+        if (shouldFollow) {
+          panel.scrollTop = panel.scrollHeight;
+          routerLogAutoFollow = true;
+        }
+      } catch (e) {}
+    }
+
     async function poll() {
       try {
         const r = await fetch('/pcb/pipeline-progress.json?t=' + Date.now());
@@ -549,6 +624,7 @@ import Layout from '../layouts/Layout.astro';
         const j = JSON.stringify(d);
         if (j === prev) {
           renderSteps(d.steps);
+          renderLiveLogs(d);
           if (d.status === 'running') {
             $('elapsed').textContent = fmt(Date.now()/1000 - d.started_at);
           }
@@ -563,6 +639,7 @@ import Layout from '../layouts/Layout.astro';
         renderProgress(d);
         renderBoard(d);
         renderStats(d);
+        renderLiveLogs(d);
 
         const badge = $('status-badge');
         badge.textContent = d.status;
@@ -745,6 +822,7 @@ import Layout from '../layouts/Layout.astro';
 
     // Init
     loadSchematics();
+    setupRouterLogFollow();
     setInterval(poll, POLL);
     poll();
 

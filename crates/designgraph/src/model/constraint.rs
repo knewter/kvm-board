@@ -6,6 +6,7 @@ pub struct Constraints {
     pub module: Option<Vec<ModuleConstraint>>,
     pub group: Option<Vec<GroupConstraint>>,
     pub near: Option<Vec<NearConstraint>>,
+    pub fixed: Option<Vec<FixedConstraint>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -42,4 +43,13 @@ pub struct NearConstraint {
     pub ref_: String,
     pub target: String,
     pub max_distance: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct FixedConstraint {
+    #[serde(rename = "ref")]
+    pub ref_: String,
+    pub x: f64,
+    pub y: f64,
+    pub rotation: Option<f64>,
 }

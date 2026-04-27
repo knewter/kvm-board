@@ -13,6 +13,7 @@ hdmi = "circuits/hdmi-capture.toml"
 duos = "circuits/milkv-duos.toml"
 atx = "circuits/atx-control.toml"
 conn = "circuits/connectors.toml"
+mech = "circuits/mounting.toml"
 # Removed: usb (USB2514B hub) — Duo S USB gadget handles HID directly
 # Removed: esp32 (ESP32-S3) — Duo S handles USB HID, no separate MCU needed
 

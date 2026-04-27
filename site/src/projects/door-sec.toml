@@ -98,6 +98,10 @@ dimensions_mm = [80, 100]
 layers = 2
 
 [mech.enclosure]
+generator = "TurboCase"
+scad = "/door-sec/enclosure.scad"
+svg = "/door-sec/enclosure.svg"
+prepared_pcb = "/door-sec/enclosure.turbocase.kicad_pcb"
 margin_mm = 4
 height_mm = 22
 pcb_thickness_mm = 1.6

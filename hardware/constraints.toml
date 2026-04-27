@@ -9,6 +9,28 @@ date = "2026-03"
 url = "KVM.DBA.WTF"
 back_text = ["kehVM", "KVM.DBA.WTF", "OPEN HARDWARE"]
 
+# ── Mechanical Mounting ──────────────────────────────────────────────
+
+[[fixed]]
+ref = "mech.MH1"
+x = 6.0
+y = 6.0
+
+[[fixed]]
+ref = "mech.MH2"
+x = 96.7
+y = 6.0
+
+[[fixed]]
+ref = "mech.MH3"
+x = 6.0
+y = 85.4
+
+[[fixed]]
+ref = "mech.MH4"
+x = 96.7
+y = 85.4
+
 # ── Module Sockets ──────────────────────────────────────────────
 # Duo S plugs in via dual-row headers. ESP32 removed (Duo S handles USB HID).
 # Duo S header spacing: ~38mm (43mm board, headers on opposite edges)

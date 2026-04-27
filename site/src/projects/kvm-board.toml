@@ -157,6 +157,10 @@ dimensions_mm = [120, 92]
 layers = 6
 
 [mech.enclosure]
+generator = "TurboCase"
+scad = "/pcb/enclosure.scad"
+svg = "/pcb/enclosure.svg"
+prepared_pcb = "/pcb/enclosure.turbocase.kicad_pcb"
 margin_mm = 5
 height_mm = 28
 pcb_thickness_mm = 1.6

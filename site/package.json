@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "astro build && astro preview",
+    "builder": "node ../tools/board-builder/server.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },

@@ -16,8 +16,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -32,8 +34,97 @@ def log(msg: str):
     print(msg, flush=True)
 
 
+def run_with_live_logs(
+    cmd: list[str],
+    *,
+    stdout_path: Path,
+    stderr_path: Path,
+    mirror_stdout_path: Path | None = None,
+    mirror_stderr_path: Path | None = None,
+    timeout: float | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a command while teeing captured stdout/stderr to files live.
+
+    `subprocess.run(capture_output=True)` hides router diagnostics until the
+    process exits. This keeps the old CompletedProcess contract for parsers,
+    while making round logs tail-able during long route attempts.
+    """
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+    stdout_path.parent.mkdir(parents=True, exist_ok=True)
+    stderr_path.parent.mkdir(parents=True, exist_ok=True)
+    stdout_path.write_text("")
+    stderr_path.write_text("")
+    if mirror_stdout_path:
+        mirror_stdout_path.parent.mkdir(parents=True, exist_ok=True)
+        mirror_stdout_path.write_text("")
+    if mirror_stderr_path:
+        mirror_stderr_path.parent.mkdir(parents=True, exist_ok=True)
+        mirror_stderr_path.write_text("")
+
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+
+    def pump(stream, path: Path, chunks: list[str], mirror_path: Path | None = None) -> None:
+        assert stream is not None
+        with path.open("a", buffering=1) as f:
+            mirror_f = mirror_path.open("a", buffering=1) if mirror_path else None
+            for line in stream:
+                chunks.append(line)
+                f.write(line)
+                if mirror_f:
+                    mirror_f.write(line)
+            if mirror_f:
+                mirror_f.close()
+
+    threads = [
+        threading.Thread(
+            target=pump,
+            args=(proc.stdout, stdout_path, stdout_chunks, mirror_stdout_path),
+            daemon=True,
+        ),
+        threading.Thread(
+            target=pump,
+            args=(proc.stderr, stderr_path, stderr_chunks, mirror_stderr_path),
+            daemon=True,
+        ),
+    ]
+    for thread in threads:
+        thread.start()
+
+    try:
+        returncode = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        proc.kill()
+        returncode = proc.wait()
+        for thread in threads:
+            thread.join(timeout=1)
+        raise subprocess.TimeoutExpired(
+            exc.cmd,
+            exc.timeout,
+            output="".join(stdout_chunks),
+            stderr="".join(stderr_chunks),
+        ) from exc
+
+    for thread in threads:
+        thread.join(timeout=1)
+
+    return subprocess.CompletedProcess(
+        cmd,
+        returncode,
+        stdout="".join(stdout_chunks),
+        stderr="".join(stderr_chunks),
+    )
+
+
 def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
-                          plane_nets: set[str] | None = None) -> dict[str, list[list[float]]]:
+                          plane_nets: set[str] | None = None,
+                          layer_indices: dict[str, int] | None = None) -> dict[str, list[list[float]]]:
     """Extract actual pad positions from embedded footprints in the PCB.
 
     Returns {net_name: [[x1,y1], [x2,y2], ...]} with global pad coordinates.
@@ -44,6 +135,10 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
 
     with open(pcb_path) as f:
         content = f.read()
+
+    layer_indices = layer_indices or {"F.Cu": 0, "B.Cu": 1}
+    front_layer = layer_indices.get("F.Cu", 0)
+    back_layer = layer_indices.get("B.Cu", max(layer_indices.values(), default=1))
 
     def _find_matching_close(text: str, open_idx: int) -> int:
         depth = 0
@@ -147,18 +242,21 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
             shape_code = {"rect": 0, "roundrect": 1, "oval": 2, "circle": 3}.get(pad_shape, 0)
             # Extract pad layer: SMD pads are F.Cu or B.Cu only.
             # PTH pads (thru_hole) have copper on all layers.
-            # Layer encoding: 0=F.Cu, 3=B.Cu, 255=all layers (PTH)
+            # Layer encoding uses the router's signal-layer index map, not
+            # physical KiCad layer numbers: 0=first signal layer, etc.
             layers_m = _re.search(r'\(layers\s+"([^"]+)"', pad_text)
             pad_layer = 255  # default: all layers (PTH)
             if pad_type == "smd":
                 if layers_m:
                     first_layer = layers_m.group(1)
                     if first_layer == "F.Cu":
-                        pad_layer = 0
+                        pad_layer = front_layer
                     elif first_layer == "B.Cu":
-                        pad_layer = 3
+                        pad_layer = back_layer
+                    elif first_layer in layer_indices:
+                        pad_layer = layer_indices[first_layer]
                     else:
-                        pad_layer = 0  # fallback for SMD
+                        pad_layer = front_layer  # fallback for SMD
             if at_m and net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
                 net = net_m.group(1)
@@ -201,7 +299,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
                 existing = net_pads[net]
                 if not any(abs(p[0]-gx) < 0.01 and abs(p[1]-gy) < 0.01 for p in existing):
                     # [x, y, half_w, half_h, layer, shape, rratio]
-                    # layer: 0=F.Cu, 3=B.Cu, 255=all (PTH)
+                    # layer: router signal-layer index, 255=all (PTH)
                     # shape: 0=rect, 1=roundrect, 2=oval, 3=circle
                     net_pads[net].append([round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)])
                 # PTH/NPTH pads block ALL layers — add as obstacle regardless of net
@@ -385,7 +483,7 @@ def add_cartouche_to_pcb(pcb_path: str, cfg) -> None:
 
 
 def add_zones_to_pcb(pcb_path: str, cfg) -> None:
-    """Add GND copper pour zones to the PCB for F.Cu, B.Cu, and In1.Cu."""
+    """Add copper zones from the board stackup and signal-layer pour config."""
     import re as _re
     with open(pcb_path) as f:
         content = f.read()
@@ -394,8 +492,6 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     net_nums = {}
     for m in _re.finditer(r'^\s+\(net (\d+) "([^"]+)"\)', content, _re.MULTILINE):
         net_nums[m.group(2)] = int(m.group(1))
-    gnd_net = net_nums.get("GND", 0)
-    v33_net = net_nums.get("+3V3", 0)
 
     # Board outline in file coordinates. DesignGraph writes Edge.Cuts at (0,0).
     ox, oy = 0.0, 0.0
@@ -404,32 +500,31 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
     margin = 0.3  # zone edge clearance
 
     zones = []
-    # GND pour on F.Cu and B.Cu (signal layers)
-    for layer in ["F.Cu", "B.Cu"]:
-        zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "{layer}") (hatch edge 0.5)
-    (connect_pads yes (clearance 0.15))
-    (min_thickness 0.1)
-    (fill yes (thermal_gap 0) (thermal_bridge_width 0))
-    (polygon (pts
-      (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
-      (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
-    ))
-  )''')
+    zone_specs: list[tuple[str, str, int]] = []
+    seen_specs: set[tuple[str, str]] = set()
+    for layer_name, layer_cfg in cfg.stackup.items():
+        if not isinstance(layer_cfg, dict):
+            continue
+        if layer_cfg.get("net"):
+            spec = (layer_cfg["net"], layer_name, 1)
+            key = (spec[0], spec[1])
+            if key not in seen_specs:
+                seen_specs.add(key)
+                zone_specs.append(spec)
+        if layer_cfg.get("pour"):
+            spec = (layer_cfg["pour"], layer_name, 0)
+            key = (spec[0], spec[1])
+            if key not in seen_specs:
+                seen_specs.add(key)
+                zone_specs.append(spec)
 
-    # GND plane on In1.Cu
-    zones.append(f'''  (zone (net {gnd_net}) (net_name "GND") (layer "In1.Cu") (hatch edge 0.5)
-    (connect_pads yes (clearance 0.15))
-    (min_thickness 0.1)
-    (fill yes (thermal_gap 0) (thermal_bridge_width 0))
-    (polygon (pts
-      (xy {x1+margin} {y1+margin}) (xy {x2-margin} {y1+margin})
-      (xy {x2-margin} {y2-margin}) (xy {x1+margin} {y2-margin})
-    ))
-  )''')
-
-    # +3V3 plane on In2.Cu
-    zones.append(f'''  (zone (net {v33_net}) (net_name "+3V3") (layer "In2.Cu") (hatch edge 0.5)
-    (priority 1)
+    for net_name, layer, priority in zone_specs:
+        net_num = net_nums.get(net_name)
+        if net_num is None:
+            print(f"  warning: zone net {net_name} not found in PCB — skipping {layer} pour")
+            continue
+        zones.append(f'''  (zone (net {net_num}) (net_name "{net_name}") (layer "{layer}") (hatch edge 0.5)
+    (priority {priority})
     (connect_pads (clearance 0.15))
     (min_thickness 0.1)
     (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.25))
@@ -447,6 +542,9 @@ def add_zones_to_pcb(pcb_path: str, cfg) -> None:
 
     with open(pcb_path, "w") as f:
         f.write(content)
+
+    if zones:
+        print(f"  Zones: {len(zones)} copper pours added from stackup")
 
 
 def extract_netlist_from_toml(design_path: Path) -> dict[tuple[str, str], str]:
@@ -540,6 +638,133 @@ def _eligible_feedback_net(net: str, ignored_nets: set[str]) -> bool:
     if not net or net == "<no net>" or net in ignored_nets:
         return False
     return not (net.startswith("unconnected-(") or net.startswith("Net-("))
+
+
+def signal_layer_indices_from_stackup(stackup: dict) -> dict[str, int]:
+    """Map KiCad signal layer names to the router's signal-layer indices."""
+    indices: dict[str, int] = {}
+    for layer_name, layer_cfg in stackup.items():
+        if isinstance(layer_cfg, dict) and layer_cfg.get("type") == "plane":
+            continue
+        indices[layer_name] = len(indices)
+    if not indices:
+        indices = {"F.Cu": 0, "B.Cu": 1}
+    return indices
+
+
+def _drc_item_layer(item: dict, layer_indices: dict[str, int]) -> int | None:
+    desc = str(item.get("description", ""))
+    match = re.search(r"\bon\s+([A-Za-z0-9_.]+)", desc)
+    if not match:
+        return None
+    layer = match.group(1)
+    return layer_indices.get(layer)
+
+
+def _drc_item_endpoint(item: dict, layer_indices: dict[str, int]) -> dict | None:
+    """Extract a routable endpoint from a KiCad DRC unconnected item."""
+    pos = _drc_item_pos(item)
+    if pos is None:
+        return None
+    layer = _drc_item_layer(item, layer_indices)
+    if layer is None:
+        return None
+
+    desc = str(item.get("description", ""))
+    nets = _drc_item_nets(item)
+    if len(nets) != 1:
+        return None
+    net = next(iter(nets))
+
+    pad_match = re.search(r"^Pad\s+(.+?)\s+\[[^\]]+\]\s+of\s+(.+?)\s+on\s+", desc)
+    if pad_match:
+        pad = pad_match.group(1)
+        ref = pad_match.group(2)
+    else:
+        item_type = desc.split("[", 1)[0].strip().lower() or "item"
+        ref = f"{item_type}@{pos[0]:.3f},{pos[1]:.3f}"
+        pad = item_type
+
+    return {
+        "net": net,
+        "ref": ref,
+        "pad": pad,
+        "x": pos[0],
+        "y": pos[1],
+        "layer": int(layer),
+    }
+
+
+def drc_unconnected_patch_hints(
+    drc_data: dict,
+    layer_indices: dict[str, int],
+    ignored_nets: set[str],
+) -> tuple[list[list[object]], list[list[object]]]:
+    """Convert DRC unconnected pairs into generic ECO routing hints.
+
+    Direct hints target the exact two DRC endpoints. Component hints let the
+    router choose the nearest same-net fragments using those endpoints as
+    evidence. Both are capped by distance so this remains a repair mechanism,
+    not source-placement knowledge.
+    """
+    try:
+        direct_cap = float(os.environ.get("KVM_DRC_DIRECT_PATCH_MAX_DISTANCE_MM", "45"))
+    except ValueError:
+        direct_cap = 45.0
+    try:
+        component_cap = float(os.environ.get("KVM_DRC_COMPONENT_PATCH_MAX_DISTANCE_MM", "45"))
+    except ValueError:
+        component_cap = 45.0
+
+    direct_hints: list[list[object]] = []
+    component_hints: list[list[object]] = []
+    seen_direct: set[tuple[object, ...]] = set()
+    seen_component: set[tuple[object, ...]] = set()
+
+    for unconnected in drc_data.get("unconnected_items", []):
+        endpoints = [
+            endpoint
+            for item in unconnected.get("items", [])
+            if (endpoint := _drc_item_endpoint(item, layer_indices)) is not None
+        ]
+        if len(endpoints) != 2:
+            continue
+        a, b = endpoints
+        if a["net"] != b["net"] or not _eligible_feedback_net(str(a["net"]), ignored_nets):
+            continue
+
+        dx = float(a["x"]) - float(b["x"])
+        dy = float(a["y"]) - float(b["y"])
+        distance = (dx * dx + dy * dy) ** 0.5
+        max_distance = round(max(6.0, distance + 2.0), 3)
+
+        if distance <= direct_cap:
+            direct = [
+                a["net"], a["ref"], a["pad"], a["x"], a["y"], a["layer"],
+                b["ref"], b["pad"], b["x"], b["y"], b["layer"],
+                min(max_distance, direct_cap),
+            ]
+            key = tuple(direct[:11])
+            if key not in seen_direct:
+                seen_direct.add(key)
+                direct_hints.append(direct)
+
+        if distance <= component_cap:
+            component = [
+                a["net"],
+                min(max_distance, component_cap),
+                [[a["x"], a["y"], a["layer"]], [b["x"], b["y"], b["layer"]]],
+            ]
+            key = (
+                a["net"],
+                round(float(a["x"]), 4), round(float(a["y"]), 4), a["layer"],
+                round(float(b["x"]), 4), round(float(b["y"]), 4), b["layer"],
+            )
+            if key not in seen_component:
+                seen_component.add(key)
+                component_hints.append(component)
+
+    return direct_hints, component_hints
 
 
 def drc_failed_net_weights(
@@ -1029,16 +1254,30 @@ def main():
     # Dashboard state directory
     state_dir = args.state_dir.resolve() if args.state_dir else ROOT / "site" / "public" / "pcb"
     state_dir.mkdir(parents=True, exist_ok=True)
+    dev_state_dir = ROOT / "site" / "public" / "pcb"
+    mirror_dev_progress = (
+        os.environ.get("KVM_FAST_LOOP_MIRROR_DEV", "1") != "0"
+        and state_dir.resolve() != dev_state_dir.resolve()
+    )
+    if mirror_dev_progress:
+        dev_state_dir.mkdir(parents=True, exist_ok=True)
 
     # Pipeline progress for /dev page
     progress = {"started_at": total_t0, "status": "running", "steps": [], "renders": []}
     progress_path = state_dir / "pipeline-progress.json"
+    dev_progress_path = dev_state_dir / "pipeline-progress.json"
+
+    def write_progress() -> None:
+        payload = json.dumps(progress, indent=2)
+        progress_path.write_text(payload)
+        if mirror_dev_progress:
+            dev_progress_path.write_text(payload)
 
     def emit_step(name: str, tool: str, status: str = "running", details: dict | None = None):
         step = {"name": name, "tool": tool, "status": status,
                 "started_at": time.time(), "details": details or {}}
         progress["steps"].append(step)
-        progress_path.write_text(json.dumps(progress, indent=2))
+        write_progress()
 
     def complete_step(name: str, details: dict | None = None):
         for s in reversed(progress["steps"]):
@@ -1048,14 +1287,38 @@ def main():
                 if details:
                     s["details"].update(details)
                 break
-        progress_path.write_text(json.dumps(progress, indent=2))
+        write_progress()
 
     def emit_render(filename: str, label: str):
         progress["renders"].append({
             "filename": filename, "label": label,
             "step": label, "timestamp": time.time(),
         })
-        progress_path.write_text(json.dumps(progress, indent=2))
+        write_progress()
+
+    def run_pcb_cleanup(pcb: str, drc_json: Path | None = None) -> None:
+        cleanup = SCRIPTS / "pcb_drc_cleanup.py"
+        cmd = [
+            "uv", "run", str(cleanup), pcb,
+            "--design", str(design_toml),
+            "--constraints", str(constraints_toml),
+        ]
+        if drc_json is not None and drc_json.exists():
+            cmd.extend(["--drc-json", str(drc_json)])
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            log(f"  cleanup failed: {(result.stderr or result.stdout or '')[:300]}")
+            return
+        changed = []
+        for line in (result.stdout or "").splitlines():
+            try:
+                key, raw = line.split(":", 1)
+                if int(raw.strip()) > 0:
+                    changed.append(line.strip())
+            except ValueError:
+                continue
+        if changed:
+            log("  cleanup: " + "; ".join(changed[:6]))
 
     # Clear old state
     (state_dir / "convergence_state.json").write_text(json.dumps({
@@ -1137,6 +1400,7 @@ def main():
         for entry in cfg.stackup.values()
         if isinstance(entry, dict) and entry.get("type") == "plane" and entry.get("net")
     }
+    signal_layer_indices = signal_layer_indices_from_stackup(cfg.stackup)
     base_net_weights = base_routing_net_weights(pin_to_net, pi, net_meta, plane_nets_from_stackup)
     if base_net_weights:
         log(f"  Base routing weights: {len(base_net_weights)} critical nets")
@@ -1166,7 +1430,10 @@ def main():
     cart_h = cfg.height * 0.25
 
     best_v = float("inf")
+    best_total_drc = float("inf")
     best_round = -1
+    best_pcb_path = state_dir / "best-round.kicad_pcb"
+    best_drc_path = state_dir / "best-round-drc.json"
     feedback = None
     prev_placed: dict[str, tuple[float, float, float]] = {}
     use_routing_feedback_zones = os.environ.get("KVM_ROUTING_FEEDBACK_ZONES", "").lower() in {
@@ -1181,7 +1448,12 @@ def main():
         "true",
         "yes",
     }
-    use_drc_unconnected_feedback = os.environ.get("KVM_DRC_UNCONNECTED_FEEDBACK", "").lower() in {
+    use_drc_unconnected_feedback = os.environ.get("KVM_DRC_UNCONNECTED_FEEDBACK", "1").lower() not in {
+        "0",
+        "false",
+        "no",
+    }
+    use_inloop_cleanup = os.environ.get("KVM_FAST_LOOP_CLEANUP", "").lower() in {
         "1",
         "true",
         "yes",
@@ -1190,6 +1462,8 @@ def main():
         log("  DRC geometry feedback: enabled")
     if use_drc_unconnected_feedback:
         log("  DRC unconnected feedback: enabled")
+    if use_inloop_cleanup:
+        log("  In-loop DRC cleanup: enabled")
 
     for rnd in range(args.rounds):
         round_t0 = time.time()
@@ -1510,7 +1784,8 @@ def main():
         # Extract actual pad positions from embedded footprints for the router
         pad_positions = extract_pad_positions(pcb_path,
                                               power_nets=net_meta["power_nets"] if net_meta["power_nets"] else None,
-                                              plane_nets=plane_nets_from_stackup)
+                                              plane_nets=plane_nets_from_stackup,
+                                              layer_indices=signal_layer_indices)
         # NOTE: __layer_prefs__ intentionally not emitted — the 3D router
         # decides layer selection via cost. Manual pinning is an anti-pattern.
         # Add diff pair constraints so the Rust router can generate offset
@@ -1530,6 +1805,18 @@ def main():
                 pad_positions["__diff_pairs__"] = flat_pairs
         # Phase 1 Task 1.2: BGA escape clearance override
         pad_positions["__bga_escape_clearance__"] = [[net_meta.get("bga_escape_clearance", 0.09)]]
+        if feedback:
+            direct_hints = feedback.get("direct_patch_hints", [])
+            component_hints = feedback.get("component_patch_hints", [])
+            if direct_hints:
+                pad_positions["__direct_patch_hints__"] = direct_hints
+            if component_hints:
+                pad_positions["__net_component_patch_hints__"] = component_hints
+            if direct_hints or component_hints:
+                log(
+                    "  DRC patch hints: "
+                    f"{len(direct_hints)} direct, {len(component_hints)} component"
+                )
         pad_pos_path = f"/tmp/{board_name}-pad-positions.json"
         with open(pad_pos_path, "w") as f:
             json.dump(pad_positions, f)
@@ -1606,7 +1893,32 @@ def main():
                 except Exception as _e:
                     log(f"  WARN: router input dump failed: {_e}")
 
-            result = subprocess.run(
+            router_stdout_path = state_dir / f"round-{rnd}-router-stdout.log"
+            router_stderr_path = state_dir / f"round-{rnd}-router-stderr.log"
+            router_debug_dir = state_dir / f"round-{rnd}-router-debug"
+            mirror_stdout_path = (
+                dev_state_dir / router_stdout_path.name if mirror_dev_progress else None
+            )
+            mirror_stderr_path = (
+                dev_state_dir / router_stderr_path.name if mirror_dev_progress else None
+            )
+            if router_debug_dir.exists():
+                shutil.rmtree(router_debug_dir)
+            if mirror_dev_progress:
+                mirror_debug_dir = dev_state_dir / router_debug_dir.name
+                if mirror_debug_dir.exists():
+                    shutil.rmtree(mirror_debug_dir)
+            log(f"  Router live logs: {router_stdout_path.name}, {router_stderr_path.name}")
+            progress["live_logs"] = {
+                "round": rnd,
+                "status": "running",
+                "router_stdout": router_stdout_path.name,
+                "router_stderr": router_stderr_path.name,
+                "router_debug_dir": router_debug_dir.name,
+                "started_at": time.time(),
+            }
+            write_progress()
+            result = run_with_live_logs(
                 [rust_router, str(design_toml), rust_out,
                  "--positions", pcb_path, "--multilayer",
                  "--grid-step", net_meta.get("grid_step", "0.1"),
@@ -1616,11 +1928,48 @@ def main():
                  "--trace-width", net_meta.get("trace_width", "0.1"),
                  "--bga-vip-size", net_meta.get("bga_vip_size", "0.3"),
                  "--bga-vip-drill", net_meta.get("bga_vip_drill", "0.2"),
-                 "--pad-positions", pad_pos_path],
-                capture_output=True, text=True, timeout=600,
+                 "--pad-positions", pad_pos_path,
+                 "--debug-dir", str(router_debug_dir)],
+                stdout_path=router_stdout_path,
+                stderr_path=router_stderr_path,
+                mirror_stdout_path=mirror_stdout_path,
+                mirror_stderr_path=mirror_stderr_path,
+                timeout=600,
             )
-            (state_dir / f"round-{rnd}-router-stderr.log").write_text(result.stderr or "")
-            (state_dir / f"round-{rnd}-router-stdout.log").write_text(result.stdout or "")
+            progress["live_logs"]["status"] = "done" if result.returncode == 0 else "failed"
+            progress["live_logs"]["finished_at"] = time.time()
+            if mirror_dev_progress and router_debug_dir.exists():
+                shutil.copytree(
+                    router_debug_dir,
+                    dev_state_dir / router_debug_dir.name,
+                    dirs_exist_ok=True,
+                )
+            route_summary_path = router_debug_dir / "route-summary.json"
+            if route_summary_path.exists():
+                try:
+                    route_summary = json.loads(route_summary_path.read_text())
+                    progress["live_logs"]["route_summary"] = {
+                        "path": f"{router_debug_dir.name}/route-summary.json",
+                        "failed": route_summary.get("failed", 0),
+                        "trace_segments": route_summary.get("trace_segments", 0),
+                        "vias": route_summary.get("vias", 0),
+                        "failure_records": len(route_summary.get("failure_records", [])),
+                    }
+                except (OSError, json.JSONDecodeError):
+                    pass
+            route_guides_path = router_debug_dir / "route-guides.json"
+            if route_guides_path.exists():
+                try:
+                    guide_data = json.loads(route_guides_path.read_text())
+                    progress["live_logs"]["route_guides"] = {
+                        "path": f"{router_debug_dir.name}/route-guides.json",
+                        "generic_fallback_attempts": guide_data.get("generic_fallback_attempts", 0),
+                        "generic_fallback_successes": guide_data.get("generic_fallback_successes", 0),
+                        "cached_branch_plans": guide_data.get("cached_branch_plans", 0),
+                    }
+                except (OSError, json.JSONDecodeError):
+                    pass
+            write_progress()
             if result.returncode == 0 and Path(rust_out).exists():
                 # Extract traces from Rust router output and inject into our PCB.
                 # Also inject (net_class ...) blocks — notably BGA_ESCAPE — so
@@ -1666,19 +2015,48 @@ def main():
         t0 = time.time()
         drc_target = pcb_path
         drc_path = Path(f"/tmp/{board_name}-drc.json")
-        subprocess.run([
-            "kicad-cli", "pcb", "drc", drc_target,
-            "--format", "json", "--refill-zones",
-            "--output", str(drc_path),
-        ], capture_output=True)
-
         from collections import Counter
-        drc = json.loads(drc_path.read_text()) if drc_path.exists() else {}
-        types = Counter(v.get("type", "?") for v in drc.get("violations", []))
-        shorts = types.get("shorting_items", 0)
-        unconnected = len(drc.get("unconnected_items", []))
-        total_drc = sum(types.values())
-        v = shorts + unconnected
+
+        def run_round_drc() -> tuple[dict, Counter, int, int, int, int]:
+            subprocess.run([
+                "kicad-cli", "pcb", "drc", drc_target,
+                "--format", "json", "--refill-zones",
+                "--output", str(drc_path),
+            ], capture_output=True)
+            drc_data = json.loads(drc_path.read_text()) if drc_path.exists() else {}
+            drc_types = Counter(v.get("type", "?") for v in drc_data.get("violations", []))
+            drc_shorts = drc_types.get("shorting_items", 0)
+            drc_unconnected = len(drc_data.get("unconnected_items", []))
+            drc_total = sum(drc_types.values())
+            drc_actionable = drc_shorts + drc_unconnected
+            return drc_data, drc_types, drc_shorts, drc_unconnected, drc_total, drc_actionable
+
+        if use_inloop_cleanup:
+            # Optional experiment: match benchmark finalization inside each
+            # feedback round so scoring and next-round DRC hints reflect the
+            # cleaned board. This is gated because current dense BGA feedback
+            # can overreact to post-cleanup opens and worsen placement.
+            run_pcb_cleanup(drc_target)
+            drc, types, shorts, unconnected, total_drc, v = run_round_drc()
+            try:
+                cleanup_passes = int(os.environ.get("KVM_DRC_CLEANUP_PASSES", "2"))
+            except ValueError:
+                cleanup_passes = 2
+            for cleanup_pass in range(max(0, cleanup_passes)):
+                if total_drc == 0 and unconnected == 0:
+                    break
+                before = (total_drc, unconnected)
+                run_pcb_cleanup(drc_target, drc_path)
+                drc, types, shorts, unconnected, total_drc, v = run_round_drc()
+                log(
+                    f"  cleanup pass {cleanup_pass + 1}: "
+                    f"{shorts}S {unconnected}U, {total_drc} total DRC"
+                )
+                if (total_drc, unconnected) == before and cleanup_pass > 0:
+                    break
+        else:
+            drc, types, shorts, unconnected, total_drc, v = run_round_drc()
+
         log(f"[{time.time()-t0:.1f}s] DRC: {shorts}S {unconnected}U = {v} actionable, {total_drc} total")
         for vtype, count in types.most_common(10):
             log(f"  {count:4d} {vtype}")
@@ -1689,13 +2067,23 @@ def main():
         })
 
         # Update progress with DRC data (dashboard reads d.drc.*)
-        import shutil
         shutil.copy2(str(drc_path), str(state_dir / "drc-results.json"))
         progress["drc"] = {
             "shorts": shorts, "unconnected": unconnected,
             "violations": total_drc,
         }
-        progress_path.write_text(json.dumps(progress, indent=2))
+        write_progress()
+
+        # Snapshot the best routed board. Feedback rounds are exploratory and
+        # can regress, so callers must finalize the best candidate found rather
+        # than whatever the last round happened to leave on disk.
+        if (v, total_drc) < (best_v, best_total_drc):
+            best_v = v
+            best_total_drc = total_drc
+            best_round = rnd
+            shutil.copy2(str(pcb_path), str(best_pcb_path))
+            shutil.copy2(str(drc_path), str(best_drc_path))
+            log(f"  New best: R{best_round} ({best_v} actionable, {best_total_drc} total DRC)")
 
         # Renders on first and last rounds
         if is_last_round or rnd == 0:
@@ -1752,10 +2140,7 @@ def main():
         round_dt = time.time() - round_t0
         log(f"  Round {rnd}: {v} violations [{round_dt:.0f}s]")
 
-        if v < best_v:
-            best_v = v
-            best_round = rnd
-        elif rnd > 0 and rnd - best_round >= 3:
+        if (v, total_drc) > (best_v, best_total_drc) and rnd > 0 and rnd - best_round >= 3:
             log(f"  No improvement for 3 rounds (best: R{best_round}={best_v})")
             break
 
@@ -1798,15 +2183,18 @@ def main():
             if net_name not in failed_net_weights:
                 failed_net_weights[net_name] = 3.0
 
-        # DRC-in-the-loop: extract signal nets from KiCad geometric failures and
-        # treat them as failed nets for the next round. Plane nets are excluded
-        # by stackup role so large copper planes do not dominate placement.
+        direct_patch_hints: list[list[object]] = []
+        component_patch_hints: list[list[object]] = []
+
+        # DRC-in-the-loop: extract routable nets from KiCad geometric failures
+        # and treat them as failed nets for the next round. Plane/ground nets
+        # are excluded by stackup role; non-plane power rails still route as
+        # traces and should receive feedback like other routable nets.
         try:
             with open(state_dir / "drc-results.json") as drc_f:
                 drc_data = json.load(drc_f)
             ignored_feedback_nets = (
                 plane_nets_from_stackup
-                | set(net_meta.get("power_nets", set()))
                 | set(net_meta.get("ground_nets", set()))
             )
             for net, weight in drc_failed_net_weights(
@@ -1816,6 +2204,11 @@ def main():
                 include_unconnected=use_drc_unconnected_feedback,
             ).items():
                 failed_net_weights[net] = max(failed_net_weights.get(net, 0.0), weight)
+            direct_patch_hints, component_patch_hints = drc_unconnected_patch_hints(
+                drc_data,
+                signal_layer_indices,
+                ignored_feedback_nets,
+            )
         except (FileNotFoundError, json.JSONDecodeError):
             pass
 
@@ -1835,22 +2228,68 @@ def main():
         feedback = {
             "failed_net_weights": failed_net_weights,
             "routing_exclusion_zones": routing_exclusion_zones,
+            "direct_patch_hints": direct_patch_hints,
+            "component_patch_hints": component_patch_hints,
         }
         if failed_net_weights:
             avg_w = sum(failed_net_weights.values()) / len(failed_net_weights)
             log(f"  Feedback: {len(failed_net_weights)} failed nets, {len(failed_segments)} failed segments (avg {avg_w:.1f}x)")
         if routing_exclusion_zones:
             log(f"  Feedback: {len(routing_exclusion_zones)} routing pressure zones")
+        if direct_patch_hints or component_patch_hints:
+            log(
+                "  Feedback: "
+                f"{len(direct_patch_hints)} direct patch hints, "
+                f"{len(component_patch_hints)} component patch hints"
+            )
+
+    # Restore the best board for callers that inspect/finalize `pcb_path`.
+    # This also regenerates the primary site assets so the dev page matches the
+    # board that actually won convergence.
+    if best_pcb_path.exists():
+        shutil.copy2(str(best_pcb_path), str(pcb_path))
+        if best_drc_path.exists():
+            shutil.copy2(str(best_drc_path), str(state_dir / "drc-results.json"))
+        log(f"  Restored best PCB from R{best_round}")
+
+        emit_step("Best Board Render", "render")
+        final_render = "best-routed.png"
+        render_result = subprocess.run([
+            "kicad-cli", "pcb", "render", str(pcb_path),
+            "-o", str(state_dir / final_render), "--width", "1600", "--height", "1200",
+        ], capture_output=True, timeout=30)
+        details = {"restored_round": best_round}
+        if render_result.returncode == 0:
+            emit_render(final_render, f"R{best_round} best board")
+            details["render"] = final_render
+
+        glb_result = subprocess.run([
+            "kicad-cli", "pcb", "export", "glb", str(pcb_path),
+            "-o", str(state_dir / "pipeline-board.glb"),
+            "--include-tracks",
+            "--include-zones",
+            "--include-pads",
+            "--include-silkscreen",
+            "--include-soldermask",
+            "--include-inner-copper",
+            "--subst-models",
+        ], capture_output=True, timeout=120)
+        if glb_result.returncode == 0:
+            details["glb"] = "pipeline-board.glb"
+        else:
+            details["error"] = "GLB export failed"
+        complete_step("Best Board Render", details)
 
     # Final state
     state["status"] = "complete"
     state["best_violations"] = int(best_v)
+    state["best_total_drc"] = int(best_total_drc)
     state["best_round"] = best_round
     (state_dir / "convergence_state.json").write_text(json.dumps(state, indent=2))
 
     progress["status"] = "done"
     progress["finished_at"] = time.time()
-    progress_path.write_text(json.dumps(progress, indent=2))
+    write_progress()
 
     total_dt = time.time() - total_t0
     log(f"\n=== BEST: R{best_round} = {best_v} violations [{total_dt:.0f}s total] ===")

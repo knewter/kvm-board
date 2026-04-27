@@ -1,65 +1,24 @@
 {
   "counts_by_kind": {
-    "main_route_failed": 2,
-    "trace_pad_collision_drop": 2
+    "via_pad_collision_drop": 1
   },
-  "failed_nets": [
-    "/pd/LED_R_TO_VBUS"
-  ],
-  "failure_record_count": 4,
-  "fragment_nets": 7,
+  "failed_nets": [],
+  "failure_record_count": 1,
+  "fragment_nets": 9,
   "records": [
     {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 21.937691077574936,
-        "y": 11.5
-      },
-      "net_name": "/pd/CFG2_STRAP",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 21.937691077574936,
-        "y": 11.5
-      },
-      "net_name": "/pd/CFG2_STRAP",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
       "blockers": [
-        "/pd/PG"
+        "/pd/USB_SBU2"
       ],
-      "detail": "trace on F.Cu seg (31.937,13.000)→(26.937,13.000) removed from exact DRC short",
-      "kind": "trace_pad_collision_drop",
+      "detail": "via (9.096,9.049) F.Cu↔B.Cu removed from exact DRC short",
+      "kind": "via_pad_collision_drop",
       "location": {
         "layer": 0,
-        "x": 31.9371,
-        "y": 13.0
+        "x": 9.096446609406726,
+        "y": 9.048553390593273
       },
-      "net_name": "/pd/LED_R_TO_VBUS",
-      "stage": "short-track-drop"
-    },
-    {
-      "blockers": [
-        "/pd/PG"
-      ],
-      "detail": "trace on F.Cu seg (31.937,13.000)→(26.937,13.000) removed from exact DRC short",
-      "kind": "trace_pad_collision_drop",
-      "location": {
-        "layer": 0,
-        "x": 31.9371,
-        "y": 13.0
-      },
-      "net_name": "/pd/LED_R_TO_VBUS",
-      "stage": "short-track-drop"
+      "net_name": "VBUS",
+      "stage": "short-via-drop"
     }
   ]
 }

@@ -24,6 +24,7 @@ Dimensions are in mm, in the same coordinate space as the SVG renders'
 viewBox (which uses the .kicad_pcb's native coords).
 """
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -63,31 +64,6 @@ def parse(pcb_path: str) -> dict:
         val_match = re.search(r'\(property\s+"Value"\s+"([^"]+)"', block)
         value = val_match.group(1) if val_match else ""
 
-        # Per-pad offsets (relative to footprint origin) to compute bbox.
-        # (pad "N" through_hole circle (at X Y [rot]) (size W H) ...)
-        # or (pad "N" smd rect (at X Y) (size W H) ...)
-        pads: list[tuple[float, float, float, float]] = []
-        for pad_match in re.finditer(
-            r'\(pad\s+"[^"]*"\s+\S+\s+\S+\s*\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)\s*\(size\s+([-\d.]+)\s+([-\d.]+)\)',
-            block,
-        ):
-            px = float(pad_match.group(1))
-            py = float(pad_match.group(2))
-            pw = float(pad_match.group(4))
-            ph = float(pad_match.group(5))
-            pads.append((px, py, pw, ph))
-
-        if not pads:
-            # No pads found: degenerate, skip.
-            continue
-
-        # Bounding box in footprint-local coords (pad centers ± half size).
-        xs_min = min(px - pw / 2 for px, _, pw, _ in pads)
-        xs_max = max(px + pw / 2 for px, _, pw, _ in pads)
-        ys_min = min(py - ph / 2 for _, py, _, ph in pads)
-        ys_max = max(py + ph / 2 for _, py, _, ph in pads)
-
-        # Expand by F.CrtYd / B.CrtYd outline if present (real keep-out zone).
         def _scan_balanced_local(opener: str) -> list[str]:
             blocks_out: list[str] = []
             i = 0
@@ -110,6 +86,30 @@ def parse(pcb_path: str) -> dict:
                 blocks_out.append(block[i:j])
                 i = j
 
+        # Per-pad offsets (relative to footprint origin) to compute bbox.
+        # Pad names may be quoted, empty quoted strings for NPTHs, or
+        # unquoted atoms in older/generated footprints.
+        pads: list[tuple[float, float, float, float]] = []
+        for pad_match in re.finditer(
+            r'\(pad\s+(?:"[^"]*"|[^\s()]+)\s+\S+\s+\S+\s*\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)\s*\(size\s+([-\d.]+)\s+([-\d.]+)\)',
+            block,
+        ):
+            px = float(pad_match.group(1))
+            py = float(pad_match.group(2))
+            pw = float(pad_match.group(4))
+            ph = float(pad_match.group(5))
+            pads.append((px, py, pw, ph))
+
+        if pads:
+            # Bounding box in footprint-local coords (pad centers ± half size).
+            xs_min = min(px - pw / 2 for px, _, pw, _ in pads)
+            xs_max = max(px + pw / 2 for px, _, pw, _ in pads)
+            ys_min = min(py - ph / 2 for _, py, _, ph in pads)
+            ys_max = max(py + ph / 2 for _, py, _, ph in pads)
+        else:
+            xs_min = xs_max = ys_min = ys_max = None
+
+        # Expand by F.CrtYd / B.CrtYd outline if present (real keep-out zone).
         crty_xs: list[float] = []
         crty_ys: list[float] = []
         for fp_block in _scan_balanced_local("fp_line"):
@@ -128,11 +128,31 @@ def parse(pcb_path: str) -> dict:
                 if am2:
                     crty_xs.append(float(am2.group(1)))
                     crty_ys.append(float(am2.group(2)))
+        for fp_block in _scan_balanced_local("fp_circle"):
+            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
+                continue
+            cm2 = re.search(
+                r'\(center\s+([-\d.]+)\s+([-\d.]+)\).*?\(end\s+([-\d.]+)\s+([-\d.]+)\)',
+                fp_block,
+                re.DOTALL,
+            )
+            if cm2:
+                cx = float(cm2.group(1))
+                cy = float(cm2.group(2))
+                ex = float(cm2.group(3))
+                ey = float(cm2.group(4))
+                radius = math.hypot(ex - cx, ey - cy)
+                crty_xs.extend([cx - radius, cx + radius])
+                crty_ys.extend([cy - radius, cy + radius])
         if crty_xs:
-            xs_min = min(xs_min, min(crty_xs))
-            xs_max = max(xs_max, max(crty_xs))
-            ys_min = min(ys_min, min(crty_ys))
-            ys_max = max(ys_max, max(crty_ys))
+            xs_min = min(crty_xs) if xs_min is None else min(xs_min, min(crty_xs))
+            xs_max = max(crty_xs) if xs_max is None else max(xs_max, max(crty_xs))
+            ys_min = min(crty_ys) if ys_min is None else min(ys_min, min(crty_ys))
+            ys_max = max(crty_ys) if ys_max is None else max(ys_max, max(crty_ys))
+
+        if xs_min is None or xs_max is None or ys_min is None or ys_max is None:
+            # No geometry found: degenerate placeholder, skip.
+            continue
 
         # Local bbox dimensions (before rotation). For overlays we use absolute
         # board-coord center + half-extents; rotation just spins the rectangle.
@@ -143,7 +163,6 @@ def parse(pcb_path: str) -> dict:
 
         # Rotate the local center offset by `rot` degrees about the footprint origin
         # to get the board-frame offset of the bbox center.
-        import math
         a = math.radians(rot)
         ca, sa = math.cos(a), math.sin(a)
         offset_x = local_cx * ca - local_cy * sa

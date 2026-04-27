@@ -154,6 +154,15 @@ def main():
     bw = x_max - x_min
     bh = y_max - y_min
 
+    theme = {
+        "name": args.name,
+        "rev": args.rev,
+        "date": args.date,
+        "url": args.url,
+        "subtitle": args.subtitle,
+        "font": "JetBrains Mono",
+    }
+
     cart_w = bw * args.cw
     cart_h = bh * args.ch
     margin = 1.0
@@ -169,16 +178,6 @@ def main():
     else:  # tl
         zone = {"x1": x_min + margin, "y1": y_min + margin,
                 "x2": x_min + cart_w + margin, "y2": y_min + cart_h + margin}
-
-    theme = {
-        "name": args.name,
-        "rev": args.rev,
-        "date": args.date,
-        "url": args.url,
-        "subtitle": args.subtitle,
-        "font": "JetBrains Mono",
-    }
-
     cart = compute_cartouche(theme, zone)
 
     # Scale text sizes to fit the cartouche box. compute_cartouche assumes a

@@ -41,7 +41,7 @@ kicad-cli pcb export svg "$PCB" -o "$SITE/layer-bsilk.svg" --mode-single --page-
 kicad-cli pcb export svg "$PCB" -o "$SITE/layer-edge.svg" --mode-single --page-size-mode 2 --fit-page-to-board --exclude-drawing-sheet --layers Edge.Cuts --check-zones
 
 echo "Exporting GLB..."
-kicad-cli pcb export glb "$PCB" -o "$SITE/${SLUG}.glb" --include-tracks --include-pads --include-zones --include-silkscreen --include-soldermask --include-inner-copper --subst-models --no-board-body || echo "  warn: GLB export failed (kicad-cli version?)"
+kicad-cli pcb export glb "$PCB" -o "$SITE/${SLUG}.glb" --include-tracks --include-pads --include-zones --include-silkscreen --include-soldermask --include-inner-copper --subst-models --cut-vias-in-body || echo "  warn: GLB export failed (kicad-cli version?)"
 
 echo "Running DRC..."
 kicad-cli pcb drc "$PCB" -o "$SITE/drc-results.json" --format json --severity-error --severity-warning --schematic-parity --units mm || echo "  warn: DRC reported violations"

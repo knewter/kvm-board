@@ -52,7 +52,7 @@ pub struct RoutingConfig {
     pub grid_step: f64,
     /// Override pin positions with actual pad coordinates + dimensions + layer from footprints.
     /// Map of net_name -> [(x, y, half_w, half_h, layer), ...] in page coordinates.
-    /// layer: 0=F.Cu, 3=B.Cu, 255=all layers (PTH). SMD pads are single-layer.
+    /// layer: router signal-layer index, 255=all layers (PTH). SMD pads are single-layer.
     pub pad_positions:
         Option<std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>>,
     /// Sibling nets: nets sharing a component with the given net.
@@ -107,6 +107,12 @@ pub struct RoutingConfig {
     /// current round as narrow transactional reroute targets for the
     /// via-owning net at the offending site.
     pub short_repair_hints: Vec<ShortRepairHint>,
+    /// Previous-round exact unconnected endpoints. These drive an ECO-style
+    /// final bridge pass without requiring any net-specific source placement.
+    pub direct_patch_hints: Vec<DirectPatchHint>,
+    /// Previous-round unconnected endpoints as net-fragment evidence. These
+    /// let the component patcher choose the nearest current-round fragments.
+    pub net_component_patch_hints: Vec<NetComponentPatchHint>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -231,6 +237,8 @@ impl Default for RoutingConfig {
             guided_rescue_hints: Vec::new(),
             escape_site_avoid_hints: Vec::new(),
             short_repair_hints: Vec::new(),
+            direct_patch_hints: Vec::new(),
+            net_component_patch_hints: Vec::new(),
         }
     }
 }
@@ -364,6 +372,7 @@ pub enum RoutingFailureKind {
     RipupExhausted,
     RescueFailed,
     ViaTrackCollisionDrop,
+    ViaViaCollisionDrop,
     ViaPadCollisionDrop,
     TracePadCollisionDrop,
     TraceViaCollisionDrop,
@@ -1258,6 +1267,108 @@ pub fn bga_fanout_pass(
                     break 'layer_loop;
                 }
             }
+
+            // Per-ball L-shaped escape: the old fallback was net-level, so a
+            // multi-pad BGA net with one successful ball could silently leave
+            // another ball isolated. Each ball now gets the same second-chance
+            // dogbone search before the net-level legacy fallback runs.
+            if !ball_emitted {
+                let clearance = _bga_escape_clearance;
+                let turn_distances: [f64; 6] = [0.2, 0.3, 0.4, 0.5, 0.7, 1.0];
+                let escape_distances: [f64; 7] = [0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0];
+                let cardinal_dirs: [(f64, f64); 4] =
+                    [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
+
+                'ball_l_outer: for &(target_layer, padstack_idx) in &target_layers {
+                    let via_ps = &stackup.padstacks[padstack_idx];
+                    for &(dx1, dy1) in &cardinal_dirs {
+                        for &turn_d in &turn_distances {
+                            let mid_x = cx + dx1 * turn_d;
+                            let mid_y = cy + dy1 * turn_d;
+
+                            if obstacles.blocks_segment_on_layer(
+                                cx,
+                                cy,
+                                mid_x,
+                                mid_y,
+                                f_cu,
+                                Some(net_name.as_str()),
+                            ) {
+                                continue;
+                            }
+
+                            let perp_dirs: [(f64, f64); 2] = if dx1.abs() > 0.5 {
+                                [(0.0, 1.0), (0.0, -1.0)]
+                            } else {
+                                [(1.0, 0.0), (-1.0, 0.0)]
+                            };
+
+                            for &(dx2, dy2) in &perp_dirs {
+                                for &esc_d in &escape_distances {
+                                    let ex = mid_x + dx2 * esc_d;
+                                    let ey = mid_y + dy2 * esc_d;
+
+                                    if obstacles.blocks_segment_on_layer(
+                                        mid_x,
+                                        mid_y,
+                                        ex,
+                                        ey,
+                                        f_cu,
+                                        Some(net_name.as_str()),
+                                    ) {
+                                        continue;
+                                    }
+                                    if !obstacles.via_fits_at(
+                                        ex,
+                                        ey,
+                                        via_ps,
+                                        Some(net_name.as_str()),
+                                    ) {
+                                        continue;
+                                    }
+
+                                    result.escapes.push(BgaEscape {
+                                        net_name: net_name.clone(),
+                                        pad_position: (cx, cy),
+                                        escape_position: (ex, ey),
+                                        fanout_layer: f_cu,
+                                        inner_layer: target_layer,
+                                        via_padstack_idx: padstack_idx as u32,
+                                        mid_point: Some((mid_x, mid_y)),
+                                        stacked_to_layer: None,
+                                        stacked_via_padstack_idx: None,
+                                    });
+
+                                    let stub_half = trace_width / 2.0 + clearance;
+                                    obstacles.push(Obstacle::from_segment(
+                                        cx, cy, mid_x, mid_y, stub_half, net_name, f_cu,
+                                    ));
+                                    obstacles.push(Obstacle::from_segment(
+                                        mid_x, mid_y, ex, ey, stub_half, net_name, f_cu,
+                                    ));
+
+                                    let via_half = via_ps.pad_diameter / 2.0;
+                                    for l in [f_cu, target_layer] {
+                                        obstacles.push(Obstacle::from_pad(
+                                            ex,
+                                            ey,
+                                            via_half,
+                                            via_half,
+                                            via_ps.clearance,
+                                            net_name,
+                                            l,
+                                        ));
+                                    }
+
+                                    ball_emitted = true;
+                                    emitted_any = true;
+                                    break 'ball_l_outer;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             let _ = ball_emitted; // per-ball success state used within the loop
         }
 
@@ -1417,7 +1528,7 @@ pub fn bga_fanout_pass(
 /// Route a single net using the new 3D product-graph A*.
 ///
 /// Input: pad-level positions (cx, cy, layer) for source and target.
-/// Layer values follow the obstacles module convention (0=F.Cu, 3=B.Cu, 255=PTH/all).
+/// Layer values are router signal-layer indices; 255 means PTH/all.
 /// PTH pads (layer 255) are treated as starting on F.Cu by default; future task can
 /// generalize this to allow A* to choose the entry layer.
 ///
@@ -1514,7 +1625,12 @@ fn branch_needs_guides(
     let dx = tgt_pad.0 - src_pad.0;
     let dy = tgt_pad.1 - src_pad.1;
     let endpoint_distance = (dx * dx + dy * dy).sqrt();
-    endpoint_distance >= 25.0
+    let min_branch_mm = std::env::var("ROUTER_COARSE_GUIDE_MIN_MM")
+        .ok()
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .unwrap_or(12.0);
+    endpoint_distance >= min_branch_mm
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -2367,6 +2483,9 @@ fn route_one_net_3d_with_locks_internal(
             stackup,
             src_endpoint_escape,
             tgt_endpoint_escape,
+            std::env::var("ROUTER_ENDPOINT_ACCESS")
+                .map(|value| value != "0")
+                .unwrap_or(false),
         );
 
         // BGA fanout layer lock: prevent A* from immediately hopping back to
@@ -2614,6 +2733,351 @@ fn route_one_net_3d_with_pair_reference(
     )
 }
 
+fn padstack_clear_of_committed_routes(
+    x: f64,
+    y: f64,
+    padstack: &crate::obstacles::ViaPadstack,
+    net_name: &str,
+    committed_routes: &[Route3D],
+) -> bool {
+    let via_lo = padstack.from_layer.min(padstack.to_layer);
+    let via_hi = padstack.from_layer.max(padstack.to_layer);
+    let keepout = padstack.keepout_radius();
+
+    for route in committed_routes {
+        if route.net_name == net_name {
+            continue;
+        }
+        let threshold = keepout + route.width * 0.5;
+        let threshold_sq = threshold * threshold;
+        for seg in &route.segments {
+            if seg.layer < via_lo || seg.layer > via_hi {
+                continue;
+            }
+            let dx = seg.b.0 - seg.a.0;
+            let dy = seg.b.1 - seg.a.1;
+            let len_sq = dx * dx + dy * dy;
+            let dist_sq = if len_sq < 1e-20 {
+                (x - seg.a.0).powi(2) + (y - seg.a.1).powi(2)
+            } else {
+                let t = (((x - seg.a.0) * dx + (y - seg.a.1) * dy) / len_sq).clamp(0.0, 1.0);
+                let qx = seg.a.0 + t * dx;
+                let qy = seg.a.1 + t * dy;
+                (x - qx).powi(2) + (y - qy).powi(2)
+            };
+            if dist_sq < threshold_sq {
+                return false;
+            }
+        }
+    }
+
+    true
+}
+
+fn inject_offset_endpoint_via_nodes(
+    graph: &mut crate::vg_3d::ProductGraph,
+    cost_model: &CostModel,
+    obstacles: &LayeredObstacles,
+    net_name: &str,
+    committed_routes: &[Route3D],
+    stackup: &Stackup,
+    endpoint: u32,
+) -> usize {
+    use crate::vg_3d::{LayerEdge, ViaEdge};
+
+    if (endpoint as usize) >= graph.nodes.len() {
+        return 0;
+    }
+
+    const OFFSET_RADII_MM: [f64; 5] = [0.35, 0.50, 0.75, 1.00, 1.50];
+    const SQRT_1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    const OFFSET_DIRS: [(f64, f64); 8] = [
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (0.0, 1.0),
+        (0.0, -1.0),
+        (SQRT_1_2, SQRT_1_2),
+        (SQRT_1_2, -SQRT_1_2),
+        (-SQRT_1_2, SQRT_1_2),
+        (-SQRT_1_2, -SQRT_1_2),
+    ];
+    const NODE_QUANT: f64 = 10_000.0;
+
+    let num_layers = graph.num_layers();
+    let ep_pos = graph.nodes[endpoint as usize];
+    let mut seen: std::collections::HashSet<(i64, i64)> = graph
+        .nodes
+        .iter()
+        .map(|p| {
+            (
+                (p.x * NODE_QUANT).round() as i64,
+                (p.y * NODE_QUANT).round() as i64,
+            )
+        })
+        .collect();
+    let mut added = 0usize;
+
+    for radius in OFFSET_RADII_MM {
+        for (dx, dy) in OFFSET_DIRS {
+            let p = Point::new(ep_pos.x + dx * radius, ep_pos.y + dy * radius);
+            let key = (
+                (p.x * NODE_QUANT).round() as i64,
+                (p.y * NODE_QUANT).round() as i64,
+            );
+            if !seen.insert(key) {
+                continue;
+            }
+
+            let viable_padstacks: Vec<(usize, &crate::obstacles::ViaPadstack)> = stackup
+                .padstacks
+                .iter()
+                .enumerate()
+                .filter(|(_, padstack)| {
+                    obstacles.via_fits_at(p.x, p.y, padstack, Some(net_name))
+                        && padstack_clear_of_committed_routes(
+                            p.x,
+                            p.y,
+                            padstack,
+                            net_name,
+                            committed_routes,
+                        )
+                })
+                .collect();
+            if viable_padstacks.is_empty() {
+                continue;
+            }
+
+            let new_idx = graph.nodes.len() as u32;
+            graph.nodes.push(p);
+            for layer_adj in &mut graph.layer_adj {
+                layer_adj.push(Vec::new());
+            }
+
+            for layer in 0..num_layers {
+                let layer = layer as u8;
+                let layer_mult = cost_model.layer_trace_cost[layer as usize];
+                let mut layer_edges: Vec<(u32, f64)> = Vec::new();
+                for other_idx in 0..new_idx as usize {
+                    let other = graph.nodes[other_idx];
+                    if !crate::vg_3d::is_octilinear(p, other, 0.5) {
+                        continue;
+                    }
+                    if obstacles.blocks_segment_on_layer_ignoring_pth(
+                        p.x,
+                        p.y,
+                        other.x,
+                        other.y,
+                        layer,
+                        Some(net_name),
+                    ) {
+                        continue;
+                    }
+                    let dist = ((p.x - other.x).powi(2) + (p.y - other.y).powi(2)).sqrt();
+                    if dist < 1e-9 {
+                        continue;
+                    }
+                    layer_edges.push((other_idx as u32, dist * layer_mult));
+                }
+                for (other_idx, cost) in layer_edges {
+                    graph.layer_adj[layer as usize][new_idx as usize].push(LayerEdge {
+                        to: other_idx,
+                        cost,
+                    });
+                    graph.layer_adj[layer as usize][other_idx as usize]
+                        .push(LayerEdge { to: new_idx, cost });
+                }
+            }
+
+            for (ps_idx, padstack) in viable_padstacks {
+                let lo = padstack.from_layer.min(padstack.to_layer);
+                let hi = padstack.from_layer.max(padstack.to_layer);
+                let nl = stackup.num_layers as u8;
+                if lo >= nl {
+                    continue;
+                }
+                let hi = hi.min(nl.saturating_sub(1));
+                for from in lo..=hi {
+                    for to in lo..=hi {
+                        if from == to {
+                            continue;
+                        }
+                        let base_cost = cost_model.via_cost[from as usize][to as usize];
+                        if !base_cost.is_finite() {
+                            continue;
+                        }
+                        let physical_span = (hi - lo) as f64;
+                        let transition_span = from.abs_diff(to) as f64;
+                        let overspan_penalty = (physical_span - transition_span).max(0.0);
+                        let geometry_tiebreaker = padstack.pad_diameter * 0.01;
+                        graph
+                            .via_edges
+                            .entry((new_idx, from))
+                            .or_default()
+                            .push(ViaEdge {
+                                to_layer: to,
+                                padstack_idx: ps_idx as u32,
+                                cost: base_cost + overspan_penalty + geometry_tiebreaker,
+                            });
+                    }
+                }
+            }
+
+            added += 1;
+        }
+    }
+
+    added
+}
+
+fn endpoint_total_layer_edges(graph: &crate::vg_3d::ProductGraph, endpoint: u32) -> usize {
+    if (endpoint as usize) >= graph.nodes.len() {
+        return 0;
+    }
+    graph
+        .layer_adj
+        .iter()
+        .map(|layer_adj| layer_adj[endpoint as usize].len())
+        .sum()
+}
+
+fn point_clear_on_layer(
+    net_name: &str,
+    x: f64,
+    y: f64,
+    layer: u8,
+    obstacles: &LayeredObstacles,
+) -> bool {
+    !obstacles
+        .iter_on_layer(layer)
+        .any(|obs| obs.net != net_name && obs.contains(x, y))
+}
+
+fn inject_endpoint_access_nodes(
+    graph: &mut crate::vg_3d::ProductGraph,
+    cost_model: &CostModel,
+    obstacles: &LayeredObstacles,
+    net_name: &str,
+    endpoint: u32,
+) -> usize {
+    use crate::vg_3d::LayerEdge;
+
+    if (endpoint as usize) >= graph.nodes.len() {
+        return 0;
+    }
+
+    const ACCESS_RADII_MM: [f64; 6] = [0.30, 0.45, 0.65, 0.90, 1.25, 1.75];
+    const SQRT_1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    const ACCESS_DIRS: [(f64, f64); 8] = [
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (0.0, 1.0),
+        (0.0, -1.0),
+        (SQRT_1_2, SQRT_1_2),
+        (SQRT_1_2, -SQRT_1_2),
+        (-SQRT_1_2, SQRT_1_2),
+        (-SQRT_1_2, -SQRT_1_2),
+    ];
+    const NODE_QUANT: f64 = 10_000.0;
+
+    let num_layers = graph.num_layers();
+    let ep_pos = graph.nodes[endpoint as usize];
+    let mut seen: std::collections::HashSet<(i64, i64)> = graph
+        .nodes
+        .iter()
+        .map(|p| {
+            (
+                (p.x * NODE_QUANT).round() as i64,
+                (p.y * NODE_QUANT).round() as i64,
+            )
+        })
+        .collect();
+    let mut added = 0usize;
+
+    for radius in ACCESS_RADII_MM {
+        for (dx, dy) in ACCESS_DIRS {
+            let p = Point::new(ep_pos.x + dx * radius, ep_pos.y + dy * radius);
+            let key = (
+                (p.x * NODE_QUANT).round() as i64,
+                (p.y * NODE_QUANT).round() as i64,
+            );
+            if !seen.insert(key) {
+                continue;
+            }
+
+            let new_idx = graph.nodes.len() as u32;
+            let mut per_layer_edges: Vec<Vec<(u32, f64)>> = vec![Vec::new(); num_layers];
+            for layer in 0..num_layers {
+                let layer_u8 = layer as u8;
+                if !point_clear_on_layer(net_name, p.x, p.y, layer_u8, obstacles) {
+                    continue;
+                }
+                let layer_mult = cost_model.layer_trace_cost[layer];
+
+                if !obstacles.blocks_segment_on_layer_ignoring_pth(
+                    ep_pos.x,
+                    ep_pos.y,
+                    p.x,
+                    p.y,
+                    layer_u8,
+                    Some(net_name),
+                ) {
+                    per_layer_edges[layer].push((endpoint, radius * layer_mult));
+                }
+
+                for other_idx in 0..graph.nodes.len() {
+                    let other = graph.nodes[other_idx];
+                    if !crate::vg_3d::is_octilinear(p, other, 0.5) {
+                        continue;
+                    }
+                    if obstacles.blocks_segment_on_layer_ignoring_pth(
+                        p.x,
+                        p.y,
+                        other.x,
+                        other.y,
+                        layer_u8,
+                        Some(net_name),
+                    ) {
+                        continue;
+                    }
+                    let dist = ((p.x - other.x).powi(2) + (p.y - other.y).powi(2)).sqrt();
+                    if dist < 1e-9 {
+                        continue;
+                    }
+                    per_layer_edges[layer].push((other_idx as u32, dist * layer_mult));
+                }
+            }
+
+            if per_layer_edges.iter().all(|edges| edges.is_empty()) {
+                continue;
+            }
+
+            graph.nodes.push(p);
+            for layer_adj in &mut graph.layer_adj {
+                layer_adj.push(Vec::new());
+            }
+            for (layer, edges) in per_layer_edges.into_iter().enumerate() {
+                for (other_idx, cost) in edges {
+                    let already = graph.layer_adj[layer][new_idx as usize]
+                        .iter()
+                        .any(|edge| edge.to == other_idx);
+                    if already {
+                        continue;
+                    }
+                    graph.layer_adj[layer][new_idx as usize].push(LayerEdge {
+                        to: other_idx,
+                        cost,
+                    });
+                    graph.layer_adj[layer][other_idx as usize]
+                        .push(LayerEdge { to: new_idx, cost });
+                }
+            }
+            added += 1;
+        }
+    }
+
+    added
+}
+
 /// Give the src (node 0) and tgt (node 1) special privileges to escape from
 /// their pad's clearance ring:
 ///
@@ -2636,6 +3100,7 @@ fn inject_endpoint_pad_escape(
     stackup: &Stackup,
     src_endpoint_escape: bool,
     tgt_endpoint_escape: bool,
+    endpoint_access_enabled: bool,
 ) {
     use crate::vg_3d::{LayerEdge, ViaEdge};
 
@@ -2744,10 +3209,9 @@ fn inject_endpoint_pad_escape(
             // microvia layer pairs (F.Cu <-> In1.Cu). This enables BGA
             // escape routes to transition back to F.Cu at the target pad
             // even in congested areas where through-vias are blocked.
-            // BGA microvia keepout: 0.25mm pad diameter / 2 + 0.09mm clearance.
             // This is smaller than the through-via keepout used above, so a
             // microvia may fit where a through-via does not.
-            let microvia_keepout = 0.125 + 0.09; // 0.215mm
+            let microvia_keepout = micro.pad_diameter * 0.5 + micro.clearance;
             let micro_clear = {
                 let mut hits = false;
                 'micro_outer: for route in committed_routes {
@@ -2803,33 +3267,63 @@ fn inject_endpoint_pad_escape(
                     });
                 }
             } else {
-                // Both through-via and microvia blocked by committed routes.
-                // Still inject phantom vias with a penalty: endpoint pads
-                // physically guarantee via connectivity (BGA ball, PTH barrel).
-                // Blocking all vias here isolates the node and causes
-                // suppression. The penalty steers A* away from using these
-                // unless no other option exists. DRC catches real shorts.
-                for from_layer in 0..num_layers as u8 {
-                    let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
-                    for to_layer in 0..num_layers as u8 {
-                        if from_layer == to_layer {
-                            continue;
+                let offset_nodes = inject_offset_endpoint_via_nodes(
+                    graph,
+                    cost_model,
+                    obstacles,
+                    net_name,
+                    committed_routes,
+                    stackup,
+                    endpoint,
+                );
+                if offset_nodes > 0 {
+                    eprintln!(
+                        "    endpoint escape: {} added {} legal offset via node(s) near endpoint {}",
+                        net_name, offset_nodes, endpoint
+                    );
+                } else if std::env::var("ROUTER_ALLOW_BLOCKED_ENDPOINT_PHANTOM")
+                    .map(|value| value != "0")
+                    .unwrap_or(false)
+                {
+                    // Diagnostic legacy mode only: both through-via and microvia are
+                    // blocked by committed routes. Emitting a phantom via here creates
+                    // a real short and makes the via-collision retry loop revisit the
+                    // same endpoint forever, so production routing leaves the endpoint
+                    // on its current layer and lets A* escape to a legal nearby via.
+                    for from_layer in 0..num_layers as u8 {
+                        let entry = graph.via_edges.entry((endpoint, from_layer)).or_default();
+                        for to_layer in 0..num_layers as u8 {
+                            if from_layer == to_layer {
+                                continue;
+                            }
+                            if entry.iter().any(|e| e.to_layer == to_layer) {
+                                continue;
+                            }
+                            let base_cost =
+                                cost_model.via_cost[from_layer as usize][to_layer as usize];
+                            if !base_cost.is_finite() {
+                                continue;
+                            }
+                            // 3x penalty for using a phantom via at a congested endpoint
+                            entry.push(ViaEdge {
+                                to_layer,
+                                padstack_idx: 1, // through via
+                                cost: base_cost * 3.0,
+                            });
                         }
-                        if entry.iter().any(|e| e.to_layer == to_layer) {
-                            continue;
-                        }
-                        let base_cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
-                        if !base_cost.is_finite() {
-                            continue;
-                        }
-                        // 3x penalty for using a phantom via at a congested endpoint
-                        entry.push(ViaEdge {
-                            to_layer,
-                            padstack_idx: 1, // through via
-                            cost: base_cost * 3.0,
-                        });
                     }
                 }
+            }
+        }
+
+        if endpoint_access_enabled && endpoint_total_layer_edges(graph, endpoint) < 4 {
+            let access_nodes =
+                inject_endpoint_access_nodes(graph, cost_model, obstacles, net_name, endpoint);
+            if access_nodes > 0 {
+                eprintln!(
+                    "    endpoint access: {} added {} radial access node(s) near endpoint {}",
+                    net_name, access_nodes, endpoint
+                );
             }
         }
 
@@ -3038,7 +3532,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     net_pins: &[(String, Vec<Point>)],
     initial_obstacles: &[crate::obstacles::Obstacle],
     config: &RoutingConfig,
-    _debug_dir: Option<&std::path::Path>,
+    debug_dir: Option<&std::path::Path>,
     escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
     suppressed_fanout: Option<&mut std::collections::HashSet<String>>,
 ) -> RoutingResult {
@@ -3142,6 +3636,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(0.35);
+    let hardening_guide_strength: f64 = std::env::var("ROUTER_HARDENING_GUIDE_STRENGTH")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.45);
     let enforce_diff_pair_order = |ordered: &mut Vec<(String, Vec<Point>)>| {
         let mut i = 0;
         while i < ordered.len() {
@@ -3288,9 +3786,12 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let guide_base_obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
     let staged_guides_enabled = std::env::var("ROUTER_COARSE_PATCH")
         .map(|value| value != "0")
-        .unwrap_or(false);
+        .unwrap_or(true);
     let mut branch_guide_cache: std::collections::HashMap<BranchGuideKey, Vec<BranchGuide>> =
         std::collections::HashMap::new();
+    let mut generic_guide_attempts: usize = 0;
+    let mut generic_guide_successes: usize = 0;
+    let mut guide_records: Vec<serde_json::Value> = Vec::new();
 
     for ordering_attempt in 0..ORDERING_ATTEMPTS {
         // Restore ordering for each attempt
@@ -3406,8 +3907,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         let mut pass_local_suppressed: std::collections::HashSet<String> =
             std::collections::HashSet::new();
         let mut pathfinder_converged = false;
-        #[allow(unused_assignments, unused_variables)]
-        let mut last_pass_index: usize = 0;
+        let mut pathfinder_last_pass_index: usize = 0;
 
         // "Best-so-far" snapshot of routes/vias/failed across all passes. Used
         // to recover from a late pass whose high p_fac broke a previously-working
@@ -3421,6 +3921,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             std::collections::HashMap::new();
         let mut best_score: usize = usize::MAX;
         let mut best_pass_index: usize = 0;
+        let mut best_soft_committed_routes_for_hardening: std::collections::HashMap<
+            String,
+            Route3D,
+        > = std::collections::HashMap::new();
+        let mut best_soft_score_for_hardening: usize = usize::MAX;
 
         // Track per-net difficulty across soft passes. Nets that succeed
         // in many soft passes get priority (route first) in the hardening
@@ -3430,7 +3935,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             std::collections::HashMap::new();
 
         for pass in 0..max_passes {
-            last_pass_index = pass;
+            pathfinder_last_pass_index = pass;
             // Hardening pass: when SOFT_OBSTACLES=1, the FINAL pass uses
             // hard obstacles to enforce no-overlap (routes in soft mode
             // can physically overlap). The hardening pass benefits from
@@ -3466,11 +3971,29 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             // flexible and can fit around the hard nets). This matches
             // SOTA ordering (FreeRouting, OpenROAD: hard nets first).
             if is_hardening_pass {
-                ordered_pins.sort_by(|a, b| {
-                    let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
-                    let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
-                    a_succ.cmp(&b_succ).then_with(|| a.0.cmp(&b.0))
-                });
+                let hardening_order = std::env::var("ROUTER_HARDENING_ORDER")
+                    .unwrap_or_else(|_| "original".to_string());
+                match hardening_order.as_str() {
+                    "original" => {
+                        // Keep the ordering attempt's current order. This is useful
+                        // when soft negotiation found a low-failure order and the
+                        // difficulty sort over-constrains dense escapes.
+                    }
+                    "easiest" => {
+                        ordered_pins.sort_by(|a, b| {
+                            let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
+                            let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
+                            b_succ.cmp(&a_succ).then_with(|| a.0.cmp(&b.0))
+                        });
+                    }
+                    _ => {
+                        ordered_pins.sort_by(|a, b| {
+                            let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
+                            let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
+                            a_succ.cmp(&b_succ).then_with(|| a.0.cmp(&b.0))
+                        });
+                    }
+                }
                 if diff_pair_coupling_enabled {
                     // Preserve pair reference availability after the hard-net-first
                     // difficulty sort. Without this, an N-side branch can route
@@ -3478,8 +4001,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     enforce_diff_pair_order(&mut ordered_pins);
                 }
                 eprintln!(
-                    "  pathfinder HARDENING pass {} (hard obstacles, hardest nets first)",
-                    pass,
+                    "  pathfinder HARDENING pass {} (hard obstacles, order={})",
+                    pass, hardening_order,
                 );
             } else {
                 eprintln!(
@@ -3610,6 +4133,19 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     if pair_reference_bias.is_some() {
                         diff_pair_coupling_count += 1;
                     }
+                    let hardening_reference_bias =
+                        if is_hardening_pass && hardening_guide_strength > 0.0 {
+                            best_soft_committed_routes_for_hardening
+                                .get(net_name)
+                                .map(|route| ReferenceBias {
+                                    route,
+                                    gap: (net_trace_width * 0.5).max(0.05),
+                                    strength: hardening_guide_strength,
+                                })
+                        } else {
+                            None
+                        };
+                    let route_reference_bias = pair_reference_bias.or(hardening_reference_bias);
                     // Escape override fires only on the FIRST MST edge that touches
                     // pin 0 (the BGA escape pin). Once fired, it is never re-armed
                     // for subsequent edges of the same net.
@@ -3661,7 +4197,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                 p_fac,
                                 &committed_routes_snapshot,
                                 via_keepout_r,
-                                pair_reference_bias,
+                                route_reference_bias,
                             );
                             let r = if r.is_none() && staged_guides_enabled {
                                 let guide_candidates = cached_branch_guides(
@@ -3731,7 +4267,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
-                            pair_reference_bias,
+                            route_reference_bias,
                         );
                     }
                     if result.is_none() && has_escape_override {
@@ -3759,7 +4295,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
-                            pair_reference_bias,
+                            route_reference_bias,
                         );
                         if result.is_none() && staged_guides_enabled {
                             let guide_candidates = cached_branch_guides(
@@ -3816,7 +4352,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             p_fac,
                             &committed_routes_snapshot,
                             via_keepout_r,
-                            pair_reference_bias,
+                            route_reference_bias,
                         );
                         if result.is_none() && staged_guides_enabled {
                             let guide_candidates = cached_branch_guides(
@@ -3846,6 +4382,62 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                 &committed_routes_snapshot,
                                 via_keepout_r,
                             );
+                        }
+                    }
+                    if result.is_none() && staged_guides_enabled && !has_escape_override {
+                        let guide_candidates = cached_branch_guides(
+                            &mut branch_guide_cache,
+                            net_name,
+                            (src.x, src.y, src_layer),
+                            (tgt.x, tgt.y, tgt_layer),
+                            false,
+                            false,
+                            &guide_base_obstacles,
+                            &config.stackup,
+                        );
+                        if !guide_candidates.is_empty() {
+                            generic_guide_attempts += 1;
+                            let candidate_count = guide_candidates.len();
+                            let best_candidate = guide_candidates.first().cloned();
+                            result = attempt_branch_guided_route(
+                                net_name,
+                                (src.x, src.y, src_layer),
+                                (tgt.x, tgt.y, tgt_layer),
+                                &guide_candidates,
+                                &obstacles,
+                                &config.stackup,
+                                effective_cost_model,
+                                net_trace_width,
+                                corner_inflate,
+                                false,
+                                false,
+                                Some(&congestion),
+                                p_fac,
+                                &committed_routes_snapshot,
+                                via_keepout_r,
+                            );
+                            if result.is_some() {
+                                generic_guide_successes += 1;
+                                eprintln!(
+                                    "    [guide] {} generic fallback recovered branch ({:.3},{:.3}) -> ({:.3},{:.3})",
+                                    net_name, src.x, src.y, tgt.x, tgt.y
+                                );
+                            }
+                            guide_records.push(serde_json::json!({
+                                "net": net_name,
+                                "stage": "generic-fallback",
+                                "src": {"x": src.x, "y": src.y, "layer": src_layer},
+                                "tgt": {"x": tgt.x, "y": tgt.y, "layer": tgt_layer},
+                                "candidate_count": candidate_count,
+                                "best": best_candidate.as_ref().map(|guide| serde_json::json!({
+                                    "mode": guide.mode,
+                                    "score": guide.score,
+                                    "waypoints": guide.waypoints.iter().map(|(x, y)| {
+                                        serde_json::json!({"x": x, "y": y})
+                                    }).collect::<Vec<_>>(),
+                                })),
+                                "outcome": if result.is_some() { "recovered" } else { "failed" },
+                            }));
                         }
                     }
 
@@ -3890,7 +4482,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             >,
                              committed: &[Route3D],
                              net: &str|
-                             -> Option<(f64, f64, String)> {
+                             -> Option<(f64, f64, String, f64)> {
                                 for via in vias {
                                     if let Some(ref pad_pos) = pad_positions {
                                         // Sort pad-net iteration so HashMap order (randomized
@@ -3921,11 +4513,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                                 let dx = via.x - px;
                                                 let dy = via.y - py;
                                                 if dx * dx + dy * dy < via_pad_r_sq {
+                                                    let reserve_r = (hw * hw + hh * hh).sqrt()
+                                                        + via_track_r
+                                                        + 0.12;
                                                     eprintln!(
                                             "    via-on-pad collision: {} via ({:.3},{:.3}) hits {} pad ({:.3},{:.3})",
                                             net, via.x, via.y, pnet, px, py
                                         );
-                                                    return Some((via.x, via.y, pnet.clone()));
+                                                    return Some((px, py, pnet.clone(), reserve_r));
                                                 }
                                             }
                                         }
@@ -3966,6 +4561,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                                     via.x,
                                                     via.y,
                                                     croute.net_name.clone(),
+                                                    via_track_r + croute.width * 0.5 + 0.12,
                                                 ));
                                             }
                                         }
@@ -3981,7 +4577,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         // Fix 4: Track collider-net names so ripup can prioritize them
                         // as blocker candidates.
                         const MAX_VIA_RETRIES: usize = 6;
-                        if let Some((col_x0, col_y0, first_collider)) = check_via_collisions(
+                        if let Some((col_x0, col_y0, first_collider, col_r0)) = check_via_collisions(
                             &new_vias,
                             &config.pad_positions,
                             &committed_routes_snapshot,
@@ -3989,7 +4585,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         ) {
                             let mut initial_collisions: Vec<String> = Vec::new();
                             initial_collisions.push(first_collider);
-                            let blacklist_r = config.via_diameter / 2.0 + config.clearance + 0.1;
+                            let default_blacklist_r =
+                                config.via_diameter / 2.0 + config.clearance + 0.1;
                             let mut pushed_blacklists: usize = 0;
                             let site_key = |x: f64, y: f64| -> (i64, i64) {
                                 ((x * 10_000.0).round() as i64, (y * 10_000.0).round() as i64)
@@ -3999,10 +4596,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
                             // First blacklist
                             obstacles.push(Obstacle {
-                                x_min: col_x0 - blacklist_r,
-                                y_min: col_y0 - blacklist_r,
-                                x_max: col_x0 + blacklist_r,
-                                y_max: col_y0 + blacklist_r,
+                                x_min: col_x0 - col_r0.max(default_blacklist_r),
+                                y_min: col_y0 - col_r0.max(default_blacklist_r),
+                                x_max: col_x0 + col_r0.max(default_blacklist_r),
+                                y_max: col_y0 + col_r0.max(default_blacklist_r),
                                 net: "___blacklist___".to_string(),
                                 layer: crate::obstacles::LAYER_ALL,
                             });
@@ -4029,7 +4626,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                     p_fac,
                                     &committed_routes_snapshot,
                                     via_keepout_r,
-                                    pair_reference_bias,
+                                    route_reference_bias,
                                 );
                                 let (retry_route, retry_vias) = match retry {
                                     Some(x) => x,
@@ -4047,7 +4644,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                         branch_ok = true;
                                         break;
                                     }
-                                    Some((cx, cy, collider_net)) => {
+                                    Some((cx, cy, collider_net, reserve_r)) => {
                                         initial_collisions.push(collider_net.clone());
                                         if retry_iter == MAX_VIA_RETRIES {
                                             break;
@@ -4060,10 +4657,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                             break;
                                         }
                                         obstacles.push(Obstacle {
-                                            x_min: cx - blacklist_r,
-                                            y_min: cy - blacklist_r,
-                                            x_max: cx + blacklist_r,
-                                            y_max: cy + blacklist_r,
+                                            x_min: cx - reserve_r.max(default_blacklist_r),
+                                            y_min: cy - reserve_r.max(default_blacklist_r),
+                                            x_max: cx + reserve_r.max(default_blacklist_r),
+                                            y_max: cy + reserve_r.max(default_blacklist_r),
                                             net: "___blacklist___".to_string(),
                                             layer: crate::obstacles::LAYER_ALL,
                                         });
@@ -4073,7 +4670,130 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                     }
                                 }
                             }
-                            // Pop ALL blacklist obstacles we pushed
+                            if !branch_ok {
+                                if staged_guides_enabled {
+                                    let mut source_candidates: Vec<(
+                                        (f64, f64, u8),
+                                        bool,
+                                        bool,
+                                        &'static str,
+                                    )> = Vec::new();
+                                    if has_escape_override {
+                                        source_candidates.push((
+                                            (src.x, src.y, src_layer),
+                                            true,
+                                            false,
+                                            "locked-escape",
+                                        ));
+                                        source_candidates.push((
+                                            (src.x, src.y, src_layer),
+                                            false,
+                                            false,
+                                            "unlocked-escape",
+                                        ));
+                                        if let Some(stacked) = escape_stacked_to {
+                                            source_candidates.push((
+                                                (src.x, src.y, stacked),
+                                                true,
+                                                false,
+                                                "stacked-escape",
+                                            ));
+                                        }
+                                        let bga_src = &pins_orig[0];
+                                        source_candidates.push((
+                                            (bga_src.x, bga_src.y, pad_layer(bga_src)),
+                                            false,
+                                            true,
+                                            "native-pad",
+                                        ));
+                                    } else {
+                                        source_candidates.push((
+                                            (src.x, src.y, src_layer),
+                                            false,
+                                            false,
+                                            "coarse",
+                                        ));
+                                    }
+
+                                    let mut seen_sources = std::collections::HashSet::new();
+                                    for (guided_src, src_locked, suppress_fanout, mode) in
+                                        source_candidates
+                                    {
+                                        let source_key = (
+                                            (guided_src.0 * 10_000.0).round() as i64,
+                                            (guided_src.1 * 10_000.0).round() as i64,
+                                            guided_src.2,
+                                            src_locked,
+                                        );
+                                        if !seen_sources.insert(source_key) {
+                                            continue;
+                                        }
+
+                                        let guide_candidates = build_coarse_branch_guides(
+                                            net_name,
+                                            guided_src,
+                                            (tgt.x, tgt.y, tgt_layer),
+                                            &obstacles,
+                                            &config.stackup,
+                                            Some(&congestion),
+                                            p_fac,
+                                        );
+                                        let Some((guided_route, guided_vias)) =
+                                            attempt_branch_guided_route(
+                                                net_name,
+                                                guided_src,
+                                                (tgt.x, tgt.y, tgt_layer),
+                                                &guide_candidates,
+                                                &obstacles,
+                                                &config.stackup,
+                                                effective_cost_model,
+                                                net_trace_width,
+                                                corner_inflate,
+                                                src_locked,
+                                                false,
+                                                Some(&congestion),
+                                                p_fac,
+                                                &committed_routes_snapshot,
+                                                via_keepout_r,
+                                            )
+                                        else {
+                                            continue;
+                                        };
+
+                                        match check_via_collisions(
+                                            &guided_vias,
+                                            &config.pad_positions,
+                                            &committed_routes_snapshot,
+                                            net_name,
+                                        ) {
+                                            None => {
+                                                eprintln!(
+                                                    "    via collision rescue: {} guided {} after {} blacklist site(s)",
+                                                    net_name, mode, pushed_blacklists
+                                                );
+                                                route3d = guided_route;
+                                                new_vias = guided_vias;
+                                                if suppress_fanout {
+                                                    pass_local_suppressed.insert(net_name.clone());
+                                                } else if has_escape_override {
+                                                    pass_local_suppressed.remove(net_name);
+                                                }
+                                                branch_ok = true;
+                                                break;
+                                            }
+                                            Some((cx, cy, collider_net, _reserve_r)) => {
+                                                initial_collisions.push(collider_net.clone());
+                                                eprintln!(
+                                                    "    via collision rescue rejected: {} guided {} still hits {} at ({:.3},{:.3})",
+                                                    net_name, mode, collider_net, cx, cy
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Pop ALL blacklist obstacles we pushed.
                             for _ in 0..pushed_blacklists {
                                 obstacles.pop();
                             }
@@ -4086,6 +4806,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                     if !net_via_collision_nets.contains(c) {
                                         net_via_collision_nets.push(c.clone());
                                     }
+                                }
+                                if has_escape_override {
+                                    pass_local_suppressed.remove(net_name);
                                 }
                                 branches_failed += 1;
                                 continue;
@@ -4288,20 +5011,16 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 &conflict_vias,
                 config.clearance,
             );
-            // Score lower is better: heavily weight failed nets, then DRC
-            // conflicts. A failed net is worth more than any plausible
-            // conflict count so we always prefer completing routes over
-            // marginally cleaner shorts.
-            // Score formula:
-            //   - Standard: failed * 10000 + drc_conflicts (heavily weights routability)
-            //   - Hardening: failed * 10 + drc_conflicts (matches DRC's
-            //     short-vs-unconnected weighting). In soft mode, only the
-            //     hardening pass produces physically-realisable routes
-            //     (the soft passes have overlapping routes that would
-            //     short on the actual PCB), so its result must be selected
-            //     even if it has more failed nets — every "failure" here
-            //     is real-world physically valid.
-            let score = if is_hardening_pass {
+            let allow_soft_best = std::env::var("ROUTER_SELECT_SOFT_BEST")
+                .map(|value| value != "0")
+                .unwrap_or(false);
+            // Score lower is better: failed connectivity dominates soft-pass
+            // conflicts. In normal soft-obstacle mode the hardening pass is
+            // the only pass planned against hard physical obstacles, so keep
+            // its legacy local score scale and force it as the legal candidate
+            // below. `ROUTER_SELECT_SOFT_BEST=1` is diagnostic only: it measures
+            // how close negotiation got before legal hardening.
+            let score = if is_hardening_pass && !allow_soft_best {
                 failed.len() * 10 + drc_conflicts
             } else {
                 failed.len() * 10_000 + drc_conflicts
@@ -4311,14 +5030,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             pass, overuse_count, drc_conflicts, pass_committed_routes.len(), failed.len(), score
         );
 
-            // In soft mode, the hardening pass ALWAYS wins (it's the only
-            // physically-realisable pass). Outside soft mode, lowest score wins.
-            let pick_this = if is_hardening_pass {
-                true
-            } else if soft_obstacles {
-                // Don't pick a soft pass — its overlapping routes are not
-                // physically realisable.
-                false
+            let routability_score = failed.len() * 10_000 + drc_conflicts;
+            if pass_uses_soft_obstacles && routability_score < best_soft_score_for_hardening {
+                best_soft_score_for_hardening = routability_score;
+                best_soft_committed_routes_for_hardening = pass_committed_routes.clone();
+            }
+
+            let pick_this = if soft_obstacles && !allow_soft_best {
+                is_hardening_pass
             } else {
                 score < best_score
             };
@@ -4389,7 +5108,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             best_overall_failed = failed.clone();
             best_overall_committed = best_committed_routes.clone();
             best_overall_suppressed = pass_local_suppressed.clone();
-            last_pass_index = ordering_attempt;
+            last_pass_index = pathfinder_last_pass_index;
         }
 
         // Early exit if perfect
@@ -4516,6 +5235,42 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             "  Diff pairs: {} twins accepted, {} fell back to A*, {} coupling-biased branches",
             diff_pair_twin_count, diff_pair_fallback_count, diff_pair_coupling_count
         );
+    }
+    if staged_guides_enabled {
+        eprintln!(
+            "  Coarse guides: {} generic fallback attempts, {} recovered branches, {} cached branch plans",
+            generic_guide_attempts,
+            generic_guide_successes,
+            branch_guide_cache.len()
+        );
+    }
+    if let Some(debug_dir) = debug_dir {
+        if !guide_records.is_empty() {
+            if let Err(err) = std::fs::create_dir_all(debug_dir) {
+                eprintln!(
+                    "  guide telemetry: could not create {:?}: {}",
+                    debug_dir, err
+                );
+            } else {
+                let payload = serde_json::json!({
+                    "generic_fallback_attempts": generic_guide_attempts,
+                    "generic_fallback_successes": generic_guide_successes,
+                    "cached_branch_plans": branch_guide_cache.len(),
+                    "records": guide_records,
+                });
+                let path = debug_dir.join("route-guides.json");
+                match serde_json::to_string_pretty(&payload) {
+                    Ok(json) => {
+                        if let Err(err) = std::fs::write(&path, json) {
+                            eprintln!("  guide telemetry: could not write {:?}: {}", path, err);
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!("  guide telemetry: could not serialize: {}", err);
+                    }
+                }
+            }
+        }
     }
 
     let mut result = RoutingResult {
@@ -5935,19 +6690,27 @@ fn sweep_via_track_collisions(
     stackup: &crate::geometry::Stackup,
     label: &str,
 ) {
+    sweep_via_track_collisions_with_physical_layers(result, stackup, None, label);
+}
+
+fn sweep_via_track_collisions_with_physical_layers(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    physical_layers: Option<&[String]>,
+    label: &str,
+) {
     let mut drops: Vec<usize> = Vec::new();
     let mut records: Vec<RoutingFailureRecord> = Vec::new();
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     for (vi, via) in result.vias.iter().enumerate() {
-        let top = match signal_layer_index(stackup, &via.layers.0) {
-            Some(i) => i,
-            None => continue,
-        };
-        let bot = match signal_layer_index(stackup, &via.layers.1) {
-            Some(i) => i,
-            None => continue,
-        };
-        let (via_lo, via_hi) = (top.min(bot), top.max(bot));
+        let via_layers = physical_layers
+            .map(|layers| {
+                via_span_signal_layer_indices(stackup, layers, &via.layers.0, &via.layers.1)
+            })
+            .unwrap_or_else(|| via_span_layer_indices(stackup, &via.layers.0, &via.layers.1));
+        if via_layers.is_empty() {
+            continue;
+        }
         let via_clearance = via.diameter * 0.5 + DRU_MIN_CLEARANCE;
         for route in &result.routes {
             if route.net_name == via.net_name {
@@ -5957,7 +6720,7 @@ fn sweep_via_track_collisions(
                 Some(i) => i,
                 None => continue,
             };
-            if route_layer < via_lo || route_layer > via_hi {
+            if !via_layers.contains(&route_layer) {
                 continue;
             }
             let threshold = via_clearance + route.width * 0.5;
@@ -6036,6 +6799,153 @@ fn sweep_via_track_collisions(
     if !drops_vec.is_empty() {
         eprintln!(
             "  via-sweep[{}]: dropped {} vias (incl. {} stack members)",
+            label,
+            drops_vec.len(),
+            drops_vec.len() - initial_drops,
+        );
+        for vi in drops_vec.into_iter().rev() {
+            let dropped = result.vias.remove(vi);
+            if !result.failed.contains(&dropped.net_name) {
+                result.failed.push(dropped.net_name);
+            }
+        }
+    }
+    result.failure_records.extend(records);
+}
+
+/// Drop vias that violate clearance to foreign vias on overlapping layers.
+fn sweep_via_via_collisions(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    label: &str,
+) {
+    sweep_via_via_collisions_with_physical_layers(result, stackup, None, label);
+}
+
+fn sweep_via_via_collisions_with_physical_layers(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    physical_layers: Option<&[String]>,
+    label: &str,
+) {
+    const DRU_MIN_CLEARANCE: f64 = 0.05;
+    let mut drops = std::collections::HashSet::<usize>::new();
+    let mut records: Vec<RoutingFailureRecord> = Vec::new();
+    let failed_set: std::collections::HashSet<&str> =
+        result.failed.iter().map(|name| name.as_str()).collect();
+
+    let via_layers = |via: &ViaResult| -> Vec<u8> {
+        physical_layers
+            .map(|layers| {
+                via_span_signal_layer_indices(stackup, layers, &via.layers.0, &via.layers.1)
+            })
+            .unwrap_or_else(|| via_span_layer_indices(stackup, &via.layers.0, &via.layers.1))
+    };
+
+    for i in 0..result.vias.len() {
+        if drops.contains(&i) {
+            continue;
+        }
+        let via = &result.vias[i];
+        let layers_i = via_layers(via);
+        if layers_i.is_empty() {
+            continue;
+        }
+        for j in (i + 1)..result.vias.len() {
+            if drops.contains(&j) {
+                continue;
+            }
+            let other = &result.vias[j];
+            if via.net_name == other.net_name {
+                continue;
+            }
+            let layers_j = via_layers(other);
+            if layers_j.is_empty() || !layers_i.iter().any(|layer| layers_j.contains(layer)) {
+                continue;
+            }
+            let threshold = via.diameter * 0.5 + other.diameter * 0.5 + DRU_MIN_CLEARANCE;
+            let dist_sq = (via.x - other.x).powi(2) + (via.y - other.y).powi(2);
+            if dist_sq >= threshold * threshold {
+                continue;
+            }
+
+            let drop_idx = match (
+                failed_set.contains(via.net_name.as_str()),
+                failed_set.contains(other.net_name.as_str()),
+            ) {
+                (true, false) => i,
+                (false, true) => j,
+                _ => j,
+            };
+            let keep_idx = if drop_idx == i { j } else { i };
+            let dropped_layers = if drop_idx == i {
+                layers_i.clone()
+            } else {
+                layers_j.clone()
+            };
+            let dropped = &result.vias[drop_idx];
+            let blocker = &result.vias[keep_idx];
+            eprintln!(
+                "  via-via-sweep[{}]: drop {} via ({:.3},{:.3}) {}↔{} — hits {} via ({:.3},{:.3}) {}↔{}",
+                label,
+                dropped.net_name,
+                dropped.x,
+                dropped.y,
+                dropped.layers.0,
+                dropped.layers.1,
+                blocker.net_name,
+                blocker.x,
+                blocker.y,
+                blocker.layers.0,
+                blocker.layers.1,
+            );
+            records.push(RoutingFailureRecord {
+                net_name: dropped.net_name.clone(),
+                kind: RoutingFailureKind::ViaViaCollisionDrop,
+                stage: format!("via-via-sweep[{label}]"),
+                detail: format!(
+                    "via ({:.3},{:.3}) {}↔{} hits {} via ({:.3},{:.3}) {}↔{}",
+                    dropped.x,
+                    dropped.y,
+                    dropped.layers.0,
+                    dropped.layers.1,
+                    blocker.net_name,
+                    blocker.x,
+                    blocker.y,
+                    blocker.layers.0,
+                    blocker.layers.1,
+                ),
+                location: Some((
+                    dropped.x,
+                    dropped.y,
+                    dropped_layers.first().copied().unwrap_or(0),
+                )),
+                blockers: vec![blocker.net_name.clone()],
+            });
+            drops.insert(drop_idx);
+            break;
+        }
+    }
+
+    let initial_drops = drops.len();
+    let mut expanded = drops.clone();
+    for &vi in &drops {
+        let anchor = &result.vias[vi];
+        for (vj, other) in result.vias.iter().enumerate() {
+            if vj == vi || other.net_name != anchor.net_name {
+                continue;
+            }
+            if (other.x - anchor.x).abs() < 1e-4 && (other.y - anchor.y).abs() < 1e-4 {
+                expanded.insert(vj);
+            }
+        }
+    }
+
+    let mut drops_vec: Vec<usize> = expanded.into_iter().collect();
+    drops_vec.sort();
+    if !drops_vec.is_empty() {
+        eprintln!(
+            "  via-via-sweep[{}]: dropped {} vias (incl. {} stack members)",
             label,
             drops_vec.len(),
             drops_vec.len() - initial_drops,
@@ -6214,13 +7124,15 @@ fn sweep_trace_pad_collisions(
                 }
                 if pad_net_raw.starts_with("__pth_obstacle__")
                     && pad_pos.get(own_real).is_some_and(|own_pads| {
-                        own_pads.iter().any(|&(own_x, own_y, own_hw, own_hh, own_layer, _, _)| {
-                            own_layer == crate::obstacles::LAYER_ALL
-                                && (own_x - px).abs() < PAD_MATCH_EPS
-                                && (own_y - py).abs() < PAD_MATCH_EPS
-                                && (own_hw - phw).abs() < PAD_MATCH_EPS
-                                && (own_hh - phh).abs() < PAD_MATCH_EPS
-                        })
+                        own_pads
+                            .iter()
+                            .any(|&(own_x, own_y, own_hw, own_hh, own_layer, _, _)| {
+                                own_layer == crate::obstacles::LAYER_ALL
+                                    && (own_x - px).abs() < PAD_MATCH_EPS
+                                    && (own_y - py).abs() < PAD_MATCH_EPS
+                                    && (own_hw - phw).abs() < PAD_MATCH_EPS
+                                    && (own_hh - phh).abs() < PAD_MATCH_EPS
+                            })
                     })
                 {
                     continue;
@@ -6593,6 +7505,77 @@ fn route_hits_foreign_via(
     None
 }
 
+fn route_hits_foreign_pad(
+    route: &RouteResult,
+    stackup: &crate::geometry::Stackup,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    clearance: f64,
+) -> Option<String> {
+    const PAD_MATCH_EPS: f64 = 1e-4;
+    let route_layer = signal_layer_index(stackup, &route.layer)?;
+    let half_w = route.width * 0.5;
+    let own_real = route.net_name.as_str();
+    for (pad_net_raw, pads) in pad_pos {
+        let pad_real = pad_net_raw
+            .strip_prefix("__pad_obstacle__")
+            .unwrap_or(pad_net_raw.as_str());
+        if pad_real == own_real {
+            continue;
+        }
+        if pad_real.starts_with("nonet_")
+            || pad_real.starts_with("unconnected-(")
+            || pad_real.starts_with("Net-(")
+        {
+            continue;
+        }
+        for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
+            if phw < 0.05 && phh < 0.05 {
+                continue;
+            }
+            if pad_layer != crate::obstacles::LAYER_ALL && pad_layer != route_layer {
+                continue;
+            }
+            if pad_net_raw.starts_with("__pth_obstacle__")
+                && pad_pos.get(own_real).is_some_and(|own_pads| {
+                    own_pads
+                        .iter()
+                        .any(|&(own_x, own_y, own_hw, own_hh, own_layer, _, _)| {
+                            own_layer == crate::obstacles::LAYER_ALL
+                                && (own_x - px).abs() < PAD_MATCH_EPS
+                                && (own_y - py).abs() < PAD_MATCH_EPS
+                                && (own_hw - phw).abs() < PAD_MATCH_EPS
+                                && (own_hh - phh).abs() < PAD_MATCH_EPS
+                        })
+                })
+            {
+                continue;
+            }
+            let threshold_x = phw + half_w + clearance;
+            let threshold_y = phh + half_w + clearance;
+            for window in route.points.windows(2) {
+                let (ax, ay) = window[0];
+                let (bx, by) = window[1];
+                let dx = bx - ax;
+                let dy = by - ay;
+                let len_sq = dx * dx + dy * dy;
+                let (qx, qy) = if len_sq < 1e-20 {
+                    (ax, ay)
+                } else {
+                    let t = (((px - ax) * dx + (py - ay) * dy) / len_sq).clamp(0.0, 1.0);
+                    (ax + t * dx, ay + t * dy)
+                };
+                if (qx - px).abs() < threshold_x && (qy - py).abs() < threshold_y {
+                    return Some(format!(
+                        "{} trace on {} hits {} pad {:.3},{:.3}",
+                        route.net_name, route.layer, pad_real, px, py
+                    ));
+                }
+            }
+        }
+    }
+    None
+}
+
 fn via_hits_foreign_route(
     via: &ViaResult,
     result: &RoutingResult,
@@ -6619,6 +7602,36 @@ fn via_hits_foreign_route(
                     via.net_name, via.x, via.y, route.net_name, route.layer
                 ));
             }
+        }
+    }
+    None
+}
+
+fn via_hits_foreign_via(
+    via: &ViaResult,
+    result: &RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    clearance: f64,
+) -> Option<String> {
+    let via_layers = via_span_layer_indices(stackup, &via.layers.0, &via.layers.1);
+    if via_layers.is_empty() {
+        return None;
+    }
+    for other in &result.vias {
+        if other.net_name == via.net_name {
+            continue;
+        }
+        let other_layers = via_span_layer_indices(stackup, &other.layers.0, &other.layers.1);
+        if other_layers.is_empty() || !via_layers.iter().any(|layer| other_layers.contains(layer)) {
+            continue;
+        }
+        let threshold = via.diameter * 0.5 + other.diameter * 0.5 + clearance;
+        let dist_sq = (via.x - other.x).powi(2) + (via.y - other.y).powi(2);
+        if dist_sq < threshold * threshold {
+            return Some(format!(
+                "{} via {:.3},{:.3} hits {} via {:.3},{:.3}",
+                via.net_name, via.x, via.y, other.net_name, other.x, other.y
+            ));
         }
     }
     None
@@ -6680,10 +7693,21 @@ fn candidate_geometry_collision(
         {
             return Some(reason);
         }
+        if let Some(ref pad_pos) = config.pad_positions {
+            if let Some(reason) =
+                route_hits_foreign_pad(route, &config.stackup, pad_pos, DRU_MIN_CLEARANCE)
+            {
+                return Some(reason);
+            }
+        }
     }
     for via in vias {
         if let Some(reason) =
             via_hits_foreign_route(via, result, &config.stackup, DRU_MIN_CLEARANCE)
+        {
+            return Some(reason);
+        }
+        if let Some(reason) = via_hits_foreign_via(via, result, &config.stackup, DRU_MIN_CLEARANCE)
         {
             return Some(reason);
         }
@@ -6693,6 +7717,12 @@ fn candidate_geometry_collision(
 
 fn final_geometry_sanitizer_enabled() -> bool {
     std::env::var("KVM_FINAL_GEOMETRY_SANITIZER")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
+fn final_via_track_sweep_enabled() -> bool {
+    std::env::var("KVM_FINAL_VIA_TRACK_SWEEP")
         .map(|value| value != "0")
         .unwrap_or(false)
 }
@@ -6712,7 +7742,7 @@ fn rescue_proxy_score_guard_enabled() -> bool {
 fn rescue_geometry_validation_enabled() -> bool {
     std::env::var("KVM_RESCUE_GEOMETRY_VALIDATION")
         .map(|value| value != "0")
-        .unwrap_or(false)
+        .unwrap_or(true)
 }
 
 /// Overall routing result.
@@ -6759,6 +7789,62 @@ impl RoutingResult {
             blockers,
         });
     }
+}
+
+fn drop_failed_net_geometry(result: &mut RoutingResult, label: &str) -> (usize, usize) {
+    if result.failed.is_empty() {
+        return (0, 0);
+    }
+    let failed: std::collections::HashSet<&str> =
+        result.failed.iter().map(|n| n.as_str()).collect();
+    let before_routes = result.routes.len();
+    let before_vias = result.vias.len();
+    result
+        .routes
+        .retain(|route| !failed.contains(route.net_name.as_str()));
+    result
+        .vias
+        .retain(|via| !failed.contains(via.net_name.as_str()));
+    let dropped_routes = before_routes - result.routes.len();
+    let dropped_vias = before_vias - result.vias.len();
+    if dropped_routes > 0 || dropped_vias > 0 {
+        eprintln!(
+            "  {}: dropped {} routes + {} vias from {} failed nets",
+            label,
+            dropped_routes,
+            dropped_vias,
+            failed.len()
+        );
+    }
+    (dropped_routes, dropped_vias)
+}
+
+fn clear_plane_net_failures(
+    result: &mut RoutingResult,
+    plane_map: &std::collections::HashMap<String, String>,
+    label: &str,
+) -> usize {
+    if plane_map.is_empty() || result.failed.is_empty() {
+        return 0;
+    }
+    let before_failed = result.failed.len();
+    result.failed.retain(|net| !plane_map.contains_key(net));
+    let removed_failed = before_failed - result.failed.len();
+    if removed_failed == 0 {
+        return 0;
+    }
+
+    let before_records = result.failure_records.len();
+    result
+        .failure_records
+        .retain(|record| !plane_map.contains_key(&record.net_name));
+    eprintln!(
+        "  {}: cleared {} plane-net failure marker(s), {} failure record(s)",
+        label,
+        removed_failed,
+        before_records - result.failure_records.len()
+    );
+    removed_failed
 }
 
 fn canonicalize_via_results(vias: Vec<ViaResult>, config: &RoutingConfig) -> Vec<ViaResult> {
@@ -6821,6 +7907,14 @@ fn signal_layer_index(stackup: &crate::geometry::Stackup, layer_name: &str) -> O
         .map(|idx| idx as u8)
 }
 
+fn effective_trace_width_for_net(config: &RoutingConfig, net_name: &str) -> f64 {
+    if is_power_net(net_name) {
+        config.power_trace_width
+    } else {
+        config.trace_width
+    }
+}
+
 fn via_span_layer_indices(stackup: &crate::geometry::Stackup, top: &str, bot: &str) -> Vec<u8> {
     let Some(a) = stackup.layer_names.iter().position(|name| name == top) else {
         return Vec::new();
@@ -6833,9 +7927,72 @@ fn via_span_layer_indices(stackup: &crate::geometry::Stackup, top: &str, bot: &s
     (lo..=hi).map(|idx| idx as u8).collect()
 }
 
+fn via_span_signal_layer_indices(
+    signal_stackup: &crate::geometry::Stackup,
+    physical_layers: &[String],
+    top: &str,
+    bot: &str,
+) -> Vec<u8> {
+    let Some(a) = physical_layers.iter().position(|name| name == top) else {
+        return via_span_layer_indices(signal_stackup, top, bot);
+    };
+    let Some(b) = physical_layers.iter().position(|name| name == bot) else {
+        return via_span_layer_indices(signal_stackup, top, bot);
+    };
+    let lo = a.min(b);
+    let hi = a.max(b);
+    let mut out = Vec::new();
+    for layer_name in &physical_layers[lo..=hi] {
+        if let Some(signal_idx) = signal_layer_index(signal_stackup, layer_name) {
+            if !out.contains(&signal_idx) {
+                out.push(signal_idx);
+            }
+        }
+    }
+    out
+}
+
+fn committed_routes_from_result(
+    result: &RoutingResult,
+    config: &RoutingConfig,
+    exclude_net: &str,
+) -> Vec<Route3D> {
+    let mut routes: Vec<Route3D> = result
+        .routes
+        .iter()
+        .filter_map(|route| {
+            if route.net_name == exclude_net {
+                return None;
+            }
+            let layer = signal_layer_index(&config.stackup, &route.layer)?;
+            let segments: Vec<Segment3D> = route
+                .points
+                .windows(2)
+                .map(|window| Segment3D {
+                    a: window[0],
+                    b: window[1],
+                    layer,
+                })
+                .collect();
+            if segments.is_empty() {
+                None
+            } else {
+                Some(Route3D {
+                    net_name: route.net_name.clone(),
+                    segments,
+                    width: route.width,
+                })
+            }
+        })
+        .collect();
+    routes.sort_by(|a, b| a.net_name.cmp(&b.net_name));
+    routes
+}
+
 fn plane_access_history_seed(
     access_plan: &crate::power_vias::PowerAccessPlan,
     stackup: &crate::geometry::Stackup,
+    physical_layers: Option<&[String]>,
     cell_size: f64,
     radius_mm: f64,
     strength: f64,
@@ -6855,7 +8012,10 @@ fn plane_access_history_seed(
             let cx = (site.x / cell_size).floor() as i16;
             let cy = (site.y / cell_size).floor() as i16;
             for (top, bot) in &site.via_layers {
-                for layer_idx in via_span_layer_indices(stackup, top, bot) {
+                let span_layers = physical_layers
+                    .map(|layers| via_span_signal_layer_indices(stackup, layers, top, bot))
+                    .unwrap_or_else(|| via_span_layer_indices(stackup, top, bot));
+                for layer_idx in span_layers {
                     let Some(layer_name) = stackup.layer_names.get(layer_idx as usize) else {
                         continue;
                     };
@@ -6922,6 +8082,7 @@ fn escape_site_avoid_obstacles(config: &RoutingConfig) -> Vec<crate::obstacles::
     obstacles
 }
 
+#[cfg(test)]
 fn build_rescue_obstacles(
     net_name: &str,
     result: &RoutingResult,
@@ -6929,10 +8090,29 @@ fn build_rescue_obstacles(
     config: &RoutingConfig,
     rescue_clearance: f64,
 ) -> crate::obstacles::LayeredObstacles {
+    build_rescue_obstacles_with_physical_layers(
+        net_name,
+        result,
+        pad_pos,
+        config,
+        rescue_clearance,
+        None,
+    )
+}
+
+fn build_rescue_obstacles_with_physical_layers(
+    net_name: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    rescue_clearance: f64,
+    physical_layers: Option<&[String]>,
+) -> crate::obstacles::LayeredObstacles {
     use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
 
     let mut obs_vec: Vec<Obstacle> = Vec::new();
-    let inflate = config.trace_width / 2.0 + rescue_clearance;
+    let candidate_width = effective_trace_width_for_net(config, net_name);
+    let inflate = candidate_width / 2.0 + rescue_clearance;
 
     let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
     pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
@@ -6988,8 +8168,13 @@ fn build_rescue_obstacles(
         // obstacles, while post-patch DRC sweeps check the real trace width.
         // Include the candidate trace half-width here so the ECO router and
         // validation sweep agree on via-to-track clearance.
-        let radius = via.diameter * 0.5 + config.trace_width * 0.5 + rescue_clearance;
-        for layer in via_signal_layers(via, LAYER_ALL, &config.stackup) {
+        let radius = via.diameter * 0.5 + candidate_width * 0.5 + rescue_clearance;
+        let via_layers = physical_layers
+            .map(|layers| {
+                via_span_signal_layer_indices(&config.stackup, layers, &via.layers.0, &via.layers.1)
+            })
+            .unwrap_or_else(|| via_signal_layers(via, LAYER_ALL, &config.stackup));
+        for layer in via_layers {
             obs_vec.push(Obstacle {
                 x_min: via.x - radius,
                 y_min: via.y - radius,
@@ -7041,6 +8226,7 @@ fn select_blocker_repair_records(
         if !matches!(
             record.kind,
             RoutingFailureKind::ViaTrackCollisionDrop
+                | RoutingFailureKind::ViaViaCollisionDrop
                 | RoutingFailureKind::ViaPadCollisionDrop
                 | RoutingFailureKind::TracePadCollisionDrop
                 | RoutingFailureKind::TraceViaCollisionDrop
@@ -7087,14 +8273,22 @@ fn remove_net_geometry(result: &mut RoutingResult, net_name: &str) {
     result.failed.retain(|failed| failed != net_name);
 }
 
-fn attempt_repair_route(
+fn attempt_repair_route_with_physical_layers(
     net_name: &str,
     result: &RoutingResult,
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
     rescue_clearance: f64,
+    physical_layers: Option<&[String]>,
 ) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
-    let obstacles = build_rescue_obstacles(net_name, result, pad_pos, config, rescue_clearance);
+    let obstacles = build_rescue_obstacles_with_physical_layers(
+        net_name,
+        result,
+        pad_pos,
+        config,
+        rescue_clearance,
+        physical_layers,
+    );
     attempt_repair_route_with_obstacles(net_name, result, pad_pos, config, &obstacles)
 }
 
@@ -7106,6 +8300,9 @@ fn attempt_repair_route_with_obstacles(
     obstacles: &crate::obstacles::LayeredObstacles,
 ) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
     let pins = pad_pos.get(net_name).filter(|pins| pins.len() >= 2)?;
+    let committed_routes = committed_routes_from_result(result, config, net_name);
+    let via_keepout = config.via_diameter * 0.5 + config.clearance;
+    let trace_width = effective_trace_width_for_net(config, net_name);
 
     let guided_hints: Vec<GuidedRescueHint> = config
         .guided_rescue_hints
@@ -7123,15 +8320,21 @@ fn attempt_repair_route_with_obstacles(
     for window in pins.windows(2) {
         let (sx, sy, _, _, sl, _, _) = window[0];
         let (tx, ty, _, _, tl, _, _) = window[1];
-        let routed = route_one_net_3d(
+        let routed = route_one_net_3d_with_locks(
             net_name,
             (sx, sy, sl),
             (tx, ty, tl),
             obstacles,
             &config.stackup,
             &config.cost_model,
-            config.trace_width,
+            trace_width,
             0.05,
+            false,
+            false,
+            None,
+            0.0,
+            &committed_routes,
+            via_keepout,
         )?;
         extend_route_results_from_route3d(
             net_name,
@@ -7207,7 +8410,7 @@ fn failure_record_repair_enabled() -> bool {
 
 fn run_failure_record_repair_pass(
     result: &mut RoutingResult,
-    _all_layers: &[String],
+    all_layers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) {
@@ -7242,8 +8445,16 @@ fn run_failure_record_repair_pass(
         result.refresh_fragment_index(config);
 
         let mut repaired_all = true;
+        let physical_layers = (!all_layers.is_empty()).then_some(all_layers);
         for net_name in &nets {
-            match attempt_repair_route(net_name, result, pad_pos, config, 0.05) {
+            match attempt_repair_route_with_physical_layers(
+                net_name,
+                result,
+                pad_pos,
+                config,
+                0.05,
+                physical_layers,
+            ) {
                 Some((net_routes, net_vias)) => {
                     result.routes.extend(net_routes);
                     result.vias.extend(net_vias);
@@ -7268,6 +8479,7 @@ fn run_failure_record_repair_pass(
 
         sweep_trace_via_collisions(result, &config.stackup, "failure-repair");
         sweep_via_track_collisions(result, &config.stackup, "failure-repair");
+        sweep_via_via_collisions(result, &config.stackup, "failure-repair");
         sweep_via_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
         sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
         sweep_trace_trace_collisions(result, &config.stackup, "failure-repair");
@@ -7314,7 +8526,7 @@ fn run_failure_record_repair_pass(
 
 fn run_short_repair_pass(
     result: &mut RoutingResult,
-    _all_layers: &[String],
+    all_layers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) {
@@ -7359,12 +8571,14 @@ fn run_short_repair_pass(
         remove_net_geometry(result, &hint.net_name);
         result.refresh_fragment_index(config);
 
-        let mut obstacles = build_rescue_obstacles(
+        let physical_layers = (!all_layers.is_empty()).then_some(all_layers);
+        let mut obstacles = build_rescue_obstacles_with_physical_layers(
             &hint.net_name,
             result,
             pad_pos,
             config,
             SHORT_RESCUE_CLEARANCE,
+            physical_layers,
         );
         let radius = hint.radius_mm.max(config.trace_width * 0.5).max(0.05);
         obstacles.push(Obstacle {
@@ -7397,6 +8611,7 @@ fn run_short_repair_pass(
         result.refresh_fragment_index(config);
 
         sweep_via_track_collisions(result, &config.stackup, "short-repair");
+        sweep_via_via_collisions(result, &config.stackup, "short-repair");
         sweep_via_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
         sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
         sweep_trace_trace_collisions(result, &config.stackup, "short-repair");
@@ -7705,10 +8920,7 @@ fn extend_route_results_from_route3d(
     }
 
     for via in vias {
-        let padstack = config
-            .stackup
-            .padstacks
-            .get(via.padstack_idx as usize);
+        let padstack = config.stackup.padstacks.get(via.padstack_idx as usize);
         let (diameter, drill) = padstack
             .map(|padstack| (padstack.pad_diameter, padstack.drill))
             .unwrap_or((config.via_diameter, config.via_drill));
@@ -7936,6 +9148,18 @@ fn guided_patch_debug_enabled() -> bool {
         .unwrap_or(false)
 }
 
+fn auto_component_patch_enabled() -> bool {
+    std::env::var("KVM_AUTO_COMPONENT_PATCH")
+        .map(|value| value != "0")
+        .unwrap_or(true)
+}
+
+fn component_patch_allow_proxy_conflict_increase() -> bool {
+    std::env::var("KVM_COMPONENT_PATCH_ALLOW_PROXY_CONFLICT_INCREASE")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+}
+
 fn guided_hint_has_synthetic_anchor(hint: &GuidedRescueHint) -> bool {
     hint.anchor_ref.starts_with("track@") || hint.anchor_ref.starts_with("via@")
 }
@@ -7953,6 +9177,9 @@ fn attempt_guided_rescue(
 ) -> Option<(Vec<RouteResult>, Vec<ViaResult>)> {
     const MAX_CANDIDATES: usize = 6;
     let debug = guided_patch_debug_enabled();
+    let committed_routes = committed_routes_from_result(result, config, net_name);
+    let via_keepout = config.via_diameter * 0.5 + config.clearance;
+    let trace_width = effective_trace_width_for_net(config, net_name);
 
     for hint in hints {
         let candidates = collect_guided_bridge_candidates(net_name, hint, result, config);
@@ -7981,15 +9208,21 @@ fn attempt_guided_rescue(
             );
         }
         for candidate in candidates.into_iter().take(MAX_CANDIDATES) {
-            let routed = route_one_net_3d(
+            let routed = route_one_net_3d_with_locks(
                 net_name,
                 hint.anchor,
                 candidate.target,
                 obstacles,
                 &config.stackup,
                 &config.cost_model,
-                config.trace_width,
+                trace_width,
                 0.05,
+                false,
+                false,
+                None,
+                0.0,
+                &committed_routes,
+                via_keepout,
             );
             let Some((route3d, vias)) = routed else {
                 continue;
@@ -8046,7 +9279,7 @@ fn attempt_guided_rescue(
 
 fn run_guided_patch_pass(
     result: &mut RoutingResult,
-    _all_layers: &[String],
+    all_layers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) -> usize {
@@ -8113,8 +9346,15 @@ fn run_guided_patch_pass(
             continue;
         }
 
-        let obstacles =
-            build_rescue_obstacles(&hint.net_name, result, pad_pos, config, PATCH_CLEARANCE);
+        let physical_layers = (!all_layers.is_empty()).then_some(all_layers);
+        let obstacles = build_rescue_obstacles_with_physical_layers(
+            &hint.net_name,
+            result,
+            pad_pos,
+            config,
+            PATCH_CLEARANCE,
+            physical_layers,
+        );
         if let Some((net_routes, net_vias)) = attempt_guided_rescue(
             hint.net_name.as_str(),
             std::slice::from_ref(&hint),
@@ -8136,7 +9376,13 @@ fn run_guided_patch_pass(
             result.vias.extend(net_vias);
             result.failed.retain(|failed| failed != &hint.net_name);
             result.refresh_fragment_index(config);
-            sweep_via_track_collisions(result, &config.stackup, "post-patch");
+            let physical_layers = (!all_layers.is_empty()).then_some(all_layers);
+            sweep_via_track_collisions_with_physical_layers(
+                result,
+                &config.stackup,
+                physical_layers,
+                "post-patch",
+            );
             sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
             sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
             sweep_trace_trace_collisions(result, &config.stackup, "post-patch");
@@ -8449,11 +9695,114 @@ fn offset_layer_stitch_candidates(
     candidates
 }
 
+fn existing_via_endpoint_candidates(
+    net_name: &str,
+    a: (f64, f64, u8),
+    b: (f64, f64, u8),
+    result: &RoutingResult,
+    obstacles: &LayeredObstacles,
+    config: &RoutingConfig,
+    patch_clearance: f64,
+) -> Vec<DirectPatchRouteCandidate> {
+    const VIA_ENDPOINT_TOL_MM: f64 = 0.003;
+    if a.2 == b.2 {
+        return Vec::new();
+    }
+
+    let layer_index = |name: &str| {
+        config
+            .stackup
+            .layer_names
+            .iter()
+            .position(|layer| layer == name)
+            .map(|idx| idx as u8)
+    };
+    let via_spans = |via: &ViaResult, layer_a: u8, layer_b: u8| {
+        let Some(via_a) = layer_index(&via.layers.0) else {
+            return false;
+        };
+        let Some(via_b) = layer_index(&via.layers.1) else {
+            return false;
+        };
+        let lo = via_a.min(via_b);
+        let hi = via_a.max(via_b);
+        lo <= layer_a.min(layer_b) && hi >= layer_a.max(layer_b)
+    };
+    let route_to_existing_via = |from: (f64, f64, u8),
+                                 via: &ViaResult|
+     -> Option<DirectPatchRouteCandidate> {
+        let waypoint = (via.x, via.y, from.2);
+        let (route3d, vias) = route_one_net_3d(
+            net_name,
+            from,
+            waypoint,
+            obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            patch_clearance,
+        )?;
+        let mut net_routes = Vec::new();
+        let mut net_vias = Vec::new();
+        extend_route_results_from_route3d(
+            net_name,
+            &route3d,
+            &vias,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        if net_routes.is_empty() && net_vias.is_empty() {
+            return None;
+        }
+        if !proposed_vias_fit_obstacles(net_name, &net_vias, obstacles, config, patch_clearance) {
+            return None;
+        }
+        Some(DirectPatchRouteCandidate {
+            routes: net_routes,
+            vias: net_vias,
+            description: Some(format!(
+                "  direct-patch: {} reuse existing via ({:.3},{:.3}) L{}→L{}",
+                net_name, via.x, via.y, a.2, b.2
+            )),
+        })
+    };
+
+    let mut candidates = Vec::new();
+    for via in &result.vias {
+        if via.net_name != net_name || !via_spans(via, a.2, b.2) {
+            continue;
+        }
+        let via_xy = (via.x, via.y);
+        if guided_dist_2d((b.0, b.1), via_xy) <= VIA_ENDPOINT_TOL_MM {
+            if let Some(candidate) = route_to_existing_via(a, via) {
+                candidates.push(candidate);
+            }
+        }
+        if guided_dist_2d((a.0, a.1), via_xy) <= VIA_ENDPOINT_TOL_MM {
+            if let Some(candidate) = route_to_existing_via(b, via) {
+                candidates.push(candidate);
+            }
+        }
+    }
+    candidates
+}
+
 pub fn apply_direct_patch_hints(
     result: &mut RoutingResult,
     hints: &[DirectPatchHint],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
+) -> usize {
+    apply_direct_patch_hints_with_physical_layers(result, hints, pad_pos, config, None)
+}
+
+fn apply_direct_patch_hints_with_physical_layers(
+    result: &mut RoutingResult,
+    hints: &[DirectPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
 ) -> usize {
     if hints.is_empty() {
         return 0;
@@ -8501,13 +9850,35 @@ pub fn apply_direct_patch_hints(
         if !seen.insert(key) {
             continue;
         }
+        if !direct_patch_synthetic_endpoints_present(&hint, result, pad_pos, config) {
+            eprintln!(
+                "  direct-patch: {} skipped stale synthetic endpoint {}.{} → {}.{}",
+                hint.net_name, hint.a_ref, hint.a_pad, hint.b_ref, hint.b_pad
+            );
+            continue;
+        }
 
         'clearance_passes: for patch_clearance in PATCH_CLEARANCE_PASSES {
-            let obstacles =
-                build_rescue_obstacles(&hint.net_name, result, pad_pos, config, patch_clearance);
+            let obstacles = build_rescue_obstacles_with_physical_layers(
+                &hint.net_name,
+                result,
+                pad_pos,
+                config,
+                patch_clearance,
+                physical_layers,
+            );
             let mut candidates = Vec::new();
 
             if hint.a.2 != hint.b.2 {
+                candidates.extend(existing_via_endpoint_candidates(
+                    &hint.net_name,
+                    hint.a,
+                    hint.b,
+                    result,
+                    &obstacles,
+                    config,
+                    patch_clearance,
+                ));
                 candidates.extend(offset_layer_stitch_candidates(
                     &hint.net_name,
                     hint.a,
@@ -8557,6 +9928,8 @@ pub fn apply_direct_patch_hints(
                     pre.failed.iter().cloned().collect();
                 let pre_failed_count = pre.failed.len();
                 let pre_conflicts = routing_proxy_conflicts(&pre, config);
+                let pre_components =
+                    build_net_patch_components(&hint.net_name, &pre, pad_pos, config).len();
 
                 if let Some(description) = candidate.description.as_deref() {
                     eprintln!("{}", description);
@@ -8575,13 +9948,34 @@ pub fn apply_direct_patch_hints(
                 result.vias.extend(candidate.vias);
                 result.failed.retain(|failed| failed != &hint.net_name);
                 result.refresh_fragment_index(config);
-                sweep_via_track_collisions(result, &config.stackup, "post-direct-patch");
+                sweep_via_track_collisions_with_physical_layers(
+                    result,
+                    &config.stackup,
+                    physical_layers,
+                    "post-direct-patch",
+                );
+                sweep_via_via_collisions_with_physical_layers(
+                    result,
+                    &config.stackup,
+                    physical_layers,
+                    "post-direct-patch",
+                );
                 sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
                 sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
                 sweep_trace_trace_collisions(result, &config.stackup, "post-direct-patch");
 
                 let post_failed_count = result.failed.len();
                 let post_conflicts = routing_proxy_conflicts(result, config);
+                let post_components =
+                    build_net_patch_components(&hint.net_name, result, pad_pos, config).len();
+                let post_endpoint_joined = direct_patch_endpoints_joined(
+                    &hint.net_name,
+                    hint.a,
+                    hint.b,
+                    result,
+                    pad_pos,
+                    config,
+                );
                 let new_failures: Vec<String> = result
                     .failed
                     .iter()
@@ -8590,18 +9984,25 @@ pub fn apply_direct_patch_hints(
                     .collect();
                 let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
                 let net_cleared = net_previously_failed && !result.failed.contains(&hint.net_name);
+                let components_reduced = post_components < pre_components;
+                let components_not_worse = post_components <= pre_components;
                 let accept = new_failures.is_empty()
                     && post_conflicts <= pre_conflicts
+                    && post_failed_count <= pre_failed_count
                     && if net_previously_failed {
-                        net_cleared && post_failed_count <= pre_failed_count
+                        components_reduced
+                            || (net_cleared && post_endpoint_joined && components_not_worse)
                     } else {
-                        post_failed_count == pre_failed_count
+                        components_reduced
                     };
 
                 if accept {
                     eprintln!(
-                        "  direct-patch: {} committed (failed {} -> {}, conflicts {} -> {})",
+                        "  direct-patch: {} committed (components {} -> {}, endpoints_joined={}, failed {} -> {}, conflicts {} -> {})",
                         hint.net_name,
+                        pre_components,
+                        post_components,
+                        post_endpoint_joined,
                         pre_failed_count,
                         post_failed_count,
                         pre_conflicts,
@@ -8612,8 +10013,11 @@ pub fn apply_direct_patch_hints(
                     break 'clearance_passes;
                 } else {
                     eprintln!(
-                        "  direct-patch: {} reverted (new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
+                        "  direct-patch: {} reverted (components {} -> {}, endpoints_joined={}, new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
                         hint.net_name,
+                        pre_components,
+                        post_components,
+                        post_endpoint_joined,
                         new_failures,
                         pre_failed_count,
                         post_failed_count,
@@ -8823,11 +10227,22 @@ fn build_net_patch_components(
 
     if let Some(pads) = pad_pos.get(net_name) {
         for &(x, y, hw, hh, layer, _shape, _radius) in pads {
+            let mut center_indices = Vec::new();
             for pad_layer in net_patch_pad_layers(layer, config) {
                 let center_idx = add_point((x, y, pad_layer), "pad", &mut dsu);
+                center_indices.push(center_idx);
                 for access in net_patch_pad_access_points(x, y, hw, hh, pad_layer) {
                     let access_idx = add_point(access, "pad-access", &mut dsu);
                     dsu.union(center_idx, access_idx);
+                }
+            }
+            if layer == crate::obstacles::LAYER_ALL {
+                // A through-hole pad is one plated barrel, not separate copper
+                // islands on each signal layer. Keeping the barrel connected in
+                // the component graph prevents ECO patching from adding vias
+                // next to an already-conductive PTH just to stitch layers.
+                for pair in center_indices.windows(2) {
+                    dsu.union(pair[0], pair[1]);
                 }
             }
         }
@@ -8880,6 +10295,65 @@ fn build_net_patch_components(
         a_min.cmp(&b_min)
     });
     components
+}
+
+fn net_patch_component_contains_point(
+    component: &NetPatchComponent,
+    point: (f64, f64, u8),
+    tolerance_mm: f64,
+) -> bool {
+    component.points.iter().any(|candidate| {
+        candidate.point.2 == point.2
+            && guided_dist_2d((candidate.point.0, candidate.point.1), (point.0, point.1))
+                <= tolerance_mm
+    })
+}
+
+fn direct_patch_endpoints_joined(
+    net_name: &str,
+    a: (f64, f64, u8),
+    b: (f64, f64, u8),
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) -> bool {
+    const ENDPOINT_JOIN_TOLERANCE_MM: f64 = 0.01;
+    build_net_patch_components(net_name, result, pad_pos, config)
+        .iter()
+        .any(|component| {
+            net_patch_component_contains_point(component, a, ENDPOINT_JOIN_TOLERANCE_MM)
+                && net_patch_component_contains_point(component, b, ENDPOINT_JOIN_TOLERANCE_MM)
+        })
+}
+
+fn direct_patch_ref_is_synthetic(ref_name: &str, pad_name: &str) -> bool {
+    let ref_lower = ref_name.to_ascii_lowercase();
+    let pad_lower = pad_name.to_ascii_lowercase();
+    ref_lower.starts_with("track@")
+        || ref_lower.starts_with("via@")
+        || ref_lower.starts_with("blind via@")
+        || matches!(pad_lower.as_str(), "track" | "via" | "blind via")
+}
+
+fn direct_patch_synthetic_endpoints_present(
+    hint: &DirectPatchHint,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) -> bool {
+    const SYNTHETIC_ENDPOINT_TOLERANCE_MM: f64 = 0.05;
+    let needs_a = direct_patch_ref_is_synthetic(&hint.a_ref, &hint.a_pad);
+    let needs_b = direct_patch_ref_is_synthetic(&hint.b_ref, &hint.b_pad);
+    if !needs_a && !needs_b {
+        return true;
+    }
+    let components = build_net_patch_components(&hint.net_name, result, pad_pos, config);
+    let contains = |point| {
+        components.iter().any(|component| {
+            net_patch_component_contains_point(component, point, SYNTHETIC_ENDPOINT_TOLERANCE_MM)
+        })
+    };
+    (!needs_a || contains(hint.a)) && (!needs_b || contains(hint.b))
 }
 
 fn sorted_component_patch_points(
@@ -8968,6 +10442,431 @@ fn build_net_component_patch_candidates(
     candidates
 }
 
+fn build_auto_net_component_patch_hints(
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+) -> Vec<NetComponentPatchHint> {
+    const MAX_AUTO_COMPONENT_HINTS_TOTAL: usize = 16;
+    const MAX_AUTO_COMPONENT_BRIDGE_MM: f64 = 6.0;
+
+    let max_distance_mm = std::env::var("KVM_AUTO_COMPONENT_PATCH_MAX_MM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(MAX_AUTO_COMPONENT_BRIDGE_MM);
+
+    let mut ranked: Vec<(f64, NetComponentPatchHint)> = Vec::new();
+    let mut net_names: Vec<&String> = pad_pos
+        .keys()
+        .filter(|net| !net.starts_with("__"))
+        .collect();
+    net_names.sort();
+
+    for net_name in net_names {
+        let components = build_net_patch_components(net_name, result, pad_pos, config);
+        if components.len() <= 1 {
+            continue;
+        }
+        let hint = NetComponentPatchHint {
+            net_name: net_name.clone(),
+            evidence: Vec::new(),
+            max_distance_mm,
+        };
+        let candidates = build_net_component_patch_candidates(&components, &hint);
+        let Some(best) = candidates.first() else {
+            continue;
+        };
+        ranked.push((best.distance, hint));
+    }
+
+    ranked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.net_name.cmp(&b.1.net_name)));
+    ranked.truncate(MAX_AUTO_COMPONENT_HINTS_TOTAL);
+    ranked.into_iter().map(|(_, hint)| hint).collect()
+}
+
+fn component_patch_min_pth_hole_clearance_mm() -> f64 {
+    std::env::var("KVM_COMPONENT_PATCH_MIN_PTH_HOLE_CLEARANCE_MM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.65)
+}
+
+fn component_patch_min_via_hole_clearance_mm() -> f64 {
+    std::env::var("KVM_COMPONENT_PATCH_MIN_VIA_HOLE_CLEARANCE_MM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.25)
+}
+
+#[derive(Debug, Clone)]
+struct HoleClearanceIssue {
+    reason: String,
+    blockers: Vec<String>,
+}
+
+fn component_patch_hole_clearance_issue(
+    vias: &[ViaResult],
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Option<HoleClearanceIssue> {
+    if vias.is_empty() {
+        return None;
+    }
+
+    const SAME_NET_SAME_SITE_TOL_MM: f64 = 0.005;
+    let same_net_same_site_sq = SAME_NET_SAME_SITE_TOL_MM * SAME_NET_SAME_SITE_TOL_MM;
+    let min_via_clearance = component_patch_min_via_hole_clearance_mm();
+    let min_via_clearance_sq = min_via_clearance * min_via_clearance;
+    let min_pth_clearance = component_patch_min_pth_hole_clearance_mm();
+    let min_pth_clearance_sq = min_pth_clearance * min_pth_clearance;
+
+    for via in vias {
+        for existing in &result.vias {
+            let dx = via.x - existing.x;
+            let dy = via.y - existing.y;
+            let dist_sq = dx * dx + dy * dy;
+            if via.net_name == existing.net_name && dist_sq <= same_net_same_site_sq {
+                // Canonicalization will merge same-net same-site layer spans.
+                continue;
+            }
+            if dist_sq < min_via_clearance_sq {
+                return Some(HoleClearanceIssue {
+                    reason: format!(
+                        "via ({:.3},{:.3}) too close to existing via ({:.3},{:.3})",
+                        via.x, via.y, existing.x, existing.y
+                    ),
+                    blockers: vec![existing.net_name.clone()],
+                });
+            }
+        }
+
+        for (pad_net, pads) in pad_pos {
+            if pad_net.starts_with("__") && !pad_net.starts_with("__pth_obstacle__") {
+                continue;
+            }
+            for &(px, py, phw, phh, pad_layer, _shape, _rratio) in pads {
+                if pad_layer != crate::obstacles::LAYER_ALL || phw < 0.05 || phh < 0.05 {
+                    continue;
+                }
+                let dx = via.x - px;
+                let dy = via.y - py;
+                if dx * dx + dy * dy < min_pth_clearance_sq {
+                    let real = pad_net
+                        .strip_prefix("__pth_obstacle__")
+                        .unwrap_or(pad_net.as_str())
+                        .to_string();
+                    return Some(HoleClearanceIssue {
+                        reason: format!(
+                            "via ({:.3},{:.3}) too close to PTH pad {} ({:.3},{:.3})",
+                            via.x, via.y, pad_net, px, py
+                        ),
+                        blockers: vec![real],
+                    });
+                }
+            }
+        }
+    }
+
+    None
+}
+
+#[cfg(test)]
+fn component_patch_hole_clearance_violation(
+    vias: &[ViaResult],
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Option<String> {
+    component_patch_hole_clearance_issue(vias, result, pad_pos).map(|issue| issue.reason)
+}
+
+fn detailed_eco_router_enabled() -> bool {
+    std::env::var("KVM_DETAILED_ECO_ROUTER")
+        .map(|value| value != "0")
+        .unwrap_or(true)
+}
+
+fn detailed_eco_max_blockers() -> usize {
+    std::env::var("KVM_DETAILED_ECO_MAX_BLOCKERS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(2)
+}
+
+fn detailed_eco_max_pins() -> usize {
+    std::env::var("KVM_DETAILED_ECO_MAX_PINS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(6)
+}
+
+fn detailed_eco_reroutable_net(
+    net_name: &str,
+    target_net: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> bool {
+    if net_name == target_net || net_name.starts_with("__") {
+        return false;
+    }
+    if net_name.starts_with("unconnected-(")
+        || net_name.starts_with("nonet_")
+        || net_name.starts_with("Net-(")
+    {
+        return false;
+    }
+    let Some(pins) = pad_pos.get(net_name) else {
+        return false;
+    };
+    let max_pins = detailed_eco_max_pins();
+    (2..=max_pins).contains(&pins.len())
+}
+
+fn detailed_eco_blockers_from_rejection(
+    target_net: &str,
+    pre_failed: &std::collections::HashSet<String>,
+    pre_record_count: usize,
+    rejected: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    extra_blockers: &[String],
+) -> Vec<String> {
+    let mut weights = std::collections::HashMap::<String, usize>::new();
+    let mut order = Vec::<String>::new();
+    let mut add = |net_name: &str, weight: usize| {
+        if !detailed_eco_reroutable_net(net_name, target_net, pad_pos) {
+            return;
+        }
+        if !weights.contains_key(net_name) {
+            order.push(net_name.to_string());
+        }
+        *weights.entry(net_name.to_string()).or_insert(0) += weight;
+    };
+
+    for blocker in extra_blockers {
+        add(blocker, 4);
+    }
+    for failed in &rejected.failed {
+        if !pre_failed.contains(failed.as_str()) {
+            add(failed, 3);
+        }
+    }
+    for record in rejected.failure_records.iter().skip(pre_record_count) {
+        if record.net_name != target_net {
+            add(&record.net_name, 2);
+        }
+        for blocker in &record.blockers {
+            add(blocker, 1);
+        }
+    }
+
+    order.sort_by(|a, b| {
+        weights
+            .get(b)
+            .unwrap_or(&0)
+            .cmp(weights.get(a).unwrap_or(&0))
+            .then(a.cmp(b))
+    });
+    order.truncate(detailed_eco_max_blockers());
+    order
+}
+
+#[derive(Debug, Clone)]
+struct DetailedEcoPatchCommit {
+    blockers: Vec<String>,
+    components_before: usize,
+    components_after: usize,
+    failed_before: usize,
+    failed_after: usize,
+    conflicts_before: usize,
+    conflicts_after: usize,
+}
+
+fn run_component_patch_detailed_eco(
+    pre: &RoutingResult,
+    hint: &NetComponentPatchHint,
+    candidate: &NetPatchCandidate,
+    blockers: &[String],
+    patch_clearance: f64,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+) -> Option<(RoutingResult, DetailedEcoPatchCommit)> {
+    if !detailed_eco_router_enabled() || blockers.is_empty() {
+        return None;
+    }
+
+    let pre_components = build_net_patch_components(&hint.net_name, pre, pad_pos, config).len();
+    if pre_components <= 1 {
+        return None;
+    }
+    let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+    let pre_failed_count = pre.failed.len();
+    let pre_conflicts = routing_proxy_conflicts(pre, config);
+
+    for blocker_count in 1..=blockers.len().min(detailed_eco_max_blockers()) {
+        let active_blockers = &blockers[..blocker_count];
+        let mut txn = pre.clone();
+        for blocker in active_blockers {
+            remove_net_geometry(&mut txn, blocker);
+        }
+        txn.refresh_fragment_index(config);
+
+        let obstacles = build_rescue_obstacles_with_physical_layers(
+            &hint.net_name,
+            &txn,
+            pad_pos,
+            config,
+            patch_clearance,
+            physical_layers,
+        );
+        let Some((route3d, vias)) = route_one_net_3d(
+            &hint.net_name,
+            candidate.a,
+            candidate.b,
+            &obstacles,
+            &config.stackup,
+            &config.cost_model,
+            config.trace_width,
+            patch_clearance,
+        ) else {
+            continue;
+        };
+
+        let mut patch_routes = Vec::new();
+        let mut patch_vias = Vec::new();
+        extend_route_results_from_route3d(
+            &hint.net_name,
+            &route3d,
+            &vias,
+            config,
+            &mut patch_routes,
+            &mut patch_vias,
+        );
+        if patch_routes.is_empty() && patch_vias.is_empty() {
+            continue;
+        }
+        if let Some(issue) = component_patch_hole_clearance_issue(&patch_vias, &txn, pad_pos) {
+            eprintln!(
+                "  detailed-eco: {} rejected with blockers {:?}: {}",
+                hint.net_name, active_blockers, issue.reason
+            );
+            continue;
+        }
+
+        txn.routes.extend(patch_routes);
+        txn.vias.extend(patch_vias);
+        txn.refresh_fragment_index(config);
+
+        let mut rerouted_all = true;
+        for blocker in active_blockers {
+            match attempt_repair_route_with_physical_layers(
+                blocker,
+                &txn,
+                pad_pos,
+                config,
+                0.05,
+                physical_layers,
+            ) {
+                Some((routes, vias)) => {
+                    txn.routes.extend(routes);
+                    txn.vias.extend(vias);
+                    txn.failed.retain(|failed| failed != blocker);
+                    txn.refresh_fragment_index(config);
+                }
+                None => {
+                    rerouted_all = false;
+                    eprintln!(
+                        "  detailed-eco: {} blocker reroute failed for {}",
+                        hint.net_name, blocker
+                    );
+                    break;
+                }
+            }
+        }
+        if !rerouted_all {
+            continue;
+        }
+
+        sweep_via_track_collisions_with_physical_layers(
+            &mut txn,
+            &config.stackup,
+            physical_layers,
+            "detailed-eco",
+        );
+        sweep_via_via_collisions_with_physical_layers(
+            &mut txn,
+            &config.stackup,
+            physical_layers,
+            "detailed-eco",
+        );
+        sweep_via_pad_collisions(&mut txn, &config.stackup, pad_pos, "detailed-eco");
+        sweep_trace_pad_collisions(&mut txn, &config.stackup, pad_pos, "detailed-eco");
+        sweep_trace_trace_collisions(&mut txn, &config.stackup, "detailed-eco");
+        txn.refresh_fragment_index(config);
+
+        let post_components = build_net_patch_components(&hint.net_name, &txn, pad_pos, config)
+            .len()
+            .max(1);
+        if post_components <= 1 {
+            txn.failed.retain(|failed| failed != &hint.net_name);
+        }
+        let post_failed_count = txn.failed.len();
+        let post_conflicts = routing_proxy_conflicts(&txn, config);
+        let active: std::collections::HashSet<&str> =
+            active_blockers.iter().map(|s| s.as_str()).collect();
+        let new_failures: Vec<String> = txn
+            .failed
+            .iter()
+            .filter(|failed| {
+                !pre_failed.contains(failed.as_str())
+                    && failed.as_str() != hint.net_name
+                    && !active.contains(failed.as_str())
+            })
+            .cloned()
+            .collect();
+        let unresolved_touched: Vec<String> = std::iter::once(hint.net_name.as_str())
+            .chain(active.iter().copied())
+            .filter(|net| txn.failed.iter().any(|failed| failed == *net))
+            .map(str::to_string)
+            .collect();
+
+        let accept = new_failures.is_empty()
+            && unresolved_touched.is_empty()
+            && post_failed_count <= pre_failed_count
+            && post_components < pre_components
+            && (component_patch_allow_proxy_conflict_increase() || post_conflicts <= pre_conflicts);
+
+        if accept {
+            return Some((
+                txn,
+                DetailedEcoPatchCommit {
+                    blockers: active_blockers.to_vec(),
+                    components_before: pre_components,
+                    components_after: post_components,
+                    failed_before: pre_failed_count,
+                    failed_after: post_failed_count,
+                    conflicts_before: pre_conflicts,
+                    conflicts_after: post_conflicts,
+                },
+            ));
+        }
+
+        eprintln!(
+            "  detailed-eco: {} reverted blockers {:?} (components {} -> {}, unresolved={:?}, new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
+            hint.net_name,
+            active_blockers,
+            pre_components,
+            post_components,
+            unresolved_touched,
+            new_failures,
+            pre_failed_count,
+            post_failed_count,
+            pre_conflicts,
+            post_conflicts,
+        );
+    }
+
+    None
+}
+
 pub fn apply_net_component_patch_hints(
     result: &mut RoutingResult,
     hints: &[NetComponentPatchHint],
@@ -8990,6 +10889,24 @@ pub fn apply_net_component_patch_hints_excluding(
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
     rejected_candidates: &std::collections::HashSet<NetComponentPatchCandidateKey>,
+) -> NetComponentPatchOutcome {
+    apply_net_component_patch_hints_excluding_with_physical_layers(
+        result,
+        hints,
+        pad_pos,
+        config,
+        rejected_candidates,
+        None,
+    )
+}
+
+fn apply_net_component_patch_hints_excluding_with_physical_layers(
+    result: &mut RoutingResult,
+    hints: &[NetComponentPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    rejected_candidates: &std::collections::HashSet<NetComponentPatchCandidateKey>,
+    physical_layers: Option<&[String]>,
 ) -> NetComponentPatchOutcome {
     if hints.is_empty() {
         return NetComponentPatchOutcome::default();
@@ -9028,12 +10945,13 @@ pub fn apply_net_component_patch_hints_excluding(
 
             let mut routed_patch = None;
             for patch_clearance in PATCH_CLEARANCE_PASSES {
-                let obstacles = build_rescue_obstacles(
+                let obstacles = build_rescue_obstacles_with_physical_layers(
                     &hint.net_name,
                     result,
                     pad_pos,
                     config,
                     patch_clearance,
+                    physical_layers,
                 );
                 let Some((route3d, vias)) = route_one_net_3d(
                     &hint.net_name,
@@ -9073,6 +10991,50 @@ pub fn apply_net_component_patch_hints_excluding(
                 pre.failed.iter().cloned().collect();
             let pre_failed_count = pre.failed.len();
             let pre_conflicts = routing_proxy_conflicts(&pre, config);
+            let pre_record_count = pre.failure_records.len();
+
+            if let Some(issue) = component_patch_hole_clearance_issue(&net_vias, result, pad_pos) {
+                eprintln!(
+                    "  component-patch: {} candidate rejected by hole spacing: {}",
+                    hint.net_name, issue.reason
+                );
+                let blockers = detailed_eco_blockers_from_rejection(
+                    &hint.net_name,
+                    &pre_failed,
+                    pre_record_count,
+                    &pre,
+                    pad_pos,
+                    &issue.blockers,
+                );
+                if let Some((txn, eco)) = run_component_patch_detailed_eco(
+                    &pre,
+                    hint,
+                    &candidate,
+                    &blockers,
+                    patch_clearance,
+                    pad_pos,
+                    config,
+                    physical_layers,
+                ) {
+                    eprintln!(
+                        "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
+                        hint.net_name,
+                        eco.blockers,
+                        eco.components_before,
+                        eco.components_after,
+                        eco.failed_before,
+                        eco.failed_after,
+                        eco.conflicts_before,
+                        eco.conflicts_after,
+                    );
+                    *result = txn;
+                    *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                    outcome.applied += 1;
+                    outcome.accepted_candidates.push(candidate_key.clone());
+                    break;
+                }
+                continue;
+            }
 
             eprintln!(
                 "  component-patch: {} bridge {} L{} → {} L{} ({:.2} mm, clearance {:.3}, {} component(s))",
@@ -9089,7 +11051,18 @@ pub fn apply_net_component_patch_hints_excluding(
             result.vias.extend(net_vias);
             result.refresh_fragment_index(config);
 
-            sweep_via_track_collisions(result, &config.stackup, "post-component-patch");
+            sweep_via_track_collisions_with_physical_layers(
+                result,
+                &config.stackup,
+                physical_layers,
+                "post-component-patch",
+            );
+            sweep_via_via_collisions_with_physical_layers(
+                result,
+                &config.stackup,
+                physical_layers,
+                "post-component-patch",
+            );
             sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
             sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
             sweep_trace_trace_collisions(result, &config.stackup, "post-component-patch");
@@ -9110,13 +11083,11 @@ pub fn apply_net_component_patch_hints_excluding(
                 .filter(|failed| !pre_failed.contains(failed.as_str()))
                 .cloned()
                 .collect();
-            // Component patches are exact-DRC gated by the pipeline. Do not
-            // reject solely on proxy conflicts here: dense BGA ECO stitches can
-            // transiently increase the proxy count while reducing real DRC
-            // unconnecteds after export/cleanup.
             let accept = new_failures.is_empty()
                 && post_failed_count <= pre_failed_count
-                && post_components < pre_components;
+                && post_components < pre_components
+                && (component_patch_allow_proxy_conflict_increase()
+                    || post_conflicts <= pre_conflicts);
 
             if accept {
                 eprintln!(
@@ -9129,6 +11100,42 @@ pub fn apply_net_component_patch_hints_excluding(
                     pre_conflicts,
                     post_conflicts,
                 );
+                *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                outcome.applied += 1;
+                outcome.accepted_candidates.push(candidate_key);
+                break;
+            }
+
+            let blockers = detailed_eco_blockers_from_rejection(
+                &hint.net_name,
+                &pre_failed,
+                pre_record_count,
+                result,
+                pad_pos,
+                &[],
+            );
+            if let Some((txn, eco)) = run_component_patch_detailed_eco(
+                &pre,
+                hint,
+                &candidate,
+                &blockers,
+                patch_clearance,
+                pad_pos,
+                config,
+                physical_layers,
+            ) {
+                eprintln!(
+                    "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
+                    hint.net_name,
+                    eco.blockers,
+                    eco.components_before,
+                    eco.components_after,
+                    eco.failed_before,
+                    eco.failed_after,
+                    eco.conflicts_before,
+                    eco.conflicts_after,
+                );
+                *result = txn;
                 *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
                 outcome.applied += 1;
                 outcome.accepted_candidates.push(candidate_key);
@@ -9441,6 +11448,15 @@ pub fn route_design_v2_with_debug(
     let full_span_access_reservations = std::env::var("KVM_PLANE_ACCESS_RESERVATION_SPAN")
         .map(|value| value == "full")
         .unwrap_or(false);
+    let reserve_all_access_sites = std::env::var("KVM_PLANE_ACCESS_RESERVE_ALL_SITES")
+        .map(|value| value != "0")
+        .unwrap_or(false);
+    let project_access_physical_span = std::env::var("KVM_PLANE_ACCESS_PROJECT_PHYSICAL_SPAN")
+        .map(|value| value != "0")
+        .unwrap_or(false);
+    let endpoint_access_reserve_full_envelope = std::env::var("KVM_PLANE_ACCESS_ENDPOINT_RESERVE")
+        .map(|value| value != "drill")
+        .unwrap_or(true);
     if plane_access_reservations_enabled {
         let outer_top = config
             .stackup
@@ -9460,17 +11476,46 @@ pub fn route_design_v2_with_debug(
             let Some(net_name) = pad_key.split(':').next() else {
                 continue;
             };
-            for site in sites {
+            let site_limit = if reserve_all_access_sites {
+                sites.len()
+            } else {
+                sites.len().min(1)
+            };
+            for site in sites.iter().take(site_limit) {
                 for (top, bot) in &site.via_layers {
                     let reserved_layers = if full_span_access_reservations {
-                        via_span_layer_indices(&config.stackup, top, bot)
+                        via_span_signal_layer_indices(&config.stackup, &all_layers, top, bot)
                     } else {
-                        [top, bot]
+                        let direct_layers: Vec<u8> = [top, bot]
                             .into_iter()
                             .filter_map(|layer_name| {
                                 signal_layer_index(&config.stackup, layer_name)
                             })
-                            .collect()
+                            .collect();
+                        if project_access_physical_span {
+                            let has_inner_signal = direct_layers.iter().any(|layer_idx| {
+                                config
+                                    .stackup
+                                    .layer_names
+                                    .get(*layer_idx as usize)
+                                    .map(|layer_name| {
+                                        layer_name != &outer_top && layer_name != &outer_bot
+                                    })
+                                    .unwrap_or(false)
+                            });
+                            if !has_inner_signal {
+                                via_span_signal_layer_indices(
+                                    &config.stackup,
+                                    &all_layers,
+                                    top,
+                                    bot,
+                                )
+                            } else {
+                                direct_layers
+                            }
+                        } else {
+                            direct_layers
+                        }
                     };
                     for layer_idx in reserved_layers {
                         let Some(layer_name) = config.stackup.layer_names.get(layer_idx as usize)
@@ -9491,6 +11536,8 @@ pub fn route_design_v2_with_debug(
                         }
                         let reserve_r = if full_span_access_reservations {
                             site.pad_diameter * 0.5 + max_trace_width * 0.5 + site.clearance
+                        } else if endpoint_access_reserve_full_envelope {
+                            site.pad_diameter * 0.5 + max_trace_width * 0.5 + site.clearance
                         } else {
                             site.drill * 0.5 + 0.02
                         };
@@ -9503,13 +11550,25 @@ pub fn route_design_v2_with_debug(
             }
         }
         eprintln!(
-            "  access-site reservations: {} on signal layers ({})",
+            "  access-site reservations: {} on signal layers ({}, {}{})",
             reserved,
             if full_span_access_reservations {
                 "full-span"
+            } else if endpoint_access_reserve_full_envelope {
+                "endpoint-envelope"
             } else {
-                "endpoint"
-            }
+                "endpoint-drill"
+            },
+            if reserve_all_access_sites {
+                "all-sites"
+            } else {
+                "selected-site"
+            },
+            if project_access_physical_span {
+                ", physical-span-projection"
+            } else {
+                ", direct-layer-only"
+            },
         );
     } else {
         eprintln!("  access-site reservations: disabled");
@@ -9524,8 +11583,14 @@ pub fn route_design_v2_with_debug(
             .and_then(|value| value.parse::<f64>().ok())
             .unwrap_or(0.35);
         let radius = max_trace_width * 0.5 + config.clearance + config.via_diameter * 0.5;
-        routing_config.initial_layer_history =
-            plane_access_history_seed(&power_access_plan, &config.stackup, 0.2, radius, strength);
+        routing_config.initial_layer_history = plane_access_history_seed(
+            &power_access_plan,
+            &config.stackup,
+            Some(&all_layers),
+            0.2,
+            radius,
+            strength,
+        );
         eprintln!(
             "  access-site soft history: {} cells (strength {:.2})",
             routing_config.initial_layer_history.len(),
@@ -9609,6 +11674,110 @@ pub fn route_design_v2_with_debug(
                 config.bga_pad_nets.len(),
                 stacked_count,
             );
+
+            let fanout_stitch_enabled = std::env::var("KVM_BGA_FANOUT_STITCH")
+                .map(|value| value != "0")
+                .unwrap_or(false);
+            if fanout_stitch_enabled {
+                // Multi-ball nets need their escaped balls stitched together
+                // before the net-level escape override hands main routing a
+                // single source. This is gated while we tune congestion costs:
+                // naive stitches can consume scarce dense-package channels.
+                let mut escapes_by_net =
+                    std::collections::BTreeMap::<String, Vec<&BgaEscape>>::new();
+                for escape in &fanout_result.escapes {
+                    escapes_by_net
+                        .entry(escape.net_name.clone())
+                        .or_default()
+                        .push(escape);
+                }
+                let mut fanout_stitches = 0usize;
+                for (net_name, mut escapes) in escapes_by_net {
+                    if escapes.len() < 2 {
+                        continue;
+                    }
+                    escapes.sort_by(|a, b| {
+                        a.escape_position
+                            .0
+                            .total_cmp(&b.escape_position.0)
+                            .then_with(|| a.escape_position.1.total_cmp(&b.escape_position.1))
+                            .then(a.inner_layer.cmp(&b.inner_layer))
+                    });
+                    for pair in escapes.windows(2) {
+                        let a = pair[0];
+                        let b = pair[1];
+                        let src = (a.escape_position.0, a.escape_position.1, a.inner_layer);
+                        let dst = (b.escape_position.0, b.escape_position.1, b.inner_layer);
+                        if guided_dist_2d((src.0, src.1), (dst.0, dst.1)) < 1e-6 && src.2 == dst.2 {
+                            continue;
+                        }
+                        let Some((route3d, vias)) = route_one_net_3d(
+                            &net_name,
+                            src,
+                            dst,
+                            &fanout_obs,
+                            &config.stackup,
+                            &config.cost_model,
+                            config.trace_width,
+                            bga_escape_clearance,
+                        ) else {
+                            eprintln!(
+                                "  BGA fanout stitch failed for {} between ({:.3},{:.3}) and ({:.3},{:.3})",
+                                net_name, src.0, src.1, dst.0, dst.1
+                            );
+                            continue;
+                        };
+                        extend_route_results_from_route3d(
+                            &net_name,
+                            &route3d,
+                            &vias,
+                            config,
+                            &mut fanout_route_results,
+                            &mut fanout_via_results,
+                        );
+                        push_same_net_route_obstacles(
+                            &mut fanout_obs,
+                            &net_name,
+                            &route3d,
+                            &vias,
+                            config.trace_width,
+                            bga_escape_clearance,
+                            config.via_diameter,
+                            config.stackup.num_layers,
+                        );
+                        let route_inflate = config.trace_width * 0.5 + bga_escape_clearance;
+                        for seg in &route3d.segments {
+                            initial_obs.push(crate::obstacles::Obstacle::from_segment(
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
+                                route_inflate,
+                                &net_name,
+                                seg.layer,
+                            ));
+                        }
+                        let via_r = config.via_diameter * 0.5 + bga_escape_clearance;
+                        for via in &vias {
+                            initial_obs.push(crate::obstacles::Obstacle {
+                                x_min: via.x - via_r,
+                                y_min: via.y - via_r,
+                                x_max: via.x + via_r,
+                                y_max: via.y + via_r,
+                                net: net_name.clone(),
+                                layer: crate::obstacles::LAYER_ALL,
+                            });
+                        }
+                        fanout_stitches += 1;
+                    }
+                }
+                if fanout_stitches > 0 {
+                    eprintln!(
+                        "  BGA fanout: {} intra-net stitch(es) emitted",
+                        fanout_stitches
+                    );
+                }
+            }
             // Promote fanout escapes into pipeline artefacts + obstacle set.
             for escape in &fanout_result.escapes {
                 escape_overrides.insert(
@@ -9835,10 +12004,23 @@ pub fn route_design_v2_with_debug(
     // shorts still act as obstacles for power_vias::fits(), causing
     // plane-drop vias to give up and leaving power pads orphaned.
     if let Some(ref pad_pos) = config.pad_positions {
-        sweep_via_track_collisions(&mut result, &config.stackup, "pre-pv");
+        sweep_via_track_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "pre-pv",
+        );
+        sweep_via_via_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "pre-pv",
+        );
         sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
     }
+    result.refresh_fragment_index(config);
+    drop_failed_net_geometry(&mut result, "failed-net rollback[pre-pv]");
     result.refresh_fragment_index(config);
 
     // 4. Power vias — drop plane-drop vias for any net whose name appears as
@@ -9853,10 +12035,9 @@ pub fn route_design_v2_with_debug(
             x_max: design.board.width,
             y_max: design.board.height,
         };
-        // Filter routes/vias of failed nets out of the obstacle view —
-        // these will be dropped anyway (they're either shorts the sweep
-        // already removed, or partial routes that'll be re-tried). Leaving
-        // them as obstacles unnecessarily blocks plane-drop via placement.
+        // Defensive filter: failed-net geometry is rolled back before plane
+        // vias, but keep this guard so future failure-producing stages cannot
+        // silently turn stale partial routes into plane-via blockers.
         let failed_set: std::collections::HashSet<&str> =
             result.failed.iter().map(|s| s.as_str()).collect();
         let clean_routes: Vec<RouteResult> = result
@@ -9912,12 +12093,24 @@ pub fn route_design_v2_with_debug(
     // power_vias post-pass (plane-drop vias landing on foreign traces,
     // anchor stubs crossing foreign pads) and any routing collisions
     // that slipped past the per-net checks.
-    sweep_via_track_collisions(&mut result, &config.stackup, "post-pv");
+    sweep_via_track_collisions_with_physical_layers(
+        &mut result,
+        &config.stackup,
+        Some(&all_layers),
+        "post-pv",
+    );
+    sweep_via_via_collisions_with_physical_layers(
+        &mut result,
+        &config.stackup,
+        Some(&all_layers),
+        "post-pv",
+    );
     if let Some(ref pad_pos) = config.pad_positions {
         sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
     }
     result.refresh_fragment_index(config);
+    clear_plane_net_failures(&mut result, &plane_map, "plane-net access[post-pv]");
 
     // ----- 7. Rescue pass for dropped nets -----
     // Sweeps have removed any trace/via that physically shorted a foreign
@@ -9977,12 +12170,13 @@ pub fn route_design_v2_with_debug(
                     Some(p) if p.len() >= 2 => p,
                     _ => continue,
                 };
-                let obstacles = build_rescue_obstacles(
+                let obstacles = build_rescue_obstacles_with_physical_layers(
                     net_name.as_str(),
                     &result,
                     pad_pos,
                     config,
                     rescue_clearance,
+                    Some(&all_layers),
                 );
 
                 let guided_hints: Vec<GuidedRescueHint> = config
@@ -10020,18 +12214,28 @@ pub fn route_design_v2_with_debug(
                 let mut net_routes: Vec<RouteResult> = Vec::new();
                 let mut net_vias: Vec<ViaResult> = Vec::new();
                 let mut all_ok = true;
+                let committed_routes =
+                    committed_routes_from_result(&result, config, net_name.as_str());
+                let via_keepout = config.via_diameter * 0.5 + config.clearance;
+                let trace_width = effective_trace_width_for_net(config, net_name.as_str());
                 for w in pins.windows(2) {
                     let (sx, sy, _, _, sl, _, _) = w[0];
                     let (tx, ty, _, _, tl, _, _) = w[1];
-                    let r = route_one_net_3d(
+                    let r = route_one_net_3d_with_locks(
                         net_name.as_str(),
                         (sx, sy, sl),
                         (tx, ty, tl),
                         &obstacles,
                         &config.stackup,
                         &config.cost_model,
-                        config.trace_width,
+                        trace_width,
                         0.05,
+                        false,
+                        false,
+                        None,
+                        0.0,
+                        &committed_routes,
+                        via_keepout,
                     );
                     match r {
                         Some((route3d, vias)) => extend_route_results_from_route3d(
@@ -10113,10 +12317,22 @@ pub fn route_design_v2_with_debug(
                     &rescued_nets,
                 );
             }
-            sweep_via_track_collisions(&mut result, &config.stackup, "post-rescue");
+            sweep_via_track_collisions_with_physical_layers(
+                &mut result,
+                &config.stackup,
+                Some(&all_layers),
+                "post-rescue",
+            );
+            sweep_via_via_collisions_with_physical_layers(
+                &mut result,
+                &config.stackup,
+                Some(&all_layers),
+                "post-rescue",
+            );
             sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             sweep_trace_trace_collisions(&mut result, &config.stackup, "post-rescue");
+            clear_plane_net_failures(&mut result, &plane_map, "plane-net access[post-rescue]");
             // Compare: did rescue help? pre_rescue has full failed list;
             // post-rescue+sweep has rescued nets removed + any new shorts.
             if let Some(pre_rescue_score) = pre_rescue_score {
@@ -10158,7 +12374,53 @@ pub fn route_design_v2_with_debug(
     // round's routed fragments so nets that never landed in `result.failed`
     // still get a chance to close their last pad↔via or via↔track gap.
     if let Some(ref pad_pos) = config.pad_positions {
+        if !config.direct_patch_hints.is_empty() {
+            eprintln!(
+                "  direct-patch: applying {} DRC endpoint hint(s)",
+                config.direct_patch_hints.len()
+            );
+            apply_direct_patch_hints_with_physical_layers(
+                &mut result,
+                &config.direct_patch_hints,
+                pad_pos,
+                config,
+                Some(&all_layers),
+            );
+        }
         run_guided_patch_pass(&mut result, &all_layers, pad_pos, config);
+        if !config.net_component_patch_hints.is_empty() {
+            eprintln!(
+                "  component-patch: applying {} DRC split-net hint(s)",
+                config.net_component_patch_hints.len()
+            );
+            let rejected = std::collections::HashSet::<NetComponentPatchCandidateKey>::new();
+            apply_net_component_patch_hints_excluding_with_physical_layers(
+                &mut result,
+                &config.net_component_patch_hints,
+                pad_pos,
+                config,
+                &rejected,
+                Some(&all_layers),
+            );
+        }
+        if auto_component_patch_enabled() {
+            let auto_hints = build_auto_net_component_patch_hints(&result, pad_pos, config);
+            if !auto_hints.is_empty() {
+                eprintln!(
+                    "  component-patch: auto-discovered {} split-net hint(s)",
+                    auto_hints.len()
+                );
+                let rejected = std::collections::HashSet::<NetComponentPatchCandidateKey>::new();
+                apply_net_component_patch_hints_excluding_with_physical_layers(
+                    &mut result,
+                    &auto_hints,
+                    pad_pos,
+                    config,
+                    &rejected,
+                    Some(&all_layers),
+                );
+            }
+        }
     }
     result.refresh_fragment_index(config);
 
@@ -10170,6 +12432,29 @@ pub fn route_design_v2_with_debug(
         run_short_repair_pass(&mut result, &all_layers, pad_pos, config);
     }
     result.refresh_fragment_index(config);
+    clear_plane_net_failures(&mut result, &plane_map, "plane-net access[final]");
+    drop_failed_net_geometry(&mut result, "failed-net rollback[final]");
+    result.refresh_fragment_index(config);
+
+    // A narrow final safety pass for vias introduced by guided/short repair.
+    // This drops only conflicting vias, not traces or whole routes, so it avoids
+    // the connectivity regressions of the broader final sanitizer while still
+    // preventing late via-track DRC escapes.
+    if final_via_track_sweep_enabled() {
+        sweep_via_track_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "final-via-track",
+        );
+        sweep_via_via_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "final-via-track",
+        );
+        result.refresh_fragment_index(config);
+    }
 
     // ----- 10. Optional final geometry sanitization -----
     // Useful as a diagnostic, but not a default router strategy: blind
@@ -10177,7 +12462,18 @@ pub fn route_design_v2_with_debug(
     // rejects invalid rescue/patch candidates before commit instead.
     if final_geometry_sanitizer_enabled() {
         sweep_trace_via_collisions(&mut result, &config.stackup, "final");
-        sweep_via_track_collisions(&mut result, &config.stackup, "final");
+        sweep_via_track_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "final",
+        );
+        sweep_via_via_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "final",
+        );
         if let Some(ref pad_pos) = config.pad_positions {
             sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "final");
             sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "final");
@@ -10185,6 +12481,13 @@ pub fn route_design_v2_with_debug(
         sweep_trace_trace_collisions(&mut result, &config.stackup, "final");
         result.refresh_fragment_index(config);
     }
+
+    // Late rescue and patch stages can add vias after the main power-via
+    // canonicalization point. Canonicalize once at the end so exact duplicate
+    // same-net padstacks become a single layer-spanning via instead of a
+    // co-located-hole DRC violation.
+    result.canonicalize_vias(config);
+    result.refresh_fragment_index(config);
 
     result
 }
@@ -10196,6 +12499,162 @@ mod tests {
     use designgraph::model::*;
     use indexmap::IndexMap;
     use std::collections::HashMap as StdHashMap;
+
+    #[test]
+    fn failed_net_geometry_is_transactionally_rolled_back() {
+        let mut result = RoutingResult {
+            routes: vec![
+                RouteResult {
+                    net_name: "BAD".to_string(),
+                    points: vec![(0.0, 0.0), (1.0, 0.0)],
+                    layer: "F.Cu".to_string(),
+                    width: 0.1,
+                },
+                RouteResult {
+                    net_name: "OK".to_string(),
+                    points: vec![(0.0, 1.0), (1.0, 1.0)],
+                    layer: "F.Cu".to_string(),
+                    width: 0.1,
+                },
+            ],
+            vias: vec![
+                ViaResult {
+                    net_name: "BAD".to_string(),
+                    x: 0.5,
+                    y: 0.0,
+                    diameter: 0.45,
+                    drill: 0.2,
+                    layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+                },
+                ViaResult {
+                    net_name: "OK".to_string(),
+                    x: 0.5,
+                    y: 1.0,
+                    diameter: 0.45,
+                    drill: 0.2,
+                    layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+                },
+            ],
+            failed: vec!["BAD".to_string()],
+            iterations: 1,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        assert_eq!(drop_failed_net_geometry(&mut result, "unit"), (1, 1));
+        assert_eq!(result.routes.len(), 1);
+        assert_eq!(result.routes[0].net_name, "OK");
+        assert_eq!(result.vias.len(), 1);
+        assert_eq!(result.vias[0].net_name, "OK");
+    }
+
+    #[test]
+    fn plane_net_failure_markers_do_not_trigger_whole_net_rollback() {
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "+3V3".to_string(),
+                points: vec![(0.0, 0.0), (1.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: vec![ViaResult {
+                net_name: "+3V3".to_string(),
+                x: 0.5,
+                y: 0.0,
+                diameter: 0.23,
+                drill: 0.1,
+                layers: ("F.Cu".to_string(), "In3.Cu".to_string()),
+            }],
+            failed: vec!["+3V3".to_string(), "SIG".to_string()],
+            iterations: 1,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: vec![RoutingFailureRecord {
+                net_name: "+3V3".to_string(),
+                kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                stage: "unit".to_string(),
+                detail: "one access via collided".to_string(),
+                location: Some((0.5, 0.0, 0)),
+                blockers: vec!["SIG".to_string()],
+            }],
+        };
+        let plane_map = StdHashMap::from([("+3V3".to_string(), "In3.Cu".to_string())]);
+
+        assert_eq!(clear_plane_net_failures(&mut result, &plane_map, "unit"), 1);
+        assert_eq!(result.failed, vec!["SIG".to_string()]);
+        assert!(result.failure_records.is_empty());
+        assert_eq!(drop_failed_net_geometry(&mut result, "unit"), (0, 0));
+        assert_eq!(result.routes.len(), 1);
+        assert_eq!(result.vias.len(), 1);
+    }
+
+    #[test]
+    fn blocked_endpoint_does_not_inject_phantom_via_by_default() {
+        if std::env::var("ROUTER_ALLOW_BLOCKED_ENDPOINT_PHANTOM")
+            .map(|value| value != "0")
+            .unwrap_or(false)
+        {
+            return;
+        }
+
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+            num_layers: 3,
+            padstacks: vec![
+                crate::obstacles::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.23,
+                    drill: 0.10,
+                    clearance: 0.07,
+                },
+                crate::obstacles::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 2,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+            ],
+        };
+        let cost_model = crate::geometry::CostModel::from_stackup(&stackup);
+        let obstacles = crate::obstacles::LayeredObstacles::with_num_layers(3, Vec::new());
+        let blocker = Route3D {
+            net_name: "BLOCK".to_string(),
+            segments: vec![Segment3D {
+                a: (-1.0, 0.0),
+                b: (1.0, 0.0),
+                layer: 0,
+            }],
+            width: 0.10,
+        };
+        let mut graph = crate::vg_3d::ProductGraph::with_num_layers(3);
+        graph.nodes = vec![Point::new(0.0, 0.0), Point::new(1.0, 0.0)];
+        graph.layer_adj = (0..3).map(|_| vec![Vec::new(); 2]).collect();
+
+        inject_endpoint_pad_escape(
+            &mut graph,
+            &cost_model,
+            &obstacles,
+            "N",
+            &[blocker],
+            0.45 * 0.5 + 0.15,
+            &stackup,
+            true,
+            false,
+            false,
+        );
+
+        for layer in 0..3 {
+            assert!(
+                graph.via_edges.get(&(0, layer)).map_or(true, Vec::is_empty),
+                "blocked endpoint should not receive phantom via edges on layer {layer}"
+            );
+        }
+        assert!(
+            graph.via_edges.keys().any(|(node_idx, _)| *node_idx > 1),
+            "blocked endpoint should create legal offset via-site nodes"
+        );
+    }
 
     #[test]
     fn via_span_layer_indices_include_intermediate_layers() {
@@ -10218,6 +12677,36 @@ mod tests {
         assert_eq!(
             via_span_layer_indices(&stackup, "In3.Cu", "In1.Cu"),
             vec![1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn via_span_signal_layer_indices_projects_plane_span_to_signal_layers() {
+        let signal_stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let physical_layers = vec![
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
+        ];
+
+        assert_eq!(
+            via_span_signal_layer_indices(&signal_stackup, &physical_layers, "F.Cu", "In4.Cu"),
+            vec![0, 1]
+        );
+        assert_eq!(
+            via_span_signal_layer_indices(&signal_stackup, &physical_layers, "In1.Cu", "B.Cu"),
+            vec![1, 2]
+        );
+        assert_eq!(
+            via_span_signal_layer_indices(&signal_stackup, &physical_layers, "F.Cu", "Bogus.Cu"),
+            Vec::<u8>::new()
         );
     }
 
@@ -10247,7 +12736,7 @@ mod tests {
             }],
         );
 
-        let seed = plane_access_history_seed(&plan, &stackup, 0.2, 0.3, 0.5);
+        let seed = plane_access_history_seed(&plan, &stackup, None, 0.2, 0.3, 0.5);
         let layers: std::collections::HashSet<u8> =
             seed.iter().map(|(layer, _, _, _)| *layer).collect();
 
@@ -10255,6 +12744,48 @@ mod tests {
         assert!(layers.contains(&2));
         assert!(!layers.contains(&0), "outer F.Cu should not be seeded");
         assert!(!layers.contains(&3), "outer B.Cu should not be seeded");
+    }
+
+    #[test]
+    fn plane_access_history_seed_projects_plane_layer_span() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let physical_layers = vec![
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "In3.Cu".to_string(),
+            "In4.Cu".to_string(),
+            "B.Cu".to_string(),
+        ];
+        let mut plan = crate::power_vias::PowerAccessPlan::default();
+        plan.by_pad.insert(
+            crate::power_vias::power_access_pad_key("+1V2", 20.0, 20.0),
+            vec![crate::power_vias::PowerAccessSite {
+                x: 20.0,
+                y: 20.0,
+                pad_diameter: 0.23,
+                drill: 0.1,
+                clearance: 0.07,
+                via_layers: vec![("F.Cu".to_string(), "In4.Cu".to_string())],
+                mode: crate::power_vias::PowerAccessSiteMode::FullPlaneDrop,
+            }],
+        );
+
+        let seed =
+            plane_access_history_seed(&plan, &stackup, Some(&physical_layers), 0.2, 0.3, 0.5);
+        let layers: std::collections::HashSet<u8> =
+            seed.iter().map(|(layer, _, _, _)| *layer).collect();
+
+        assert!(
+            layers.contains(&1),
+            "F.Cu->plane via should reserve crossed In1.Cu"
+        );
+        assert!(!layers.contains(&0), "outer F.Cu should not be seeded");
+        assert!(!layers.contains(&2), "outer B.Cu should not be seeded");
     }
 
     #[test]
@@ -10417,6 +12948,35 @@ mod tests {
                 .any(|guide| guide.waypoints.iter().any(|&(_, y)| y.abs() > 2.0)),
             "guide should leave the blocked corridor: {:?}",
             guides
+        );
+    }
+
+    #[test]
+    fn endpoint_access_nodes_connect_starved_endpoint_to_visible_channel() {
+        let mut graph = ProductGraph::with_num_layers(1);
+        graph.nodes = vec![Point::new(0.0, 0.0), Point::new(4.0, 0.0)];
+        graph.layer_adj = vec![vec![Vec::new(), Vec::new()]];
+        let obstacles = LayeredObstacles::with_num_layers(1, Vec::new());
+        let cost_model = CostModel {
+            layer_trace_cost: vec![1.0],
+            via_cost: vec![vec![0.0]],
+            bga_via_discount: 1.0,
+            power_via_discount: 1.0,
+            bend_cost_45: 0.0,
+            bend_cost_90: 0.0,
+            negotiation_multiplier: 1.0,
+        };
+
+        let added = inject_endpoint_access_nodes(&mut graph, &cost_model, &obstacles, "N1", 0);
+
+        assert!(added > 0, "starved endpoint should receive access nodes");
+        assert!(
+            graph.layer_adj[0][0].iter().any(|edge| edge.to >= 2),
+            "endpoint should connect to at least one new radial access node"
+        );
+        assert!(
+            graph.layer_adj[0][1].iter().any(|edge| edge.to >= 2),
+            "target channel should be reachable through an access node"
         );
     }
 
@@ -12199,6 +14759,55 @@ mod tests {
     }
 
     #[test]
+    fn via_sweep_projects_plane_layer_spans_to_signal_layers() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: Vec::new(),
+        };
+        let physical_layers = vec![
+            "F.Cu".to_string(),
+            "In1.Cu".to_string(),
+            "In2.Cu".to_string(),
+            "B.Cu".to_string(),
+        ];
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "SIG".to_string(),
+                points: vec![(5.0, 0.0), (5.0, 10.0)],
+                layer: "In1.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: vec![ViaResult {
+                net_name: "GND".to_string(),
+                x: 5.0,
+                y: 5.0,
+                diameter: 0.25,
+                drill: 0.15,
+                layers: ("F.Cu".to_string(), "In2.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        sweep_via_track_collisions_with_physical_layers(
+            &mut result,
+            &stackup,
+            Some(&physical_layers),
+            "unit",
+        );
+
+        assert!(
+            result.vias.is_empty(),
+            "plane-layer span via should be dropped"
+        );
+        assert_eq!(result.failed, vec!["GND".to_string()]);
+        assert_eq!(result.failure_records[0].location, Some((5.0, 5.0, 1)));
+    }
+
+    #[test]
     fn via_pad_sweep_drops_via_on_foreign_unconnected_pad() {
         let stackup = crate::geometry::Stackup {
             layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
@@ -12249,15 +14858,7 @@ mod tests {
         };
         let pad_pos = std::collections::HashMap::from([(
             "__pth_obstacle__J8_".to_string(),
-            vec![(
-                5.0,
-                5.0,
-                0.5,
-                0.5,
-                crate::obstacles::LAYER_ALL,
-                3,
-                0.0,
-            )],
+            vec![(5.0, 5.0, 0.5, 0.5, crate::obstacles::LAYER_ALL, 3, 0.0)],
         )]);
         let mut result = RoutingResult {
             routes: vec![RouteResult {
@@ -12291,15 +14892,7 @@ mod tests {
             num_layers: 3,
             padstacks: Vec::new(),
         };
-        let pad = (
-            5.0,
-            5.0,
-            0.5,
-            0.5,
-            crate::obstacles::LAYER_ALL,
-            3,
-            0.0,
-        );
+        let pad = (5.0, 5.0, 0.5, 0.5, crate::obstacles::LAYER_ALL, 3, 0.0);
         let pad_pos = std::collections::HashMap::from([
             ("+5V".to_string(), vec![pad]),
             ("__pth_obstacle__J1_2".to_string(), vec![pad]),
@@ -12507,6 +15100,80 @@ mod tests {
     }
 
     #[test]
+    fn candidate_validation_rejects_trace_pad_collision() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: Vec::new(),
+        };
+        config.pad_positions = Some(std::collections::HashMap::from([(
+            "GND".to_string(),
+            vec![(5.0, 0.0, 0.25, 0.25, 0, 1, 0.0)],
+        )]));
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let candidate = vec![RouteResult {
+            net_name: "+5V".to_string(),
+            points: vec![(0.0, 0.0), (10.0, 0.0)],
+            layer: "F.Cu".to_string(),
+            width: 0.25,
+        }];
+
+        let rejection = candidate_geometry_collision(&candidate, &[], &result, &config);
+
+        assert!(
+            rejection.as_deref().unwrap_or("").contains("GND pad"),
+            "expected candidate to reject foreign pad collision: {:?}",
+            rejection
+        );
+    }
+
+    #[test]
+    fn candidate_validation_allows_own_pth_obstacle_trace() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: Vec::new(),
+        };
+        config.pad_positions = Some(std::collections::HashMap::from([
+            (
+                "+5V".to_string(),
+                vec![(5.0, 0.0, 0.5, 0.5, crate::obstacles::LAYER_ALL, 3, 0.0)],
+            ),
+            (
+                "__pth_obstacle__J1_2".to_string(),
+                vec![(5.0, 0.0, 0.5, 0.5, crate::obstacles::LAYER_ALL, 3, 0.0)],
+            ),
+        ]));
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let candidate = vec![RouteResult {
+            net_name: "+5V".to_string(),
+            points: vec![(0.0, 0.0), (10.0, 0.0)],
+            layer: "F.Cu".to_string(),
+            width: 0.25,
+        }];
+
+        let rejection = candidate_geometry_collision(&candidate, &[], &result, &config);
+
+        assert_eq!(rejection, None);
+    }
+
+    #[test]
     fn route3d_export_uses_selected_padstack_physical_span() {
         let mut config = RoutingConfig::default();
         config.stackup = crate::geometry::Stackup {
@@ -12558,7 +15225,10 @@ mod tests {
         assert_eq!(via_results.len(), 1);
         assert_eq!(via_results[0].diameter, 0.45);
         assert_eq!(via_results[0].drill, 0.20);
-        assert_eq!(via_results[0].layers, ("F.Cu".to_string(), "B.Cu".to_string()));
+        assert_eq!(
+            via_results[0].layers,
+            ("F.Cu".to_string(), "B.Cu".to_string())
+        );
     }
 
     #[test]
@@ -12894,6 +15564,121 @@ mod tests {
     }
 
     #[test]
+    fn direct_patch_hint_reuses_existing_endpoint_via() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        config.trace_width = 0.10;
+        let pad_pos = std::collections::HashMap::from([(
+            "N0".to_string(),
+            vec![(0.0, 0.0, 0.1, 0.1, 0, 0, 0.0)],
+        )]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N0".to_string(),
+                points: vec![(1.0, 0.0), (2.0, 0.0)],
+                layer: "B.Cu".to_string(),
+                width: 0.10,
+            }],
+            vias: vec![ViaResult {
+                net_name: "N0".to_string(),
+                x: 1.0,
+                y: 0.0,
+                diameter: 0.23,
+                drill: 0.10,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            }],
+            failed: vec!["N0".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![DirectPatchHint {
+            net_name: "N0".to_string(),
+            a_ref: "U1".to_string(),
+            a_pad: "1".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "track".to_string(),
+            b_pad: "B.Cu".to_string(),
+            b: (1.0, 0.0, 1),
+            max_distance_mm: 2.0,
+        }];
+
+        let applied = apply_direct_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 1);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert_eq!(
+            result.vias.len(),
+            1,
+            "should reuse, not duplicate, the endpoint via"
+        );
+        assert!(result.routes.iter().any(|route| {
+            route.layer == "F.Cu"
+                && route.points.first() == Some(&(0.0, 0.0))
+                && route.points.last() == Some(&(1.0, 0.0))
+        }));
+    }
+
+    #[test]
+    fn direct_patch_hint_skips_stale_synthetic_endpoint() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        let pad_pos = std::collections::HashMap::from([(
+            "N0".to_string(),
+            vec![
+                (0.0, 0.0, 0.1, 0.1, 0, 0, 0.0),
+                (2.0, 0.0, 0.1, 0.1, 0, 0, 0.0),
+            ],
+        )]);
+        let mut result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: vec!["N0".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![DirectPatchHint {
+            net_name: "N0".to_string(),
+            a_ref: "U1".to_string(),
+            a_pad: "1".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "track@10.000,10.000".to_string(),
+            b_pad: "track".to_string(),
+            b: (10.0, 10.0, 0),
+            max_distance_mm: 20.0,
+        }];
+
+        let applied = apply_direct_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 0);
+        assert_eq!(result.failed, vec!["N0".to_string()]);
+        assert!(result.routes.is_empty());
+    }
+
+    #[test]
     fn direct_patch_layer_stitch_enumerates_alternate_candidates() {
         let mut config = RoutingConfig::default();
         config.stackup = crate::geometry::Stackup {
@@ -12973,6 +15758,44 @@ mod tests {
 
         assert_eq!(dropped, 1);
         assert!(result.vias.is_empty());
+    }
+
+    #[test]
+    fn auto_component_patch_discovers_split_signal_net() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        let pad_pos = std::collections::HashMap::from([
+            (
+                "N4".to_string(),
+                vec![
+                    (0.0, 0.0, 0.1, 0.1, 0, 0, 0.0),
+                    (2.0, 0.0, 0.1, 0.1, 0, 0, 0.0),
+                ],
+            ),
+            (
+                "__pad_obstacle__GND".to_string(),
+                vec![(1.0, 1.0, 0.1, 0.1, 0, 0, 0.0)],
+            ),
+        ]);
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N4".to_string(),
+                points: vec![(1.0, 0.0), (2.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.1,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        let hints = build_auto_net_component_patch_hints(&result, &pad_pos, &config);
+
+        assert_eq!(hints.len(), 1);
+        assert_eq!(hints[0].net_name, "N4");
     }
 
     #[test]
@@ -13084,6 +15907,95 @@ mod tests {
     }
 
     #[test]
+    fn net_component_patch_treats_pth_as_connected_barrel() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        let pad_pos = std::collections::HashMap::from([(
+            "N1".to_string(),
+            vec![(10.0, 20.0, 0.60, 0.60, crate::obstacles::LAYER_ALL, 3, 0.0)],
+        )]);
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+
+        let components = build_net_patch_components("N1", &result, &pad_pos, &config);
+
+        assert_eq!(components.len(), 1);
+        let pad_layers: std::collections::HashSet<_> = components[0]
+            .points
+            .iter()
+            .filter(|point| point.label == "pad")
+            .map(|point| point.point.2)
+            .collect();
+        assert_eq!(pad_layers.len(), config.stackup.num_layers);
+    }
+
+    #[test]
+    fn component_patch_rejects_via_too_close_to_pth_hole() {
+        let pad_pos = std::collections::HashMap::from([(
+            "N1".to_string(),
+            vec![(0.0, 0.0, 0.60, 0.60, crate::obstacles::LAYER_ALL, 3, 0.0)],
+        )]);
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let vias = vec![ViaResult {
+            net_name: "N1".to_string(),
+            x: 0.2,
+            y: 0.0,
+            diameter: 0.45,
+            drill: 0.20,
+            layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+        }];
+
+        assert!(component_patch_hole_clearance_violation(&vias, &result, &pad_pos).is_some());
+    }
+
+    #[test]
+    fn component_patch_allows_dense_vias_outside_drill_scale_spacing() {
+        let result = RoutingResult {
+            routes: Vec::new(),
+            vias: vec![ViaResult {
+                net_name: "N1".to_string(),
+                x: 0.0,
+                y: 0.0,
+                diameter: 0.23,
+                drill: 0.10,
+                layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
+            }],
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let vias = vec![ViaResult {
+            net_name: "N2".to_string(),
+            x: 0.40,
+            y: 0.0,
+            diameter: 0.23,
+            drill: 0.10,
+            layers: ("F.Cu".to_string(), "In1.Cu".to_string()),
+        }];
+
+        assert!(component_patch_hole_clearance_violation(
+            &vias,
+            &result,
+            &std::collections::HashMap::new()
+        )
+        .is_none());
+    }
+
+    #[test]
     fn net_component_patch_excluding_rejected_candidate_tries_next_bridge() {
         let mut config = RoutingConfig::default();
         config.stackup = crate::geometry::Stackup::synthetic_4layer();
@@ -13182,6 +16094,80 @@ mod tests {
         assert_eq!(result.vias.len(), 1);
         assert_eq!(result.vias[0].diameter, 0.23);
         assert_eq!(result.vias[0].drill, 0.10);
+    }
+
+    #[test]
+    fn component_patch_detailed_eco_reroutes_via_blocker() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 2,
+            padstacks: vec![crate::geometry::ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.05,
+            }],
+        };
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        config.trace_width = 0.10;
+        let pad_pos = std::collections::HashMap::from([
+            ("N1".to_string(), vec![(0.0, 0.0, 0.10, 0.10, 0, 0, 0.0)]),
+            (
+                "N2".to_string(),
+                vec![
+                    (5.0, -1.0, 0.10, 0.10, 0, 0, 0.0),
+                    (5.0, 1.0, 0.10, 0.10, 0, 0, 0.0),
+                ],
+            ),
+        ]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N1".to_string(),
+                points: vec![(0.0, 0.0), (1.0, 0.0)],
+                layer: "B.Cu".to_string(),
+                width: 0.10,
+            }],
+            vias: vec![ViaResult {
+                net_name: "N2".to_string(),
+                x: 0.0,
+                y: 0.0,
+                diameter: 0.23,
+                drill: 0.10,
+                layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+            }],
+            failed: vec!["N1".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            failure_records: Vec::new(),
+        };
+        let hints = vec![NetComponentPatchHint {
+            net_name: "N1".to_string(),
+            evidence: vec![(0.0, 0.0, 0), (0.0, 0.0, 1)],
+            max_distance_mm: 1.0,
+        }];
+
+        let applied = apply_net_component_patch_hints(&mut result, &hints, &pad_pos, &config);
+
+        assert_eq!(applied, 1);
+        assert!(result.failed.is_empty());
+        assert_eq!(
+            build_net_patch_components("N1", &result, &pad_pos, &config).len(),
+            1
+        );
+        assert!(result
+            .vias
+            .iter()
+            .any(|via| via.net_name == "N1" && (via.x, via.y) == (0.0, 0.0)));
+        assert!(
+            !result
+                .vias
+                .iter()
+                .any(|via| via.net_name == "N2" && (via.x, via.y) == (0.0, 0.0)),
+            "ECO should rip up the blocking via before inserting the patch"
+        );
+        assert!(result.routes.iter().any(|route| route.net_name == "N2"));
     }
 
     #[test]

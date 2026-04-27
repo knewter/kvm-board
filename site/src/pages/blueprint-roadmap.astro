@@ -128,15 +128,16 @@ const groups: Group[] = [
   {
     area: 'AI',
     area_label: 'Prompt-to-Design',
-    description: 'The eventual full Blueprint clone. Deferred — manual TOML authoring covers it for now.',
+    description: 'The local build-your-own-board loop: Codex app-server, KiCad resolver, structured intent, then DesignGraph generation.',
     items: [
-      { id: 'AI-01', title: 'Prompt input UI',                   note: '"Describe a hardware project" textarea + submit.', status: 'deferred' },
-      { id: 'AI-02', title: 'Clarifying-question dialog',        note: 'AI asks: power source, control method, form factor.', status: 'deferred' },
-      { id: 'AI-03', title: 'LLM → TOML generation pipeline',    note: 'Backend generates a project TOML from prompt.', status: 'deferred' },
+      { id: 'AI-01', title: 'Prompt input UI',                   note: '/builder page posts board prompts to the local daemon.', status: 'partial', link: '/builder' },
+      { id: 'AI-02', title: 'Clarifying-question dialog',        note: 'AI asks: power source, control method, form factor.', status: 'todo' },
+      { id: 'AI-03', title: 'Codex app-server integration',      note: 'Local daemon supervises codex app-server and requests structured board intent JSON.', status: 'partial', link: '/builder' },
       { id: 'AI-04', title: 'Iteration / refinement UI',         note: 'Edit a section, regenerate downstream.', status: 'deferred' },
-      { id: 'AI-05', title: 'Designgraph integration',           note: 'Generated TOML flows into KiCad pipeline → real PCB.', status: 'deferred' },
+      { id: 'AI-05', title: 'Designgraph integration',           note: 'Generated TOML flows into KiCad pipeline → real PCB.', status: 'todo' },
       { id: 'AI-06', title: 'Public project submission',         note: 'Open it up: anyone can publish a board.', status: 'deferred' },
       { id: 'AI-07', title: 'Multi-LLM backend',                 note: 'Claude / GPT / Gemini selectable, like Blueprint.', status: 'deferred' },
+      { id: 'AI-08', title: 'KiCad component resolver',          note: 'Daemon indexes installed/project KiCad symbols and footprints, with dimensions and search.', status: 'partial', link: '/builder' },
     ],
   },
 ];

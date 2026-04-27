@@ -95,6 +95,10 @@ dimensions_mm = [90, 80]
 layers = 2
 
 [mech.enclosure]
+generator = "TurboCase"
+scad = "/robocar/enclosure.scad"
+svg = "/robocar/enclosure.svg"
+prepared_pcb = "/robocar/enclosure.turbocase.kicad_pcb"
 margin_mm = 4
 height_mm = 24
 pcb_thickness_mm = 1.6

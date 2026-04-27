@@ -150,6 +150,25 @@ pub fn extract_footprint_extents(
 fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
     let fp = footprint.to_uppercase();
 
+    // Mechanical holes are physical keepouts. Use the KiCad courtyard diameter,
+    // not only the drill, so component courtyards do not crowd the hole.
+    if fp.contains("MOUNTINGHOLE") {
+        if fp.contains("2.2MM") || fp.contains("_2.2") {
+            return (4.9, 4.9);
+        }
+        if fp.contains("3.2MM") || fp.contains("_3.2") {
+            return (6.9, 6.9);
+        }
+        return (6.0, 6.0);
+    }
+
+    // Common THT relay package used by the small relay boards. Some generated
+    // PCBs only carry the footprint name, not the embedded pad/courtyard
+    // geometry, so the placer must not treat it as the 3x3mm fallback.
+    if fp.contains("RELAY_SPDT_SONGLE") || fp.contains("SONGLE") {
+        return (20.5, 16.0);
+    }
+
     // BGA packages
     if fp.contains("BGA") {
         if fp.contains("289") || fp.contains("16X16") || fp.contains("15X15") {
@@ -268,6 +287,31 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
         let w = (rows as f64 - 1.0) * pitch + 3.0; // courtyard ~1.5mm each side
         let h = (cols as f64 - 1.0) * pitch + 3.0;
         return (w, h);
+    }
+
+    if fp.contains("DIP-4") {
+        return (9.73, 5.59);
+    }
+
+    if fp.contains("TERMINALBLOCK") {
+        // MPT horizontal terminal blocks are ~7.2mm deep. Width is pin pitch
+        // span plus housing/courtyard margin.
+        let parts: Vec<&str> = fp.split(|c: char| c == '_' || c == 'X').collect();
+        let mut pins = 2u32;
+        let mut pitch = 2.54f64;
+        for (i, p) in parts.iter().enumerate() {
+            if *p == "1" && i + 1 < parts.len() {
+                if let Ok(n) = parts[i + 1].parse::<u32>() {
+                    pins = n.max(1);
+                }
+            }
+            if p.starts_with('P') {
+                if let Ok(pp) = p[1..].replace("MM", "").parse::<f64>() {
+                    pitch = pp;
+                }
+            }
+        }
+        return ((pins.saturating_sub(1) as f64) * pitch + 4.0, 7.2);
     }
 
     // HDMI connectors: ~15mm wide x 12mm deep (horizontal receptacle)
@@ -478,6 +522,20 @@ pub fn build_placer_input(
             }
             (0.0, 0.0)
         };
+
+        // --- Explicit fixed placements: mechanical anchors, test points, fiducials ---
+        if let Some(fixed) = &constraints.fixed {
+            for fc in fixed {
+                if let Some(&idx) = ref_to_idx.get(&fc.ref_) {
+                    fixed_positions.insert(idx, (fc.x, fc.y));
+                    if let Some(rot) = fc.rotation {
+                        if rot.abs() > 0.1 {
+                            fixed_rotations.insert(idx, rot);
+                        }
+                    }
+                }
+            }
+        }
 
         // --- Module constraints: pair headers + edge snapping ---
         if let Some(modules) = &constraints.module {
@@ -976,5 +1034,13 @@ mod tests {
         // Courtyard dimensions, not body: 2.2 x 1.2 mm
         assert!((w - 2.2).abs() < 0.01);
         assert!((h - 1.2).abs() < 0.01);
+
+        let (w, h) = estimate_footprint_size("MountingHole:MountingHole_3.2mm_M3");
+        assert!((w - 6.9).abs() < 0.01);
+        assert!((h - 6.9).abs() < 0.01);
+
+        let (w, h) = estimate_footprint_size("Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx");
+        assert!(w > 18.0);
+        assert!(h > 14.0);
     }
 }

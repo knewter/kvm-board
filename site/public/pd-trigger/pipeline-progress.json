@@ -1,149 +1,57 @@
 {
-  "best_round": 1,
-  "best_score": 1.0,
+  "best_round": 0,
+  "best_score": 22.0,
   "drc": {
-    "shorts": 0,
-    "unconnected": 6,
-    "violations": 6
+    "shorts": 2,
+    "unconnected": 2,
+    "violations": 4
   },
-  "started_at": 1777299840.0099924,
+  "started_at": 1777306913.5722065,
   "status": "done",
   "steps": [
     {
-      "completed_at": 1777299840.159559,
+      "completed_at": 1777306914.2011669,
       "details": {
-        "components": 10
+        "components": 14
       },
       "name": "R0 Placement",
-      "started_at": 1777299840.0099924,
+      "started_at": 1777306913.5722065,
       "status": "done",
       "tool": "placer"
     },
     {
-      "completed_at": 1777299840.1598864,
+      "completed_at": 1777306914.201415,
       "details": {
-        "displacement_mm": 2947.683497908264
+        "displacement_mm": 33.22619546351256
       },
       "name": "R0 Legalization",
-      "started_at": 1777299840.1598072,
+      "started_at": 1777306914.201398,
       "status": "done",
       "tool": "legalize"
     },
     {
-      "completed_at": 1777299860.088138,
+      "completed_at": 1777307008.8628137,
       "details": {
         "failed": 0,
-        "failure_records": 2,
+        "failure_records": 1,
         "fragment_nets": 9,
-        "traces": 30,
+        "traces": 33,
         "vias": 13
       },
       "name": "R0 Routing",
-      "started_at": 1777299840.5124147,
+      "started_at": 1777306914.4436119,
       "status": "done",
       "tool": "router"
     },
     {
-      "completed_at": 1777299860.0887074,
+      "completed_at": 1777307008.8631642,
       "details": {
-        "shorts": 0,
+        "shorts": 2,
         "unconnected": 2,
-        "violations": 2
+        "violations": 4
       },
       "name": "R0 DRC",
-      "started_at": 1777299860.0887072,
-      "status": "done",
-      "tool": "drc"
-    },
-    {
-      "completed_at": 1777299870.6558754,
-      "details": {
-        "components": 10
-      },
-      "name": "R1 Placement",
-      "started_at": 1777299870.5141459,
-      "status": "done",
-      "tool": "placer"
-    },
-    {
-      "completed_at": 1777299870.656341,
-      "details": {
-        "displacement_mm": 1240.4447458151365
-      },
-      "name": "R1 Legalization",
-      "started_at": 1777299870.6562645,
-      "status": "done",
-      "tool": "legalize"
-    },
-    {
-      "completed_at": 1777299880.9326653,
-      "details": {
-        "failed": 0,
-        "failure_records": 0,
-        "fragment_nets": 9,
-        "traces": 29,
-        "vias": 14
-      },
-      "name": "R1 Routing",
-      "started_at": 1777299870.926695,
-      "status": "done",
-      "tool": "router"
-    },
-    {
-      "completed_at": 1777299880.9900906,
-      "details": {
-        "shorts": 0,
-        "unconnected": 1,
-        "violations": 1
-      },
-      "name": "R1 DRC",
-      "started_at": 1777299880.9900897,
-      "status": "done",
-      "tool": "drc"
-    },
-    {
-      "completed_at": 1777299890.9338,
-      "details": {
-        "components": 10
-      },
-      "name": "R2 Placement",
-      "started_at": 1777299890.8296382,
-      "status": "done",
-      "tool": "placer"
-    },
-    {
-      "completed_at": 1777299890.9367466,
-      "details": {
-        "displacement_mm": 1238.3732428903804
-      },
-      "name": "R2 Legalization",
-      "started_at": 1777299890.9366648,
-      "status": "done",
-      "tool": "legalize"
-    },
-    {
-      "completed_at": 1777299897.9240716,
-      "details": {
-        "failed": 2,
-        "failure_records": 2,
-        "fragment_nets": 7,
-        "traces": 10,
-        "vias": 6
-      },
-      "name": "R2 Routing",
-      "started_at": 1777299891.2828937,
-      "status": "done",
-      "tool": "router"
-    },
-    {
-      "completed_at": 1777299897.9244208,
-      "details": {
-        "shorts": 0,
-        "unconnected": 6,
-        "violations": 6
-      },
-      "name": "R2 DRC",
-      "started_at": 1777299897.9244206,
+      "started_at": 1777307008.8631635,
       "status": "done",
       "tool": "drc"
     }

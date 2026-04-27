@@ -2,15 +2,20 @@
   "counts_by_kind": {
     "main_route_failed": 6,
     "ripup_exhausted": 2,
-    "trace_pad_collision_drop": 4
+    "trace_pad_collision_drop": 7
   },
   "failed_nets": [
     "/rl/K1_NO",
     "/rl/K2_NO",
-    "/rl/K1_NC"
+    "/rl/K2_NC",
+    "/rl/K2_COM",
+    "/rl/K1_NC",
+    "/rl/K1_COM",
+    "GND",
+    "/rl/U2_OUT_TO_GATE2"
   ],
-  "failure_record_count": 12,
-  "fragment_nets": 14,
+  "failure_record_count": 15,
+  "fragment_nets": 8,
   "records": [
     {
       "blockers": [],
@@ -18,8 +23,8 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
+        "x": 58.00752751136541,
+        "y": 12.983132555530895
       },
       "net_name": "/rl/K1_NO",
       "stage": "pathfinder.order0.pass4"
@@ -30,8 +35,8 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
+        "x": 54.03506213025701,
+        "y": 37.1762444624677
       },
       "net_name": "/rl/K2_NO",
       "stage": "pathfinder.order0.pass4"
@@ -42,20 +47,8 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
-      },
-      "net_name": "/rl/K1_NO",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
+        "x": 54.03506213025701,
+        "y": 37.1762444624677
       },
       "net_name": "/rl/K2_NO",
       "stage": "pathfinder.order1.pass4"
@@ -66,10 +59,22 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
+        "x": 58.00752751136541,
+        "y": 12.983132555530895
       },
-      "net_name": "/rl/K1_NO",
+      "net_name": "/rl/K1_COM",
+      "stage": "pathfinder.order1.pass4"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 54.03506213025701,
+        "y": 37.1762444624677
+      },
+      "net_name": "/rl/K2_COM",
       "stage": "pathfinder.order2.pass4"
     },
     {
@@ -78,36 +83,23 @@
       "kind": "main_route_failed",
       "location": {
         "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
+        "x": 58.00752751136541,
+        "y": 12.983132555530895
       },
-      "net_name": "/rl/K2_NO",
+      "net_name": "/rl/K1_NO",
       "stage": "pathfinder.order2.pass4"
     },
     {
       "blockers": [
         "/rl/K1_NC",
-        "/rl/K1_COM",
-        "/rl/K1_NC",
-        "/rl/K1_LOW",
-        "/rl/K1_NC",
-        "",
-        "5V",
-        "/rl/K1_COM",
-        "/rl/K1_LOW",
-        "/rl/K1_COM",
-        "",
-        "5V",
-        "/rl/K1_LOW",
-        "",
-        "5V"
+        "/rl/K1_COM"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
       "location": {
         "layer": 255,
-        "x": 47.761755390877006,
-        "y": 15.805724935021464
+        "x": 58.00752751136541,
+        "y": 12.983132555530895
       },
       "net_name": "/rl/K1_NO",
       "stage": "ripup.iter0"
@@ -117,93 +109,135 @@
         "/rl/K2_COM",
         "/rl/K2_NC",
         "/rl/K2_COM",
+        "GND",
+        "/rl/K2_COM",
         "",
         "5V",
         "/rl/K2_COM",
         "/rl/U2_OUT_TO_GATE2",
-        "/rl/K2_COM",
+        "/rl/K2_NC",
         "GND",
         "/rl/K2_NC",
         "",
         "5V",
         "/rl/K2_NC",
         "/rl/U2_OUT_TO_GATE2",
-        "/rl/K2_NC",
         "GND",
-        "",
-        "5V",
-        "/rl/U2_OUT_TO_GATE2",
         "",
         "5V",
         "GND",
         "/rl/U2_OUT_TO_GATE2",
-        "GND"
+        "",
+        "5V",
+        "/rl/U2_OUT_TO_GATE2"
       ],
       "detail": "single+multi blocker search exhausted",
       "kind": "ripup_exhausted",
       "location": {
         "layer": 255,
-        "x": 57.36045201845441,
-        "y": 29.032381742890752
+        "x": 54.03506213025701,
+        "y": 37.1762444624677
       },
       "net_name": "/rl/K2_NO",
       "stage": "ripup.iter0"
     },
     {
       "blockers": [
-        "/rl/K1_NC"
+        "__pth_obstacle__U2_3"
       ],
-      "detail": "trace on B.Cu seg (74.525,15.806)→(75.900,14.415) removed from exact DRC short",
+      "detail": "trace on F.Cu seg (53.641,31.450)→(53.641,32.546) hits __pth_obstacle__U2_3 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
-        "layer": 1,
-        "x": 74.525,
-        "y": 15.8057
+        "layer": 0,
+        "x": 53.6409,
+        "y": 32.5458
       },
-      "net_name": "/rl/K1_COM",
-      "stage": "short-track-drop"
+      "net_name": "/rl/U2_OUT_TO_GATE2",
+      "stage": "trace-sweep[pre-pv]"
     },
     {
       "blockers": [
-        "/rl/K1_NC"
+        "__pth_obstacle__U2_3"
       ],
-      "detail": "trace on B.Cu seg (75.900,14.415)→(75.900,14.375) removed from exact DRC short",
+      "detail": "trace on F.Cu seg (53.641,32.546)→(53.641,34.546) hits __pth_obstacle__U2_3 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 53.6409,
+        "y": 32.7998
+      },
+      "net_name": "/rl/U2_OUT_TO_GATE2",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__U1_3"
+      ],
+      "detail": "trace on B.Cu seg (30.325,24.918)→(34.870,20.398) hits __pth_obstacle__U1_3 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 31.02328203986829,
+        "y": 24.2237418023893
+      },
+      "net_name": "GND",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J3_1"
+      ],
+      "detail": "trace on B.Cu seg (74.486,14.414)→(75.900,13.000) hits __pth_obstacle__J3_1 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
         "layer": 1,
         "x": 75.9,
-        "y": 14.415
+        "y": 13.0
       },
       "net_name": "/rl/K1_COM",
-      "stage": "short-track-drop"
+      "stage": "trace-sweep[pre-pv]"
     },
     {
       "blockers": [
-        "/rl/K1_COM"
+        "__pth_obstacle__J3_1"
       ],
-      "detail": "trace on F.Cu seg (48.469,15.099)→(75.900,15.000) removed from exact DRC short",
+      "detail": "trace on F.Cu seg (74.486,14.414)→(75.900,13.000) hits __pth_obstacle__J3_1 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
         "layer": 0,
         "x": 75.9,
-        "y": 15.0
+        "y": 13.0
       },
       "net_name": "/rl/K1_NC",
-      "stage": "short-track-drop"
+      "stage": "trace-sweep[pre-pv]"
     },
     {
       "blockers": [
-        "/rl/K1_COM"
+        "__pth_obstacle__J4_1"
       ],
-      "detail": "trace on F.Cu seg (75.900,15.000)→(75.900,13.000) removed from exact DRC short",
+      "detail": "trace on F.Cu seg (75.900,33.875)→(75.900,32.500) hits __pth_obstacle__J4_1 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
         "layer": 0,
         "x": 75.9,
-        "y": 15.0
+        "y": 32.5
       },
-      "net_name": "/rl/K1_NC",
-      "stage": "short-track-drop"
+      "net_name": "/rl/K2_COM",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J4_1"
+      ],
+      "detail": "trace on B.Cu seg (74.486,33.914)→(75.900,32.500) hits __pth_obstacle__J4_1 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 75.9,
+        "y": 32.5
+      },
+      "net_name": "/rl/K2_NC",
+      "stage": "trace-sweep[pre-pv]"
     }
   ]
 }

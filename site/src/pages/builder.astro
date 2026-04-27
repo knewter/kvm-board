@@ -1,0 +1,278 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout
+  title="Board Builder — KV Boards"
+  description="Local Codex-backed prompt-to-board prototype for KV Boards."
+>
+  <main class="min-h-screen bg-base-200">
+    <div class="border-b border-base-300 bg-base-100 sticky top-12 z-40">
+      <div class="max-w-[1500px] mx-auto px-6 h-14 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="builder-pulse" class="w-2 h-2 rounded-full bg-base-content/20 shrink-0"></span>
+          <span class="text-xs font-bold uppercase tracking-[0.18em]">Board Builder</span>
+          <span id="builder-status" class="text-[0.6rem] px-2 py-0.5 font-mono bg-base-200 border border-base-300">offline</span>
+        </div>
+        <div class="flex items-center gap-3 text-[0.58rem] font-bold uppercase tracking-[0.14em] opacity-50">
+          <span id="resolver-counts">resolver warming</span>
+          <span class="opacity-30">·</span>
+          <span id="codex-state">codex unknown</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="max-w-[1500px] mx-auto p-4 grid grid-cols-1 xl:grid-cols-[360px_1fr_420px] gap-4">
+      <section class="bg-base-100 border border-base-300 min-h-[620px] flex flex-col">
+        <div class="p-4 border-b border-base-300">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Prompt</div>
+          <textarea
+            id="prompt"
+            class="textarea textarea-bordered w-full h-44 text-sm leading-relaxed resize-none bg-base-200"
+            spellcheck="false"
+          >a small usb-c powered board that switches a 12v relay from an esp32 gpio, with screw terminals and mounting holes</textarea>
+          <div class="grid grid-cols-2 gap-2 mt-3">
+            <button id="start" class="btn btn-primary btn-sm uppercase tracking-[0.14em] text-[0.62rem] font-bold">Start</button>
+            <button id="refresh" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold">Refresh</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <button id="generate-design" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold" disabled>Generate TOML</button>
+            <button id="run-pipeline" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold" disabled>Run Pipeline</button>
+          </div>
+        </div>
+
+        <div class="p-4 border-b border-base-300">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Session</div>
+          <dl class="grid grid-cols-[80px_1fr] gap-y-2 text-xs">
+            <dt class="opacity-40 uppercase tracking-[0.12em] text-[0.55rem] font-bold">ID</dt>
+            <dd id="session-id" class="font-mono opacity-60 truncate">—</dd>
+            <dt class="opacity-40 uppercase tracking-[0.12em] text-[0.55rem] font-bold">Phase</dt>
+            <dd id="session-phase" class="font-mono opacity-60">—</dd>
+            <dt class="opacity-40 uppercase tracking-[0.12em] text-[0.55rem] font-bold">Path</dt>
+            <dd id="session-dir" class="font-mono opacity-60 truncate">—</dd>
+          </dl>
+        </div>
+
+        <div class="p-4 border-b border-base-300">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Artifacts</div>
+          <div id="artifacts" class="space-y-1 text-[0.62rem] font-mono opacity-70"></div>
+        </div>
+
+        <div class="p-4 flex-1 overflow-hidden flex flex-col">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Log</div>
+          <div id="log" class="bg-base-200 border border-base-300 p-3 text-[0.62rem] leading-relaxed font-mono opacity-70 overflow-y-auto flex-1"></div>
+        </div>
+      </section>
+
+      <section class="bg-base-100 border border-base-300 min-h-[620px] flex flex-col">
+        <div class="p-4 border-b border-base-300 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40">Codex Intent</div>
+            <div class="text-[0.62rem] opacity-40 mt-1">app-server transcript and parsed board intent</div>
+          </div>
+          <a href="/blueprint-roadmap#ai" class="text-[0.55rem] font-bold uppercase tracking-[0.14em] text-primary/70 hover:text-primary">Roadmap</a>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 min-h-0 flex-1">
+          <div class="border-b lg:border-b-0 lg:border-r border-base-300 min-h-[300px] flex flex-col">
+            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Transcript</div>
+            <pre id="agent" class="m-0 p-4 text-xs leading-relaxed whitespace-pre-wrap overflow-y-auto flex-1 bg-base-300/30"></pre>
+          </div>
+          <div class="min-h-[300px] flex flex-col">
+            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Intent JSON</div>
+            <pre id="intent" class="m-0 p-4 text-xs leading-relaxed whitespace-pre-wrap overflow-y-auto flex-1 bg-base-300/30"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-base-100 border border-base-300 min-h-[620px] flex flex-col">
+        <div class="p-4 border-b border-base-300">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">KiCad Resolver</div>
+          <div class="flex gap-2">
+            <input id="component-query" class="input input-bordered input-sm flex-1 bg-base-200" value="usb c receptacle" />
+            <select id="component-type" class="select select-bordered select-sm bg-base-200 w-32">
+              <option value="all">All</option>
+              <option value="symbol">Symbols</option>
+              <option value="footprint">Footprints</option>
+            </select>
+          </div>
+        </div>
+        <div id="components" class="divide-y divide-base-300 overflow-y-auto flex-1"></div>
+      </section>
+    </div>
+  </main>
+
+  <style>
+    #builder-pulse[data-ready="true"] { background: oklch(var(--color-success)); }
+    #builder-pulse[data-ready="false"] { background: oklch(var(--color-error)); }
+    .component-row {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+    }
+  </style>
+
+  <script is:inline>
+    const API = localStorage.getItem('kvm-builder-api') || 'http://127.0.0.1:8787';
+    let currentSession = null;
+    let events = null;
+
+    const $ = (id) => document.getElementById(id);
+    const statusEl = $('builder-status');
+    const pulseEl = $('builder-pulse');
+    const logEl = $('log');
+    const agentEl = $('agent');
+    const intentEl = $('intent');
+
+    function setStatus(ok, text) {
+      pulseEl.dataset.ready = ok ? 'true' : 'false';
+      statusEl.textContent = text;
+      statusEl.className = 'text-[0.6rem] px-2 py-0.5 font-mono border ' + (ok
+        ? 'bg-success/10 border-success/40 text-success'
+        : 'bg-error/10 border-error/40 text-error');
+    }
+
+    function addLog(source, text) {
+      const row = document.createElement('div');
+      row.textContent = `[${source}] ${text}`;
+      logEl.appendChild(row);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    async function getJson(path, options) {
+      const res = await fetch(API + path, options);
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function refreshHealth() {
+      try {
+        const data = await getJson('/api/health');
+        setStatus(true, 'local');
+        $('resolver-counts').textContent = `${data.resolver.symbols} symbols · ${data.resolver.footprints} footprints`;
+        $('codex-state').textContent = data.codex.ready ? 'codex ready' : 'codex starting';
+      } catch {
+        setStatus(false, 'daemon offline');
+        $('resolver-counts').textContent = 'resolver offline';
+        $('codex-state').textContent = 'codex offline';
+      }
+    }
+
+    function renderSession(session) {
+      currentSession = session;
+      $('session-id').textContent = session?.id || '—';
+      $('session-phase').textContent = session ? `${session.phase} / ${session.status}` : '—';
+      $('session-dir').textContent = session?.dir || '—';
+      agentEl.textContent = session?.agentText || '';
+      intentEl.textContent = session?.intent ? JSON.stringify(session.intent, null, 2) : '';
+      $('generate-design').disabled = !session?.intent;
+      $('run-pipeline').disabled = !session?.design || session?.pipeline?.status === 'running';
+      const artifacts = $('artifacts');
+      artifacts.innerHTML = '';
+      for (const artifact of session?.artifacts || []) {
+        const row = document.createElement('div');
+        row.className = 'truncate';
+        row.textContent = `${artifact.kind}: ${artifact.path}`;
+        artifacts.appendChild(row);
+      }
+      logEl.innerHTML = '';
+      for (const row of session?.log || []) addLog(row.source, row.text);
+    }
+
+    function subscribe(sessionId) {
+      if (events) events.close();
+      events = new EventSource(`${API}/api/sessions/${sessionId}/events`);
+      events.addEventListener('status', (event) => renderSession(JSON.parse(event.data)));
+      events.addEventListener('log', (event) => {
+        const row = JSON.parse(event.data);
+        addLog(row.source, row.text);
+      });
+      events.addEventListener('agent-delta', (event) => {
+        const data = JSON.parse(event.data);
+        agentEl.textContent = data.text;
+        agentEl.scrollTop = agentEl.scrollHeight;
+      });
+    }
+
+    async function startSession() {
+      const prompt = $('prompt').value.trim();
+      if (!prompt) return;
+      $('start').disabled = true;
+      try {
+        const session = await getJson('/api/sessions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ prompt }),
+        });
+        renderSession(session);
+        subscribe(session.id);
+      } catch (err) {
+        addLog('error', err.message);
+      } finally {
+        $('start').disabled = false;
+      }
+    }
+
+    async function generateDesign() {
+      if (!currentSession?.id) return;
+      $('generate-design').disabled = true;
+      try {
+        const data = await getJson(`/api/sessions/${currentSession.id}/design`, { method: 'POST' });
+        currentSession.design = data.design;
+        currentSession.artifacts = data.artifacts;
+        currentSession.phase = 'design';
+        currentSession.status = 'design-ready';
+        renderSession(currentSession);
+      } catch (err) {
+        addLog('error', err.message);
+      }
+    }
+
+    async function runPipeline() {
+      if (!currentSession?.id) return;
+      $('run-pipeline').disabled = true;
+      try {
+        await getJson(`/api/sessions/${currentSession.id}/pipeline`, { method: 'POST' });
+      } catch (err) {
+        addLog('error', err.message);
+      }
+    }
+
+    async function searchComponents() {
+      const q = encodeURIComponent($('component-query').value);
+      const type = encodeURIComponent($('component-type').value);
+      const box = $('components');
+      try {
+        const data = await getJson(`/api/components?q=${q}&type=${type}&limit=60`);
+        box.innerHTML = '';
+        for (const item of data.results) {
+          const row = document.createElement('div');
+          row.className = 'component-row hover:bg-base-200/60';
+          row.innerHTML = `
+            <div class="text-[0.52rem] font-bold uppercase tracking-[0.14em] opacity-40">${item.type}</div>
+            <div class="min-w-0">
+              <div class="font-mono text-xs text-primary truncate">${item.id}</div>
+              <div class="text-[0.62rem] opacity-45 truncate">${item.description || item.tags || item.path}</div>
+              ${item.dimensions ? `<div class="text-[0.58rem] opacity-35 mt-1">${item.dimensions.width} x ${item.dimensions.height}mm · ${item.padCount || 0} pads${item.has3d ? ' · 3D' : ''}</div>` : ''}
+            </div>`;
+          box.appendChild(row);
+        }
+      } catch (err) {
+        box.innerHTML = `<div class="p-4 text-xs text-error">${err.message}</div>`;
+      }
+    }
+
+    $('start').addEventListener('click', startSession);
+    $('refresh').addEventListener('click', refreshHealth);
+    $('generate-design').addEventListener('click', generateDesign);
+    $('run-pipeline').addEventListener('click', runPipeline);
+    $('component-query').addEventListener('input', () => {
+      clearTimeout(window.__componentTimer);
+      window.__componentTimer = setTimeout(searchComponents, 180);
+    });
+    $('component-type').addEventListener('change', searchComponents);
+
+    refreshHealth();
+    searchComponents();
+    setInterval(refreshHealth, 2500);
+  </script>
+</Layout>

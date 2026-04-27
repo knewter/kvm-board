@@ -91,6 +91,16 @@ class NearConstraint:
 
 
 @dataclass
+class FixedConstraint:
+    """Lock a component at an absolute board coordinate."""
+
+    ref: str
+    x: float
+    y: float
+    rotation: float | None = None
+
+
+@dataclass
 class ExclusionZone:
     """A rectangular area where no components may be placed.
 
@@ -219,6 +229,7 @@ class Constraints:
     _edges: list[EdgeConstraint] = field(default_factory=list, repr=False)
     _groups: list[GroupConstraint] = field(default_factory=list, repr=False)
     _nears: list[NearConstraint] = field(default_factory=list, repr=False)
+    _fixed: list[FixedConstraint] = field(default_factory=list, repr=False)
     _modules: list[ModuleConstraint] = field(default_factory=list, repr=False)
     _exclusions: list[ExclusionZone] = field(default_factory=list, repr=False)
     _anchored: list[AnchoredExclusion] = field(default_factory=list, repr=False)
@@ -266,6 +277,18 @@ class Constraints:
     ) -> "Constraints":
         """Add a NearConstraint and return *self* for chaining."""
         self._nears.append(NearConstraint(ref=ref, target=target, max_distance=max_distance))
+        return self
+
+    def fixed(
+        self,
+        ref: str,
+        *,
+        x: float,
+        y: float,
+        rotation: float | None = None,
+    ) -> "Constraints":
+        """Add a FixedConstraint and return *self* for chaining."""
+        self._fixed.append(FixedConstraint(ref=ref, x=x, y=y, rotation=rotation))
         return self
 
     def module(
@@ -391,6 +414,8 @@ class Constraints:
             refs.update(g.refs)
         for n in self._nears:
             refs.add(n.ref)
+        for f in self._fixed:
+            refs.add(f.ref)
         for m in self._modules:
             refs.update(m.headers)
         return refs
@@ -410,6 +435,10 @@ class Constraints:
     def near_constraints(self) -> Iterator[NearConstraint]:
         """Iterate over all NearConstraints."""
         return iter(self._nears)
+
+    def fixed_constraints(self) -> Iterator[FixedConstraint]:
+        """Iterate over all FixedConstraints."""
+        return iter(self._fixed)
 
     def modules(self) -> Iterator[ModuleConstraint]:
         """Iterate over all ModuleConstraints."""
@@ -443,6 +472,8 @@ class Constraints:
                     stack=g.get("stack", "horizontal"), spacing=g.get("spacing", 2))
         for n in data.get("near", []):
             c.near(n["ref"], target=n["target"], max_distance=n["max_distance"])
+        for f in data.get("fixed", []):
+            c.fixed(f["ref"], x=f["x"], y=f["y"], rotation=f.get("rotation"))
         for ex in data.get("exclusions", []):
             c.exclude(ex["name"], corner=ex["corner"], width=ex["width"],
                       height=ex["height"], margin=ex.get("margin", 1.0))

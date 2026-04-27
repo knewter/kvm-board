@@ -12,6 +12,7 @@ For 70 components on RTX 4090: target <5s (vs 100s with autograd).
 from __future__ import annotations
 
 import math
+import os
 import time
 
 import torch
@@ -21,6 +22,9 @@ from placer.fast_grad import wl_lse_grad, near_constraint_grad, density_bell_gra
 from placer.netlist import Netlist
 
 MM_TO_UM = 1_000.0
+
+if os.environ.get("KVM_PLACER_DETERMINISTIC", "1").lower() not in {"0", "false", "no"}:
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 
 def pair_bundle_normalization(pin_comp_idx: Tensor, net_mask: Tensor) -> list[float]:
@@ -87,9 +91,17 @@ def place_fast(
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     dev = torch.device(device)
+    deterministic = os.environ.get("KVM_PLACER_DETERMINISTIC", "1").lower() not in {"0", "false", "no"}
+    if deterministic:
+        try:
+            torch.use_deterministic_algorithms(True, warn_only=True)
+        except TypeError:
+            torch.use_deterministic_algorithms(True)
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.benchmark = False
     torch.manual_seed(seed)
     if dev.type == "cuda":
-        torch.cuda.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
     print(f"  fast_placer: device={dev}, components={len(comp_refs)}")
 
     N = len(comp_refs)

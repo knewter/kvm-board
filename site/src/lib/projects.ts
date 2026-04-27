@@ -120,6 +120,10 @@ export interface XrayLayer {
 }
 
 export interface Enclosure {
+  generator?: string;         // e.g. TurboCase
+  scad?: string;              // generated OpenSCAD artifact
+  svg?: string;               // generated 2D case-outline preview
+  prepared_pcb?: string;      // derived PCB with TurboCase annotations
   margin_mm?: number;        // outward offset from PCB outline
   height_mm?: number;        // total enclosure height
   pcb_thickness_mm?: number; // PCB thickness for visual scale

@@ -7,6 +7,26 @@
 #   left   edge → rot 90   (wire face at -X, west)
 #   right  edge → rot 270  (wire face at +X, east)
 
+[[fixed]]
+ref = "mech.MH1"
+x = 8.5
+y = 12.0
+
+[[fixed]]
+ref = "mech.MH2"
+x = 71.5
+y = 5.0
+
+[[fixed]]
+ref = "mech.MH3"
+x = 5.0
+y = 95.0
+
+[[fixed]]
+ref = "mech.MH4"
+x = 71.5
+y = 70.0
+
 [[edges]]
 ref = "ds.J1"   # ESP32 header L
 side = "left"

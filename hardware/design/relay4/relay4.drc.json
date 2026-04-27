@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-26T22:39:31",
+    "date": "2026-04-27T12:07:24",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -31,99 +31,261 @@
     "kicad_version": "10.99.0",
     "schematic_parity": [],
     "source": "relay4.kicad_pcb",
-    "unconnected_items": [],
+    "unconnected_items": [
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [/rl/U2_OUT_TO_GATE2] of Q2 on F.Cu",
+                    "pos": {
+                        "x": 44.0756,
+                        "y": 36.8207
+                    },
+                    "uuid": "434aa9f3-2e15-40c3-b80b-4384600c93e6"
+                },
+                {
+                    "description": "Pad 1 [/rl/U2_OUT_TO_GATE2] of R4 on F.Cu",
+                    "pos": {
+                        "x": 53.6409,
+                        "y": 32.5458
+                    },
+                    "uuid": "e9acd3a9-0616-49c8-895d-72a87a71e1f4"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [/rl/U2_OUT_TO_GATE2] of R4 on F.Cu",
+                    "pos": {
+                        "x": 53.6409,
+                        "y": 32.5458
+                    },
+                    "uuid": "e9acd3a9-0616-49c8-895d-72a87a71e1f4"
+                },
+                {
+                    "description": "PTH pad 4 [/rl/U2_OUT_TO_GATE2] of U2",
+                    "pos": {
+                        "x": 53.6235,
+                        "y": 30.2598
+                    },
+                    "uuid": "c7f8633b-80a2-45af-9bf9-bc0833f1f132"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        }
+    ],
     "violations": [
         {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
-                    "description": "Track [/rl/K1_NC] on F.Cu, length 27.4313 mm",
+                    "description": "PTH pad 3 [+5V] of U2",
                     "pos": {
-                        "x": 48.4689,
-                        "y": 15.0986
+                        "x": 53.6235,
+                        "y": 32.7998
                     },
-                    "uuid": "743f61cc-67f5-4b96-aa0d-fdf4512ec7e1"
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
                 },
                 {
-                    "description": "NPTH pad of J3",
+                    "description": "Pad 1 [/rl/U2_OUT_TO_GATE2] of R4 on F.Cu",
                     "pos": {
-                        "x": 73.36,
-                        "y": 15.54
+                        "x": 53.6409,
+                        "y": 32.5458
                     },
-                    "uuid": "50c71476-0714-4c50-8102-a18fcf1ff9c3"
+                    "uuid": "e9acd3a9-0616-49c8-895d-72a87a71e1f4"
                 }
             ],
             "severity": "error",
-            "type": "hole_clearance"
+            "type": "solder_mask_bridge"
         },
         {
-            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0150 mm)",
+            "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
-                    "description": "Track [/rl/K1_COM] on B.Cu, length 1.3750 mm",
+                    "description": "PTH pad 3 [+5V] of U2",
                     "pos": {
-                        "x": 75.9,
-                        "y": 14.375
+                        "x": 53.6235,
+                        "y": 32.7998
                     },
-                    "uuid": "a02ca5d9-a93d-450f-917f-53f773d9bac0"
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
                 },
                 {
-                    "description": "PTH pad 2 [/rl/K1_NC] of J3",
+                    "description": "Pad 2 [GND] of R4 on F.Cu",
                     "pos": {
-                        "x": 75.9,
-                        "y": 15.54
+                        "x": 54.6609,
+                        "y": 32.5458
                     },
-                    "uuid": "be58e9fd-e219-42b9-831b-d5175aeb9af3"
+                    "uuid": "05f38ad7-5ef7-4959-b3dc-a2e08a2fae58"
                 }
             ],
             "severity": "error",
-            "type": "clearance"
+            "type": "solder_mask_bridge"
         },
         {
-            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0150 mm)",
+            "description": "Courtyards overlap",
             "items": [
                 {
-                    "description": "PTH pad 2 [/rl/K1_NC] of J3",
+                    "description": "Footprint U2",
                     "pos": {
-                        "x": 75.9,
-                        "y": 15.54
+                        "x": 46.0035,
+                        "y": 30.2598
                     },
-                    "uuid": "be58e9fd-e219-42b9-831b-d5175aeb9af3"
+                    "uuid": "4a8d3436-ecf8-435d-87b1-d6f6df028808"
                 },
                 {
-                    "description": "Track [/rl/K1_COM] on B.Cu, length 1.3750 mm",
+                    "description": "Footprint R4",
                     "pos": {
-                        "x": 74.525,
-                        "y": 14.375
+                        "x": 54.1509,
+                        "y": 32.5458
                     },
-                    "uuid": "c0412ba4-d85e-43ee-8850-c8209da3ab58"
+                    "uuid": "78352a67-b899-4eb7-adda-a24161646452"
                 }
             ],
             "severity": "error",
-            "type": "clearance"
+            "type": "courtyards_overlap"
         },
         {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "description": "PTH inside courtyard",
             "items": [
                 {
-                    "description": "Track [/rl/K1_COM] on B.Cu, length 26.7632 mm",
+                    "description": "PTH pad 3 [+5V] of U2",
                     "pos": {
-                        "x": 47.7618,
-                        "y": 15.8057
+                        "x": 53.6235,
+                        "y": 32.7998
                     },
-                    "uuid": "39cf5e89-c3af-495d-927e-bc7b77a9957d"
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
                 },
                 {
-                    "description": "NPTH pad of J3",
+                    "description": "Footprint R4",
                     "pos": {
-                        "x": 73.36,
-                        "y": 15.54
+                        "x": 54.1509,
+                        "y": 32.5458
                     },
-                    "uuid": "50c71476-0714-4c50-8102-a18fcf1ff9c3"
+                    "uuid": "78352a67-b899-4eb7-adda-a24161646452"
                 }
             ],
             "severity": "error",
-            "type": "hole_clearance"
+            "type": "pth_inside_courtyard"
+        },
+        {
+            "description": "Items shorting two nets (nets /rl/U2_OUT_TO_GATE2 and +5V)",
+            "items": [
+                {
+                    "description": "Pad 1 [/rl/U2_OUT_TO_GATE2] of R4 on F.Cu",
+                    "pos": {
+                        "x": 53.6409,
+                        "y": 32.5458
+                    },
+                    "uuid": "e9acd3a9-0616-49c8-895d-72a87a71e1f4"
+                },
+                {
+                    "description": "PTH pad 3 [+5V] of U2",
+                    "pos": {
+                        "x": 53.6235,
+                        "y": 32.7998
+                    },
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
+                }
+            ],
+            "severity": "error",
+            "type": "shorting_items"
+        },
+        {
+            "description": "Items shorting two nets (nets GND and +5V)",
+            "items": [
+                {
+                    "description": "Pad 2 [GND] of R4 on F.Cu",
+                    "pos": {
+                        "x": 54.6609,
+                        "y": 32.5458
+                    },
+                    "uuid": "05f38ad7-5ef7-4959-b3dc-a2e08a2fae58"
+                },
+                {
+                    "description": "PTH pad 3 [+5V] of U2",
+                    "pos": {
+                        "x": 53.6235,
+                        "y": 32.7998
+                    },
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
+                }
+            ],
+            "severity": "error",
+            "type": "shorting_items"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Reference field of R4",
+                    "pos": {
+                        "x": 54.1509,
+                        "y": 31.3758
+                    },
+                    "uuid": "91f58c1f-ba3c-40eb-833a-9fc86adb6020"
+                },
+                {
+                    "description": "PTH pad 4 [/rl/U2_OUT_TO_GATE2] of U2",
+                    "pos": {
+                        "x": 53.6235,
+                        "y": 30.2598
+                    },
+                    "uuid": "c7f8633b-80a2-45af-9bf9-bc0833f1f132"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of R4 on F.Silkscreen",
+                    "pos": {
+                        "x": 53.997259,
+                        "y": 32.1658
+                    },
+                    "uuid": "a770e06f-d21f-4e4f-83ae-06e05a42a399"
+                },
+                {
+                    "description": "PTH pad 3 [+5V] of U2",
+                    "pos": {
+                        "x": 53.6235,
+                        "y": 32.7998
+                    },
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Segment of R4 on F.Silkscreen",
+                    "pos": {
+                        "x": 53.997259,
+                        "y": 32.9258
+                    },
+                    "uuid": "27a2010c-48ef-4c48-9419-7371e4ea9102"
+                },
+                {
+                    "description": "PTH pad 3 [+5V] of U2",
+                    "pos": {
+                        "x": 53.6235,
+                        "y": 32.7998
+                    },
+                    "uuid": "f60a62b5-100f-4e64-95e2-70e6d9153192"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
         },
         {
             "description": "Footprint 'Relay_SPDT_Songle_SRD-S-1xxxxx' not found in library 'Relay_THT'",
@@ -131,10 +293,10 @@
                 {
                     "description": "Footprint K1",
                     "pos": {
-                        "x": 47.7618,
-                        "y": 15.8057
+                        "x": 58.0075,
+                        "y": 12.9831
                     },
-                    "uuid": "1e0b2105-adcf-4438-8218-bd351262ae8b"
+                    "uuid": "f11ae58c-7fe9-434f-88ac-2c8ef11bc9dc"
                 }
             ],
             "severity": "warning",
@@ -146,10 +308,10 @@
                 {
                     "description": "Footprint K2",
                     "pos": {
-                        "x": 57.3605,
-                        "y": 29.0324
+                        "x": 54.0351,
+                        "y": 37.1762
                     },
-                    "uuid": "39dffacc-0a1e-4719-a008-88342b18217a"
+                    "uuid": "ad93274c-b768-4a44-a2f6-00a8bfb35c48"
                 }
             ],
             "severity": "warning",
@@ -164,7 +326,7 @@
                         "x": 0.0,
                         "y": 0.0
                     },
-                    "uuid": "46aa8e4c-1154-490a-a252-cbf8eb71a7c4"
+                    "uuid": "5c7b18ab-2db0-461f-9f8f-64ca49615ef0"
                 },
                 {
                     "description": "Polygon of J2 on F.Silkscreen",
@@ -172,7 +334,7 @@
                         "x": 16.0,
                         "y": 0.53
                     },
-                    "uuid": "ea190661-3b70-4072-9d51-7585e455ad55"
+                    "uuid": "e0e94118-197f-4903-85fd-79db24a92ace"
                 }
             ],
             "severity": "warning",
@@ -187,7 +349,7 @@
                         "x": 80.0,
                         "y": 0.0
                     },
-                    "uuid": "db4d796b-340f-4abf-adfe-9e9b94849b3d"
+                    "uuid": "478542b8-81c3-42c2-99fb-f846d3b00931"
                 },
                 {
                     "description": "Reference field of J3",
@@ -195,7 +357,7 @@
                         "x": 80.12,
                         "y": 15.54
                     },
-                    "uuid": "ca4c02e3-aed8-4d74-aa7e-3a1b589eb55b"
+                    "uuid": "ce8652b1-a561-4a00-9cb1-490a9eb36e93"
                 }
             ],
             "severity": "warning",
@@ -210,7 +372,7 @@
                         "x": 80.0,
                         "y": 0.0
                     },
-                    "uuid": "db4d796b-340f-4abf-adfe-9e9b94849b3d"
+                    "uuid": "478542b8-81c3-42c2-99fb-f846d3b00931"
                 },
                 {
                     "description": "Reference field of J4",
@@ -218,71 +380,11 @@
                         "x": 80.12,
                         "y": 35.04
                     },
-                    "uuid": "6d27988d-f59c-4ee3-a8a9-9c7bd2cc97e5"
+                    "uuid": "7f50086b-6447-4513-a360-94faf1c1e517"
                 }
             ],
             "severity": "warning",
             "type": "silk_edge_clearance"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/rl/K1_COM] on B.Cu, length 26.7632 mm",
-                    "pos": {
-                        "x": 47.7618,
-                        "y": 15.8057
-                    },
-                    "uuid": "39cf5e89-c3af-495d-927e-bc7b77a9957d"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/rl/K1_NC] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 47.7618,
-                        "y": 15.8057
-                    },
-                    "uuid": "c47d37f8-5489-4fe0-8dfe-3581bcdcc014"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/rl/K2_COM] on B.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 57.3605,
-                        "y": 29.0324
-                    },
-                    "uuid": "cbeca975-7fb4-4af2-adcd-050d5d80e510"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/rl/K2_COM] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 57.3605,
-                        "y": 29.0324
-                    },
-                    "uuid": "361e4978-df8e-4f66-8b72-d919a1335b1c"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
         }
     ]
 }

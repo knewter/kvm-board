@@ -304,6 +304,46 @@ def pth_pad_sites(content: str) -> set[tuple[int, tuple[int, int]]]:
     return sites
 
 
+def pad_layer_sites(content: str, copper_layers: list[str]) -> set[tuple[int, str, tuple[int, int]]]:
+    net_map = parse_net_map(content)
+    net_ids_by_name = {name: net_id for net_id, name in net_map.items()}
+    sites: set[tuple[int, str, tuple[int, int]]] = set()
+    for footprint in top_level_blocks(content):
+        if footprint.kind != "footprint":
+            continue
+        fp_at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)(?:\s+([-+0-9.eE]+))?", footprint.text)
+        if fp_at:
+            fx = float(fp_at.group(1))
+            fy = float(fp_at.group(2))
+            theta = math.radians(float(fp_at.group(3) or 0.0))
+        else:
+            fx = fy = theta = 0.0
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        for pad in child_blocks(footprint.text, "pad"):
+            net_id_match = re.search(r"\(net\s+(\d+)", pad)
+            if net_id_match:
+                net_id = int(net_id_match.group(1))
+            else:
+                net_name_match = re.search(r'\(net\s+"([^"]+)"\)', pad)
+                if not net_name_match:
+                    continue
+                net_id = net_ids_by_name.get(net_name_match.group(1))
+                if net_id is None:
+                    continue
+            local_at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)", pad)
+            px = float(local_at.group(1)) if local_at else 0.0
+            py = float(local_at.group(2)) if local_at else 0.0
+            gx = fx + px * cos_t - py * sin_t
+            gy = fy + px * sin_t + py * cos_t
+            layer_match = re.search(r"\(layers\b[^)]*\)", pad)
+            layer_names = re.findall(r'"([^"]+)"', layer_match.group(0)) if layer_match else []
+            pad_layers = copper_layers if "*.Cu" in layer_names else [name for name in layer_names if name.endswith(".Cu")]
+            for layer in pad_layers:
+                sites.add((net_id, layer, point_key(gx, gy)))
+    return sites
+
+
 def parse_default_via_geometry(content: str) -> tuple[float, float]:
     net_class = re.search(r'\(net_class\s+"Default".*?\n\s+\)', content, re.DOTALL)
     source = net_class.group(0) if net_class else content
@@ -341,6 +381,28 @@ def point_to_segment_distance(
     point: tuple[float, float], start: tuple[float, float], end: tuple[float, float]
 ) -> float:
     return dist(point, nearest_point_on_segment(point, start, end))
+
+
+def via_span_hits_foreign_segment(
+    x: float,
+    y: float,
+    net_id: int,
+    lo: int,
+    hi: int,
+    size: float,
+    segments: list[SegmentInfo],
+    layer_index: dict[str, int],
+) -> bool:
+    via_keepout = size / 2.0 + 0.05
+    for seg in segments:
+        if seg.net_id == net_id:
+            continue
+        seg_layer = layer_index.get(seg.layer)
+        if seg_layer is None or seg_layer < lo or seg_layer > hi:
+            continue
+        if point_to_segment_distance((x, y), seg.start_xy, seg.end_xy) < via_keepout + seg.width / 2.0:
+            return True
+    return False
 
 
 def canonicalize_vias(content: str) -> tuple[str, dict[str, int]]:
@@ -545,6 +607,7 @@ def bridge_layer_transitions(content: str) -> tuple[str, dict[str, int]]:
             existing_spans.setdefault((via.net_id, point_key(via.x, via.y)), []).append(span)
 
     additions: list[str] = []
+    skipped_collision = 0
     for key, incident_layers in sorted(site_layers.items()):
         if key in pth_sites:
             continue
@@ -557,16 +620,23 @@ def bridge_layer_transitions(content: str) -> tuple[str, dict[str, int]]:
             continue
         size, drill = net_geometry.get(key[0], (default_size, default_drill))
         xy = site_xy[key]
+        if via_span_hits_foreign_segment(xy[0], xy[1], key[0], lo, hi, size, segments, layer_index):
+            skipped_collision += 1
+            continue
         additions.append(render_via_at(xy[0], xy[1], key[0], layers[lo], layers[hi], size, drill))
 
     if not additions:
-        return content, {"layer_transition_vias_added": 0}
+        return content, {
+            "layer_transition_vias_added": 0,
+            "layer_transition_vias_skipped_collision": skipped_collision,
+        }
     insertion = "\n" + "\n".join(additions) + "\n"
     last_paren = content.rfind(")")
     if last_paren < 0:
         raise ValueError("PCB file has no final closing paren")
     return content[:last_paren] + insertion + content[last_paren:], {
-        "layer_transition_vias_added": len(additions)
+        "layer_transition_vias_added": len(additions),
+        "layer_transition_vias_skipped_collision": skipped_collision,
     }
 
 
@@ -627,8 +697,38 @@ def remove_board_level_silk(content: str) -> tuple[str, int]:
     return apply_replacements(content, replacements), removed
 
 
+def board_level_silk_uuids(content: str) -> set[str]:
+    uuids: set[str] = set()
+    for block in top_level_blocks(content):
+        if block.kind not in {"gr_text", "gr_line", "gr_rect", "gr_arc", "gr_circle"}:
+            continue
+        layer = re.search(r'\(layer\s+"([^"]+)"\)', block.text)
+        if not layer or layer.group(1) not in SILK_LAYERS:
+            continue
+        uid = re.search(r'\(uuid\s+"([^"]+)"\)', block.text)
+        if uid:
+            uuids.add(uid.group(1))
+    return uuids
+
+
 def stable_cartouche_uuid(seed: str) -> str:
     return str(uuid.uuid5(CARTOUCHE_UUID_NAMESPACE, seed))
+
+
+def load_bad_silk_uuids(drc_json: Path | None) -> set[str]:
+    if not drc_json or not drc_json.exists():
+        return set()
+    data = json.loads(drc_json.read_text())
+    uuids: set[str] = set()
+    silk_types = {"silk_over_copper", "silk_overlap", "silk_edge_clearance"}
+    for violation in data.get("violations", []):
+        if violation.get("type") not in silk_types:
+            continue
+        for item in violation.get("items", []):
+            uid = item.get("uuid")
+            if uid:
+                uuids.add(uid)
+    return uuids
 
 
 def gr_line(x1: float, y1: float, x2: float, y2: float, width: float, uid: str | None = None) -> str:
@@ -670,7 +770,12 @@ def gr_text(
     )
 
 
-def add_cartouche(content: str, design: Path, constraints: Path) -> tuple[str, dict[str, int]]:
+def add_cartouche(
+    content: str,
+    design: Path,
+    constraints: Path,
+    drc_json: Path | None = None,
+) -> tuple[str, dict[str, int]]:
     cfg = BoardConfig.from_toml(design, constraints)
     cart_width = cfg.width * 0.4
     cart_height = cfg.height * 0.25
@@ -681,24 +786,30 @@ def add_cartouche(content: str, design: Path, constraints: Path) -> tuple[str, d
         "y2": cfg.height - 1.0,
     }
     cartouche = compute_cartouche(cfg.theme, clear_zone)
+    existing_silk_uuids = board_level_silk_uuids(content)
     content, removed = remove_board_level_silk(content)
+    bad_silk_uuids = load_bad_silk_uuids(drc_json)
 
-    items: list[str] = []
+    generated: list[tuple[str, str]] = []
     for idx, line in enumerate(cartouche["lines"]):
         seed = f"line:{idx}:{line['x1']:.4f}:{line['y1']:.4f}:{line['x2']:.4f}:{line['y2']:.4f}:{line['width']:.4f}"
-        items.append(
+        uid = stable_cartouche_uuid(seed)
+        generated.append((
+            uid,
             gr_line(
                 line["x1"],
                 line["y1"],
                 line["x2"],
                 line["y2"],
                 line["width"],
-                stable_cartouche_uuid(seed),
-            )
-        )
+                uid,
+            ),
+        ))
     for idx, text in enumerate(cartouche["texts"]):
         seed = f"text:{idx}:{text['text']}:{text['x']:.4f}:{text['y']:.4f}:{text['size']:.4f}:{text.get('bold', False)}:{text.get('h_align', 'center')}"
-        items.append(
+        uid = stable_cartouche_uuid(seed)
+        generated.append((
+            uid,
             gr_text(
                 text["text"],
                 text["x"],
@@ -706,9 +817,22 @@ def add_cartouche(content: str, design: Path, constraints: Path) -> tuple[str, d
                 text["size"],
                 bool(text.get("bold", False)),
                 text.get("h_align", "center"),
-                stable_cartouche_uuid(seed),
-            )
-        )
+                uid,
+            ),
+        ))
+
+    generated_uuids = {uid for uid, _ in generated}
+    existing_generated = existing_silk_uuids & generated_uuids
+    items: list[str] = []
+    skipped = 0
+    for uid, item in generated:
+        if uid in bad_silk_uuids:
+            skipped += 1
+            continue
+        if existing_generated and uid not in existing_generated:
+            skipped += 1
+            continue
+        items.append(item)
 
     insertion = "\n" + "\n".join(items) + "\n"
     last_paren = content.rfind(")")
@@ -717,6 +841,7 @@ def add_cartouche(content: str, design: Path, constraints: Path) -> tuple[str, d
     return content[:last_paren] + insertion + content[last_paren:], {
         "board_silk_removed": removed,
         "cartouche_items_added": len(items),
+        "cartouche_items_skipped_drc": skipped,
     }
 
 
@@ -829,10 +954,12 @@ def remove_dangling_by_drc(content: str, drc_json: Path) -> tuple[str, dict[str,
         return content, {"dangling_blocks_removed": removed_by_uuid, "dangling_blocks_skipped_connected": 0}
 
     blocks = top_level_blocks(content)
+    layers = parse_layer_order(content)
     net_map = parse_net_map(content)
     net_ids_by_name = {name: net_id for net_id, name in net_map.items()}
     vias = [v for b in blocks if b.kind == "via" for v in [parse_via(b)] if v]
     segments = [s for b in blocks if b.kind == "segment" for s in [parse_segment(b)] if s]
+    pad_sites = pad_layer_sites(content, layers)
     via_by_site: dict[tuple[int, tuple[int, int]], list[ViaInfo]] = {}
     endpoint_count: dict[tuple[int, str, tuple[int, int]], int] = {}
     for via in vias:
@@ -848,33 +975,55 @@ def remove_dangling_by_drc(content: str, drc_json: Path) -> tuple[str, dict[str,
     remove_starts: set[int] = set()
     skipped_connected = 0
     tol = 0.002
+    short_stub_limit_mm = 3.5
+
+    def endpoint_is_open(
+        net_id: int,
+        layer: str,
+        xy: tuple[float, float],
+        local_endpoint_count: dict[tuple[int, str, tuple[int, int]], int] | None = None,
+        local_via_by_site: dict[tuple[int, tuple[int, int]], list[ViaInfo]] | None = None,
+    ) -> bool:
+        counts = local_endpoint_count or endpoint_count
+        site_vias = local_via_by_site or via_by_site
+        key = point_key(*xy)
+        if counts.get((net_id, layer, key), 0) > 1:
+            return False
+        if any(layer in via.layers for via in site_vias.get((net_id, key), [])):
+            return False
+        if (net_id, layer, key) in pad_sites:
+            return False
+        return True
+
+    affected_nets: set[int] = set()
 
     for ref in refs:
         net_id = net_ids_by_name.get(ref.net_name or "")
         if net_id is None:
             continue
+        affected_nets.add(net_id)
         ref_xy = (ref.x, ref.y)
         ref_key = point_key(ref.x, ref.y)
         if ref.kind == "segment" and ref.layer:
             for seg in segments:
                 if seg.net_id != net_id or seg.layer != ref.layer:
                     continue
-                touches_start = dist(seg.start_xy, ref_xy) <= tol
-                touches_end = dist(seg.end_xy, ref_xy) <= tol
+                touches_segment = point_to_segment_distance(ref_xy, seg.start_xy, seg.end_xy) <= tol
                 seg_len = dist(seg.start_xy, seg.end_xy)
                 length_matches = ref.length is not None and abs(seg_len - ref.length) <= 0.003
-                if not (touches_start or touches_end or length_matches):
+                if not touches_segment or (ref.length is not None and not length_matches):
                     continue
-                if length_matches and ref.length is not None and ref.length <= 2.0:
+                if length_matches and ref.length is not None and ref.length <= short_stub_limit_mm:
                     remove_starts.add(seg.block.start)
                     continue
-                if endpoint_count.get((net_id, ref.layer, ref_key), 0) > 1:
+                if endpoint_is_open(net_id, ref.layer, seg.start_xy) or endpoint_is_open(net_id, ref.layer, seg.end_xy):
+                    remove_starts.add(seg.block.start)
+                    continue
+                if endpoint_count.get((net_id, ref.layer, ref_key), 0) > 1 or any(
+                    ref.layer in via.layers for via in via_by_site.get((net_id, ref_key), [])
+                ):
                     skipped_connected += 1
                     continue
-                if any(ref.layer in via.layers for via in via_by_site.get((net_id, ref_key), [])):
-                    skipped_connected += 1
-                    continue
-                remove_starts.add(seg.block.start)
         elif ref.kind == "via":
             for via in vias:
                 if via.net_id != net_id:
@@ -889,12 +1038,54 @@ def remove_dangling_by_drc(content: str, drc_json: Path) -> tuple[str, dict[str,
                         continue
                     remove_starts.add(via.block.start)
 
+    leaf_pruned = 0
+    if affected_nets:
+        changed = True
+        while changed:
+            changed = False
+            active_segments = [
+                seg for seg in segments if seg.net_id in affected_nets and seg.block.start not in remove_starts
+            ]
+            active_vias = [via for via in vias if via.net_id in affected_nets and via.block.start not in remove_starts]
+            local_endpoint_count: dict[tuple[int, str, tuple[int, int]], int] = {}
+            local_via_by_site: dict[tuple[int, tuple[int, int]], list[ViaInfo]] = {}
+            for via in active_vias:
+                local_via_by_site.setdefault((via.net_id, point_key(via.x, via.y)), []).append(via)
+            for seg in active_segments:
+                local_endpoint_count[(seg.net_id, seg.layer, point_key(*seg.start_xy))] = local_endpoint_count.get(
+                    (seg.net_id, seg.layer, point_key(*seg.start_xy)), 0
+                ) + 1
+                local_endpoint_count[(seg.net_id, seg.layer, point_key(*seg.end_xy))] = local_endpoint_count.get(
+                    (seg.net_id, seg.layer, point_key(*seg.end_xy)), 0
+                ) + 1
+
+            for seg in active_segments:
+                if endpoint_is_open(
+                    seg.net_id, seg.layer, seg.start_xy, local_endpoint_count, local_via_by_site
+                ) or endpoint_is_open(seg.net_id, seg.layer, seg.end_xy, local_endpoint_count, local_via_by_site):
+                    remove_starts.add(seg.block.start)
+                    leaf_pruned += 1
+                    changed = True
+
+            for via in active_vias:
+                site = point_key(via.x, via.y)
+                layer_connections = sum(
+                    local_endpoint_count.get((via.net_id, layer, site), 0) > 0
+                    or (via.net_id, layer, site) in pad_sites
+                    for layer in via.layers
+                )
+                if layer_connections <= 1:
+                    remove_starts.add(via.block.start)
+                    leaf_pruned += 1
+                    changed = True
+
     replacements: list[tuple[int, int, str]] = []
     for block in blocks:
         if block.start in remove_starts:
             replacements.append((block.start, block.end, ""))
     return apply_replacements(content, replacements), {
         "dangling_blocks_removed": removed_by_uuid + len(replacements),
+        "dangling_leaf_blocks_pruned": leaf_pruned,
         "dangling_blocks_skipped_connected": skipped_connected,
     }
 
@@ -1078,7 +1269,7 @@ def main() -> int:
         stats.update(clearance_stats)
 
     if not args.no_cartouche:
-        content, cartouche_stats = add_cartouche(content, args.design, args.constraints)
+        content, cartouche_stats = add_cartouche(content, args.design, args.constraints, args.drc_json)
         stats.update(cartouche_stats)
 
     if not args.check:
