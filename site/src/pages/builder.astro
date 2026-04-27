@@ -112,7 +112,7 @@ import Layout from '../layouts/Layout.astro';
         </div>
       </section>
 
-      <section class="bg-base-100 border border-base-300 min-h-[620px] flex flex-col">
+      <section class="bg-base-100 border border-base-300 min-h-0 max-h-[460px] xl:max-h-[calc(100vh-7rem)] flex flex-col xl:sticky xl:top-[7rem]">
         <div class="p-4 border-b border-base-300">
           <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">KiCad Resolver</div>
           <div class="flex gap-2">
@@ -124,7 +124,7 @@ import Layout from '../layouts/Layout.astro';
             </select>
           </div>
         </div>
-        <div id="components" class="divide-y divide-base-300 overflow-y-auto flex-1"></div>
+        <div id="components" class="divide-y divide-base-300 overflow-y-auto min-h-0 flex-1"></div>
       </section>
     </div>
 
@@ -1162,7 +1162,7 @@ import Layout from '../layouts/Layout.astro';
       const type = encodeURIComponent($('component-type').value);
       const box = $('components');
       try {
-        const data = await getJson(`/api/components?q=${q}&type=${type}&limit=60`);
+        const data = await getJson(`/api/components?q=${q}&type=${type}&limit=32`);
         box.innerHTML = '';
         for (const item of data.results) {
           const row = document.createElement('div');

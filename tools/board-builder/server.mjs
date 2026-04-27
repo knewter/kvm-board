@@ -5,6 +5,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, sta
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { compileDesign, mountingToml, topLevelToml } from './templates.mjs';
 
 const repoRoot = resolve(new URL('../..', import.meta.url).pathname);
 const stateRoot = join(repoRoot, '.board-builder');
@@ -206,508 +207,6 @@ function loadSessions() {
   }
 }
 
-function slugify(value, fallback = 'generated-board') {
-  const slug = String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48);
-  return slug || fallback;
-}
-
-function clampNumber(value, min, max, fallback) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
-}
-
-function tomlString(value) {
-  return JSON.stringify(String(value ?? ''));
-}
-
-function intentText(session) {
-  return [
-    session.prompt,
-    session.intent?.summary,
-    ...(session.intent?.functional_blocks || []),
-    ...(session.intent?.interfaces || []),
-    ...(session.intent?.power || []),
-    ...(session.intent?.mechanical || []),
-  ]
-    .join(' ')
-    .toLowerCase();
-}
-
-function compileDesign(session) {
-  if (!session.intent) throw new Error('session does not have parsed intent yet');
-  const text = intentText(session);
-  const isRelay = /\brelay\b|contactor|solenoid/.test(text);
-  const design = isRelay ? relayDriverDesign(session) : blinkerDesign(session);
-  writeGeneratedDesign(session, design);
-  return design;
-}
-
-function baseBoard(session, fallbackW, fallbackH) {
-  const intent = session.intent || {};
-  const slug = slugify(intent.slug || intent.name || 'generated-board');
-  const width = clampNumber(intent.board?.width_mm, 20, 160, fallbackW);
-  const height = clampNumber(intent.board?.height_mm, 18, 120, fallbackH);
-  const layers = Math.round(clampNumber(intent.board?.layers, 2, 6, 2));
-  const includeMounting = width >= 32 && height >= 24 && /mount|hole|standoff|enclosure/.test(intentText(session));
-  return {
-    slug,
-    name: intent.name || slug,
-    description: intent.summary || session.prompt,
-    width,
-    height,
-    layers,
-    includeMounting,
-    cartouche: true,
-  };
-}
-
-function topLevelToml(board, circuitFile) {
-  const imports = [`gen = "circuits/${circuitFile}"`];
-  if (board.includeMounting) imports.push('mech = "circuits/mounting.toml"');
-  return `[board]
-name = ${tomlString(board.slug)}
-description = ${tomlString(board.description)}
-revision = "0.1.0"
-width = ${board.width.toFixed(1)}
-height = ${board.height.toFixed(1)}
-layers = ${board.layers}
-stackup = ["F.Cu", "B.Cu"]
-
-[imports]
-${imports.join('\n')}
-
-[[stackup_vias]]
-name = "v_thru"
-from = "F.Cu"
-to = "B.Cu"
-pad_diameter = 0.6
-drill = 0.3
-clearance = 0.15
-
-[[net]]
-name = "VBUS"
-pins = []
-class = "power"
-
-[[net]]
-name = "GND"
-pins = []
-class = "power"
-
-[[net]]
-name = "SIG"
-pins = []
-`;
-}
-
-function mountingHolePositions(board, mode) {
-  const edgeInset = Math.min(board.width, board.height) < 35 ? 3 : 5;
-  const visualRadius = 5;
-  const cartoucheLeft = board.width * 0.6 - 0.5;
-  const topY = Math.min(board.height - edgeInset, Math.max(edgeInset, 12));
-  const rightY = mode === 'relay'
-    ? Math.min(board.height - edgeInset, Math.max(topY + visualRadius + 2, board.height * 0.5))
-    : topY;
-  const safeBottomRightX = Math.max(
-    edgeInset,
-    Math.min(board.width - edgeInset, cartoucheLeft - visualRadius - 1)
-  );
-  if (mode === 'relay') {
-    return {
-      // The relay starter has USB on the top edge and logic/output terminals
-      // near the upper left/right edges, so use a top-center mount instead of
-      // forcing a corner hole through those connector courtyards.
-      MH1: [board.width * 0.5, edgeInset],
-      MH2: [board.width - edgeInset, rightY],
-      MH3: [edgeInset, board.height - edgeInset],
-      MH4: [safeBottomRightX, board.height - edgeInset],
-    };
-  }
-  return {
-    MH1: [edgeInset, topY],
-    MH2: [board.width - edgeInset, rightY],
-    MH3: [edgeInset, board.height - edgeInset],
-    // Keep the fourth mounting hole clear of the engineering cartouche. On
-    // small boards this deliberately lands left of the title block instead of
-    // in the physical bottom-right corner.
-    MH4: [safeBottomRightX, board.height - edgeInset],
-  };
-}
-
-function mountingToml(board) {
-  const drill = Math.min(board.width, board.height) < 35 ? '2.2mm_M2' : '3.2mm_M3';
-  return `[subcircuit]
-name = "Mounting"
-description = "Mechanical mounting holes"
-
-[[component]]
-ref = "MH1"
-value = "MountingHole"
-footprint = "MountingHole:MountingHole_${drill}"
-
-[[component]]
-ref = "MH2"
-value = "MountingHole"
-footprint = "MountingHole:MountingHole_${drill}"
-
-[[component]]
-ref = "MH3"
-value = "MountingHole"
-footprint = "MountingHole:MountingHole_${drill}"
-
-[[component]]
-ref = "MH4"
-value = "MountingHole"
-footprint = "MountingHole:MountingHole_${drill}"
-`;
-}
-
-function constraintsToml(board, mode) {
-  const holes = mountingHolePositions(board, mode);
-  const fixed = board.includeMounting
-    ? `
-[[fixed]]
-ref = "mech.MH1"
-x = ${holes.MH1[0].toFixed(1)}
-y = ${holes.MH1[1].toFixed(1)}
-
-[[fixed]]
-ref = "mech.MH2"
-x = ${holes.MH2[0].toFixed(1)}
-y = ${holes.MH2[1].toFixed(1)}
-
-[[fixed]]
-ref = "mech.MH3"
-x = ${holes.MH3[0].toFixed(1)}
-y = ${holes.MH3[1].toFixed(1)}
-
-[[fixed]]
-ref = "mech.MH4"
-x = ${holes.MH4[0].toFixed(1)}
-y = ${holes.MH4[1].toFixed(1)}
-`
-    : '';
-  const terminalEdge = mode === 'relay'
-    ? `
-[[edges]]
-ref = "gen.J2"
-side = "left"
-align = "center"
-label = "LOGIC"
-
-[[edges]]
-ref = "gen.J3"
-side = "right"
-align = "flush"
-label = "OUT"
-rotation = 90
-`
-    : `
-[[edges]]
-ref = "gen.SW1"
-side = "bottom"
-align = "inset"
-label = "BTN"
-`;
-  return `# Generated builder constraints
-# The Rust pipeline stamps the F.SilkS engineering cartouche after routing.
-# Keep generated fixed features out of the same bottom-right title-block zone.
-${fixed}
-[[edges]]
-ref = "gen.J1"
-side = "top"
-align = "flush"
-label = "USB-C"
-rotation = 180
-${terminalEdge}
-`;
-}
-
-function blinkerDesign(session) {
-  const board = baseBoard(session, 35, 25);
-  const circuit = `[subcircuit]
-name = "USB-C LED Blinker"
-description = "USB-C powered 555 LED blinker starter circuit"
-
-[ports]
-VBUS = "VBUS"
-GND = "GND"
-SIG = "SIG"
-
-[[component]]
-ref = "J1"
-value = "USB_C_Receptacle"
-footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
-mpn = "TYPE-C-31-M-12"
-model = "3dmodels/Connector_USB.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
-
-[[component]]
-ref = "U1"
-value = "NE555"
-footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
-mpn = "NE555D"
-pins = { "1" = "GND", "2" = "TRIG", "3" = "OUT", "4" = "RESET", "5" = "CTRL", "6" = "THRESH", "7" = "DISCH", "8" = "VCC" }
-
-[[component]]
-ref = "SW1"
-value = "RESET"
-footprint = "Button_Switch_SMD:SW_SPST_TL3305A"
-mpn = "TL3305AF160QG"
-
-[[component]]
-ref = "D1"
-value = "LED_GREEN"
-footprint = "LED_SMD:LED_0805_2012Metric"
-mpn = "LTST-C170KGKT"
-pins = { "1" = "K", "2" = "A" }
-
-[[component]]
-ref = "R1"
-value = "5.1k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R2"
-value = "5.1k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R3"
-value = "1k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R4"
-value = "100k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R5"
-value = "10k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R6"
-value = "100k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "C1"
-value = "10u"
-footprint = "Capacitor_SMD:C_0805_2012Metric"
-
-[[component]]
-ref = "C2"
-value = "100n"
-footprint = "Capacitor_SMD:C_0402_1005Metric"
-
-[[component]]
-ref = "C3"
-value = "1u"
-footprint = "Capacitor_SMD:C_0603_1608Metric"
-
-[[net]]
-name = "VBUS_RAIL"
-pins = ["J1.A4", "J1.A9", "J1.B4", "J1.B9", "U1.8", "R3.1", "R4.1", "R5.1", "C1.1", "C2.1"]
-port = "VBUS"
-
-[[net]]
-name = "GND"
-pins = ["J1.A1", "J1.A12", "J1.B1", "J1.B12", "J1.S1", "U1.1", "D1.1", "C1.2", "C2.2", "C3.2", "R1.2", "R2.2", "SW1.2"]
-port = "GND"
-
-[[net]]
-name = "CC1"
-pins = ["J1.A5", "R1.1"]
-
-[[net]]
-name = "CC2"
-pins = ["J1.B5", "R2.1"]
-
-[[net]]
-name = "USB_DP"
-pins = ["J1.A6", "J1.B6"]
-
-[[net]]
-name = "USB_DN"
-pins = ["J1.A7", "J1.B7"]
-
-[[net]]
-name = "USB_SBU1"
-pins = ["J1.A8"]
-
-[[net]]
-name = "USB_SBU2"
-pins = ["J1.B8"]
-
-[[net]]
-name = "LED_OUT"
-pins = ["U1.3", "R3.2", "D1.2"]
-port = "SIG"
-
-[[net]]
-name = "TIMING"
-pins = ["U1.2", "U1.6", "C3.1", "R6.2"]
-
-[[net]]
-name = "DISCH"
-pins = ["U1.7", "R4.2", "R6.1"]
-
-[[net]]
-name = "RESET"
-pins = ["U1.4", "R5.2", "SW1.1"]
-
-[[net]]
-name = "CTRL"
-pins = ["U1.5"]
-`;
-  return { board, circuitFile: 'generated.toml', circuit, constraints: constraintsToml(board, 'blinker') };
-}
-
-function relayDriverDesign(session) {
-  const board = baseBoard(session, 55, 38);
-  board.width = Math.max(board.width, 55);
-  board.height = Math.max(board.height, 38);
-  const circuit = `[subcircuit]
-name = "USB-C Relay Driver"
-description = "Single low-side relay driver starter circuit"
-
-[ports]
-VBUS = "VBUS"
-GND = "GND"
-SIG = "SIG"
-
-[[component]]
-ref = "J1"
-value = "USB_C_Receptacle"
-footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
-mpn = "TYPE-C-31-M-12"
-model = "3dmodels/Connector_USB.3dshapes/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
-
-[[component]]
-ref = "J2"
-value = "LOGIC_IN"
-footprint = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
-mpn = "PinHeader_1x03_2.54mm"
-
-[[component]]
-ref = "J3"
-value = "RELAY_OUT"
-footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
-mpn = "MPT 0,5/3-2,54"
-
-[[component]]
-ref = "K1"
-value = "SRD-05VDC"
-footprint = "Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx"
-mpn = "SRD-05VDC-SL-C"
-
-[[component]]
-ref = "Q1"
-value = "AO3400A"
-footprint = "Package_TO_SOT_SMD:SOT-23"
-mpn = "AO3400A"
-pins = { "1" = "G", "2" = "S", "3" = "D" }
-
-[[component]]
-ref = "D1"
-value = "1N4007"
-footprint = "Diode_SMD:D_SMA"
-mpn = "1N4007"
-pins = { "1" = "K", "2" = "A" }
-
-[[component]]
-ref = "R1"
-value = "5.1k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R2"
-value = "5.1k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R3"
-value = "100"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "R4"
-value = "10k"
-footprint = "Resistor_SMD:R_0402_1005Metric"
-
-[[component]]
-ref = "C1"
-value = "10u"
-footprint = "Capacitor_SMD:C_0805_2012Metric"
-
-[[net]]
-name = "VBUS_RAIL"
-pins = ["J1.A4", "J1.A9", "J1.B4", "J1.B9", "K1.1", "D1.1", "C1.1", "J2.1"]
-port = "VBUS"
-
-[[net]]
-name = "GND"
-pins = ["J1.A1", "J1.A12", "J1.B1", "J1.B12", "J1.S1", "Q1.2", "C1.2", "R1.2", "R2.2", "R4.2", "J2.2"]
-port = "GND"
-
-[[net]]
-name = "CC1"
-pins = ["J1.A5", "R1.1"]
-
-[[net]]
-name = "CC2"
-pins = ["J1.B5", "R2.1"]
-
-[[net]]
-name = "USB_DP"
-pins = ["J1.A6", "J1.B6"]
-
-[[net]]
-name = "USB_DN"
-pins = ["J1.A7", "J1.B7"]
-
-[[net]]
-name = "USB_SBU1"
-pins = ["J1.A8"]
-
-[[net]]
-name = "USB_SBU2"
-pins = ["J1.B8"]
-
-[[net]]
-name = "GPIO_IN"
-pins = ["J2.3", "R3.1"]
-port = "SIG"
-
-[[net]]
-name = "GATE"
-pins = ["R3.2", "Q1.1", "R4.1"]
-
-[[net]]
-name = "RELAY_LOW"
-pins = ["Q1.3", "K1.2", "D1.2"]
-
-[[net]]
-name = "K1_COM"
-pins = ["K1.3", "J3.1"]
-
-[[net]]
-name = "K1_NC"
-pins = ["K1.4", "J3.2"]
-
-[[net]]
-name = "K1_NO"
-pins = ["K1.5", "J3.3"]
-`;
-  return { board, circuitFile: 'generated.toml', circuit, constraints: constraintsToml(board, 'relay') };
-}
-
 function writeGeneratedDesign(session, design) {
   const designDir = join(session.dir, 'design');
   const circuitsDir = join(designDir, 'circuits');
@@ -825,7 +324,7 @@ function autoBuildSession(session) {
   if (session.pipeline?.status === 'running') return;
   try {
     appendSessionLog(session, 'builder', 'auto-generating TOML from intent');
-    compileDesign(session);
+    writeGeneratedDesign(session, compileDesign(session));
     appendSessionLog(session, 'builder', 'auto-running pipeline');
     runPipeline(session);
   } catch (err) {
@@ -1192,7 +691,7 @@ class CodexAppServer {
       persistExtendedHistory: true,
       developerInstructions: [
         'You are helping prototype a prompt-to-PCB board builder.',
-        'Do not edit files. Return only the requested structured board intent JSON.',
+        'Do not edit files. Return only the requested structured board intent JSON plus generated DesignGraph TOML strings.',
         'Assume KiCad symbols and footprints are resolved by the local component resolver.',
         'Prefer simple, manufacturable two-layer boards unless the prompt clearly requires more.',
       ].join('\n'),
@@ -1215,8 +714,8 @@ class CodexAppServer {
     }
     const inputText = [
       options.followUp
-        ? 'Revise the existing board intent JSON based on this follow-up. Preserve unchanged requirements.'
-        : 'Convert this request into board intent JSON.',
+        ? 'Revise the existing board intent JSON and generated DesignGraph TOML based on this follow-up. Preserve unchanged requirements.'
+        : 'Convert this request into board intent JSON and generated DesignGraph TOML.',
       '',
       options.followUp && session.intent ? `Current board intent:\n${JSON.stringify(session.intent)}` : '',
       options.followUp && session.design ? `Current generated design slug: ${session.design.slug}` : '',
@@ -1224,6 +723,17 @@ class CodexAppServer {
       `User request:\n${prompt}`,
       '',
       `Useful KiCad resolver hits:\n${resolverHint.join('\n') || '(index still warming)'}`,
+      '',
+      [
+        'DesignGraph TOML requirements:',
+        '- designgraph.circuit_toml must be one subcircuit TOML file containing [subcircuit], [ports], [[component]], and [[net]] tables.',
+        '- designgraph.constraints_toml must contain placement constraints for edge connectors when useful; use refs like gen.J1.',
+        '- Do not include top-level [board] or [imports] in circuit_toml; the builder writes main.toml.',
+        '- Every [[net]].pins entry must be a real component pin in REF.PIN form; never put a net name such as GND in the pins array.',
+        '- USB-C boards should be at least 45mm x 28mm unless the user explicitly asks for a smaller board.',
+        '- Prefer actual visible components for the requested circuit function, not a generic demo circuit.',
+        '- Use KiCad footprint identifiers from the resolver hits when possible.',
+      ].join('\n'),
       '',
       'Return compact JSON matching the schema. Do not include markdown fences.',
     ].join('\n');
@@ -1302,7 +812,7 @@ function serveFile(res, path) {
 const boardIntentSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['slug', 'name', 'summary', 'board', 'functional_blocks', 'interfaces', 'power', 'mechanical', 'kicad_queries', 'assumptions'],
+  required: ['slug', 'name', 'summary', 'board', 'functional_blocks', 'interfaces', 'power', 'mechanical', 'kicad_queries', 'assumptions', 'designgraph'],
   properties: {
     slug: { type: 'string' },
     name: { type: 'string' },
@@ -1323,6 +833,15 @@ const boardIntentSchema = {
     mechanical: { type: 'array', items: { type: 'string' } },
     kicad_queries: { type: 'array', items: { type: 'string' } },
     assumptions: { type: 'array', items: { type: 'string' } },
+    designgraph: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['circuit_toml', 'constraints_toml'],
+      properties: {
+        circuit_toml: { type: 'string' },
+        constraints_toml: { type: 'string' },
+      },
+    },
   },
 };
 
@@ -1433,6 +952,7 @@ const server = createServer(async (req, res) => {
       const session = sessions.get(designMatch[1]);
       if (!session) return json(res, 404, { error: 'session not found' });
       const design = compileDesign(session);
+      writeGeneratedDesign(session, design);
       return json(res, 200, { design: session.design, artifacts: publicSession(session).artifacts, board: design.board });
     }
 
