@@ -453,30 +453,37 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
     placed_labels: list[tuple[float, float, float, float]] = []  # (x0, y0, x1, y1)
 
     def reserve_label(cx: float, cy: float, text: str) -> tuple[float, float]:
-        """Reserve a slot for a label of `text` at (cx, cy). Slides vertically
-        if it would overlap a previously placed label or component bbox."""
-        # Approximate bbox: 1.27mm font → roughly 1.0mm tall, 0.7mm per char
-        w = max(0.7 * len(text), 2.0)
-        h = 1.4
-        # Try the requested position first, then alternate above/below by 1.27mm
-        for k in range(0, 24):
-            for sign in (1, -1) if k > 0 else (1,):
-                ty = cy + sign * k * 1.27
-                bx0, by0, bx1, by1 = cx - w / 2, ty - h / 2, cx + w / 2, ty + h / 2
-                collide = False
-                for (x0, y0, x1, y1) in placed_labels:
-                    if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
-                        collide = True
-                        break
-                if collide:
-                    continue
-                for (x0, y0, x1, y1) in comp_bboxes:
-                    if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
-                        collide = True
-                        break
-                if not collide:
-                    placed_labels.append((bx0, by0, bx1, by1))
-                    return (cx, ty)
+        """Reserve a slot for a label of `text` at (cx, cy). Slides on a
+        spiral-ish (Y-major, X-minor) grid until it finds a clear slot
+        outside any previously placed label or component bbox."""
+        # Approximate bbox: 1.27mm font → roughly 1.0mm tall, 0.7mm per char.
+        # Add some slack so neighbors don't visually touch.
+        w = max(0.7 * len(text), 2.0) + 0.8
+        h = 1.6
+
+        def fits(bx, by):
+            bx0, by0, bx1, by1 = bx - w / 2, by - h / 2, bx + w / 2, by + h / 2
+            for (x0, y0, x1, y1) in placed_labels:
+                if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                    return None
+            for (x0, y0, x1, y1) in comp_bboxes:
+                if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                    return None
+            return (bx0, by0, bx1, by1)
+
+        # Try (0,0), then walk a small grid: y in {0, ±1.27, ±2.54, ...},
+        # x in {0, ±1.27, ±2.54, ...}. Start at the centroid and expand.
+        for radius in range(0, 16):
+            for dy in range(-radius, radius + 1):
+                for dx in range(-radius, radius + 1):
+                    if max(abs(dy), abs(dx)) != radius and radius > 0:
+                        continue  # ring boundary only
+                    tx = cx + dx * 1.27
+                    ty = cy + dy * 1.27
+                    box = fits(tx, ty)
+                    if box is not None:
+                        placed_labels.append(box)
+                        return (tx, ty)
         placed_labels.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
         return (cx, cy)
 
