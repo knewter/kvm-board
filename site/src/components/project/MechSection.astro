@@ -226,10 +226,18 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
             })()}
             <style is:global>
               #mech-pcb-overlay .mech-overlay-rect:hover,
-              #mech-pcb-overlay .mech-overlay-rect.bom-hover {
+              #mech-pcb-overlay .mech-overlay-rect.bom-hover,
+              #mech-pcb-overlay .mech-overlay-rect.sch-hover {
                 fill: #ffeb3b !important;
                 stroke: #fff !important;
                 stroke-width: 0.6 !important;
+              }
+              #mech-pcb-overlay .mech-overlay-rect.sch-hover {
+                animation: sch-pulse 2.4s ease;
+              }
+              @keyframes sch-pulse {
+                0%, 100% { stroke: #fff; stroke-width: 0.6; }
+                15%, 60% { stroke: oklch(var(--color-warning)); stroke-width: 1.2; }
               }
               #mech-dimensions[data-dim="off"] { display: none; }
             </style>
@@ -242,6 +250,17 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                     grp.setAttribute('data-dim', cb.checked ? 'on' : 'off');
                   });
                 }
+                // WIRE-06: highlight matching component when a schematic ref is clicked.
+                window.addEventListener('schematic-ref-click', function(e) {
+                  const ref = e.detail && e.detail.ref;
+                  if (!ref) return;
+                  const overlay = document.getElementById('mech-pcb-overlay');
+                  if (!overlay) return;
+                  const rect = overlay.querySelector('.mech-overlay-rect[data-ref="' + ref + '"]');
+                  if (!rect) return;
+                  rect.classList.add('sch-hover');
+                  setTimeout(() => rect.classList.remove('sch-hover'), 2400);
+                });
               })();
             </script>
           </div>

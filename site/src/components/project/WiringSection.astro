@@ -60,7 +60,7 @@ const sheets = project.wiring?.sheets ?? [];
         .wiring-thumb:hover { opacity: 0.85; }
       </style>
 
-      <script is:inline define:vars={{ sheets }}>
+      <script is:inline define:vars={{ sheets, nets: project.nets ?? {} }}>
         (function() {
           const dialog = document.getElementById('wiring-viewer');
           const pan = document.getElementById('wiring-pan');
@@ -77,8 +77,22 @@ const sheets = project.wiring?.sheets ?? [];
             zoomLabel.textContent = Math.round(scale * 100) + '%';
           }
 
+          // Build net→refs reverse index for hover highlighting (WIRE-05).
+          const netToRefs = {};
+          for (const ref in nets) {
+            for (const n of nets[ref]) {
+              (netToRefs[n] = netToRefs[n] || []).push(ref);
+            }
+          }
+
           function attachRefHandlers(svg) {
-            svg.querySelectorAll('[data-ref]').forEach(function(el) {
+            const targets = svg.querySelectorAll('[data-ref]');
+            const byRef = {};
+            targets.forEach(function(el) {
+              byRef[el.dataset.ref] = byRef[el.dataset.ref] || [];
+              byRef[el.dataset.ref].push(el);
+            });
+            targets.forEach(function(el) {
               el.addEventListener('click', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -86,7 +100,43 @@ const sheets = project.wiring?.sheets ?? [];
                 dialog.close();
                 window.dispatchEvent(new CustomEvent('schematic-ref-click', { detail: { ref: ref } }));
               });
+              el.addEventListener('mouseenter', function() {
+                const ref = el.dataset.ref;
+                const myNets = nets[ref] || [];
+                const peers = new Set([ref]);
+                for (const n of myNets) {
+                  for (const r of (netToRefs[n] || [])) peers.add(r);
+                }
+                peers.forEach(function(r) {
+                  (byRef[r] || []).forEach(function(t) {
+                    t.classList.add(r === ref ? 'sch-ref-self' : 'sch-ref-peer');
+                  });
+                });
+                showNetTooltip(myNets);
+              });
+              el.addEventListener('mouseleave', function() {
+                targets.forEach(function(t) {
+                  t.classList.remove('sch-ref-self', 'sch-ref-peer');
+                });
+                hideNetTooltip();
+              });
             });
+          }
+
+          let netTip = null;
+          function showNetTooltip(netList) {
+            if (!netList || !netList.length) return;
+            if (!netTip) {
+              netTip = document.createElement('div');
+              netTip.id = 'sch-net-tip';
+              netTip.style.cssText = 'position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,0.85);color:#ffeb3b;padding:6px 12px;border:1px solid rgba(255,255,255,0.2);font-family:JetBrains Mono,monospace;font-size:11px;letter-spacing:0.05em;pointer-events:none;white-space:nowrap;';
+              document.getElementById('wiring-backdrop').appendChild(netTip);
+            }
+            netTip.textContent = 'NETS: ' + netList.slice(0, 6).join(' · ') + (netList.length > 6 ? ' …' : '');
+            netTip.style.display = '';
+          }
+          function hideNetTooltip() {
+            if (netTip) netTip.style.display = 'none';
           }
 
           function fit() {

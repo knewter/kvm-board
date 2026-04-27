@@ -9831,7 +9831,6 @@ pub fn route_design_v2_with_debug(
         sweep_via_track_collisions(&mut result, &config.stackup, "pre-pv");
         sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
-        sweep_trace_trace_collisions(&mut result, &config.stackup, "pre-pv");
     }
     result.refresh_fragment_index(config);
 
@@ -9910,7 +9909,6 @@ pub fn route_design_v2_with_debug(
     if let Some(ref pad_pos) = config.pad_positions {
         sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
-        sweep_trace_trace_collisions(&mut result, &config.stackup, "post-pv");
     }
     result.refresh_fragment_index(config);
 

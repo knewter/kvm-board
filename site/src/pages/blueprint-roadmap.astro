@@ -62,8 +62,8 @@ const groups: Group[] = [
       { id: 'WIRE-03', title: 'Pannable / zoomable schematic',    note: 'Mouse drag, wheel zoom, pinch zoom, fit/100% buttons.', status: 'done', link: '/projects/kvm-board#wiring' },
       { id: 'WIRE-07', title: 'Auto-generate .kicad_sch from designgraph TOML', note: 'gen_kicad_schematic.py emits real .kicad_sch with generic block symbols + label-based connectivity → kicad-cli sch export svg.', status: 'done', link: '/projects/door-sec#wiring' },
       { id: 'WIRE-04', title: 'Interactive component cards',      note: 'Schematic SVGs post-processed to add data-ref click targets; lightbox loads inline + dispatches schematic-ref-click → BomSection scroll-flashes the matching row.', status: 'done', link: '/projects/pd-trigger#wiring' },
-      { id: 'WIRE-05', title: 'Net highlighting on hover',        note: 'Hover a wire → highlight every connected pad.', status: 'todo' },
-      { id: 'WIRE-06', title: 'Schematic ↔ PCB cross-probe',      note: 'Click symbol → highlight on the board.', status: 'todo' },
+      { id: 'WIRE-05', title: 'Net highlighting on hover',        note: 'Hover a refdes → tooltip shows its nets, all peers sharing a net light up cyan, hovered ref lights yellow. Net membership extracted from designgraph TOMLs at build time.', status: 'done', link: '/projects/pd-trigger#wiring' },
+      { id: 'WIRE-06', title: 'Schematic ↔ PCB cross-probe',      note: 'MechSection listens to schematic-ref-click and pulse-highlights the matching component on the Component Map.', status: 'done', link: '/projects/pd-trigger#wiring' },
     ],
   },
   {

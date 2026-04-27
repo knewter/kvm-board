@@ -28,9 +28,13 @@ TEXT_RE = re.compile(
 ANNOTATED_MARK = "<!-- annotate_schematic_svg: refs -->"
 
 
-def annotate(svg_text: str) -> tuple[str, int]:
+def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
     if ANNOTATED_MARK in svg_text:
-        return svg_text, 0
+        if not force:
+            return svg_text, 0
+        # Strip prior annotation: the <style> + marker, plus all sch-ref-target rects
+        svg_text = re.sub(r'<style>[^<]*sch-ref-target[^<]*</style><!--[^>]*-->', '', svg_text)
+        svg_text = re.sub(r'<rect class="sch-ref-target"[^/]*/>', '', svg_text)
 
     seen: set[tuple[str, str, str]] = set()  # (ref, x, y) dedupe
     inserts: list[tuple[int, str]] = []
@@ -70,12 +74,20 @@ def annotate(svg_text: str) -> tuple[str, int]:
     parts.append(svg_text[last:])
     out = "".join(parts)
 
-    # Also drop a stylesheet so highlighted refs are visible
+    # Also drop a stylesheet so highlighted refs are visible.
+    # `.sch-ref-self` = ref the cursor is over (yellow). `.sch-ref-peer` = a
+    # ref that shares at least one net with the hovered ref (cyan tint).
     style = (
         '<style>'
-        '.sch-ref-target { transition: fill 0.12s; }'
-        '.sch-ref-target.sch-ref-active, '
-        '.sch-ref-target:hover { fill: #ffeb3b !important; fill-opacity: 0.25 !important; }'
+        '.sch-ref-target { transition: fill 0.12s, stroke 0.12s; }'
+        '.sch-ref-target:hover, .sch-ref-target.sch-ref-self {'
+        '  fill: #ffeb3b !important; fill-opacity: 0.32 !important;'
+        '  stroke: #ffeb3b; stroke-opacity: 0.6; stroke-width: 0.5;'
+        '}'
+        '.sch-ref-target.sch-ref-peer {'
+        '  fill: #6cf !important; fill-opacity: 0.22 !important;'
+        '  stroke: #6cf; stroke-opacity: 0.5; stroke-width: 0.4;'
+        '}'
         '</style>'
     )
     # Inject after opening <svg ...> tag
@@ -84,12 +96,17 @@ def annotate(svg_text: str) -> tuple[str, int]:
 
 
 def main():
-    if len(sys.argv) < 2:
-        print("usage: annotate_schematic_svg.py <svg_dir_or_file> [...]", file=sys.stderr)
+    args = sys.argv[1:]
+    force = False
+    if "--force" in args:
+        force = True
+        args.remove("--force")
+    if not args:
+        print("usage: annotate_schematic_svg.py [--force] <svg_dir_or_file> [...]", file=sys.stderr)
         sys.exit(2)
 
     targets: list[Path] = []
-    for arg in sys.argv[1:]:
+    for arg in args:
         p = Path(arg)
         if p.is_dir():
             targets.extend(sorted(p.glob("*.svg")))
@@ -100,7 +117,7 @@ def main():
     total_files = 0
     for svg_path in targets:
         text = svg_path.read_text()
-        new_text, n = annotate(text)
+        new_text, n = annotate(text, force=force)
         if n > 0:
             svg_path.write_text(new_text)
             total_refs += n

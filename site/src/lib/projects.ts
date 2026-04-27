@@ -6,6 +6,7 @@ const mdxFiles = import.meta.glob('../projects/*.mdx', { query: '?raw', import: 
 const csvFiles = import.meta.glob('../projects/*.csv', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const placementFiles = import.meta.glob('../projects/*-placement.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const drcFiles = import.meta.glob('../projects/*-drc.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const netsFiles = import.meta.glob('../projects/*-nets.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 // Live LCSC/JLCPCB pricing cache (populated by scripts/fetch_lcsc_pricing.py)
 interface LcscCacheEntry {
@@ -189,6 +190,7 @@ export interface Project {
   status_todo: StatusItem[];
   placement?: Placement;
   drc?: DrcSummary;
+  nets?: Record<string, string[]>;
 }
 
 export interface DrcViolationGroup {
@@ -280,6 +282,16 @@ export function loadProject(slug: string): Project {
       try {
         const raw = JSON.parse(content);
         project.drc = summarizeDrc(raw);
+      } catch {}
+      break;
+    }
+  }
+
+  // Auto-load <slug>-nets.json (built by scripts/build_net_membership.py)
+  for (const [p, content] of Object.entries(netsFiles)) {
+    if (p.endsWith(`/${slug}-nets.json`)) {
+      try {
+        project.nets = JSON.parse(content) as Record<string, string[]>;
       } catch {}
       break;
     }
