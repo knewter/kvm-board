@@ -510,6 +510,57 @@ def _drc_item_nets(item: dict) -> set[str]:
     return {net for net in re.findall(r"\[([^\]]+)\]", desc) if net and net != "<no net>"}
 
 
+def _eligible_feedback_net(net: str, ignored_nets: set[str]) -> bool:
+    """Return true when a DRC net should pull next-round placement."""
+    if not net or net == "<no net>" or net in ignored_nets:
+        return False
+    return not (net.startswith("unconnected-(") or net.startswith("Net-("))
+
+
+def drc_failed_net_weights(
+    drc_data: dict,
+    ignored_nets: set[str],
+    *,
+    include_geometry: bool = False,
+    include_unconnected: bool = False,
+) -> dict[str, float]:
+    """Convert KiCad DRC failures into generic next-round routing weights.
+
+    Router stderr catches explicit route failures. KiCad DRC catches late
+    geometric conflicts the router missed; those need the same feedback path or
+    later rounds can keep optimizing around stale, incomplete failure data. The
+    ignored set should include stackup planes plus declared power/ground nets;
+    placement net weights are a poor lever for global rail access failures.
+    """
+    weights: dict[str, float] = {}
+    violation_weights = {"shorting_items": 5.0}
+    if include_geometry:
+        violation_weights.update(
+            {
+                "tracks_crossing": 4.5,
+                "clearance": 4.0,
+            }
+        )
+
+    for violation in drc_data.get("violations", []):
+        weight = violation_weights.get(str(violation.get("type", "")))
+        if weight is None:
+            continue
+        for item in violation.get("items", []):
+            for net in _drc_item_nets(item):
+                if _eligible_feedback_net(net, ignored_nets):
+                    weights[net] = max(weights.get(net, 0.0), weight)
+
+    if include_unconnected:
+        for unconnected in drc_data.get("unconnected_items", []):
+            for item in unconnected.get("items", []):
+                for net in _drc_item_nets(item):
+                    if _eligible_feedback_net(net, ignored_nets):
+                        weights[net] = max(weights.get(net, 0.0), 3.5)
+
+    return weights
+
+
 def _drc_item_pos(item: dict) -> tuple[float, float] | None:
     pos = item.get("pos")
     if not isinstance(pos, dict):
@@ -1100,6 +1151,20 @@ def main():
     }
     if use_routing_feedback_zones:
         log("  Routing feedback zones: enabled")
+    use_drc_geometry_feedback = os.environ.get("KVM_DRC_GEOMETRY_FEEDBACK", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    use_drc_unconnected_feedback = os.environ.get("KVM_DRC_UNCONNECTED_FEEDBACK", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    if use_drc_geometry_feedback:
+        log("  DRC geometry feedback: enabled")
+    if use_drc_unconnected_feedback:
+        log("  DRC unconnected feedback: enabled")
 
     for rnd in range(args.rounds):
         round_t0 = time.time()
@@ -1702,22 +1767,24 @@ def main():
             if net_name not in failed_net_weights:
                 failed_net_weights[net_name] = 3.0
 
-        # DRC-in-the-loop: extract net names from DRC shorts and treat them
-        # as failed nets for the next round. This feeds KiCad's exact DRC
-        # results back into the routing loop.
-        import re as _re_fb
+        # DRC-in-the-loop: extract signal nets from KiCad geometric failures and
+        # treat them as failed nets for the next round. Plane nets are excluded
+        # by stackup role so large copper planes do not dominate placement.
         try:
             with open(state_dir / "drc-results.json") as drc_f:
                 drc_data = json.load(drc_f)
-            for v in drc_data.get("violations", []):
-                if v.get("type") != "shorting_items": continue
-                for item in v.get("items", []):
-                    desc = item.get("description", "")
-                    m = _re_fb.search(r'\[([^\]]+)\]', desc)
-                    if m:
-                        net = m.group(1)
-                        if net and net != "<no net>" and not net.startswith("GND"):
-                            failed_net_weights[net] = max(failed_net_weights.get(net, 0), 5.0)
+            ignored_feedback_nets = (
+                plane_nets_from_stackup
+                | set(net_meta.get("power_nets", set()))
+                | set(net_meta.get("ground_nets", set()))
+            )
+            for net, weight in drc_failed_net_weights(
+                drc_data,
+                ignored_feedback_nets,
+                include_geometry=use_drc_geometry_feedback,
+                include_unconnected=use_drc_unconnected_feedback,
+            ).items():
+                failed_net_weights[net] = max(failed_net_weights.get(net, 0.0), weight)
         except (FileNotFoundError, json.JSONDecodeError):
             pass
 

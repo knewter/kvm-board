@@ -1,7 +1,12 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from fast_loop import base_routing_net_weights, extract_pad_positions, routing_feedback_exclusion_zones
+from fast_loop import (
+    base_routing_net_weights,
+    drc_failed_net_weights,
+    extract_pad_positions,
+    routing_feedback_exclusion_zones,
+)
 
 
 def test_extract_pad_positions_uses_footprint_at_before_reference_property(tmp_path: Path) -> None:
@@ -136,3 +141,94 @@ def test_routing_feedback_exclusion_zones_uses_generic_drc_hotspots() -> None:
     assert any(abs(cx - 10.5) < 2.0 and abs(cy - 10.25) < 2.0 for cx, cy in centers)
     assert any(abs(cx - 20.5) < 2.0 and abs(cy - 20.25) < 2.0 for cx, cy in centers)
     assert all(not (abs(cx - 50.0) < 2.0 and abs(cy - 50.0) < 2.0) for cx, cy in centers)
+
+
+def test_drc_failed_net_weights_use_clearance_crossing_and_unconnected_items() -> None:
+    drc = {
+        "violations": [
+            {
+                "type": "clearance",
+                "items": [
+                    {"description": "Blind via [GND] on F.Cu - In2.Cu"},
+                    {"description": "Track [/hdmi/AVDD12_FILT] on In1.Cu"},
+                ],
+            },
+            {
+                "type": "tracks_crossing",
+                "items": [
+                    {"description": "Track [SIG_A] on F.Cu"},
+                    {"description": "Track [SIG_B] on B.Cu"},
+                ],
+            },
+            {
+                "type": "silk_overlap",
+                "items": [{"description": "Reference field of R1"}],
+            },
+        ],
+        "unconnected_items": [
+            {
+                "items": [
+                    {"description": "Pad 1 [LOCAL_CTRL] of U1"},
+                    {"description": "Track [LOCAL_CTRL] on F.Cu"},
+                ],
+            }
+        ],
+    }
+
+    weights = drc_failed_net_weights(
+        drc,
+        ignored_nets={"GND", "+3V3"},
+        include_geometry=True,
+        include_unconnected=True,
+    )
+
+    assert weights["/hdmi/AVDD12_FILT"] == 4.0
+    assert weights["SIG_A"] == 4.5
+    assert weights["SIG_B"] == 4.5
+    assert weights["LOCAL_CTRL"] == 3.5
+    assert "GND" not in weights
+
+
+def test_drc_failed_net_weights_defaults_to_short_feedback_only() -> None:
+    drc = {
+        "violations": [
+            {
+                "type": "shorting_items",
+                "items": [{"description": "Track [SIG_SHORT] on F.Cu"}],
+            },
+            {
+                "type": "clearance",
+                "items": [{"description": "Track [SIG_CLEARANCE] on F.Cu"}],
+            },
+        ],
+        "unconnected_items": [
+            {
+                "items": [{"description": "Pad 1 [SIG_OPEN] of U1"}],
+            }
+        ],
+    }
+
+    weights = drc_failed_net_weights(drc, ignored_nets=set())
+
+    assert weights == {"SIG_SHORT": 5.0}
+
+
+def test_drc_failed_net_weights_ignore_synthetic_and_supply_nets() -> None:
+    drc = {
+        "violations": [
+            {
+                "type": "shorting_items",
+                "items": [
+                    {"description": "Track [+3V3] on F.Cu"},
+                    {"description": "Track [+5V] on F.Cu"},
+                    {"description": "Track [unconnected-(U1-Pad1)] on F.Cu"},
+                    {"description": "Track [Net-(U2-Pad3)] on F.Cu"},
+                    {"description": "Track [SIG] on F.Cu"},
+                ],
+            }
+        ],
+    }
+
+    weights = drc_failed_net_weights(drc, ignored_nets={"+3V3", "+5V"})
+
+    assert weights == {"SIG": 5.0}
