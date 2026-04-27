@@ -90,26 +90,49 @@ mpn = "RC0402FR-071KL"
 # Nets
 # ──────────────────────────────────────────────────────────────────
 
-# USB-C VBUS — pins 4, 9, 12 (A4/B4 dual-VBUS), connects to U1 VDD and the output
-# (USB_C_Receptacle pad mapping varies; using common 12-pin variant)
+# USB-C HRO TYPE-C-31-M-12 footprint pads are named A1..A12 / B1..B12 / S1
+# (shield). The 12-pin power+CC variant exposes A1/A12/B1/B12 (GND), A4/A9/
+# B4/B9 (VBUS), A5 (CC1), B5 (CC2). Pairing both A- and B-side pads onto the
+# same net is what lets KiCad see them as one logical connection — without
+# this the receptacle's reversal pads show up as bare "unconnected-(J1-PadXY)"
+# nets that DRC then flags as solder-mask shorts.
 [[net]]
 name = "VBUS_RAIL"
-pins = ["J1.1", "J1.4", "J1.9", "J1.12", "U1.1", "C1.1", "C2.1", "J2.1"]
+pins = ["J1.A4", "J1.A9", "J1.B4", "J1.B9", "U1.1", "C1.1", "C2.1", "J2.1"]
 port = "VBUS"
 
 [[net]]
 name = "VBUS_GND"
-pins = ["J1.2", "J1.3", "J1.10", "J1.11", "U1.3", "C1.2", "C2.2", "J2.2"]
+pins = ["J1.A1", "J1.A12", "J1.B1", "J1.B12", "J1.S1", "U1.3", "C1.2", "C2.2", "J2.2"]
 port = "GND"
 
 # CC1 / CC2 to U1
 [[net]]
 name = "CC1"
-pins = ["J1.5", "U1.5", "R1.1"]
+pins = ["J1.A5", "U1.5", "R1.1"]
 
 [[net]]
 name = "CC2"
-pins = ["J1.8", "U1.4", "R2.1"]
+pins = ["J1.B5", "U1.4", "R2.1"]
+
+# Data lines and SBU left as their own nets so KiCad doesn't flag the
+# A-side and B-side reversal pads as different "unconnected" nets shorting
+# through the connector body.
+[[net]]
+name = "USB_DP"
+pins = ["J1.A6", "J1.B6"]
+
+[[net]]
+name = "USB_DN"
+pins = ["J1.A7", "J1.B7"]
+
+[[net]]
+name = "USB_SBU1"
+pins = ["J1.A8"]
+
+[[net]]
+name = "USB_SBU2"
+pins = ["J1.B8"]
 
 [[net]]
 name = "CC1_GND"

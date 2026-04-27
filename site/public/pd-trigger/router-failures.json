@@ -1,0 +1,42 @@
+{
+  "counts_by_kind": {
+    "trace_pad_collision_drop": 1,
+    "via_track_collision_drop": 1
+  },
+  "failed_nets": [
+    "GND",
+    "VBUS"
+  ],
+  "failure_record_count": 2,
+  "fragment_nets": 7,
+  "records": [
+    {
+      "blockers": [
+        "VBUS"
+      ],
+      "detail": "via (10.250,8.695) F.Cu↔B.Cu hits VBUS track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 10.25,
+        "y": 8.695
+      },
+      "net_name": "GND",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J1_S1"
+      ],
+      "detail": "trace on B.Cu seg (9.203,8.448)→(16.780,8.439) hits __pth_obstacle__J1_S1 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 11.320717533816968,
+        "y": 8.445227870157039
+      },
+      "net_name": "VBUS",
+      "stage": "trace-sweep[pre-pv]"
+    }
+  ]
+}

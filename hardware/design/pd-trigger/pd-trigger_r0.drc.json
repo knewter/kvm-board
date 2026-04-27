@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-26T20:37:54",
+    "date": "2026-04-27T09:24:17",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -36,20 +36,20 @@
             "description": "Missing connection between items",
             "items": [
                 {
-                    "description": "Track [/pd/CC2] on B.Cu, length 23.6095 mm",
+                    "description": "Pad 1 [/pd/CFG2_STRAP] of R3 on F.Cu",
                     "pos": {
-                        "x": 5.32,
-                        "y": 4.589
+                        "x": 18.8489,
+                        "y": 14.4719
                     },
-                    "uuid": "07ce5d5f-0f35-4409-8ce6-ead8d91f37c6"
+                    "uuid": "0e79468f-2702-42f5-b207-8c80f291200b"
                 },
                 {
-                    "description": "Track [/pd/CC2] on F.Cu, length 2.0000 mm",
+                    "description": "Track [/pd/CFG2_STRAP] on F.Cu, length 2.9769 mm",
                     "pos": {
-                        "x": 28.9295,
-                        "y": 4.5858
+                        "x": 19.3551,
+                        "y": 11.495
                     },
-                    "uuid": "a8f013d7-548f-4710-b8d0-63c632bde7b1"
+                    "uuid": "262cc12c-c27d-48b4-ad96-9576d579d1c8"
                 }
             ],
             "severity": "error",
@@ -59,66 +59,20 @@
             "description": "Missing connection between items",
             "items": [
                 {
-                    "description": "PTH pad S1 [unconnected-(J1-PadS1)] of J1",
+                    "description": "Pad 1 [/pd/PG] of D1 on F.Cu",
                     "pos": {
-                        "x": 1.0,
-                        "y": 2.459
+                        "x": 17.2092,
+                        "y": 24.05
                     },
-                    "uuid": "69c3dc88-a37e-49ef-ae4d-497d3191ad5b"
+                    "uuid": "82f46757-5808-412c-83e8-dc3e20dd1f22"
                 },
                 {
-                    "description": "PTH pad S1 [unconnected-(J1-PadS1)] of J1",
+                    "description": "Track [/pd/PG] on B.Cu, length 0.0984 mm",
                     "pos": {
-                        "x": 1.0,
-                        "y": 6.639
+                        "x": 18.2451,
+                        "y": 24.05
                     },
-                    "uuid": "5991ca6f-c5c1-4692-8fe9-cf4b7ca50c4b"
-                }
-            ],
-            "severity": "error",
-            "type": "unconnected_items"
-        },
-        {
-            "description": "Missing connection between items",
-            "items": [
-                {
-                    "description": "PTH pad S1 [unconnected-(J1-PadS1)] of J1",
-                    "pos": {
-                        "x": 9.64,
-                        "y": 2.459
-                    },
-                    "uuid": "af5ae63f-ef36-487e-a6b8-831b84890f25"
-                },
-                {
-                    "description": "PTH pad S1 [unconnected-(J1-PadS1)] of J1",
-                    "pos": {
-                        "x": 1.0,
-                        "y": 2.459
-                    },
-                    "uuid": "69c3dc88-a37e-49ef-ae4d-497d3191ad5b"
-                }
-            ],
-            "severity": "error",
-            "type": "unconnected_items"
-        },
-        {
-            "description": "Missing connection between items",
-            "items": [
-                {
-                    "description": "PTH pad S1 [unconnected-(J1-PadS1)] of J1",
-                    "pos": {
-                        "x": 9.64,
-                        "y": 6.639
-                    },
-                    "uuid": "e783dde5-f762-4528-9b55-9220820b0b1c"
-                },
-                {
-                    "description": "PTH pad S1 [unconnected-(J1-PadS1)] of J1",
-                    "pos": {
-                        "x": 9.64,
-                        "y": 2.459
-                    },
-                    "uuid": "af5ae63f-ef36-487e-a6b8-831b84890f25"
+                    "uuid": "aaec1185-a461-4152-a55f-5da84eabe520"
                 }
             ],
             "severity": "error",
@@ -127,372 +81,349 @@
     ],
     "violations": [
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.0000 mm)",
             "items": [
                 {
-                    "description": "Pad A1 [unconnected-(J1-PadA1)] of J1 on F.Cu",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 2.07,
-                        "y": 1.544
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "245fae56-8b58-4bd8-bbf1-36624dc3fa3e"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Pad B12 [unconnected-(J1-PadB12)] of J1 on F.Cu",
+                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 1.6833 mm",
                     "pos": {
-                        "x": 2.07,
-                        "y": 1.544
+                        "x": 19.8462,
+                        "y": 24.05
                     },
-                    "uuid": "eda87c04-3a59-4e2c-a9bd-f59ed31672aa"
+                    "uuid": "7011e33c-4502-4554-b88d-dd59b83c2f2b"
                 }
             ],
             "severity": "error",
-            "type": "solder_mask_bridge"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.0000 mm)",
             "items": [
                 {
-                    "description": "Pad A4 [unconnected-(J1-PadA4)] of J1 on F.Cu",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 2.87,
-                        "y": 1.544
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "412cd3c1-0d89-4ca6-be0e-1b17d8471f5a"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Pad B9 [unconnected-(J1-PadB9)] of J1 on F.Cu",
+                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 0.4999 mm",
                     "pos": {
-                        "x": 2.87,
-                        "y": 1.544
+                        "x": 21.0396,
+                        "y": 25.2371
                     },
-                    "uuid": "70539c09-2020-4a42-a156-43d1513170d0"
+                    "uuid": "645f7c76-79d0-4239-8f29-361081cba897"
                 }
             ],
             "severity": "error",
-            "type": "solder_mask_bridge"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.0664 mm)",
             "items": [
                 {
-                    "description": "Pad A9 [unconnected-(J1-PadA9)] of J1 on F.Cu",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 7.77,
-                        "y": 1.544
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "a35f3da7-7460-43f1-99b7-9ed521817778"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Pad B4 [unconnected-(J1-PadB4)] of J1 on F.Cu",
+                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 0.5001 mm",
                     "pos": {
-                        "x": 7.77,
-                        "y": 1.544
+                        "x": 21.3931,
+                        "y": 24.8836
                     },
-                    "uuid": "51b193ee-c8c2-4ee6-8d8c-14b79a2c1520"
+                    "uuid": "59f6f2e4-71b6-4ae8-88ac-0e9f0fc7bde2"
                 }
             ],
             "severity": "error",
-            "type": "solder_mask_bridge"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.4200 mm)",
             "items": [
                 {
-                    "description": "Pad A12 [unconnected-(J1-PadA12)] of J1 on F.Cu",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 8.57,
-                        "y": 1.544
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "3795b0f1-50f9-473e-9d26-381fc08b3c2d"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Pad B1 [unconnected-(J1-PadB1)] of J1 on F.Cu",
+                    "description": "Track [VBUS] on F.Cu, length 6.3062 mm",
                     "pos": {
-                        "x": 8.57,
-                        "y": 1.544
+                        "x": 23.8212,
+                        "y": 18.224
                     },
-                    "uuid": "c9e8a0db-2a60-41d9-b783-6c4e64a8fb5d"
+                    "uuid": "3e1cee66-64cc-498a-af6b-5181914e795f"
                 }
             ],
             "severity": "error",
-            "type": "solder_mask_bridge"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Thermal relief connection to zone incomplete (layer B.Cu; 4 spokes connected to isolated island)",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.4200 mm)",
             "items": [
                 {
-                    "description": "Zone [GND] on B.Cu, priority 0",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 0.3,
-                        "y": 0.3
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "eb66f9e6-3cc7-44ba-ad13-c4654d3baf7a"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "PTH pad 2 [GND] of J2",
+                    "description": "Track [VBUS] on F.Cu, length 1.0000 mm",
                     "pos": {
-                        "x": 22.7141,
-                        "y": 5.9526
+                        "x": 23.7667,
+                        "y": 24.53
                     },
-                    "uuid": "b1f7f1b4-99e8-49ea-af63-639a392e838d"
+                    "uuid": "dbe5f48a-7554-4699-83c1-1c969a00f959"
                 }
             ],
             "severity": "error",
-            "type": "starved_thermal"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.2500 mm)",
             "items": [
                 {
-                    "description": "Track [VBUS] on B.Cu, length 0.9078 mm",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 20.1741,
-                        "y": 8.4926
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "845a3bae-64c0-4dae-a746-abac2c14b250"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "NPTH pad of J2",
+                    "description": "Pad 1 [/pd/PG] of D1 on F.Cu",
                     "pos": {
-                        "x": 20.1741,
-                        "y": 8.4926
+                        "x": 17.2092,
+                        "y": 24.05
                     },
-                    "uuid": "008ab704-dfc1-4573-98a7-09ede0f4c42e"
+                    "uuid": "82f46757-5808-412c-83e8-dc3e20dd1f22"
                 }
             ],
             "severity": "error",
-            "type": "hole_clearance"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Tracks crossing",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.2500 mm)",
             "items": [
                 {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.2828 mm",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "41da7aea-730a-487e-ab6e-de2f805b76f4"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Track [/pd/PG] on B.Cu, length 0.2828 mm",
+                    "description": "Pad 2 [/pd/LED_R_TO_VBUS] of D1 on F.Cu",
                     "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
+                        "x": 19.0842,
+                        "y": 24.05
                     },
-                    "uuid": "99566fe0-a6b7-4e0c-a03d-4e09e726e9a4"
+                    "uuid": "651df08c-6557-490a-b8b1-f8736fdb9efa"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Tracks crossing",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.1500 mm)",
             "items": [
                 {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 29.9901,
-                        "y": 5.6465
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "2769de70-318d-4f65-817c-78ce1916a804"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.2828 mm",
+                    "description": "Pad 1 [/pd/LED_R_TO_VBUS] of R4 on F.Cu",
                     "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
+                        "x": 21.7467,
+                        "y": 24.53
                     },
-                    "uuid": "41da7aea-730a-487e-ab6e-de2f805b76f4"
+                    "uuid": "22b00f11-74f6-456d-85d7-e6a621f701c1"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
+            "type": "copper_edge_clearance"
         },
         {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.1500 mm)",
             "items": [
                 {
-                    "description": "Track [VBUS] on B.Cu, length 1.6322 mm",
+                    "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 21.0819,
-                        "y": 8.4926
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "c8f453c4-3228-4ca5-b510-1fc207ec7404"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "NPTH pad of J2",
+                    "description": "Pad 2 [VBUS] of R4 on F.Cu",
                     "pos": {
-                        "x": 22.7141,
-                        "y": 8.4926
+                        "x": 22.7667,
+                        "y": 24.53
                     },
-                    "uuid": "d5dcc6ff-eb42-4477-83bb-938de3d6aeb7"
+                    "uuid": "a1031150-fa5f-401d-938c-ed6cdcf4bd35"
                 }
             ],
             "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.5921 mm",
-                    "pos": {
-                        "x": 22.7141,
-                        "y": 8.4926
-                    },
-                    "uuid": "cd4e6120-2b06-4240-999c-9d82393b0127"
-                },
-                {
-                    "description": "NPTH pad of J2",
-                    "pos": {
-                        "x": 22.7141,
-                        "y": 8.4926
-                    },
-                    "uuid": "d5dcc6ff-eb42-4477-83bb-938de3d6aeb7"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 29.9901,
-                        "y": 5.6465
-                    },
-                    "uuid": "2769de70-318d-4f65-817c-78ce1916a804"
-                },
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 0.2828 mm",
-                    "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
-                    },
-                    "uuid": "99566fe0-a6b7-4e0c-a03d-4e09e726e9a4"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Items shorting two nets (nets unconnected-(J1-PadA1) and unconnected-(J1-PadB12))",
-            "items": [
-                {
-                    "description": "Pad A1 [unconnected-(J1-PadA1)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.07,
-                        "y": 1.544
-                    },
-                    "uuid": "245fae56-8b58-4bd8-bbf1-36624dc3fa3e"
-                },
-                {
-                    "description": "Pad B12 [unconnected-(J1-PadB12)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.07,
-                        "y": 1.544
-                    },
-                    "uuid": "eda87c04-3a59-4e2c-a9bd-f59ed31672aa"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets unconnected-(J1-PadA4) and unconnected-(J1-PadB9))",
-            "items": [
-                {
-                    "description": "Pad A4 [unconnected-(J1-PadA4)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.87,
-                        "y": 1.544
-                    },
-                    "uuid": "412cd3c1-0d89-4ca6-be0e-1b17d8471f5a"
-                },
-                {
-                    "description": "Pad B9 [unconnected-(J1-PadB9)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.87,
-                        "y": 1.544
-                    },
-                    "uuid": "70539c09-2020-4a42-a156-43d1513170d0"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets unconnected-(J1-PadA9) and unconnected-(J1-PadB4))",
-            "items": [
-                {
-                    "description": "Pad A9 [unconnected-(J1-PadA9)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 7.77,
-                        "y": 1.544
-                    },
-                    "uuid": "a35f3da7-7460-43f1-99b7-9ed521817778"
-                },
-                {
-                    "description": "Pad B4 [unconnected-(J1-PadB4)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 7.77,
-                        "y": 1.544
-                    },
-                    "uuid": "51b193ee-c8c2-4ee6-8d8c-14b79a2c1520"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
-        },
-        {
-            "description": "Items shorting two nets (nets unconnected-(J1-PadA12) and unconnected-(J1-PadB1))",
-            "items": [
-                {
-                    "description": "Pad A12 [unconnected-(J1-PadA12)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 8.57,
-                        "y": 1.544
-                    },
-                    "uuid": "3795b0f1-50f9-473e-9d26-381fc08b3c2d"
-                },
-                {
-                    "description": "Pad B1 [unconnected-(J1-PadB1)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 8.57,
-                        "y": 1.544
-                    },
-                    "uuid": "c9e8a0db-2a60-41d9-b783-6c4e64a8fb5d"
-                }
-            ],
-            "severity": "error",
-            "type": "shorting_items"
+            "type": "copper_edge_clearance"
         },
         {
             "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Reference field of D1",
+                    "description": "Segment of R1 on F.Silkscreen",
                     "pos": {
-                        "x": 8.9861,
-                        "y": 9.719
+                        "x": 18.206459,
+                        "y": 4.4704
                     },
-                    "uuid": "972a1d2c-a295-45c8-b3dc-c74e3c9a1fbf"
+                    "uuid": "16f21862-892c-4979-b5de-a4dd9bded780"
                 },
                 {
-                    "description": "Segment of J1 on F.Silkscreen",
+                    "description": "Reference field of C1",
                     "pos": {
-                        "x": 0.62,
-                        "y": 9.489
+                        "x": 18.3201,
+                        "y": 4.9282
                     },
-                    "uuid": "f40329f5-4d09-479c-8f81-97fdcd13c5cd"
+                    "uuid": "d98ce68f-8054-4023-adde-40e1670487e9"
                 }
             ],
             "severity": "warning",
             "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clearance",
+            "items": [
+                {
+                    "description": "Segment of R1 on F.Silkscreen",
+                    "pos": {
+                        "x": 18.206459,
+                        "y": 5.2304
+                    },
+                    "uuid": "6d67fc7a-799f-442b-8c90-141eadb48401"
+                },
+                {
+                    "description": "Reference field of C1",
+                    "pos": {
+                        "x": 18.3201,
+                        "y": 4.9282
+                    },
+                    "uuid": "d98ce68f-8054-4023-adde-40e1670487e9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Reference field of C1",
+                    "pos": {
+                        "x": 18.3201,
+                        "y": 4.9282
+                    },
+                    "uuid": "d98ce68f-8054-4023-adde-40e1670487e9"
+                },
+                {
+                    "description": "Pad 1 [/pd/CC1] of R1 on F.Cu",
+                    "pos": {
+                        "x": 17.8501,
+                        "y": 4.8504
+                    },
+                    "uuid": "452608c2-9dd6-45df-91b3-6e747e75bf10"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Reference field of R2",
+                    "pos": {
+                        "x": 18.3601,
+                        "y": 6.355
+                    },
+                    "uuid": "81c77f19-6b41-4487-a498-3d71bcb8d64a"
+                },
+                {
+                    "description": "Pad 1 [VBUS] of C1 on F.Cu",
+                    "pos": {
+                        "x": 17.8401,
+                        "y": 6.0882
+                    },
+                    "uuid": "099ed7a2-b2bf-4ad4-abcb-b9e149a45a5d"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Reference field of R2",
+                    "pos": {
+                        "x": 18.3601,
+                        "y": 6.355
+                    },
+                    "uuid": "81c77f19-6b41-4487-a498-3d71bcb8d64a"
+                },
+                {
+                    "description": "Pad 2 [GND] of C1 on F.Cu",
+                    "pos": {
+                        "x": 18.8001,
+                        "y": 6.0882
+                    },
+                    "uuid": "8bf43537-53be-4334-80e4-e9ffd4e89658"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Reference field of C1",
+                    "pos": {
+                        "x": 18.3201,
+                        "y": 4.9282
+                    },
+                    "uuid": "d98ce68f-8054-4023-adde-40e1670487e9"
+                },
+                {
+                    "description": "Pad 2 [GND] of R1 on F.Cu",
+                    "pos": {
+                        "x": 18.8701,
+                        "y": 4.8504
+                    },
+                    "uuid": "15d0fa04-5c75-4b96-b094-8b1f7f96baeb"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
         },
         {
             "description": "Footprint 'SOP-8_3.9x4.9mm_P1.27mm' not found in library 'Package_SO'",
@@ -500,10 +431,10 @@
                 {
                     "description": "Footprint U1",
                     "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
+                        "x": 18.432,
+                        "y": 11.495
                     },
-                    "uuid": "ba3049f9-d19f-4977-aab0-b6bcb51e2ac4"
+                    "uuid": "d53a4e67-25ff-48d8-8d4d-de1bc34324d1"
                 }
             ],
             "severity": "warning",
@@ -515,18 +446,64 @@
                 {
                     "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 0.0,
-                        "y": 0.0
+                        "x": 35.0,
+                        "y": 25.0
                     },
-                    "uuid": "38b580c5-a57f-4b86-943f-150cb427cbbe"
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
                 },
                 {
-                    "description": "Reference field of J1",
+                    "description": "Polygon of J2 on F.Silkscreen",
                     "pos": {
-                        "x": 5.32,
-                        "y": -0.056
+                        "x": 7.0,
+                        "y": 24.47
                     },
-                    "uuid": "a144ce76-cc23-44fb-8108-bf18e64a4c3d"
+                    "uuid": "b811bc38-5a36-4361-a6f3-1577b53c73c4"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 35.0,
+                        "y": 25.0
+                    },
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
+                },
+                {
+                    "description": "Segment of D1 on F.Silkscreen",
+                    "pos": {
+                        "x": 16.4617,
+                        "y": 23.09
+                    },
+                    "uuid": "affd6f77-c18d-456b-83fc-a5053f997c0c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 35.0,
+                        "y": 25.0
+                    },
+                    "uuid": "71f5c3a5-6abe-4894-873e-d920dadb367b"
+                },
+                {
+                    "description": "Segment of D1 on F.Silkscreen",
+                    "pos": {
+                        "x": 16.4617,
+                        "y": 25.01
+                    },
+                    "uuid": "e16b80e5-2b22-48d9-99bd-4acfb6fc4bf4"
                 }
             ],
             "severity": "warning",
@@ -536,12 +513,12 @@
             "description": "Track has unconnected end",
             "items": [
                 {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.5000 mm",
+                    "description": "Track [/pd/PG] on B.Cu, length 12.5555 mm",
                     "pos": {
-                        "x": 5.32,
-                        "y": 5.589
+                        "x": 18.432,
+                        "y": 11.495
                     },
-                    "uuid": "f8ddc2f2-f939-47fa-b4cd-d94464fcf9e1"
+                    "uuid": "fcf28810-6457-4641-9e85-b4b158c1fcc1"
                 }
             ],
             "severity": "warning",
@@ -551,12 +528,12 @@
             "description": "Track has unconnected end",
             "items": [
                 {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.4999 mm",
+                    "description": "Track [/pd/PG] on B.Cu, length 0.0984 mm",
                     "pos": {
-                        "x": 26.2865,
-                        "y": 5.6636
+                        "x": 18.2451,
+                        "y": 24.05
                     },
-                    "uuid": "7c5d3d0d-7801-4f27-8e48-8e8d2c218313"
+                    "uuid": "aaec1185-a461-4152-a55f-5da84eabe520"
                 }
             ],
             "severity": "warning",
@@ -566,12 +543,12 @@
             "description": "Track has unconnected end",
             "items": [
                 {
-                    "description": "Track [/pd/CC2] on B.Cu, length 1.0000 mm",
+                    "description": "Track [/pd/CFG2_STRAP] on F.Cu, length 0.4522 mm",
                     "pos": {
-                        "x": 5.32,
-                        "y": 5.589
+                        "x": 18.432,
+                        "y": 11.495
                     },
-                    "uuid": "c4437a62-14c1-4b97-85a6-439a39d1b844"
+                    "uuid": "a41d5611-a242-4aa2-aa73-35bdac0df87e"
                 }
             ],
             "severity": "warning",
@@ -581,12 +558,12 @@
             "description": "Track has unconnected end",
             "items": [
                 {
-                    "description": "Track [/pd/CC2] on B.Cu, length 23.6095 mm",
+                    "description": "Track [/pd/CFG2_STRAP] on F.Cu, length 2.9769 mm",
                     "pos": {
-                        "x": 5.32,
-                        "y": 4.589
+                        "x": 19.3551,
+                        "y": 11.495
                     },
-                    "uuid": "07ce5d5f-0f35-4409-8ce6-ead8d91f37c6"
+                    "uuid": "262cc12c-c27d-48b4-ad96-9576d579d1c8"
                 }
             ],
             "severity": "warning",
@@ -596,87 +573,12 @@
             "description": "Track has unconnected end",
             "items": [
                 {
-                    "description": "Track [/pd/CC2] on F.Cu, length 2.0000 mm",
+                    "description": "Track [VBUS] on F.Cu, length 0.5001 mm",
                     "pos": {
-                        "x": 28.9295,
-                        "y": 4.5858
+                        "x": 9.45,
+                        "y": 8.695
                     },
-                    "uuid": "a8f013d7-548f-4710-b8d0-63c632bde7b1"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 0.1750 mm",
-                    "pos": {
-                        "x": 21.1169,
-                        "y": 13.7108
-                    },
-                    "uuid": "b219f9a6-f7d9-4625-9c48-cb735048715a"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 13.9458,
-                        "y": 11.2238
-                    },
-                    "uuid": "6659a570-2ef8-467e-949c-4fdd64cd5a52"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on F.Cu, length 2.8411 mm",
-                    "pos": {
-                        "x": 6.145,
-                        "y": 11.369
-                    },
-                    "uuid": "04ce6064-c78f-4f7d-8518-5a3c5b5b13d6"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 0.5001 mm",
-                    "pos": {
-                        "x": 21.6269,
-                        "y": 13.5358
-                    },
-                    "uuid": "7eea7f31-faeb-4200-84ba-88409d40b91a"
-                }
-            ],
-            "severity": "warning",
-            "type": "track_dangling"
-        },
-        {
-            "description": "Track has unconnected end",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 0.9078 mm",
-                    "pos": {
-                        "x": 20.1741,
-                        "y": 8.4926
-                    },
-                    "uuid": "845a3bae-64c0-4dae-a746-abac2c14b250"
+                    "uuid": "6ce7bfc7-6a57-45fc-a55a-9e7ad61ca869"
                 }
             ],
             "severity": "warning",
