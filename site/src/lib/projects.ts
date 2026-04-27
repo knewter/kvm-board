@@ -10,6 +10,9 @@ const netsFiles = import.meta.glob('../projects/*-nets.json', { query: '?raw', i
 // Edge connector constraints — read straight from the hardware design tree so
 // edits to constraints.toml flow into the site automatically.
 const edgeConstraintsFiles = import.meta.glob('../../../hardware/design/*/constraints.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+// kvm-board's constraints live at hardware/constraints.toml (legacy layout
+// predates the per-slug design dirs). Pull it in as a special case.
+const kvmBoardConstraints = import.meta.glob('../../../hardware/constraints.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 // Live LCSC/JLCPCB pricing cache (populated by scripts/fetch_lcsc_pricing.py)
 interface LcscCacheEntry {
@@ -320,6 +323,16 @@ export function loadProject(slug: string): Project {
         if (edges.length) project.edges = edges;
       } catch {}
       break;
+    }
+  }
+  // Special-case kvm-board: its constraints live at hardware/constraints.toml.
+  if (slug === 'kvm-board' && !project.edges) {
+    for (const content of Object.values(kvmBoardConstraints)) {
+      try {
+        const raw = parseToml(content) as Record<string, unknown>;
+        const edges = (raw.edges as EdgeConstraint[] | undefined) ?? [];
+        if (edges.length) project.edges = edges;
+      } catch {}
     }
   }
   return project;

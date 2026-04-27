@@ -156,6 +156,13 @@ glb = "/pcb/kvm-board.glb"
 dimensions_mm = [120, 92]
 layers = 6
 
+[mech.enclosure]
+margin_mm = 5
+height_mm = 28
+pcb_thickness_mm = 1.6
+mount_inset_mm = 6
+mount_dia_mm = 8
+
 # X-ray layer stack — top to bottom in viewer (each toggleable)
 [[mech.xray]]
 id = "fsilk"
