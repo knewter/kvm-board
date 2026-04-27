@@ -1,9 +1,10 @@
 {
   "counts_by_kind": {
-    "main_route_failed": 3
+    "main_route_failed": 3,
+    "via_track_collision_drop": 3
   },
   "failed_nets": [],
-  "failure_record_count": 3,
+  "failure_record_count": 6,
   "fragment_nets": 9,
   "records": [
     {
@@ -41,6 +42,48 @@
       },
       "net_name": "/ds/LED_RES_TO_LED_A",
       "stage": "pathfinder.order2.pass4"
+    },
+    {
+      "blockers": [
+        "+3V3"
+      ],
+      "detail": "via (39.062,26.205) F.Cu↔B.Cu hits +3V3 track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 39.0625,
+        "y": 26.205000000000002
+      },
+      "net_name": "GND",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "+3V3"
+      ],
+      "detail": "via (54.446,32.458) F.Cu↔B.Cu hits +3V3 track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 54.4457,
+        "y": 32.4579
+      },
+      "net_name": "/ds/LED_RES_TO_LED_A",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "+3V3"
+      ],
+      "detail": "via (54.446,32.458) F.Cu↔B.Cu hits +3V3 track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 54.4457,
+        "y": 32.4579
+      },
+      "net_name": "/ds/LED_RES_TO_LED_A",
+      "stage": "via-sweep[post-rescue]"
     }
   ]
 }

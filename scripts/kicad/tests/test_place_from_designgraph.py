@@ -10,7 +10,12 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from place_from_designgraph import _group_near_pairs, _legalize_edge_connectors, _pack_intervals_1d
+from place_from_designgraph import (
+    _group_near_pairs,
+    _legalize_edge_connectors,
+    _pack_intervals_1d,
+    build_netlist_from_toml,
+)
 
 
 def test_pack_intervals_removes_overlap_preserving_order():
@@ -77,3 +82,60 @@ def test_group_constraints_become_proximity_pairs():
     assert (0, 2) in pairs
     assert (1, 2) in pairs
     assert pairs[(0, 1)] >= 3.0
+
+
+def test_build_netlist_resolves_subcircuit_port_aliases(tmp_path, monkeypatch):
+    design_dir = tmp_path / "design"
+    design_dir.mkdir()
+    (design_dir / "a.toml").write_text(
+        """
+[subcircuit]
+name = "a"
+
+[ports]
+LOCAL = "GLOBAL"
+
+[[net]]
+name = "LOCAL"
+pins = ["U1.1"]
+port = "LOCAL"
+"""
+    )
+    (design_dir / "b.toml").write_text(
+        """
+[subcircuit]
+name = "b"
+
+[ports]
+OTHER = "GLOBAL"
+
+[[net]]
+name = "OTHER"
+pins = ["J1.1"]
+port = "OTHER"
+"""
+    )
+    board = design_dir / "board.toml"
+    board.write_text(
+        """
+[board]
+name = "test"
+width = 10
+height = 10
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[imports]
+a = "a.toml"
+b = "b.toml"
+"""
+    )
+    monkeypatch.setenv("DESIGN_TOML", str(board))
+    pi = SimpleNamespace(comp_refs=["a.U1", "b.J1"])
+
+    netlist = build_netlist_from_toml(pi)
+
+    assert "GLOBAL" in netlist.nets
+    assert [pad[0] for pad in netlist.nets["GLOBAL"].pads] == ["a.U1", "b.J1"]
+    assert "LOCAL" not in netlist.nets
+    assert "OTHER" not in netlist.nets

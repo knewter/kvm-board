@@ -159,10 +159,11 @@ def build_netlist_from_toml(pi: PlacerInput) -> Netlist:
         with open(sub_path, "rb") as f:
             sub = tomllib.load(f)
 
+        ports = sub.get("ports", {})
         for net_def in sub.get("net", []):
             net_name = net_def["name"]
             port = net_def.get("port")
-            resolved_name = net_name if port else f"/{alias}/{net_name}"
+            resolved_name = ports.get(port, port) if port else f"/{alias}/{net_name}"
 
             for pin_ref in net_def.get("pins", []):
                 full_ref = f"{alias}.{pin_ref}"
