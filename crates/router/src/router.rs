@@ -7220,9 +7220,11 @@ fn run_failure_record_repair_pass(
             continue;
         }
 
+        sweep_trace_via_collisions(result, &config.stackup, "failure-repair");
         sweep_via_track_collisions(result, &config.stackup, "failure-repair");
         sweep_via_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
         sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "failure-repair");
+        sweep_trace_trace_collisions(result, &config.stackup, "failure-repair");
 
         let new_failures: Vec<String> = result
             .failed
