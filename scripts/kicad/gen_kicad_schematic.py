@@ -457,38 +457,59 @@ def build_schematic(sub: dict, sheet_name: str) -> tuple[str, dict[str, list[flo
     placed_labels: list[tuple[float, float, float, float]] = []  # (x0, y0, x1, y1)
 
     def reserve_label(cx: float, cy: float, text: str) -> tuple[float, float]:
-        """Reserve a slot for a label of `text` at (cx, cy). Slides on a
-        spiral-ish (Y-major, X-minor) grid until it finds a clear slot
-        outside any previously placed label or component bbox."""
+        """Reserve a slot for a label of `text` at (cx, cy). Walks an
+        expanding ring of grid cells; picks the closest slot whose bbox
+        clears components and other labels. Falls through to progressively
+        looser tolerances if dense placement leaves no comfortable gap."""
         # Approximate bbox: 1.27mm font → roughly 1.0mm tall, 0.7mm per char.
-        # Add some slack so neighbors don't visually touch.
         w = max(0.7 * len(text), 2.0) + 0.8
         h = 1.6
 
-        def fits(bx, by):
-            bx0, by0, bx1, by1 = bx - w / 2, by - h / 2, bx + w / 2, by + h / 2
+        def fits(bx, by, comp_pad, label_pad):
+            # `justify left bottom`, angle 0 → text extends right from the
+            # anchor and up from it. The bbox must match the rendered text.
+            bx0, by0, bx1, by1 = bx, by - h, bx + w, by
             for (x0, y0, x1, y1) in placed_labels:
-                if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                if not (
+                    bx1 + label_pad < x0
+                    or bx0 - label_pad > x1
+                    or by1 + label_pad < y0
+                    or by0 - label_pad > y1
+                ):
                     return None
             for (x0, y0, x1, y1) in comp_bboxes:
-                if not (bx1 < x0 or bx0 > x1 or by1 < y0 or by0 > y1):
+                if not (
+                    bx1 + comp_pad < x0
+                    or bx0 - comp_pad > x1
+                    or by1 + comp_pad < y0
+                    or by0 - comp_pad > y1
+                ):
                     return None
             return (bx0, by0, bx1, by1)
 
-        # Try (0,0), then walk a small grid: y in {0, ±1.27, ±2.54, ...},
-        # x in {0, ±1.27, ±2.54, ...}. Start at the centroid and expand.
-        for radius in range(0, 16):
-            for dy in range(-radius, radius + 1):
-                for dx in range(-radius, radius + 1):
-                    if max(abs(dy), abs(dx)) != radius and radius > 0:
-                        continue  # ring boundary only
+        # Try progressively looser tolerances. Most labels resolve at the
+        # first level; the relaxed tiers are insurance for dense corners.
+        for comp_pad, label_pad, max_radius in [
+            (1.0, 0.6, 35),  # generous spacing, big search
+            (0.2, 0.4, 35),  # touch a component edge if needed
+            (-1.5, 0.0, 35), # last resort: encroach on a body
+        ]:
+            for radius in range(0, max_radius):
+                ring_cells = []
+                for dy in range(-radius, radius + 1):
+                    for dx in range(-radius, radius + 1):
+                        if max(abs(dy), abs(dx)) != radius and radius > 0:
+                            continue
+                        ring_cells.append((dx, dy))
+                ring_cells.sort(key=lambda c: (abs(c[0]) + abs(c[1]), abs(c[1]), abs(c[0])))
+                for dx, dy in ring_cells:
                     tx = cx + dx * 1.27
                     ty = cy + dy * 1.27
-                    box = fits(tx, ty)
+                    box = fits(tx, ty, comp_pad, label_pad)
                     if box is not None:
                         placed_labels.append(box)
                         return (tx, ty)
-        placed_labels.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+        placed_labels.append((cx, cy - h, cx + w, cy))
         return (cx, cy)
 
     def place_pin_label(ax: float, ay: float, side: str, text: str) -> tuple[float, float]:
