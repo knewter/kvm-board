@@ -7,6 +7,34 @@ const csvFiles = import.meta.glob('../projects/*.csv', { query: '?raw', import: 
 const placementFiles = import.meta.glob('../projects/*-placement.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const drcFiles = import.meta.glob('../projects/*-drc.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
+// Live LCSC/JLCPCB pricing cache (populated by scripts/fetch_lcsc_pricing.py)
+interface LcscCacheEntry {
+  lcsc?: string;
+  mfr?: string;
+  package?: string;
+  category?: string;
+  stock?: number;
+  is_basic?: boolean;
+  is_preferred?: boolean;
+  headline_price_usd?: number;
+  tiers?: { qty_from: number | null; qty_to: number | null; price_usd: number | null }[];
+  fetched_at?: string;
+  miss?: boolean;
+}
+let lcscCache: Record<string, LcscCacheEntry> = {};
+try {
+  // Optional — site builds fine without it. Loader falls back to TOML/CSV prices.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const cacheMod = import.meta.glob('../data/lcsc-cache.json', { eager: true }) as Record<string, { default: Record<string, LcscCacheEntry> }>;
+  for (const v of Object.values(cacheMod)) {
+    lcscCache = v.default;
+  }
+} catch { /* no cache yet */ }
+export function getLcscEntry(mpn: string | undefined): LcscCacheEntry | undefined {
+  if (!mpn) return undefined;
+  return lcscCache[mpn];
+}
+
 const slugFromPath = (p: string) => p.split('/').pop()!.replace(/\.[^.]+$/, '');
 
 export type ProjectStatus = 'concept' | 'designed' | 'fab' | 'built';
@@ -39,6 +67,9 @@ export interface BomRow {
   unit_price_usd?: number;
   stock?: StockStatus;
   stock_qty?: number;
+  jlc_basic?: boolean;
+  jlc_preferred?: boolean;
+  live_pricing_at?: string;
 }
 
 export function stockBadgeClass(s: StockStatus | undefined): string {
@@ -365,6 +396,23 @@ function parseBomCsv(text: string): BomRow[] {
       stock = (stockQty as number) === 0 ? 'oos' : (stockQty as number) < 100 ? 'low' : 'in';
     }
 
+    const cached = getLcscEntry(mpn.trim());
+    let livePrice = priceRaw ? parseFloat(priceRaw) : undefined;
+    let liveStock = stock;
+    let liveStockQty = Number.isFinite(stockQty) ? (stockQty as number) : undefined;
+    if (cached && !cached.miss) {
+      // Live JLC pricing wins over CSV (the CSV is hand-authored, JLC is authoritative).
+      if (cached.headline_price_usd != null) {
+        livePrice = cached.headline_price_usd;
+      }
+      if (cached.stock != null) {
+        liveStockQty = cached.stock;
+        if (cached.stock === 0) liveStock = 'oos';
+        else if (cached.stock < 1000) liveStock = 'low';
+        else liveStock = 'in';
+      }
+    }
+
     rows.push({
       ref: ref.replace(/^"|"$/g, ''),
       mpn: mpn.trim(),
@@ -373,9 +421,12 @@ function parseBomCsv(text: string): BomRow[] {
       description: desc.trim() || undefined,
       lcsc: lcscRaw ? `https://www.lcsc.com/search?q=${encodeURIComponent(lcscRaw)}` : undefined,
       datasheet: dsRaw || undefined,
-      unit_price_usd: priceRaw ? parseFloat(priceRaw) : undefined,
-      stock,
-      stock_qty: Number.isFinite(stockQty) ? (stockQty as number) : undefined,
+      unit_price_usd: livePrice,
+      stock: liveStock,
+      stock_qty: liveStockQty,
+      jlc_basic: cached?.is_basic,
+      jlc_preferred: cached?.is_preferred,
+      live_pricing_at: cached?.fetched_at,
     });
   }
   return rows;

@@ -7399,6 +7399,7 @@ fn run_short_repair_pass(
         sweep_via_track_collisions(result, &config.stackup, "short-repair");
         sweep_via_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
         sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "short-repair");
+        sweep_trace_trace_collisions(result, &config.stackup, "short-repair");
 
         let new_failures: Vec<String> = result
             .failed
@@ -8131,6 +8132,7 @@ fn run_guided_patch_pass(
             sweep_via_track_collisions(result, &config.stackup, "post-patch");
             sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
             sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-patch");
+            sweep_trace_trace_collisions(result, &config.stackup, "post-patch");
 
             let post_failed_count = result.failed.len();
             let post_conflicts = routing_proxy_conflicts(result, config);
@@ -8569,6 +8571,7 @@ pub fn apply_direct_patch_hints(
                 sweep_via_track_collisions(result, &config.stackup, "post-direct-patch");
                 sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
                 sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-direct-patch");
+                sweep_trace_trace_collisions(result, &config.stackup, "post-direct-patch");
 
                 let post_failed_count = result.failed.len();
                 let post_conflicts = routing_proxy_conflicts(result, config);
@@ -9082,6 +9085,7 @@ pub fn apply_net_component_patch_hints_excluding(
             sweep_via_track_collisions(result, &config.stackup, "post-component-patch");
             sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
             sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
+            sweep_trace_trace_collisions(result, &config.stackup, "post-component-patch");
 
             let post_components =
                 build_net_patch_components(&hint.net_name, result, pad_pos, config)
@@ -9827,6 +9831,7 @@ pub fn route_design_v2_with_debug(
         sweep_via_track_collisions(&mut result, &config.stackup, "pre-pv");
         sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "pre-pv");
+        sweep_trace_trace_collisions(&mut result, &config.stackup, "pre-pv");
     }
     result.refresh_fragment_index(config);
 
@@ -9905,6 +9910,7 @@ pub fn route_design_v2_with_debug(
     if let Some(ref pad_pos) = config.pad_positions {
         sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
         sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-pv");
+        sweep_trace_trace_collisions(&mut result, &config.stackup, "post-pv");
     }
     result.refresh_fragment_index(config);
 
@@ -10105,6 +10111,7 @@ pub fn route_design_v2_with_debug(
             sweep_via_track_collisions(&mut result, &config.stackup, "post-rescue");
             sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
             sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-rescue");
+            sweep_trace_trace_collisions(&mut result, &config.stackup, "post-rescue");
             // Compare: did rescue help? pre_rescue has full failed list;
             // post-rescue+sweep has rescued nets removed + any new shorts.
             if let Some(pre_rescue_score) = pre_rescue_score {

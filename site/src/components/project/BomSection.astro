@@ -12,6 +12,13 @@ const total = project.bom.reduce(
 const hasPricing = project.bom.some((r) => r.unit_price_usd != null);
 const hasStock = project.bom.some((r) => r.stock != null);
 const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean))].sort() as string[];
+
+// Format prices: show 4 decimals when sub-cent, 2 decimals otherwise.
+function fmtPrice(p: number | null | undefined): string {
+  if (p == null) return '—';
+  if (p > 0 && p < 0.01) return `$${p.toFixed(4)}`;
+  return `$${p.toFixed(2)}`;
+}
 ---
 <section id="bom" class="scroll-mt-24">
   <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-5">Bill of Materials</div>
@@ -24,6 +31,16 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
     </div>
   ) : (
     <>
+      {(() => {
+        const liveCount = project.bom.filter(r => r.live_pricing_at).length;
+        const latestFetch = project.bom.map(r => r.live_pricing_at).filter(Boolean).sort().pop();
+        return liveCount > 0 ? (
+          <div class="flex items-center gap-2 text-[0.55rem] uppercase tracking-[0.15em] opacity-50 mb-2 -mt-1">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-success animate-pulse"></span>
+            <span><strong class="text-success">{liveCount}</strong> rows priced live from JLCPCB · refreshed <span class="font-mono">{latestFetch?.slice(0, 10)}</span></span>
+          </div>
+        ) : null;
+      })()}
       <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
         <div class="text-[0.6rem] uppercase tracking-[0.1em] opacity-50">
           <strong class="text-primary" id="bom-row-count">{project.bom.length}</strong> rows
@@ -69,19 +86,25 @@ const categories = [...new Set(project.bom.map((r) => r.category).filter(Boolean
               <tr class="hover bom-row" data-cat={row.category ?? ''} data-refs={row.ref}>
                 <td class="font-mono text-[0.7rem]">{row.ref}</td>
                 <td class="text-[0.65rem] opacity-60">{row.category}</td>
-                <td class="font-mono text-[0.7rem] font-bold">{row.mpn}</td>
+                <td class="font-mono text-[0.7rem] font-bold whitespace-nowrap">
+                  {row.mpn}
+                  {row.jlc_basic && (
+                    <span class="ml-1 align-middle text-[0.45rem] uppercase tracking-[0.1em] border border-success/40 text-success bg-success/10 px-1 py-0.5" title="JLCPCB Basic Part — included in standard PCBA assembly with no extra setup fee">B</span>
+                  )}
+                  {row.jlc_preferred && (
+                    <span class="ml-1 align-middle text-[0.45rem] uppercase tracking-[0.1em] border border-primary/40 text-primary bg-primary/10 px-1 py-0.5" title="JLCPCB Preferred Part">P</span>
+                  )}
+                </td>
                 <td class="text-xs opacity-70">{row.description}</td>
                 <td class="text-right tabular-nums">{row.qty}</td>
                 {hasPricing && (
                   <td class="text-right tabular-nums opacity-60">
-                    {row.unit_price_usd != null ? `$${row.unit_price_usd.toFixed(2)}` : '—'}
+                    {fmtPrice(row.unit_price_usd)}
                   </td>
                 )}
                 {hasPricing && (
                   <td class="text-right tabular-nums">
-                    {row.unit_price_usd != null
-                      ? `$${(row.unit_price_usd * row.qty).toFixed(2)}`
-                      : '—'}
+                    {row.unit_price_usd != null ? fmtPrice(row.unit_price_usd * row.qty) : '—'}
                   </td>
                 )}
                 {hasStock && (
