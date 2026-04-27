@@ -70,6 +70,9 @@ pub fn heuristic(
 #[derive(Debug, Clone)]
 pub struct Path {
     pub states: Vec<State>,
+    /// Per-transition via padstack. `via_padstacks[i]` describes the edge from
+    /// `states[i]` to `states[i + 1]`; `None` means an on-layer trace edge.
+    pub via_padstacks: Vec<Option<u32>>,
     pub g_cost: f64,
 }
 
@@ -142,12 +145,13 @@ pub fn search_biased(
     if start == goal {
         return Some(Path {
             states: vec![start],
+            via_padstacks: Vec::new(),
             g_cost: 0.0,
         });
     }
 
     let mut g_score: HashMap<State, f64> = HashMap::new();
-    let mut came_from: HashMap<State, State> = HashMap::new();
+    let mut came_from: HashMap<State, (State, Option<u32>)> = HashMap::new();
     let mut prev_dir: HashMap<State, Option<(i8, i8)>> = HashMap::new();
     let mut open: BinaryHeap<Reverse<HeapEntry>> = BinaryHeap::new();
 
@@ -194,7 +198,7 @@ pub fn search_biased(
             let tentative = cur_g + (base_edge_cost - reward).max(edge.cost * 0.2);
             if tentative < *g_score.get(&nb_state).unwrap_or(&f64::INFINITY) {
                 g_score.insert(nb_state, tentative);
-                came_from.insert(nb_state, cur);
+                came_from.insert(nb_state, (cur, None));
                 prev_dir.insert(nb_state, Some(new_dir));
                 let h = heuristic(nb_state, goal_node, goal_layer, &graph.nodes, cost_model);
                 open.push(Reverse(HeapEntry {
@@ -211,7 +215,7 @@ pub fn search_biased(
                 let tentative = cur_g + ve.cost;
                 if tentative < *g_score.get(&nb_state).unwrap_or(&f64::INFINITY) {
                     g_score.insert(nb_state, tentative);
-                    came_from.insert(nb_state, cur);
+                    came_from.insert(nb_state, (cur, Some(ve.padstack_idx)));
                     prev_dir.insert(nb_state, cur_dir);
                     let h = heuristic(nb_state, goal_node, goal_layer, &graph.nodes, cost_model);
                     open.push(Reverse(HeapEntry {
@@ -270,18 +274,25 @@ fn reference_edge_reward(
 
 fn reconstruct_path(
     goal: State,
-    came_from: &HashMap<State, State>,
+    came_from: &HashMap<State, (State, Option<u32>)>,
     g_score: &HashMap<State, f64>,
 ) -> Path {
     let mut states = vec![goal];
+    let mut via_padstacks_rev = Vec::new();
     let mut cur = goal;
-    while let Some(&prev) = came_from.get(&cur) {
+    while let Some(&(prev, via_padstack)) = came_from.get(&cur) {
         states.push(prev);
+        via_padstacks_rev.push(via_padstack);
         cur = prev;
     }
     states.reverse();
+    via_padstacks_rev.reverse();
     let g_cost = *g_score.get(&goal).unwrap_or(&0.0);
-    Path { states, g_cost }
+    Path {
+        states,
+        via_padstacks: via_padstacks_rev,
+        g_cost,
+    }
 }
 
 fn direction_octant(a: Point, b: Point) -> (i8, i8) {
@@ -334,7 +345,7 @@ pub fn path_to_route(
 ) -> (Route3D, Vec<Via>) {
     let mut segments: Vec<Segment3D> = Vec::new();
     let mut vias: Vec<Via> = Vec::new();
-    for w in path.states.windows(2) {
+    for (edge_idx, w) in path.states.windows(2).enumerate() {
         let (n0, l0) = unpack(w[0]);
         let (n1, l1) = unpack(w[1]);
         if l0 == l1 {
@@ -354,7 +365,12 @@ pub fn path_to_route(
                 y: p.y,
                 from_layer: l0,
                 to_layer: l1,
-                padstack_idx: 0,
+                padstack_idx: path
+                    .via_padstacks
+                    .get(edge_idx)
+                    .copied()
+                    .flatten()
+                    .unwrap_or(0),
             });
         }
     }
@@ -418,7 +434,7 @@ fn point_to_segment_distance(px: f64, py: f64, a: (f64, f64), b: (f64, f64)) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vg_3d::LayerEdge;
+    use crate::vg_3d::{LayerEdge, ViaEdge};
 
     #[test]
     fn biased_search_prefers_reference_corridor_when_costs_tie() {
@@ -475,5 +491,44 @@ mod tests {
         .expect("biased search should find a path");
 
         assert_eq!(state_node(path.states[1]), 2);
+    }
+
+    #[test]
+    fn path_to_route_preserves_selected_via_padstack() {
+        let mut graph = ProductGraph::with_num_layers(3);
+        graph.nodes = vec![Point::new(0.0, 0.0), Point::new(1.0, 0.0)];
+        graph.layer_adj = vec![
+            vec![vec![], vec![]],
+            vec![vec![], vec![]],
+            vec![vec![LayerEdge { to: 1, cost: 1.0 }], vec![]],
+        ];
+        graph.via_edges.insert(
+            (0, 0),
+            vec![ViaEdge {
+                to_layer: 2,
+                padstack_idx: 1,
+                cost: 1.0,
+            }],
+        );
+        let cost_model = CostModel {
+            layer_trace_cost: vec![10.0, 10.0, 1.0],
+            via_cost: vec![
+                vec![0.0, 5.0, 1.0],
+                vec![5.0, 0.0, 5.0],
+                vec![1.0, 5.0, 0.0],
+            ],
+            bga_via_discount: 1.0,
+            power_via_discount: 1.0,
+            bend_cost_45: 0.0,
+            bend_cost_90: 0.0,
+            negotiation_multiplier: 1.0,
+        };
+
+        let path = search(&graph, 0, 0, 1, 2, &cost_model, None, 0.0)
+            .expect("via path should route on layer 2");
+        let (_route, vias) = path_to_route(&path, &graph, "N", 0.1);
+
+        assert_eq!(vias.len(), 1);
+        assert_eq!(vias[0].padstack_idx, 1);
     }
 }

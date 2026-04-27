@@ -7705,21 +7705,28 @@ fn extend_route_results_from_route3d(
     }
 
     for via in vias {
-        let (diameter, drill) = config
+        let padstack = config
             .stackup
             .padstacks
-            .get(via.padstack_idx as usize)
+            .get(via.padstack_idx as usize);
+        let (diameter, drill) = padstack
             .map(|padstack| (padstack.pad_diameter, padstack.drill))
             .unwrap_or((config.via_diameter, config.via_drill));
+        let physical_from_layer = padstack
+            .map(|padstack| padstack.from_layer)
+            .unwrap_or(via.from_layer);
+        let physical_to_layer = padstack
+            .map(|padstack| padstack.to_layer)
+            .unwrap_or(via.to_layer);
         let from_name = sig_layers
-            .get(via.from_layer as usize)
+            .get(physical_from_layer as usize)
             .cloned()
             .unwrap_or_default();
         let to_name = sig_layers
-            .get(via.to_layer as usize)
+            .get(physical_to_layer as usize)
             .cloned()
             .unwrap_or_default();
-        let (l1, l2) = if via.from_layer <= via.to_layer {
+        let (l1, l2) = if physical_from_layer <= physical_to_layer {
             (from_name, to_name)
         } else {
             (to_name, from_name)
@@ -12497,6 +12504,61 @@ mod tests {
             "expected candidate to reject foreign via collision: {:?}",
             rejection
         );
+    }
+
+    #[test]
+    fn route3d_export_uses_selected_padstack_physical_span() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: vec![
+                crate::geometry::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.23,
+                    drill: 0.10,
+                    clearance: 0.07,
+                },
+                crate::geometry::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 2,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+            ],
+        };
+        let route3d = Route3D {
+            net_name: "N1".to_string(),
+            segments: Vec::new(),
+            width: 0.1,
+        };
+        let vias = vec![Via {
+            net_name: "N1".to_string(),
+            x: 1.0,
+            y: 2.0,
+            from_layer: 1,
+            to_layer: 2,
+            padstack_idx: 1,
+        }];
+        let mut routes = Vec::new();
+        let mut via_results = Vec::new();
+
+        extend_route_results_from_route3d(
+            "N1",
+            &route3d,
+            &vias,
+            &config,
+            &mut routes,
+            &mut via_results,
+        );
+
+        assert!(routes.is_empty());
+        assert_eq!(via_results.len(), 1);
+        assert_eq!(via_results[0].diameter, 0.45);
+        assert_eq!(via_results[0].drill, 0.20);
+        assert_eq!(via_results[0].layers, ("F.Cu".to_string(), "B.Cu".to_string()));
     }
 
     #[test]

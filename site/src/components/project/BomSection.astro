@@ -48,9 +48,12 @@ function fmtPrice(p: number | null | undefined): string {
           <strong class="text-primary" id="bom-comp-count">{project.bom.reduce((s, r) => s + r.qty, 0)}</strong> components
           {hasPricing && (<>{' · '}Total <strong class="text-primary" id="bom-total">${total.toFixed(2)}</strong></>)}
         </div>
-        <button id="bom-csv-export" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] px-2 py-1 border border-base-300 hover:border-primary hover:text-primary transition-colors">
-          ↓ CSV
-        </button>
+        <div class="flex items-center gap-3">
+          <span class="hidden sm:inline text-[0.5rem] uppercase tracking-[0.15em] opacity-40">Hover row → component highlights on board</span>
+          <button id="bom-csv-export" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] px-2 py-1 border border-base-300 hover:border-primary hover:text-primary transition-colors" title="Download BOM as CSV">
+            ↓ CSV
+          </button>
+        </div>
       </div>
       {categories.length > 1 && (
         <div class="flex flex-wrap gap-1 mb-3">
@@ -116,13 +119,43 @@ function fmtPrice(p: number | null | undefined): string {
                     ) : (<span class="opacity-30">—</span>)}
                   </td>
                 )}
-                <td class="text-[0.6rem] space-x-2">
+                <td class="text-[0.55rem] font-bold uppercase tracking-[0.1em] whitespace-nowrap">
                   {row.datasheet && (
-                    <a href={row.datasheet} class="text-primary hover:underline" data-datasheet={row.datasheet} data-datasheet-mpn={row.mpn}>DS</a>
+                    <a
+                      href={row.datasheet}
+                      class="inline-block px-1.5 py-0.5 mr-1 border border-primary/40 text-primary hover:bg-primary hover:text-base-100 transition-colors"
+                      data-datasheet={row.datasheet}
+                      data-datasheet-mpn={row.mpn}
+                      title={`View ${row.mpn} datasheet`}
+                    >DS</a>
                   )}
-                  {row.mouser && <a href={row.mouser} class="text-primary hover:underline">M</a>}
-                  {row.digikey && <a href={row.digikey} class="text-primary hover:underline">D</a>}
-                  {row.lcsc && <a href={row.lcsc} class="text-primary hover:underline">L</a>}
+                  {row.lcsc && (
+                    <a
+                      href={row.lcsc}
+                      class="inline-block px-1.5 py-0.5 mr-1 border border-base-300 opacity-60 hover:opacity-100 hover:border-primary hover:text-primary transition-colors"
+                      title="LCSC product page"
+                      target="_blank"
+                      rel="noopener"
+                    >LCSC</a>
+                  )}
+                  {row.digikey && (
+                    <a
+                      href={row.digikey}
+                      class="inline-block px-1.5 py-0.5 mr-1 border border-base-300 opacity-60 hover:opacity-100 hover:border-primary hover:text-primary transition-colors"
+                      title="DigiKey product page"
+                      target="_blank"
+                      rel="noopener"
+                    >DK</a>
+                  )}
+                  {row.mouser && (
+                    <a
+                      href={row.mouser}
+                      class="inline-block px-1.5 py-0.5 mr-1 border border-base-300 opacity-60 hover:opacity-100 hover:border-primary hover:text-primary transition-colors"
+                      title="Mouser product page"
+                      target="_blank"
+                      rel="noopener"
+                    >MOU</a>
+                  )}
                 </td>
               </tr>
             ))}

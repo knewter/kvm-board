@@ -15,18 +15,31 @@ const sheets = project.wiring?.sheets ?? [];
     </div>
   ) : (
     <>
-      {project.wiring?.notes && (
-        <p class="text-xs font-light opacity-50 mb-4">{project.wiring.notes}</p>
-      )}
-      <div class="grid grid-cols-1 sm:grid-cols-2 border border-base-300">
+      <div class="flex items-start justify-between mb-4 gap-4 flex-wrap">
+        {project.wiring?.notes ? (
+          <p class="text-xs font-light opacity-50 max-w-[640px]">{project.wiring.notes}</p>
+        ) : <span></span>}
+        <div class="text-[0.55rem] uppercase tracking-[0.15em] opacity-50 flex items-center gap-2 whitespace-nowrap">
+          <span class="font-mono text-primary">{sheets.length}</span> sheet{sheets.length === 1 ? '' : 's'}
+          <span class="opacity-30">·</span>
+          <span class="opacity-60">click to open</span>
+          <span class="opacity-30 hidden md:inline">·</span>
+          <span class="opacity-60 hidden md:inline">hover refdes for net trace</span>
+        </div>
+      </div>
+      <div class={`grid ${sheets.length === 1 ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} border border-base-300`}>
         {sheets.map((s, i) => (
           <button
-            class="border-b border-r border-base-300 overflow-hidden cursor-zoom-in bg-transparent p-0 text-left wiring-thumb"
+            class="group relative border-b border-r border-base-300 overflow-hidden cursor-zoom-in bg-transparent p-0 text-left wiring-thumb"
             data-index={i}
             data-src={s.src ?? `/schematics/${s.file}.svg`}
             data-name={s.name}
+            aria-label={`Open ${s.name} schematic in viewer`}
           >
-            <div class="p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-40 border-b border-base-300">{s.name}</div>
+            <div class="flex items-center justify-between p-2 px-3 text-[0.55rem] font-semibold uppercase tracking-[0.1em] opacity-50 border-b border-base-300 group-hover:opacity-100 transition-opacity">
+              <span class="truncate">{s.name}</span>
+              <span class="font-mono text-[0.5rem] opacity-50 group-hover:opacity-100 group-hover:text-primary transition-opacity ml-2">⤢ EXPAND</span>
+            </div>
             <img src={`${s.src ?? `/schematics/${s.file}.svg`}`} alt={s.name} loading="lazy" class="w-full block bg-white" />
           </button>
         ))}
@@ -85,41 +98,78 @@ const sheets = project.wiring?.sheets ?? [];
             }
           }
 
+          // Event delegation: each refdes is represented by TWO elements
+          // (an invisible hit-rect + the visible glyph <g>). Both carry
+          // data-ref="REF". We listen on the SVG root and walk up from
+          // e.target to find the nearest data-ref ancestor — that way
+          // hovering over the actual glyph strokes works too.
           function attachRefHandlers(svg) {
-            const targets = svg.querySelectorAll('[data-ref]');
+            // Pin labels (P1, P2, …) share the data-ref namespace with real
+            // component refdes. They aren't BOM rows or PCB components, so
+            // skip them — otherwise hover paints them but the BOM/PCB never
+            // responds, which feels broken.
+            const isComponentRef = function(r) { return r && !/^P\d+$/.test(r); };
             const byRef = {};
-            targets.forEach(function(el) {
-              byRef[el.dataset.ref] = byRef[el.dataset.ref] || [];
-              byRef[el.dataset.ref].push(el);
+            svg.querySelectorAll('[data-ref]').forEach(function(el) {
+              const r = el.dataset.ref;
+              if (!isComponentRef(r)) return;
+              (byRef[r] = byRef[r] || []).push(el);
+              el.style.cursor = 'pointer';
             });
-            targets.forEach(function(el) {
-              el.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const ref = el.dataset.ref;
-                dialog.close();
-                window.dispatchEvent(new CustomEvent('schematic-ref-click', { detail: { ref: ref } }));
-              });
-              el.addEventListener('mouseenter', function() {
-                const ref = el.dataset.ref;
-                const myNets = nets[ref] || [];
-                const peers = new Set([ref]);
-                for (const n of myNets) {
-                  for (const r of (netToRefs[n] || [])) peers.add(r);
+
+            function nearestRef(node) {
+              while (node && node !== svg) {
+                if (node.getAttribute && node.getAttribute('data-ref')) {
+                  const r = node.getAttribute('data-ref');
+                  if (isComponentRef(r)) return r;
                 }
-                peers.forEach(function(r) {
-                  (byRef[r] || []).forEach(function(t) {
-                    t.classList.add(r === ref ? 'sch-ref-self' : 'sch-ref-peer');
-                  });
+                node = node.parentNode;
+              }
+              return null;
+            }
+
+            function paintHover(ref) {
+              const myNets = nets[ref] || [];
+              const peers = new Set([ref]);
+              for (const n of myNets) for (const r of (netToRefs[n] || [])) peers.add(r);
+              peers.forEach(function(r) {
+                (byRef[r] || []).forEach(function(t) {
+                  t.classList.add(r === ref ? 'sch-ref-self' : 'sch-ref-peer');
                 });
-                showNetTooltip(myNets);
               });
-              el.addEventListener('mouseleave', function() {
-                targets.forEach(function(t) {
-                  t.classList.remove('sch-ref-self', 'sch-ref-peer');
-                });
-                hideNetTooltip();
+              showNetTooltip(myNets);
+            }
+            function clearHover() {
+              svg.querySelectorAll('.sch-ref-self,.sch-ref-peer').forEach(function(t) {
+                t.classList.remove('sch-ref-self', 'sch-ref-peer');
               });
+              hideNetTooltip();
+            }
+
+            let currentRef = null;
+            svg.addEventListener('mouseover', function(e) {
+              const ref = nearestRef(e.target);
+              if (ref && ref !== currentRef) {
+                if (currentRef) clearHover();
+                currentRef = ref;
+                paintHover(ref);
+              }
+            });
+            svg.addEventListener('mouseout', function(e) {
+              const next = nearestRef(e.relatedTarget);
+              if (next !== currentRef) {
+                clearHover();
+                currentRef = next;
+                if (next) paintHover(next);
+              }
+            });
+            svg.addEventListener('click', function(e) {
+              const ref = nearestRef(e.target);
+              if (!ref) return;
+              e.preventDefault();
+              e.stopPropagation();
+              dialog.close();
+              window.dispatchEvent(new CustomEvent('schematic-ref-click', { detail: { ref: ref } }));
             });
           }
 

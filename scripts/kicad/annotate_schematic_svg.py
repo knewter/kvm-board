@@ -24,6 +24,7 @@ REFDES = re.compile(r'^[A-Z]+\d+$')
 TEXT_RE = re.compile(
     r'<text\s+x="([-\d.]+)"\s+y="([-\d.]+)"\s+'
     r'textLength="([-\d.]+)"\s+font-size="([-\d.]+)"[^>]*>([^<]+)</text>'
+    r'\s*(<g\s+class="stroked-text">)'  # capture the immediately following stroked group too
 )
 ANNOTATED_MARK = "<!-- annotate_schematic_svg: refs -->"
 
@@ -32,14 +33,26 @@ def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
     if ANNOTATED_MARK in svg_text:
         if not force:
             return svg_text, 0
-        # Strip prior annotation: the <style> + marker, plus all sch-ref-target rects
+        # Strip prior annotation: <style> + marker, hit rects, and any
+        # data-ref attributes on stroked-text groups (we'll re-add them).
         svg_text = re.sub(r'<style>[^<]*sch-ref-target[^<]*</style><!--[^>]*-->', '', svg_text)
         svg_text = re.sub(r'<rect class="sch-ref-target"[^/]*/>', '', svg_text)
+        svg_text = re.sub(
+            r'<g class="stroked-text sch-ref-glyph" data-ref="[^"]*" style="[^"]*">',
+            '<g class="stroked-text">',
+            svg_text,
+        )
 
     seen: set[tuple[str, str, str]] = set()  # (ref, x, y) dedupe
+    # We do TWO inserts per match: a hit-rect BEFORE the invisible <text> (so
+    # it sits beneath the visible glyph and catches hovers in the surrounding
+    # padding) and a `data-ref` attribute injected into the immediately
+    # following <g class="stroked-text"> (so hovers ON the visible glyph
+    # bubble up to a tagged ancestor too).
     inserts: list[tuple[int, str]] = []
+    g_replacements: list[tuple[int, int, str]] = []
     for m in TEXT_RE.finditer(svg_text):
-        x, y, tlen, fsize, text = m.groups()
+        x, y, tlen, fsize, text, g_open = m.groups()
         text = text.strip()
         if not REFDES.match(text):
             continue
@@ -47,9 +60,10 @@ def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
         if key in seen:
             continue
         seen.add(key)
-        # Click target sized 4× the visible label (works for both R0402 + IC bodies)
-        cw = float(tlen) * 4.0 + 4.0
-        ch = float(fsize) * 4.0 + 4.0
+        pad_x = float(fsize) * 0.5
+        pad_y = float(fsize) * 0.4
+        cw = float(tlen) + 2 * pad_x
+        ch = float(fsize) * 1.4 + 2 * pad_y
         cx = float(x)
         cy = float(y)
         rect = (
@@ -61,32 +75,56 @@ def annotate(svg_text: str, force: bool = False) -> tuple[str, int]:
         )
         inserts.append((m.start(), rect))
 
+        # Replace the captured `<g class="stroked-text">` opener with one
+        # that also carries data-ref + cursor.
+        g_open_start = m.start(6)
+        g_open_end = m.end(6)
+        new_g = (
+            f'<g class="stroked-text sch-ref-glyph" data-ref="{text}" '
+            f'style="cursor:pointer;">'
+        )
+        g_replacements.append((g_open_start, g_open_end, new_g))
+
     if not inserts:
         return svg_text, 0
 
-    # Insert in reverse so offsets remain valid
-    parts: list[str] = []
-    last = 0
+    # Apply both kinds of edits in a single linear pass. Replacements (g_open)
+    # take priority at their position; rect inserts go before the text element.
+    edits = []
     for pos, rect in inserts:
-        parts.append(svg_text[last:pos])
-        parts.append(rect)
-        last = pos
-    parts.append(svg_text[last:])
+        edits.append((pos, pos, rect))            # insertion (start == end)
+    for s, e, repl in g_replacements:
+        edits.append((s, e, repl))
+    edits.sort(key=lambda x: (x[0], x[1]))
+
+    parts: list[str] = []
+    cursor = 0
+    for s, e, repl in edits:
+        parts.append(svg_text[cursor:s])
+        parts.append(repl)
+        cursor = e
+    parts.append(svg_text[cursor:])
     out = "".join(parts)
 
-    # Also drop a stylesheet so highlighted refs are visible.
-    # `.sch-ref-self` = ref the cursor is over (yellow). `.sch-ref-peer` = a
-    # ref that shares at least one net with the hovered ref (cyan tint).
+    # Highlight styles: hit rect (sch-ref-target) gets a yellow fill on hover;
+    # the visible glyph group (sch-ref-glyph) gets coloured strokes so the
+    # path itself recolours when a peer net match lights it up.
     style = (
         '<style>'
         '.sch-ref-target { transition: fill 0.12s, stroke 0.12s; }'
-        '.sch-ref-target:hover, .sch-ref-target.sch-ref-self {'
+        '.sch-ref-target.sch-ref-self {'
         '  fill: #ffeb3b !important; fill-opacity: 0.32 !important;'
         '  stroke: #ffeb3b; stroke-opacity: 0.6; stroke-width: 0.5;'
         '}'
         '.sch-ref-target.sch-ref-peer {'
         '  fill: #6cf !important; fill-opacity: 0.22 !important;'
         '  stroke: #6cf; stroke-opacity: 0.5; stroke-width: 0.4;'
+        '}'
+        '.sch-ref-glyph.sch-ref-self path {'
+        '  stroke: #c47a00 !important;'
+        '}'
+        '.sch-ref-glyph.sch-ref-peer path {'
+        '  stroke: #2284c0 !important;'
         '}'
         '</style>'
     )

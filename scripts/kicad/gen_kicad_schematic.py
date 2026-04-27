@@ -350,6 +350,68 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
         for ax, ay, side, pin_num in abs_pins:
             pin_lookup[f"{ref}.{pin_num}"] = (ax, ay, side)
 
+    # ── Build wire segments for non-power, non-port nets ─────────────
+    # For each net with multiple pins (and which isn't a power/ground/port
+    # net handled by a symbol), connect the pins with an L-shaped wire
+    # routed via a per-net junction point. The labels (added below) stay
+    # too so connectivity is doubly documented.
+    wire_blocks: list[str] = []
+    junction_blocks: list[str] = []
+
+    def add_wire(x1: float, y1: float, x2: float, y2: float):
+        if abs(x1 - x2) < 1e-3 and abs(y1 - y2) < 1e-3:
+            return
+        u = uid()
+        wire_blocks.append(
+            f'  (wire (pts (xy {x1:.3f} {y1:.3f}) (xy {x2:.3f} {y2:.3f})) '
+            f'(stroke (width 0) (type default)) (uuid "{u}"))'
+        )
+
+    def add_junction(x: float, y: float):
+        u = uid()
+        junction_blocks.append(
+            f'  (junction (at {x:.3f} {y:.3f}) (diameter 0.9144) '
+            f'(color 0 0 0 0) (uuid "{u}"))'
+        )
+
+    def stub_endpoint(ax: float, ay: float, side: str, length: float = 2.54):
+        """Return the point a short stub away from the pin in its outward side direction."""
+        if side == 'L': return (ax - length, ay)
+        if side == 'R': return (ax + length, ay)
+        if side == 'U': return (ax, ay - length)
+        if side == 'D': return (ax, ay + length)
+        return (ax, ay)
+
+    for net in nets:
+        port = net.get('port', '')
+        net_name = net.get('name', '')
+        label_name = port if port else net_name
+        is_power = label_name == 'GND' or label_name.startswith('+')
+        if is_power or port:
+            # Power gets symbols. Port-bound nets stay label-only (cross-sheet).
+            continue
+        net_pins = [p for p in net.get('pins', []) if p in pin_lookup]
+        if len(net_pins) < 2:
+            continue
+        # Compute the junction point: mean of all pin endpoints, rounded to
+        # the 1.27mm KiCad grid.
+        endpoints = []
+        for p in net_pins:
+            ax, ay, side = pin_lookup[p]
+            sx, sy = stub_endpoint(ax, ay, side, length=2.54)
+            endpoints.append((ax, ay, side, sx, sy))
+        cx = round(sum(e[3] for e in endpoints) / len(endpoints) / 1.27) * 1.27
+        cy = round(sum(e[4] for e in endpoints) / len(endpoints) / 1.27) * 1.27
+        for ax, ay, side, sx, sy in endpoints:
+            # 1) short stub from pin in the outward direction
+            add_wire(ax, ay, sx, sy)
+            # 2) L-bend from stub end to junction (horizontal first, then vertical)
+            add_wire(sx, sy, cx, sy)
+            add_wire(cx, sy, cx, cy)
+        # Junction dot at the centroid (only useful for 3+ pin nets)
+        if len(endpoints) >= 3:
+            add_junction(cx, cy)
+
     # Build labels for nets
     label_blocks: list[str] = []
     power_port_blocks: list[str] = []
@@ -442,6 +504,8 @@ def build_schematic(sub: dict, sheet_name: str) -> str:
   )
 {lib_block}
 {chr(10).join(instance_blocks)}
+{chr(10).join(wire_blocks)}
+{chr(10).join(junction_blocks)}
 {chr(10).join(power_port_blocks)}
 {chr(10).join(label_blocks)}
   (sheet_instances

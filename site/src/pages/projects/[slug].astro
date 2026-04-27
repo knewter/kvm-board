@@ -178,20 +178,23 @@ const jsonLd = {
     </div>
   </div>
 
-  {/* Scroll-spy for section nav */}
+  {/* Scroll-spy for section nav — derive ids from rendered nav links so
+      project-specific extras (e.g. extras-software on kvm-board) auto-track. */}
   <script is:inline>
     (function() {
-      const sectionIds = ['info','bom','wiring','mech','instructions'];
-      const links = sectionIds.map(id => ({ id, el: document.querySelector('[data-nav-id="' + id + '"]') }));
+      const links = Array.from(document.querySelectorAll('[data-nav-id]')).map(function(el) {
+        return { id: el.getAttribute('data-nav-id'), el: el };
+      });
+      const sectionIds = links.map(function(l) { return l.id; });
+      if (!sectionIds.length) return;
       function update() {
-        const y = window.scrollY + 120;
+        const y = window.scrollY + 140;
         let active = sectionIds[0];
         for (const id of sectionIds) {
           const sec = document.getElementById(id);
           if (sec && sec.offsetTop <= y) active = id;
         }
         for (const { id, el } of links) {
-          if (!el) continue;
           if (id === active) el.setAttribute('data-active-section', '');
           else el.removeAttribute('data-active-section');
         }
