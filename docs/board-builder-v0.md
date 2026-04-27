@@ -23,3 +23,8 @@ Then open the Astro site at `/builder`. The daemon listens on
   session-local DesignGraph TOML under `.board-builder/sessions/<id>/design`.
 - Pipeline execution is available as an explicit local action. It writes outputs
   inside the same session directory and does not publish into `hardware/design`.
+- Pipeline renders, DRC output, router failures, GLB, and TurboCase artifacts
+  are served back through the daemon as session artifacts for the `/builder`
+  preview.
+- Follow-up messages reuse the same Codex thread and revise the current board
+  intent. Regenerate TOML and rerun the pipeline after an intent tweak.

@@ -41,6 +41,17 @@ import Layout from '../layouts/Layout.astro';
         </div>
 
         <div class="p-4 border-b border-base-300">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Tweak</div>
+          <textarea
+            id="followup"
+            class="textarea textarea-bordered w-full h-24 text-sm leading-relaxed resize-none bg-base-200"
+            spellcheck="false"
+            placeholder="move the USB-C connector to the top edge and make the board wider"
+          ></textarea>
+          <button id="send-followup" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold w-full mt-2" disabled>Send Tweak</button>
+        </div>
+
+        <div class="p-4 border-b border-base-300">
           <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40 mb-3">Session</div>
           <dl class="grid grid-cols-[80px_1fr] gap-y-2 text-xs">
             <dt class="opacity-40 uppercase tracking-[0.12em] text-[0.55rem] font-bold">ID</dt>
@@ -66,6 +77,17 @@ import Layout from '../layouts/Layout.astro';
       <section class="bg-base-100 border border-base-300 min-h-[620px] flex flex-col">
         <div class="p-4 border-b border-base-300 flex items-center justify-between gap-3">
           <div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40">Board Preview</div>
+            <div id="board-preview-meta" class="text-[0.62rem] opacity-40 mt-1">no board</div>
+          </div>
+          <div id="drc-summary" class="text-[0.6rem] font-mono opacity-50"></div>
+        </div>
+        <div id="board-preview" class="min-h-[260px] bg-base-300/30 border-b border-base-300 flex items-center justify-center p-4">
+          <div class="text-xs font-mono opacity-35">No pipeline render yet.</div>
+        </div>
+
+        <div class="p-4 border-b border-base-300 flex items-center justify-between gap-3">
+          <div>
             <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40">Codex Intent</div>
             <div class="text-[0.62rem] opacity-40 mt-1">app-server transcript and parsed board intent</div>
           </div>
@@ -73,8 +95,8 @@ import Layout from '../layouts/Layout.astro';
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-2 min-h-0 flex-1">
           <div class="border-b lg:border-b-0 lg:border-r border-base-300 min-h-[300px] flex flex-col">
-            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Transcript</div>
-            <pre id="agent" class="m-0 p-4 text-xs leading-relaxed whitespace-pre-wrap overflow-y-auto flex-1 bg-base-300/30"></pre>
+            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Conversation</div>
+            <div id="conversation" class="p-4 text-xs leading-relaxed overflow-y-auto flex-1 bg-base-300/30 space-y-3"></div>
           </div>
           <div class="min-h-[300px] flex flex-col">
             <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Intent JSON</div>
@@ -120,8 +142,9 @@ import Layout from '../layouts/Layout.astro';
     const statusEl = $('builder-status');
     const pulseEl = $('builder-pulse');
     const logEl = $('log');
-    const agentEl = $('agent');
+    const conversationEl = $('conversation');
     const intentEl = $('intent');
+    const boardPreviewEl = $('board-preview');
 
     function setStatus(ok, text) {
       pulseEl.dataset.ready = ok ? 'true' : 'false';
@@ -144,6 +167,107 @@ import Layout from '../layouts/Layout.astro';
       return res.json();
     }
 
+    function artifactUrl(artifact) {
+      return artifact?.url ? API + artifact.url : '';
+    }
+
+    function artifactByName(session, names) {
+      const wanted = new Set(names);
+      return (session?.artifacts || []).find((artifact) => wanted.has(artifact.name) && artifact.exists);
+    }
+
+    function renderConversation(session) {
+      conversationEl.innerHTML = '';
+      const messages = session?.conversation?.length
+        ? session.conversation
+        : (session?.agentText ? [{ role: 'assistant', text: session.agentText }] : []);
+      for (const message of messages) {
+        const row = document.createElement('div');
+        row.className = 'border border-base-300 bg-base-100/60 p-3';
+        const role = document.createElement('div');
+        role.className = 'text-[0.52rem] font-bold uppercase tracking-[0.15em] opacity-35 mb-2';
+        role.textContent = message.role || 'assistant';
+        const text = document.createElement('pre');
+        text.className = 'm-0 whitespace-pre-wrap font-mono text-[0.68rem] leading-relaxed opacity-75';
+        text.textContent = message.text || '';
+        row.append(role, text);
+        conversationEl.appendChild(row);
+      }
+      conversationEl.scrollTop = conversationEl.scrollHeight;
+    }
+
+    async function renderDrcSummary(session) {
+      const summary = $('drc-summary');
+      summary.textContent = '';
+      const drc = artifactByName(session, ['drc-results.json', `${session?.design?.slug || 'board'}.drc.json`])
+        || (session?.artifacts || []).find((artifact) => artifact.kind === 'drc' && artifact.exists);
+      if (!drc) return;
+      try {
+        const data = await fetch(artifactUrl(drc) + `?t=${Date.now()}`).then((r) => r.json());
+        const violations = data.violations || data.items || [];
+        const shorts = JSON.stringify(data).match(/short/gi)?.length ?? 0;
+        summary.textContent = Array.isArray(violations)
+          ? `${violations.length} DRC items`
+          : `${shorts} short refs`;
+      } catch {
+        summary.textContent = 'DRC ready';
+      }
+    }
+
+    function renderBoardPreview(session) {
+      $('drc-summary').textContent = '';
+      const render = artifactByName(session, ['pipeline-render.svg', 'pcb-all-layers.svg', 'pcb-top.svg']);
+      const top3d = artifactByName(session, ['pcb-3d-top.png']);
+      const glb = artifactByName(session, [`${session?.design?.slug || ''}.glb`]);
+      $('board-preview-meta').textContent = session?.pipeline
+        ? `${session.pipeline.status}${session.pipelineStale ? ' · stale' : ''}`
+        : 'no board';
+      boardPreviewEl.innerHTML = '';
+      if (!render && !top3d) {
+        const empty = document.createElement('div');
+        empty.className = 'text-xs font-mono opacity-35';
+        empty.textContent = session?.pipeline?.status === 'running' ? 'Rendering...' : 'No pipeline render yet.';
+        boardPreviewEl.appendChild(empty);
+        return;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'grid grid-cols-1 xl:grid-cols-2 gap-3 w-full items-center';
+      if (render) {
+        const panel = document.createElement('a');
+        panel.href = artifactUrl(render);
+        panel.target = '_blank';
+        panel.className = 'block bg-base-100 border border-base-300 p-3 min-h-[230px]';
+        const img = document.createElement('img');
+        img.src = artifactUrl(render) + `?t=${Date.now()}`;
+        img.alt = 'Generated PCB render';
+        img.className = 'w-full h-[230px] object-contain';
+        panel.appendChild(img);
+        wrap.appendChild(panel);
+      }
+      if (top3d) {
+        const panel = document.createElement('a');
+        panel.href = artifactUrl(top3d);
+        panel.target = '_blank';
+        panel.className = 'block bg-base-100 border border-base-300 p-3 min-h-[230px]';
+        const img = document.createElement('img');
+        img.src = artifactUrl(top3d) + `?t=${Date.now()}`;
+        img.alt = 'Generated PCB 3D render';
+        img.className = 'w-full h-[230px] object-contain';
+        panel.appendChild(img);
+        wrap.appendChild(panel);
+      }
+      if (glb) {
+        const link = document.createElement('a');
+        link.href = artifactUrl(glb);
+        link.target = '_blank';
+        link.className = 'text-[0.55rem] font-bold uppercase tracking-[0.14em] text-primary/70 hover:text-primary';
+        link.textContent = 'GLB';
+        $('board-preview-meta').append(' · ', link);
+      }
+      boardPreviewEl.appendChild(wrap);
+      renderDrcSummary(session);
+    }
+
     async function refreshHealth() {
       try {
         const data = await getJson('/api/health');
@@ -162,16 +286,29 @@ import Layout from '../layouts/Layout.astro';
       $('session-id').textContent = session?.id || '—';
       $('session-phase').textContent = session ? `${session.phase} / ${session.status}` : '—';
       $('session-dir').textContent = session?.dir || '—';
-      agentEl.textContent = session?.agentText || '';
       intentEl.textContent = session?.intent ? JSON.stringify(session.intent, null, 2) : '';
       $('generate-design').disabled = !session?.intent;
       $('run-pipeline').disabled = !session?.design || session?.pipeline?.status === 'running';
+      $('send-followup').disabled = !session?.id
+        || (session?.phase === 'agent' && session?.status === 'running')
+        || session?.pipeline?.status === 'running';
+      renderConversation(session);
+      renderBoardPreview(session);
       const artifacts = $('artifacts');
       artifacts.innerHTML = '';
       for (const artifact of session?.artifacts || []) {
         const row = document.createElement('div');
         row.className = 'truncate';
-        row.textContent = `${artifact.kind}: ${artifact.path}`;
+        const link = document.createElement(artifact.exists ? 'a' : 'span');
+        link.textContent = `${artifact.kind}: ${artifact.label || artifact.name}`;
+        if (artifact.exists) {
+          link.href = artifactUrl(artifact);
+          link.target = '_blank';
+          link.className = 'hover:text-primary';
+        } else {
+          link.className = 'opacity-40';
+        }
+        row.appendChild(link);
         artifacts.appendChild(row);
       }
       logEl.innerHTML = '';
@@ -188,8 +325,17 @@ import Layout from '../layouts/Layout.astro';
       });
       events.addEventListener('agent-delta', (event) => {
         const data = JSON.parse(event.data);
-        agentEl.textContent = data.text;
-        agentEl.scrollTop = agentEl.scrollHeight;
+        if (currentSession) {
+          currentSession.agentText = data.text;
+          currentSession.conversation ||= [];
+          let message = currentSession.conversation[currentSession.conversation.length - 1];
+          if (!message || message.role !== 'assistant') {
+            message = { role: 'assistant', text: '' };
+            currentSession.conversation.push(message);
+          }
+          message.text = data.text;
+          renderConversation(currentSession);
+        }
       });
     }
 
@@ -205,6 +351,7 @@ import Layout from '../layouts/Layout.astro';
         });
         renderSession(session);
         subscribe(session.id);
+        localStorage.setItem('kvm-builder-session', session.id);
       } catch (err) {
         addLog('error', err.message);
       } finally {
@@ -219,6 +366,9 @@ import Layout from '../layouts/Layout.astro';
         const data = await getJson(`/api/sessions/${currentSession.id}/design`, { method: 'POST' });
         currentSession.design = data.design;
         currentSession.artifacts = data.artifacts;
+        currentSession.designStale = false;
+        currentSession.pipeline = null;
+        currentSession.pipelineStale = false;
         currentSession.phase = 'design';
         currentSession.status = 'design-ready';
         renderSession(currentSession);
@@ -234,6 +384,43 @@ import Layout from '../layouts/Layout.astro';
         await getJson(`/api/sessions/${currentSession.id}/pipeline`, { method: 'POST' });
       } catch (err) {
         addLog('error', err.message);
+      }
+    }
+
+    async function sendFollowup() {
+      if (!currentSession?.id) return;
+      const message = $('followup').value.trim();
+      if (!message) return;
+      $('send-followup').disabled = true;
+      try {
+        const session = await getJson(`/api/sessions/${currentSession.id}/message`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ message }),
+        });
+        $('followup').value = '';
+        renderSession(session);
+      } catch (err) {
+        addLog('error', err.message);
+      } finally {
+        $('send-followup').disabled = false;
+      }
+    }
+
+    async function restoreSession() {
+      let id = localStorage.getItem('kvm-builder-session');
+      try {
+        if (!id) {
+          const data = await getJson('/api/sessions');
+          id = data.sessions?.[0]?.id;
+          if (!id) return;
+        }
+        const session = await getJson(`/api/sessions/${id}`);
+        renderSession(session);
+        subscribe(session.id);
+        localStorage.setItem('kvm-builder-session', session.id);
+      } catch {
+        localStorage.removeItem('kvm-builder-session');
       }
     }
 
@@ -265,6 +452,7 @@ import Layout from '../layouts/Layout.astro';
     $('refresh').addEventListener('click', refreshHealth);
     $('generate-design').addEventListener('click', generateDesign);
     $('run-pipeline').addEventListener('click', runPipeline);
+    $('send-followup').addEventListener('click', sendFollowup);
     $('component-query').addEventListener('input', () => {
       clearTimeout(window.__componentTimer);
       window.__componentTimer = setTimeout(searchComponents, 180);
@@ -272,6 +460,7 @@ import Layout from '../layouts/Layout.astro';
     $('component-type').addEventListener('change', searchComponents);
 
     refreshHealth();
+    restoreSession();
     searchComponents();
     setInterval(refreshHealth, 2500);
   </script>

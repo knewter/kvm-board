@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 
@@ -38,6 +38,79 @@ function json(res, status, data) {
   res.end(body);
 }
 
+function contentTypeFor(path) {
+  switch (extname(path).toLowerCase()) {
+    case '.svg':
+      return 'image/svg+xml; charset=utf-8';
+    case '.png':
+      return 'image/png';
+    case '.glb':
+      return 'model/gltf-binary';
+    case '.json':
+      return 'application/json; charset=utf-8';
+    case '.toml':
+    case '.kicad_pcb':
+    case '.kicad_dru':
+    case '.scad':
+    case '.log':
+    case '.txt':
+      return 'text/plain; charset=utf-8';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
+function isInsideRoot(path, root) {
+  const rel = relative(root, path);
+  return rel && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+function publicArtifact(session, artifact, index) {
+  const exists = artifact?.path ? existsSync(artifact.path) : false;
+  let size = null;
+  if (exists) {
+    try {
+      size = statSync(artifact.path).size;
+    } catch {}
+  }
+  return {
+    ...artifact,
+    name: artifact?.path ? basename(artifact.path) : artifact?.label || `artifact-${index}`,
+    url: `/api/sessions/${session.id}/artifacts/${index}`,
+    exists,
+    size,
+  };
+}
+
+function publicSession(session) {
+  ensureDerivedArtifacts(session);
+  return {
+    ...session,
+    artifacts: (session.artifacts || []).map((artifact, index) => publicArtifact(session, artifact, index)),
+  };
+}
+
+function normalizeSession(session) {
+  session.log ||= [];
+  session.artifacts ||= [];
+  session.conversation ||= [];
+  if (session.prompt && !session.conversation.some((message) => message.role === 'user')) {
+    session.conversation.unshift({
+      role: 'user',
+      text: session.prompt,
+      at: session.createdAt || new Date().toISOString(),
+    });
+  }
+  if (session.agentText && !session.conversation.some((message) => message.role === 'assistant')) {
+    session.conversation.push({
+      role: 'assistant',
+      text: session.agentText,
+      at: session.updatedAt || new Date().toISOString(),
+    });
+  }
+  return session;
+}
+
 function readBody(req) {
   return new Promise((resolveBody, reject) => {
     let data = '';
@@ -69,7 +142,7 @@ function pushEvent(sessionId, event, data) {
 function updateSession(session, patch) {
   Object.assign(session, patch, { updatedAt: new Date().toISOString() });
   writeFileSync(join(session.dir, 'status.json'), JSON.stringify(session, null, 2));
-  pushEvent(session.id, 'status', session);
+  pushEvent(session.id, 'status', publicSession(session));
 }
 
 function appendSessionLog(session, source, text) {
@@ -94,8 +167,11 @@ function makeSession(prompt) {
     agentText: '',
     intent: null,
     design: null,
+    designStale: false,
     pipeline: null,
+    pipelineStale: false,
     artifacts: [],
+    conversation: [{ role: 'user', text: prompt, at: new Date().toISOString() }],
     log: [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -104,6 +180,30 @@ function makeSession(prompt) {
   writeFileSync(join(dir, 'prompt.md'), prompt);
   updateSession(session, {});
   return session;
+}
+
+function loadSessions() {
+  let entries = [];
+  try {
+    entries = readdirSync(sessionRoot);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const dir = join(sessionRoot, entry);
+    const statusPath = join(dir, 'status.json');
+    if (!existsSync(statusPath)) continue;
+    try {
+      const session = normalizeSession(JSON.parse(readFileSync(statusPath, 'utf8')));
+      session.dir = dir;
+      sessions.set(session.id, session);
+    } catch (err) {
+      console.error(`warn: failed to load builder session ${entry}: ${err.message}`);
+    }
+  }
+  if (sessions.size) {
+    console.error(`board-builder: loaded ${sessions.size} saved sessions`);
+  }
 }
 
 function slugify(value, fallback = 'generated-board') {
@@ -597,7 +697,11 @@ function writeGeneratedDesign(session, design) {
     dir: designDir,
     main: mainPath,
     board: design.board,
+    renderDir: join(designDir, 'renders'),
   };
+  session.designStale = false;
+  session.pipeline = null;
+  session.pipelineStale = false;
   session.artifacts = artifacts;
   updateSession(session, { phase: 'design', status: 'design-ready' });
   appendSessionLog(session, 'builder', `generated DesignGraph TOML for ${design.board.slug}`);
@@ -607,6 +711,33 @@ function recordArtifact(session, artifact) {
   if (!existsSync(artifact.path)) return;
   if (session.artifacts.some((existing) => existing.path === artifact.path)) return;
   session.artifacts.push(artifact);
+}
+
+function ensureDerivedArtifacts(session) {
+  if (!session?.design?.dir || !session?.design?.slug) return;
+  const base = join(session.design.dir, session.design.slug);
+  const renderDir = session.design.renderDir || join(session.design.dir, 'renders');
+  const candidates = [
+    { kind: 'pcb', label: 'Generated PCB', path: `${base}.kicad_pcb` },
+    { kind: 'drc', label: 'DRC JSON', path: `${base}.drc.json` },
+    { kind: 'routing', label: 'Router Failures', path: `${base}.router_failures.json` },
+    { kind: 'placement', label: 'Pad Positions', path: `${base}.pad_positions.json` },
+    { kind: 'rules', label: 'Generated Rules', path: `${base}.kicad_dru` },
+    { kind: 'render', label: 'Board Render', path: join(renderDir, 'pipeline-render.svg') },
+    { kind: 'render', label: 'Top Copper', path: join(renderDir, 'pcb-top.svg') },
+    { kind: 'render', label: 'Bottom Copper', path: join(renderDir, 'pcb-bottom.svg') },
+    { kind: 'render', label: 'All Layers', path: join(renderDir, 'pcb-all-layers.svg') },
+    { kind: 'render', label: '3D Top', path: join(renderDir, 'pcb-3d-top.png') },
+    { kind: 'render', label: '3D Bottom', path: join(renderDir, 'pcb-3d-bottom.png') },
+    { kind: 'render', label: '3D Model', path: join(renderDir, `${session.design.slug}.glb`) },
+    { kind: 'drc', label: 'Rendered DRC JSON', path: join(renderDir, 'drc-results.json') },
+    { kind: 'routing', label: 'Rendered Router Failures', path: join(renderDir, 'router-failures.json') },
+    { kind: 'progress', label: 'Pipeline Progress', path: join(renderDir, 'pipeline-progress.json') },
+    { kind: 'enclosure', label: 'Enclosure OpenSCAD', path: join(renderDir, 'enclosure.scad') },
+    { kind: 'enclosure', label: 'Enclosure SVG', path: join(renderDir, 'enclosure.svg') },
+    { kind: 'enclosure', label: 'TurboCase PCB', path: join(renderDir, 'enclosure.turbocase.kicad_pcb') },
+  ];
+  for (const artifact of candidates) recordArtifact(session, artifact);
 }
 
 function runPipeline(session) {
@@ -636,12 +767,8 @@ function runPipeline(session) {
     session.pipeline.status = code === 0 ? 'done' : 'failed';
     session.pipeline.exitCode = code;
     session.pipeline.completedAt = new Date().toISOString();
-    const base = output.replace(/\.kicad_pcb$/, '');
-    recordArtifact(session, { kind: 'pcb', label: 'Generated PCB', path: output });
-    recordArtifact(session, { kind: 'drc', label: 'DRC JSON', path: `${base}.drc.json` });
-    recordArtifact(session, { kind: 'routing', label: 'Router Failures', path: `${base}.router_failures.json` });
-    recordArtifact(session, { kind: 'placement', label: 'Pad Positions', path: `${base}.pad_positions.json` });
-    recordArtifact(session, { kind: 'rules', label: 'Generated Rules', path: `${base}.kicad_dru` });
+    ensureDerivedArtifacts(session);
+    session.pipelineStale = false;
     updateSession(session, { phase: 'pipeline', status: session.pipeline.status });
     appendSessionLog(session, 'pipeline', `exited with code ${code}`);
   });
@@ -927,6 +1054,14 @@ class CodexAppServer {
       for (const session of sessions.values()) {
         if (session.codexThreadId === threadId) {
           session.agentText = this.turnBuffers.get(key);
+          session.activeAssistantTurnId = turnId;
+          let message = session.conversation?.find((item) => item.role === 'assistant' && item.turnId === turnId);
+          if (!message) {
+            session.conversation ||= [];
+            message = { role: 'assistant', text: '', at: new Date().toISOString(), turnId };
+            session.conversation.push(message);
+          }
+          message.text = session.agentText;
           updateSession(session, { phase: 'agent', status: 'running' });
           pushEvent(session.id, 'agent-delta', { delta, text: session.agentText });
         }
@@ -940,11 +1075,22 @@ class CodexAppServer {
         const key = `${threadId}:${turn.id}`;
         const text = this.turnBuffers.get(key) || session.agentText || '';
         session.agentText = text;
+        let message = session.conversation?.find((item) => item.role === 'assistant' && item.turnId === turn.id);
+        if (!message) {
+          session.conversation ||= [];
+          message = { role: 'assistant', text: '', at: new Date().toISOString(), turnId: turn.id };
+          session.conversation.push(message);
+        }
+        message.text = text;
+        message.completedAt = new Date().toISOString();
         const parsed = parseJsonFromText(text);
         if (parsed) {
           session.intent = parsed;
           writeFileSync(join(session.dir, 'intent.json'), JSON.stringify(parsed, null, 2));
+          if (session.design) session.designStale = true;
+          if (session.pipeline) session.pipelineStale = true;
         }
+        session.activeAssistantTurnId = null;
         updateSession(session, {
           phase: parsed ? 'intent' : 'agent-complete',
           status: turn.status === 'failed' ? 'failed' : 'ready',
@@ -993,11 +1139,24 @@ class CodexAppServer {
     return res.thread.id;
   }
 
-  async sendIntentTurn(session, prompt) {
-    const threadId = session.codexThreadId || (await this.startThread(session));
+  async sendIntentTurn(session, prompt, options = {}) {
+    let threadId = session.codexThreadId || (await this.startThread(session));
     const resolverHint = searchComponents({ q: prompt, type: 'all', limit: 16 }).map((item) => item.id);
+    session.conversation ||= [];
+    if (options.followUp) {
+      session.conversation.push({ role: 'user', text: prompt, at: new Date().toISOString() });
+      session.agentText = '';
+      session.activeAssistantTurnId = null;
+      if (session.design) session.designStale = true;
+      if (session.pipeline) session.pipelineStale = true;
+    }
     const inputText = [
-      'Convert this request into board intent JSON.',
+      options.followUp
+        ? 'Revise the existing board intent JSON based on this follow-up. Preserve unchanged requirements.'
+        : 'Convert this request into board intent JSON.',
+      '',
+      options.followUp && session.intent ? `Current board intent:\n${JSON.stringify(session.intent)}` : '',
+      options.followUp && session.design ? `Current generated design slug: ${session.design.slug}` : '',
       '',
       `User request:\n${prompt}`,
       '',
@@ -1005,21 +1164,31 @@ class CodexAppServer {
       '',
       'Return compact JSON matching the schema. Do not include markdown fences.',
     ].join('\n');
-    await this.request('turn/start', {
-      threadId,
-      input: [{ type: 'text', text: inputText, text_elements: [] }],
-      outputSchema: boardIntentSchema,
-      cwd: session.dir,
-      approvalPolicy: 'never',
-      sandboxPolicy: {
-        type: 'workspaceWrite',
-        writableRoots: [session.dir],
-        readOnlyAccess: { type: 'restricted', includePlatformDefaults: true, readableRoots: [repoRoot] },
-        networkAccess: false,
-        excludeTmpdirEnvVar: false,
-        excludeSlashTmp: false,
-      },
-    });
+    const startTurn = (activeThreadId) =>
+      this.request('turn/start', {
+        threadId: activeThreadId,
+        input: [{ type: 'text', text: inputText, text_elements: [] }],
+        outputSchema: boardIntentSchema,
+        cwd: session.dir,
+        approvalPolicy: 'never',
+        sandboxPolicy: {
+          type: 'workspaceWrite',
+          writableRoots: [session.dir],
+          readOnlyAccess: { type: 'restricted', includePlatformDefaults: true, readableRoots: [repoRoot] },
+          networkAccess: false,
+          excludeTmpdirEnvVar: false,
+          excludeSlashTmp: false,
+        },
+      });
+    try {
+      await startTurn(threadId);
+    } catch (err) {
+      if (!/thread not found/i.test(err.message || '')) throw err;
+      appendSessionLog(session, 'codex', 'saved app-server thread was gone; starting a fresh thread');
+      session.codexThreadId = null;
+      threadId = await this.startThread(session);
+      await startTurn(threadId);
+    }
     updateSession(session, { phase: 'agent', status: 'running' });
   }
 
@@ -1043,6 +1212,27 @@ function parseJsonFromText(text) {
       return JSON.parse(trimmed.slice(start, end + 1));
     } catch {}
   }
+  return null;
+}
+
+function sessionArtifactPath(session, artifactIndex) {
+  const artifact = session.artifacts?.[artifactIndex];
+  if (!artifact?.path) return null;
+  const path = isAbsolute(artifact.path) ? resolve(artifact.path) : resolve(session.dir, artifact.path);
+  if (!isInsideRoot(path, session.dir)) return null;
+  return path;
+}
+
+function serveFile(res, path) {
+  if (!existsSync(path)) {
+    return json(res, 404, { error: 'artifact not found' });
+  }
+  res.writeHead(200, {
+    'content-type': contentTypeFor(path),
+    'access-control-allow-origin': '*',
+    'cache-control': 'no-cache',
+  });
+  createReadStream(path).pipe(res);
   return null;
 }
 
@@ -1074,6 +1264,7 @@ const boardIntentSchema = {
 };
 
 const codex = new CodexAppServer();
+loadSessions();
 
 const server = createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return json(res, 204, {});
@@ -1116,14 +1307,62 @@ const server = createServer(async (req, res) => {
         updateSession(session, { phase: 'error', status: 'failed' });
         appendSessionLog(session, 'codex', err.message);
       });
-      return json(res, 201, session);
+      return json(res, 201, publicSession(session));
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/sessions') {
+      const items = [...sessions.values()]
+        .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+        .slice(0, 40)
+        .map((session) => ({
+          id: session.id,
+          prompt: session.prompt,
+          phase: session.phase,
+          status: session.status,
+          updatedAt: session.updatedAt,
+          design: session.design,
+          pipeline: session.pipeline,
+          artifactCount: session.artifacts?.length || 0,
+        }));
+      return json(res, 200, { sessions: items });
     }
 
     const sessionMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
     if (req.method === 'GET' && sessionMatch) {
       const session = sessions.get(sessionMatch[1]);
       if (!session) return json(res, 404, { error: 'session not found' });
-      return json(res, 200, session);
+      return json(res, 200, publicSession(session));
+    }
+
+    const artifactMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/artifacts\/(\d+)$/);
+    if (req.method === 'GET' && artifactMatch) {
+      const session = sessions.get(artifactMatch[1]);
+      if (!session) return json(res, 404, { error: 'session not found' });
+      const artifactPath = sessionArtifactPath(session, Number(artifactMatch[2]));
+      if (!artifactPath) return json(res, 404, { error: 'artifact not found' });
+      return serveFile(res, artifactPath);
+    }
+
+    const messageMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/message$/);
+    if (req.method === 'POST' && messageMatch) {
+      const session = sessions.get(messageMatch[1]);
+      if (!session) return json(res, 404, { error: 'session not found' });
+      if (session.status === 'running' && session.phase === 'agent') {
+        return json(res, 409, { error: 'agent turn already running' });
+      }
+      if (session.pipeline?.status === 'running') {
+        return json(res, 409, { error: 'pipeline is still running' });
+      }
+      const body = await readBody(req);
+      const message = String(body.message || '').trim();
+      if (!message) return json(res, 400, { error: 'message is required' });
+      codex.sendIntentTurn(session, message, { followUp: true }).catch((err) => {
+        updateSession(session, { phase: 'error', status: 'failed' });
+        appendSessionLog(session, 'codex', err.message);
+      });
+      updateSession(session, { phase: 'agent', status: 'running' });
+      appendSessionLog(session, 'user', message);
+      return json(res, 202, publicSession(session));
     }
 
     const designMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/design$/);
@@ -1131,7 +1370,7 @@ const server = createServer(async (req, res) => {
       const session = sessions.get(designMatch[1]);
       if (!session) return json(res, 404, { error: 'session not found' });
       const design = compileDesign(session);
-      return json(res, 200, { design: session.design, artifacts: session.artifacts, board: design.board });
+      return json(res, 200, { design: session.design, artifacts: publicSession(session).artifacts, board: design.board });
     }
 
     const pipelineMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/pipeline$/);
@@ -1159,7 +1398,7 @@ const server = createServer(async (req, res) => {
         clientsBySession.set(session.id, clients);
       }
       clients.add(res);
-      res.write(`event: status\ndata: ${JSON.stringify(session)}\n\n`);
+      res.write(`event: status\ndata: ${JSON.stringify(publicSession(session))}\n\n`);
       req.on('close', () => clients.delete(res));
       return;
     }

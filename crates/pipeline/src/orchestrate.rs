@@ -1213,6 +1213,13 @@ fn write_progress(
 /// Sub-projects (`hardware/design/<slug>/main.toml`) → `<workspace>/site/public/<slug>`
 fn resolve_site_pcb_dir(design_path: &Path) -> PathBuf {
     let project_dir = design_path.parent().unwrap_or(Path::new("."));
+    if design_path
+        .components()
+        .any(|component| component.as_os_str().to_string_lossy() == ".board-builder")
+    {
+        return project_dir.join("renders");
+    }
+
     let main_toml = project_dir.join("main.toml");
     let is_subproject = main_toml.exists()
         && project_dir
@@ -1499,7 +1506,14 @@ fn generate_enclosure_artifacts(pcb_path: &Path, site_pcb_dir: &Path) {
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("board");
-    let output = root.join("enclosure").join(format!("{stem}.scad"));
+    let is_builder_session = site_pcb_dir
+        .components()
+        .any(|component| component.as_os_str().to_string_lossy() == ".board-builder");
+    let output = if is_builder_session {
+        site_pcb_dir.join(format!("{stem}.scad"))
+    } else {
+        root.join("enclosure").join(format!("{stem}.scad"))
+    };
 
     match Command::new("uv")
         .args([
