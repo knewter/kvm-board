@@ -94,6 +94,15 @@ glb = "/robocar/robocar.glb"
 dimensions_mm = [90, 80]
 layers = 2
 
+[mech.enclosure]
+margin_mm = 4
+height_mm = 24
+pcb_thickness_mm = 1.6
+mount_inset_mm = 5
+mount_dia_mm = 6
+hole_dia_mm = 3.2
+notes = "Open chassis-mount carrier — bolts to the robot frame via four corner standoffs. Motor terminals exit the back edge, USB-C charging port faces the front, status LEDs visible through the top."
+
 [[mech.xray]]
 id = "fsilk"
 label = "F.Silkscreen"

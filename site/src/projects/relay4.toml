@@ -89,6 +89,15 @@ glb = "/relay4/relay4.glb"
 dimensions_mm = [80, 65]
 layers = 2
 
+[mech.enclosure]
+margin_mm = 4
+height_mm = 22
+pcb_thickness_mm = 1.6
+mount_inset_mm = 5
+mount_dia_mm = 6
+hole_dia_mm = 3.2
+notes = "Industrial-style box with M3 standoffs at all four corners. Phoenix terminals exit the long edges; logic header pokes through the top. Lid clears the SRD relays (~16mm) with 6mm of headroom."
+
 [[mech.xray]]
 id = "fsilk"
 label = "F.Silkscreen"

@@ -105,6 +105,15 @@ glb = "/greenhouse-ctl/greenhouse-ctl.glb"
 dimensions_mm = [100, 90]
 layers = 2
 
+[mech.enclosure]
+margin_mm = 5
+height_mm = 28
+pcb_thickness_mm = 1.6
+mount_inset_mm = 6
+mount_dia_mm = 7
+hole_dia_mm = 3.2
+notes = "IP54-style outdoor enclosure. Cable glands serve the soil-moisture probe and 12V harness. Lid clears the relay block; transparent panel above the OLED for status visibility."
+
 [[mech.xray]]
 id = "fsilk"
 label = "F.Silkscreen"
