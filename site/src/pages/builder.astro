@@ -587,7 +587,7 @@ import Layout from '../layouts/Layout.astro';
         const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.1));
         const distX = size.x / (2 * Math.tan(hFov / 2));
         const distY = size.y / (2 * Math.tan(vFov / 2));
-        const fitPadding = options.expanded ? 0.62 : 0.68;
+        const fitPadding = options.expanded ? 0.31 : 0.34;
         const dist = Math.max(distX, distY, size.z * 1.4, maxDim * 0.42) * fitPadding;
         camera.position.copy(new THREE.Vector3(0.24, 0.48, 0.84).normalize().multiplyScalar(dist));
         camera.near = Math.max(maxDim * 0.001, 0.001);
