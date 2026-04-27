@@ -280,7 +280,7 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
         const cutColor = '#facc15';
         const ex0 = b.x_min - mar, ex1 = b.x_max + mar;
         const ey0 = b.y_min - mar, ey1 = b.y_max + mar;
-        const pad = mar * 2.5;
+        const pad = mar * 4;
         const vb = `${ex0 - pad} ${ey0 - pad} ${ex1 - ex0 + 2 * pad} ${ey1 - ey0 + 2 * pad}`;
         const corners = [
           [ex0 + inset, ey0 + inset],
@@ -437,8 +437,8 @@ const COMPONENT_PALETTE: Record<string, [string, string]> = {
                     return null;
                   })}
                   {/* Dimension labels */}
-                  <text x={(ex0 + ex1) / 2} y={ey0 - mar * 1.7} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm</text>
-                  <text x={ex1 + mar * 1.7} y={(ey0 + ey1) / 2} text-anchor="start" dominant-baseline="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`} transform={`rotate(90 ${ex1 + mar * 1.7} ${(ey0 + ey1) / 2})`}>{(ey1 - ey0).toFixed(1)} mm</text>
+                  <text x={(ex0 + ex1) / 2} y={ey0 - mar * 2.5} text-anchor="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`}>{(ex1 - ex0).toFixed(1)} mm</text>
+                  <text x={ex1 + mar * 2.5} y={(ey0 + ey1) / 2} text-anchor="middle" dominant-baseline="middle" fill={stroke} style={`font-family:'JetBrains Mono',monospace;font-size:${mar * 0.6}px;`} transform={`rotate(90 ${ex1 + mar * 2.5} ${(ey0 + ey1) / 2})`}>{(ey1 - ey0).toFixed(1)} mm</text>
                 </svg>
               </div>
               {/* Side-profile view */}
