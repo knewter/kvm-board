@@ -36,6 +36,26 @@ const { project } = Astro.props;
               </div>
             )}
           </div>
+          {phase.prereqs && phase.prereqs.length > 0 && (
+            <div class="px-4 pt-3 text-[0.6rem] uppercase tracking-[0.1em] opacity-50">
+              <span class="font-bold mr-2">Prerequisites:</span>
+              {phase.prereqs.join(' · ')}
+            </div>
+          )}
+          {phase.video && (
+            <div class="border-b border-base-300 bg-black aspect-video">
+              {(() => {
+                const url = phase.video;
+                let embed: string | null = null;
+                const yt = url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/);
+                if (yt) embed = `https://www.youtube.com/embed/${yt[1]}`;
+                if (embed) {
+                  return <iframe src={embed} class="w-full h-full" allow="autoplay; fullscreen" title="Walkthrough"></iframe>;
+                }
+                return <video src={url} controls class="w-full h-full" preload="metadata"></video>;
+              })()}
+            </div>
+          )}
           <ol class="p-4 space-y-3 list-decimal list-inside text-xs leading-relaxed">
             {phase.steps.map((step) => {
               const s = typeof step === 'string' ? { text: step } : step;

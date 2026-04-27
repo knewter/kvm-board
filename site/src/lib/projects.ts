@@ -118,6 +118,8 @@ export interface InstructionPhase {
   steps: (string | InstructionStep)[];
   tools?: string[];
   photos?: string[];
+  video?: string;       // mp4 URL or YouTube watch/embed URL
+  prereqs?: string[];   // text labels for prior phase outputs / required state
 }
 
 export interface StatusItem {
