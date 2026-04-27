@@ -277,6 +277,23 @@ function fmtPrice(p: number | null | undefined): string {
           });
         })();
       </script>
+      <script is:inline>
+        // BOM row click → open the schematic viewer scrolled+highlighted to
+        // the matching component. Reciprocal of schematic-ref-click → BOM flash.
+        (function() {
+          document.querySelectorAll('.bom-row').forEach(function(tr) {
+            tr.style.cursor = 'pointer';
+            tr.addEventListener('click', function(ev) {
+              // Don't hijack clicks on the link buttons (DS / LCSC / DK / MOU).
+              if (ev.target.closest('a')) return;
+              const refStr = (tr.dataset.refs || '').replace(/^"|"$/g, '');
+              const ref = refStr.split(/\s*,\s*/)[0];
+              if (!ref) return;
+              window.dispatchEvent(new CustomEvent('bom-ref-click', { detail: { ref: ref } }));
+            });
+          });
+        })();
+      </script>
       <script is:inline define:vars={{ rows: project.bom, slug: project.slug }}>
         (function() {
           const btn = document.getElementById('bom-csv-export');

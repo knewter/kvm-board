@@ -244,6 +244,46 @@ const sheets = project.wiring?.sheets ?? [];
           document.querySelectorAll('.wiring-thumb').forEach(function(btn) {
             btn.addEventListener('click', function() { show(parseInt(btn.dataset.index)); });
           });
+
+          // BOM → schematic: open the modal and centre/highlight the named ref.
+          // Walks every sheet looking for a matching data-ref body rect.
+          async function focusRef(ref) {
+            for (let i = 0; i < sheets.length; i++) {
+              await show(i);
+              const svg = host.querySelector('svg');
+              const target = svg && svg.querySelector(
+                'rect.sch-ref-body[data-ref="' + ref + '"], [data-ref="' + ref + '"]'
+              );
+              if (target) {
+                // Pan so the target's bbox lies at the centre of the pan area.
+                const bb = target.getBBox ? target.getBBox() : null;
+                if (bb && naturalW) {
+                  const vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(parseFloat);
+                  const vbW = (vb.length === 4) ? vb[2] : 1;
+                  const cw = pan.clientWidth, ch = pan.clientHeight;
+                  // SVG is rendered at pxPerUnit=5; bbox is in user units (mm).
+                  const pxPerUnit = naturalW / vbW;
+                  scale = Math.min(8, Math.max(2, Math.min(cw, ch) / (Math.max(bb.width, bb.height) * pxPerUnit * 1.4)));
+                  const targetCx = (bb.x + bb.width / 2) * pxPerUnit;
+                  const targetCy = (bb.y + bb.height / 2) * pxPerUnit;
+                  // Image is positioned with translate3d + scale around its centre.
+                  // To put targetCx/Cy under the pan centre: tx = cw/2 - naturalW/2 - (targetCx - naturalW/2)*scale
+                  tx = cw / 2 - naturalW / 2 - (targetCx - naturalW / 2) * scale;
+                  ty = ch / 2 - naturalH / 2 - (targetCy - naturalH / 2) * scale;
+                  apply();
+                }
+                // Paint as self so the user sees it pop.
+                svg.querySelectorAll('[data-ref="' + ref + '"]').forEach(function(t) {
+                  t.classList.add('sch-ref-self');
+                });
+                return;
+              }
+            }
+          }
+          window.addEventListener('bom-ref-click', function(e) {
+            const ref = e.detail && e.detail.ref;
+            if (ref) focusRef(ref);
+          });
           document.getElementById('wiring-close').addEventListener('click', function() { dialog.close(); });
           document.getElementById('wiring-fit').addEventListener('click', fit);
           document.getElementById('wiring-100').addEventListener('click', function() {
