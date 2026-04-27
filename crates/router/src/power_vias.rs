@@ -138,6 +138,35 @@ fn emit_vias_for_layers(
     }
 }
 
+fn emit_stub_and_obstacle(
+    result_stubs: &mut Vec<RouteResult>,
+    seg_obs: &mut Vec<Seg>,
+    net_name: &str,
+    points: Vec<(f64, f64)>,
+    layer: &str,
+    width: f64,
+) {
+    for w in points.windows(2) {
+        let (x1, y1) = w[0];
+        let (x2, y2) = w[1];
+        seg_obs.push(Seg {
+            x1,
+            y1,
+            x2,
+            y2,
+            half_w: width / 2.0,
+            net: net_name.to_string(),
+            layer: layer.to_string(),
+        });
+    }
+    result_stubs.push(RouteResult {
+        net_name: net_name.to_string(),
+        points,
+        layer: layer.to_string(),
+        width,
+    });
+}
+
 fn stacked_or_single_via_layers(
     top: &str,
     bot: &str,
@@ -1092,20 +1121,24 @@ pub fn place_power_vias_bounded_with_access_plan(
                         // Both endpoints stay inside the pad since vpx,vpy
                         // offset is ≤ 0.05mm and pad_r ≥ 0.15mm.
                         if (vpx - px).abs() > 1e-6 || (vpy - py).abs() > 1e-6 {
-                            result_stubs.push(RouteResult {
-                                net_name: real_net.clone(),
-                                points: vec![(px, py), (vpx, vpy)],
-                                layer: outer_top.clone(),
-                                width: micro_pad_d,
-                            });
+                            emit_stub_and_obstacle(
+                                &mut result_stubs,
+                                &mut seg_obs,
+                                &real_net,
+                                vec![(px, py), (vpx, vpy)],
+                                &outer_top,
+                                micro_pad_d,
+                            );
                         }
                         // Emit stub on inner_top from microvia to escape point
-                        result_stubs.push(RouteResult {
-                            net_name: real_net.clone(),
-                            points: vec![(vpx, vpy), (ex, ey)],
-                            layer: inner_top.clone(),
-                            width: micro_pad_d,
-                        });
+                        emit_stub_and_obstacle(
+                            &mut result_stubs,
+                            &mut seg_obs,
+                            &real_net,
+                            vec![(vpx, vpy), (ex, ey)],
+                            &inner_top,
+                            micro_pad_d,
+                        );
                         // Emit plane via stack at the escape point.
                         emit_vias_for_layers(
                             &mut result_vias,
@@ -1185,23 +1218,27 @@ pub fn place_power_vias_bounded_with_access_plan(
                 // crossing the pad center so both endpoints are clearly
                 // inside the pad regardless of the pad's exact radius.
                 if (vpx - px).abs() > 1e-6 || (vpy - py).abs() > 1e-6 {
-                    result_stubs.push(RouteResult {
-                        net_name: real_net.clone(),
-                        points: vec![(px, py), (vpx, vpy)],
-                        layer: copper_layer.to_string(),
-                        width: micro_pad_d,
-                    });
+                    emit_stub_and_obstacle(
+                        &mut result_stubs,
+                        &mut seg_obs,
+                        &real_net,
+                        vec![(px, py), (vpx, vpy)],
+                        copper_layer,
+                        micro_pad_d,
+                    );
                 } else {
                     let anchor_half = micro_pad_d * 0.15;
-                    result_stubs.push(RouteResult {
-                        net_name: real_net.clone(),
-                        points: vec![
+                    emit_stub_and_obstacle(
+                        &mut result_stubs,
+                        &mut seg_obs,
+                        &real_net,
+                        vec![
                             (px - anchor_half, py - anchor_half),
                             (px + anchor_half, py + anchor_half),
                         ],
-                        layer: copper_layer.to_string(),
-                        width: micro_pad_d,
-                    });
+                        copper_layer,
+                        micro_pad_d,
+                    );
                 }
                 circle_obs.push(Keepout {
                     x: vpx,
@@ -1295,12 +1332,14 @@ pub fn place_power_vias_bounded_with_access_plan(
                             }
                             // Stub trace from pad center to radial via on the
                             // outer copper layer so the via isn't "dangling".
-                            result_stubs.push(RouteResult {
-                                net_name: real_net.clone(),
-                                points: vec![(px, py), (vx, vy)],
-                                layer: copper_layer.to_string(),
-                                width: micro_pad_d, // match microvia pad diameter
-                            });
+                            emit_stub_and_obstacle(
+                                &mut result_stubs,
+                                &mut seg_obs,
+                                &real_net,
+                                vec![(px, py), (vx, vy)],
+                                copper_layer,
+                                micro_pad_d, // match microvia pad diameter
+                            );
                             circle_obs.push(Keepout {
                                 x: vx,
                                 y: vy,
@@ -1421,6 +1460,27 @@ mod tests {
         m.insert("GND".to_string(), "In2.Cu".to_string());
         m.insert("+3V3".to_string(), "In3.Cu".to_string());
         m
+    }
+
+    #[test]
+    fn emitted_power_stub_becomes_same_pass_obstacle() {
+        let mut stubs = Vec::new();
+        let mut segs = Vec::new();
+
+        emit_stub_and_obstacle(
+            &mut stubs,
+            &mut segs,
+            "+1V2",
+            vec![(1.0, 2.0), (3.0, 4.0)],
+            "In1.Cu",
+            0.25,
+        );
+
+        assert_eq!(stubs.len(), 1);
+        assert_eq!(segs.len(), 1);
+        assert_eq!(segs[0].net, "+1V2");
+        assert_eq!(segs[0].layer, "In1.Cu");
+        assert!((segs[0].half_w - 0.125).abs() < 1e-9);
     }
 
     #[test]

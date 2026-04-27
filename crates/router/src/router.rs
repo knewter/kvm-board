@@ -91,6 +91,9 @@ pub struct RoutingConfig {
     /// away from likely congested corridors. Bridges placer-side
     /// routability estimates into router-side cost surface.
     pub initial_l_shape_demand: Option<Vec<((i16, i16), f64)>>,
+    /// Initial per-layer Pathfinder history seed: `(layer, x_bin, y_bin, cost)`.
+    /// Used for soft reservations such as future plane-access via barrels.
+    pub initial_layer_history: Vec<(u8, i16, i16, f64)>,
     /// DRC-guided rescue hints from the previous best round. These anchor
     /// rescue to a specific failed pad and only allow a short bridge to
     /// the exact same-net via or track endpoint reported by DRC.
@@ -224,6 +227,7 @@ impl Default for RoutingConfig {
             diff_pairs: Vec::new(),
             bga_escape_clearance: Some(0.09),
             initial_l_shape_demand: None,
+            initial_layer_history: Vec::new(),
             guided_rescue_hints: Vec::new(),
             escape_site_avoid_hints: Vec::new(),
             short_repair_hints: Vec::new(),
@@ -3315,6 +3319,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         // its state at the end, since later passes' high congestion penalty can
         // actually break previously-routing nets.
         let mut congestion = crate::congestion::Congestion::new();
+        let cell_size = congestion.cell_size; // typically 0.2
+        let mut seeded = std::collections::HashMap::new();
         // Seed Pathfinder history from L-shape global router demand (when
         // provided by the caller). Each L-shape cell is 1mm; congestion
         // cells are 0.2mm — broadcast each L-shape demand value across
@@ -3323,7 +3329,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         // pass 0 already prefer corridors that L-shape predicts as
         // less-contested, instead of learning from scratch.
         if let Some(ref l_shape) = config.initial_l_shape_demand {
-            let cell_size = congestion.cell_size; // typically 0.2
             let l_bin_size = 1.0; // L-shape uses 1mm bins
             let scale = l_bin_size / cell_size; // 5
                                                 // Strength multiplier: L-shape demand is a relative signal;
@@ -3336,7 +3341,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(1.0);
-            let mut seeded = std::collections::HashMap::new();
             for &((lx, ly), demand) in l_shape {
                 // Distribute demand across the 25 fine cells, scaled by strength
                 let per_cell = strength * demand / (scale * scale);
@@ -3345,7 +3349,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         let cx = lx * scale as i16 + dx;
                         let cy = ly * scale as i16 + dy;
                         for layer in 0..config.stackup.num_layers as u8 {
-                            seeded.insert((layer, cx, cy), per_cell);
+                            *seeded.entry((layer, cx, cy)).or_insert(0.0) += per_cell;
                         }
                     }
                 }
@@ -3354,6 +3358,22 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 "  pathfinder: seeded {} congestion history cells from L-shape demand",
                 seeded.len()
             );
+        }
+        if !config.initial_layer_history.is_empty() {
+            let mut added = 0usize;
+            for &(layer, cx, cy, cost) in &config.initial_layer_history {
+                if cost <= 0.0 {
+                    continue;
+                }
+                *seeded.entry((layer, cx, cy)).or_insert(0.0) += cost;
+                added += 1;
+            }
+            eprintln!(
+                "  pathfinder: seeded {} layer-specific history cells",
+                added
+            );
+        }
+        if !seeded.is_empty() {
             congestion = crate::congestion::Congestion::new_with_history(cell_size, seeded);
         }
         let mut p_fac: f64 = 0.5;
@@ -6366,6 +6386,61 @@ fn via_span_layer_indices(stackup: &crate::geometry::Stackup, top: &str, bot: &s
     (lo..=hi).map(|idx| idx as u8).collect()
 }
 
+fn plane_access_history_seed(
+    access_plan: &crate::power_vias::PowerAccessPlan,
+    stackup: &crate::geometry::Stackup,
+    cell_size: f64,
+    radius_mm: f64,
+    strength: f64,
+) -> Vec<(u8, i16, i16, f64)> {
+    if strength <= 0.0 || cell_size <= 0.0 {
+        return Vec::new();
+    }
+    let outer_top = stackup.layer_names.first();
+    let outer_bot = stackup.layer_names.last();
+    let radius = radius_mm.max(cell_size * 0.5);
+    let cells = (radius / cell_size).ceil() as i16;
+    let mut seeded: std::collections::HashMap<(u8, i16, i16), f64> =
+        std::collections::HashMap::new();
+
+    for sites in access_plan.by_pad.values() {
+        for site in sites {
+            let cx = (site.x / cell_size).floor() as i16;
+            let cy = (site.y / cell_size).floor() as i16;
+            for (top, bot) in &site.via_layers {
+                for layer_idx in via_span_layer_indices(stackup, top, bot) {
+                    let Some(layer_name) = stackup.layer_names.get(layer_idx as usize) else {
+                        continue;
+                    };
+                    if Some(layer_name) == outer_top || Some(layer_name) == outer_bot {
+                        continue;
+                    }
+                    for dx in -cells..=cells {
+                        for dy in -cells..=cells {
+                            let dist = ((dx as f64 * cell_size).powi(2)
+                                + (dy as f64 * cell_size).powi(2))
+                            .sqrt();
+                            if dist > radius {
+                                continue;
+                            }
+                            let taper = 1.0 - dist / (radius + 1e-9);
+                            *seeded.entry((layer_idx, cx + dx, cy + dy)).or_insert(0.0) +=
+                                strength * taper.max(0.15);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut out: Vec<_> = seeded
+        .into_iter()
+        .map(|((layer, x, y), cost)| (layer, x, y, cost))
+        .collect();
+    out.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+    out
+}
+
 fn escape_site_avoid_obstacles(config: &RoutingConfig) -> Vec<crate::obstacles::Obstacle> {
     const ESCAPE_SITE_QUANT: f64 = 10_000.0;
 
@@ -8965,6 +9040,24 @@ pub fn route_design_v2_with_debug(
     } else {
         eprintln!("  access-site reservations: disabled");
     }
+    let mut routing_config = config.clone();
+    if std::env::var("KVM_PLANE_ACCESS_SOFT_HISTORY")
+        .map(|value| value != "0")
+        .unwrap_or(false)
+    {
+        let strength = std::env::var("KVM_PLANE_ACCESS_SOFT_HISTORY_STRENGTH")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .unwrap_or(0.35);
+        let radius = max_trace_width * 0.5 + config.clearance + config.via_diameter * 0.5;
+        routing_config.initial_layer_history =
+            plane_access_history_seed(&power_access_plan, &config.stackup, 0.2, radius, strength);
+        eprintln!(
+            "  access-site soft history: {} cells (strength {:.2})",
+            routing_config.initial_layer_history.len(),
+            strength
+        );
+    }
 
     eprintln!(
         "  V2 router: {} nets, {} initial obstacles",
@@ -9234,7 +9327,7 @@ pub fn route_design_v2_with_debug(
     let mut result = route_all_nets_3d_with_overrides_and_suppression(
         &net_pins,
         &initial_obs,
-        config,
+        &routing_config,
         debug_dir,
         &escape_overrides,
         Some(&mut suppressed_fanout_nets),
@@ -9597,6 +9690,42 @@ mod tests {
             via_span_layer_indices(&stackup, "In3.Cu", "In1.Cu"),
             vec![1, 2, 3]
         );
+    }
+
+    #[test]
+    fn plane_access_history_seed_marks_inner_span_layers() {
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec![
+                "F.Cu".to_string(),
+                "In1.Cu".to_string(),
+                "In2.Cu".to_string(),
+                "B.Cu".to_string(),
+            ],
+            num_layers: 4,
+            padstacks: Vec::new(),
+        };
+        let mut plan = crate::power_vias::PowerAccessPlan::default();
+        plan.by_pad.insert(
+            crate::power_vias::power_access_pad_key("GND", 10.0, 10.0),
+            vec![crate::power_vias::PowerAccessSite {
+                x: 10.0,
+                y: 10.0,
+                pad_diameter: 0.45,
+                drill: 0.2,
+                clearance: 0.1,
+                via_layers: vec![("F.Cu".to_string(), "In2.Cu".to_string())],
+                mode: crate::power_vias::PowerAccessSiteMode::FullPlaneDrop,
+            }],
+        );
+
+        let seed = plane_access_history_seed(&plan, &stackup, 0.2, 0.3, 0.5);
+        let layers: std::collections::HashSet<u8> =
+            seed.iter().map(|(layer, _, _, _)| *layer).collect();
+
+        assert!(layers.contains(&1));
+        assert!(layers.contains(&2));
+        assert!(!layers.contains(&0), "outer F.Cu should not be seeded");
+        assert!(!layers.contains(&3), "outer B.Cu should not be seeded");
     }
 
     #[test]
