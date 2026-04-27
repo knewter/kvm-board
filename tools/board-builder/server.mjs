@@ -805,6 +805,20 @@ function runPipeline(session) {
   });
 }
 
+function autoBuildSession(session) {
+  if (!session.intent) return;
+  if (session.pipeline?.status === 'running') return;
+  try {
+    appendSessionLog(session, 'builder', 'auto-generating TOML from intent');
+    compileDesign(session);
+    appendSessionLog(session, 'builder', 'auto-running pipeline');
+    runPipeline(session);
+  } catch (err) {
+    updateSession(session, { phase: 'error', status: 'failed' });
+    appendSessionLog(session, 'builder', `auto-build failed: ${err.message}`);
+  }
+}
+
 function safeRead(path, maxBytes = 512_000) {
   try {
     const data = readFileSync(path);
@@ -1127,6 +1141,9 @@ class CodexAppServer {
           status: turn.status === 'failed' ? 'failed' : 'ready',
         });
         appendSessionLog(session, 'codex', turn.status === 'failed' ? 'turn failed' : 'turn completed');
+        if (parsed && turn.status !== 'failed') {
+          queueMicrotask(() => autoBuildSession(session));
+        }
       }
     }
   }

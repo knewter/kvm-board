@@ -31,12 +31,12 @@ import Layout from '../layouts/Layout.astro';
             spellcheck="false"
           >a small usb-c powered board that switches a 12v relay from an esp32 gpio, with screw terminals and mounting holes</textarea>
           <div class="grid grid-cols-2 gap-2 mt-3">
-            <button id="start" class="btn btn-primary btn-sm uppercase tracking-[0.14em] text-[0.62rem] font-bold">Start</button>
+            <button id="start" class="btn btn-primary btn-sm uppercase tracking-[0.14em] text-[0.62rem] font-bold">Build</button>
             <button id="refresh" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold">Refresh</button>
           </div>
           <div class="grid grid-cols-2 gap-2 mt-2">
-            <button id="generate-design" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold" disabled>Generate TOML</button>
-            <button id="run-pipeline" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold" disabled>Run Pipeline</button>
+            <button id="generate-design" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold" disabled>Regenerate TOML</button>
+            <button id="run-pipeline" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.14em] text-[0.62rem] font-bold" disabled>Rerun Pipeline</button>
           </div>
         </div>
 
@@ -89,10 +89,12 @@ import Layout from '../layouts/Layout.astro';
           <div class="text-xs font-mono opacity-35">No pipeline render yet.</div>
         </div>
 
+        <div class="grid grid-cols-4 border-b border-base-300 bg-base-100" id="build-stages"></div>
+
         <div class="p-4 border-b border-base-300 flex items-center justify-between gap-3">
           <div>
             <div class="text-[0.55rem] font-bold uppercase tracking-[0.18em] opacity-40">Codex Intent</div>
-            <div class="text-[0.62rem] opacity-40 mt-1">app-server transcript and parsed board intent</div>
+            <div class="text-[0.62rem] opacity-40 mt-1">agent transcript, parsed board intent, and generated TOML</div>
           </div>
           <a href="/blueprint-roadmap#ai" class="text-[0.55rem] font-bold uppercase tracking-[0.14em] text-primary/70 hover:text-primary">Roadmap</a>
         </div>
@@ -102,8 +104,10 @@ import Layout from '../layouts/Layout.astro';
             <div id="conversation" class="p-4 text-xs leading-relaxed overflow-y-auto flex-1 bg-base-300/30 space-y-3"></div>
           </div>
           <div class="min-h-[300px] flex flex-col">
-            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Intent JSON</div>
-            <pre id="intent" class="m-0 p-4 text-xs leading-relaxed whitespace-pre-wrap overflow-y-auto flex-1 bg-base-300/30"></pre>
+            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-b border-base-300">Intent</div>
+            <div id="intent" class="p-4 text-xs leading-relaxed overflow-y-auto flex-1 bg-base-300/30 space-y-3"></div>
+            <div class="p-3 text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-40 border-y border-base-300">Generated TOML</div>
+            <div id="toml-review" class="bg-base-300/30"></div>
           </div>
         </div>
       </section>
@@ -215,6 +219,8 @@ import Layout from '../layouts/Layout.astro';
     let activePreviewTab = '3d';
     let previewSerial = 0;
     let previewSignature = '';
+    let tomlSignature = '';
+    let activeTomlName = '';
     let glbImports = null;
     let glbCleanup = null;
 
@@ -224,6 +230,7 @@ import Layout from '../layouts/Layout.astro';
     const logEl = $('log');
     const conversationEl = $('conversation');
     const intentEl = $('intent');
+    const tomlReviewEl = $('toml-review');
     const boardPreviewEl = $('board-preview');
 
     function setStatus(ok, text) {
@@ -282,6 +289,140 @@ import Layout from '../layouts/Layout.astro';
         conversationEl.appendChild(row);
       }
       conversationEl.scrollTop = conversationEl.scrollHeight;
+    }
+
+    function renderBuildStages(session) {
+      const host = $('build-stages');
+      const hasIntent = !!session?.intent;
+      const hasDesign = !!session?.design;
+      const pipeline = session?.pipeline?.status;
+      const hasRenders = previewItems(session).length > 0;
+      const stages = [
+        { label: 'Intent', state: hasIntent ? 'done' : session?.phase === 'agent' || session?.phase === 'thread' ? 'active' : 'idle' },
+        { label: 'TOML', state: hasDesign ? 'done' : hasIntent ? 'active' : 'idle' },
+        { label: 'Pipeline', state: pipeline === 'done' ? 'done' : pipeline === 'failed' ? 'failed' : pipeline === 'running' ? 'active' : hasDesign ? 'idle' : 'idle' },
+        { label: 'Renders', state: hasRenders ? 'done' : pipeline === 'running' ? 'active' : 'idle' },
+      ];
+      host.innerHTML = '';
+      for (const stage of stages) {
+        const row = document.createElement('div');
+        const color = stage.state === 'done'
+          ? 'text-success'
+          : stage.state === 'failed'
+            ? 'text-error'
+            : stage.state === 'active'
+              ? 'text-primary'
+              : 'opacity-35';
+        row.className = `p-3 border-r border-base-300 last:border-r-0 ${color}`;
+        row.innerHTML = `
+          <div class="text-[0.5rem] font-bold uppercase tracking-[0.15em]">${stage.label}</div>
+          <div class="font-mono text-[0.58rem] mt-1">${stage.state}</div>
+        `;
+        host.appendChild(row);
+      }
+    }
+
+    function addIntentList(host, title, items) {
+      const list = Array.isArray(items) ? items.filter(Boolean) : [];
+      if (!list.length) return;
+      const box = document.createElement('div');
+      box.className = 'border border-base-300 bg-base-100/70 p-3';
+      const h = document.createElement('div');
+      h.className = 'text-[0.52rem] font-bold uppercase tracking-[0.15em] opacity-35 mb-2';
+      h.textContent = title;
+      box.appendChild(h);
+      for (const item of list) {
+        const row = document.createElement('div');
+        row.className = 'text-[0.68rem] opacity-75 leading-relaxed mb-1 last:mb-0';
+        row.textContent = item;
+        box.appendChild(row);
+      }
+      host.appendChild(box);
+    }
+
+    function renderIntent(session) {
+      intentEl.innerHTML = '';
+      const intent = session?.intent;
+      if (!intent) {
+        const empty = document.createElement('div');
+        empty.className = 'text-xs font-mono opacity-35';
+        empty.textContent = session?.phase === 'agent' ? 'Parsing intent...' : 'No parsed intent yet.';
+        intentEl.appendChild(empty);
+        return;
+      }
+      const board = intent.board || {};
+      const header = document.createElement('div');
+      header.className = 'border border-base-300 bg-base-100/70 p-3';
+      const title = document.createElement('div');
+      title.className = 'text-sm font-semibold';
+      title.textContent = intent.name || intent.slug || 'Generated board';
+      const summary = document.createElement('div');
+      summary.className = 'text-[0.7rem] opacity-60 mt-1 leading-relaxed';
+      summary.textContent = intent.summary || '';
+      const dims = document.createElement('div');
+      dims.className = 'font-mono text-[0.62rem] text-primary mt-2';
+      dims.textContent = [board.width_mm && board.height_mm ? `${board.width_mm} x ${board.height_mm} mm` : null, board.layers ? `${board.layers} layer` : null]
+        .filter(Boolean)
+        .join(' · ');
+      header.append(title, summary, dims);
+      intentEl.appendChild(header);
+      addIntentList(intentEl, 'Functional Blocks', intent.functional_blocks);
+      addIntentList(intentEl, 'Interfaces', intent.interfaces);
+      addIntentList(intentEl, 'Power', intent.power);
+      addIntentList(intentEl, 'Mechanical', intent.mechanical);
+      addIntentList(intentEl, 'Assumptions', intent.assumptions);
+    }
+
+    async function loadTomlPreview(artifact, pre) {
+      pre.textContent = 'Loading...';
+      try {
+        pre.textContent = await fetch(artifactUrl(artifact) + `?t=${Date.now()}`).then((r) => {
+          if (!r.ok) throw new Error('artifact fetch failed');
+          return r.text();
+        });
+      } catch (err) {
+        pre.textContent = err.message;
+      }
+    }
+
+    function renderTomlReview(session) {
+      const tomls = (session?.artifacts || []).filter((artifact) =>
+        artifact.exists && ['design', 'circuit', 'constraints'].includes(artifact.kind) && artifact.name?.endsWith('.toml')
+      );
+      const nextSignature = JSON.stringify({
+        id: session?.id,
+        artifacts: tomls.map((artifact) => [artifact.name, artifact.size]),
+      });
+      if (nextSignature === tomlSignature && tomlReviewEl.children.length) return;
+      tomlSignature = nextSignature;
+      tomlReviewEl.innerHTML = '';
+      if (!tomls.length) {
+        tomlReviewEl.innerHTML = '<div class="p-4 text-xs font-mono opacity-35">TOML will appear as soon as intent is parsed.</div>';
+        return;
+      }
+      const tabs = document.createElement('div');
+      tabs.className = 'flex flex-wrap gap-2 p-3 border-b border-base-300 bg-base-100';
+      const pre = document.createElement('pre');
+      pre.className = 'm-0 p-3 text-[0.62rem] leading-relaxed whitespace-pre-wrap overflow-auto max-h-[260px] font-mono';
+      let active = tomls.find((artifact) => artifact.name === activeTomlName) || tomls[0];
+      function select(artifact) {
+        active = artifact;
+        activeTomlName = artifact.name;
+        for (const btn of tabs.querySelectorAll('button')) {
+          btn.dataset.active = btn.dataset.name === artifact.name ? 'true' : 'false';
+        }
+        loadTomlPreview(artifact, pre);
+      }
+      for (const artifact of tomls) {
+        const btn = document.createElement('button');
+        btn.className = 'builder-preview-tab px-2 py-1 border border-base-300 text-[0.55rem] font-bold uppercase tracking-[0.14em] hover:border-primary hover:text-primary';
+        btn.dataset.name = artifact.name;
+        btn.textContent = artifact.name;
+        btn.addEventListener('click', () => select(artifact));
+        tabs.appendChild(btn);
+      }
+      tomlReviewEl.append(tabs, pre);
+      select(active);
     }
 
     async function renderDrcSummary(session) {
@@ -850,13 +991,15 @@ import Layout from '../layouts/Layout.astro';
       $('session-id').textContent = session?.id || '—';
       $('session-phase').textContent = session ? `${session.phase} / ${session.status}` : '—';
       $('session-dir').textContent = session?.dir || '—';
-      intentEl.textContent = session?.intent ? JSON.stringify(session.intent, null, 2) : '';
-      $('generate-design').disabled = !session?.intent;
+      renderIntent(session);
+      renderTomlReview(session);
+      $('generate-design').disabled = !session?.intent || session?.pipeline?.status === 'running';
       $('run-pipeline').disabled = !session?.design || session?.pipeline?.status === 'running';
       $('send-followup').disabled = !session?.id
         || (session?.phase === 'agent' && session?.status === 'running')
         || session?.pipeline?.status === 'running';
       renderConversation(session);
+      renderBuildStages(session);
       renderBoardPreview(session);
       if ($('builder-project-dialog').open) renderGeneratedProject();
       const artifacts = $('artifacts');
