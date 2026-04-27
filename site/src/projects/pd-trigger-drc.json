@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-26T18:49:09",
+    "date": "2026-04-26T20:32:55",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -41,7 +41,7 @@
                         "x": 16.5771,
                         "y": 13.3451
                     },
-                    "uuid": "7893b0ca-d312-4ffd-a67b-e1180e738a5f"
+                    "uuid": "95733210-30e0-44ee-bc09-e9d2bbd645c5"
                 },
                 {
                     "description": "Track [GND] on F.Cu, length 0.5001 mm",
@@ -49,7 +49,7 @@
                         "x": 21.6269,
                         "y": 13.5358
                     },
-                    "uuid": "93032d8f-db9f-4c9f-8bca-2dadfc3f1788"
+                    "uuid": "bef21e9c-dfe8-436c-adce-d44b54307f86"
                 }
             ],
             "severity": "error",
@@ -64,7 +64,7 @@
                         "x": 28.9626,
                         "y": 13.1822
                     },
-                    "uuid": "6d0a2d9b-0056-405a-a53d-164e634f270c"
+                    "uuid": "9f2c87f3-213f-4f50-a00a-a0e60de1a921"
                 },
                 {
                     "description": "Track [GND] on F.Cu, length 3.0609 mm",
@@ -72,7 +72,7 @@
                         "x": 24.0891,
                         "y": 7.3276
                     },
-                    "uuid": "28d6924c-3156-4b74-9e75-ae2dd70685c0"
+                    "uuid": "04af4623-2f48-42c3-a072-eb8d568cb7a7"
                 }
             ],
             "severity": "error",
@@ -82,20 +82,20 @@
             "description": "Missing connection between items",
             "items": [
                 {
-                    "description": "Track [/pd/CC2] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 28.9295,
-                        "y": 4.5858
-                    },
-                    "uuid": "a53c1088-d73c-41ed-aa6b-194d02f6bee7"
-                },
-                {
                     "description": "Track [/pd/CC2] on B.Cu, length 23.6095 mm",
                     "pos": {
                         "x": 5.32,
                         "y": 4.589
                     },
-                    "uuid": "6388e623-b665-4f9c-ace0-ddbaa8fad89e"
+                    "uuid": "780e203a-7438-42b8-8a79-8cc80934b407"
+                },
+                {
+                    "description": "Track [/pd/CC2] on F.Cu, length 2.0000 mm",
+                    "pos": {
+                        "x": 28.9295,
+                        "y": 4.5858
+                    },
+                    "uuid": "9dcb2420-d761-4ff9-bff3-7a4107a05467"
                 }
             ],
             "severity": "error",
@@ -176,29 +176,6 @@
             "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
-                    "description": "Pad A1 [unconnected-(J1-PadA1)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.07,
-                        "y": 1.544
-                    },
-                    "uuid": "245fae56-8b58-4bd8-bbf1-36624dc3fa3e"
-                },
-                {
-                    "description": "Pad B12 [unconnected-(J1-PadB12)] of J1 on F.Cu",
-                    "pos": {
-                        "x": 2.07,
-                        "y": 1.544
-                    },
-                    "uuid": "eda87c04-3a59-4e2c-a9bd-f59ed31672aa"
-                }
-            ],
-            "severity": "error",
-            "type": "solder_mask_bridge"
-        },
-        {
-            "description": "Front solder mask aperture bridges items with different nets",
-            "items": [
-                {
                     "description": "Pad A9 [unconnected-(J1-PadA9)] of J1 on F.Cu",
                     "pos": {
                         "x": 7.77,
@@ -265,352 +242,30 @@
             "type": "solder_mask_bridge"
         },
         {
-            "description": "Via diameter (board setup constraints min diameter 0.5000 mm; actual 0.4500 mm)",
+            "description": "Front solder mask aperture bridges items with different nets",
             "items": [
                 {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
+                    "description": "Pad A1 [unconnected-(J1-PadA1)] of J1 on F.Cu",
                     "pos": {
-                        "x": 6.88,
-                        "y": 14.25
+                        "x": 2.07,
+                        "y": 1.544
                     },
-                    "uuid": "c8e6f936-7ead-42fa-aaab-c124e972660f"
+                    "uuid": "245fae56-8b58-4bd8-bbf1-36624dc3fa3e"
+                },
+                {
+                    "description": "Pad B12 [unconnected-(J1-PadB12)] of J1 on F.Cu",
+                    "pos": {
+                        "x": 2.07,
+                        "y": 1.544
+                    },
+                    "uuid": "eda87c04-3a59-4e2c-a9bd-f59ed31672aa"
                 }
             ],
             "severity": "error",
-            "type": "via_diameter"
+            "type": "solder_mask_bridge"
         },
         {
-            "description": "Via diameter (board setup constraints min diameter 0.5000 mm; actual 0.4500 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 22.5141,
-                        "y": 12.0603
-                    },
-                    "uuid": "31aa1260-9a2f-4ed4-871d-6e734c269fe9"
-                }
-            ],
-            "severity": "error",
-            "type": "via_diameter"
-        },
-        {
-            "description": "Via diameter (board setup constraints min diameter 0.5000 mm; actual 0.4500 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 22.0626,
-                        "y": 12.0603
-                    },
-                    "uuid": "7b1999af-73d8-40de-bf82-b9426e77bb0a"
-                }
-            ],
-            "severity": "error",
-            "type": "via_diameter"
-        },
-        {
-            "description": "Via diameter (board setup constraints min diameter 0.5000 mm; actual 0.4500 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 13.7463,
-                        "y": 13.03
-                    },
-                    "uuid": "bc213254-7488-4943-bc57-3f87d777c96d"
-                }
-            ],
-            "severity": "error",
-            "type": "via_diameter"
-        },
-        {
-            "description": "Via diameter (board setup constraints min diameter 0.5000 mm; actual 0.4500 mm)",
-            "items": [
-                {
-                    "description": "Via [/pd/PG] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 6.145,
-                        "y": 11.369
-                    },
-                    "uuid": "83ce462a-d765-401a-862d-deec38e75255"
-                }
-            ],
-            "severity": "error",
-            "type": "via_diameter"
-        },
-        {
-            "description": "Via diameter (board setup constraints min diameter 0.5000 mm; actual 0.4500 mm)",
-            "items": [
-                {
-                    "description": "Via [/pd/CFG2_STRAP] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 16.7743,
-                        "y": 11.2238
-                    },
-                    "uuid": "60c7c3c0-c57d-4d75-8433-063d6d49c7a9"
-                }
-            ],
-            "severity": "error",
-            "type": "via_diameter"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 5.32,
-                        "y": 5.589
-                    },
-                    "uuid": "5b860134-5d2f-4b5e-b6ab-d922cd60d563"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 5.32,
-                        "y": 5.089
-                    },
-                    "uuid": "b2382bec-4857-424d-8925-77a908dbf1ce"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 16.2291 mm",
-                    "pos": {
-                        "x": 5.32,
-                        "y": 4.589
-                    },
-                    "uuid": "83185bb1-6ff8-47ed-99c9-f7ee6e5da782"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 3.6768 mm",
-                    "pos": {
-                        "x": 21.5491,
-                        "y": 4.5776
-                    },
-                    "uuid": "e833e259-1241-4bba-ac12-0735953818aa"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 25.2258,
-                        "y": 4.6029
-                    },
-                    "uuid": "6e5a4fe2-8889-4b66-b1e4-09c1a6e0525d"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.5001 mm",
-                    "pos": {
-                        "x": 25.9329,
-                        "y": 5.31
-                    },
-                    "uuid": "c43e9ccb-ea1a-4fb0-8549-7b157313cfd2"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.4999 mm",
-                    "pos": {
-                        "x": 26.2865,
-                        "y": 5.6636
-                    },
-                    "uuid": "87aa5958-20f1-4e60-bcc2-b0b939d8593e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 26.64,
-                        "y": 6.0171
-                    },
-                    "uuid": "d0a46c68-6522-4ab4-904a-c05781d56c39"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 2.9965 mm",
-                    "pos": {
-                        "x": 26.9936,
-                        "y": 5.6636
-                    },
-                    "uuid": "bc9c8036-73da-426a-b767-55022710bc9f"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 29.9901,
-                        "y": 5.6465
-                    },
-                    "uuid": "5f7033d2-066e-4801-b8c7-30a34dba9951"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on B.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 5.32,
-                        "y": 5.589
-                    },
-                    "uuid": "7a9b1cbf-c56f-4709-8a2d-ed64a350b206"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on B.Cu, length 23.6095 mm",
-                    "pos": {
-                        "x": 5.32,
-                        "y": 4.589
-                    },
-                    "uuid": "6388e623-b665-4f9c-ace0-ddbaa8fad89e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 28.9295,
-                        "y": 4.5858
-                    },
-                    "uuid": "a53c1088-d73c-41ed-aa6b-194d02f6bee7"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 8.0630 mm",
-                    "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
-                    },
-                    "uuid": "095cafc8-c5ea-4783-a5ff-70a144bc5a57"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 9.2269 mm",
-                    "pos": {
-                        "x": 30.3437,
-                        "y": 14.063
-                    },
-                    "uuid": "719802b2-76ed-406e-bcdc-38a2d98a0c73"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 0.4000 mm",
-                    "pos": {
-                        "x": 21.1169,
-                        "y": 14.1108
-                    },
-                    "uuid": "bf36320f-d04c-4f70-b993-04f0da0039d4"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 0.1750 mm",
-                    "pos": {
-                        "x": 21.1169,
-                        "y": 13.7108
-                    },
-                    "uuid": "50b1d43b-51a9-4b8a-9658-c3d91315e4dd"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
+            "description": "Tracks crossing",
             "items": [
                 {
                     "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.2828 mm",
@@ -618,269 +273,22 @@
                         "x": 30.3437,
                         "y": 6.0
                     },
-                    "uuid": "4495be29-f5df-424c-96da-43ceddfc120f"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
+                    "uuid": "a07f076c-6e7e-47af-b50e-66cbbdc77590"
+                },
                 {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 4.7172 mm",
+                    "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
                     "pos": {
-                        "x": 30.1437,
-                        "y": 6.2
+                        "x": 29.9901,
+                        "y": 5.6465
                     },
-                    "uuid": "4b1cad1a-6bc5-4310-8b50-333152c5761e"
+                    "uuid": "b690a78e-0707-4061-bef6-e436d4e2e50a"
                 }
             ],
             "severity": "error",
-            "type": "track_width"
+            "type": "tracks_crossing"
         },
         {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 5.9236 mm",
-                    "pos": {
-                        "x": 26.8082,
-                        "y": 9.5356
-                    },
-                    "uuid": "aaa3dbd7-bd3e-4a98-9d35-e306d68552bc"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 3.2383 mm",
-                    "pos": {
-                        "x": 20.8846,
-                        "y": 9.5531
-                    },
-                    "uuid": "6a672d5f-6d32-4777-86b0-7877bef4be48"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 3.2523 mm",
-                    "pos": {
-                        "x": 18.6123,
-                        "y": 11.8603
-                    },
-                    "uuid": "1f7ede1b-b0fe-4c9d-bece-aaa90531d203"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.1827 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 11.8603
-                    },
-                    "uuid": "365d4ad0-9e40-46b1-9615-2d75564597fd"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.1930 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 12.043
-                    },
-                    "uuid": "ac578e93-5abe-4134-af6d-85368427fcce"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.0020 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 12.236
-                    },
-                    "uuid": "1d4c4153-a732-4b12-9d99-3fc4f064c869"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.1060 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 12.238
-                    },
-                    "uuid": "c055ecf2-a177-4ca3-85cc-7ad0b484f056"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.0910 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 12.344
-                    },
-                    "uuid": "5ee2ee9e-2260-4825-bbac-8d63e10a294e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 1.4171 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 12.435
-                    },
-                    "uuid": "30152288-93c1-4601-8ccf-e0d204eb480d"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 1.2142 mm",
-                    "pos": {
-                        "x": 16.7771,
-                        "y": 12.438
-                    },
-                    "uuid": "b60df8bc-3d9c-428b-aae8-1ad754a9f81c"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on F.Cu, length 2.8285 mm",
-                    "pos": {
-                        "x": 16.7743,
-                        "y": 11.2238
-                    },
-                    "uuid": "1bab2030-d14a-4833-b0da-2018d238069c"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on F.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 13.9458,
-                        "y": 11.2238
-                    },
-                    "uuid": "eb8af204-4e60-49cb-b1e1-039584644917"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 0.7620 mm",
-                    "pos": {
-                        "x": 9.9236,
-                        "y": 11.369
-                    },
-                    "uuid": "e3001921-e7a0-4a57-830d-130911f5a389"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 1.4984 mm",
-                    "pos": {
-                        "x": 10.6856,
-                        "y": 11.369
-                    },
-                    "uuid": "efbee66f-4d06-4799-9e4d-8813941af113"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 0.9887 mm",
-                    "pos": {
-                        "x": 11.7376,
-                        "y": 12.436
-                    },
-                    "uuid": "4658af19-0d4b-49c0-b1fb-d8a2e83349e1"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/LED_R_TO_VBUS] on F.Cu, length 0.5920 mm",
-                    "pos": {
-                        "x": 12.7263,
-                        "y": 12.438
-                    },
-                    "uuid": "91586e2b-bf59-42b3-8bf6-9c12f4345e4c"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
+            "description": "Tracks crossing",
             "items": [
                 {
                     "description": "Track [/pd/PG] on B.Cu, length 0.2828 mm",
@@ -888,374 +296,22 @@
                         "x": 30.3437,
                         "y": 6.0
                     },
-                    "uuid": "5eed73a6-1f1b-43ef-be5d-6f02e42f52d9"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
+                    "uuid": "052e18ed-c9ae-433b-bb97-4e881fdb03ed"
+                },
                 {
-                    "description": "Track [/pd/PG] on B.Cu, length 1.4142 mm",
+                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.2828 mm",
                     "pos": {
-                        "x": 30.5437,
-                        "y": 5.8
-                    },
-                    "uuid": "91bf4f1c-4621-4719-bc76-3943660a16da"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 21.5576 mm",
-                    "pos": {
-                        "x": 30.5437,
-                        "y": 4.3858
-                    },
-                    "uuid": "c55f9c43-ff64-4841-808a-5438ab776508"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 0.3668 mm",
-                    "pos": {
-                        "x": 8.9861,
-                        "y": 4.3776
-                    },
-                    "uuid": "b36e0e3a-4286-4ac4-8b7d-a9d40c835dda"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 7.4111 mm",
-                    "pos": {
-                        "x": 8.9861,
-                        "y": 4.0108
-                    },
-                    "uuid": "430f94f3-65a8-4e9a-97c9-450bc17eedee"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 5.5649 mm",
-                    "pos": {
-                        "x": 1.575,
-                        "y": 3.989
-                    },
-                    "uuid": "1fb7a200-ae24-45c6-88a4-5ac29ad71cc0"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 2.1250 mm",
-                    "pos": {
-                        "x": 5.52,
-                        "y": 7.914
-                    },
-                    "uuid": "3bc2ccd8-1009-4677-b490-6c5b5d1f79ca"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 0.9000 mm",
-                    "pos": {
-                        "x": 5.52,
-                        "y": 5.789
-                    },
-                    "uuid": "2c7c852f-6cff-476d-b643-ba6bd6128235"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 1.5811 mm",
-                    "pos": {
-                        "x": 5.52,
-                        "y": 4.889
-                    },
-                    "uuid": "bd132985-d9dd-4b81-9350-09b474924f1a"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 5.3690 mm",
-                    "pos": {
-                        "x": 6.645,
+                        "x": 30.3437,
                         "y": 6.0
                     },
-                    "uuid": "89ec3899-2420-4fec-9b74-471957713362"
+                    "uuid": "a07f076c-6e7e-47af-b50e-66cbbdc77590"
                 }
             ],
             "severity": "error",
-            "type": "track_width"
+            "type": "tracks_crossing"
         },
         {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 6.645,
-                        "y": 11.369
-                    },
-                    "uuid": "e05c0b73-8d31-450f-bb9f-767a5cc4c487"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/PG] on F.Cu, length 2.8411 mm",
-                    "pos": {
-                        "x": 6.145,
-                        "y": 11.369
-                    },
-                    "uuid": "3a2b9f25-f238-48e2-88f2-b0ecebef6a73"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.9445 mm",
-                    "pos": {
-                        "x": 22.7141,
-                        "y": 5.9526
-                    },
-                    "uuid": "5d193728-fc34-41a2-a2eb-cb8e43509064"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 3.0609 mm",
-                    "pos": {
-                        "x": 24.0891,
-                        "y": 7.3276
-                    },
-                    "uuid": "28d6924c-3156-4b74-9e75-ae2dd70685c0"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.3105 mm",
-                    "pos": {
-                        "x": 27.15,
-                        "y": 7.3276
-                    },
-                    "uuid": "ba47787b-ab0e-4be3-97bd-f151c82d5af0"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 27.15,
-                        "y": 6.0171
-                    },
-                    "uuid": "24e5e6b8-0ff7-44f3-b757-849bcdeb3028"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 6.8312 mm",
-                    "pos": {
-                        "x": 26.4429,
-                        "y": 6.7242
-                    },
-                    "uuid": "9f122ea3-0863-443a-adc5-c5837466d29b"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.9668 mm",
-                    "pos": {
-                        "x": 21.6269,
-                        "y": 11.569
-                    },
-                    "uuid": "639927de-e8e6-4098-9620-c34cf9f0cfd8"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 0.5001 mm",
-                    "pos": {
-                        "x": 21.6269,
-                        "y": 13.5358
-                    },
-                    "uuid": "93032d8f-db9f-4c9f-8bca-2dadfc3f1788"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 15.87,
-                        "y": 13.138
-                    },
-                    "uuid": "1941141a-71da-4a46-a754-8e8c1038ffb3"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.0000 mm",
-                    "pos": {
-                        "x": 15.87,
-                        "y": 12.638
-                    },
-                    "uuid": "50a58a65-7ad5-4483-a740-b84399dcf2c2"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.2813 mm",
-                    "pos": {
-                        "x": 16.5771,
-                        "y": 13.3451
-                    },
-                    "uuid": "7893b0ca-d312-4ffd-a67b-e1180e738a5f"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 7.8300 mm",
-                    "pos": {
-                        "x": 15.67,
-                        "y": 14.25
-                    },
-                    "uuid": "ddef0c9c-e2c7-4974-9f6e-3f74dc2f38d7"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 7.5450 mm",
-                    "pos": {
-                        "x": 7.84,
-                        "y": 14.25
-                    },
-                    "uuid": "f976a68a-9cc0-4021-a344-78c604086f3a"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [GND] on F.Cu, length 1.1219 mm",
-                    "pos": {
-                        "x": 28.9626,
-                        "y": 13.1822
-                    },
-                    "uuid": "6d0a2d9b-0056-405a-a53d-164e634f270c"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
             "items": [
                 {
                     "description": "Track [VBUS] on B.Cu, length 0.9078 mm",
@@ -1263,549 +319,7 @@
                         "x": 20.1741,
                         "y": 8.4926
                     },
-                    "uuid": "b9531fa5-2a0b-486d-8f7e-6c692ba65623"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.6322 mm",
-                    "pos": {
-                        "x": 21.0819,
-                        "y": 8.4926
-                    },
-                    "uuid": "b6060276-3b27-4175-9e51-12ef96662264"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.5921 mm",
-                    "pos": {
-                        "x": 22.7141,
-                        "y": 8.4926
-                    },
-                    "uuid": "e36ba170-57eb-45cd-a603-4ee8dfcc640e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 2.8284 mm",
-                    "pos": {
-                        "x": 21.5883,
-                        "y": 7.3668
-                    },
-                    "uuid": "9f8a0cab-97fd-4d8a-bc2b-d5357431183e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 0.0554 mm",
-                    "pos": {
-                        "x": 18.7599,
-                        "y": 7.3668
-                    },
-                    "uuid": "b4bc160f-c887-45fa-8d87-137db2e71096"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.9445 mm",
-                    "pos": {
-                        "x": 18.7991,
-                        "y": 7.3276
-                    },
-                    "uuid": "b10376a6-4e31-40d6-bb5a-b4cd098f74e6"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.3750 mm",
-                    "pos": {
-                        "x": 20.1741,
-                        "y": 5.9526
-                    },
-                    "uuid": "2f2c7c43-2607-4252-9263-6428034cff1e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 3.6141 mm",
-                    "pos": {
-                        "x": 18.7991,
-                        "y": 5.9526
-                    },
-                    "uuid": "835203a7-7376-4e52-b929-5f02df855b86"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 11.7397 mm",
-                    "pos": {
-                        "x": 15.185,
-                        "y": 5.9526
-                    },
-                    "uuid": "b8e0a2dc-7c10-4737-b063-617b34122d6b"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 2.0000 mm",
-                    "pos": {
-                        "x": 6.88,
-                        "y": 14.25
-                    },
-                    "uuid": "3999c792-7314-42ff-8b2a-925292713962"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 2.2766 mm",
-                    "pos": {
-                        "x": 8.88,
-                        "y": 14.25
-                    },
-                    "uuid": "fde1c752-f84d-4cc1-9132-7a12f95419b9"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 8.3268 mm",
-                    "pos": {
-                        "x": 10.4856,
-                        "y": 12.636
-                    },
-                    "uuid": "f024d63c-932c-4084-a634-717872300aa4"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 0.7606 mm",
-                    "pos": {
-                        "x": 18.8123,
-                        "y": 12.5991
-                    },
-                    "uuid": "ad918576-2fef-4a60-b84f-cd5d07279022"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 3.1650 mm",
-                    "pos": {
-                        "x": 19.3491,
-                        "y": 12.0603
-                    },
-                    "uuid": "43b7787c-f1fe-4c0b-8429-32555a3113bb"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on F.Cu, length 4.5485 mm",
-                    "pos": {
-                        "x": 22.5141,
-                        "y": 12.0603
-                    },
-                    "uuid": "afae87a9-2768-4180-8101-54001962ed8e"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on F.Cu, length 5.0000 mm",
-                    "pos": {
-                        "x": 27.0626,
-                        "y": 12.0603
-                    },
-                    "uuid": "45732058-b1c4-49cc-8a72-41ffbeb2c989"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 0.2357 mm",
-                    "pos": {
-                        "x": 22.0626,
-                        "y": 12.0603
-                    },
-                    "uuid": "afeca6e9-4be3-4247-bfb7-fcdfb372a659"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 0.9219 mm",
-                    "pos": {
-                        "x": 21.8269,
-                        "y": 12.0603
-                    },
-                    "uuid": "5997ff05-7a2d-4594-a055-a165a165136a"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 8.0807 mm",
-                    "pos": {
-                        "x": 21.8269,
-                        "y": 12.9822
-                    },
-                    "uuid": "194ddd3a-b5ab-4c2b-808b-9f0630bbf97c"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on F.Cu, length 0.3500 mm",
-                    "pos": {
-                        "x": 26.2865,
-                        "y": 5.6636
-                    },
-                    "uuid": "e2b090f9-5e2c-452e-9222-e023147b1027"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.5020 mm",
-                    "pos": {
-                        "x": 25.9365,
-                        "y": 5.6636
-                    },
-                    "uuid": "e3c1ed0b-4c08-4a63-993b-9aa226c07768"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.3471 mm",
-                    "pos": {
-                        "x": 26.2929,
-                        "y": 6.0171
-                    },
-                    "uuid": "cd067c28-78b5-4f83-8dcb-47fcfaa7addb"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 0.1750 mm",
-                    "pos": {
-                        "x": 20.6069,
-                        "y": 13.5358
-                    },
-                    "uuid": "de291213-8c90-474e-8807-6e676c9e5437"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Track width (board setup constraints min width 0.2000 mm; actual 0.1000 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CC2] on F.Cu, length 0.5100 mm",
-                    "pos": {
-                        "x": 20.6069,
-                        "y": 13.7108
-                    },
-                    "uuid": "b4273115-da16-41e1-8702-95aa7af49007"
-                }
-            ],
-            "severity": "error",
-            "type": "track_width"
-        },
-        {
-            "description": "Hole size out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 6.88,
-                        "y": 14.25
-                    },
-                    "uuid": "c8e6f936-7ead-42fa-aaab-c124e972660f"
-                }
-            ],
-            "severity": "error",
-            "type": "drill_out_of_range"
-        },
-        {
-            "description": "Hole size out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 22.5141,
-                        "y": 12.0603
-                    },
-                    "uuid": "31aa1260-9a2f-4ed4-871d-6e734c269fe9"
-                }
-            ],
-            "severity": "error",
-            "type": "drill_out_of_range"
-        },
-        {
-            "description": "Hole size out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 22.0626,
-                        "y": 12.0603
-                    },
-                    "uuid": "7b1999af-73d8-40de-bf82-b9426e77bb0a"
-                }
-            ],
-            "severity": "error",
-            "type": "drill_out_of_range"
-        },
-        {
-            "description": "Hole size out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
-            "items": [
-                {
-                    "description": "Via [VBUS] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 13.7463,
-                        "y": 13.03
-                    },
-                    "uuid": "bc213254-7488-4943-bc57-3f87d777c96d"
-                }
-            ],
-            "severity": "error",
-            "type": "drill_out_of_range"
-        },
-        {
-            "description": "Hole size out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
-            "items": [
-                {
-                    "description": "Via [/pd/PG] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 6.145,
-                        "y": 11.369
-                    },
-                    "uuid": "83ce462a-d765-401a-862d-deec38e75255"
-                }
-            ],
-            "severity": "error",
-            "type": "drill_out_of_range"
-        },
-        {
-            "description": "Hole size out of range (board setup constraints min hole 0.3000 mm; actual 0.2000 mm)",
-            "items": [
-                {
-                    "description": "Via [/pd/CFG2_STRAP] on F.Cu - B.Cu",
-                    "pos": {
-                        "x": 16.7743,
-                        "y": 11.2238
-                    },
-                    "uuid": "60c7c3c0-c57d-4d75-8433-063d6d49c7a9"
-                }
-            ],
-            "severity": "error",
-            "type": "drill_out_of_range"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0701 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 1.4171 mm",
-                    "pos": {
-                        "x": 15.36,
-                        "y": 12.435
-                    },
-                    "uuid": "30152288-93c1-4601-8ccf-e0d204eb480d"
-                },
-                {
-                    "description": "Track [VBUS] on B.Cu, length 8.3268 mm",
-                    "pos": {
-                        "x": 10.4856,
-                        "y": 12.636
-                    },
-                    "uuid": "f024d63c-932c-4084-a634-717872300aa4"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.2828 mm",
-                    "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
-                    },
-                    "uuid": "4495be29-f5df-424c-96da-43ceddfc120f"
-                },
-                {
-                    "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
-                    "pos": {
-                        "x": 29.9901,
-                        "y": 5.6465
-                    },
-                    "uuid": "5f7033d2-066e-4801-b8c7-30a34dba9951"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0701 mm)",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 1.2142 mm",
-                    "pos": {
-                        "x": 16.7771,
-                        "y": 12.438
-                    },
-                    "uuid": "b60df8bc-3d9c-428b-aae8-1ad754a9f81c"
-                },
-                {
-                    "description": "Track [VBUS] on B.Cu, length 8.3268 mm",
-                    "pos": {
-                        "x": 10.4856,
-                        "y": 12.636
-                    },
-                    "uuid": "f024d63c-932c-4084-a634-717872300aa4"
-                }
-            ],
-            "severity": "error",
-            "type": "clearance"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.2828 mm",
-                    "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
-                    },
-                    "uuid": "4495be29-f5df-424c-96da-43ceddfc120f"
-                },
-                {
-                    "description": "Track [/pd/PG] on B.Cu, length 0.2828 mm",
-                    "pos": {
-                        "x": 30.3437,
-                        "y": 6.0
-                    },
-                    "uuid": "5eed73a6-1f1b-43ef-be5d-6f02e42f52d9"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.2500 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 0.9078 mm",
-                    "pos": {
-                        "x": 20.1741,
-                        "y": 8.4926
-                    },
-                    "uuid": "b9531fa5-2a0b-486d-8f7e-6c692ba65623"
+                    "uuid": "fddb8b48-831f-4d68-aaac-ccdc024740f1"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -1813,30 +327,7 @@
                         "x": 20.1741,
                         "y": 8.4926
                     },
-                    "uuid": "f4dacf82-716e-449a-aaf9-2b9f0bc92c66"
-                }
-            ],
-            "severity": "error",
-            "type": "hole_clearance"
-        },
-        {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.2500 mm; actual 0.0000 mm)",
-            "items": [
-                {
-                    "description": "Track [VBUS] on B.Cu, length 1.6322 mm",
-                    "pos": {
-                        "x": 21.0819,
-                        "y": 8.4926
-                    },
-                    "uuid": "b6060276-3b27-4175-9e51-12ef96662264"
-                },
-                {
-                    "description": "NPTH pad of J2",
-                    "pos": {
-                        "x": 22.7141,
-                        "y": 8.4926
-                    },
-                    "uuid": "ef67a1a9-242c-4a22-86eb-341636eee0ab"
+                    "uuid": "ded53f8b-da74-4032-b6fc-2487045a7c0a"
                 }
             ],
             "severity": "error",
@@ -1851,7 +342,7 @@
                         "x": 30.3437,
                         "y": 6.0
                     },
-                    "uuid": "5eed73a6-1f1b-43ef-be5d-6f02e42f52d9"
+                    "uuid": "052e18ed-c9ae-433b-bb97-4e881fdb03ed"
                 },
                 {
                     "description": "Track [/pd/CC1] on B.Cu, length 0.5000 mm",
@@ -1859,22 +350,22 @@
                         "x": 29.9901,
                         "y": 5.6465
                     },
-                    "uuid": "5f7033d2-066e-4801-b8c7-30a34dba9951"
+                    "uuid": "b690a78e-0707-4061-bef6-e436d4e2e50a"
                 }
             ],
             "severity": "error",
             "type": "tracks_crossing"
         },
         {
-            "description": "Hole clearance violation (board setup constraints hole clearance 0.2500 mm; actual 0.0000 mm)",
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
             "items": [
                 {
-                    "description": "Track [VBUS] on B.Cu, length 1.5921 mm",
+                    "description": "Track [VBUS] on B.Cu, length 1.6322 mm",
                     "pos": {
-                        "x": 22.7141,
+                        "x": 21.0819,
                         "y": 8.4926
                     },
-                    "uuid": "e36ba170-57eb-45cd-a603-4ee8dfcc640e"
+                    "uuid": "c3d01021-2fef-4d68-b21d-f3811b24377b"
                 },
                 {
                     "description": "NPTH pad of J2",
@@ -1882,34 +373,34 @@
                         "x": 22.7141,
                         "y": 8.4926
                     },
-                    "uuid": "ef67a1a9-242c-4a22-86eb-341636eee0ab"
+                    "uuid": "435722e3-fe34-4e80-a82e-2a2bff18cb4f"
                 }
             ],
             "severity": "error",
             "type": "hole_clearance"
         },
         {
-            "description": "Clearance violation ( clearance 0.1000 mm; actual 0.0794 mm)",
+            "description": "Hole clearance violation (rule 'pipeline_minimums' clearance 0.1000 mm; actual 0.0000 mm)",
             "items": [
                 {
-                    "description": "Track [/pd/CFG2_STRAP] on B.Cu, length 0.0910 mm",
+                    "description": "Track [VBUS] on B.Cu, length 1.5921 mm",
                     "pos": {
-                        "x": 15.36,
-                        "y": 12.344
+                        "x": 22.7141,
+                        "y": 8.4926
                     },
-                    "uuid": "5ee2ee9e-2260-4825-bbac-8d63e10a294e"
+                    "uuid": "d641d18c-e0f3-48b4-95d2-919a6834f6a6"
                 },
                 {
-                    "description": "Track [VBUS] on B.Cu, length 8.3268 mm",
+                    "description": "NPTH pad of J2",
                     "pos": {
-                        "x": 10.4856,
-                        "y": 12.636
+                        "x": 22.7141,
+                        "y": 8.4926
                     },
-                    "uuid": "f024d63c-932c-4084-a634-717872300aa4"
+                    "uuid": "435722e3-fe34-4e80-a82e-2a2bff18cb4f"
                 }
             ],
             "severity": "error",
-            "type": "clearance"
+            "type": "hole_clearance"
         },
         {
             "description": "Items shorting two nets (nets unconnected-(J1-PadA1) and unconnected-(J1-PadB12))",
@@ -2007,150 +498,12 @@
             "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 17.0
-                    },
-                    "uuid": "e9be0913-f7c0-41eb-bd51-4b156c112615"
-                },
-                {
-                    "description": "PCB text 'pd-trigger' on F.Silkscreen",
-                    "pos": {
-                        "x": 24.375,
-                        "y": 18.3
-                    },
-                    "uuid": "fff03b96-2b54-4f7a-8ffe-85fcc35414d5"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 19.6
-                    },
-                    "uuid": "3628e127-c6e2-4224-bbce-27eeb82cd9ed"
-                },
-                {
-                    "description": "PCB text 'pd-trigger' on F.Silkscreen",
-                    "pos": {
-                        "x": 24.375,
-                        "y": 18.3
-                    },
-                    "uuid": "fff03b96-2b54-4f7a-8ffe-85fcc35414d5"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 17.0
-                    },
-                    "uuid": "0e57bf1b-a31f-4d86-b9b9-410ce8d4c380"
-                },
-                {
-                    "description": "PCB text 'pd-trigger' on F.Silkscreen",
-                    "pos": {
-                        "x": 24.375,
-                        "y": 18.3
-                    },
-                    "uuid": "fff03b96-2b54-4f7a-8ffe-85fcc35414d5"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 21.68
-                    },
-                    "uuid": "8ae3649c-dee7-4ca3-a7d4-cd849a40ebac"
-                },
-                {
-                    "description": "PCB text 'REV' on F.Silkscreen",
-                    "pos": {
-                        "x": 19.3562,
-                        "y": 22.226
-                    },
-                    "uuid": "d69fc7a0-5aaf-4b5b-9586-6ed4e5b832a3"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "PCB text 'REV' on F.Silkscreen",
-                    "pos": {
-                        "x": 19.3562,
-                        "y": 22.226
-                    },
-                    "uuid": "d69fc7a0-5aaf-4b5b-9586-6ed4e5b832a3"
-                },
-                {
-                    "description": "PCB text '0.1' on F.Silkscreen",
-                    "pos": {
-                        "x": 19.3562,
-                        "y": 22.9904
-                    },
-                    "uuid": "dae0a267-3e92-46c9-b9f5-534118cd7756"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 23.5
-                    },
-                    "uuid": "68586140-a361-4821-a0de-aafa8370c9c5"
-                },
-                {
-                    "description": "PCB text '0.1' on F.Silkscreen",
-                    "pos": {
-                        "x": 19.3562,
-                        "y": 22.9904
-                    },
-                    "uuid": "dae0a267-3e92-46c9-b9f5-534118cd7756"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
                     "description": "Reference field of D1",
                     "pos": {
                         "x": 8.9861,
                         "y": 9.719
                     },
-                    "uuid": "f332c52d-3ce5-4dd7-b8fe-e403e8044b95"
+                    "uuid": "b8b6ffa8-8d7e-47e9-abc9-760e28d54216"
                 },
                 {
                     "description": "Segment of J1 on F.Silkscreen",
@@ -2165,142 +518,34 @@
             "type": "silk_overlap"
         },
         {
-            "description": "Silkscreen clearance",
+            "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
             "items": [
-                {
-                    "description": "PCB text 'kvm.dba.wtf' on F.Silkscreen",
-                    "pos": {
-                        "x": 32.5,
-                        "y": 20.64
-                    },
-                    "uuid": "00a2c1cf-e156-4369-8c21-a0bb40936cdc"
-                },
                 {
                     "description": "PCB text 'pd-trigger' on F.Silkscreen",
                     "pos": {
-                        "x": 24.375,
-                        "y": 18.3
+                        "x": 27.0,
+                        "y": 20.3
                     },
-                    "uuid": "fff03b96-2b54-4f7a-8ffe-85fcc35414d5"
+                    "uuid": "137642c2-1a74-45f7-b4f2-6442f93a94f3"
                 }
             ],
             "severity": "warning",
-            "type": "silk_overlap"
+            "type": "text_thickness"
         },
         {
-            "description": "Silkscreen clearance",
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.7500 mm)",
             "items": [
-                {
-                    "description": "PCB text 'kvm.dba.wtf' on F.Silkscreen",
-                    "pos": {
-                        "x": 32.5,
-                        "y": 20.64
-                    },
-                    "uuid": "00a2c1cf-e156-4369-8c21-a0bb40936cdc"
-                },
-                {
-                    "description": "PCB text 'USB-C PD TRIGGER' on F.Silkscreen",
-                    "pos": {
-                        "x": 16.25,
-                        "y": 20.64
-                    },
-                    "uuid": "d51f246c-9d83-45a0-b4af-ea476a99b970"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "PCB text '2026-04' on F.Silkscreen",
-                    "pos": {
-                        "x": 28.4812,
-                        "y": 22.9904
-                    },
-                    "uuid": "2ca6e7b5-f18e-4580-b81e-10519bcb0e06"
-                },
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 23.5
-                    },
-                    "uuid": "68586140-a361-4821-a0de-aafa8370c9c5"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 33.5,
-                        "y": 17.0
-                    },
-                    "uuid": "df44b68e-27f8-40e4-bb52-cfce2af298d4"
-                },
                 {
                     "description": "PCB text 'pd-trigger' on F.Silkscreen",
                     "pos": {
-                        "x": 24.375,
-                        "y": 18.3
+                        "x": 27.0,
+                        "y": 20.3
                     },
-                    "uuid": "fff03b96-2b54-4f7a-8ffe-85fcc35414d5"
+                    "uuid": "137642c2-1a74-45f7-b4f2-6442f93a94f3"
                 }
             ],
             "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "PCB text 'DATE' on F.Silkscreen",
-                    "pos": {
-                        "x": 28.4812,
-                        "y": 22.226
-                    },
-                    "uuid": "6656736b-715b-4153-98ff-16bef25144d8"
-                },
-                {
-                    "description": "Segment on F.Silkscreen",
-                    "pos": {
-                        "x": 15.25,
-                        "y": 21.68
-                    },
-                    "uuid": "8ae3649c-dee7-4ca3-a7d4-cd849a40ebac"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
-        },
-        {
-            "description": "Silkscreen clearance",
-            "items": [
-                {
-                    "description": "PCB text '2026-04' on F.Silkscreen",
-                    "pos": {
-                        "x": 28.4812,
-                        "y": 22.9904
-                    },
-                    "uuid": "2ca6e7b5-f18e-4580-b81e-10519bcb0e06"
-                },
-                {
-                    "description": "PCB text 'DATE' on F.Silkscreen",
-                    "pos": {
-                        "x": 28.4812,
-                        "y": 22.226
-                    },
-                    "uuid": "6656736b-715b-4153-98ff-16bef25144d8"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_overlap"
+            "type": "text_height"
         },
         {
             "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
@@ -2308,14 +553,29 @@
                 {
                     "description": "PCB text 'USB-C PD TRIGGER' on F.Silkscreen",
                     "pos": {
-                        "x": 16.25,
-                        "y": 20.64
+                        "x": 21.5,
+                        "y": 21.74
                     },
-                    "uuid": "d51f246c-9d83-45a0-b4af-ea476a99b970"
+                    "uuid": "3fb92956-bd44-406b-99ab-506f2762495e"
                 }
             ],
             "severity": "warning",
             "type": "text_thickness"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.2000 mm)",
+            "items": [
+                {
+                    "description": "PCB text 'USB-C PD TRIGGER' on F.Silkscreen",
+                    "pos": {
+                        "x": 21.5,
+                        "y": 21.74
+                    },
+                    "uuid": "3fb92956-bd44-406b-99ab-506f2762495e"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
         },
         {
             "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
@@ -2324,13 +584,28 @@
                     "description": "PCB text 'kvm.dba.wtf' on F.Silkscreen",
                     "pos": {
                         "x": 32.5,
-                        "y": 20.64
+                        "y": 21.74
                     },
-                    "uuid": "00a2c1cf-e156-4369-8c21-a0bb40936cdc"
+                    "uuid": "d56138ba-50e6-425b-8796-ca21cbc9ceff"
                 }
             ],
             "severity": "warning",
             "type": "text_thickness"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.2000 mm)",
+            "items": [
+                {
+                    "description": "PCB text 'kvm.dba.wtf' on F.Silkscreen",
+                    "pos": {
+                        "x": 32.5,
+                        "y": 21.74
+                    },
+                    "uuid": "d56138ba-50e6-425b-8796-ca21cbc9ceff"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
         },
         {
             "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
@@ -2338,14 +613,119 @@
                 {
                     "description": "PCB text 'REV' on F.Silkscreen",
                     "pos": {
-                        "x": 19.3562,
-                        "y": 22.226
+                        "x": 23.425,
+                        "y": 22.716
                     },
-                    "uuid": "d69fc7a0-5aaf-4b5b-9586-6ed4e5b832a3"
+                    "uuid": "60617a17-8587-4985-8a6e-b69adba19d31"
                 }
             ],
             "severity": "warning",
             "type": "text_thickness"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.2000 mm)",
+            "items": [
+                {
+                    "description": "PCB text 'REV' on F.Silkscreen",
+                    "pos": {
+                        "x": 23.425,
+                        "y": 22.716
+                    },
+                    "uuid": "60617a17-8587-4985-8a6e-b69adba19d31"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
+            "items": [
+                {
+                    "description": "PCB text '0.1' on F.Silkscreen",
+                    "pos": {
+                        "x": 23.425,
+                        "y": 23.1864
+                    },
+                    "uuid": "56c79e88-2c40-4faa-bf7a-a45158f80f0c"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_thickness"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.2500 mm)",
+            "items": [
+                {
+                    "description": "PCB text '0.1' on F.Silkscreen",
+                    "pos": {
+                        "x": 23.425,
+                        "y": 23.1864
+                    },
+                    "uuid": "56c79e88-2c40-4faa-bf7a-a45158f80f0c"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
+            "items": [
+                {
+                    "description": "PCB text 'DATE' on F.Silkscreen",
+                    "pos": {
+                        "x": 29.925,
+                        "y": 22.716
+                    },
+                    "uuid": "6e092132-830e-4b78-815b-ccddca58b7b9"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_thickness"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.2000 mm)",
+            "items": [
+                {
+                    "description": "PCB text 'DATE' on F.Silkscreen",
+                    "pos": {
+                        "x": 29.925,
+                        "y": 22.716
+                    },
+                    "uuid": "6e092132-830e-4b78-815b-ccddca58b7b9"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text thickness out of range (TrueType font characters with insufficient stroke weight)",
+            "items": [
+                {
+                    "description": "PCB text '2026-04' on F.Silkscreen",
+                    "pos": {
+                        "x": 29.925,
+                        "y": 23.1864
+                    },
+                    "uuid": "78c6a6c9-b616-4943-a97e-523036feff56"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_thickness"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.2500 mm)",
+            "items": [
+                {
+                    "description": "PCB text '2026-04' on F.Silkscreen",
+                    "pos": {
+                        "x": 29.925,
+                        "y": 23.1864
+                    },
+                    "uuid": "78c6a6c9-b616-4943-a97e-523036feff56"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
         },
         {
             "description": "Footprint 'SOP-8_3.9x4.9mm_P1.27mm' not found in library 'Package_SO'",
@@ -2356,7 +736,7 @@
                         "x": 30.3437,
                         "y": 6.0
                     },
-                    "uuid": "b5a57761-c4b1-42a7-9613-950f701d21c8"
+                    "uuid": "6bc050e6-e28b-4bf3-a7fc-85e6c2b3a80d"
                 }
             ],
             "severity": "warning",
@@ -2368,33 +748,10 @@
                 {
                     "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 35.0,
-                        "y": 0.0
-                    },
-                    "uuid": "33a64a42-f8ce-46db-ba25-b5c28529aa53"
-                },
-                {
-                    "description": "PCB text 'pd-trigger' on F.Silkscreen",
-                    "pos": {
-                        "x": 24.375,
-                        "y": 18.3
-                    },
-                    "uuid": "fff03b96-2b54-4f7a-8ffe-85fcc35414d5"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_edge_clearance"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
                         "x": 0.0,
                         "y": 0.0
                     },
-                    "uuid": "4e1fa67e-0890-4957-9302-8876b442dafa"
+                    "uuid": "212f5cf7-de13-4094-b6f4-ed0dcf3a6cda"
                 },
                 {
                     "description": "Reference field of J1",
@@ -2417,7 +774,7 @@
                         "x": 5.32,
                         "y": 5.589
                     },
-                    "uuid": "5b860134-5d2f-4b5e-b6ab-d922cd60d563"
+                    "uuid": "c686e8d5-0211-4eec-a2a3-0076ad4ec18d"
                 }
             ],
             "severity": "warning",
@@ -2432,7 +789,7 @@
                         "x": 26.2865,
                         "y": 5.6636
                     },
-                    "uuid": "87aa5958-20f1-4e60-bcc2-b0b939d8593e"
+                    "uuid": "85673c73-deee-4c45-b50b-297489e477a3"
                 }
             ],
             "severity": "warning",
@@ -2447,7 +804,7 @@
                         "x": 5.32,
                         "y": 5.589
                     },
-                    "uuid": "7a9b1cbf-c56f-4709-8a2d-ed64a350b206"
+                    "uuid": "49b6a59a-2fc5-4b6f-95a4-35d2eb706b49"
                 }
             ],
             "severity": "warning",
@@ -2462,7 +819,7 @@
                         "x": 5.32,
                         "y": 4.589
                     },
-                    "uuid": "6388e623-b665-4f9c-ace0-ddbaa8fad89e"
+                    "uuid": "780e203a-7438-42b8-8a79-8cc80934b407"
                 }
             ],
             "severity": "warning",
@@ -2477,7 +834,7 @@
                         "x": 28.9295,
                         "y": 4.5858
                     },
-                    "uuid": "a53c1088-d73c-41ed-aa6b-194d02f6bee7"
+                    "uuid": "9dcb2420-d761-4ff9-bff3-7a4107a05467"
                 }
             ],
             "severity": "warning",
@@ -2492,7 +849,7 @@
                         "x": 21.1169,
                         "y": 13.7108
                     },
-                    "uuid": "50b1d43b-51a9-4b8a-9658-c3d91315e4dd"
+                    "uuid": "dae62ddb-245b-4575-9d15-41f0fd31678c"
                 }
             ],
             "severity": "warning",
@@ -2507,7 +864,7 @@
                         "x": 13.9458,
                         "y": 11.2238
                     },
-                    "uuid": "eb8af204-4e60-49cb-b1e1-039584644917"
+                    "uuid": "3087c7eb-9e30-40f4-b36d-32edf7d2c14b"
                 }
             ],
             "severity": "warning",
@@ -2522,7 +879,7 @@
                         "x": 6.145,
                         "y": 11.369
                     },
-                    "uuid": "3a2b9f25-f238-48e2-88f2-b0ecebef6a73"
+                    "uuid": "33042bc1-37da-4e69-a019-85e774cc3e1a"
                 }
             ],
             "severity": "warning",
@@ -2537,7 +894,7 @@
                         "x": 21.6269,
                         "y": 13.5358
                     },
-                    "uuid": "93032d8f-db9f-4c9f-8bca-2dadfc3f1788"
+                    "uuid": "bef21e9c-dfe8-436c-adce-d44b54307f86"
                 }
             ],
             "severity": "warning",
@@ -2552,7 +909,7 @@
                         "x": 15.87,
                         "y": 13.138
                     },
-                    "uuid": "1941141a-71da-4a46-a754-8e8c1038ffb3"
+                    "uuid": "c0b85e28-8b59-4b70-afbe-a15db36425ed"
                 }
             ],
             "severity": "warning",
@@ -2567,7 +924,7 @@
                         "x": 7.84,
                         "y": 14.25
                     },
-                    "uuid": "f976a68a-9cc0-4021-a344-78c604086f3a"
+                    "uuid": "f9eef6d0-7989-444c-a65b-ea05a8e304a9"
                 }
             ],
             "severity": "warning",
@@ -2582,7 +939,7 @@
                         "x": 28.9626,
                         "y": 13.1822
                     },
-                    "uuid": "6d0a2d9b-0056-405a-a53d-164e634f270c"
+                    "uuid": "9f2c87f3-213f-4f50-a00a-a0e60de1a921"
                 }
             ],
             "severity": "warning",
@@ -2597,7 +954,7 @@
                         "x": 20.1741,
                         "y": 8.4926
                     },
-                    "uuid": "b9531fa5-2a0b-486d-8f7e-6c692ba65623"
+                    "uuid": "fddb8b48-831f-4d68-aaac-ccdc024740f1"
                 }
             ],
             "severity": "warning",
