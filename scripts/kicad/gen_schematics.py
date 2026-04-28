@@ -2569,6 +2569,69 @@ if __name__ == "__main__":
 # Extracts pin connection points from KiCad symbol library at runtime.
 # This prevents hardcoded coordinates from going stale when libraries update.
 
+def _extract_pins_from_symbol_text(sym_text: str) -> dict:
+    """Walk a parsed KiCad symbol tree and return pin_name → (x, y) (or
+    list of (x, y) when a name is duplicated, e.g. USB D+ appearing on
+    multiple pins).
+
+    Pins live inside `(symbol "PARENT_<unit>" ...)` sub-symbols. Each
+    pin is `(pin <electrical> <graphic> (at X Y rot) (length …)
+    (name "...") (number "..."))`. The previous regex grabbed the FIRST
+    `(name "...")` in the text after the pin's `(at ...)`, which is
+    fragile if any nested attribute (e.g. an effects-bearing graphic)
+    happened to declare a name first.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
+    try:
+        tree = parse_sexpr_typed(sym_text)
+    except ValueError:
+        return {}
+
+    pins: dict = {}
+
+    def _record(name: str, xy: tuple[float, float]):
+        if name not in pins:
+            pins[name] = xy
+        elif isinstance(pins[name], list):
+            pins[name].append(xy)
+        else:
+            pins[name] = [pins[name], xy]
+
+    def visit(node):
+        if not isinstance(node, list) or not node:
+            return
+        head = node[0]
+        if isinstance(head, Symbol) and head.name == "pin":
+            # (pin <electrical> <graphic> (at X Y [rot]) (length …) (name "...") (number "..."))
+            pin_xy = None
+            pin_name = None
+            for child in node[1:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "at" and len(child) >= 3:
+                    sx_a, sy_a = child[1], child[2]
+                    try:
+                        x = float(sx_a.name) if isinstance(sx_a, Symbol) else float(sx_a)
+                        y = float(sy_a.name) if isinstance(sy_a, Symbol) else float(sy_a)
+                        pin_xy = (x, y)
+                    except (ValueError, AttributeError):
+                        pass
+                elif tag.name == "name" and len(child) >= 2 and isinstance(child[1], str):
+                    pin_name = child[1]
+            if pin_xy is not None and pin_name is not None:
+                _record(pin_name, pin_xy)
+            return  # do not recurse into the pin (its children include other (name …) for effects)
+        for c in node[1:]:
+            visit(c)
+
+    visit(tree)
+    return pins
+
+
 def _extract_pin_positions(lib_name: str, sym_name: str) -> dict:
     """Extract pin name → (sym_x, sym_y) mapping from a KiCad symbol.
 
@@ -2577,25 +2640,5 @@ def _extract_pin_positions(lib_name: str, sym_name: str) -> dict:
         sch_x = placement_x + sym_x
         sch_y = placement_y - sym_y  (KiCad Y is inverted in schematics)
     """
-    import re as _re
     sym_text = extract_symbol(lib_name, sym_name)
-    pins = {}
-    for m in _re.finditer(
-        r'\(pin\s+\w+\s+\w+\s+\(at\s+([\d.-]+)\s+([\d.-]+)',
-        sym_text
-    ):
-        px, py = float(m.group(1)), float(m.group(2))
-        # Find the pin name that follows
-        rest = sym_text[m.end():]
-        name_m = _re.search(r'\(name\s+"([^"]+)"', rest)
-        if name_m:
-            name = name_m.group(1)
-            if name not in pins:
-                pins[name] = (px, py)
-            else:
-                # Duplicate pin name (e.g. D+ appears twice) — store as list
-                if isinstance(pins[name], list):
-                    pins[name].append((px, py))
-                else:
-                    pins[name] = [pins[name], (px, py)]
-    return pins
+    return _extract_pins_from_symbol_text(sym_text)
