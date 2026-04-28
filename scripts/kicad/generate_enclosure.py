@@ -199,25 +199,84 @@ def apply_cli_overrides(cfg: EnclosureConfig, args: argparse.Namespace) -> Enclo
 
 
 def edge_bounds(text: str, fallback_dimensions: tuple[float, float] | None = None) -> tuple[float, float, float, float]:
-    points: list[tuple[float, float]] = []
+    """Compute Edge.Cuts bounding box by walking the parsed sexpr tree.
 
-    for _start, _end, block in iter_blocks(text, GRAPHIC_BLOCK_RE):
-        if '"Edge.Cuts"' not in block:
-            continue
-        head = block.split(None, 1)[0].lstrip("(")
-        if head == "gr_circle":
-            center_m = re.search(r'\(center\s+([-+0-9.]+)\s+([-+0-9.]+)\)', block)
-            end_m = re.search(r'\(end\s+([-+0-9.]+)\s+([-+0-9.]+)\)', block)
-            if center_m and end_m:
-                cx, cy = float(center_m.group(1)), float(center_m.group(2))
-                ex, ey = float(end_m.group(1)), float(end_m.group(2))
+    Layer match is structural — only shapes whose direct (layer "...") child
+    is "Edge.Cuts" contribute. gr_circle expands to its bounding box (center
+    +/- radius). gr_line/gr_rect/gr_arc contribute their start/end/mid/center
+    coords. gr_poly contributes its (xy …) points.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
+    points: list[tuple[float, float]] = []
+    try:
+        tree = parse_sexpr_typed(text)
+    except ValueError:
+        tree = None
+
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
+
+    def _xy(a, b):
+        ax, bx = _flt(a), _flt(b)
+        return (ax, bx) if ax is not None and bx is not None else None
+
+    if isinstance(tree, list):
+        for node in tree:
+            if not isinstance(node, list) or not node:
+                continue
+            head = node[0]
+            if not isinstance(head, Symbol) or not head.name.startswith("gr_"):
+                continue
+            kind = head.name
+            if kind not in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly"):
+                continue
+            layer = ""
+            center_pt = None
+            end_pt = None
+            local_pts: list[tuple[float, float]] = []
+            for child in node[1:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                    layer = child[1]
+                elif tag.name in ("start", "end", "mid", "center") and len(child) >= 3:
+                    pt = _xy(child[1], child[2])
+                    if pt is None:
+                        continue
+                    if tag.name == "center":
+                        center_pt = pt
+                    if tag.name == "end" and kind == "gr_circle":
+                        end_pt = pt
+                    local_pts.append(pt)
+                elif tag.name == "pts":
+                    for pt_node in child[1:]:
+                        if (isinstance(pt_node, list) and pt_node
+                                and isinstance(pt_node[0], Symbol)
+                                and pt_node[0].name == "xy"
+                                and len(pt_node) >= 3):
+                            xy = _xy(pt_node[1], pt_node[2])
+                            if xy is not None:
+                                local_pts.append(xy)
+                elif tag.name == "xy" and len(child) >= 3:
+                    xy = _xy(child[1], child[2])
+                    if xy is not None:
+                        local_pts.append(xy)
+            if layer != "Edge.Cuts":
+                continue
+            if kind == "gr_circle" and center_pt and end_pt:
+                cx, cy = center_pt
+                ex, ey = end_pt
                 radius = ((ex - cx) ** 2 + (ey - cy) ** 2) ** 0.5
                 points.extend([(cx - radius, cy - radius), (cx + radius, cy + radius)])
-            continue
-        for point_m in POINT_RE.finditer(block):
-            points.append((float(point_m.group(2)), float(point_m.group(3))))
-        for xy_m in XY_RE.finditer(block):
-            points.append((float(xy_m.group(1)), float(xy_m.group(2))))
+                continue
+            points.extend(local_pts)
 
     if not points and fallback_dimensions is not None:
         w, h = fallback_dimensions
