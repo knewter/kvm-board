@@ -2379,6 +2379,22 @@ fn is_filter_island_topology(pins_len: usize, span_mm: f64) -> bool {
     pins_len <= 3 && span_mm <= 3.0
 }
 
+/// Topology-only detection of a "long traversal" net: a 2-pin net whose
+/// endpoints are far apart (bbox span > 25 mm), typically a control signal
+/// from an SoC pin to a front-panel header (HDD_LED_N, PWR_LED_P, RST_BTN_L
+/// on the kehVM board). These nets must cross most of the board, often
+/// through the middle-board area dominated by HDMI/CSI lane bundles.
+///
+/// When routed AFTER the high-volume same-area traffic, the corridor they
+/// need has been consumed by tighter shorter signals and A* can find no
+/// path. The bump is small (+15) — enough to interleave them with HDMI/CSI
+/// lanes inside the BGA group so they get a chance at corridor before all
+/// channels are used, but not so large that they out-rank true escape
+/// routes.
+fn is_long_traversal_net(pins_len: usize, span_mm: f64) -> bool {
+    pins_len == 2 && span_mm > 25.0
+}
+
 fn branch_difficulty_score(
     net_name: &str,
     src_pad: (f64, f64, u8),
@@ -2410,6 +2426,12 @@ fn branch_difficulty_score(
     // overlap their access region.
     if is_filter_island_topology(pins_len, distance) {
         score += 60.0;
+    }
+    // Long-traversal control nets need to claim their middle-board corridor
+    // before high-volume same-area routes (HDMI/CSI bundles) consume it.
+    // Smaller bump than filter islands so escape routes still go first.
+    if is_long_traversal_net(pins_len, distance) {
+        score += 15.0;
     }
     score
 }
@@ -4116,14 +4138,14 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // Phase 7.2: route BGA-source nets first so they claim escape lanes before
     // non-BGA nets arrive. Stable sort keeps relative order within each group.
     //
-    // NOTE: A previous attempt sorted filter-island nets (≤3 pins, ≤3mm pin
-    // span) BEFORE BGA nets, on the theory that AVDD/REXT/PCKIN should claim
-    // their corridor first. Empirically that made things significantly
-    // worse: BGA escapes that needed the same corridor failed instead, and
-    // the filter islands themselves still failed because they had no
-    // committed BGA escape to bridge to. Filter-island prioritisation needs
-    // hard reservations + plane-aware Steiner, not pure reordering — see
-    // SOTA gap "Filtered Power Island Routing".
+    // NOTE: Two priority attempts have been tried and reverted:
+    // (1) Filter-island first (≤3 pins, ≤3mm pin span): hurt BGA escapes.
+    // (2) Long-traversal first within BGA group (2 pins, >25mm span): fixed
+    //     HDD_LED_N/RST_BTN_L/CSI_D0N/D1N/I2C_SCL but broke their partners
+    //     (HDD_LED_P, HMID2N, I2C_SDA, +2V5, AVDD12_FILT) by net 1.
+    // Reordering trades one set of failures for another on this dense
+    // board. Real fix needs per-net layer/corridor assignment from a
+    // constraint database (SOTA gap "Constraint System").
     let mut ordered_pins: Vec<(String, Vec<Point>)> = net_pins.to_vec();
     ordered_pins.sort_by(|(name_a, _), (name_b, _)| {
         let a_is_bga = config.bga_pad_nets.contains(name_a);
