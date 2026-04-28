@@ -1,0 +1,18 @@
+# Convergence-cliff sweep.
+#
+# Goal: find the lowest max_iters that still reaches 0/0, and characterise
+# seed variance at the cliff edge. The 0/0 baseline is seed=42, rounds=1,
+# max_iters=2000, ~665s total.
+#
+# Combinations: 4 seeds × 4 max_iters = 16 runs, 1 round each, no env overrides.
+# At ~10 minutes per run that's ~160 min on a single core; with -j 2 the
+# wall-clock comes in around 80 min — within the 90 min budget.
+
+seeds: [42, 43, 44]
+rounds: [1]
+max_iters: [500, 1000, 2000, 3000]
+stage_timing: true
+# No env overrides for the headline sweep — we want to characterise the
+# default router config first; later sweeps can vary ROUTER_ENDPOINT_ACCESS,
+# DIFF_PAIR_TWIN, etc.
+env: {}

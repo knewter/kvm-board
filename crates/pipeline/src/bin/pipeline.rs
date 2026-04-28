@@ -1,6 +1,6 @@
 //! CLI entry point for the PCB pipeline.
 //!
-//! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize]
+//! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize] [--stage-timing]
 //!
 //! When `--json-out` is given, writes a structured `{"rounds": [...], "best": {...}, "config": {...}, "total_ms": ..., "git_sha": ...}` blob
 //! to the given path on completion. Used by the zero-state benchmark + sweep
@@ -17,7 +17,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
-        eprintln!("Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize]");
+        eprintln!("Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize] [--stage-timing]");
         std::process::exit(1);
     }
 
@@ -34,6 +34,7 @@ fn main() {
     let mut seed = 42u64;
     let mut json_out: Option<PathBuf> = None;
     let mut do_finalize = true;
+    let mut stage_timing = false;
 
     let mut i = 2;
     while i < args.len() {
@@ -56,6 +57,9 @@ fn main() {
             }
             "--no-finalize" => {
                 do_finalize = false;
+            }
+            "--stage-timing" => {
+                stage_timing = true;
             }
             other if !other.starts_with("--") => {
                 output_path = PathBuf::from(other);
@@ -144,9 +148,45 @@ fn main() {
     eprintln!("  total: {:.1}s", total_ms as f64 / 1000.0);
 
     if let Some(path) = json_out.as_ref() {
-        if let Err(e) = write_json_summary(path, &result, &config, total_ms) {
+        if let Err(e) = write_json_summary(path, &result, &config, total_ms, stage_timing) {
             eprintln!("  warn: --json-out write failed: {e}");
         }
+    }
+
+    if stage_timing {
+        eprintln!("\n=== Stage Timings ===");
+        let mut tot_place = 0u128;
+        let mut tot_route = 0u128;
+        let mut tot_drc = 0u128;
+        let mut tot_finalize = 0u128;
+        let mut tot_extract = 0u128;
+        for r in &result.rounds {
+            eprintln!(
+                "  round {}: place={:.1}s route={:.1}s drc={:.1}s finalize={:.1}s extract_pads={:.1}s",
+                r.round + 1,
+                r.stages.placement_ms as f64 / 1000.0,
+                r.stages.routing_ms as f64 / 1000.0,
+                r.stages.drc_ms as f64 / 1000.0,
+                r.stages.finalize_ms as f64 / 1000.0,
+                r.stages.extract_pads_ms as f64 / 1000.0,
+            );
+            tot_place += r.stages.placement_ms;
+            tot_route += r.stages.routing_ms;
+            tot_drc += r.stages.drc_ms;
+            tot_finalize += r.stages.finalize_ms;
+            tot_extract += r.stages.extract_pads_ms;
+        }
+        let known = tot_place + tot_route + tot_drc + tot_finalize + tot_extract;
+        let other = total_ms.saturating_sub(known);
+        eprintln!(
+            "  totals: place={:.1}s route={:.1}s drc={:.1}s finalize={:.1}s extract={:.1}s other={:.1}s",
+            tot_place as f64 / 1000.0,
+            tot_route as f64 / 1000.0,
+            tot_drc as f64 / 1000.0,
+            tot_finalize as f64 / 1000.0,
+            tot_extract as f64 / 1000.0,
+            other as f64 / 1000.0,
+        );
     }
 
     if do_finalize {
@@ -159,6 +199,7 @@ fn write_json_summary(
     result: &pcb_pipeline::orchestrate::PipelineResult,
     config: &PipelineConfig,
     total_ms: u128,
+    stage_timing: bool,
 ) -> std::io::Result<()> {
     use std::fmt::Write as _;
     let git_sha = std::process::Command::new("git")
@@ -218,6 +259,18 @@ fn write_json_summary(
             None => {
                 s.push_str("\"drc\": null");
             }
+        }
+        if stage_timing {
+            write!(
+                s,
+                ", \"stages\": {{\"placement_ms\": {}, \"routing_ms\": {}, \"drc_ms\": {}, \"finalize_ms\": {}, \"extract_pads_ms\": {}}}",
+                r.stages.placement_ms,
+                r.stages.routing_ms,
+                r.stages.drc_ms,
+                r.stages.finalize_ms,
+                r.stages.extract_pads_ms,
+            )
+            .ok();
         }
         s.push('}');
         if idx + 1 < result.rounds.len() {

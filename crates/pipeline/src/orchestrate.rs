@@ -39,6 +39,55 @@ fn repo_relative(rel: &str) -> PathBuf {
         .join(rel)
 }
 
+// Per-round stage-time accumulators. We use a thread-local because the
+// pipeline runs single-threaded inside one process, and the alternative
+// (threading a `&mut StageTimings` through every helper that calls run_drc /
+// finalize_pcb) would touch dozens of call sites for no analytic benefit.
+// The sweep harness spawns separate processes for each pipeline run so
+// thread-locals are safe.
+thread_local! {
+    static STAGE_PLACEMENT_NS: std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+    static STAGE_ROUTING_NS:   std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+    static STAGE_DRC_NS:       std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+    static STAGE_FINALIZE_NS:  std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+    static STAGE_EXTRACT_NS:   std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+}
+
+fn stage_reset() {
+    STAGE_PLACEMENT_NS.with(|c| c.set(0));
+    STAGE_ROUTING_NS.with(|c| c.set(0));
+    STAGE_DRC_NS.with(|c| c.set(0));
+    STAGE_FINALIZE_NS.with(|c| c.set(0));
+    STAGE_EXTRACT_NS.with(|c| c.set(0));
+}
+
+fn stage_snapshot() -> StageTimings {
+    StageTimings {
+        placement_ms: STAGE_PLACEMENT_NS.with(|c| c.get()) / 1_000_000,
+        routing_ms: STAGE_ROUTING_NS.with(|c| c.get()) / 1_000_000,
+        drc_ms: STAGE_DRC_NS.with(|c| c.get()) / 1_000_000,
+        finalize_ms: STAGE_FINALIZE_NS.with(|c| c.get()) / 1_000_000,
+        extract_pads_ms: STAGE_EXTRACT_NS.with(|c| c.get()) / 1_000_000,
+    }
+}
+
+#[inline]
+fn time_stage_ns<R, F: FnOnce() -> R>(bucket: &'static std::thread::LocalKey<std::cell::Cell<u128>>, f: F) -> R {
+    let start = Instant::now();
+    let r = f();
+    let dt = start.elapsed().as_nanos();
+    bucket.with(|c| c.set(c.get() + dt));
+    r
+}
+
+fn timed_run_drc(pcb_path: &Path) -> Option<DrcResult> {
+    time_stage_ns(&STAGE_DRC_NS, || run_drc(pcb_path))
+}
+
+fn timed_finalize_pcb(pcb_path: &Path, design_path: &Path) {
+    time_stage_ns(&STAGE_FINALIZE_NS, || finalize_pcb(pcb_path, design_path));
+}
+
 fn with_kicad_model_env(command: &mut Command) -> &mut Command {
     command.env("KVM_LOCAL_3DMODEL_DIR", repo_relative("hardware/3dmodels"));
     if std::env::var_os("KICAD9_3DMODEL_DIR").is_none() {
@@ -99,6 +148,22 @@ impl Default for PipelineConfig {
     }
 }
 
+/// Per-round breakdown of where wall time was spent.
+///
+/// Populated by the `StageTimer` accumulators inside `run_pipeline` so the
+/// sweep harness / dev-site can show "where the 665s goes" without parsing
+/// stderr. All values are summed across the round (a round may invoke DRC
+/// many times for short-repair / orphan-cleanup / final-rescue passes).
+#[derive(Debug, Default, Clone)]
+pub struct StageTimings {
+    pub placement_ms: u128,
+    pub routing_ms: u128,
+    pub drc_ms: u128,
+    pub finalize_ms: u128,
+    /// Time spent inside the Python `extract_pads.py` subprocess.
+    pub extract_pads_ms: u128,
+}
+
 /// Result of a single pipeline round.
 #[derive(Debug)]
 pub struct RoundResult {
@@ -109,6 +174,7 @@ pub struct RoundResult {
     pub drc: Option<DrcResult>,
     pub score: f64,
     pub elapsed_ms: u128,
+    pub stages: StageTimings,
 }
 
 /// Result of the full pipeline run.
@@ -1027,7 +1093,7 @@ fn write_finalized_routed_pcb(design: &DesignGraph, round_pcb: &Path, design_pat
     }
 
     eprintln!("  finalizing routed PCB...");
-    finalize_pcb(round_pcb, design_path);
+    timed_finalize_pcb(round_pcb, design_path);
 }
 
 fn score_drc_or_proxy(drc: &Option<DrcResult>, routes_failed: usize) -> f64 {
@@ -1096,7 +1162,7 @@ fn cleanup_candidate_shorts_exact(
     apply_routing_result_to_design(design, routing_result);
     write_finalized_routed_pcb(design, round_pcb, design_path);
     eprintln!("  running DRC after {label} short cleanup...");
-    run_drc(round_pcb)
+    timed_run_drc(round_pcb)
 }
 
 fn now_unix() -> f64 {
@@ -1800,7 +1866,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         if let Err(e) = std::fs::write(&pre_pcb, &pcb_text) {
             eprintln!("  warning: failed to write pre-placement PCB: {e}");
         }
-        finalize_pcb(&pre_pcb, &config.design_path);
+        timed_finalize_pcb(&pre_pcb, &config.design_path);
     }
     let real_extents = extract_footprint_extents(&pre_pcb, &config.design_path);
     let extents_ref = if real_extents.is_empty() {
@@ -1869,6 +1935,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
     for round in 0..config.rounds {
         let round_start = Instant::now();
+        stage_reset();
         eprintln!("\n=== Round {}/{} ===", round + 1, config.rounds);
 
         // 1. Place
@@ -1880,7 +1947,9 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         let place_start = now_unix();
         eprintln!("  placing ({} iterations)...", config.max_iters);
-        let mut placer_output = place_with_inflation(&placer_input, &placer_config);
+        let mut placer_output = time_stage_ns(&STAGE_PLACEMENT_NS, || {
+            place_with_inflation(&placer_input, &placer_config)
+        });
         let place_end = now_unix();
         eprintln!(
             "  placement done: WL={:.1}, overflow={:.3}",
@@ -1988,11 +2057,13 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // 5. Finalize: embed footprints + sync nets + add zones (BEFORE routing)
         eprintln!("  finalizing PCB (embed footprints + net sync + zones)...");
-        finalize_pcb(&round_pcb, &config.design_path);
+        timed_finalize_pcb(&round_pcb, &config.design_path);
 
         // 6. Extract real pad positions from the finalized PCB
         eprintln!("  extracting pad positions from finalized PCB...");
-        let pad_positions_raw = extract_pad_positions(&round_pcb, &config.design_path);
+        let pad_positions_raw = time_stage_ns(&STAGE_EXTRACT_NS, || {
+            extract_pad_positions(&round_pcb, &config.design_path)
+        });
         let pad_ref_positions = pad_positions_raw
             .as_ref()
             .map(parse_pad_ref_positions)
@@ -2108,8 +2179,9 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             rd
         });
 
-        let mut routing_result =
-            route_design_v2_with_debug(design, &routing_config, debug_dir.as_deref());
+        let mut routing_result = time_stage_ns(&STAGE_ROUTING_NS, || {
+            route_design_v2_with_debug(design, &routing_config, debug_dir.as_deref())
+        });
 
         let (
             mut routes_ok,
@@ -2132,7 +2204,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // 10. DRC
         eprintln!("  running DRC...");
-        let mut drc = run_drc(&round_pcb);
+        let mut drc = timed_run_drc(&round_pcb);
         let mut score = score_drc_or_proxy(&drc, routes_failed);
 
         let mut current_short_hints = drc
@@ -2171,7 +2243,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 apply_routing_result_to_design(design, &drop_result);
                 write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                 eprintln!("  running DRC after short via drop...");
-                let drop_drc = run_drc(&round_pcb);
+                let drop_drc = timed_run_drc(&round_pcb);
                 let drop_score = score_drc_or_proxy(&drop_drc, drop_routes_failed);
 
                 if drop_score < score {
@@ -2200,7 +2272,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &routing_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  rerunning DRC after restoring original route...");
-                    drc = run_drc(&round_pcb);
+                    drc = timed_run_drc(&round_pcb);
                     score = score_drc_or_proxy(&drc, routes_failed);
                 }
             }
@@ -2245,7 +2317,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 apply_routing_result_to_design(design, &track_drop_result);
                 write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                 eprintln!("  running DRC after short track drop...");
-                let track_drop_drc = run_drc(&round_pcb);
+                let track_drop_drc = timed_run_drc(&round_pcb);
                 let track_drop_score = score_drc_or_proxy(&track_drop_drc, track_routes_failed);
 
                 if track_drop_score < score {
@@ -2274,7 +2346,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &routing_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  rerunning DRC after restoring original route...");
-                    drc = run_drc(&round_pcb);
+                    drc = timed_run_drc(&round_pcb);
                     score = score_drc_or_proxy(&drc, routes_failed);
                 }
             }
@@ -2301,8 +2373,9 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 let _ = std::fs::create_dir_all(&rd);
                 rd
             });
-            let retry_result =
-                route_design_v2_with_debug(design, &retry_config, retry_debug_dir.as_deref());
+            let retry_result = time_stage_ns(&STAGE_ROUTING_NS, || {
+                route_design_v2_with_debug(design, &retry_config, retry_debug_dir.as_deref())
+            });
             let (
                 retry_routes_ok,
                 retry_routes_failed,
@@ -2318,7 +2391,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             apply_routing_result_to_design(design, &retry_result);
             write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
             eprintln!("  running DRC after short-repair retry...");
-            let retry_drc = run_drc(&round_pcb);
+            let retry_drc = timed_run_drc(&round_pcb);
             let retry_score = score_drc_or_proxy(&retry_drc, retry_routes_failed);
 
             if retry_score < score {
@@ -2342,7 +2415,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 apply_routing_result_to_design(design, &routing_result);
                 write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                 eprintln!("  rerunning DRC after restoring original route...");
-                drc = run_drc(&round_pcb);
+                drc = timed_run_drc(&round_pcb);
                 score = score_drc_or_proxy(&drc, routes_failed);
             }
         }
@@ -2394,7 +2467,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &direct_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  running DRC after direct unconnected patch...");
-                    let mut direct_drc = run_drc(&round_pcb);
+                    let mut direct_drc = timed_run_drc(&round_pcb);
                     let mut direct_score = score_drc_or_proxy(&direct_drc, direct_routes_failed);
                     if direct_score >= score && direct_drc.as_ref().is_some_and(|d| d.shorts > 0) {
                         let board_stackup = design.board.stackup.clone();
@@ -2442,7 +2515,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         apply_routing_result_to_design(design, &routing_result);
                         write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                         eprintln!("  rerunning DRC after restoring original route...");
-                        drc = run_drc(&round_pcb);
+                        drc = timed_run_drc(&round_pcb);
                         score = score_drc_or_proxy(&drc, routes_failed);
                     }
                 }
@@ -2521,7 +2594,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                             "  running DRC after net-component patch for {}...",
                             hint.net_name
                         );
-                        let mut component_drc = run_drc(&round_pcb);
+                        let mut component_drc = timed_run_drc(&round_pcb);
                         let mut component_score =
                             score_drc_or_proxy(&component_drc, component_routes_failed);
                         if component_score >= score
@@ -2579,7 +2652,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                             apply_routing_result_to_design(design, &routing_result);
                             write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                             eprintln!("  rerunning DRC after restoring original route...");
-                            drc = run_drc(&round_pcb);
+                            drc = timed_run_drc(&round_pcb);
                             score = score_drc_or_proxy(&drc, routes_failed);
                             if rejected_this_attempt == 0 {
                                 break;
@@ -2636,7 +2709,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &patch_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  running DRC after unconnected patch...");
-                    let patch_drc = run_drc(&round_pcb);
+                    let patch_drc = timed_run_drc(&round_pcb);
                     let patch_score = score_drc_or_proxy(&patch_drc, patch_routes_failed);
 
                     if patch_score < score {
@@ -2661,7 +2734,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         apply_routing_result_to_design(design, &routing_result);
                         write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                         eprintln!("  rerunning DRC after restoring original route...");
-                        drc = run_drc(&round_pcb);
+                        drc = timed_run_drc(&round_pcb);
                         score = score_drc_or_proxy(&drc, routes_failed);
                     }
                 }
@@ -2704,7 +2777,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &orphan_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  running DRC after orphan cleanup...");
-                    let orphan_drc = run_drc(&round_pcb);
+                    let orphan_drc = timed_run_drc(&round_pcb);
                     let orphan_score = score_drc_or_proxy(&orphan_drc, orphan_routes_failed);
 
                     if orphan_score < score {
@@ -2729,7 +2802,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         apply_routing_result_to_design(design, &routing_result);
                         write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                         eprintln!("  rerunning DRC after restoring original route...");
-                        drc = run_drc(&round_pcb);
+                        drc = timed_run_drc(&round_pcb);
                         score = score_drc_or_proxy(&drc, routes_failed);
                     }
                 }
@@ -2782,7 +2855,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &final_direct_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  running DRC after final direct patch...");
-                    let mut final_direct_drc = run_drc(&round_pcb);
+                    let mut final_direct_drc = timed_run_drc(&round_pcb);
                     let mut final_direct_score =
                         score_drc_or_proxy(&final_direct_drc, final_direct_routes_failed);
                     if final_direct_score >= score
@@ -2834,7 +2907,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                         apply_routing_result_to_design(design, &routing_result);
                         write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                         eprintln!("  rerunning DRC after restoring original route...");
-                        drc = run_drc(&round_pcb);
+                        drc = timed_run_drc(&round_pcb);
                         score = score_drc_or_proxy(&drc, routes_failed);
                     }
                 }
@@ -2900,7 +2973,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 apply_routing_result_to_design(design, &cleanup_result);
                 write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                 eprintln!("  running DRC after post-patch short cleanup...");
-                let cleanup_drc = run_drc(&round_pcb);
+                let cleanup_drc = timed_run_drc(&round_pcb);
                 let cleanup_score = score_drc_or_proxy(&cleanup_drc, cleanup_routes_failed);
 
                 if cleanup_score < score {
@@ -2925,7 +2998,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     apply_routing_result_to_design(design, &routing_result);
                     write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
                     eprintln!("  rerunning DRC after restoring original route...");
-                    drc = run_drc(&round_pcb);
+                    drc = timed_run_drc(&round_pcb);
                     score = score_drc_or_proxy(&drc, routes_failed);
                 }
             }
@@ -3207,6 +3280,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             drc,
             score,
             elapsed_ms: elapsed,
+            stages: stage_snapshot(),
         });
     }
 
