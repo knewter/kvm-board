@@ -14179,7 +14179,150 @@ pub fn route_design_v2_with_debug(
     result.canonicalize_vias(config);
     result.refresh_fragment_index(config);
 
+    // Defense-in-depth: scan every net's emitted segments and ensure each
+    // layer-transition (two segments of the same net touching at coincident
+    // XY on different signal layers) has a corresponding via. The per-net
+    // A* and rescue paths are SUPPOSED to emit vias whenever the path
+    // crosses layers, but specific rescue/shove edge cases occasionally
+    // emit segments without the matching via — KiCad DRC then reports the
+    // two stubs as unconnected even though the router considered the net
+    // routed. Closing the gap here turns those near-misses into clean
+    // connections.
+    let added = add_missing_layer_transition_vias(&result.routes, &mut result.vias, config);
+    if added > 0 {
+        eprintln!(
+            "  post-route: added {} missing layer-transition via(s)",
+            added
+        );
+        // Re-canonicalize in case the new vias span the same physical
+        // layer pair as an existing one (different padstack idx).
+        result.canonicalize_vias(config);
+        result.refresh_fragment_index(config);
+    }
+
     result
+}
+
+/// Defense-in-depth post-route pass: for every net, find pairs of segment
+/// endpoints that sit at coincident XY on DIFFERENT signal layers and
+/// confirm a via exists at that XY for that net. Emit a via if not.
+///
+/// The router's per-net A* + rescue paths are responsible for emitting
+/// vias at layer transitions. This pass is defense in depth — it catches
+/// the cases where they don't (typically a rescue path that re-routed
+/// part of a net on a different layer without re-emitting the connecting
+/// via). On a clean run it's a no-op.
+///
+/// Returns the number of vias inserted.
+fn add_missing_layer_transition_vias(
+    routes: &[RouteResult],
+    vias: &mut Vec<ViaResult>,
+    config: &RoutingConfig,
+) -> usize {
+    /// XY coordinates round to 1/10000 mm so floats from different
+    /// segments at "the same point" hash the same. KiCad coordinates are
+    /// emitted with 4 decimals, so this matches the format precision.
+    const QUANT: f64 = 10_000.0;
+    fn key(x: f64, y: f64) -> (i64, i64) {
+        ((x * QUANT).round() as i64, (y * QUANT).round() as i64)
+    }
+
+    // Existing via XY → set of net names that already have a via at that XY.
+    let mut existing: std::collections::HashSet<(String, (i64, i64))> =
+        std::collections::HashSet::new();
+    for via in vias.iter() {
+        existing.insert((via.net_name.clone(), key(via.x, via.y)));
+    }
+
+    // Per-net (XY → set of signal-layer indices touched by segment endpoints).
+    let mut endpoints_by_net_xy: std::collections::HashMap<
+        String,
+        std::collections::HashMap<(i64, i64), std::collections::BTreeSet<u8>>,
+    > = std::collections::HashMap::new();
+
+    for route in routes {
+        let Some(layer_idx) = signal_layer_index(&config.stackup, &route.layer) else {
+            continue;
+        };
+        for &(x, y) in &route.points {
+            endpoints_by_net_xy
+                .entry(route.net_name.clone())
+                .or_default()
+                .entry(key(x, y))
+                .or_default()
+                .insert(layer_idx);
+        }
+    }
+
+    let mut added = 0usize;
+    for (net_name, by_xy) in endpoints_by_net_xy.iter() {
+        for (xy, layers) in by_xy.iter() {
+            if layers.len() < 2 {
+                continue;
+            }
+            if existing.contains(&(net_name.clone(), *xy)) {
+                continue;
+            }
+            let lo = *layers.iter().next().unwrap();
+            let hi = *layers.iter().next_back().unwrap();
+            let Some((diameter, drill, l1_name, l2_name)) =
+                pick_padstack_for_span(&config.stackup, lo, hi, config.via_diameter, config.via_drill)
+            else {
+                eprintln!(
+                    "  post-route: cannot span layers {}..{} for net {} at ({:.4}, {:.4}) — \
+                     no padstack covers the range",
+                    lo, hi, net_name, xy.0 as f64 / QUANT, xy.1 as f64 / QUANT,
+                );
+                continue;
+            };
+            let x = xy.0 as f64 / QUANT;
+            let y = xy.1 as f64 / QUANT;
+            vias.push(ViaResult {
+                net_name: net_name.clone(),
+                x,
+                y,
+                diameter,
+                drill,
+                layers: (l1_name, l2_name),
+            });
+            existing.insert((net_name.clone(), *xy));
+            added += 1;
+        }
+    }
+    added
+}
+
+/// Pick the cheapest (smallest pad diameter) padstack from the stackup
+/// that fully spans `lo..=hi` signal-layer indices. Returns
+/// `(pad_diameter, drill, from_layer_name, to_layer_name)`. Falls back
+/// to `default_diameter` / `default_drill` with explicit signal-layer
+/// names when no padstack matches (e.g. minimal stackups in tests).
+fn pick_padstack_for_span(
+    stackup: &Stackup,
+    lo: u8,
+    hi: u8,
+    default_diameter: f64,
+    default_drill: f64,
+) -> Option<(f64, f64, String, String)> {
+    let lo_name = stackup.layer_names.get(lo as usize).cloned()?;
+    let hi_name = stackup.layer_names.get(hi as usize).cloned()?;
+    let mut best: Option<(usize, &crate::obstacles::ViaPadstack)> = None;
+    for (idx, ps) in stackup.padstacks.iter().enumerate() {
+        let p_lo = ps.from_layer.min(ps.to_layer);
+        let p_hi = ps.from_layer.max(ps.to_layer);
+        if p_lo <= lo && p_hi >= hi {
+            match best {
+                None => best = Some((idx, ps)),
+                Some((_, b)) if ps.pad_diameter < b.pad_diameter => best = Some((idx, ps)),
+                _ => {}
+            }
+        }
+    }
+    if let Some((_, ps)) = best {
+        Some((ps.pad_diameter, ps.drill, lo_name, hi_name))
+    } else {
+        Some((default_diameter, default_drill, lo_name, hi_name))
+    }
 }
 
 #[cfg(test)]
