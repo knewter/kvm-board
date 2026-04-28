@@ -155,57 +155,146 @@ def apply_replacements(content: str, replacements: list[tuple[int, int, str]]) -
     return "".join(out)
 
 
+def _sexpr_parse(text):
+    """Cached sexpr parse — returns the tree or None on parse failure."""
+    from sexpr import parse as parse_sexpr_typed
+    try:
+        return parse_sexpr_typed(text)
+    except ValueError:
+        return None
+
+
+def _sym_flt(node):
+    from sexpr import Symbol
+    try:
+        return float(node.name) if isinstance(node, Symbol) else float(node)
+    except (ValueError, AttributeError):
+        return None
+
+
+def _children_named(node, name):
+    """Yield direct children of `node` whose head is Symbol(name)."""
+    from sexpr import Symbol
+    if not isinstance(node, list):
+        return
+    for child in node:
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == name):
+            yield child
+
+
+def _first_child(node, name):
+    for c in _children_named(node, name):
+        return c
+    return None
+
+
 def parse_layer_order(content: str) -> list[str]:
-    layers_start = content.find("(layers")
-    if layers_start < 0:
-        return ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
-    layers_end = find_matching_close(content, layers_start)
-    layer_block = content[layers_start:layers_end]
-    names = re.findall(r'\(\d+\s+"([^"]+)"\s+(?:signal|power|jumper|mixed|user|route)\)', layer_block)
-    copper = [name for name in names if name.endswith(".Cu")]
-    return copper or ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+    """Read the (layers …) stack from the parsed PCB tree."""
+    from sexpr import Symbol
+    default = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+    tree = _sexpr_parse(content)
+    if not isinstance(tree, list):
+        return default
+    layers_node = _first_child(tree[1:] if tree and isinstance(tree[0], Symbol) else tree, "layers")
+    if layers_node is None:
+        return default
+    names: list[str] = []
+    for entry in layers_node[1:]:
+        # Each entry: (<id> "<name>" <type>)
+        if (isinstance(entry, list) and len(entry) >= 3
+                and isinstance(entry[1], str)
+                and isinstance(entry[2], Symbol)
+                and entry[2].name in ("signal", "power", "jumper", "mixed", "user", "route")):
+            names.append(entry[1])
+    copper = [n for n in names if n.endswith(".Cu")]
+    return copper or default
 
 
 def parse_via(block: Block) -> ViaInfo | None:
-    first = re.search(r"\((via(?:\s+(?:blind|micro))?)\b", block.text)
-    at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)", block.text)
-    size = re.search(r"\(size\s+([-+0-9.eE]+)\)", block.text)
-    drill = re.search(r"\(drill\s+([-+0-9.eE]+)\)", block.text)
-    layers = re.search(r'\(layers\s+"([^"]+)"\s+"([^"]+)"\)', block.text)
-    net = re.search(r"\(net\s+(\d+)\)", block.text)
-    uid = re.search(r'\(uuid\s+"([^"]+)"\)', block.text)
-    if not all((first, at, size, drill, layers, net)):
+    from sexpr import Symbol
+    tree = _sexpr_parse(block.text)
+    if not (isinstance(tree, list) and tree and isinstance(tree[0], Symbol)):
         return None
+    head = tree[0].name
+    if not head.startswith("via"):
+        return None
+    # Block kind: "via" or "via blind" / "via micro"
+    if len(tree) >= 2 and isinstance(tree[1], Symbol) and tree[1].name in ("blind", "micro"):
+        kind = f"via {tree[1].name}"
+    else:
+        kind = head
+
+    at_n = _first_child(tree[1:], "at")
+    size_n = _first_child(tree[1:], "size")
+    drill_n = _first_child(tree[1:], "drill")
+    layers_n = _first_child(tree[1:], "layers")
+    net_n = _first_child(tree[1:], "net")
+    uuid_n = _first_child(tree[1:], "uuid")
+
+    if not (at_n and size_n and drill_n and layers_n and net_n):
+        return None
+    if len(at_n) < 3 or len(size_n) < 2 or len(drill_n) < 2:
+        return None
+    if len(layers_n) < 3 or not (isinstance(layers_n[1], str) and isinstance(layers_n[2], str)):
+        return None
+    if len(net_n) < 2:
+        return None
+
+    ax, ay = _sym_flt(at_n[1]), _sym_flt(at_n[2])
+    s = _sym_flt(size_n[1])
+    d = _sym_flt(drill_n[1])
+    nid = _sym_flt(net_n[1])
+    if any(v is None for v in (ax, ay, s, d, nid)):
+        return None
+
     return ViaInfo(
         block=block,
-        kind=first.group(1),
-        x=float(at.group(1)),
-        y=float(at.group(2)),
-        size=float(size.group(1)),
-        drill=float(drill.group(1)),
-        layers=(layers.group(1), layers.group(2)),
-        net_id=int(net.group(1)),
-        uuid_text=uid.group(1) if uid else None,
+        kind=kind,
+        x=ax,
+        y=ay,
+        size=s,
+        drill=d,
+        layers=(layers_n[1], layers_n[2]),
+        net_id=int(nid),
+        uuid_text=(uuid_n[1] if uuid_n and len(uuid_n) >= 2 and isinstance(uuid_n[1], str) else None),
     )
 
 
 def parse_segment(block: Block) -> SegmentInfo | None:
-    start = re.search(r"\(start\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)", block.text)
-    end = re.search(r"\(end\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)", block.text)
-    width = re.search(r"\(width\s+([-+0-9.eE]+)\)", block.text)
-    layer = re.search(r'\(layer\s+"([^"]+)"\)', block.text)
-    net = re.search(r"\(net\s+(\d+)\)", block.text)
-    uid = re.search(r'\(uuid\s+"([^"]+)"\)', block.text)
-    if not all((start, end, width, layer, net)):
+    from sexpr import Symbol
+    tree = _sexpr_parse(block.text)
+    if not (isinstance(tree, list) and tree
+            and isinstance(tree[0], Symbol) and tree[0].name == "segment"):
+        return None
+    start_n = _first_child(tree[1:], "start")
+    end_n = _first_child(tree[1:], "end")
+    width_n = _first_child(tree[1:], "width")
+    layer_n = _first_child(tree[1:], "layer")
+    net_n = _first_child(tree[1:], "net")
+    uuid_n = _first_child(tree[1:], "uuid")
+    if not (start_n and end_n and width_n and layer_n and net_n):
+        return None
+    if len(start_n) < 3 or len(end_n) < 3 or len(width_n) < 2:
+        return None
+    if len(layer_n) < 2 or not isinstance(layer_n[1], str):
+        return None
+    if len(net_n) < 2:
+        return None
+    sx, sy = _sym_flt(start_n[1]), _sym_flt(start_n[2])
+    ex, ey = _sym_flt(end_n[1]), _sym_flt(end_n[2])
+    w = _sym_flt(width_n[1])
+    nid = _sym_flt(net_n[1])
+    if any(v is None for v in (sx, sy, ex, ey, w, nid)):
         return None
     return SegmentInfo(
         block=block,
-        start_xy=(float(start.group(1)), float(start.group(2))),
-        end_xy=(float(end.group(1)), float(end.group(2))),
-        width=float(width.group(1)),
-        layer=layer.group(1),
-        net_id=int(net.group(1)),
-        uuid_text=uid.group(1) if uid else None,
+        start_xy=(sx, sy),
+        end_xy=(ex, ey),
+        width=w,
+        layer=layer_n[1],
+        net_id=int(nid),
+        uuid_text=(uuid_n[1] if uuid_n and len(uuid_n) >= 2 and isinstance(uuid_n[1], str) else None),
     )
 
 
@@ -259,97 +348,184 @@ def render_segment(seg: SegmentInfo, start_xy: tuple[float, float], end_xy: tupl
 
 
 def parse_net_map(content: str) -> dict[int, str]:
-    return {
-        int(net_id): name
-        for net_id, name in re.findall(r'^\s+\(net\s+(\d+)\s+"((?:\\"|[^"])*)"\)', content, re.MULTILINE)
-    }
+    """Top-level (net N "name") declarations as {net_id: name}.
+
+    Tree-walks at depth 1 only — won't pick up pad-internal (net …)
+    refs that have a different signature (no numeric id in KiCad 10).
+    """
+    from sexpr import Symbol
+    tree = _sexpr_parse(content)
+    if not isinstance(tree, list):
+        return {}
+    out: dict[int, str] = {}
+    for child in tree[1:]:
+        if not (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "net"):
+            continue
+        if (len(child) >= 3
+                and isinstance(child[1], Symbol)
+                and isinstance(child[2], str)):
+            try:
+                out[int(child[1].name)] = child[2]
+            except ValueError:
+                pass
+    return out
+
+
+def _iter_pads_with_fp_anchor(content: str):
+    """Yield (fx, fy, cos_t, sin_t, pad_node) for every pad, with the
+    footprint's own (at …) reading via tree walk.
+    """
+    from sexpr import Symbol
+    tree = _sexpr_parse(content)
+    if not isinstance(tree, list):
+        return
+    for fp_node in tree[1:]:
+        if not (isinstance(fp_node, list) and fp_node
+                and isinstance(fp_node[0], Symbol) and fp_node[0].name == "footprint"):
+            continue
+        fx = fy = 0.0
+        theta = 0.0
+        for child in fp_node[2:]:
+            if (isinstance(child, list) and child
+                    and isinstance(child[0], Symbol) and child[0].name == "at"
+                    and len(child) >= 3):
+                ax, ay = _sym_flt(child[1]), _sym_flt(child[2])
+                if ax is not None:
+                    fx, fy = ax, ay
+                if len(child) >= 4:
+                    r = _sym_flt(child[3])
+                    if r is not None:
+                        theta = math.radians(r)
+                break
+        cos_t = math.cos(theta)
+        sin_t = math.sin(theta)
+        for child in fp_node[2:]:
+            if (isinstance(child, list) and child
+                    and isinstance(child[0], Symbol) and child[0].name == "pad"):
+                yield fx, fy, cos_t, sin_t, child
+
+
+def _pad_net_id(pad_node, net_ids_by_name) -> int | None:
+    """Resolve a pad's net id (KiCad <=9: (net N "name"); 10: (net "name"))."""
+    from sexpr import Symbol
+    for child in pad_node[1:]:
+        if not (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "net"):
+            continue
+        if len(child) >= 3 and isinstance(child[1], Symbol):
+            try:
+                return int(child[1].name)
+            except ValueError:
+                pass
+        if len(child) >= 2 and isinstance(child[1], str):
+            return net_ids_by_name.get(child[1])
+    return None
+
+
+def _pad_local_at(pad_node) -> tuple[float, float]:
+    from sexpr import Symbol
+    for child in pad_node[1:]:
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "at"
+                and len(child) >= 3):
+            ax, ay = _sym_flt(child[1]), _sym_flt(child[2])
+            return (ax or 0.0, ay or 0.0)
+    return (0.0, 0.0)
 
 
 def pth_pad_sites(content: str) -> set[tuple[int, tuple[int, int]]]:
+    """Through-hole pad positions in board coords."""
+    from sexpr import Symbol
     net_map = parse_net_map(content)
     net_ids_by_name = {name: net_id for net_id, name in net_map.items()}
     sites: set[tuple[int, tuple[int, int]]] = set()
-    for footprint in top_level_blocks(content):
-        if footprint.kind != "footprint":
+    for fx, fy, cos_t, sin_t, pad_node in _iter_pads_with_fp_anchor(content):
+        # (pad <name> <type> <shape> …) — third element is the type
+        if len(pad_node) < 3:
             continue
-        fp_at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)(?:\s+([-+0-9.eE]+))?", footprint.text)
-        if fp_at:
-            fx = float(fp_at.group(1))
-            fy = float(fp_at.group(2))
-            theta = math.radians(float(fp_at.group(3) or 0.0))
-        else:
-            fx = fy = theta = 0.0
-        cos_t = math.cos(theta)
-        sin_t = math.sin(theta)
-        for pad in child_blocks(footprint.text, "pad"):
-            header = re.match(r'\(pad\s+"[^"]+"\s+([^\s]+)', pad)
-            if not header or header.group(1) != "thru_hole":
-                continue
-            local_at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)", pad)
-            px = float(local_at.group(1)) if local_at else 0.0
-            py = float(local_at.group(2)) if local_at else 0.0
-            net_id_match = re.search(r"\(net\s+(\d+)", pad)
-            if net_id_match:
-                net_id = int(net_id_match.group(1))
-            else:
-                net_name_match = re.search(r'\(net\s+"([^"]+)"\)', pad)
-                if not net_name_match:
-                    continue
-                net_id = net_ids_by_name.get(net_name_match.group(1))
-                if net_id is None:
-                    continue
-            gx = fx + px * cos_t - py * sin_t
-            gy = fy + px * sin_t + py * cos_t
-            sites.add((net_id, point_key(gx, gy)))
+        type_atom = pad_node[2]
+        type_name = type_atom.name if isinstance(type_atom, Symbol) else (
+            type_atom if isinstance(type_atom, str) else "")
+        if type_name != "thru_hole":
+            continue
+        net_id = _pad_net_id(pad_node, net_ids_by_name)
+        if net_id is None:
+            continue
+        px, py = _pad_local_at(pad_node)
+        gx = fx + px * cos_t - py * sin_t
+        gy = fy + px * sin_t + py * cos_t
+        sites.add((net_id, point_key(gx, gy)))
     return sites
 
 
 def pad_layer_sites(content: str, copper_layers: list[str]) -> set[tuple[int, str, tuple[int, int]]]:
+    """Pad copper-layer occupancy in board coords."""
+    from sexpr import Symbol
     net_map = parse_net_map(content)
     net_ids_by_name = {name: net_id for net_id, name in net_map.items()}
     sites: set[tuple[int, str, tuple[int, int]]] = set()
-    for footprint in top_level_blocks(content):
-        if footprint.kind != "footprint":
+    for fx, fy, cos_t, sin_t, pad_node in _iter_pads_with_fp_anchor(content):
+        net_id = _pad_net_id(pad_node, net_ids_by_name)
+        if net_id is None:
             continue
-        fp_at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)(?:\s+([-+0-9.eE]+))?", footprint.text)
-        if fp_at:
-            fx = float(fp_at.group(1))
-            fy = float(fp_at.group(2))
-            theta = math.radians(float(fp_at.group(3) or 0.0))
-        else:
-            fx = fy = theta = 0.0
-        cos_t = math.cos(theta)
-        sin_t = math.sin(theta)
-        for pad in child_blocks(footprint.text, "pad"):
-            net_id_match = re.search(r"\(net\s+(\d+)", pad)
-            if net_id_match:
-                net_id = int(net_id_match.group(1))
-            else:
-                net_name_match = re.search(r'\(net\s+"([^"]+)"\)', pad)
-                if not net_name_match:
-                    continue
-                net_id = net_ids_by_name.get(net_name_match.group(1))
-                if net_id is None:
-                    continue
-            local_at = re.search(r"\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)", pad)
-            px = float(local_at.group(1)) if local_at else 0.0
-            py = float(local_at.group(2)) if local_at else 0.0
-            gx = fx + px * cos_t - py * sin_t
-            gy = fy + px * sin_t + py * cos_t
-            layer_match = re.search(r"\(layers\b[^)]*\)", pad)
-            layer_names = re.findall(r'"([^"]+)"', layer_match.group(0)) if layer_match else []
-            pad_layers = copper_layers if "*.Cu" in layer_names else [name for name in layer_names if name.endswith(".Cu")]
-            for layer in pad_layers:
-                sites.add((net_id, layer, point_key(gx, gy)))
+        px, py = _pad_local_at(pad_node)
+        gx = fx + px * cos_t - py * sin_t
+        gy = fy + px * sin_t + py * cos_t
+
+        layer_names: list[str] = []
+        for child in pad_node[1:]:
+            if (isinstance(child, list) and child
+                    and isinstance(child[0], Symbol) and child[0].name == "layers"):
+                layer_names = [c for c in child[1:] if isinstance(c, str)]
+                break
+        pad_layers = copper_layers if "*.Cu" in layer_names else [
+            n for n in layer_names if n.endswith(".Cu")
+        ]
+        for layer in pad_layers:
+            sites.add((net_id, layer, point_key(gx, gy)))
     return sites
 
 
 def parse_default_via_geometry(content: str) -> tuple[float, float]:
-    net_class = re.search(r'\(net_class\s+"Default".*?\n\s+\)', content, re.DOTALL)
-    source = net_class.group(0) if net_class else content
-    dia = re.search(r"\(via_dia\s+([-+0-9.eE]+)\)", source)
-    drill = re.search(r"\(via_drill\s+([-+0-9.eE]+)\)", source)
-    return (float(dia.group(1)) if dia else 0.45, float(drill.group(1)) if drill else 0.2)
+    """Find (net_class "Default" …) via_dia + via_drill via tree walk.
+
+    Falls back to (0.45, 0.2) when the netclass or fields are missing.
+    """
+    from sexpr import Symbol
+    tree = _sexpr_parse(content)
+    if not isinstance(tree, list):
+        return (0.45, 0.2)
+
+    def _walk_for_net_class(node):
+        if not isinstance(node, list) or not node:
+            return None
+        head = node[0]
+        if (isinstance(head, Symbol) and head.name == "net_class"
+                and len(node) >= 2 and isinstance(node[1], str) and node[1] == "Default"):
+            return node
+        for c in node[1:]:
+            if isinstance(c, list):
+                found = _walk_for_net_class(c)
+                if found is not None:
+                    return found
+        return None
+
+    nc = _walk_for_net_class(tree)
+    source = nc if nc is not None else tree
+    dia = drill = None
+    for child in (source if isinstance(source, list) else []):
+        if not isinstance(child, list) or not child:
+            continue
+        head = child[0]
+        if not isinstance(head, Symbol):
+            continue
+        if head.name == "via_dia" and len(child) >= 2:
+            dia = _sym_flt(child[1])
+        elif head.name == "via_drill" and len(child) >= 2:
+            drill = _sym_flt(child[1])
+    return (dia if dia is not None else 0.45,
+            drill if drill is not None else 0.2)
 
 
 def point_key(x: float, y: float, scale: int = 10_000) -> tuple[int, int]:
@@ -684,14 +860,41 @@ def solid_connect_gnd_zones(content: str) -> tuple[str, dict[str, int]]:
     return apply_replacements(content, replacements), {"gnd_zones_solid_connected": changed}
 
 
+def _block_layer(block_text: str) -> str | None:
+    """Direct-child (layer "...") of the block's parsed root."""
+    from sexpr import Symbol
+    tree = _sexpr_parse(block_text)
+    if not isinstance(tree, list):
+        return None
+    for child in tree[1:]:
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "layer"
+                and len(child) >= 2 and isinstance(child[1], str)):
+            return child[1]
+    return None
+
+
+def _block_uuid(block_text: str) -> str | None:
+    from sexpr import Symbol
+    tree = _sexpr_parse(block_text)
+    if not isinstance(tree, list):
+        return None
+    for child in tree[1:]:
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "uuid"
+                and len(child) >= 2 and isinstance(child[1], str)):
+            return child[1]
+    return None
+
+
 def remove_board_level_silk(content: str) -> tuple[str, int]:
     replacements: list[tuple[int, int, str]] = []
     removed = 0
     for block in top_level_blocks(content):
         if block.kind not in {"gr_text", "gr_line", "gr_rect", "gr_arc", "gr_circle"}:
             continue
-        layer = re.search(r'\(layer\s+"([^"]+)"\)', block.text)
-        if layer and layer.group(1) in SILK_LAYERS:
+        layer = _block_layer(block.text)
+        if layer in SILK_LAYERS:
             replacements.append((block.start, block.end, ""))
             removed += 1
     return apply_replacements(content, replacements), removed
@@ -702,12 +905,11 @@ def board_level_silk_uuids(content: str) -> set[str]:
     for block in top_level_blocks(content):
         if block.kind not in {"gr_text", "gr_line", "gr_rect", "gr_arc", "gr_circle"}:
             continue
-        layer = re.search(r'\(layer\s+"([^"]+)"\)', block.text)
-        if not layer or layer.group(1) not in SILK_LAYERS:
+        if _block_layer(block.text) not in SILK_LAYERS:
             continue
-        uid = re.search(r'\(uuid\s+"([^"]+)"\)', block.text)
+        uid = _block_uuid(block.text)
         if uid:
-            uuids.add(uid.group(1))
+            uuids.add(uid)
     return uuids
 
 
@@ -940,8 +1142,8 @@ def remove_blocks_by_uuid(content: str, uuids: set[str]) -> tuple[str, int]:
     for block in top_level_blocks(content):
         if block.kind not in {"segment", "via"}:
             continue
-        uid = re.search(r'\(uuid\s+"([^"]+)"\)', block.text)
-        if uid and uid.group(1) in uuids:
+        uid_text = _block_uuid(block.text)
+        if uid_text and uid_text in uuids:
             replacements.append((block.start, block.end, ""))
             removed += 1
     return apply_replacements(content, replacements), removed
