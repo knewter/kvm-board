@@ -157,6 +157,7 @@ mise run pipeline:zero 42 1 2000
     )}
 
     {/* ═══ BOARD SUMMARY ═══ */}
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Board Summary</h2>
     <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-12">
       <div class="border border-base-300 bg-base-100 p-3 text-center">
         <div class="text-2xl font-light">6</div>
@@ -185,11 +186,12 @@ mise run pipeline:zero 42 1 2000
     </div>
 
     {/* ═══ INTERACTIVE 3D BOARD ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Live Board</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Live Board</h2>
     <p class="text-sm font-light opacity-60 leading-relaxed mb-4 max-w-[760px]">
       The pipeline output, rendered to GLB and dropped into <code class="font-mono text-[0.7rem]">site/public/pcb/kvm-board.glb</code>.
-      Drag-disabled: this is the same artifact the homepage renders, embedded here so the route
-      from "TOML in" to "geometry on a screen" is one continuous artifact and not two screenshots.
+      Drag to rotate; auto-rotates on idle. Same artifact the homepage renders, embedded
+      here so "TOML in" to "geometry on a screen" is one continuous artifact and not two
+      screenshots.
     </p>
     <div class="border border-base-300 bg-base-100 mb-12 relative" style="height: 360px;">
       <div id="arch-board-viewer" class="w-full h-full relative">
@@ -200,7 +202,7 @@ mise run pipeline:zero 42 1 2000
     </div>
 
     {/* ═══ PIPELINE OVERVIEW ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Canonical Pipeline (Rust, deterministic)</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Canonical Pipeline (Rust, deterministic)</h2>
     <p class="text-sm font-light opacity-60 leading-relaxed mb-4 max-w-[820px]">
       The canonical entry point is <code class="font-mono text-[0.7rem]">mise run pipeline:zero</code>,
       which builds and runs <code class="font-mono text-[0.7rem]">target/release/pipeline</code>
@@ -426,7 +428,7 @@ mise run pipeline:zero 42 1 2000
     </div>
 
     {/* ═══ ROUTER GUTS DIAGRAM ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Router Loop (Visibility Graph + A* + Pathfinder)</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Router Loop (Visibility Graph + A* + Pathfinder)</h2>
     <div class="border border-base-300 bg-base-100 p-5 mb-4 overflow-x-auto">
       <svg viewBox="0 0 720 280" class="w-full h-auto" style="min-width: 600px;" aria-label="Router three-layer loop diagram">
         {/* Outer pathfinder loop */}
@@ -495,7 +497,7 @@ mise run pipeline:zero 42 1 2000
     </p>
 
     {/* ═══ DATA MODEL ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Data Model</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Data Model</h2>
     <p class="text-sm font-light opacity-60 leading-relaxed mb-4 max-w-[820px]">
       <code class="font-mono text-[0.7rem]">crates/designgraph</code> is the typed source of truth.
       A <code class="font-mono text-[0.7rem]">DesignGraph</code> is loaded from one or more TOML
@@ -537,7 +539,7 @@ mise run pipeline:zero 42 1 2000
     </div>
 
     {/* ═══ ENTRY POINTS ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Entry Points</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Entry Points</h2>
     <div class="overflow-x-auto mb-12">
       <table class="table table-sm text-sm">
         <thead>
@@ -564,14 +566,9 @@ mise run pipeline:zero 42 1 2000
             <td><span class="badge badge-success badge-sm">Live</span></td>
           </tr>
           <tr>
-            <td class="font-mono text-[0.7rem]">scripts/kicad/fast_loop.py</td>
-            <td>Python convergence loop: PyTorch placer + Rust router shell-out + DRC feedback</td>
-            <td><span class="badge badge-warning badge-sm">Legacy</span></td>
-          </tr>
-          <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:fast-converge</td>
-            <td><code class="font-mono text-[0.7rem]">fast_converge.py</code> — older in-process loop, mutates tree mid-run</td>
-            <td><span class="badge badge-error badge-sm">Slated for removal</span></td>
+            <td><code class="font-mono text-[0.7rem]">fast_loop.py</code> — Python convergence loop, PyTorch placer + Rust router shell-out + DRC feedback. Mutates tree.</td>
+            <td><span class="badge badge-warning badge-sm">Live · legacy</span></td>
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:build</td>
@@ -580,36 +577,21 @@ mise run pipeline:zero 42 1 2000
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:route:auto</td>
-            <td><code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code> driving external <code class="font-mono">KiCadRoutingTools</code></td>
+            <td><code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code> driving external <code class="font-mono">KiCadRoutingTools</code> (V1 grid router)</td>
             <td><span class="badge badge-error badge-sm">Pre-Rust</span></td>
-          </tr>
-          <tr>
-            <td class="font-mono text-[0.7rem]">mise run kicad:converge</td>
-            <td>Calls <code class="font-mono text-[0.7rem]">converge.py</code> — file does not exist</td>
-            <td><span class="badge badge-error badge-sm">Broken / remove</span></td>
-          </tr>
-          <tr>
-            <td class="font-mono text-[0.7rem]">mise run kicad:iterate</td>
-            <td>Calls <code class="font-mono text-[0.7rem]">iterate.py</code> — superseded</td>
-            <td><span class="badge badge-error badge-sm">Slated for removal</span></td>
-          </tr>
-          <tr>
-            <td class="font-mono text-[0.7rem]">mise run kicad:unified</td>
-            <td><code class="font-mono text-[0.7rem]">unified_pipeline.py</code> — third orchestrator wrapping run_routing_pipeline</td>
-            <td><span class="badge badge-error badge-sm">Slated for removal</span></td>
           </tr>
         </tbody>
       </table>
     </div>
 
     {/* ═══ REPRODUCE ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Reproduce</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Reproduce</h2>
     <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-12 font-mono text-xs leading-relaxed opacity-85 overflow-x-auto">
 <pre class="whitespace-pre">{reproduceAscii}</pre>
     </div>
 
     {/* ═══ CRUFT INVENTORY (FLAGS, NOT NARRATIVE) ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Open Flags &amp; Cruft</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Open Flags &amp; Cruft</h2>
     <p class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[820px]">
       Things that exist in the tree that probably should not, ranked by how much they confuse a
       reader. Items here are <em>not</em> bugs in the canonical
@@ -620,26 +602,24 @@ mise run pipeline:zero 42 1 2000
 
     <div class="space-y-3 mb-12">
 
-      <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">FLAG 01 - Three legacy orchestrators</div>
-        <p class="text-sm font-light opacity-65 leading-relaxed">
+      <div class="border-l-2 border-success/70 pl-4 py-2">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">FLAG 01 - Three legacy orchestrators · CLOSED 2026-04-28</div>
+        <p class="text-sm font-light opacity-60 leading-relaxed">
           <code class="font-mono text-[0.7rem]">fast_converge.py</code>,
-          <code class="font-mono text-[0.7rem]">unified_pipeline.py</code>,
-          <code class="font-mono text-[0.7rem]">iterate.py</code> all exist, all are wired to mise tasks,
-          none are on the canonical zero-state path. They predate the Rust pipeline and the
-          mutate-temp-not-tree discipline. Slated for removal — the Rust
-          <code class="font-mono text-[0.7rem]">pcb-pipeline</code> binary covers their job.
+          <code class="font-mono text-[0.7rem]">unified_pipeline.py</code>, and
+          <code class="font-mono text-[0.7rem]">iterate.py</code> have been deleted along with their
+          mise tasks. The canonical Python loop is now <code class="font-mono text-[0.7rem]">fast_loop.py</code>;
+          the canonical Rust pipeline is <code class="font-mono text-[0.7rem]">pipeline:zero</code>.
         </p>
       </div>
 
-      <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">FLAG 02 - kicad:converge references a missing file</div>
-        <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">mise run kicad:converge</code> shells out to
-          <code class="font-mono text-[0.7rem]">scripts/kicad/converge.py</code> which does not exist
-          in the tree. <code class="font-mono text-[0.7rem]">CLAUDE.md</code> still names a
-          <code class="font-mono">convergence.py</code> as the canonical feedback loop —
-          wrong twice over. The canonical loop is now <code class="font-mono">crates/pipeline/src/orchestrate.rs</code>.
+      <div class="border-l-2 border-success/70 pl-4 py-2">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">FLAG 02 - kicad:converge / convergence.py · CLOSED 2026-04-28</div>
+        <p class="text-sm font-light opacity-60 leading-relaxed">
+          <code class="font-mono text-[0.7rem]">kicad:converge</code> + <code class="font-mono text-[0.7rem]">kicad:converge:watch</code>
+          mise tasks deleted; CLAUDE.md updated to point at
+          <code class="font-mono text-[0.7rem]">crates/pipeline/src/orchestrate.rs</code> as the actual
+          feedback loop. No more dangling references.
         </p>
       </div>
 
@@ -731,7 +711,7 @@ mise run pipeline:zero 42 1 2000
     </div>
 
     {/* ═══ INTERACTION WITH SOTA-EDA ═══ */}
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Where to Read More</div>
+    <h2 class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Where to Read More</h2>
     <div class="grid md:grid-cols-3 gap-3">
       <a href="/worklog/zero-state-baseline" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
         <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">WL · 2026-04-28</div>
