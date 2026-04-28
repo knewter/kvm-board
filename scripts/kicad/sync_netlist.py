@@ -32,6 +32,76 @@ def extract_netlist_from_schematics(sch_dir: Path) -> dict:
     pass
 
 
+def parse_netlist_export_text(content: str) -> dict:
+    """Parse a kicad-cli netlist export blob into {(ref, pin): net_name}.
+
+    The export schema:
+        (export
+          ...
+          (nets
+            (net (code "N") (name "NAME")
+              (node (ref "R") (pin "P") ...) ...) ...))
+
+    Walks the parsed tree so child order doesn't matter (`(name ...)`
+    can come before `(code ...)`), parenthesised characters inside
+    quoted net names like `unconnected-(R1-Pad1)` don't break the
+    scan, and a substring-match for `(nets` doesn't get confused with
+    other tags that happen to share that prefix.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return {}
+    if not isinstance(tree, list):
+        return {}
+
+    nets_node = None
+    for child in tree[1:]:  # skip (export ...) head
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "nets"):
+            nets_node = child
+            break
+    if nets_node is None:
+        return {}
+
+    pin_to_net: dict[tuple[str, str], str] = {}
+    for net in nets_node[1:]:
+        if not (isinstance(net, list) and net
+                and isinstance(net[0], Symbol) and net[0].name == "net"):
+            continue
+        net_name = None
+        nodes: list[list] = []
+        for child in net[1:]:
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name == "name" and len(child) >= 2 and isinstance(child[1], str):
+                net_name = child[1]
+            elif tag.name == "node":
+                nodes.append(child)
+        if not net_name:
+            continue
+        for node in nodes:
+            ref = pin = None
+            for c in node[1:]:
+                if not isinstance(c, list) or not c:
+                    continue
+                ct = c[0]
+                if not isinstance(ct, Symbol):
+                    continue
+                if ct.name == "ref" and len(c) >= 2 and isinstance(c[1], str):
+                    ref = c[1]
+                elif ct.name == "pin" and len(c) >= 2 and isinstance(c[1], str):
+                    pin = c[1]
+            if ref and pin:
+                pin_to_net[(ref, pin)] = net_name
+    return pin_to_net
+
+
 def extract_netlist_via_kicad_cli(sch_path: Path) -> dict:
     """Use kicad-cli to export netlist and parse S-expression format.
 
@@ -53,44 +123,7 @@ def extract_netlist_via_kicad_cli(sch_path: Path) -> dict:
 
     content = netlist_path.read_text()
     netlist_path.unlink(missing_ok=True)
-
-    # Parse S-expression netlist: find (nets ...) section
-    nets_start = content.find("(nets")
-    if nets_start < 0:
-        print("  ERROR: No (nets) section in exported netlist")
-        return {}
-
-    nets_section = content[nets_start:]
-    pin_to_net = {}
-
-    # Parse each net block
-    for net_match in re.finditer(
-        r'\(net\s+\(code\s+"[^"]+"\)\s+\(name\s+"([^"]+)"\)', nets_section
-    ):
-        net_name = net_match.group(1)
-        net_start = net_match.start()
-
-        # Find end of this net block (balanced parens)
-        depth = 0
-        net_end = net_start
-        for i in range(net_start, len(nets_section)):
-            if nets_section[i] == '(':
-                depth += 1
-            elif nets_section[i] == ')':
-                depth -= 1
-                if depth == 0:
-                    net_end = i + 1
-                    break
-
-        net_block = nets_section[net_start:net_end]
-
-        for node_match in re.finditer(
-            r'\(node\s+\(ref\s+"(\w+)"\)\s+\(pin\s+"(\w+)"\)', net_block
-        ):
-            ref, pin = node_match.group(1), node_match.group(2)
-            pin_to_net[(ref, pin)] = net_name
-
-    return pin_to_net
+    return parse_netlist_export_text(content)
 
 
 def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
