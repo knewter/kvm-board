@@ -10087,6 +10087,289 @@ fn run_failure_record_repair_pass(
     }
 }
 
+/// Pin-Access Oracle v3: stacked-via rescue for BGA-stuck nets.
+///
+/// Targets the failure mode where the BGA fanout pre-pass emitted a
+/// microvia (F.Cu→In1.Cu) for a net but main routing on In1.Cu around the
+/// BGA still hit "0 layer_edges" — typically because adjacent BGA balls
+/// have already filled In1.Cu with their own escapes, leaving no path out.
+///
+/// Strategy: for each failed net that has an `EscapeOverride`, attempt to
+/// add a stacked **through-via** at the escape position spanning F.Cu→B.Cu.
+/// That gives A* a B.Cu starting point where the inner-layer congestion
+/// cannot reach. If the through-via fits and a route from B.Cu to the
+/// destination is found, commit both. The new via merges with the existing
+/// fanout microvia at the same (net, x, y) during canonicalisation.
+///
+/// Conservative semantics: snapshot before each net, only commit if the
+/// route lands without geometry validation rejection. Same-net via overlap
+/// is fine (canonicalize widens the span); foreign-net keepout is checked
+/// via `via_fits_at`.
+fn run_pin_access_v3_rescue(
+    result: &mut RoutingResult,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    plane_map: &std::collections::HashMap<String, String>,
+    config: &RoutingConfig,
+    all_layers: &[String],
+) {
+    if escape_overrides.is_empty() || result.failed.is_empty() {
+        return;
+    }
+
+    let stackup = &config.stackup;
+    let f_cu = match signal_layer_index(stackup, "F.Cu") {
+        Some(idx) => idx,
+        None => return,
+    };
+    // Deepest signal layer (typically B.Cu).
+    let deepest: u8 = match stackup.layer_names.last() {
+        Some(name) => match signal_layer_index(stackup, name) {
+            Some(idx) => idx,
+            None => return,
+        },
+        None => return,
+    };
+    if deepest == f_cu {
+        return; // single-layer board, nothing to do
+    }
+
+    let mut candidates: Vec<String> = result
+        .failed
+        .iter()
+        .filter(|n| escape_overrides.contains_key(n.as_str()))
+        .filter(|n| !plane_map.contains_key(n.as_str()))
+        .filter(|n| pad_pos.contains_key(n.as_str()))
+        .cloned()
+        .collect();
+    candidates.sort();
+    candidates.dedup();
+    if candidates.is_empty() {
+        return;
+    }
+
+    eprintln!(
+        "  pin-access v3: attempting {} BGA-stuck net(s): {:?}",
+        candidates.len(),
+        candidates,
+    );
+
+    let mut rescued = 0usize;
+    for net_name in &candidates {
+        let override_data = match escape_overrides.get(net_name.as_str()) {
+            Some(o) => *o,
+            None => continue,
+        };
+        let pads = match pad_pos.get(net_name.as_str()) {
+            Some(p) if p.len() >= 2 => p,
+            _ => continue,
+        };
+        let pre = result.clone();
+
+        // Pick a padstack that spans inner_layer↔deepest (typically
+        // In1.Cu↔B.Cu) and has the smallest pad_diameter. The fanout pre-
+        // pass already provides F.Cu↔inner_layer; we add this stacked drop
+        // so A* can route on the deeper layer where the BGA-area
+        // congestion can't reach. At 0.5mm BGA pitch the stacked-microvia
+        // padstack is what fits — the through-via padstack is too big.
+        let stacked_pick = stackup
+            .padstacks
+            .iter()
+            .enumerate()
+            .filter(|(_, ps)| {
+                let lo = ps.from_layer.min(ps.to_layer);
+                let hi = ps.from_layer.max(ps.to_layer);
+                lo == override_data.inner_layer && hi == deepest
+            })
+            .min_by(|a, b| {
+                a.1.pad_diameter
+                    .partial_cmp(&b.1.pad_diameter)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        let stacked_ps = match stacked_pick {
+            Some((_, ps)) => ps.clone(),
+            None => {
+                eprintln!(
+                    "  pin-access v3: {} no padstack spans {}↔{} — skip",
+                    net_name,
+                    stackup.layer_names[override_data.inner_layer as usize],
+                    stackup.layer_names[deepest as usize]
+                );
+                continue;
+            }
+        };
+
+        let obstacles = build_rescue_obstacles_with_physical_layers(
+            net_name.as_str(),
+            result,
+            pad_pos,
+            config,
+            0.05, // tight clearance — v3 is the last line of defense
+            (!all_layers.is_empty()).then_some(all_layers),
+        );
+
+        if !obstacles.via_fits_at(
+            override_data.x,
+            override_data.y,
+            &stacked_ps,
+            Some(net_name.as_str()),
+        ) {
+            // Diagnose which foreign route/via blocks the via site so
+            // future v3-with-ripup work knows what to evict. Walk the
+            // current result and report the closest foreign segment/via
+            // intersecting the via's keepout disk on the v3 layer span.
+            let r = stacked_ps.keepout_radius();
+            let lo = stacked_ps.from_layer.min(stacked_ps.to_layer);
+            let hi = stacked_ps.from_layer.max(stacked_ps.to_layer);
+            let layer_in_span = |name: &str| -> bool {
+                signal_layer_index(&config.stackup, name)
+                    .map(|idx| idx >= lo && idx <= hi)
+                    .unwrap_or(false)
+            };
+            let mut blocker = String::from("?");
+            'outer: for route in &result.routes {
+                if route.net_name == net_name.as_str() || !layer_in_span(&route.layer) {
+                    continue;
+                }
+                for window in route.points.windows(2) {
+                    let (sx, sy) = window[0];
+                    let (ex, ey) = window[1];
+                    let dx = ex - sx;
+                    let dy = ey - sy;
+                    let len2 = dx * dx + dy * dy;
+                    if len2 < 1e-9 {
+                        continue;
+                    }
+                    let t = (((override_data.x - sx) * dx + (override_data.y - sy) * dy) / len2)
+                        .clamp(0.0, 1.0);
+                    let nx = sx + t * dx;
+                    let ny = sy + t * dy;
+                    let d2 = (nx - override_data.x).powi(2) + (ny - override_data.y).powi(2);
+                    let half_w = route.width * 0.5;
+                    if d2 < (r + half_w).powi(2) {
+                        blocker = format!(
+                            "{}'s {} trace through ({:.3},{:.3})",
+                            route.net_name, route.layer, nx, ny
+                        );
+                        break 'outer;
+                    }
+                }
+            }
+            eprintln!(
+                "  pin-access v3: {} stacked microvia ({:.2}mm) at ({:.3},{:.3}) blocked by {} — skip",
+                net_name, stacked_ps.pad_diameter, override_data.x, override_data.y, blocker
+            );
+            continue;
+        }
+
+        // Filter pads: skip the BGA ball at the escape position; route from
+        // (esc_x, esc_y, deepest) to each remaining pad.
+        let bga_xy = (override_data.x, override_data.y);
+        let dest_pads: Vec<(f64, f64, u8)> = pads
+            .iter()
+            .filter_map(|&(px, py, _, _, plr, _, _)| {
+                let dx = px - bga_xy.0;
+                let dy = py - bga_xy.1;
+                if (dx * dx + dy * dy).sqrt() < 0.5 {
+                    None
+                } else {
+                    Some((px, py, plr))
+                }
+            })
+            .collect();
+        if dest_pads.is_empty() {
+            continue;
+        }
+
+        let trace_width = effective_trace_width_for_net(config, net_name.as_str());
+        let via_keepout = stacked_ps.pad_diameter * 0.5 + stacked_ps.clearance;
+        let committed = committed_routes_from_result(result, config, net_name.as_str());
+
+        let mut net_routes: Vec<RouteResult> = Vec::new();
+        let mut net_vias: Vec<ViaResult> = Vec::new();
+        let mut all_ok = true;
+        let mut current = (override_data.x, override_data.y, deepest);
+        for &dest in &dest_pads {
+            let route = route_one_net_3d_with_locks(
+                net_name.as_str(),
+                current,
+                dest,
+                &obstacles,
+                stackup,
+                &config.cost_model,
+                trace_width,
+                0.05,
+                true,  // src_layer_locked: must start on B.Cu
+                false, // tgt_layer_locked: pad layer is fine
+                None,
+                0.0,
+                &committed,
+                via_keepout,
+            );
+            match route {
+                Some((route3d, vias)) => {
+                    extend_route_results_from_route3d(
+                        net_name.as_str(),
+                        &route3d,
+                        &vias,
+                        config,
+                        &mut net_routes,
+                        &mut net_vias,
+                    );
+                    current = dest;
+                }
+                None => {
+                    all_ok = false;
+                    break;
+                }
+            }
+        }
+
+        if !all_ok || net_routes.is_empty() {
+            *result = pre;
+            eprintln!(
+                "  pin-access v3: {} reroute from {} failed",
+                net_name, stackup.layer_names[deepest as usize]
+            );
+            continue;
+        }
+
+        // Emit the v3 stacked microvia at the escape position.
+        net_vias.push(ViaResult {
+            net_name: net_name.clone(),
+            x: override_data.x,
+            y: override_data.y,
+            diameter: stacked_ps.pad_diameter,
+            drill: stacked_ps.drill,
+            layers: (
+                stackup.layer_names[stacked_ps.from_layer as usize].clone(),
+                stackup.layer_names[stacked_ps.to_layer as usize].clone(),
+            ),
+        });
+
+        result.routes.extend(net_routes);
+        result.vias.extend(net_vias);
+        result.failed.retain(|n| n != net_name);
+        result.refresh_fragment_index(config);
+        rescued += 1;
+        eprintln!(
+            "  pin-access v3: {} rescued via stacked {}↔{} microvia ({:.2}mm) at ({:.3},{:.3})",
+            net_name,
+            stackup.layer_names[stacked_ps.from_layer as usize],
+            stackup.layer_names[stacked_ps.to_layer as usize],
+            stacked_ps.pad_diameter,
+            override_data.x,
+            override_data.y
+        );
+    }
+
+    if rescued > 0 {
+        result.canonicalize_vias(config);
+        result.refresh_fragment_index(config);
+        eprintln!("  pin-access v3: rescued {} net(s)", rescued);
+    }
+}
+
 fn run_short_repair_pass(
     result: &mut RoutingResult,
     all_layers: &[String],
@@ -14035,6 +14318,39 @@ pub fn route_design_v2_with_debug(
             }
             result.refresh_fragment_index(config);
         }
+
+        // ----- 7a. Pin-Access Oracle v3: stacked-via rescue -----
+        // For BGA-stuck nets where fanout dropped a microvia to In1.Cu but
+        // main routing on In1.Cu hit "0 layer_edges", attempt a F.Cu↔B.Cu
+        // through-via at the escape position so A* can route on B.Cu where
+        // the inner-layer congestion can't reach. Conservative: snapshot
+        // before each net, only commit if the route succeeds.
+        run_pin_access_v3_rescue(
+            &mut result,
+            &escape_overrides,
+            pad_pos,
+            &plane_map,
+            config,
+            &all_layers,
+        );
+
+        // Re-run sweeps so v3-emitted vias get the same legality checks
+        // as the standard rescue.
+        sweep_via_track_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "post-v3",
+        );
+        sweep_via_via_collisions_with_physical_layers(
+            &mut result,
+            &config.stackup,
+            Some(&all_layers),
+            "post-v3",
+        );
+        sweep_via_pad_collisions(&mut result, &config.stackup, pad_pos, "post-v3");
+        sweep_trace_pad_collisions(&mut result, &config.stackup, pad_pos, "post-v3");
+        result.refresh_fragment_index(config);
     }
 
     // ----- 7b. Structured-failure transactional repair -----
