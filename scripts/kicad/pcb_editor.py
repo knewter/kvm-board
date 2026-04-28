@@ -256,6 +256,25 @@ def _find_matching_close(content: str, start: int) -> int:
     return n  # shouldn't happen in well-formed files
 
 
+def _coord_pair(a, b):
+    """Convert two sexpr atoms to floats. Returns (None, None) on failure.
+
+    Atoms come back from `sexpr.parse` as Symbol objects for bare numeric
+    tokens; `Symbol("97.150000")` → 97.15. Quoted strings would be raw
+    `str`; a numeric coord should never be quoted, so we treat str as a
+    type error (returns None).
+    """
+    from sexpr import Symbol
+    try:
+        ax = float(a.name) if isinstance(a, Symbol) else None
+        bx = float(b.name) if isinstance(b, Symbol) else None
+    except (ValueError, AttributeError):
+        return (None, None)
+    if ax is None or bx is None:
+        return (None, None)
+    return (ax, bx)
+
+
 def _local_to_global(fp_x, fp_y, fp_rot_deg, lx, ly):
     """Transform local pad coordinates to global board coordinates."""
     rad = math.radians(-fp_rot_deg)  # negate — KiCad convention
@@ -633,30 +652,58 @@ class PCBEditor:
         return items
 
     def get_shapes(self) -> list[ShapeProxy]:
-        """Parse all top-level graphic shapes (gr_line, gr_rect, gr_arc)."""
-        items = []
-        for m in re.finditer(r'^\t\(gr_(line|rect|arc)\b', self._content, re.MULTILINE):
-            shape_type = m.group(1)
-            paren_start = self._content.index('(', m.start())
-            end = _find_matching_close(self._content, paren_start)
-            s_text = self._content[paren_start:end + 1]
+        """Parse all top-level graphic shapes (gr_line, gr_rect, gr_arc).
 
-            layer_m = re.search(r'\(layer\s+"([^"]+)"\)', s_text)
-            layer = layer_m.group(1) if layer_m else ""
+        Uses the sexpr parser so shapes are found regardless of indentation
+        (the prior `^\\t\\(gr_...` regex required tab indent and missed
+        space-indented gr_lines, which caused phantom Edge.Cuts geometry
+        to accumulate across runs — see test_pcb_editor_get_shapes).
+        """
+        from sexpr import Symbol, parse
 
-            uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', s_text)
-            s_uuid = uuid_m.group(1) if uuid_m else ""
+        try:
+            tree = parse(self._content)
+        except ValueError:
+            return []
+        if not isinstance(tree, list):
+            return []
 
-            start_v = end_v = None
-            start_m = re.search(r'\(start\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', s_text)
-            if start_m:
-                start_v = _Vec2(float(start_m.group(1)) * 1e6, float(start_m.group(2)) * 1e6)
-            end_m = re.search(r'\(end\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', s_text)
-            if end_m:
-                end_v = _Vec2(float(end_m.group(1)) * 1e6, float(end_m.group(2)) * 1e6)
+        items: list[ShapeProxy] = []
+        for node in tree:
+            if not isinstance(node, list) or not node:
+                continue
+            head = node[0]
+            if not isinstance(head, Symbol) or not head.name.startswith("gr_"):
+                continue
+            kind = head.name[len("gr_"):]
+            if kind not in ("line", "rect", "arc"):
+                continue
+
+            layer = ""
+            s_uuid = ""
+            start_v: _Vec2 | None = None
+            end_v: _Vec2 | None = None
+            for child in node[1:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                    layer = child[1]
+                elif tag.name == "uuid" and len(child) >= 2 and isinstance(child[1], str):
+                    s_uuid = child[1]
+                elif tag.name == "start" and len(child) >= 3:
+                    sx, sy = _coord_pair(child[1], child[2])
+                    if sx is not None:
+                        start_v = _Vec2(sx * 1e6, sy * 1e6)
+                elif tag.name == "end" and len(child) >= 3:
+                    ex, ey = _coord_pair(child[1], child[2])
+                    if ex is not None:
+                        end_v = _Vec2(ex * 1e6, ey * 1e6)
 
             items.append(ShapeProxy(
-                shape_type=shape_type, layer=layer, _uuid=s_uuid,
+                shape_type=kind, layer=layer, _uuid=s_uuid,
                 start=start_v, end=end_v,
             ))
         return items

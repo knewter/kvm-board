@@ -3396,11 +3396,22 @@ fn inject_endpoint_access_nodes(
     }
 
     // Adaptive radii: the oracle decides per-direction how far is safe before
-    // hitting a foreign pad. The starting set is unchanged; what changes is
-    // that each candidate must (a) not land on a foreign pad on any spanned
-    // layer and (b) sit at least `SAFETY_MARGIN_MM` short of the nearest
-    // blocker so a via at the access point still has room.
-    const ACCESS_RADII_MM: [f64; 6] = [0.30, 0.45, 0.65, 0.90, 1.25, 1.75];
+    // hitting a foreign pad. Each candidate must (a) not land on a foreign
+    // pad on any spanned layer and (b) sit at least `SAFETY_MARGIN_MM` short
+    // of the nearest blocker so a via at the access point still has room.
+    //
+    // Oracle v3 (2026-04-28): added the two short radii (0.15, 0.22 mm) so
+    // the BGA-corner case has access nodes that stay inside the pad's own
+    // copper area. The longer radii fail the EP→candidate segment check when
+    // the candidate crosses into a neighbour's inflated clearance bbox; the
+    // short radii sit inside the pad keepout and clear because the EP's own
+    // pad is same-net (skipped). They bridge EP to the longer-radius
+    // candidates that connect to the rest of the visibility graph (both lie
+    // on the same octilinear ray from EP, so the standard candidate-to-other
+    // link makes them visible to each other). Diagnostic case: AVDD12_FILT
+    // pin 1 at (24.481,46.175) reported `0 layer_edges, 2 via_edges` even
+    // though 37 access nodes were "added" — none had a back-edge to EP.
+    const ACCESS_RADII_MM: [f64; 8] = [0.15, 0.22, 0.30, 0.45, 0.65, 0.90, 1.25, 1.75];
     const SAFETY_MARGIN_MM: f64 = 0.075;
     const MAX_RAY_MM: f64 = 2.5;
     const SQRT_1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;

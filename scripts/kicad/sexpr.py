@@ -1,13 +1,150 @@
 #!/usr/bin/env python3
-"""KiCad S-expression parser and symbol extractor.
+"""KiCad S-expression parser, symbol extractor, and editing API.
 
-Parses .kicad_sym library files and extracts exact symbol definitions
-for embedding in .kicad_sch schematics. This ensures our generated
-schematics match KiCad's library exactly (no lib_symbol_mismatch warnings).
+Originally written for symbol extraction (`extract_symbol` etc.). Now also
+the typed parse/serialize entry point that replaces the regex-based
+KiCad-file editing scattered across `pcb_editor.py`, `layout_board.py`,
+and ~15 other scripts.
+
+Public API for editing:
+    Symbol(name)         — atom that's a bare identifier (not a quoted string)
+    parse(text)          — text → tree of (Symbol | str | list)
+    serialize(tree)      — tree → text, round-trippable through parse()
+
+Unlike the legacy `parse_sexpr`/`sexpr_to_str` pair below, this API
+distinguishes a quoted string from a bare symbol so serialization can
+emit the right tokens without reparsing token boundaries.
+
+Legacy functions (`parse_sexpr`, `_tokenize`, `_parse_tokens`,
+`sexpr_to_str`, `extract_symbol`, `extract_symbols`) remain unchanged for
+the symbol-extraction pipeline.
 """
 import os
 import re
+from dataclasses import dataclass
+from typing import Iterable, Union
 
+
+# ---------------------------------------------------------------------------
+# Typed parse / serialize API
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Symbol:
+    """A bare-symbol atom — distinct from a quoted string of the same text.
+
+    `Symbol("foo")` serializes to `foo`; the bare string `"foo"` serializes
+    to `"foo"` (with quotes). KiCad sexprs distinguish these (e.g. layer
+    NAMES are quoted strings, while keywords like `gr_line`, `start`,
+    `layer` are bare symbols), so the parser must preserve the difference.
+    """
+    name: str
+
+    def __repr__(self) -> str:
+        return f"Symbol({self.name!r})"
+
+
+SExpr = Union[Symbol, str, list]  # the parsed tree node type
+
+
+def parse(text: str) -> SExpr:
+    """Parse a single s-expression. Returns a Symbol, str, or list."""
+    tokens = _tokenize_typed(text)
+    if not tokens:
+        raise ValueError("empty input")
+    result, pos = _parse_typed(tokens, 0)
+    # Trailing tokens after the first complete sexpr are an error.
+    if pos != len(tokens):
+        raise ValueError(f"trailing tokens after position {pos}: {tokens[pos:]!r}")
+    return result
+
+
+def serialize(tree: SExpr) -> str:
+    """Serialize a parsed tree back to text. Single-line canonical form.
+
+    `parse(serialize(t)) == t` for any tree produced by `parse`.
+    Whitespace formatting is canonical (single spaces between elements);
+    the round-trip is structural, not textual.
+    """
+    if isinstance(tree, Symbol):
+        return tree.name
+    if isinstance(tree, str):
+        # Re-quote, escaping embedded quotes and backslashes.
+        escaped = tree.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    if isinstance(tree, list):
+        return "(" + " ".join(serialize(item) for item in tree) + ")"
+    raise TypeError(f"cannot serialize {type(tree).__name__}: {tree!r}")
+
+
+# Internal: tokenizer that distinguishes quoted strings from bare symbols.
+# Returns a list of (kind, value) pairs where kind is one of:
+#   "(", ")", "string", "symbol".
+def _tokenize_typed(text: str) -> list[tuple[str, str]]:
+    tokens: list[tuple[str, str]] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c in " \t\n\r":
+            i += 1
+        elif c == "(":
+            tokens.append(("(", "("))
+            i += 1
+        elif c == ")":
+            tokens.append((")", ")"))
+            i += 1
+        elif c == '"':
+            j = i + 1
+            buf: list[str] = []
+            while j < n:
+                if text[j] == "\\" and j + 1 < n:
+                    # Unescape \" and \\; keep other escapes literal.
+                    buf.append(text[j + 1])
+                    j += 2
+                elif text[j] == '"':
+                    break
+                else:
+                    buf.append(text[j])
+                    j += 1
+            if j >= n:
+                raise ValueError(f"unterminated string starting at position {i}")
+            tokens.append(("string", "".join(buf)))
+            i = j + 1
+        else:
+            j = i
+            while j < n and text[j] not in ' \t\n\r()"':
+                j += 1
+            tokens.append(("symbol", text[i:j]))
+            i = j
+    return tokens
+
+
+def _parse_typed(tokens: list[tuple[str, str]], pos: int) -> tuple[SExpr, int]:
+    if pos >= len(tokens):
+        raise ValueError("unexpected end of input")
+    kind, value = tokens[pos]
+    if kind == "(":
+        items: list[SExpr] = []
+        pos += 1
+        while pos < len(tokens) and tokens[pos][0] != ")":
+            item, pos = _parse_typed(tokens, pos)
+            items.append(item)
+        if pos >= len(tokens):
+            raise ValueError("unbalanced paren — list never closes")
+        return items, pos + 1
+    if kind == ")":
+        raise ValueError(f"unexpected ')' at token {pos}")
+    if kind == "string":
+        return value, pos + 1
+    if kind == "symbol":
+        return Symbol(value), pos + 1
+    raise ValueError(f"unknown token kind {kind!r}")
+
+
+# ---------------------------------------------------------------------------
+# Legacy (kept verbatim for gen_schematics symbol extraction)
+# ---------------------------------------------------------------------------
 
 def parse_sexpr(text: str) -> list:
     """Parse an S-expression string into nested Python lists.
