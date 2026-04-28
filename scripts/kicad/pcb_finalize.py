@@ -15,7 +15,6 @@ Usage:
     python pcb_finalize.py <pcb_path> <design_toml>
 """
 import os
-import re
 import sys
 from pathlib import Path
 
@@ -68,143 +67,178 @@ def extract_netlist_from_toml(design_path: Path) -> dict[tuple[str, str], str]:
 
 
 def sync_pad_nets(pcb_path: Path, pin_to_net: dict) -> int:
-    """Assign net names to pads in the PCB based on pin_to_net mapping.
+    """Assign net names to pads from `pin_to_net` mapping.
 
-    Uses the same logic as sync_netlist.py's update_pcb_nets but works
-    with TOML-derived mappings (no kicad-cli dependency).
+    Iterates footprints and pads through PCBEditor (cycles 4 + 9), then
+    inserts top-level (net N "name") declarations for any pad-net that
+    wasn't already declared. KiCad requires every pad-referenced net to
+    have a top-level entry for the netlist to be well-formed.
     """
-    with open(pcb_path) as f:
-        lines = f.readlines()
+    from pcb_editor import PCBEditor
 
-    updated = 0
+    editor = PCBEditor(str(pcb_path))
+    declared_nets = {n.name for n in editor.get_nets()}
+    pad_nets_used: set[str] = set()
     n_tagged = 0
     n_synthetic = 0
-    current_ref = None
+    updated = 0
 
-    # First, collect all declared net names from the PCB
-    declared_nets = set()
-    for line in lines:
-        m = re.match(r'\s+\(net \d+ "([^"]+)"\)', line)
-        if m:
-            declared_nets.add(m.group(1))
-
-    # Also collect nets we need to add
-    nets_to_add = set()
-
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-
-        ref_match = re.search(r'"Reference"\s+"([^"]+)"', line)
-        if not ref_match:
-            ref_match = re.search(r'reference\s+"([^"]+)"', line)
-        if ref_match:
-            current_ref = ref_match.group(1)
-
-        pad_match = re.match(r'\s+\(pad "([^"]+)"', line)
-        if pad_match and current_ref:
-            current_pad = pad_match.group(1)
-            # Try full ref first, then strip subcircuit prefix
-            correct_net = pin_to_net.get((current_ref, current_pad))
-            if not correct_net and "." in current_ref:
-                bare_ref = current_ref.rsplit(".", 1)[1]
-                correct_net = pin_to_net.get((bare_ref, current_pad))
+    for fp in editor.get_footprints():
+        ref = fp.reference_field.text.value
+        for pad in fp._pads:
+            pad_num = pad.number
+            correct_net = pin_to_net.get((ref, pad_num))
+            if not correct_net and "." in ref:
+                bare_ref = ref.rsplit(".", 1)[1]
+                correct_net = pin_to_net.get((bare_ref, pad_num))
 
             is_synthetic = False
             if not correct_net:
-                safe_ref = current_ref.replace(".", "_")
-                correct_net = f"unconnected-({safe_ref}-Pad{current_pad})"
+                safe_ref = ref.replace(".", "_")
+                correct_net = f"unconnected-({safe_ref}-Pad{pad_num})"
                 is_synthetic = True
 
-            if correct_net not in declared_nets:
-                nets_to_add.add(correct_net)
+            old_net = pad.net_name
+            editor.set_pad_net(fp._uuid, pad_num, correct_net)
+            if old_net != correct_net:
+                updated += 1
+            pad_nets_used.add(correct_net)
+            if is_synthetic:
+                n_synthetic += 1
+            else:
+                n_tagged += 1
 
-            # Look ahead for existing (net ...) or the closing ) of the pad
-            for j in range(i + 1, min(i + 20, len(lines))):
-                net_match = re.match(r'(\s+)\(net "([^"]*)"\)', lines[j])
-                if net_match:
-                    old_net = net_match.group(2)
-                    if correct_net != old_net:
-                        indent = net_match.group(1)
-                        lines[j] = f'{indent}(net "{correct_net}")\n'
-                        updated += 1
-                    if is_synthetic:
-                        n_synthetic += 1
-                    else:
-                        n_tagged += 1
-                    break
-                if lines[j].strip() == ')':
-                    indent = re.match(r'(\s*)', lines[j]).group(1)
-                    lines.insert(j, f'{indent}\t(net "{correct_net}")\n')
-                    updated += 1
-                    if is_synthetic:
-                        n_synthetic += 1
-                    else:
-                        n_tagged += 1
-                    break
-                if re.match(r'\s+\(pad ', lines[j]):
-                    break
-        i += 1
-
-    # Add missing net declarations after the last existing (net ...) line
+    # Top-level net declarations: append (net N "name") for each pad-net
+    # that wasn't already declared. We need a numeric id; pick the next
+    # available integer above the current max.
+    declared_ids = {n.id for n in editor.get_nets()}
+    max_id = max(declared_ids, default=0)
+    nets_to_add = sorted(pad_nets_used - declared_nets)
     if nets_to_add:
-        # Find the highest existing net number
-        max_net = 0
-        last_net_line = 0
-        for idx, line in enumerate(lines):
-            m = re.match(r'\s+\(net (\d+) "', line)
-            if m:
-                max_net = max(max_net, int(m.group(1)))
-                last_net_line = idx
+        new_decls: list[str] = []
+        next_id = max_id + 1
+        for name in nets_to_add:
+            new_decls.append(f'\t(net {next_id} "{name}")\n')
+            next_id += 1
+        # Insert after the last existing top-level (net …) — find its
+        # source span by structural lookup.
+        anchor = _last_top_level_net_close(editor._content)
+        if anchor < 0:
+            # No existing nets — append before the file's final ')'
+            anchor = editor._content.rfind(")")
+        editor._content = (
+            editor._content[:anchor]
+            + "\n"
+            + "".join(new_decls).rstrip()
+            + editor._content[anchor:]
+        )
 
-        new_net_lines = []
-        for k, net_name in enumerate(sorted(nets_to_add), start=max_net + 1):
-            new_net_lines.append(f'  (net {k} "{net_name}")\n')
-
-        # Insert after the last net declaration
-        for nl in reversed(new_net_lines):
-            lines.insert(last_net_line + 1, nl)
-
-    with open(pcb_path, "w") as f:
-        f.writelines(lines)
-
+    editor.save()
     print(f"  Net sync: {n_tagged} named, {n_synthetic} synthetic, {len(nets_to_add)} nets added")
     return updated
 
 
+def _last_top_level_net_close(content: str) -> int:
+    """Return the index PAST the closing `)` of the last top-level
+    `(net … "…")` declaration, or -1 if none exist.
+
+    Walks paren depth so depth-2 (net …) inside footprints/pads/zones
+    don't count as top-level matches.
+    """
+    depth = 0
+    i = 0
+    n = len(content)
+    last = -1
+    while i < n:
+        c = content[i]
+        if c == '"':
+            i += 1
+            while i < n and content[i] != '"':
+                if content[i] == '\\' and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+            continue
+        if c == '(':
+            j = i + 1
+            while j < n and content[j] not in " \t\n\r()\"":
+                j += 1
+            tag = content[i + 1:j]
+            depth += 1
+            if depth == 2 and tag == "net":
+                close = _find_matching_close_local(content, i)
+                last = close + 1
+                i = close + 1
+                depth -= 1
+                continue
+            i += 1
+        elif c == ')':
+            depth -= 1
+            i += 1
+        else:
+            i += 1
+    return last
+
+
+def _find_matching_close_local(content: str, start: int) -> int:
+    depth = 0
+    i = start
+    n = len(content)
+    while i < n:
+        c = content[i]
+        if c == '"':
+            i += 1
+            while i < n and content[i] != '"':
+                if content[i] == '\\' and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+            continue
+        if c == '(':
+            depth += 1
+        elif c == ')':
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return n
+
+
 def add_zones(pcb_path: Path, cfg: "BoardConfig") -> None:
     """Add copper pour zones for GND + every plane-backed net in the stackup."""
+    from pcb_editor import PCBEditor
+    from add_cartouche import board_extents
+
     with open(pcb_path) as f:
         content = f.read()
 
-    # Skip if zones already present
+    # Skip if zones already present (any structural zone, including those
+    # nested in groups would still indicate the file is finalized).
     if "(zone " in content:
         print("  Zones: already present, skipping")
         return
 
-    net_nums = {}
-    for m in re.finditer(r'^\s+\(net (\d+) "([^"]+)"\)', content, re.MULTILINE):
-        net_nums[m.group(2)] = int(m.group(1))
+    editor = PCBEditor(str(pcb_path))
+    net_nums: dict[str, int] = {n.name: n.id for n in editor.get_nets()}
 
-    # Derive zone boundaries from the actual Edge.Cuts board outline in the PCB
-    # rather than the BoardConfig origin, which may not match the placement
-    # coordinate system.
-    edge_xs, edge_ys = [], []
-    for m in re.finditer(
-        r'\(gr_line\s+\(start\s+([\d.e+-]+)\s+([\d.e+-]+)\)\s+\(end\s+([\d.e+-]+)\s+([\d.e+-]+)\).*?Edge\.Cuts',
-        content,
-    ):
-        edge_xs.extend([float(m.group(1)), float(m.group(3))])
-        edge_ys.extend([float(m.group(2)), float(m.group(4))])
-
-    if edge_xs:
-        x1, y1 = min(edge_xs), min(edge_ys)
-        x2, y2 = max(edge_xs), max(edge_ys)
-    else:
-        # Fallback: use config
-        ox, oy = cfg.origin_x, cfg.origin_y
-        x1, y1 = ox, oy
-        x2, y2 = ox + cfg.width, oy + cfg.height
+    # Derive zone boundaries from the actual Edge.Cuts board outline.
+    try:
+        x1, x2_outline, y1, y2_outline = board_extents(content)
+        x2, y2 = x2_outline, y2_outline
+    except SystemExit:
+        # board_extents raises when no Edge.Cuts; fall back to config.
+        x1 = cfg.origin_x
+        y1 = cfg.origin_y
+        x2 = cfg.origin_x + cfg.width
+        y2 = cfg.origin_y + cfg.height
+    if x1 == 0.0 and x2 == 100.0 and y1 == 0.0 and y2 == 100.0:
+        # board_extents fallback (no Edge.Cuts found) — use config instead.
+        x1 = cfg.origin_x
+        y1 = cfg.origin_y
+        x2 = cfg.origin_x + cfg.width
+        y2 = cfg.origin_y + cfg.height
     margin = 0.3
 
     zones = []
@@ -298,7 +332,8 @@ def main():
         content = f.read()
     final_pads = content.count("(pad ")
     final_zones = content.count("(zone ")
-    final_nets = len(re.findall(r'\(net \d+ "', content))
+    from pcb_editor import PCBEditor as _PE
+    final_nets = len(_PE(str(pcb_path)).get_nets())
     print(f"\nFinalized: {final_pads} pads, {final_zones} zones, {final_nets} nets")
 
 
