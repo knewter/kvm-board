@@ -321,6 +321,88 @@ def _find_footprint_own_at_span(fp_block: str) -> tuple[int, int] | None:
     return None
 
 
+def _find_footprint_direct_pad_span(fp_block: str, pad_number: str) -> tuple[int, int] | None:
+    """Locate the direct-child `(pad "<pad_number>" …)` inside a footprint
+    block. Returns (start, end) byte span (end is exclusive). None if not found.
+
+    Walks paren depth, skipping quoted strings, so depth is correct even
+    when pad numbers contain parens (rare but legal).
+    """
+    target = f'"{pad_number}"'
+    depth = 0
+    i = 0
+    n = len(fp_block)
+    while i < n:
+        c = fp_block[i]
+        if c == '"':
+            # Skip a quoted string entirely
+            i += 1
+            while i < n and fp_block[i] != '"':
+                if fp_block[i] == '\\' and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+            continue
+        if c == '(':
+            j = i + 1
+            while j < n and fp_block[j] not in " \t\n\r()\"":
+                j += 1
+            tag = fp_block[i + 1:j]
+            depth += 1
+            if depth == 2 and tag == "pad":
+                # Look at the first quoted token after `(pad `
+                k = j
+                while k < n and fp_block[k] in " \t\n\r":
+                    k += 1
+                if fp_block[k:k + len(target)] == target:
+                    close = _find_matching_close(fp_block, i)
+                    return (i, close + 1)
+            i += 1
+        elif c == ')':
+            depth -= 1
+            i += 1
+        else:
+            i += 1
+    return None
+
+
+def _find_pad_net_span(pad_text: str) -> tuple[int, int] | None:
+    """Locate the direct-child (net …) inside a pad block. Returns the byte
+    span (start, exclusive end), or None if no net field exists.
+    """
+    depth = 0
+    i = 0
+    n = len(pad_text)
+    while i < n:
+        c = pad_text[i]
+        if c == '"':
+            i += 1
+            while i < n and pad_text[i] != '"':
+                if pad_text[i] == '\\' and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+            continue
+        if c == '(':
+            j = i + 1
+            while j < n and pad_text[j] not in " \t\n\r()\"":
+                j += 1
+            tag = pad_text[i + 1:j]
+            depth += 1
+            if depth == 2 and tag == "net":
+                close = _find_matching_close(pad_text, i)
+                return (i, close + 1)
+            i += 1
+        elif c == ')':
+            depth -= 1
+            i += 1
+        else:
+            i += 1
+    return None
+
+
 def _extract_xy_pts(node) -> list[tuple[float, float]]:
     """Walk a parsed (polygon (pts (xy x y) (xy x y) …)) node and return
     a list of (x, y) tuples in mm. Returns [] if no pts are found.
@@ -997,6 +1079,78 @@ class PCBEditor:
 
         # Invalidate cache
         self._footprints = None
+
+    def set_pad_net(self, footprint_uuid: str, pad_number: str, net_name: str):
+        """Update the (net …) field of a single pad inside a footprint.
+
+        Locates the footprint by UUID, walks paren depth to find the
+        direct-child (pad …) whose number matches, then either replaces
+        the existing (net …) field or inserts a new one before the
+        pad's closing paren when none exists. Replacement uses the
+        KiCad 10 form `(net "NAME")` (no numeric id).
+
+        Silently no-ops when the UUID isn't found or the pad number
+        doesn't appear inside that footprint.
+        """
+        if not footprint_uuid:
+            return
+
+        uuid_pattern = f'(uuid "{footprint_uuid}")'
+        uuid_pos = self._content.find(uuid_pattern)
+        if uuid_pos < 0:
+            return
+        fp_start = self._content.rfind("(footprint ", 0, uuid_pos)
+        if fp_start < 0:
+            return
+        fp_end = _find_matching_close(self._content, fp_start)
+        fp_block = self._content[fp_start:fp_end + 1]
+
+        pad_span = _find_footprint_direct_pad_span(fp_block, pad_number)
+        if pad_span is None:
+            return
+        pad_start, pad_end = pad_span
+        pad_text = fp_block[pad_start:pad_end]
+
+        net_span = _find_pad_net_span(pad_text)
+        if net_span is not None:
+            ns, ne = net_span
+            new_net = f'(net "{net_name}")'
+            new_pad = pad_text[:ns] + new_net + pad_text[ne:]
+        else:
+            # Insert before the pad's final ')'. Two cases:
+            #   - multi-line pad: emit `\n<indent>\t(net "...")` so the new
+            #     field lines up with the existing children
+            #   - single-line pad: emit ` (net "...")` inline so the pad
+            #     stays one logical line and we don't break readers that
+            #     parse line-by-line.
+            close_paren_idx = pad_text.rfind(")")
+            if "\n" in pad_text:
+                # Multi-line — match the indentation of the line holding
+                # the closing paren, add one extra tab for the new child.
+                line_start = pad_text.rfind("\n", 0, close_paren_idx) + 1
+                indent = pad_text[line_start:close_paren_idx]
+                insert_text = f'{indent}\t(net "{net_name}")\n{indent}'
+                new_pad = (
+                    pad_text[:close_paren_idx]
+                    + insert_text
+                    + pad_text[close_paren_idx:]
+                )
+            else:
+                insert_text = f' (net "{net_name}")'
+                new_pad = (
+                    pad_text[:close_paren_idx]
+                    + insert_text
+                    + pad_text[close_paren_idx:]
+                )
+
+        if new_pad == pad_text:
+            return
+        new_block = fp_block[:pad_start] + new_pad + fp_block[pad_end:]
+        self._content = (
+            self._content[:fp_start] + new_block + self._content[fp_end + 1:]
+        )
+        self._footprints = None
+        self._nets = None
 
     def _find_footprint_block(self, item: FootprintProxy) -> tuple[int, int]:
         """Return (fp_start, fp_end) byte span of the footprint block in the
