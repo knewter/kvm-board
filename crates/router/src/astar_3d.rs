@@ -133,6 +133,21 @@ pub struct ReferenceBias<'a> {
     pub strength: f64,
 }
 
+/// Per-edge query passed to a `LegalityPredicate`. Trace edges describe an
+/// on-layer segment; via edges describe a layer transition at a fixed XY.
+/// Coupled diff-pair routing uses this hook to reject any P-edge whose
+/// corresponding N twin would collide with the obstacle set.
+#[derive(Debug, Clone, Copy)]
+pub enum EdgeQuery {
+    Trace { ax: f64, ay: f64, bx: f64, by: f64, layer: u8 },
+    Via { x: f64, y: f64, padstack_idx: u32 },
+}
+
+/// Optional callable that returns `true` when an A* edge is legal under
+/// caller-defined constraints (e.g., twin-legality for diff-pair routing).
+/// Edges that fail the predicate are skipped during edge relaxation.
+pub type LegalityPredicate<'a> = &'a dyn Fn(&EdgeQuery) -> bool;
+
 pub fn search_biased(
     graph: &ProductGraph,
     start_node: u32,
@@ -143,6 +158,37 @@ pub fn search_biased(
     congestion: Option<&crate::congestion::Congestion>,
     p_fac: f64,
     reference: Option<ReferenceBias<'_>>,
+) -> Option<Path> {
+    search_with_legality(
+        graph,
+        start_node,
+        start_layer,
+        goal_node,
+        goal_layer,
+        cost_model,
+        congestion,
+        p_fac,
+        reference,
+        None,
+    )
+}
+
+/// Legality-predicate-aware variant of `search_biased`. Identical to
+/// `search_biased` except that each on-layer edge and via edge is filtered
+/// through `legality` before relaxation. `legality = None` is exactly
+/// equivalent to `search_biased`.
+#[allow(clippy::too_many_arguments)]
+pub fn search_with_legality(
+    graph: &ProductGraph,
+    start_node: u32,
+    start_layer: u8,
+    goal_node: u32,
+    goal_layer: u8,
+    cost_model: &CostModel,
+    congestion: Option<&crate::congestion::Congestion>,
+    p_fac: f64,
+    reference: Option<ReferenceBias<'_>>,
+    legality: Option<LegalityPredicate<'_>>,
 ) -> Option<Path> {
     let start = pack(start_node, start_layer);
     let goal = pack(goal_node, goal_layer);
@@ -180,6 +226,23 @@ pub fn search_biased(
         // On-layer edges
         for edge in &graph.layer_adj[cur_layer as usize][cur_node as usize] {
             let nb_pos = graph.nodes[edge.to as usize];
+
+            // Twin-legality gate (coupled diff-pair routing). Trace edges
+            // whose corresponding twin segment would collide are pruned
+            // before any relaxation work.
+            if let Some(pred) = legality {
+                let q = EdgeQuery::Trace {
+                    ax: cur_pos.x,
+                    ay: cur_pos.y,
+                    bx: nb_pos.x,
+                    by: nb_pos.y,
+                    layer: cur_layer,
+                };
+                if !pred(&q) {
+                    continue;
+                }
+            }
+
             let new_dir = direction_octant(cur_pos, nb_pos);
             let bend = bend_penalty(cur_dir, new_dir, cost_model);
 
@@ -217,6 +280,20 @@ pub fn search_biased(
         // Via edges (no bend penalty across layer change; direction unchanged)
         if let Some(via_edges) = graph.via_edges.get(&(cur_node, cur_layer)) {
             for ve in via_edges {
+                // Twin-legality gate for via transitions. The coupled
+                // router's predicate checks that the offset twin via fits
+                // at the same padstack on the perpendicular twin position.
+                if let Some(pred) = legality {
+                    let q = EdgeQuery::Via {
+                        x: cur_pos.x,
+                        y: cur_pos.y,
+                        padstack_idx: ve.padstack_idx,
+                    };
+                    if !pred(&q) {
+                        continue;
+                    }
+                }
+
                 let nb_state = pack(cur_node, ve.to_layer);
                 let tentative = cur_g + ve.cost;
                 if tentative < *g_score.get(&nb_state).unwrap_or(&f64::INFINITY) {

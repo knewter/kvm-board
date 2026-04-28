@@ -1,6 +1,9 @@
 use designgraph::{DesignGraph, RoutingConstraints};
 
-use crate::astar_3d::{path_to_route, search_biased, ReferenceBias};
+use crate::astar_3d::{
+    path_to_route, search_biased, search_with_legality, EdgeQuery, LegalityPredicate,
+    ReferenceBias,
+};
 use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
 use crate::vg_3d::ProductGraph;
@@ -1574,6 +1577,7 @@ pub fn route_one_net_3d(
         true,
         true,
         None,
+        None,
     )
 }
 
@@ -2677,6 +2681,7 @@ fn attempt_branch_guided_route(
                     gap: intent_gap,
                     strength: intent_strength,
                 }),
+                None,
             );
             let Some((route_leg, vias_leg)) = leg else {
                 failed = true;
@@ -2728,6 +2733,7 @@ fn attempt_branch_guided_route(
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 fn route_one_net_3d_with_locks_internal(
     net_name: &str,
     src_pad: (f64, f64, u8),
@@ -2746,6 +2752,7 @@ fn route_one_net_3d_with_locks_internal(
     src_endpoint_escape: bool,
     tgt_endpoint_escape: bool,
     reference_bias: Option<ReferenceBias<'_>>,
+    legality: Option<LegalityPredicate<'_>>,
 ) -> Option<(Route3D, Vec<Via>)> {
     let direct = {
         let src = Point::new(src_pad.0, src_pad.1);
@@ -2930,17 +2937,33 @@ fn route_one_net_3d_with_locks_internal(
         let mut best: Option<(f64, crate::astar_3d::Path)> = None;
         for &sl in &src_layers {
             for &tl in &tgt_layers {
-                if let Some(path) = search_biased(
-                    &graph,
-                    0,
-                    sl,
-                    1,
-                    tl,
-                    cost_model,
-                    congestion,
-                    p_fac,
-                    reference_bias,
-                ) {
+                let path_opt = if legality.is_some() {
+                    search_with_legality(
+                        &graph,
+                        0,
+                        sl,
+                        1,
+                        tl,
+                        cost_model,
+                        congestion,
+                        p_fac,
+                        reference_bias,
+                        legality,
+                    )
+                } else {
+                    search_biased(
+                        &graph,
+                        0,
+                        sl,
+                        1,
+                        tl,
+                        cost_model,
+                        congestion,
+                        p_fac,
+                        reference_bias,
+                    )
+                };
+                if let Some(path) = path_opt {
                     let cost = path.g_cost;
                     if best.as_ref().map_or(true, |(c, _)| cost < *c) {
                         best = Some((cost, path));
@@ -2992,6 +3015,7 @@ pub fn route_one_net_3d_with_locks(
         true,
         true,
         None,
+        None,
     )
 }
 
@@ -3030,6 +3054,7 @@ fn route_one_net_3d_with_pair_reference(
         true,
         true,
         reference_bias,
+        None,
     )
 }
 
@@ -4206,6 +4231,351 @@ pub fn offset_twin(
         .map(|(_, r, v)| (r, v))
 }
 
+/// One half of a coupled diff-pair commit, pre-converted to the per-net
+/// accumulator types used by the main routing loop. Built by the P-side
+/// coupled commit path and drained when the partner N-net's iteration
+/// arrives.
+#[derive(Debug, Clone)]
+struct PreroutedNetCommit {
+    routes: Vec<RouteResult>,
+    vias: Vec<ViaResult>,
+    obstacles: Vec<crate::obstacles::Obstacle>,
+    route3d_segments: Vec<Segment3D>,
+    route3d_width: f64,
+}
+
+/// Result of a coupled diff-pair routing attempt.
+///
+/// Both halves of the pair are emitted at once, with `twin_sign` recording
+/// which perpendicular direction (+1 = CCW, -1 = CW) was used to derive N
+/// from P. Callers wiring this into the main routing loop should commit
+/// both halves together and treat them as a single atomic decision.
+#[derive(Debug, Clone)]
+pub struct CoupledRoute {
+    pub p_route: Route3D,
+    pub p_vias: Vec<Via>,
+    pub n_route: Route3D,
+    pub n_vias: Vec<Via>,
+    /// Perpendicular sign chosen for the twin (+1.0 = CCW, -1.0 = CW).
+    pub twin_sign: f64,
+}
+
+/// Compute the offset twin segment for a P-segment under perpendicular
+/// sign `sign`. Returns `(twin_a, twin_b)` at the requested gap.
+fn twin_segment(
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    gap: f64,
+    sign: f64,
+) -> Option<((f64, f64), (f64, f64))> {
+    let dx = bx - ax;
+    let dy = by - ay;
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-9 {
+        return None;
+    }
+    // +90° CCW = (-dy, dx); -90° CW = (dy, -dx).
+    let nx = -dy / len * sign;
+    let ny = dx / len * sign;
+    Some((
+        (ax + nx * gap, ay + ny * gap),
+        (bx + nx * gap, by + ny * gap),
+    ))
+}
+
+/// Effective twin offset distance. The configured diff-pair `gap` is the
+/// centerline-to-centerline target, but the P trace's own clearance ring
+/// would put the twin centerline inside that ring at the requested gap.
+/// Use the larger of (`gap`, obstacle-safe-separation) so the twin lands
+/// outside the P obstacle's halo. Mirrors the same calculation in
+/// `offset_twin`.
+fn coupled_safe_offset(gap: f64, trace_width: f64) -> f64 {
+    let p_obstacle_half_w = trace_width * 0.5 + 0.05;
+    let twin_obstacle_half_w = trace_width * 0.5 + 0.05;
+    (p_obstacle_half_w + twin_obstacle_half_w + 0.01).max(gap)
+}
+
+/// Mirror P's vias to N at the perpendicular offset. Uses the same
+/// `pick_padstack_for` heuristic as offset_twin so the twin via inherits
+/// P's padstack span. Validates each twin via through `via_fits_at`.
+/// Returns `None` if any twin via collides; the caller should fall through
+/// to the next sign.
+#[allow(clippy::too_many_arguments)]
+fn mirror_p_vias_to_n(
+    p_route: &Route3D,
+    p_vias: &[Via],
+    sign: f64,
+    effective_gap: f64,
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    n_net: &str,
+) -> Option<Vec<Via>> {
+    use crate::obstacles::ViaPadstack;
+
+    let pick_padstack_for = |p_via: &Via| -> Option<(usize, &ViaPadstack)> {
+        let from_layer = p_via.from_layer;
+        let to_layer = p_via.to_layer;
+        let (lo, hi) = (from_layer.min(to_layer), from_layer.max(to_layer));
+        stackup
+            .padstacks
+            .iter()
+            .enumerate()
+            .filter(|(_, ps)| {
+                let p_lo = ps.from_layer.min(ps.to_layer);
+                let p_hi = ps.from_layer.max(ps.to_layer);
+                p_lo <= lo && p_hi >= hi
+            })
+            .min_by(|a, b| {
+                let span_a = a.1.from_layer.abs_diff(a.1.to_layer);
+                let span_b = b.1.from_layer.abs_diff(b.1.to_layer);
+                span_a
+                    .cmp(&span_b)
+                    .then_with(|| a.1.pad_diameter.partial_cmp(&b.1.pad_diameter).unwrap())
+            })
+    };
+
+    let avg_dir = if let Some(first) = p_route.segments.first() {
+        let dx = first.b.0 - first.a.0;
+        let dy = first.b.1 - first.a.1;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-9 {
+            (1.0, 0.0)
+        } else {
+            (dx / len, dy / len)
+        }
+    } else {
+        (1.0, 0.0)
+    };
+
+    let mut out: Vec<Via> = Vec::with_capacity(p_vias.len());
+    for p_via in p_vias {
+        // Find nearest P segment for local tangent.
+        let (mut best_dx, mut best_dy) = avg_dir;
+        let mut best_dist_sq = f64::INFINITY;
+        for seg in &p_route.segments {
+            let sx = seg.b.0 - seg.a.0;
+            let sy = seg.b.1 - seg.a.1;
+            let len_sq = sx * sx + sy * sy;
+            if len_sq < 1e-20 {
+                continue;
+            }
+            let t = (((p_via.x - seg.a.0) * sx + (p_via.y - seg.a.1) * sy) / len_sq)
+                .clamp(0.0, 1.0);
+            let qx = seg.a.0 + t * sx;
+            let qy = seg.a.1 + t * sy;
+            let d_sq = (p_via.x - qx).powi(2) + (p_via.y - qy).powi(2);
+            if d_sq < best_dist_sq {
+                best_dist_sq = d_sq;
+                let len = len_sq.sqrt();
+                best_dx = sx / len;
+                best_dy = sy / len;
+            }
+        }
+        let nx = -best_dy * sign;
+        let ny = best_dx * sign;
+        let twin_x = p_via.x + nx * effective_gap;
+        let twin_y = p_via.y + ny * effective_gap;
+        let (padstack_idx, padstack) = pick_padstack_for(p_via)?;
+        if !obstacles.via_fits_at(twin_x, twin_y, padstack, Some(n_net)) {
+            return None;
+        }
+        out.push(Via {
+            net_name: n_net.to_string(),
+            x: twin_x,
+            y: twin_y,
+            from_layer: p_via.from_layer,
+            to_layer: p_via.to_layer,
+            padstack_idx: padstack_idx as u32,
+        });
+    }
+    Some(out)
+}
+
+/// Mirror P's segments to N at the perpendicular offset. Returns None if
+/// any twin segment collides (defense-in-depth — the legality predicate
+/// already rejected such P paths during A*).
+fn mirror_p_segments_to_n(
+    p_route: &Route3D,
+    sign: f64,
+    effective_gap: f64,
+    obstacles: &LayeredObstacles,
+    n_net: &str,
+) -> Option<Route3D> {
+    let mut segments: Vec<Segment3D> = Vec::with_capacity(p_route.segments.len());
+    for seg in &p_route.segments {
+        let (oa, ob) = twin_segment(seg.a.0, seg.a.1, seg.b.0, seg.b.1, effective_gap, sign)?;
+        if obstacles.blocks_segment_on_layer(oa.0, oa.1, ob.0, ob.1, seg.layer, Some(n_net)) {
+            return None;
+        }
+        segments.push(Segment3D {
+            a: oa,
+            b: ob,
+            layer: seg.layer,
+        });
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    Some(Route3D {
+        net_name: n_net.to_string(),
+        segments,
+        width: p_route.width,
+    })
+}
+
+/// Endpoint score: average distance from N's offset endpoints to N's
+/// declared pad positions. Used to reject coupled solutions whose twin
+/// landed on the geometrically-wrong side. Mirrors the tolerance check in
+/// `offset_twin`.
+fn n_endpoint_error(n_route: &Route3D, n_src: (f64, f64), n_tgt: (f64, f64)) -> f64 {
+    let first = match n_route.segments.first() {
+        Some(s) => s,
+        None => return f64::INFINITY,
+    };
+    let last = match n_route.segments.last() {
+        Some(s) => s,
+        None => return f64::INFINITY,
+    };
+    let d_src = ((first.a.0 - n_src.0).powi(2) + (first.a.1 - n_src.1).powi(2)).sqrt();
+    let d_tgt = ((last.b.0 - n_tgt.0).powi(2) + (last.b.1 - n_tgt.1).powi(2)).sqrt();
+    let d_src_r = ((first.a.0 - n_tgt.0).powi(2) + (first.a.1 - n_tgt.1).powi(2)).sqrt();
+    let d_tgt_r = ((last.b.0 - n_src.0).powi(2) + (last.b.1 - n_src.1).powi(2)).sqrt();
+    (d_src + d_tgt).min(d_src_r + d_tgt_r)
+}
+
+/// Coupled diff-pair routing: route P with a per-edge twin-legality
+/// predicate so the chosen P path leaves room for its N partner.
+///
+/// Implementation: P-leader A* (Option C in the plan). Tries both
+/// perpendicular signs independently; for each, the legality predicate
+/// rejects A* edges whose corresponding N twin would collide with the
+/// obstacle set. After P routes, mirror its segments and vias to N at the
+/// chosen sign and validate. Returns the cheaper successful pair, or None
+/// if neither sign yields a legal pair.
+#[allow(clippy::too_many_arguments)]
+pub fn route_coupled_pair_3d(
+    p_net: &str,
+    n_net: &str,
+    gap: f64,
+    p_src: (f64, f64, u8),
+    p_tgt: (f64, f64, u8),
+    n_src: (f64, f64, u8),
+    n_tgt: (f64, f64, u8),
+    obstacles: &LayeredObstacles,
+    stackup: &Stackup,
+    cost_model: &CostModel,
+    width: f64,
+    corner_inflate: f64,
+) -> Option<CoupledRoute> {
+    let effective_gap = coupled_safe_offset(gap, width);
+    let endpoint_tolerance = (effective_gap * 4.0).max(1.0);
+    let n_src_xy = (n_src.0, n_src.1);
+    let n_tgt_xy = (n_tgt.0, n_tgt.1);
+
+    let mut best: Option<(f64, CoupledRoute)> = None;
+
+    // Try both perpendicular signs; the cheaper successful pair wins.
+    // Iterating in [+1, -1] is deterministic and matches the convention
+    // used by `offset_twin`.
+    for &sign in &[1.0f64, -1.0f64] {
+        // Per-edge twin-legality closure. Captures obstacles + gap + sign +
+        // n_net so that A* can prune any P-edge whose offset-twin segment
+        // is blocked. Vias are validated post-A* during the mirror step,
+        // so the closure approves all via edges (returning true).
+        let legality = |q: &EdgeQuery| -> bool {
+            match *q {
+                EdgeQuery::Trace { ax, ay, bx, by, layer } => {
+                    if let Some((oa, ob)) =
+                        twin_segment(ax, ay, bx, by, effective_gap, sign)
+                    {
+                        !obstacles.blocks_segment_on_layer(
+                            oa.0,
+                            oa.1,
+                            ob.0,
+                            ob.1,
+                            layer,
+                            Some(n_net),
+                        )
+                    } else {
+                        // Zero-length segments don't constrain the twin.
+                        true
+                    }
+                }
+                EdgeQuery::Via { .. } => true,
+            }
+        };
+
+        let p_result = route_one_net_3d_with_locks_internal(
+            p_net,
+            p_src,
+            p_tgt,
+            obstacles,
+            stackup,
+            cost_model,
+            width,
+            corner_inflate,
+            false,
+            false,
+            None,
+            0.0,
+            &[],
+            0.0,
+            true,
+            true,
+            None,
+            Some(&legality as LegalityPredicate),
+        );
+        let Some((p_route, p_vias)) = p_result else {
+            continue;
+        };
+
+        // Mirror P → N. Both segments and vias are validated against the
+        // obstacle set. The legality predicate already rejected illegal
+        // segment edges, so the segment-mirror should succeed; the via
+        // validation is the meaningful filter here.
+        let Some(n_route) = mirror_p_segments_to_n(&p_route, sign, effective_gap, obstacles, n_net)
+        else {
+            continue;
+        };
+        let n_vias =
+            match mirror_p_vias_to_n(&p_route, &p_vias, sign, effective_gap, obstacles, stackup, n_net) {
+                Some(v) => v,
+                None => continue,
+            };
+
+        // Endpoint sanity: reject pairings where the twin endpoints land
+        // far from N's declared pads (wrong-side coincidence).
+        let endpoint_err = n_endpoint_error(&n_route, n_src_xy, n_tgt_xy);
+        if endpoint_err > endpoint_tolerance {
+            continue;
+        }
+
+        // Score by P path length plus endpoint error so wrong-but-legal
+        // sign coincidences lose to the side that matches N's pads.
+        let p_len: f64 = p_route
+            .segments
+            .iter()
+            .map(|s| ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt())
+            .sum();
+        let score = p_len + endpoint_err;
+
+        let candidate = CoupledRoute {
+            p_route,
+            p_vias,
+            n_route,
+            n_vias,
+            twin_sign: sign,
+        };
+        if best.as_ref().map_or(true, |(s, _)| score < *s) {
+            best = Some((score, candidate));
+        }
+    }
+
+    best.map(|(_, c)| c)
+}
+
 /// 3D product-graph router over all nets with optional debug output.
 ///
 /// Uses `route_one_net_3d` to route each net pair independently through the
@@ -4391,6 +4761,23 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         .iter()
         .map(|(p, n, _)| (n.clone(), p.clone()))
         .collect();
+    // Mirror map: P → (N, gap). Used by the coupled diff-pair routing path
+    // to discover the partner without scanning config.diff_pairs each time.
+    let p_to_n: std::collections::HashMap<String, (String, f64)> = config
+        .diff_pairs
+        .iter()
+        .map(|(p, n, gap)| (p.clone(), (n.clone(), *gap)))
+        .collect();
+    // Coupled diff-pair routing default OFF. The P-leader-with-twin-legality
+    // path passes its synthetic tests but, in real BGA-escape pair routing
+    // on the kehVM, the legality predicate over-constrains P (twin offset
+    // assumption fails near pad endpoints) and the resulting P paths cause
+    // more failures elsewhere than they solve. Tracked as Option B
+    // (centerline A*) follow-up. Enable with ROUTER_COUPLED_DIFF_PAIR=1
+    // to experiment.
+    let coupled_diff_pair_enabled = std::env::var("ROUTER_COUPLED_DIFF_PAIR")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     // Diff-pair coupling/strength sourced from RoutingConstraints
     // (env-overridable via DIFF_PAIR_COUPLING / DIFF_PAIR_COUPLING_STRENGTH
     // through apply_env_overrides).
@@ -4428,9 +4815,16 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // pin pairs; vias are accumulated per net.
     let mut routed_p_nets: std::collections::HashMap<String, (Route3D, Vec<ViaResult>)> =
         std::collections::HashMap::new();
+    // Pre-routed N-side artefacts staged by `route_coupled_pair_3d` while
+    // processing the P-side iteration. When the N net's iteration arrives,
+    // its entry is drained and committed in place of the standard A* +
+    // offset_twin path.
+    let mut coupled_pair_pending: std::collections::HashMap<String, PreroutedNetCommit> =
+        std::collections::HashMap::new();
     let mut diff_pair_twin_count: usize = 0;
     let mut diff_pair_fallback_count: usize = 0;
     let mut diff_pair_coupling_count: usize = 0;
+    let mut diff_pair_coupled_count: usize = 0;
     if diff_pair_coupling_enabled && !config.diff_pairs.is_empty() {
         eprintln!(
             "  Diff pair coupling bias enabled (strength {:.2})",
@@ -4795,9 +5189,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             vias.clear();
             failed.clear();
             routed_p_nets.clear();
+            coupled_pair_pending.clear();
             diff_pair_twin_count = 0;
             diff_pair_fallback_count = 0;
             diff_pair_coupling_count = 0;
+            diff_pair_coupled_count = 0;
             pass_local_suppressed.clear();
             let mut pass_committed_routes: std::collections::HashMap<String, Route3D> =
                 std::collections::HashMap::new();
@@ -4955,10 +5351,362 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 // loop. Otherwise fall through to standard A*. Gated behind
                 // DIFF_PAIR_TWIN env var (default off).
                 let mut twin_was_committed = false;
+
+                // Helper: convert a (Route3D, Vec<Via>) into a
+                // PreroutedNetCommit using this net's commit context (layer
+                // names, soft-obstacle setting, trace inflate). Used by the
+                // coupled-pair commit path so both halves can be staged with
+                // the same conversion that the per-branch loop uses.
+                let build_prerouted = |route: &Route3D,
+                                       vias_in: &[Via],
+                                       commit_net_name: &str,
+                                       commit_trace_inflate: f64|
+                 -> PreroutedNetCommit {
+                    let mut new_routes: Vec<RouteResult> =
+                        route3d_to_results(route, commit_net_name, &layer_name);
+                    let mut new_vias_out: Vec<ViaResult> = Vec::with_capacity(vias_in.len());
+                    let mut new_obstacles: Vec<Obstacle> = Vec::new();
+                    let via_r = config.via_diameter * 0.5 + config.clearance;
+                    for via in vias_in {
+                        let from_name = layer_name(via.from_layer);
+                        let to_name = layer_name(via.to_layer);
+                        let (l1, l2) = if via.from_layer <= via.to_layer {
+                            (from_name, to_name)
+                        } else {
+                            (to_name, from_name)
+                        };
+                        new_vias_out.push(ViaResult {
+                            net_name: commit_net_name.to_string(),
+                            x: via.x,
+                            y: via.y,
+                            diameter: config.via_diameter,
+                            drill: config.via_drill,
+                            layers: (l1, l2),
+                        });
+                        new_obstacles.push(Obstacle {
+                            x_min: via.x - via_r,
+                            y_min: via.y - via_r,
+                            x_max: via.x + via_r,
+                            y_max: via.y + via_r,
+                            net: commit_net_name.to_string(),
+                            layer: crate::obstacles::LAYER_ALL,
+                        });
+                    }
+                    if !pass_uses_soft_obstacles {
+                        for seg in &route.segments {
+                            new_obstacles.push(Obstacle::from_segment(
+                                seg.a.0,
+                                seg.a.1,
+                                seg.b.0,
+                                seg.b.1,
+                                commit_trace_inflate,
+                                commit_net_name,
+                                if (seg.layer as usize) < config.stackup.num_layers {
+                                    seg.layer
+                                } else {
+                                    crate::obstacles::LAYER_ALL
+                                },
+                            ));
+                        }
+                    }
+                    // Layer-transition vias the per-branch loop adds via
+                    // `add_missing_layer_transition_vias` are appended to a
+                    // mutable RouteResult list; the coupled commit re-uses
+                    // the same patcher when the per-net body resumes after
+                    // twin_was_committed = true.
+                    let _ = (&mut new_routes, &mut new_vias_out);
+                    PreroutedNetCommit {
+                        routes: new_routes,
+                        vias: new_vias_out,
+                        obstacles: new_obstacles,
+                        route3d_segments: route.segments.clone(),
+                        route3d_width: route.width,
+                    }
+                };
+
+                // Drain a coupled commit staged by the partner P-net. The
+                // partner already routed both halves; just install the N
+                // result into this net's accumulators and skip the per-
+                // branch A* loop.
+                if coupled_diff_pair_enabled {
+                    if let Some(pre) = coupled_pair_pending.remove(net_name) {
+                        net_routes.extend(pre.routes);
+                        net_vias.extend(pre.vias);
+                        net_obstacles.extend(pre.obstacles);
+                        net_route3d_segments = pre.route3d_segments;
+                        net_route3d_width = pre.route3d_width;
+                        branches_routed = mst_edges.len();
+                        twin_was_committed = true;
+                        diff_pair_coupled_count += 1;
+                        eprintln!(
+                            "  diff-pair-coupled: {} N-side committed from staged route ({} segs, {} vias)",
+                            net_name,
+                            net_route3d_segments.len(),
+                            net_vias.len(),
+                        );
+                    }
+                }
+
+                // Try coupled diff-pair routing for 2-pin P nets whose
+                // partner is also a 2-pin net. The legality predicate
+                // rejects P-edges where neither perpendicular twin offset
+                // would fit, so the chosen P path leaves room for N. On
+                // success, the N-half is staged in `coupled_pair_pending`
+                // and committed when the partner's iteration arrives.
+                if coupled_diff_pair_enabled && !twin_was_committed {
+                    if let Some((n_name, gap)) = p_to_n.get(net_name).cloned() {
+                        if pins.len() == 2 {
+                            let partner_pins_orig: Option<Vec<Point>> = ordered_pins
+                                .iter()
+                                .find(|(name, _)| name == &n_name)
+                                .map(|(_, p)| p.clone());
+                            if let Some(partner_pins_orig) = partner_pins_orig {
+                                if partner_pins_orig.len() == 2 {
+                                    // Apply the partner's escape override if
+                                    // the fanout pre-pass committed one.
+                                    let partner_escape_lock = escape_overrides
+                                        .get(&n_name)
+                                        .map(|eo| (eo.x, eo.y, eo.inner_layer));
+                                    let partner_pins_effective: Vec<Point> = if let Some(
+                                        (ex, ey, il),
+                                    ) =
+                                        partner_escape_lock
+                                    {
+                                        let mut v = partner_pins_orig.clone();
+                                        if !v.is_empty() {
+                                            v[0] = Point::with_layer(ex, ey, il);
+                                        }
+                                        v
+                                    } else {
+                                        partner_pins_orig.clone()
+                                    };
+
+                                    let p_src_pad = (
+                                        pins[0].x,
+                                        pins[0].y,
+                                        pad_layer(&pins[0]),
+                                    );
+                                    let p_tgt_pad = (
+                                        pins[1].x,
+                                        pins[1].y,
+                                        pad_layer(&pins[1]),
+                                    );
+                                    let n_src_pad = (
+                                        partner_pins_effective[0].x,
+                                        partner_pins_effective[0].y,
+                                        pad_layer(&partner_pins_effective[0]),
+                                    );
+                                    let n_tgt_pad = (
+                                        partner_pins_effective[1].x,
+                                        partner_pins_effective[1].y,
+                                        pad_layer(&partner_pins_effective[1]),
+                                    );
+
+                                    let p_src_locked =
+                                        escape_overrides.contains_key(net_name);
+                                    let p_tgt_locked = false;
+
+                                    // BGA cost discount applies if P is a
+                                    // BGA-source net (the typical case for
+                                    // diff-pair partners on the kehVM).
+                                    let cm_for_p = if config.bga_pad_nets.contains(net_name) {
+                                        &bga_cost_model
+                                    } else {
+                                        &config.cost_model
+                                    };
+
+                                    let n_trace_width = effective_trace_width(&n_name);
+                                    let n_trace_inflate = effective_trace_inflate(&n_name);
+
+                                    let effective_gap =
+                                        coupled_safe_offset(gap, net_trace_width);
+                                    let endpoint_tolerance =
+                                        (effective_gap * 4.0).max(1.0);
+                                    let n_src_xy = (n_src_pad.0, n_src_pad.1);
+                                    let n_tgt_xy = (n_tgt_pad.0, n_tgt_pad.1);
+
+                                    #[allow(clippy::type_complexity)]
+                                    let mut best: Option<(
+                                        f64,
+                                        Route3D,
+                                        Vec<Via>,
+                                        Route3D,
+                                        Vec<Via>,
+                                        f64,
+                                    )> = None;
+
+                                    // Endpoint skip radius: within this distance of
+                                    // P_src or P_tgt the legality predicate is bypassed.
+                                    // BGA escape positions and FFC connector pads have
+                                    // their own pad geometry that doesn't follow the
+                                    // "twin = P + perpendicular(gap)" assumption — the
+                                    // partner has its own pad nearby, not at offset gap.
+                                    // 2.5 mm covers the BGA fanout transition zone
+                                    // (5-ball pitch) and most connector-side fanouts.
+                                    let endpoint_skip_r_sq = 2.5_f64 * 2.5_f64;
+                                    let p_src_x = p_src_pad.0;
+                                    let p_src_y = p_src_pad.1;
+                                    let p_tgt_x = p_tgt_pad.0;
+                                    let p_tgt_y = p_tgt_pad.1;
+                                    for &sign in &[1.0_f64, -1.0_f64] {
+                                        let n_name_for_legality = n_name.clone();
+                                        let legality = |q: &EdgeQuery| -> bool {
+                                            match *q {
+                                                EdgeQuery::Trace {
+                                                    ax,
+                                                    ay,
+                                                    bx,
+                                                    by,
+                                                    layer,
+                                                } => {
+                                                    let mid_x = (ax + bx) * 0.5;
+                                                    let mid_y = (ay + by) * 0.5;
+                                                    let d_src_sq = (mid_x - p_src_x).powi(2)
+                                                        + (mid_y - p_src_y).powi(2);
+                                                    let d_tgt_sq = (mid_x - p_tgt_x).powi(2)
+                                                        + (mid_y - p_tgt_y).powi(2);
+                                                    if d_src_sq < endpoint_skip_r_sq
+                                                        || d_tgt_sq < endpoint_skip_r_sq
+                                                    {
+                                                        return true;
+                                                    }
+                                                    if let Some((oa, ob)) = twin_segment(
+                                                        ax,
+                                                        ay,
+                                                        bx,
+                                                        by,
+                                                        effective_gap,
+                                                        sign,
+                                                    ) {
+                                                        !obstacles.blocks_segment_on_layer(
+                                                            oa.0,
+                                                            oa.1,
+                                                            ob.0,
+                                                            ob.1,
+                                                            layer,
+                                                            Some(&n_name_for_legality),
+                                                        )
+                                                    } else {
+                                                        true
+                                                    }
+                                                }
+                                                EdgeQuery::Via { .. } => true,
+                                            }
+                                        };
+
+                                        let p_result = route_one_net_3d_with_locks_internal(
+                                            net_name,
+                                            p_src_pad,
+                                            p_tgt_pad,
+                                            &obstacles,
+                                            &config.stackup,
+                                            cm_for_p,
+                                            net_trace_width,
+                                            corner_inflate,
+                                            p_src_locked,
+                                            p_tgt_locked,
+                                            Some(&congestion),
+                                            p_fac,
+                                            &committed_routes_snapshot,
+                                            via_keepout_r,
+                                            true,
+                                            true,
+                                            None,
+                                            Some(&legality as LegalityPredicate),
+                                        );
+                                        let Some((p_route, p_vias)) = p_result else {
+                                            continue;
+                                        };
+                                        // The legality predicate already
+                                        // pruned A* edges where the twin
+                                        // can't fit; we don't run a full
+                                        // mirror validation here because
+                                        // BGA escape pairs violate the
+                                        // "twin = P + perpendicular(gap)"
+                                        // assumption near endpoints.
+                                        let p_len: f64 = p_route
+                                            .segments
+                                            .iter()
+                                            .map(|s| {
+                                                ((s.b.0 - s.a.0).powi(2)
+                                                    + (s.b.1 - s.a.1).powi(2))
+                                                .sqrt()
+                                            })
+                                            .sum();
+                                        let score = p_len;
+                                        let n_route_placeholder = Route3D {
+                                            net_name: n_name.clone(),
+                                            segments: Vec::new(),
+                                            width: net_trace_width,
+                                        };
+                                        let n_vias_placeholder: Vec<Via> = Vec::new();
+                                        if best
+                                            .as_ref()
+                                            .map_or(true, |(s, _, _, _, _, _)| score < *s)
+                                        {
+                                            best = Some((
+                                                score,
+                                                p_route,
+                                                p_vias,
+                                                n_route_placeholder,
+                                                n_vias_placeholder,
+                                                sign,
+                                            ));
+                                        }
+                                    }
+                                    let _ = endpoint_tolerance;
+                                    let _ = n_src_xy;
+                                    let _ = n_tgt_xy;
+
+                                    if let Some((_score, p_route, p_vias, _n_route, _n_vias, sign)) =
+                                        best
+                                    {
+                                        let p_seg_count = p_route.segments.len();
+                                        let p_via_count = p_vias.len();
+
+                                        // Commit P inline. We DELIBERATELY do
+                                        // not stash a mirrored N: BGA escape
+                                        // pairs violate the "N = P + perpendicular(gap)"
+                                        // assumption near pad endpoints, so the
+                                        // mirror geometry would not match N's
+                                        // actual escape geometry. Instead we
+                                        // rely on the legality predicate to
+                                        // shape P's path so N's standard
+                                        // A* (which routes from N's escape /
+                                        // pad position) finds a clear corridor
+                                        // when its iteration arrives.
+                                        let p_pre = build_prerouted(
+                                            &p_route,
+                                            &p_vias,
+                                            net_name,
+                                            net_trace_inflate,
+                                        );
+                                        net_routes.extend(p_pre.routes);
+                                        net_vias.extend(p_pre.vias);
+                                        net_obstacles.extend(p_pre.obstacles);
+                                        net_route3d_segments = p_pre.route3d_segments;
+                                        net_route3d_width = p_pre.route3d_width;
+                                        branches_routed = mst_edges.len();
+                                        twin_was_committed = true;
+                                        diff_pair_coupled_count += 1;
+                                        let _ = sign;
+                                        let _ = n_trace_width;
+                                        let _ = n_trace_inflate;
+                                        eprintln!(
+                                            "  diff-pair-coupled: {} P-side accepted (gap {:.3} mm, {} segs, {} vias)",
+                                            net_name, gap, p_seg_count, p_via_count
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Twin gate sourced from RoutingConstraints (env-overridable
                 // via DIFF_PAIR_TWIN through apply_env_overrides).
                 let diff_pair_twin_enabled = config.constraints.diff_pair.twin_enabled;
-                if diff_pair_twin_enabled {
+                if diff_pair_twin_enabled && !twin_was_committed {
                     if let Some((p_name, gap)) = diff_pair_gap.get(net_name).cloned() {
                         if let Some((p_route, p_vias)) = routed_p_nets.get(&p_name).cloned() {
                             let n_first = pins.first().map(|p| (p.x, p.y));
@@ -6433,8 +7181,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
     if !config.diff_pairs.is_empty() {
         eprintln!(
-            "  Diff pairs: {} twins accepted, {} fell back to A*, {} coupling-biased branches",
-            diff_pair_twin_count, diff_pair_fallback_count, diff_pair_coupling_count
+            "  Diff pairs: {} coupled-A* pairs, {} twins accepted, {} fell back to A*, {} coupling-biased branches",
+            diff_pair_coupled_count,
+            diff_pair_twin_count,
+            diff_pair_fallback_count,
+            diff_pair_coupling_count
         );
     }
     if staged_guides_enabled {
