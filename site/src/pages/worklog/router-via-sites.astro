@@ -99,10 +99,22 @@ const events = [
       'A targeted sweep confirmed that DIFF_PAIR_COUPLING_STRENGTH 0.15 vs 0.35 produces byte-identical router output: same trace count, same via count, same eleven failed nets. The reference-bias reward is a soft cost reduction (peaks at ~35% for parallel segments at the requested gap), and on this congestion landscape the alternatives are still much costlier — A* picks the same path either way. The infrastructure is not harmful but the worklog should not claim a closed gap; the real fix is coupled 2-net A*.',
   },
   {
-    label: 'Still Open',
-    title: 'Eleven floor failures map to four architectural gaps',
+    label: 'Closed',
+    title: 'Pin-access oracle v2: row detection + widened gate clears six',
     body:
-      'Across every feature toggle we tested, the same eleven nets failed: AVDD12_FILT, AVDD33_FILT, PCKIN_FILT, REXT_PIN (filter islands near the BGA), CSI_D1N and HDMID2P (one diff-pair side starved by the other), I2C_SCL and I2C_SDA (multi-drop bus with no congestion-aware topology), and HDD_LED_N, PWR_LED_P, RST_BTN_L (long traces into the J5 front-panel header rejected because adjacent GND pads block every approach). These are four distinct mechanisms, not one bug — and each maps to a specific Next Gap: pin-access oracle, coupled diff-pair routing, filter-island phase, and Steiner topology. Knob-twiddling cannot close them.',
+      'Two iterations on the oracle. v1 (filter access-node placements by foreign-pad collisions on every spanned layer) took the floor from 12 unique opened nets to 8. v2 added (a) PCA-based connector-row detection so signal pads in a row of foreign GND pads are restricted to perpendicular escape, (b) matching for both __pad_obstacle__ and __pth_obstacle__ obstacle prefixes (the v1 oracle silently missed every PTH connector pin), and (c) a widened gate so dense PTH endpoints get access-node injection even when they have plenty of natural visibility-graph edges. Net effect: 8 unique nets to 6, with HDD_LED_N, PWR_LED_P, RST_BTN_L (J5 control), I2C_SCL, CSI_D0N, CSI_D1N all clearing. The widened gate (50% more access-node injection events: 1089 to 1660) is the bigger lever; the row-axis filter helps a small number of header endpoints specifically.',
+  },
+  {
+    label: 'Tried + reverted',
+    title: 'Per-net layer cost knobs cannot fix middle-board congestion',
+    body:
+      'After the oracle wins, two layer-assignment heuristics were tried: (a) penalise F.Cu for diff-pair nets so HDMI/CSI lanes prefer B.Cu, freeing F.Cu for control nets — broke BGA fanouts that need F.Cu microvias (8 unique opens to 13); (b) discount In1.Cu for diff-pair nets so long traversals stay on the inner layer — barely shifted route layers (B.Cu 13 vs baseline 15, In1.Cu unchanged) and chaotic per-pair side flips made things worse (8 to 13). Diagnostic: the actual emitted geometry already does multi-layer hop-overs freely (16 signal nets have >=3 vias each, F.Cu carries 257 segments, In1.Cu 79, B.Cu 76). Layer-switching capacity is not the bottleneck; genuine middle-board congestion is, and per-net layer cost knobs cannot redistribute that without spatial awareness.',
+  },
+  {
+    label: 'Still Open',
+    title: 'Six floor failures, mostly filter islands and diff-pair partners',
+    body:
+      'AVDD12_FILT, AVDD33_FILT, PCKIN_FILT (filter-island family near the BGA, the corridor-contention pattern that the topology detector landed for but the Steiner phase has not been built for yet), CSI_CKN, HDMID1N (diff-pair partners — when one side wins the channel the other is starved, requires true coupled 2-net A*), DDC_SDA. Closing these needs the SOTA gaps still listed in priority order on the survey page: filter-island Steiner with hard reservations, true coupled diff-pair routing, and per-pair bundle planning.',
   },
 ];
 ---
@@ -151,11 +163,15 @@ const events = [
     <section class="border border-base-300 bg-base-200/40 p-5">
       <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Current Status</div>
       <p class="text-sm font-light opacity-65 leading-relaxed mb-3">
-        Short-free runs on the compact board land in a band of roughly
-        <code class="px-1.5 py-0.5 bg-base-300 border border-base-300 text-[0.75rem]">0 shorts / 7–12 unique opened nets</code>,
-        with placer non-determinism explaining most of the spread. Eleven of those failures
-        recur across every router configuration we tested and map cleanly to four architectural
-        gaps; addressing them is the priority for the next round, not further parameter tuning.
+        Best deterministic single-round score on the compact board is now
+        <code class="px-1.5 py-0.5 bg-base-300 border border-base-300 text-[0.75rem]">0 shorts / 6 unique opened nets</code>
+        (seed=42), down from 0 / 12 at the start of the session.
+        The pin-access oracle in two iterations carried the entire delta;
+        every other architectural attempt this session (filter-island
+        priority, long-traversal priority, F.Cu penalty, In1.Cu discount,
+        diff-pair offset twin) either broke even or regressed. The remaining
+        six failures are filter islands and diff-pair partners — they need
+        the still-open SOTA gaps, not parameter tuning.
       </p>
       <p class="text-xs font-light opacity-50 leading-relaxed">
         The next engineering rule is stricter than the last: if a single feature flag flip
