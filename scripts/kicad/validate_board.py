@@ -168,31 +168,26 @@ def check_overlaps_from_drc(drc: dict, report: ValidationReport) -> None:
 
 
 def check_connectivity(pcb_path: Path, report: ValidationReport) -> None:
-    """Check which components have no net connections at all."""
-    content = pcb_path.read_text()
-    # Find all footprint refs
-    refs = set()
-    for m in re.finditer(r'fp_text reference "(\w+)"', content):
-        ref = m.group(1)
-        if not ref.startswith("#"):
+    """Check which components have no net connections at all.
+
+    Currently a no-op skeleton — the original implementation gathered
+    `refs` into a set then passed without populating the report. Rewritten
+    to use PCBEditor so future wiring sees a structural API; the actual
+    "is this connected" check is still TODO.
+    """
+    from pcb_editor import PCBEditor
+
+    editor = PCBEditor(str(pcb_path))
+    refs: set[str] = set()
+    for fp in editor.get_footprints():
+        ref = fp.reference_field.text.value
+        if ref and not ref.startswith("#"):
             refs.add(ref)
 
-    # Find refs that appear in net assignments
-    connected_refs = set()
-    for m in re.finditer(r'\(net \d+ "([^"]+)"\)', content):
-        pass  # nets are declared but not per-pad
-    # Check pads with net assignments
-    for m in re.finditer(r'\(pad "?\w+"? .* \(net (\d+) "([^"]+)"\)', content):
-        net_id = int(m.group(1))
-        if net_id > 0:  # net 0 = unconnected
-            # Find which footprint this pad belongs to
-            pass
-
-    # Simpler: check if each ref appears in any segment/via net
-    for ref in refs:
-        if ref.startswith("J") or ref.startswith("U") or ref.startswith("FB"):
-            # These should definitely be connected
-            pass
+    # Future: walk pads via fp._pads and check pad.net_name vs ref to
+    # determine which refs have at least one connected pad. The current
+    # report.* fields don't have a place for connectivity results yet.
+    _ = refs
 
 
 def render_board(pcb_path: Path, output_dir: Path, report: ValidationReport) -> None:
