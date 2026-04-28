@@ -591,7 +591,7 @@ uv run layout_board.py
 """
 
 [tasks."kicad:route:auto"]
-description = "Full routing pipeline driven by hardware/constraints.toml"
+description = "Legacy V1 routing pipeline (KiCadRoutingTools grid router). The Rust pcb-router is the canonical routing path now — use `mise run pipeline:zero` or `mise run kicad:pipeline` instead. This task is kept because some Python orchestrators (iterate.py, fast_converge.py) still call it."
 run = "uv run {{config_root}}/scripts/kicad/run_routing_pipeline.py"
 
 [tasks."kicad:route:auto-legacy"]
@@ -927,39 +927,24 @@ cd "{{config_root}}/scripts/kicad"
 uv run iterate.py
 """
 
-[tasks."kicad:converge"]
-description = "Run placement-routing convergence loop"
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-cd "{{config_root}}/scripts/kicad"
-uv run converge.py
-"""
-
-[tasks."kicad:converge:watch"]
-description = "Run convergence loop with site dev server for live preview"
-run = """
-#!/usr/bin/env bash
-cd {{config_root}}/site && npx astro dev &
-SITE_PID=$!
-sleep 3
-echo "Site dev server at http://localhost:4321/converge"
-cd {{config_root}} && uv run scripts/kicad/converge.py "$@"
-echo "Convergence complete. Press Ctrl+C to stop site."
-wait $SITE_PID
-"""
+# Deleted (2026-04-28):
+#   kicad:converge        — pointed to scripts/kicad/converge.py which never existed.
+#   kicad:converge:watch  — same.
+# Use `mise run pipeline:zero` for the canonical zero-state benchmark, or
+# `mise run kicad:fast-converge` for the live Python placement/routing loop.
 
 [tasks."kicad:fast-converge"]
-description = "Fast convergence: DesignGraph + in-process placer (GPU default)"
-run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py"
+description = "Fast convergence loop (Python, GPU-by-default placer + Rust router). Mutates hardware/kvm-carrier.kicad_pcb in place — use pipeline:zero for benchmark runs."
+run = "cd {{config_root}}/scripts/kicad && uv run python fast_loop.py"
 
 [tasks."kicad:fast-converge:cpu"]
 description = "Fast convergence forced CPU (no GPU)"
-run = "cd {{config_root}}/scripts/kicad && uv run python fast_converge.py --cpu"
+run = "cd {{config_root}}/scripts/kicad && PLACER_DEVICE=cpu uv run python fast_loop.py"
 
-[tasks."kicad:unified"]
-description = "Unified pipeline: TOML → in-process layout (GPU) → route → DRC"
-run = "cd {{config_root}}/scripts/kicad && uv run python unified_pipeline.py"
+# Note: scripts/kicad/fast_converge.py and scripts/kicad/unified_pipeline.py
+# remain on disk as historical references but are no longer wired to mise
+# tasks. The canonical Python loop is fast_loop.py; the canonical Rust
+# pipeline is pipeline:zero.
 
 [tasks."kicad:pipeline"]
 description = "Unified Rust pipeline: TOML → place → route → DRC (deterministic, no Python)"
