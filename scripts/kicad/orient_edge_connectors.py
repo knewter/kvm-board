@@ -27,7 +27,6 @@ Heuristic:
 """
 import argparse
 import math
-import re
 import sys
 from pathlib import Path
 
@@ -65,71 +64,118 @@ def find_blocks(text: str, opener: str):
 
 
 def board_extents(text: str) -> tuple[float, float, float, float]:
-    pts: list[tuple[float, float]] = []
-    for s, e in find_blocks(text, "(gr_line"):
-        sub = text[s:e]
-        if 'Edge.Cuts' not in sub:
-            continue
-        sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', sub)
-        em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', sub)
-        if sm and em:
-            pts.append((float(sm.group(1)), float(sm.group(2))))
-            pts.append((float(em.group(1)), float(em.group(2))))
-    # Also include arcs / poly outlines as endpoints
-    for s, e in find_blocks(text, "(gr_arc"):
-        sub = text[s:e]
-        if 'Edge.Cuts' not in sub:
-            continue
-        for tok in ("start", "mid", "end"):
-            m = re.search(rf'\({tok}\s+([-\d.]+)\s+([-\d.]+)\)', sub)
-            if m:
-                pts.append((float(m.group(1)), float(m.group(2))))
-    if not pts:
+    """Compute Edge.Cuts (x_min, x_max, y_min, y_max) by walking the sexpr tree.
+
+    Includes start/end of every gr_line, gr_rect, gr_arc on Edge.Cuts.
+    """
+    from add_cartouche import board_extents as _board_extents
+    x_min, x_max, y_min, y_max = _board_extents(text)
+    if (x_min, x_max, y_min, y_max) == (0.0, 100.0, 0.0, 100.0):
+        # _board_extents returns this fallback when no Edge.Cuts shapes
+        # exist; preserve this script's stricter contract (raise instead).
         raise SystemExit("No Edge.Cuts geometry found.")
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    return min(xs), max(xs), min(ys), max(ys)
+    return x_min, x_max, y_min, y_max
 
 
 def parse_footprint(block: str):
-    """Extract reference, footprint name, position, rotation, and local courtyard bounds."""
-    fp_match = re.match(r'\(footprint\s+"([^"]+)"', block)
-    fp_name = fp_match.group(1) if fp_match else ""
+    """Extract reference, footprint name, position, rotation, and local courtyard
+    bounds from a (footprint …) sexpr block.
 
-    at_match = re.search(r'\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)', block)
-    if not at_match:
+    Tree-walks the parsed block so:
+      - field order doesn't matter (was: regex assumed order)
+      - the footprint's OWN (at …) is used, not the first nested (at …)
+      - courtyard layers are matched by structural (layer "...") child,
+        not by `'F.CrtYd' in block_text` substring
+    Returns the at-field's BYTE SPAN inside `block` so the main loop can
+    do surgical text replacement preserving formatting.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+    from pcb_editor import _find_footprint_own_at_span
+
+    try:
+        tree = parse_sexpr_typed(block)
+    except ValueError:
         return None
-    x = float(at_match.group(1))
-    y = float(at_match.group(2))
-    rot = float(at_match.group(3) or 0.0)
-    at_span = at_match.span()
+    if not (isinstance(tree, list) and tree
+            and isinstance(tree[0], Symbol) and tree[0].name == "footprint"):
+        return None
 
-    ref_match = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', block)
-    ref = ref_match.group(1) if ref_match else ""
-
-    # CrtYd extents (footprint local coords). Walk fp_line, fp_rect, fp_poly.
+    fp_name = tree[1] if len(tree) >= 2 and isinstance(tree[1], str) else ""
+    x = y = rot = 0.0
+    has_at = False
+    ref = ""
     xs: list[float] = []
     ys: list[float] = []
-    for opener in ("(fp_line", "(fp_rect"):
-        for s, e in find_blocks(block, opener):
-            sub = block[s:e]
-            if 'F.CrtYd' not in sub and 'B.CrtYd' not in sub:
-                continue
-            sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', sub)
-            em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', sub)
-            if sm and em:
-                xs.extend([float(sm.group(1)), float(em.group(1))])
-                ys.extend([float(sm.group(2)), float(em.group(2))])
-    for s, e in find_blocks(block, "(fp_poly"):
-        sub = block[s:e]
-        if 'F.CrtYd' not in sub and 'B.CrtYd' not in sub:
-            continue
-        for m in re.finditer(r'\(xy\s+([-\d.]+)\s+([-\d.]+)\)', sub):
-            xs.append(float(m.group(1)))
-            ys.append(float(m.group(2)))
 
-    if not xs:
-        return None  # No courtyard — skip
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
+
+    for child in tree[2:]:
+        if not isinstance(child, list) or not child:
+            continue
+        tag = child[0]
+        if not isinstance(tag, Symbol):
+            continue
+        if tag.name == "at" and len(child) >= 3:
+            ax = _flt(child[1])
+            ay = _flt(child[2])
+            if ax is not None and ay is not None:
+                x, y = ax, ay
+                has_at = True
+            if len(child) >= 4:
+                ar = _flt(child[3])
+                if ar is not None:
+                    rot = ar
+        elif tag.name == "property" and len(child) >= 3:
+            if isinstance(child[1], str) and child[1] == "Reference" and isinstance(child[2], str):
+                ref = child[2]
+        elif tag.name in ("fp_line", "fp_rect", "fp_poly"):
+            layer = ""
+            start_pt = end_pt = None
+            poly_pts: list[tuple[float, float]] = []
+            for c in child[1:]:
+                if not isinstance(c, list) or not c:
+                    continue
+                ct = c[0]
+                if not isinstance(ct, Symbol):
+                    continue
+                if ct.name == "layer" and len(c) >= 2 and isinstance(c[1], str):
+                    layer = c[1]
+                elif ct.name == "start" and len(c) >= 3:
+                    sx, sy = _flt(c[1]), _flt(c[2])
+                    if sx is not None:
+                        start_pt = (sx, sy)
+                elif ct.name == "end" and len(c) >= 3:
+                    ex, ey = _flt(c[1]), _flt(c[2])
+                    if ex is not None:
+                        end_pt = (ex, ey)
+                elif ct.name == "pts":
+                    for pt in c[1:]:
+                        if (isinstance(pt, list) and pt
+                                and isinstance(pt[0], Symbol) and pt[0].name == "xy"
+                                and len(pt) >= 3):
+                            px, py = _flt(pt[1]), _flt(pt[2])
+                            if px is not None:
+                                poly_pts.append((px, py))
+            if layer not in ("F.CrtYd", "B.CrtYd"):
+                continue
+            if tag.name in ("fp_line", "fp_rect") and start_pt and end_pt:
+                xs.extend([start_pt[0], end_pt[0]])
+                ys.extend([start_pt[1], end_pt[1]])
+            elif tag.name == "fp_poly":
+                for px, py in poly_pts:
+                    xs.append(px)
+                    ys.append(py)
+
+    if not has_at or not xs:
+        return None
+
+    at_span = _find_footprint_own_at_span(block)
+    if at_span is None:
+        return None
 
     return {
         "fp_name": fp_name,
