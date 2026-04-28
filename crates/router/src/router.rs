@@ -6077,6 +6077,55 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     });
                 }
 
+                // Per-net layer-transition via patch.
+                //
+                // ROOT CAUSE (from investigation 2026-04-28): when the
+                // pad-extraction pipeline returns no entries for a net,
+                // `route_design_v2_with_debug` falls back to
+                // `collect_net_pins(design)` which emits footprint
+                // **origins** (component centroids) as Point::new(x, y)
+                // with layer = None.  pad_layer() then returns 255 (all
+                // layers), so `pad_layers(255)` expands to every signal
+                // layer and the per-edge A* picks an independent layer at
+                // each pin.  Two MST edges that share an intermediate pin
+                // can therefore exit/enter that pin on DIFFERENT signal
+                // layers without either edge's path emitting the via that
+                // would connect them — `path_to_route` only emits vias
+                // for layer transitions WITHIN a single A* path, never at
+                // pair boundaries.  The committed segments end up touching
+                // at the same XY on different layers but the per-net
+                // Vec<Via> has no entry there; KiCad DRC reports the two
+                // copper stubs as unconnected.
+                //
+                // Defensive fix: scan the just-aggregated per-net routes
+                // and inject vias at any (xy) where two endpoints touch
+                // on different signal layers but no via exists.  Mirrors
+                // the post-route validator (`add_missing_layer_transition_vias`)
+                // but applied early so subsequent nets see the patched
+                // vias as obstacles and the post-route pass becomes a
+                // no-op assertion rather than load-bearing.
+                let pre_patch_via_count = net_vias.len();
+                add_missing_layer_transition_vias(&net_routes, &mut net_vias, config);
+                if net_vias.len() > pre_patch_via_count {
+                    let via_r_default = via_r;
+                    for via in &net_vias[pre_patch_via_count..] {
+                        let r = (via.diameter * 0.5 + config.clearance).max(via_r_default);
+                        net_obstacles.push(Obstacle {
+                            x_min: via.x - r,
+                            y_min: via.y - r,
+                            x_max: via.x + r,
+                            y_max: via.y + r,
+                            net: net_name.clone(),
+                            layer: crate::obstacles::LAYER_ALL,
+                        });
+                    }
+                    eprintln!(
+                        "  pair-boundary patch: {} added {} via(s) at MST pin junctions",
+                        net_name,
+                        net_vias.len() - pre_patch_via_count
+                    );
+                }
+
                 // Commit this net's artefacts (full or partial).
                 routes.append(&mut net_routes);
                 vias.append(&mut net_vias);
