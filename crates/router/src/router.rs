@@ -3181,6 +3181,75 @@ fn point_clear_on_layer(
         .any(|obs| obs.net != net_name && obs.contains(x, y))
 }
 
+/// Pin-access oracle helper: given an endpoint, return the maximum free
+/// distance (in mm) we can travel from `ep_pos` in direction `(dx, dy)` on
+/// ANY routable layer before hitting a foreign-net obstacle.
+///
+/// Returns the distance to the nearest foreign-pad edge along the ray.
+/// Used to skip access-node candidates that would land on a foreign pad
+/// (e.g., J5 connector signal pin's neighbouring GND pad), which the prior
+/// fixed-radii approach happily produced. A candidate is considered safe
+/// if it sits at least `safety_mm` short of the nearest blocker on every
+/// layer it could span as a via site.
+fn endpoint_free_distance_along_dir(
+    obstacles: &LayeredObstacles,
+    net_name: &str,
+    ep_x: f64,
+    ep_y: f64,
+    dx: f64,
+    dy: f64,
+    num_layers: usize,
+    max_search_mm: f64,
+) -> f64 {
+    use crate::obstacles::LAYER_ALL;
+
+    let step = 0.025_f64; // 25 µm probe cadence — finer than typical pad gaps
+    let mut t = 0.0_f64;
+    let mut nearest_blocker = f64::INFINITY;
+    while t <= max_search_mm {
+        t += step;
+        let x = ep_x + dx * t;
+        let y = ep_y + dy * t;
+        // A via at this point spans every signal layer; reject the candidate
+        // if any foreign-net pad on any layer (or LAYER_ALL) contains it.
+        let mut blocked = false;
+        for layer in 0..=num_layers {
+            // Layer indices for obstacle iter; LAYER_ALL covered by 0 in the
+            // existing iter_on_layer helper since LAYER_ALL obstacles match
+            // any layer. Iterate signal layers explicitly.
+            let layer_u8 = if layer == num_layers {
+                LAYER_ALL
+            } else {
+                layer as u8
+            };
+            for obs in obstacles.iter_on_layer(layer_u8) {
+                if obs.net == net_name {
+                    continue;
+                }
+                // Skip non-pad obstacles for this oracle: tracks/vias are
+                // the concern of the obstacle model during A*, not the
+                // pad-access decision. Pad obstacles use the
+                // `__pad_obstacle__` sentinel net prefix.
+                if !obs.net.starts_with("__pad_obstacle__") {
+                    continue;
+                }
+                if obs.contains(x, y) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if blocked {
+                break;
+            }
+        }
+        if blocked {
+            nearest_blocker = nearest_blocker.min(t);
+            break;
+        }
+    }
+    nearest_blocker
+}
+
 fn inject_endpoint_access_nodes(
     graph: &mut crate::vg_3d::ProductGraph,
     cost_model: &CostModel,
@@ -3194,7 +3263,14 @@ fn inject_endpoint_access_nodes(
         return 0;
     }
 
+    // Adaptive radii: the oracle decides per-direction how far is safe before
+    // hitting a foreign pad. The starting set is unchanged; what changes is
+    // that each candidate must (a) not land on a foreign pad on any spanned
+    // layer and (b) sit at least `SAFETY_MARGIN_MM` short of the nearest
+    // blocker so a via at the access point still has room.
     const ACCESS_RADII_MM: [f64; 6] = [0.30, 0.45, 0.65, 0.90, 1.25, 1.75];
+    const SAFETY_MARGIN_MM: f64 = 0.075;
+    const MAX_RAY_MM: f64 = 2.5;
     const SQRT_1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
     const ACCESS_DIRS: [(f64, f64); 8] = [
         (1.0, 0.0),
@@ -3222,8 +3298,31 @@ fn inject_endpoint_access_nodes(
         .collect();
     let mut added = 0usize;
 
+    // Precompute per-direction free distance once per endpoint. This is the
+    // pin-access oracle: only generate access nodes in directions where the
+    // ray from the pad clears foreign pads on every spanned layer.
+    let mut free_dist: [f64; 8] = [f64::INFINITY; 8];
+    for (i, &(dx, dy)) in ACCESS_DIRS.iter().enumerate() {
+        free_dist[i] = endpoint_free_distance_along_dir(
+            obstacles,
+            net_name,
+            ep_pos.x,
+            ep_pos.y,
+            dx,
+            dy,
+            num_layers,
+            MAX_RAY_MM,
+        );
+    }
+
     for radius in ACCESS_RADII_MM {
-        for (dx, dy) in ACCESS_DIRS {
+        for (dir_i, (dx, dy)) in ACCESS_DIRS.iter().copied().enumerate() {
+            // Oracle filter: refuse a candidate that would sit beyond this
+            // direction's free distance (minus a safety margin so the via
+            // body itself doesn't intrude on the foreign pad).
+            if radius >= free_dist[dir_i] - SAFETY_MARGIN_MM {
+                continue;
+            }
             let p = Point::new(ep_pos.x + dx * radius, ep_pos.y + dy * radius);
             let key = (
                 (p.x * NODE_QUANT).round() as i64,
