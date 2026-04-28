@@ -275,7 +275,7 @@ def _group_near_pairs(
     return pair_limits
 
 
-def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None, prev_positions: dict[str, tuple[float, float]] | None = None) -> dict[str, tuple[float, float]]:
+def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: dict[str, float] | None = None, exclusion_zones_mm: list[tuple[float, float, float, float]] | None = None, prev_positions: dict[str, tuple[float, float]] | None = None, seed: int = 42) -> dict[str, tuple[float, float]]:
     """Run analytical placement on DesignGraph data. Returns {ref: (x, y)}."""
     device = os.environ.get("KVM_PLACER_DEVICE", device)
 
@@ -453,6 +453,7 @@ def place(pi: PlacerInput, cfg: BoardConfig, device: str = "auto", net_weights: 
         net_weights=net_weights,
         exclusion_zones_mm=exclusion_zones_mm,
         module_pairs=module_pairs if module_pairs else None,
+        seed=seed,
     )
 
     # Collect results: {ref: (x, y, rotation)}

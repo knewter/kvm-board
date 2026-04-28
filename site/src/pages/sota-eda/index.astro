@@ -38,7 +38,7 @@ const gapCards = [
 const closedItems = [
   {
     title: 'Global Capacity Reservation',
-    body: 'Before detailed A*, the router now builds coarse guide reservations, charges congestion history, and seeds guide candidates. The first benchmark moved the compact board from the prior 0 shorts / 10 opens baseline to 0 shorts / 8 actionable opens.',
+    body: 'Before detailed A*, the router builds coarse guide reservations, charges congestion history, and seeds guide candidates. Single-run benchmarks have varied between 0 / 7 and 0 / 12 unique opened nets; per-run variance is dominated by placer non-determinism (PyTorch CUDA without explicit seed), so individual scores should not be read as exact router quality.',
   },
   {
     title: 'Guide-First Route Intent',
@@ -46,42 +46,42 @@ const closedItems = [
   },
   {
     title: 'Recursive ECO Shove',
-    body: 'Detailed ECO can now remove a target route, reroute it, recursively reroute blockers, and rollback the whole transaction if the result is worse.',
+    body: 'Detailed ECO can remove a target route, reroute it, recursively reroute blockers, and rollback the whole transaction if the result is worse.',
   },
   {
-    title: 'Pin Access Started',
-    body: 'Patch routing filters pad-access candidates through the obstacle model, and endpoint radial access is enabled by default for starved dense pads.',
+    title: 'Endpoint Radial Access (load-bearing)',
+    body: 'Endpoint access is now required for correctness, not just an enhancement: with ROUTER_ENDPOINT_ACCESS=0 the current binary emits 199 shorts. The radial-access nodes are not a full pin-access oracle yet — they only add planar (LayerEdge) connectivity, not via edges, and they only check obstacles per-layer at the candidate point.',
   },
   {
     title: 'Strict Candidate Validation',
-    body: 'Rescue and patch candidates are pre-checked for trace-via, trace-pad, trace-trace, via-track, via-via, and via-pad conflicts before commit.',
+    body: 'Rescue and patch candidates are pre-checked for trace-via, trace-pad, trace-trace, via-track, via-via, and via-pad conflicts before commit. Disabling it (KVM_RESCUE_GEOMETRY_VALIDATION=0) makes scores worse, confirming the validator is helping rather than rejecting good candidates.',
   },
   {
-    title: 'Pair Coupling Bias',
-    body: 'Differential-pair N-side routing now defaults to reference-biasing against the P-side route. This is useful, but still short of true simultaneous pair routing.',
+    title: 'Pair Coupling Bias (no measured effect)',
+    body: 'Differential-pair N-side routing applies a soft reward for following the P-side path. Confirmed empirically that DIFF_PAIR_COUPLING_STRENGTH 0.15 vs 0.35 produces byte-identical router output on this board, and the bias is too small to flip A* path selection given current congestion costs. Treat this as infrastructure landed, not a closed gap. The real fix is true coupled co-search (see Next Gaps).',
   },
 ];
 
 const nextGapItems = [
   {
-    title: 'Transactional Main-Route Commit',
-    body: 'The remaining HDMI/CSI failures still show via-on-track conflicts that later sweeps remove, creating opens. The main sequential router needs the same strict pre-commit validation and shove/rollback behavior that rescue and patch candidates now have.',
-  },
-  {
     title: 'Full Pin-Access Oracle',
-    body: 'Endpoint access nodes help, but the router still discovers blocked pad exits too late. We need per-pad legal access points, via sites, escape channels, and blocker explanations before global and detailed routing start.',
+    body: 'Highest priority. Per-pad legal escape graph computed before routing: for each pad, enumerate access points (legal exit directions, layers, via sites that do not intersect adjacent pads). A* uses access points as graph endpoints, not the pad center. Fixes the J5 front-panel header failures (HDD_LED_N, PWR_LED_P, RST_BTN_L) where traces approach through GND-pad territory and get rejected, and the I2C tree failures where multi-drop branch points have no escape model.',
   },
   {
     title: 'True Bundle and Diff-Pair Routing',
-    body: 'The current pair coupling is a bias, not a coupled search. HDMI/CSI lanes should be planned as bundles with lane order, shared corridors, pair spacing, skew, and capacity reservations solved together.',
-  },
-  {
-    title: 'Guide Database and Violation Repair',
-    body: 'Global reservations should become owned guide boxes with capacity, layer assignment, and explicit guide-violation repair. Right now they bias A*, but they do not yet enforce or negotiate lane ownership.',
+    body: 'The current pair coupling bias is decorative on this board (proven no-op). Replace with coupled 2-net A* where the search state is (P_node, N_node) and edges enforce pair gap + skew, OR plan the pair as a bundle: reserve a width = 2×trace + gap corridor on each chosen layer, then commit P and N together. Fixes the "other side took the only channel" failures (CSI_D1N, HDMID2P).',
   },
   {
     title: 'Filtered Power Island Routing',
-    body: 'The remaining AVDD-style failures are small island/power-filter connections near dense BGA escapes. Treat these as local supply Steiner problems with plane/via awareness and transactional blocker movement.',
+    body: 'AVDD-style failures (AVDD12_FILT, AVDD33_FILT, PCKIN_FILT, REXT_PIN) are short 2-pin nets connecting a discrete passive to an IC pin near the BGA. Treat them as a dedicated phase before BGA escape: identify by topology, route with a local Steiner solver that knows plane/cutout geometry, reserve their corridor and via sites first.',
+  },
+  {
+    title: 'Multi-drop Steiner Topology',
+    body: 'Replace rectilinear MST with FLUTE/Hanan-grid Steiner tree builder, congestion-aware. Multi-drop buses (I2C_SCL, I2C_SDA reaching 3+ destinations) currently fail because branch-point selection ignores the congestion landscape. Smaller scope than the oracle but well-studied.',
+  },
+  {
+    title: 'Transactional Main-Route Commit',
+    body: 'Move strict pre-commit validation + recursive shove into the normal sequential routing commit path, not just rescue/repair. Routes that would fail validation should retry with shove rather than commit-then-sweep-then-fail. Lower priority once the access oracle exists, since fewer sweeps will fire.',
   },
 ];
 ---
@@ -207,22 +207,24 @@ const nextGapItems = [
       <div class="border-l-2 border-warning pl-4 py-3">
         <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">What Is Being Closed</div>
         <p class="text-sm font-light opacity-60 leading-relaxed">
-          The gap is narrowing but still concentrated in detailed-router discipline. Global capacity
-          reservation, sketch-style guide intent, endpoint access, recursive ECO shove, and strict
-          candidate validation have moved into the core flow. The next closures are transactional
-          main-route commit, full pin-access oracle, and true bundle/pair co-routing.
+          Global capacity reservation, sketch-style guide intent, endpoint radial access,
+          recursive ECO shove, and strict candidate validation are in the core flow. The
+          remaining failures concentrate in four mechanisms — front-panel header pin access,
+          coupled diff-pair channels, filter islands near the BGA, and I2C bus topology —
+          each of which has a specific architectural fix on the Next Gaps list.
         </p>
       </div>
     </div>
 
     <section class="mt-12 border border-base-300 bg-base-200/40 p-5">
       <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Latest Worklog</div>
-      <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Via-site roulette, power vias, and deterministic detailed routing</h2>
+      <h2 class="text-xl font-extralight tracking-[-0.02em] mb-2">Eleven floor failures, four architectural gaps</h2>
       <p class="text-sm font-light opacity-60 leading-relaxed mb-4">
-        The latest router loop closed the survey gaps most likely to explain the current failures:
-        global capacity reservation, recursive shove/rollback, pad-aware pin access, endpoint access,
-        guide-first routing, strict pre-commit geometry validation, pair coupling bias, and
-        machine-generated sketch corridors for detailed A*.
+        After a parameter sweep showed that the recent score regression was placer non-determinism
+        rather than router quality, we read the per-net failure logs and found that the same
+        eleven nets fail across every router configuration. They cluster into four mechanisms —
+        front-panel header pin access, coupled diff-pair channels, filter islands near the BGA,
+        and I2C bus topology — each mapping to a specific Next Gap on this page.
       </p>
       <a href="/worklog/router-via-sites" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/80 hover:text-primary transition-colors">
         Read the war story

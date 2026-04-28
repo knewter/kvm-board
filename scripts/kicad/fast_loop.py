@@ -15,6 +15,13 @@ from __future__ import annotations
 
 import json
 import os
+
+# CUBLAS workspace must be set before any torch import for deterministic GEMM
+# kernels on CUDA. Without this PyTorch's deterministic_algorithms() throws,
+# and small reductions in the placer become run-to-run noise that masks router
+# improvements as benchmark variance.
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+
 import re
 import shutil
 import subprocess
@@ -1202,6 +1209,9 @@ def main():
     parser.add_argument("--skip-legalize", action="store_true", help="Skip legalization")
     parser.add_argument("--clearance", type=float, default=None,
                         help="Component clearance in mm (default: from board config)")
+    parser.add_argument("--seed", type=int, default=42,
+                        help="Placer seed for deterministic placement (default: 42). "
+                             "Set KVM_PLACER_DETERMINISTIC=0 to disable deterministic mode.")
     parser.add_argument("--state-dir", type=Path, default=None,
                         help="Dashboard/output state dir (default: site/public/pcb)")
     args = parser.parse_args()
@@ -1529,7 +1539,8 @@ def main():
         cart_excl = cart_excl + conn_excl
 
         placed = place(pi, cfg, net_weights=net_weights, exclusion_zones_mm=cart_excl,
-                       prev_positions={r: (x, y) for r, (x, y, _) in prev_placed.items()} if prev_placed else None)
+                       prev_positions={r: (x, y) for r, (x, y, _) in prev_placed.items()} if prev_placed else None,
+                       seed=args.seed + rnd)
         log(f"[{time.time()-t0:.1f}s] Placement: {len(placed)} components")
         complete_step(f"R{rnd} Placement", {"components": len(placed)})
 

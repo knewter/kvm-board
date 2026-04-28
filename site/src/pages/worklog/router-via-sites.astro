@@ -82,21 +82,27 @@ const events = [
   },
   {
     label: 'Measured',
-    title: 'The first reservation benchmark improved the compact board',
+    title: 'Single-run scores vary; placer non-determinism is dominating',
     body:
-      'With global capacity reservation enabled, the one-round compact-board benchmark reached 0 shorts / 8 actionable opens. That beat the prior one-round 0 / 10 baseline and the previous 0 / 9 best-open count, while leaving non-routing DRC noise mostly in silkscreen/courtyard categories.',
+      'One-round benchmarks have produced 0 shorts at 7, 8, and 12 unique opened nets across consecutive runs with no router-source change between some of them. The PyTorch analytical placer runs on CUDA without an explicit seed, so identical TOML input yields slightly different placements and therefore different routing problems. Until the placer is seeded, no single-run number can be read as exact router quality. The earlier 0 / 4 figure cited in older notes was 2 shorts / 4 opens under an old promotion rule — it is electrically invalid and not a target.',
   },
   {
     label: 'Closed',
-    title: 'Endpoint access and pair coupling moved on by default',
+    title: 'Endpoint radial access is now load-bearing for correctness',
     body:
-      'Endpoint radial access is now enabled by default so starved pads get legal nearby access nodes instead of becoming zero-edge graph endpoints. Differential-pair coupling bias is also on by default, so an N-side route can follow the already-routed P-side path. Both are generic knobs, not net-name special cases.',
+      'ROUTER_ENDPOINT_ACCESS defaults to true. With it disabled, the current binary emits 199 shorts on this board — the radial access nodes are no longer optional, they are how starved BGA pads pick up legal escape edges. Worth noting they only add planar (LayerEdge) edges, not via edges, and they do not yet check that a candidate access point would be safe as a via site.',
+  },
+  {
+    label: 'No-op',
+    title: 'Pair coupling bias is decorative on this board',
+    body:
+      'A targeted sweep confirmed that DIFF_PAIR_COUPLING_STRENGTH 0.15 vs 0.35 produces byte-identical router output: same trace count, same via count, same eleven failed nets. The reference-bias reward is a soft cost reduction (peaks at ~35% for parallel segments at the requested gap), and on this congestion landscape the alternatives are still much costlier — A* picks the same path either way. The infrastructure is not harmful but the worklog should not claim a closed gap; the real fix is coupled 2-net A*.',
   },
   {
     label: 'Still Open',
-    title: 'The next misses are main-route transactionality and true co-routing',
+    title: 'Eleven floor failures map to four architectural gaps',
     body:
-      'The remaining failures still look like dense HDMI/CSI escape lanes, an I2C tree split, and a small filtered power island. The logs show via-on-track conflicts that retries and sweeps can see but not reliably solve. That means the next SOTA closures should be transactional main-route commit with shove/rollback, a full pin-access oracle for every pad/via site, and true bundle/diff-pair co-routing rather than independent A* with a reference bias.',
+      'Across every feature toggle we tested, the same eleven nets failed: AVDD12_FILT, AVDD33_FILT, PCKIN_FILT, REXT_PIN (filter islands near the BGA), CSI_D1N and HDMID2P (one diff-pair side starved by the other), I2C_SCL and I2C_SDA (multi-drop bus with no congestion-aware topology), and HDD_LED_N, PWR_LED_P, RST_BTN_L (long traces into the J5 front-panel header rejected because adjacent GND pads block every approach). These are four distinct mechanisms, not one bug — and each maps to a specific Next Gap: pin-access oracle, coupled diff-pair routing, filter-island phase, and Steiner topology. Knob-twiddling cannot close them.',
   },
 ];
 ---
@@ -145,17 +151,16 @@ const events = [
     <section class="border border-base-300 bg-base-200/40 p-5">
       <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Current Status</div>
       <p class="text-sm font-light opacity-65 leading-relaxed mb-3">
-        Best observed benchmark in the latest global-reservation loop reached
-        <code class="px-1.5 py-0.5 bg-base-300 border border-base-300 text-[0.75rem]">0 shorts / 8 actionable opens</code>
-        on the compact board. The current implementation round has closed or partially closed the most
-        directly relevant SOTA gaps: global capacity reservation, recursive shove/rollback,
-        pin-access filtering, endpoint access, guide-first routing, strict pre-commit validation,
-        sketch-style route-intent corridors, and pair coupling bias.
+        Short-free runs on the compact board land in a band of roughly
+        <code class="px-1.5 py-0.5 bg-base-300 border border-base-300 text-[0.75rem]">0 shorts / 7–12 unique opened nets</code>,
+        with placer non-determinism explaining most of the spread. Eleven of those failures
+        recur across every router configuration we tested and map cleanly to four architectural
+        gaps; addressing them is the priority for the next round, not further parameter tuning.
       </p>
       <p class="text-xs font-light opacity-50 leading-relaxed">
-        The next engineering rule is stricter: if the main detailed router emits geometry that a later
-        sweep has to delete, the commit path is incomplete. The route should be rejected, shoved, or
-        rerouted transactionally before it becomes board state.
+        The next engineering rule is stricter than the last: if a single feature flag flip
+        changes the score, the score was placement-luck, not router quality. Seed the placer,
+        then measure architectural changes against a fixed problem.
       </p>
     </section>
   </div>
