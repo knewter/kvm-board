@@ -25,83 +25,134 @@ viewBox (which uses the .kicad_pcb's native coords).
 """
 import json
 import math
-import re
 import sys
 from pathlib import Path
 
 
 def parse(pcb_path: str) -> dict:
-    text = Path(pcb_path).read_text()
+    """Extract per-component placement (board-coord center + bbox) and the
+    overall board edge from a .kicad_pcb file.
 
-    # Each footprint block runs from "(footprint" to the next one (or end of file).
-    fp_starts = [m.start() for m in re.finditer(r'\(footprint\s+"', text)]
+    Tree-walks the parsed sexpr — eliminates the regex pile that picked
+    up a property's nested (at …) as the footprint anchor and the
+    `\\(gr_line\\s+(.+?)\\)\\s*$` MULTILINE regex that only matched
+    single-line gr_lines.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+    from add_cartouche import board_extents
+
+    text = Path(pcb_path).read_text()
+    try:
+        tree = parse_sexpr_typed(text)
+    except ValueError:
+        return {"board": {"width": 0, "height": 0, "x_min": 0, "y_min": 0,
+                           "x_max": 0, "y_max": 0}, "components": {}}
+    if not isinstance(tree, list):
+        return {"board": {"width": 0, "height": 0, "x_min": 0, "y_min": 0,
+                           "x_max": 0, "y_max": 0}, "components": {}}
+
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
+
+    def _xy(a, b):
+        ax, bx = _flt(a), _flt(b)
+        return (ax, bx) if ax is not None and bx is not None else None
 
     components: dict = {}
-
-    for idx, start in enumerate(fp_starts):
-        end = fp_starts[idx + 1] if idx + 1 < len(fp_starts) else len(text)
-        block = text[start:end]
-
-        # Footprint name (after `(footprint "...")`)
-        fp_match = re.match(r'\(footprint\s+"([^"]+)"', block)
-        footprint = fp_match.group(1) if fp_match else ""
-
-        # The first (at X Y [ROT]) inside this block is the footprint placement.
-        at_match = re.search(r'\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)', block[: 1500])
-        if not at_match:
+    for fp_node in tree[1:]:
+        if not (isinstance(fp_node, list) and fp_node
+                and isinstance(fp_node[0], Symbol) and fp_node[0].name == "footprint"):
             continue
-        fx = float(at_match.group(1))
-        fy = float(at_match.group(2))
-        rot = float(at_match.group(3) or 0)
+        footprint = fp_node[1] if len(fp_node) >= 2 and isinstance(fp_node[1], str) else ""
 
-        # Reference: (property "Reference" "J1" ...)
-        ref_match = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', block)
-        if not ref_match:
-            continue
-        ref = ref_match.group(1)
-
-        # Value
-        val_match = re.search(r'\(property\s+"Value"\s+"([^"]+)"', block)
-        value = val_match.group(1) if val_match else ""
-
-        def _scan_balanced_local(opener: str) -> list[str]:
-            blocks_out: list[str] = []
-            i = 0
-            tag = "(" + opener
-            while True:
-                i = block.find(tag, i)
-                if i < 0:
-                    return blocks_out
-                depth = 0
-                j = i
-                while j < len(block):
-                    if block[j] == "(":
-                        depth += 1
-                    elif block[j] == ")":
-                        depth -= 1
-                        if depth == 0:
-                            j += 1
-                            break
-                    j += 1
-                blocks_out.append(block[i:j])
-                i = j
-
-        # Per-pad offsets (relative to footprint origin) to compute bbox.
-        # Pad names may be quoted, empty quoted strings for NPTHs, or
-        # unquoted atoms in older/generated footprints.
+        fx = fy = rot = 0.0
+        has_at = False
+        ref = ""
+        value = ""
         pads: list[tuple[float, float, float, float]] = []
-        for pad_match in re.finditer(
-            r'\(pad\s+(?:"[^"]*"|[^\s()]+)\s+\S+\s+\S+\s*\(at\s+([-\d.]+)\s+([-\d.]+)(?:\s+([-\d.]+))?\)\s*\(size\s+([-\d.]+)\s+([-\d.]+)\)',
-            block,
-        ):
-            px = float(pad_match.group(1))
-            py = float(pad_match.group(2))
-            pw = float(pad_match.group(4))
-            ph = float(pad_match.group(5))
-            pads.append((px, py, pw, ph))
+        crty_xs: list[float] = []
+        crty_ys: list[float] = []
+
+        for child in fp_node[2:]:
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name == "at" and len(child) >= 3:
+                pt = _xy(child[1], child[2])
+                if pt:
+                    fx, fy = pt
+                    has_at = True
+                if len(child) >= 4:
+                    r = _flt(child[3])
+                    if r is not None:
+                        rot = r
+            elif tag.name == "property" and len(child) >= 3:
+                if isinstance(child[1], str) and isinstance(child[2], str):
+                    if child[1] == "Reference":
+                        ref = child[2]
+                    elif child[1] == "Value":
+                        value = child[2]
+            elif tag.name == "pad":
+                if len(child) < 4:
+                    continue
+                pad_at = pad_size = None
+                for c in child[4:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "at" and len(c) >= 3 and pad_at is None:
+                        pad_at = _xy(c[1], c[2])
+                    elif ct.name == "size" and len(c) >= 3 and pad_size is None:
+                        pad_size = _xy(c[1], c[2])
+                if pad_at and pad_size:
+                    pads.append((pad_at[0], pad_at[1], pad_size[0], pad_size[1]))
+            elif tag.name in ("fp_line", "fp_rect", "fp_arc", "fp_circle"):
+                layer = ""
+                start_pt = end_pt = mid_pt = center_pt = None
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "layer" and len(c) >= 2 and isinstance(c[1], str):
+                        layer = c[1]
+                    elif ct.name == "start" and len(c) >= 3:
+                        start_pt = _xy(c[1], c[2])
+                    elif ct.name == "end" and len(c) >= 3:
+                        end_pt = _xy(c[1], c[2])
+                    elif ct.name == "mid" and len(c) >= 3:
+                        mid_pt = _xy(c[1], c[2])
+                    elif ct.name == "center" and len(c) >= 3:
+                        center_pt = _xy(c[1], c[2])
+                if layer not in ("F.CrtYd", "B.CrtYd"):
+                    continue
+                if tag.name in ("fp_line", "fp_rect") and start_pt and end_pt:
+                    crty_xs.extend([start_pt[0], end_pt[0]])
+                    crty_ys.extend([start_pt[1], end_pt[1]])
+                elif tag.name == "fp_arc":
+                    for pt in (start_pt, mid_pt, end_pt):
+                        if pt:
+                            crty_xs.append(pt[0])
+                            crty_ys.append(pt[1])
+                elif tag.name == "fp_circle" and center_pt and end_pt:
+                    cx, cy = center_pt
+                    ex, ey = end_pt
+                    radius = math.hypot(ex - cx, ey - cy)
+                    crty_xs.extend([cx - radius, cx + radius])
+                    crty_ys.extend([cy - radius, cy + radius])
+
+        if not has_at or not ref:
+            continue
 
         if pads:
-            # Bounding box in footprint-local coords (pad centers ± half size).
             xs_min = min(px - pw / 2 for px, _, pw, _ in pads)
             xs_max = max(px + pw / 2 for px, _, pw, _ in pads)
             ys_min = min(py - ph / 2 for _, py, _, ph in pads)
@@ -109,69 +160,27 @@ def parse(pcb_path: str) -> dict:
         else:
             xs_min = xs_max = ys_min = ys_max = None
 
-        # Expand by F.CrtYd / B.CrtYd outline if present (real keep-out zone).
-        crty_xs: list[float] = []
-        crty_ys: list[float] = []
-        for fp_block in _scan_balanced_local("fp_line"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            sm2 = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-            em2 = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-            if sm2 and em2:
-                crty_xs.extend([float(sm2.group(1)), float(em2.group(1))])
-                crty_ys.extend([float(sm2.group(2)), float(em2.group(2))])
-        for fp_block in _scan_balanced_local("fp_arc"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            for kw in ("start", "mid", "end"):
-                am2 = re.search(r'\(' + kw + r'\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-                if am2:
-                    crty_xs.append(float(am2.group(1)))
-                    crty_ys.append(float(am2.group(2)))
-        for fp_block in _scan_balanced_local("fp_circle"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            cm2 = re.search(
-                r'\(center\s+([-\d.]+)\s+([-\d.]+)\).*?\(end\s+([-\d.]+)\s+([-\d.]+)\)',
-                fp_block,
-                re.DOTALL,
-            )
-            if cm2:
-                cx = float(cm2.group(1))
-                cy = float(cm2.group(2))
-                ex = float(cm2.group(3))
-                ey = float(cm2.group(4))
-                radius = math.hypot(ex - cx, ey - cy)
-                crty_xs.extend([cx - radius, cx + radius])
-                crty_ys.extend([cy - radius, cy + radius])
         if crty_xs:
             xs_min = min(crty_xs) if xs_min is None else min(xs_min, min(crty_xs))
             xs_max = max(crty_xs) if xs_max is None else max(xs_max, max(crty_xs))
             ys_min = min(crty_ys) if ys_min is None else min(ys_min, min(crty_ys))
             ys_max = max(crty_ys) if ys_max is None else max(ys_max, max(crty_ys))
 
-        if xs_min is None or xs_max is None or ys_min is None or ys_max is None:
-            # No geometry found: degenerate placeholder, skip.
+        if xs_min is None:
             continue
 
-        # Local bbox dimensions (before rotation). For overlays we use absolute
-        # board-coord center + half-extents; rotation just spins the rectangle.
         local_w = xs_max - xs_min
         local_h = ys_max - ys_min
         local_cx = (xs_max + xs_min) / 2
         local_cy = (ys_max + ys_min) / 2
 
-        # Rotate the local center offset by `rot` degrees about the footprint origin
-        # to get the board-frame offset of the bbox center.
         a = math.radians(rot)
         ca, sa = math.cos(a), math.sin(a)
         offset_x = local_cx * ca - local_cy * sa
         offset_y = local_cx * sa + local_cy * ca
-
         center_x = fx + offset_x
         center_y = fy + offset_y
 
-        # If footprint is rotated 90°/270°, the bbox swaps axes for our axis-aligned overlay.
         if abs((rot % 180) - 90) < 1:
             bbox_w, bbox_h = local_h, local_w
         else:
@@ -187,35 +196,16 @@ def parse(pcb_path: str) -> dict:
             "footprint": footprint,
         }
 
-    # Board edges: parse (gr_line ...) and (gr_arc ...) on Edge.Cuts, take min/max.
-    # The earlier `[^)]*?` regex was wrong — gr_line bodies contain `(stroke ...)`
-    # blocks with `)` characters, so a no-paren gap can't match across them.
-    # Instead, find each top-level gr_line block and check its body for Edge.Cuts.
-    edge_pts: list[tuple[float, float]] = []
-    for m in re.finditer(r'\(gr_line\s+(.+?)\)\s*$', text, re.MULTILINE):
-        body = m.group(1)
-        if '"Edge.Cuts"' not in body:
-            continue
-        sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', body)
-        em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', body)
-        if sm and em:
-            edge_pts.append((float(sm.group(1)), float(sm.group(2))))
-            edge_pts.append((float(em.group(1)), float(em.group(2))))
-    for m in re.finditer(r'\(gr_arc\s+(.+?)\)\s*$', text, re.MULTILINE):
-        body = m.group(1)
-        if '"Edge.Cuts"' not in body:
-            continue
-        for kw in ("start", "mid", "end"):
-            am = re.search(r'\(' + kw + r'\s+([-\d.]+)\s+([-\d.]+)\)', body)
-            if am:
-                edge_pts.append((float(am.group(1)), float(am.group(2))))
-
-    if edge_pts:
-        x_min = min(x for x, _ in edge_pts)
-        x_max = max(x for x, _ in edge_pts)
-        y_min = min(y for _, y in edge_pts)
-        y_max = max(y for _, y in edge_pts)
-    else:
+    # Board edges via add_cartouche.board_extents (sexpr, cycle 11 — handles
+    # gr_line, gr_rect, gr_arc on Edge.Cuts regardless of single/multi-line
+    # formatting).
+    try:
+        x_min, x_max, y_min, y_max = board_extents(text)
+        # board_extents returns (0, 100, 0, 100) when no Edge.Cuts shapes
+        # exist; fall through to component-bbox fallback in that case.
+        if (x_min, x_max, y_min, y_max) == (0.0, 100.0, 0.0, 100.0):
+            raise ValueError
+    except (ValueError, SystemExit):
         # Fall back to component bbox
         x_min = min(c["x"] - c["w"] / 2 for c in components.values()) if components else 0
         x_max = max(c["x"] + c["w"] / 2 for c in components.values()) if components else 100
