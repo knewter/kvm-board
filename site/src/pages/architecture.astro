@@ -27,8 +27,13 @@ type BenchRun = {
   _file: string;
 };
 
+// Per-run JSONs have a `config.seed` field; sweep summaries (sweep-*.json)
+// from scripts/bench/sweep.py have a `runs[]` field instead — filter those
+// out so the headline only reflects single-pipeline-run benchmarks.
 const benchEntries: BenchRun[] = Object.entries(benchModules)
+  .filter(([file]) => !file.includes('/sweep-'))
   .map(([file, data]) => ({ ...(data as any), _file: file }))
+  .filter((d) => d?.config?.seed != null)
   .sort((a, b) => a._file.localeCompare(b._file));
 
 const latest: BenchRun | null = benchEntries.length

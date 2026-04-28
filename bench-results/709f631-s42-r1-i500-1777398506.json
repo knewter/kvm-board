@@ -1,0 +1,16 @@
+{
+  "git_sha": "70c8bc0",
+  "config": {
+    "rounds": 1,
+    "max_iters": 500,
+    "seed": 42,
+    "design": "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml",
+    "output": "/tmp/kvm-bench/709f631-s42-r1-i500-1777398506/board.kicad_pcb"
+  },
+  "total_ms": 467099,
+  "best_round": 0,
+  "best_score": 0.0000,
+  "rounds": [
+    {"round": 0, "routes_ok": 34, "routes_failed": 19, "vias": 8, "score": 0.0000, "elapsed_ms": 466524, "drc": {"shorts": 0, "unconnected": 0}, "stages": {"placement_ms": 275, "routing_ms": 439965, "drc_ms": 3308, "finalize_ms": 561, "extract_pads_ms": 75}}
+  ]
+}

@@ -1,0 +1,373 @@
+{
+  "name": "converge",
+  "git_sha": "709f631",
+  "generated_at": 1777400882,
+  "spec": {
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "rounds": [
+      1
+    ],
+    "max_iters": [
+      500,
+      1000,
+      2000,
+      3000
+    ],
+    "stage_timing": true,
+    "env": {}
+  },
+  "runs": [
+    {
+      "combo": {
+        "seed": 42,
+        "rounds": 1,
+        "max_iters": 500,
+        "env": {},
+        "label": "s42-r1-i500"
+      },
+      "score": 0.0,
+      "total_ms": 467099,
+      "routes_ok": 34,
+      "routes_failed": 19,
+      "vias": 8,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 275,
+        "routing_ms": 439965,
+        "drc_ms": 3308,
+        "finalize_ms": 561,
+        "extract_pads_ms": 75
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s42-r1-i500-1777398506.json"
+    },
+    {
+      "combo": {
+        "seed": 42,
+        "rounds": 1,
+        "max_iters": 1000,
+        "env": {},
+        "label": "s42-r1-i1000"
+      },
+      "score": 0.0,
+      "total_ms": 728460,
+      "routes_ok": 31,
+      "routes_failed": 21,
+      "vias": 9,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 533,
+        "routing_ms": 701653,
+        "drc_ms": 2921,
+        "finalize_ms": 534,
+        "extract_pads_ms": 57
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s42-r1-i1000-1777398506.json"
+    },
+    {
+      "combo": {
+        "seed": 42,
+        "rounds": 1,
+        "max_iters": 2000,
+        "env": {},
+        "label": "s42-r1-i2000"
+      },
+      "score": 0.0,
+      "total_ms": 565773,
+      "routes_ok": 40,
+      "routes_failed": 18,
+      "vias": 14,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 1037,
+        "routing_ms": 540334,
+        "drc_ms": 3016,
+        "finalize_ms": 565,
+        "extract_pads_ms": 69
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s42-r1-i2000-1777398506.json"
+    },
+    {
+      "combo": {
+        "seed": 42,
+        "rounds": 1,
+        "max_iters": 3000,
+        "env": {},
+        "label": "s42-r1-i3000"
+      },
+      "score": 0.0,
+      "total_ms": 487843,
+      "routes_ok": 38,
+      "routes_failed": 18,
+      "vias": 13,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 1470,
+        "routing_ms": 463197,
+        "drc_ms": 2934,
+        "finalize_ms": 497,
+        "extract_pads_ms": 62
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s42-r1-i3000-1777398973.json"
+    },
+    {
+      "combo": {
+        "seed": 43,
+        "rounds": 1,
+        "max_iters": 500,
+        "env": {},
+        "label": "s43-r1-i500"
+      },
+      "score": 0.0,
+      "total_ms": 462381,
+      "routes_ok": 34,
+      "routes_failed": 19,
+      "vias": 8,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 257,
+        "routing_ms": 438835,
+        "drc_ms": 2879,
+        "finalize_ms": 514,
+        "extract_pads_ms": 60
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s43-r1-i500-1777399072.json"
+    },
+    {
+      "combo": {
+        "seed": 43,
+        "rounds": 1,
+        "max_iters": 1000,
+        "env": {},
+        "label": "s43-r1-i1000"
+      },
+      "score": 0.0,
+      "total_ms": 708110,
+      "routes_ok": 31,
+      "routes_failed": 21,
+      "vias": 9,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 545,
+        "routing_ms": 683209,
+        "drc_ms": 3227,
+        "finalize_ms": 576,
+        "extract_pads_ms": 69
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s43-r1-i1000-1777399235.json"
+    },
+    {
+      "combo": {
+        "seed": 43,
+        "rounds": 1,
+        "max_iters": 2000,
+        "env": {},
+        "label": "s43-r1-i2000"
+      },
+      "score": 0.0,
+      "total_ms": 551525,
+      "routes_ok": 40,
+      "routes_failed": 18,
+      "vias": 14,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 974,
+        "routing_ms": 526646,
+        "drc_ms": 3020,
+        "finalize_ms": 505,
+        "extract_pads_ms": 67
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s43-r1-i2000-1777399461.json"
+    },
+    {
+      "combo": {
+        "seed": 43,
+        "rounds": 1,
+        "max_iters": 3000,
+        "env": {},
+        "label": "s43-r1-i3000"
+      },
+      "score": 0.0,
+      "total_ms": 480097,
+      "routes_ok": 38,
+      "routes_failed": 18,
+      "vias": 13,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 1502,
+        "routing_ms": 455035,
+        "drc_ms": 3098,
+        "finalize_ms": 514,
+        "extract_pads_ms": 55
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s43-r1-i3000-1777399534.json"
+    },
+    {
+      "combo": {
+        "seed": 44,
+        "rounds": 1,
+        "max_iters": 500,
+        "env": {},
+        "label": "s44-r1-i500"
+      },
+      "score": 0.0,
+      "total_ms": 459729,
+      "routes_ok": 34,
+      "routes_failed": 19,
+      "vias": 8,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 282,
+        "routing_ms": 432619,
+        "drc_ms": 3343,
+        "finalize_ms": 583,
+        "extract_pads_ms": 65
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s44-r1-i500-1777399943.json"
+    },
+    {
+      "combo": {
+        "seed": 44,
+        "rounds": 1,
+        "max_iters": 1000,
+        "env": {},
+        "label": "s44-r1-i1000"
+      },
+      "score": 0.0,
+      "total_ms": 714327,
+      "routes_ok": 31,
+      "routes_failed": 21,
+      "vias": 9,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 507,
+        "routing_ms": 687585,
+        "drc_ms": 3192,
+        "finalize_ms": 529,
+        "extract_pads_ms": 59
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s44-r1-i1000-1777400013.json"
+    },
+    {
+      "combo": {
+        "seed": 44,
+        "rounds": 1,
+        "max_iters": 2000,
+        "env": {},
+        "label": "s44-r1-i2000"
+      },
+      "score": 0.0,
+      "total_ms": 560795,
+      "routes_ok": 40,
+      "routes_failed": 18,
+      "vias": 14,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 1054,
+        "routing_ms": 535119,
+        "drc_ms": 3070,
+        "finalize_ms": 537,
+        "extract_pads_ms": 60
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s44-r1-i2000-1777400014.json"
+    },
+    {
+      "combo": {
+        "seed": 44,
+        "rounds": 1,
+        "max_iters": 3000,
+        "env": {},
+        "label": "s44-r1-i3000"
+      },
+      "score": 0.0,
+      "total_ms": 479593,
+      "routes_ok": 38,
+      "routes_failed": 18,
+      "vias": 13,
+      "drc": {
+        "shorts": 0,
+        "unconnected": 0
+      },
+      "stages": {
+        "placement_ms": 1490,
+        "routing_ms": 455238,
+        "drc_ms": 2913,
+        "finalize_ms": 512,
+        "extract_pads_ms": 60
+      },
+      "skipped": false,
+      "success": true,
+      "error": null,
+      "json_path": "bench-results/709f631-s44-r1-i3000-1777400403.json"
+    }
+  ]
+}
