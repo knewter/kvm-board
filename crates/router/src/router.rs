@@ -9730,6 +9730,19 @@ fn repair_net_with_recursive_shove(
     depth_remaining: usize,
     protected: &mut std::collections::HashSet<String>,
 ) -> bool {
+    // PNS-style legality maintenance: every shove must finish with a
+    // pairwise-conflict count no higher than where we started.  The
+    // earlier implementation accepted a shove if the rerouted target +
+    // displaced blocker each individually returned a route, but didn't
+    // verify the COMBINED geometry doesn't short with each other or with
+    // other already-committed routes. SOTA practice (KiCad PNS, Allegro
+    // push/shove, TritonRoute ripup-and-reroute) all validate clearance
+    // *during* the shove and reject it on conflict — they never "trade
+    // an open for a short."  We snapshot the entry state and roll back
+    // any path that would introduce new conflicts.
+    let entry_snapshot = result.clone();
+    let entry_conflicts = routing_proxy_conflicts(&entry_snapshot, config);
+
     remove_net_geometry(result, net_name);
     result.refresh_fragment_index(config);
 
@@ -9745,15 +9758,27 @@ fn repair_net_with_recursive_shove(
         result.vias.extend(vias);
         result.failed.retain(|failed| failed != net_name);
         result.refresh_fragment_index(config);
+        let post_conflicts = routing_proxy_conflicts(result, config);
+        if post_conflicts > entry_conflicts {
+            eprintln!(
+                "  recursive-shove: {} reroute rolled back — added {} pairwise conflict(s)",
+                net_name,
+                post_conflicts - entry_conflicts
+            );
+            *result = entry_snapshot;
+            return false;
+        }
         return true;
     }
 
     if depth_remaining == 0 || !recursive_shove_enabled() {
+        *result = entry_snapshot;
         return false;
     }
 
     let blockers = recursive_shove_candidate_blockers(net_name, result, pad_pos, protected);
     if blockers.is_empty() {
+        *result = entry_snapshot;
         return false;
     }
 
@@ -9799,6 +9824,24 @@ fn repair_net_with_recursive_shove(
         protected.remove(net_name);
 
         if blocker_ok {
+            // Final SOTA-style legality check on the combined target +
+            // blocker geometry. Even though each individual shove step
+            // checked its own delta, the combination can still produce a
+            // pairwise conflict that no single step saw — e.g., the new
+            // target route and the new blocker route running too close on
+            // the same layer.  If any new conflict appeared, roll all the
+            // way back to the entry snapshot and try the next blocker.
+            let post_conflicts = routing_proxy_conflicts(result, config);
+            if post_conflicts > entry_conflicts {
+                eprintln!(
+                    "  recursive-shove: {} + blocker {} rolled back — combined geometry added {} pairwise conflict(s)",
+                    net_name,
+                    blocker,
+                    post_conflicts - entry_conflicts
+                );
+                *result = snapshot;
+                continue;
+            }
             eprintln!(
                 "  recursive-shove: {} recovered by moving {}",
                 net_name, blocker
@@ -9809,6 +9852,7 @@ fn repair_net_with_recursive_shove(
         *result = snapshot;
     }
 
+    *result = entry_snapshot;
     false
 }
 
@@ -14068,6 +14112,53 @@ pub fn route_design_v2_with_debug(
         }
         sweep_trace_trace_collisions(&mut result, &config.stackup, "final");
         result.refresh_fragment_index(config);
+    }
+
+    // Final-pass recursive shove on still-failed nets. The component-patch
+    // detailed-eco path only invokes recursive_shove when it has a
+    // candidate to commit + identified blockers. Nets like DDC_SDA whose
+    // simple A* found no path at all never enter that flow, so they
+    // never get a chance to displace blockers like REXT_PIN that own the
+    // single corridor between their pads. Try recursive shove on each
+    // remaining failed net here as a last resort.
+    //
+    // Legality maintenance is now inside repair_net_with_recursive_shove
+    // itself (PNS-style — a shove that would introduce new pairwise
+    // conflicts is rolled back at the function level), so this caller
+    // doesn't need its own validation wrapper.
+    if recursive_shove_enabled() {
+        if let Some(ref pad_pos) = config.pad_positions {
+            let still_failed: Vec<String> = result.failed.clone();
+            let mut shove_recovered = 0usize;
+            for net_name in &still_failed {
+                let mut protected: std::collections::HashSet<String> =
+                    std::collections::HashSet::new();
+                if repair_net_with_recursive_shove(
+                    net_name,
+                    &mut result,
+                    pad_pos,
+                    config,
+                    0.05,
+                    None,
+                    recursive_shove_depth(),
+                    &mut protected,
+                ) {
+                    shove_recovered += 1;
+                    eprintln!(
+                        "  final-shove: {} recovered by displacing blockers",
+                        net_name
+                    );
+                }
+            }
+            if shove_recovered > 0 {
+                eprintln!(
+                    "  final-shove: {} of {} failed net(s) recovered",
+                    shove_recovered,
+                    still_failed.len()
+                );
+                result.refresh_fragment_index(config);
+            }
+        }
     }
 
     // Late rescue and patch stages can add vias after the main power-via
