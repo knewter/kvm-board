@@ -1,22 +1,162 @@
 ---
 import Layout from '../layouts/Layout.astro';
+
+// Pull every bench-result JSON at build time and pick the most recent one
+// (filename suffix is a unix timestamp; lexical sort works because all are
+// the same length).
+const benchModules = import.meta.glob('../../../bench-results/*.json', {
+  eager: true,
+  import: 'default',
+}) as Record<string, any>;
+
+type BenchRun = {
+  git_sha: string;
+  total_ms: number;
+  best_round: number;
+  best_score: number;
+  config: { rounds: number; max_iters: number; seed: number };
+  rounds: Array<{
+    round: number;
+    routes_ok: number;
+    routes_failed: number;
+    vias: number;
+    score: number;
+    elapsed_ms: number;
+    drc?: { shorts: number; unconnected: number };
+  }>;
+  _file: string;
+};
+
+const benchEntries: BenchRun[] = Object.entries(benchModules)
+  .map(([file, data]) => ({ ...(data as any), _file: file }))
+  .sort((a, b) => a._file.localeCompare(b._file));
+
+const latest: BenchRun | null = benchEntries.length
+  ? benchEntries[benchEntries.length - 1]
+  : null;
+
+const latestRound = latest?.rounds?.[latest.rounds.length - 1];
+const totalSeconds = latest ? Math.round(latest.total_ms / 1000) : null;
+const shorts = latestRound?.drc?.shorts ?? null;
+const unconnected = latestRound?.drc?.unconnected ?? null;
+const traces = latestRound?.routes_ok ?? null;
+const failed = latestRound?.routes_failed ?? null;
+const vias = latestRound?.vias ?? null;
+
+// ASCII pipeline diagrams kept as JS strings so that pipe characters and
+// curly braces inside the diagram aren't parsed as JSX.
+const pipelineAscii = `
+hardware/design/kehvm.toml             7 imported subcircuits + nets + stackup
+hardware/constraints.toml              fixed/edges/modules/groups + routing defaults
+        |
+        |  designgraph::load (Rust)        -> DesignGraph (single source of truth)
+        v
+crates/pipeline   run_pipeline(design, config)        -- orchestrate.rs:1789
+        |
+        |  for round in 0..rounds:
+        |      seed = base_seed + round
+        |      -----------------------------------------------------------
+        |      1.  pre-placement footprint extents
+        |      2.  build_placer_input (constraints, fixed rotations)
+        |      3.  place_with_inflation                    crates/placer
+        |      4.  apply_constraints (edges, module-pairs)
+        |      5.  legalize + sa_refine + clearance_nudge
+        |      6.  add_power_vias::add_per_pad_gnd_vias
+        |      7.  route_design_v2_with_debug             crates/router
+        |      8.  apply_routing_result_to_design
+        |      9.  write_finalized_routed_pcb + kicad-cli drc
+        |     10.  score = shorts*100 + unconnected*10 + failures
+        |     11.  if score < best:  best = round; keep rotations
+        |          else:             revert rotations, tabu them
+        |     12.  next round: weight failed nets in placer + reuse
+        |          rescue/patch hints from this round's DRC
+        v
+best round's PCB                       /tmp/kvm-bench/<run-id>/board.kicad_pcb
+                                       bench-results/<run-id>.json
+`;
+
+const reproduceAscii = `# Zero-state benchmark: TOML in, /tmp PCB out, JSON artifact, no tree mutation.
+mise run pipeline:zero 42 1 2000
+#                       ^  ^ ^
+#                       |  | max placer iterations
+#                       |  router rounds (per-round feedback loop)
+#                       seed (placer seed = base + round)
+
+# ->  /tmp/kvm-bench/<sha>-s42-r1-i2000-<ts>/board.kicad_pcb
+# ->  bench-results/<sha>-s42-r1-i2000-<ts>.json
+#
+# Same TOML + same git SHA + same seed = byte-identical PCB and identical scores.
+`;
 ---
 <Layout
   title="Pipeline Architecture - kehVM"
-  description="Honest, current-state walkthrough of the kehVM PCB design automation pipeline: TOML design graph, PyTorch analytical placer, Rust visibility-graph router, and the cruft accumulated along the way."
+  description="Current-state walkthrough of the kehVM PCB design automation pipeline: TOML DesignGraph, Rust placer, Rust visibility-graph router with Pathfinder negotiation, post-route via validator, and a deterministic zero-state benchmark."
 >
-  <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
+  <div class="max-w-[1080px] mx-auto px-6 pt-12 pb-24">
 
     <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">ARCH-01 - Pipeline Blueprint</div>
-    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Pipeline Architecture</h1>
-    <p class="text-sm font-light opacity-60 max-w-[720px] leading-relaxed mb-10">
+    <h1 class="text-[2.4rem] font-extralight tracking-[-0.04em] leading-[1.15] mb-3">Pipeline Architecture</h1>
+    <p class="text-sm font-light opacity-65 max-w-[760px] leading-relaxed mb-2">
       A current-state map of the kehVM board automation: how a hierarchical TOML design becomes
-      schematics, a placement, a routed PCB, and a DRC report. The page is paired with an honest
-      cruft inventory at the bottom. If something is named in <code class="font-mono text-[0.7rem]">CLAUDE.md</code>
-      but does not exist, or exists in two incompatible versions, this page says so rather than papering over it.
+      schematics, a placement, a routed PCB, and a DRC-clean artifact — deterministically,
+      from a single source of truth, with no in-tree mutation. The pipeline reaches
+      <strong class="font-normal">0 shorts / 0 unconnected</strong> from a clean checkout
+      via <code class="font-mono text-[0.7rem]">mise pipeline:zero</code>.
+    </p>
+    <p class="text-xs font-light opacity-50 max-w-[760px] leading-relaxed mb-10">
+      See the worklog entry
+      <a href="/worklog/zero-state-baseline" class="text-primary/80 hover:text-primary">zero-state baseline</a>
+      for how we got here, and
+      <a href="/sota-eda" class="text-primary/80 hover:text-primary">SOTA EDA Survey</a>
+      for the gap list.
     </p>
 
-    <!-- ═══ STAT STRIP ═══ -->
+    {/* ═══ LATEST BENCH STAT STRIP ═══ */}
+    {latest && (
+      <div class="mb-10">
+        <div class="flex items-baseline justify-between mb-3">
+          <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40">Latest Zero-State Run</div>
+          <div class="text-[0.6rem] font-mono opacity-50">
+            git <span class="text-primary/80">{latest.git_sha}</span>
+            · seed {latest.config.seed}
+            · {latest.config.rounds}r × {latest.config.max_iters}it
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="border border-base-300 bg-base-100 p-3">
+            <div class="text-2xl font-light text-success">{shorts}</div>
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-50 mt-1">DRC Shorts</div>
+          </div>
+          <div class="border border-base-300 bg-base-100 p-3">
+            <div class="text-2xl font-light text-success">{unconnected}</div>
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-50 mt-1">Unconnected</div>
+          </div>
+          <div class="border border-base-300 bg-base-100 p-3">
+            <div class="text-2xl font-light">{traces}</div>
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-50 mt-1">Routes OK</div>
+          </div>
+          <div class="border border-base-300 bg-base-100 p-3">
+            <div class="text-2xl font-light">{failed}</div>
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-50 mt-1">Routes Failed</div>
+          </div>
+          <div class="border border-base-300 bg-base-100 p-3">
+            <div class="text-2xl font-light">{vias}</div>
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-50 mt-1">Vias</div>
+          </div>
+          <div class="border border-base-300 bg-base-100 p-3">
+            <div class="text-2xl font-light">{totalSeconds}<span class="text-sm opacity-50">s</span></div>
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-50 mt-1">Wall Clock</div>
+          </div>
+        </div>
+        <p class="text-[0.65rem] opacity-45 leading-relaxed mt-2 font-light">
+          Read at build time from <code class="font-mono">bench-results/*.json</code> — the most recent
+          file wins. Same TOML + same code + same seed = same numbers.
+          {benchEntries.length > 1 ? <span> {benchEntries.length} bench artifacts on disk.</span> : null}
+        </p>
+      </div>
+    )}
+
+    {/* ═══ BOARD SUMMARY ═══ */}
     <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-12">
       <div class="border border-base-300 bg-base-100 p-3 text-center">
         <div class="text-2xl font-light">6</div>
@@ -35,8 +175,8 @@ import Layout from '../layouts/Layout.astro';
         <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mt-1">Router LOC</div>
       </div>
       <div class="border border-base-300 bg-base-100 p-3 text-center">
-        <div class="text-2xl font-light">45</div>
-        <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mt-1">Router Env Vars</div>
+        <div class="text-2xl font-light">7</div>
+        <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mt-1">Subcircuits</div>
       </div>
       <div class="border border-base-300 bg-base-100 p-3 text-center">
         <div class="text-2xl font-light">102.7×91.4</div>
@@ -44,67 +184,327 @@ import Layout from '../layouts/Layout.astro';
       </div>
     </div>
 
-    <!-- ═══ PIPELINE OVERVIEW ═══ -->
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Pipeline (Live Path)</div>
-    <p class="text-sm font-light opacity-60 leading-relaxed mb-4">
-      The canonical end-to-end loop is <code class="font-mono text-[0.7rem]">scripts/kicad/fast_loop.py</code>
-      driven by <code class="font-mono text-[0.7rem]">hardware/design/kehvm.toml</code> and
-      <code class="font-mono text-[0.7rem]">hardware/constraints.toml</code>. The fast loop calls placement
-      in-process (PyTorch CUDA, deterministic GEMM via <code class="font-mono text-[0.7rem]">CUBLAS_WORKSPACE_CONFIG</code>)
-      and then shells out to the Rust router binary at <code class="font-mono text-[0.7rem]">target/release/route</code>.
-      Other entry points (<code class="font-mono text-[0.7rem]">kicad:build</code>, <code class="font-mono text-[0.7rem]">kicad:layout</code>,
-      <code class="font-mono text-[0.7rem]">kicad:route:auto</code>, <code class="font-mono text-[0.7rem]">fast_converge.py</code>)
-      exist but route through the older file-based <code class="font-mono text-[0.7rem]">PCBEditor</code>
-      stack and are not the path the convergence loops use.
+    {/* ═══ INTERACTIVE 3D BOARD ═══ */}
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Live Board</div>
+    <p class="text-sm font-light opacity-60 leading-relaxed mb-4 max-w-[760px]">
+      The pipeline output, rendered to GLB and dropped into <code class="font-mono text-[0.7rem]">site/public/pcb/kvm-board.glb</code>.
+      Drag-disabled: this is the same artifact the homepage renders, embedded here so the route
+      from "TOML in" to "geometry on a screen" is one continuous artifact and not two screenshots.
     </p>
-
-    <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-10 font-mono text-xs leading-relaxed opacity-80 overflow-x-auto">
-<pre class="whitespace-pre">
-hardware/design/kehvm.toml             7 imported subcircuits + nets + stackup
-hardware/constraints.toml              fixed/edges/modules/groups + routing defaults
-        |
-        |  load_design (Rust, designgraph crate)  -> DesignGraph
-        v
-gen_schematics.py                      .kicad_sch files (per subcircuit + top)
-        |
-        |  fast_loop.py main()
-        v
-place_from_designgraph.place(...)      placer.fast_placer.place_fast(...)
-        |                              (PyTorch / Nesterov, analytical gradients)
-        |  legalize_positions(...)     push-apart overlap resolver
-        v
-fast_loop.embed_footprints + sync_netlist + add cartouche/zones/edge cuts
-        |
-        |  extract_pad_positions (-> JSON for router)
-        v
-target/release/route &lt;design.toml&gt; --positions &lt;pcb&gt; --pad-positions &lt;json&gt;
-        |                              Rust pcb_router crate
-        |                              route_design_v2_with_debug
-        |   - power_vias::plan_power_access_sites
-        |   - bga_fanout_pass
-        |   - route_all_nets_3d (PathFinder negotiation, 3D product graph A*)
-        |   - guided/direct/component patch hints (DRC feedback)
-        |   - failure_record_repair, recursive_shove, short_repair
-        v
-hardware/kvm-carrier-routed.kicad_pcb
-        |
-        |  kicad-cli pcb drc --refill-zones
-        v
-DRC JSON  ->  routing_feedback.extract_feedback()  ->  next round seed
-</pre>
+    <div class="border border-base-300 bg-base-100 mb-12 relative" style="height: 360px;">
+      <div id="arch-board-viewer" class="w-full h-full relative">
+        <img id="arch-board-static" src="/pcb/pcb-hero.png" alt="kehVM PCB" class="absolute inset-0 w-full h-full object-contain opacity-90" />
+        <canvas id="arch-board-canvas" class="absolute inset-0 w-full h-full" style="display:none;"></canvas>
+        <div id="arch-board-loading" class="absolute bottom-2 right-3 text-[0.5rem] uppercase tracking-[0.15em] opacity-40">Loading 3D...</div>
+      </div>
     </div>
 
-    <!-- ═══ DATA MODEL ═══ -->
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Data Model</div>
-    <p class="text-sm font-light opacity-60 leading-relaxed mb-4">
-      <code class="font-mono text-[0.7rem]">crates/designgraph</code> is the typed source of truth.
-      It is a plain Rust crate with PyO3 bindings (the Python build target).
-      A <code class="font-mono text-[0.7rem]">DesignGraph</code> is loaded from one or more TOML files,
-      held in memory by both the Python placer (via bindings) and the Rust router (directly), and exported
-      to KiCad PCB s-expressions on the way out. There is no pcbnew dependency.
+    {/* ═══ PIPELINE OVERVIEW ═══ */}
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Canonical Pipeline (Rust, deterministic)</div>
+    <p class="text-sm font-light opacity-60 leading-relaxed mb-4 max-w-[820px]">
+      The canonical entry point is <code class="font-mono text-[0.7rem]">mise run pipeline:zero</code>,
+      which builds and runs <code class="font-mono text-[0.7rem]">target/release/pipeline</code>
+      against <code class="font-mono text-[0.7rem]">hardware/design/kehvm.toml</code> with output
+      written to <code class="font-mono text-[0.7rem]">/tmp/kvm-bench/&lt;run-id&gt;/</code> — never
+      into the source tree. Each round drops a structured result into
+      <code class="font-mono text-[0.7rem]">bench-results/&lt;sha&gt;-s&lt;seed&gt;-r&lt;rounds&gt;-i&lt;iters&gt;-&lt;ts&gt;.json</code>.
+      The same TOML, same git SHA, and same seed produce byte-identical output and identical scores.
     </p>
 
-    <div class="grid md:grid-cols-2 gap-3 mb-10">
+    <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-8 font-mono text-xs leading-relaxed opacity-85 overflow-x-auto">
+<pre class="whitespace-pre">{pipelineAscii}</pre>
+    </div>
+
+    {/* ═══ EXPANDABLE PIPELINE STEPS ═══ */}
+    <div class="space-y-2 mb-12">
+
+      <details class="border border-base-300 bg-base-100/60 group">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary/70 mr-3">01</span>DesignGraph load — typed source of truth</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">designgraph crate</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-2">
+          <p>
+            <code class="font-mono">crates/designgraph</code> is a plain Rust crate with optional PyO3 bindings.
+            A <code class="font-mono">DesignGraph</code> is loaded from one or more TOML files — the kehVM design
+            uses 7 subcircuit TOMLs imported by <code class="font-mono">hardware/design/kehvm.toml</code> — and
+            held in memory by both the placer and router. There is no parallel pcbnew data path.
+          </p>
+          <p class="opacity-65">
+            The graph carries: <code class="font-mono">board</code> (dimensions, stackup, net classes),
+            <code class="font-mono">components</code> (ref + footprint + value + optional position),
+            <code class="font-mono">nets</code> (name + pins as <code class="font-mono">"sub.ref.pin"</code> + class),
+            <code class="font-mono">constraints</code> (fixed, near, edges, modules, groups),
+            <code class="font-mono">placement</code>/<code class="font-mono">routing</code> (filled by pipeline),
+            and <code class="font-mono">routing_constraints</code> (typed router knobs).
+          </p>
+        </div>
+      </details>
+
+      <details class="border border-base-300 bg-base-100/60">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary/70 mr-3">02</span>Placement — Rust analytical placer</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">crates/placer</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-2">
+          <p>
+            The canonical placer for <code class="font-mono">pipeline:zero</code> is the Rust crate
+            <code class="font-mono">crates/placer</code> — Nesterov-accelerated gradient descent with
+            log-sum-exp HPWL, bell density, and constraint springs. Deterministic from the seed; no
+            CUDA non-determinism.
+          </p>
+          <p>
+            <span class="text-primary/70 font-mono">place</span> →
+            <span class="text-primary/70 font-mono">apply_constraints</span> →
+            <span class="text-primary/70 font-mono">legalize</span> (push-apart with 500-iter cap) →
+            <span class="text-primary/70 font-mono">sa_refine</span> (5000 swap iterations) →
+            <span class="text-primary/70 font-mono">clearance_nudge</span> (0.12mm AABB push-apart).
+          </p>
+          <p class="opacity-65">
+            <code class="font-mono">scripts/kicad/placer/fast_placer.py</code> still exists — it's the
+            PyTorch placer used by the older <code class="font-mono">fast_loop.py</code>/<code class="font-mono">fast_converge.py</code>
+            convergence loops. It's not on the canonical zero-state path. The Rust placer is what runs
+            when scores in this repo are quoted.
+          </p>
+        </div>
+      </details>
+
+      <details class="border border-base-300 bg-base-100/60">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary/70 mr-3">03</span>Pre-route via planning</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">add_power_vias</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-2">
+          <p>
+            Per-GND-pad vias and plane-via drops are inserted before routing.
+            <code class="font-mono">power_vias::plan_power_access_sites</code> reserves
+            microvia sites for plane-backed pads so detailed routing has somewhere to drop into the
+            backing plane (In2.Cu = GND, In3.Cu = +3V3, In4.Cu = +1V2).
+          </p>
+        </div>
+      </details>
+
+      <details class="border border-base-300 bg-base-100/60">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary/70 mr-3">04</span>Routing — visibility graph + Pathfinder + recursive shove</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">crates/router</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-3">
+          <p>
+            <code class="font-mono">route_design_v2_with_debug</code> in
+            <code class="font-mono">crates/router/src/router.rs</code> (~18k LOC) drives a continuous-coordinate
+            visibility graph stacked into a 3D product graph (planar VG per signal layer + via edges from
+            the stackup). A* search runs on this 3D graph; PathFinder-style negotiated congestion runs as
+            an outer loop where edge cost rises with history each pass. Up to ~14 cycles of inner work:
+          </p>
+          <ol class="list-decimal list-inside opacity-75 space-y-0.5 ml-2">
+            <li>Plane map + obstacle inflation (pads inflated by max(trace,power)/2 + clearance)</li>
+            <li>Power access sites planned per plane-backed pad</li>
+            <li>Coarse global guide reservations seed first pass</li>
+            <li>BGA fanout (microvia padstack, diff-pair symmetry, BGA_ESCAPE clearance class)</li>
+            <li>route_all_nets_3d — Pathfinder loop, N iterations</li>
+            <li>Endpoint radial-access oracle + row-aware filtering (cycle 14)</li>
+            <li>Diff-pair offset twin via replication (cycle 5)</li>
+            <li>Targeted ripup + recursive shove with PNS-style legality validation (cycle 7) and rollback</li>
+            <li>failure_record_repair retries with pruned obstacles</li>
+            <li>guided / direct / net-component patch hints from prior round's DRC</li>
+            <li>Short-hint via and track drop</li>
+            <li>detailed_eco_router with transactional rollback</li>
+            <li><strong class="font-normal text-primary/80">post-route layer-transition via validator (NEW, c6469c2)</strong></li>
+            <li>canonicalize_vias + refresh_fragment_index</li>
+          </ol>
+          <p class="opacity-65 mt-2">
+            Pin-access oracle and recursive shove are the two pieces that make 0/0 reachable on this
+            board. Disabling the access oracle (<code class="font-mono">ROUTER_ENDPOINT_ACCESS=0</code>)
+            currently produces 199 shorts — it's load-bearing, not a bonus.
+          </p>
+        </div>
+      </details>
+
+      <details class="border border-base-300 bg-base-100/60 border-l-2 border-l-primary/70">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary mr-3">04b</span>Post-route via validator (defense-in-depth, c6469c2)</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">add_missing_layer_transition_vias</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-3">
+          <p>
+            After <code class="font-mono">canonicalize_vias</code>, every net's segment endpoints are
+            grouped by quantized 1/10000 mm XY. For any
+            <code class="font-mono">(net, xy)</code> that touches two or more distinct signal layers but
+            has no via at that point, the smallest padstack from the stackup that spans the required
+            layer range is inserted. The vias list is re-canonicalized so duplicates collapse.
+          </p>
+          <p class="opacity-70">
+            The router's per-net A* is supposed to emit a via at every layer transition. This pass
+            catches the rescue/shove edge cases where a path was reflowed onto a different layer
+            without re-emitting the connecting via — segments-only output passed the router's own
+            success criteria, but KiCad DRC then reported the two stubs as "unconnected".
+          </p>
+          <p class="opacity-65">
+            On a clean run it inserts 0 vias. On the zero-state baseline, the first attempt produced
+            3 unconnects — all the same shape — and this pass closed them.
+            <a href="/worklog/zero-state-baseline" class="text-primary/80 hover:text-primary">[worklog]</a>
+          </p>
+          <div class="bg-base-200/40 p-3 mt-2 rounded">
+            <svg viewBox="0 0 380 100" class="w-full h-auto" aria-label="Layer-transition via validator diagram">
+              {/* Before */}
+              <g>
+                <text x="10" y="14" class="font-mono" fill="currentColor" font-size="9" opacity="0.5">BEFORE — segments only</text>
+                <line x1="10" y1="40" x2="80" y2="40" stroke="#f59e0b" stroke-width="3" />
+                <text x="10" y="34" font-size="7" fill="#f59e0b" opacity="0.8">F.Cu stub</text>
+                <line x1="80" y1="56" x2="160" y2="56" stroke="#06b6d4" stroke-width="3" />
+                <text x="120" y="68" font-size="7" fill="#06b6d4" opacity="0.8">B.Cu stub</text>
+                <circle cx="80" cy="48" r="5" fill="none" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="2 2" />
+                <text x="62" y="86" font-size="7" fill="#ef4444" opacity="0.9">no via — DRC: unconnected</text>
+              </g>
+              {/* Arrow */}
+              <g>
+                <line x1="180" y1="50" x2="210" y2="50" stroke="currentColor" stroke-width="1" opacity="0.4" />
+                <polygon points="210,46 210,54 218,50" fill="currentColor" opacity="0.4" />
+              </g>
+              {/* After */}
+              <g>
+                <text x="226" y="14" class="font-mono" fill="currentColor" font-size="9" opacity="0.5">AFTER — validator</text>
+                <line x1="226" y1="40" x2="296" y2="40" stroke="#f59e0b" stroke-width="3" />
+                <line x1="296" y1="56" x2="372" y2="56" stroke="#06b6d4" stroke-width="3" />
+                <circle cx="296" cy="48" r="6" fill="#22c55e" opacity="0.85" />
+                <circle cx="296" cy="48" r="2.2" fill="#0a0a0a" />
+                <text x="270" y="86" font-size="7" fill="#22c55e" opacity="0.9">via inserted (smallest spanning padstack)</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </details>
+
+      <details class="border border-base-300 bg-base-100/60">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary/70 mr-3">05</span>Per-round DRC feedback</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">feedback.rs</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-2">
+          <p>
+            The orchestrator runs the placer + router per round (default 5, the zero-state benchmark
+            uses 1). Each round:
+          </p>
+          <ul class="list-disc list-inside opacity-75 space-y-0.5 ml-2">
+            <li><code class="font-mono">run_drc</code> runs <code class="font-mono">kicad-cli pcb drc --refill-zones --format json</code></li>
+            <li><code class="font-mono">score_drc</code>: <code class="font-mono">shorts·100 + unconnected·10 + failures</code></li>
+            <li><code class="font-mono">compute_net_weights</code> boosts placement weights for failed nets next round</li>
+            <li>Rotation hints from <code class="font-mono">suggest_rotation_by_congestion</code> are kept on improvement, reverted + tabu'd on regression</li>
+            <li>DRC items become guided/direct/net-component patch hints fed back into the next router invocation</li>
+          </ul>
+          <p class="opacity-65">
+            The 5-round default exists because revert-on-regress + tabu does eventually beat
+            single-shot (min 48 vs 65 unique opens at 3 rounds historically). The zero-state
+            run uses rounds=1 because the goal is a deterministic baseline, not the best score.
+          </p>
+        </div>
+      </details>
+
+      <details class="border border-base-300 bg-base-100/60">
+        <summary class="cursor-pointer p-3 text-sm font-light flex items-center justify-between hover:bg-base-100 transition-colors">
+          <span><span class="font-mono text-[0.7rem] text-primary/70 mr-3">06</span>Bench artifact (deterministic primitive)</span>
+          <span class="text-[0.6rem] opacity-40 font-mono">bench-results/*.json</span>
+        </summary>
+        <div class="border-t border-base-300 p-4 text-xs font-light opacity-75 leading-relaxed space-y-2">
+          <p>
+            Every <code class="font-mono">pipeline:zero</code> run drops a JSON file with
+            <code class="font-mono">git_sha</code>, <code class="font-mono">config</code>
+            (rounds/seed/max_iters/design/output paths), <code class="font-mono">total_ms</code>,
+            <code class="font-mono">best_round</code>, <code class="font-mono">best_score</code>, and
+            per-round <code class="font-mono">{`{ routes_ok, routes_failed, vias, score, elapsed_ms, drc: { shorts, unconnected } }`}</code>.
+          </p>
+          <p class="opacity-65">
+            This page reads them at build time via <code class="font-mono">import.meta.glob</code>
+            and shows the most recent file's stat strip up top. Old runs stay on disk so deltas
+            are visible across commits — they're the foundation for every "did X make it better"
+            claim in the worklog.
+          </p>
+        </div>
+      </details>
+
+    </div>
+
+    {/* ═══ ROUTER GUTS DIAGRAM ═══ */}
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Router Loop (Visibility Graph + A* + Pathfinder)</div>
+    <div class="border border-base-300 bg-base-100 p-5 mb-4 overflow-x-auto">
+      <svg viewBox="0 0 720 280" class="w-full h-auto" style="min-width: 600px;" aria-label="Router three-layer loop diagram">
+        {/* Outer pathfinder loop */}
+        <rect x="20" y="20" width="680" height="240" fill="none" stroke="currentColor" stroke-width="0.5" stroke-dasharray="4 3" opacity="0.3" />
+        <text x="32" y="36" font-size="9" font-family="monospace" fill="currentColor" opacity="0.55">PATHFINDER NEGOTIATION (outer loop, N iterations, p_fac escalates)</text>
+
+        {/* Inner per-net loop */}
+        <rect x="40" y="56" width="640" height="184" fill="none" stroke="currentColor" stroke-width="0.5" stroke-dasharray="3 2" opacity="0.4" />
+        <text x="52" y="72" font-size="9" font-family="monospace" fill="currentColor" opacity="0.6">PER-NET COMMIT (sequential, ordered by difficulty)</text>
+
+        {/* Boxes */}
+        <g font-family="monospace" font-size="9">
+          <rect x="60" y="92" width="124" height="44" fill="currentColor" opacity="0.06" stroke="currentColor" stroke-opacity="0.5" />
+          <text x="122" y="112" text-anchor="middle" fill="currentColor">Visibility Graph</text>
+          <text x="122" y="124" text-anchor="middle" fill="currentColor" opacity="0.6">3D · per-layer + via edges</text>
+
+          <rect x="220" y="92" width="124" height="44" fill="currentColor" opacity="0.06" stroke="currentColor" stroke-opacity="0.5" />
+          <text x="282" y="112" text-anchor="middle" fill="currentColor">A* Search</text>
+          <text x="282" y="124" text-anchor="middle" fill="currentColor" opacity="0.6">astar_3d::search_biased</text>
+
+          <rect x="380" y="92" width="124" height="44" fill="currentColor" opacity="0.06" stroke="currentColor" stroke-opacity="0.5" />
+          <text x="442" y="112" text-anchor="middle" fill="currentColor">Validate</text>
+          <text x="442" y="124" text-anchor="middle" fill="currentColor" opacity="0.6">geometry · clearance · DRC</text>
+
+          <rect x="540" y="92" width="124" height="44" fill="#22c55e" fill-opacity="0.08" stroke="#22c55e" stroke-opacity="0.6" />
+          <text x="602" y="112" text-anchor="middle" fill="currentColor">Commit</text>
+          <text x="602" y="124" text-anchor="middle" fill="currentColor" opacity="0.6">routes ∪ vias</text>
+
+          {/* Arrows forward */}
+          <line x1="184" y1="114" x2="220" y2="114" stroke="currentColor" stroke-width="1" opacity="0.5" />
+          <polygon points="220,110 220,118 226,114" fill="currentColor" opacity="0.5" />
+          <line x1="344" y1="114" x2="380" y2="114" stroke="currentColor" stroke-width="1" opacity="0.5" />
+          <polygon points="380,110 380,118 386,114" fill="currentColor" opacity="0.5" />
+          <line x1="504" y1="114" x2="540" y2="114" stroke="currentColor" stroke-width="1" opacity="0.5" />
+          <polygon points="540,110 540,118 546,114" fill="currentColor" opacity="0.5" />
+
+          {/* Reject → ripup/shove */}
+          <rect x="220" y="170" width="284" height="44" fill="#f59e0b" fill-opacity="0.08" stroke="#f59e0b" stroke-opacity="0.5" />
+          <text x="362" y="190" text-anchor="middle" fill="currentColor">Targeted Ripup → Recursive Shove (PNS legality)</text>
+          <text x="362" y="202" text-anchor="middle" fill="currentColor" opacity="0.6">remove blocker · reroute · rollback transaction if worse</text>
+
+          <line x1="442" y1="136" x2="442" y2="170" stroke="#f59e0b" stroke-width="1" opacity="0.6" />
+          <polygon points="438,170 446,170 442,176" fill="#f59e0b" opacity="0.6" />
+          <text x="450" y="156" font-size="8" fill="#f59e0b" opacity="0.8">reject</text>
+
+          <line x1="220" y1="192" x2="160" y2="192" stroke="#f59e0b" stroke-width="1" opacity="0.6" />
+          <line x1="160" y1="192" x2="160" y2="114" stroke="#f59e0b" stroke-width="1" opacity="0.6" />
+          <polygon points="156,124 164,124 160,118" fill="#f59e0b" opacity="0.6" />
+
+          {/* History feedback - outer loop */}
+          <line x1="602" y1="136" x2="602" y2="248" stroke="currentColor" stroke-width="1" opacity="0.45" stroke-dasharray="2 2" />
+          <line x1="602" y1="248" x2="122" y2="248" stroke="currentColor" stroke-width="1" opacity="0.45" stroke-dasharray="2 2" />
+          <line x1="122" y1="248" x2="122" y2="136" stroke="currentColor" stroke-width="1" opacity="0.45" stroke-dasharray="2 2" />
+          <polygon points="118,140 126,140 122,134" fill="currentColor" opacity="0.45" />
+          <text x="362" y="260" text-anchor="middle" font-size="8" fill="currentColor" opacity="0.6">congestion history → edge cost ↑ next iteration</text>
+        </g>
+      </svg>
+    </div>
+    <p class="text-xs font-light opacity-55 leading-relaxed mb-12 max-w-[820px]">
+      Continuous-mm coordinates throughout. Obstacles are R-tree-indexed capsules (not AABBs) so
+      the validator catches rectangle-corner false positives on diagonals. Diff-pair coupling bias
+      lives inside <code class="font-mono">astar_3d::search_biased</code> as a soft reward —
+      empirically a no-op on this board's congestion regime, retained as the right shape for
+      looser channels. The recursive-shove transaction is the piece that brought the board to
+      0 shorts; the post-route validator is the piece that brought it to 0 unconnected.
+    </p>
+
+    {/* ═══ DATA MODEL ═══ */}
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Data Model</div>
+    <p class="text-sm font-light opacity-60 leading-relaxed mb-4 max-w-[820px]">
+      <code class="font-mono text-[0.7rem]">crates/designgraph</code> is the typed source of truth.
+      A <code class="font-mono text-[0.7rem]">DesignGraph</code> is loaded from one or more TOML
+      files, held in memory by the placer and router, and exported to KiCad PCB s-expressions on
+      the way out. There is no pcbnew dependency. The Python placer's PyO3 bindings consume the
+      same struct.
+    </p>
+
+    <div class="grid md:grid-cols-2 gap-3 mb-12">
       <div class="border border-base-300 bg-base-100 p-4">
         <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">DesignGraph fields</div>
         <ul class="text-xs font-light opacity-70 leading-relaxed space-y-1">
@@ -119,151 +519,26 @@ DRC JSON  ->  routing_feedback.extract_feedback()  ->  next round seed
         </ul>
       </div>
       <div class="border border-base-300 bg-base-100 p-4">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">RoutingConstraints (router knobs)</div>
-        <ul class="text-xs font-light opacity-70 leading-relaxed space-y-1">
-          <li><code class="font-mono">endpoint_access</code> - oracle enable + safety margin + ray length</li>
-          <li><code class="font-mono">diff_pair</code> - coupling on/off + strength + twin enable</li>
-          <li><code class="font-mono">topology</code> - filter-island and long-traversal thresholds</li>
-          <li><code class="font-mono">validation</code> - rescue/repair geometry pre-check</li>
-          <li><code class="font-mono">layer_assignment</code> - inner-layer discount for diff pairs</li>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">Stackup (kehvm.toml)</div>
+        <ul class="text-xs font-light opacity-70 leading-relaxed space-y-1 font-mono">
+          <li>F.Cu        signal · top</li>
+          <li>In1.Cu      signal · inner</li>
+          <li>In2.Cu      <span class="text-primary/80">GND plane</span></li>
+          <li>In3.Cu      <span class="text-primary/80">+3V3 plane</span></li>
+          <li>In4.Cu      <span class="text-primary/80">+1V2 plane</span></li>
+          <li>B.Cu        signal · bottom</li>
         </ul>
-        <p class="text-[0.7rem] opacity-50 mt-3 leading-relaxed">
-          Defaults baked into the type. Env vars still win at runtime via <code class="font-mono">apply_env_overrides</code>
-          - the typed config did not delete the env-var interface, only narrowed it.
+        <p class="text-[0.7rem] opacity-50 mt-3 leading-relaxed font-light">
+          6-layer board, 102.7 × 91.4 mm. Per-GND-pad vias connect F.Cu pads to In2.Cu;
+          plane-via drops are pre-planned per <code class="font-mono">+3V3</code>/<code class="font-mono">+1V2</code> pad
+          before detailed routing.
         </p>
       </div>
     </div>
 
-    <!-- ═══ PLACER ═══ -->
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Placer Architecture</div>
-    <p class="text-sm font-light opacity-60 leading-relaxed mb-4">
-      Two placers exist in the tree. The convergence loop uses
-      <code class="font-mono text-[0.7rem]">placer.fast_placer.place_fast</code>
-      (analytical gradients, no autograd, smaller weight set, what
-      <code class="font-mono text-[0.7rem]">place_from_designgraph.place</code> calls).
-      <code class="font-mono text-[0.7rem]">placer.analytical.AnalyticalPlacer</code> is the older PyTorch
-      autograd version with the full weighted objective; only
-      <code class="font-mono text-[0.7rem]">layout_board.py</code> still imports it,
-      and that path is no longer the canonical loop.
-    </p>
-
-    <div class="grid md:grid-cols-2 gap-3 mb-4">
-      <div class="border-l-2 border-primary/50 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">Objective Terms</div>
-        <ul class="text-xs font-light opacity-65 leading-relaxed space-y-1">
-          <li>Wirelength via log-sum-exp HPWL approximation (<code class="font-mono">placer/wl.py</code>)</li>
-          <li>Bell-shaped density penalty on a 1mm bin grid (<code class="font-mono">placer/density_field.py</code>)</li>
-          <li>BGA escape halo penalty per BGA (<code class="font-mono">placer/bga.py</code>)</li>
-          <li>Near-constraint and module-pair springs (<code class="font-mono">placer/near_penalty.py</code>)</li>
-          <li>Differentiable net-crossing term (analytical only, off in fast_placer)</li>
-          <li>RUDY congestion modulation every N steps (analytical only)</li>
-        </ul>
-      </div>
-      <div class="border-l-2 border-primary/50 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">Optimization</div>
-        <ul class="text-xs font-light opacity-65 leading-relaxed space-y-1">
-          <li>Nesterov-accelerated gradient descent (lookahead momentum 0.9)</li>
-          <li>Fixed mask zeros gradients for anchored components</li>
-          <li>Projected GD: zero outward gradient at board edges, clamp after step</li>
-          <li>Adaptive gamma schedule, doubles every 200 iters</li>
-          <li>Macro halos inflate BGAs/QFNs in density term (Cypress-style)</li>
-          <li>CUBLAS_WORKSPACE_CONFIG=:4096:8 + manual seed for reproducibility</li>
-        </ul>
-      </div>
-    </div>
-
-    <p class="text-xs font-light opacity-55 leading-relaxed mb-10">
-      Versus SOTA: the Nesterov + density-bin + RUDY shape is the same family as RePlAce / DREAMPlace
-      (see <a href="/sota-eda/dreamplace" class="text-primary/80 hover:text-primary">DREAMPlace</a> and
-      <a href="/sota-eda/openroad-replace-tritonroute" class="text-primary/80 hover:text-primary">OpenROAD</a>).
-      What is missing is the global / detailed / legalize separation, custom GPU kernels for the hot terms,
-      and a benchmark harness with fixed seeds and post-route metrics. Legalization is a single push-apart
-      pass in <code class="font-mono text-[0.7rem]">fast_loop.legalize_positions</code>, not a real detailed-placement stage.
-    </p>
-
-    <!-- ═══ ROUTER ═══ -->
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Router Architecture</div>
-    <p class="text-sm font-light opacity-60 leading-relaxed mb-4">
-      <code class="font-mono text-[0.7rem]">crates/router</code> is a Rust crate with a binary
-      (<code class="font-mono text-[0.7rem]">src/bin/route.rs</code>) and a 3D product-graph routing
-      core (<code class="font-mono text-[0.7rem]">src/router.rs</code>, ~18k lines).
-      It operates in continuous millimetre coordinates, not on a grid. The architecture roughly mirrors
-      the PathFinder / TritonRoute / KiCad PNS family — negotiated congestion plus visibility-graph A* plus
-      pin-access plus repair passes — with a single sequential-commit core surrounded by progressively more
-      desperate ECO passes.
-    </p>
-
-    <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-6 font-mono text-xs leading-relaxed opacity-80 overflow-x-auto">
-<pre class="whitespace-pre">
-route_design_v2_with_debug
-  |
-  +-- 1. Plane map  (which net is backed by which In*.Cu plane)
-  +-- 2. Initial obstacles  (pad rects inflated by max(trace,power)/2 + clearance)
-  +-- 2a. plan_power_access_sites  (microvia sites for plane-backed pads)
-  +-- 3. build_global_guide_reservations  (coarse L-shape demand seed)
-  |
-  +-- 4. bga_fanout_pass            BGA escape with cumulative stagger,
-  |                                 microvia padstack, diff-pair symmetry,
-  |                                 BGA_ESCAPE net class for tight clearance
-  |
-  +-- 5. route_all_nets_3d          PathFinder negotiation across N iterations
-  |     - 3D product graph: planar VG per signal layer + via edges
-  |     - astar_3d::search_biased with reference bias for diff-pair N side
-  |     - inject_endpoint_access_nodes (radial pin-access oracle)
-  |     - inject_offset_endpoint_via_nodes (twin-side via replication)
-  |     - guide-first attempts for long/hard branches
-  |     - per-iteration congestion history charged into edge cost
-  |     - targeted_ripup_phase + recursive_shove on rejected commits
-  |
-  +-- 6. failure_record_repair      retry failed nets with pruned obstacles
-  +-- 7. apply_guided_patch_hints   DRC-evidence rescue from previous round
-  +-- 8. apply_direct_patch_hints   exact endpoint bridges from prior DRC
-  +-- 9. apply_net_component_patch_hints  net-fragment evidence ECO
-  +-- 10. drop_short_hint_vias / drop_short_hint_tracks  short repair
-  +-- 11. detailed_eco_router       blocker shove with rollback
-  |
-  +-- power_vias::place_power_vias  per-GND-pad vias + plane via drops
-</pre>
-    </div>
-
-    <div class="grid md:grid-cols-2 gap-3 mb-4">
-      <div class="border-l-2 border-success/60 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-success mb-1">Comparable to SOTA</div>
-        <ul class="text-xs font-light opacity-65 leading-relaxed space-y-1">
-          <li>PathFinder-style negotiated congestion (per-pass <code class="font-mono">p_fac</code>, history accumulation)</li>
-          <li>Continuous-coordinate visibility graph, R-tree obstacle index</li>
-          <li>3D product-graph A* with per-pair via-cost matrix from the stackup</li>
-          <li>Per-pad endpoint radial access oracle (load-bearing — see SOTA-EDA closed items)</li>
-          <li>Recursive shove with rollback (PNS-style legality maintenance)</li>
-          <li>Strict pre-commit geometry validation for rescue/patch candidates</li>
-          <li>Diff-pair coupling bias + optional geometric twin (off by default)</li>
-          <li>Coarse global capacity reservation seeding the first detailed pass</li>
-        </ul>
-      </div>
-      <div class="border-l-2 border-warning/60 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">Not Yet at SOTA</div>
-        <ul class="text-xs font-light opacity-65 leading-relaxed space-y-1">
-          <li>Sequential commit, then patch — not a transactional shove-during-commit core</li>
-          <li>Diff-pair "coupling bias" is empirically a no-op on this board (proven byte-identical 0.15 vs 0.35)</li>
-          <li>Multi-drop nets use rectilinear MST, not FLUTE/Hanan Steiner</li>
-          <li>No global router producing real per-net guide boxes with capacity ownership</li>
-          <li>No glossing / centering / via-reduction post pass</li>
-          <li>No DSN/SES competitor harness for direct Freerouting comparisons</li>
-          <li>Per-net failure records exist but are not surfaced as a structured guide-violation report</li>
-        </ul>
-      </div>
-    </div>
-
-    <p class="text-xs font-light opacity-55 leading-relaxed mb-10">
-      For the full gap discussion see
-      <a href="/sota-eda" class="text-primary/80 hover:text-primary">SOTA EDA Survey</a> and
-      <a href="/router-comparison" class="text-primary/80 hover:text-primary">Router Comparison</a>
-      (the latter compares V1 grid vs V2 visibility-graph and is now history; V2 is what runs).
-    </p>
-
-    <!-- ═══ ENTRY POINTS ═══ -->
+    {/* ═══ ENTRY POINTS ═══ */}
     <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Entry Points</div>
-    <div class="overflow-x-auto mb-10">
+    <div class="overflow-x-auto mb-12">
       <table class="table table-sm text-sm">
         <thead>
           <tr class="text-[0.6rem] uppercase tracking-wider">
@@ -274,9 +549,14 @@ route_design_v2_with_debug
         </thead>
         <tbody class="font-light opacity-80">
           <tr>
-            <td class="font-mono text-[0.7rem]">scripts/kicad/fast_loop.py</td>
-            <td>DesignGraph + GPU placer + Rust router + DRC feedback</td>
+            <td class="font-mono text-[0.7rem]">mise run pipeline:zero</td>
+            <td>Rust pcb-pipeline binary, TOML → /tmp board, no in-tree mutation, JSON bench artifact</td>
             <td><span class="badge badge-success badge-sm">Canonical</span></td>
+          </tr>
+          <tr>
+            <td class="font-mono text-[0.7rem]">mise run kicad:pipeline</td>
+            <td>Same Rust binary, writes to <code class="font-mono">hardware/kvm-carrier.kicad_pcb</code> (mutates tree)</td>
+            <td><span class="badge badge-success badge-sm">Live</span></td>
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run designgraph:route</td>
@@ -284,9 +564,14 @@ route_design_v2_with_debug
             <td><span class="badge badge-success badge-sm">Live</span></td>
           </tr>
           <tr>
-            <td class="font-mono text-[0.7rem]">mise run kicad:fast-converge</td>
-            <td><code class="font-mono text-[0.7rem]">fast_converge.py</code> — older in-process loop, uses <code class="font-mono">layout_board.py</code></td>
+            <td class="font-mono text-[0.7rem]">scripts/kicad/fast_loop.py</td>
+            <td>Python convergence loop: PyTorch placer + Rust router shell-out + DRC feedback</td>
             <td><span class="badge badge-warning badge-sm">Legacy</span></td>
+          </tr>
+          <tr>
+            <td class="font-mono text-[0.7rem]">mise run kicad:fast-converge</td>
+            <td><code class="font-mono text-[0.7rem]">fast_converge.py</code> — older in-process loop, mutates tree mid-run</td>
+            <td><span class="badge badge-error badge-sm">Slated for removal</span></td>
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:build</td>
@@ -295,211 +580,167 @@ route_design_v2_with_debug
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:route:auto</td>
-            <td><code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code> driving the external <code class="font-mono">KiCadRoutingTools</code> binaries</td>
+            <td><code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code> driving external <code class="font-mono">KiCadRoutingTools</code></td>
             <td><span class="badge badge-error badge-sm">Pre-Rust</span></td>
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:converge</td>
             <td>Calls <code class="font-mono text-[0.7rem]">converge.py</code> — file does not exist</td>
-            <td><span class="badge badge-error badge-sm">Broken</span></td>
+            <td><span class="badge badge-error badge-sm">Broken / remove</span></td>
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:iterate</td>
             <td>Calls <code class="font-mono text-[0.7rem]">iterate.py</code> — superseded</td>
-            <td><span class="badge badge-error badge-sm">Stale</span></td>
+            <td><span class="badge badge-error badge-sm">Slated for removal</span></td>
           </tr>
           <tr>
             <td class="font-mono text-[0.7rem]">mise run kicad:unified</td>
-            <td><code class="font-mono text-[0.7rem]">unified_pipeline.py</code> — third orchestrator that calls run_routing_pipeline</td>
-            <td><span class="badge badge-error badge-sm">Stale</span></td>
+            <td><code class="font-mono text-[0.7rem]">unified_pipeline.py</code> — third orchestrator wrapping run_routing_pipeline</td>
+            <td><span class="badge badge-error badge-sm">Slated for removal</span></td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- ═══ CRUFT INVENTORY ═══ -->
-    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Cruft Inventory (Honest)</div>
-    <p class="text-sm font-light opacity-60 leading-relaxed mb-6">
-      Things that exist in the tree that probably should not, ranked by how much they confuse a reader.
-      Items here are not bugs in the production path; they are accumulated layers that were never deleted
-      after the path under them changed. Linked sections above point at where the live equivalent lives.
+    {/* ═══ REPRODUCE ═══ */}
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Reproduce</div>
+    <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-12 font-mono text-xs leading-relaxed opacity-85 overflow-x-auto">
+<pre class="whitespace-pre">{reproduceAscii}</pre>
+    </div>
+
+    {/* ═══ CRUFT INVENTORY (FLAGS, NOT NARRATIVE) ═══ */}
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Open Flags &amp; Cruft</div>
+    <p class="text-sm font-light opacity-60 leading-relaxed mb-6 max-w-[820px]">
+      Things that exist in the tree that probably should not, ranked by how much they confuse a
+      reader. Items here are <em>not</em> bugs in the canonical
+      <code class="font-mono text-[0.7rem]">pipeline:zero</code> path; they are accumulated layers
+      that were never deleted after the path under them changed. Linked sections above point at
+      where the live equivalent lives.
     </p>
 
-    <div class="space-y-3 mb-10">
+    <div class="space-y-3 mb-12">
 
       <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">CRUFT 01 - CLAUDE.md describes a different board and pipeline</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">FLAG 01 - Three legacy orchestrators</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">CLAUDE.md</code> says <em>"120mm × 92mm, 4-layer"</em> with
-          <em>"In1.Cu: GND plane, In2.Cu: +3V3 plane"</em>. The actual board is 102.7 × 91.4 mm, 6 layers,
-          stackup <code class="font-mono">F.Cu / In1.Cu / In2.Cu:GND / In3.Cu:+3V3 / In4.Cu:+1V2 / B.Cu</code>
-          (declared in <code class="font-mono">hardware/design/kehvm.toml</code>). It also lists a
-          <code class="font-mono text-[0.7rem]">convergence.py</code> as the feedback loop — that file does not exist.
-          The current loop is <code class="font-mono text-[0.7rem]">fast_loop.py</code>. The
-          <code class="font-mono text-[0.7rem]">placer-math.astro</code> page repeats the
-          same 120 × 92 / 4-layer claim in its intro paragraph.
+          <code class="font-mono text-[0.7rem]">fast_converge.py</code>,
+          <code class="font-mono text-[0.7rem]">unified_pipeline.py</code>,
+          <code class="font-mono text-[0.7rem]">iterate.py</code> all exist, all are wired to mise tasks,
+          none are on the canonical zero-state path. They predate the Rust pipeline and the
+          mutate-temp-not-tree discipline. Slated for removal — the Rust
+          <code class="font-mono text-[0.7rem]">pcb-pipeline</code> binary covers their job.
         </p>
       </div>
 
       <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">CRUFT 02 - Three orchestrator scripts, two of them stale</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">FLAG 02 - kicad:converge references a missing file</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">fast_loop.py</code> (canonical, 2.3k lines, Rust-router-driven),
-          <code class="font-mono text-[0.7rem]">fast_converge.py</code> (older, calls
-          <code class="font-mono text-[0.7rem]">layout_board.py</code> in-process, then shells out to
-          <code class="font-mono text-[0.7rem]">kicad:route:auto</code>),
-          and <code class="font-mono text-[0.7rem]">unified_pipeline.py</code> (third wrapper that itself calls
-          <code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code>).
-          <code class="font-mono text-[0.7rem]">iterate.py</code> is a fourth pre-DesignGraph loop still wired
-          up to a mise task. None of the legacy three are imported by <code class="font-mono">fast_loop</code>; only the mise tasks keep them alive.
+          <code class="font-mono text-[0.7rem]">mise run kicad:converge</code> shells out to
+          <code class="font-mono text-[0.7rem]">scripts/kicad/converge.py</code> which does not exist
+          in the tree. <code class="font-mono text-[0.7rem]">CLAUDE.md</code> still names a
+          <code class="font-mono">convergence.py</code> as the canonical feedback loop —
+          wrong twice over. The canonical loop is now <code class="font-mono">crates/pipeline/src/orchestrate.rs</code>.
         </p>
       </div>
 
       <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">CRUFT 03 - kicad:route:auto still drives the pre-Rust external router</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">FLAG 03 - kicad:route:auto still drives the pre-Rust external router</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code> shells out to the external
+          <code class="font-mono text-[0.7rem]">run_routing_pipeline.py</code> shells out to
           <code class="font-mono text-[0.7rem]">.tools/KiCadRoutingTools</code> binaries
           (<code class="font-mono">bga_fanout.py</code>, <code class="font-mono">route_planes.py</code>,
-          <code class="font-mono">route_diff.py</code>, <code class="font-mono">route.py</code>) using
-          <code class="font-mono">uv run --with numpy --with scipy --with shapely</code>. That
-          entire stack is the V1 grid router that the
+          <code class="font-mono">route_diff.py</code>, <code class="font-mono">route.py</code>).
+          That entire stack is the V1 grid router that the
           <a href="/router-comparison" class="text-primary/80 hover:text-primary">router-comparison page</a>
-          declared replaced. The fast loop never invokes it. Removing this would also delete the
-          large <code class="font-mono text-[0.7rem]">kicad:route:auto-legacy</code> bash recipe in
-          <code class="font-mono text-[0.7rem]">mise.toml</code>, the <code class="font-mono text-[0.7rem]">install_router.sh</code> script,
-          and the <code class="font-mono text-[0.7rem]">kicad10-parser.patch</code> that pins it to KiCad 10.
+          declared replaced. The Rust pipeline never invokes it. Removing it would also delete
+          <code class="font-mono text-[0.7rem]">install_router.sh</code> and the
+          <code class="font-mono text-[0.7rem]">kicad10-parser.patch</code> that pins it to KiCad 10.
         </p>
       </div>
 
-      <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">CRUFT 04 - Two analytical placers in placer/, only one is used</div>
+      <div class="border-l-2 border-warning/70 pl-4 py-2">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">FLAG 04 - Two analytical placers in scripts/kicad/placer/</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">placer/fast_placer.py</code> (with
-          <code class="font-mono text-[0.7rem]">placer/fast_grad.py</code>) is what
-          <code class="font-mono text-[0.7rem]">place_from_designgraph.place</code> calls — the canonical placer.
-          <code class="font-mono text-[0.7rem]">placer/analytical.py</code> with the bigger
-          <code class="font-mono text-[0.7rem]">AnalyticalPlacer</code> class is only imported by
-          <code class="font-mono text-[0.7rem]">layout_board.py</code> (the legacy file-based PCBEditor pipeline).
-          The two implementations carry overlapping but not identical objective terms (analytical has the
-          differentiable net-crossing loss and RUDY modulation; fast_placer does not).
-          <code class="font-mono text-[0.7rem]">placer/density.py</code> (<code class="font-mono">DensityGrid</code>)
-          and <code class="font-mono text-[0.7rem]">placer/density_field.py</code> (<code class="font-mono">DensityFieldPenalty</code>)
-          are similar — only the latter is used by the live placer; <code class="font-mono">DensityGrid</code> survives in
-          <code class="font-mono text-[0.7rem]">placer/feasible.py</code> and one test file.
+          The Rust placer in <code class="font-mono text-[0.7rem]">crates/placer</code> is the canonical
+          one for <code class="font-mono">pipeline:zero</code>.
+          <code class="font-mono text-[0.7rem]">scripts/kicad/placer/fast_placer.py</code> (PyTorch,
+          analytical gradients) is what <code class="font-mono">fast_loop.py</code> uses, and
+          <code class="font-mono text-[0.7rem]">placer/analytical.py</code> is the older PyTorch autograd
+          version that only <code class="font-mono">layout_board.py</code> still imports. Two of three
+          are on the legacy path.
         </p>
       </div>
 
-      <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">CRUFT 05 - 45 env-var knobs in router.rs alongside the typed config</div>
+      <div class="border-l-2 border-warning/70 pl-4 py-2">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">FLAG 05 - 45 env-var knobs in router.rs alongside the typed config</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">RoutingConstraints</code> (designgraph) is the new typed home,
-          but <code class="font-mono text-[0.7rem]">router.rs</code> still reads 45 env vars directly via
-          <code class="font-mono text-[0.7rem]">std::env::var(...)</code> — <code class="font-mono">ROUTER_*</code>,
-          <code class="font-mono">KVM_*</code>, <code class="font-mono">PATHFINDER_PASSES</code>,
-          <code class="font-mono">RIPUP_LOG</code>, etc. <code class="font-mono">apply_env_overrides</code>
-          only covers five of them. The rest are still scattered through inline
-          <code class="font-mono">env_bool</code>/<code class="font-mono">env_f64</code> reads at call sites,
-          which makes "what does the router actually do on this board" a manual grep.
-          The doc comment on <code class="font-mono text-[0.7rem]">routing_constraints.rs</code> already calls this out
-          ("Today the router has ~47 env vars and ~20 hardcoded thresholds"); the migration is in progress, not done.
+          <code class="font-mono text-[0.7rem]">RoutingConstraints</code> (designgraph) is the new typed
+          home, but <code class="font-mono text-[0.7rem]">router.rs</code> still reads ~45 env vars
+          directly via <code class="font-mono">std::env::var(...)</code> —
+          <code class="font-mono">ROUTER_*</code>, <code class="font-mono">KVM_*</code>,
+          <code class="font-mono">PATHFINDER_PASSES</code>, <code class="font-mono">RIPUP_LOG</code>, etc.
+          <code class="font-mono">apply_env_overrides</code> only covers five of them. Migration is in
+          progress, not done.
         </p>
       </div>
 
-      <div class="border-l-2 border-error/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">CRUFT 06 - router.rs is one 18k-line file</div>
+      <div class="border-l-2 border-warning/70 pl-4 py-2">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">FLAG 06 - router.rs is one 18k-line file</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          194 top-level items (functions, structs, enums) in
-          <code class="font-mono text-[0.7rem]">crates/router/src/router.rs</code>. The file mixes BGA fanout,
-          coarse-guide computation, A* node injection, twin-side diff-pair routing, four kinds of patch passes
-          (guided / direct / net-component / orphan-cleanup), short repair, recursive shove, detailed-ECO
-          rerouting, and the top-level <code class="font-mono">route_design_v2</code> orchestration.
-          A natural split is per-pass modules
+          Mixes BGA fanout, coarse-guide computation, A* node injection, twin-side diff-pair routing,
+          four kinds of patch passes, short repair, recursive shove, detailed-ECO rerouting, and
+          top-level orchestration. A natural split is per-pass modules
           (<code class="font-mono">bga_fanout</code>, <code class="font-mono">guides</code>,
           <code class="font-mono">access_oracle</code>, <code class="font-mono">patch_*</code>,
-          <code class="font-mono">shove</code>, <code class="font-mono">orchestrator</code>) so the
-          orchestrator file is the only one anybody has to read end-to-end.
+          <code class="font-mono">shove</code>, <code class="font-mono">orchestrator</code>).
         </p>
       </div>
 
       <div class="border-l-2 border-warning/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">CRUFT 07 - Sexpr migration mid-flight (intentional churn)</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">FLAG 07 - Sexpr migration mid-flight (intentional churn)</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          Recent commits (the <em>"Sexpr migration cycle N"</em> series) are converting the Python KiCad
-          parsers from regex to a real s-expression tree walker
-          (<code class="font-mono text-[0.7rem]">scripts/kicad/sexpr.py</code>). Many call sites are converted,
-          some are not yet. This is not cruft to delete — it is in-flight work. Listing it so the asymmetry
-          between regex-based and tree-walked code in the same script does not look accidental.
+          The <em>"Sexpr migration cycle N"</em> commit series (cycles 1-23 in this branch) replaces
+          regex-based KiCad parsers in Python with a real s-expression tree walker
+          (<code class="font-mono text-[0.7rem]">scripts/kicad/sexpr.py</code>). Many call sites are
+          converted, some are not yet. This is in-flight, not cruft to delete.
         </p>
       </div>
 
       <div class="border-l-2 border-warning/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">CRUFT 08 - Topology heuristics that the docs say are no-ops</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">FLAG 08 - Diff-pair coupling bias = no-op on this board</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">is_filter_island_topology</code> and
-          <code class="font-mono text-[0.7rem]">is_long_traversal_net</code> still feed
-          <code class="font-mono text-[0.7rem]">branch_difficulty_score</code>. The doc comment on
-          <code class="font-mono text-[0.7rem]">TopologyConstraints</code> says outright:
-          <em>"empirically neither classification has moved the benchmark on the current board because
-          guide reservation is a soft cost; the real fixes are filter-island Steiner and per-net layer
-          assignment"</em>. The infrastructure is kept for the day there is a Steiner planner, but it is
-          currently scoring on a metric that does not change outcomes.
+          <code class="font-mono text-[0.7rem]">DiffPairConstraints::coupling_strength</code> default 0.35
+          produces byte-identical router output to 0.15 on this board. The bias is too small to flip A*
+          path selection at current congestion costs. Not deleted because it is the right shape for
+          boards with looser channels; flagged because the SOTA-EDA "closed: pair coupling" claim depends
+          on it and it is accurate to call this <em>infrastructure landed, no measured effect</em>.
         </p>
       </div>
 
       <div class="border-l-2 border-warning/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">CRUFT 09 - Diff-pair coupling bias known no-op</div>
-        <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">DiffPairConstraints::coupling_strength</code> default 0.35 is documented as
-          producing byte-identical router output to 0.15 on this board. The bias is too small to flip A* path
-          selection at current congestion costs. Not deleted because it is the right shape for boards with
-          looser channels; flagged because the SOTA-EDA "closed: pair coupling" claim depends on it and it is
-          accurate to call this <em>infrastructure landed, no measured effect</em>.
-        </p>
-      </div>
-
-      <div class="border-l-2 border-warning/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">CRUFT 10 - Test coverage skewed toward Python helpers</div>
-        <p class="text-sm font-light opacity-65 leading-relaxed">
-          <code class="font-mono text-[0.7rem]">scripts/kicad/tests/</code> has ~40 test files,
-          mostly covering parsing/extraction helpers and the fast placer.
-          <code class="font-mono text-[0.7rem]">crates/router/tests/</code> has 12 integration files plus
-          the lower-level <code class="font-mono">astar_3d</code>/<code class="font-mono">vg_3d</code>/
-          <code class="font-mono">obstacles</code> unit tests. The 18k-line orchestrator core
-          (BGA fanout, patch passes, recursive shove, ECO router) is exercised mainly through
-          <code class="font-mono text-[0.7rem]">real_board_test.rs</code> on the full kehVM design.
-          Per-pass unit tests for guided/direct/component patch behaviour and recursive-shove rollback would catch
-          regressions that only show up after a full router run today.
-        </p>
-      </div>
-
-      <div class="border-l-2 border-warning/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">CRUFT 11 - Stale comments referencing 4-layer / removed circuits</div>
-        <p class="text-sm font-light opacity-65 leading-relaxed">
-          Multiple defaults still say <em>"JLCPCB 4-layer minimum"</em> and <em>"In1.Cu plane"</em>
-          while the live stackup is 6 layers with In2.Cu as the GND plane. The
-          <code class="font-mono text-[0.7rem]">kicad:route:auto-legacy</code> recipe in
-          <code class="font-mono text-[0.7rem]">mise.toml</code> still references J7/J9/ESP32 in comments
-          (those were removed when the design moved to Duo-S-handles-USB-HID). The TOML files note the removals;
-          the bash recipes do not.
-        </p>
-      </div>
-
-      <div class="border-l-2 border-warning/70 pl-4 py-2">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">CRUFT 12 - Synthetic stackup default in RoutingConfig</div>
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">FLAG 09 - Synthetic 4-layer stackup default in RoutingConfig</div>
         <p class="text-sm font-light opacity-65 leading-relaxed">
           <code class="font-mono text-[0.7rem]">RoutingConfig::default()</code> uses
-          <code class="font-mono text-[0.7rem]">Stackup::synthetic_4layer()</code>. The router binary overwrites
-          this from the design TOML before use, so production runs are correct, but tests and call sites that
-          forget to override get a stackup that does not match any real board. With the design TOML now declaring
-          stackup explicitly, the synthetic default is more trap than fallback.
+          <code class="font-mono text-[0.7rem]">Stackup::synthetic_4layer()</code>. The router binary
+          overwrites this from the design TOML before use, so production runs are correct, but tests
+          and call sites that forget to override get a stackup that does not match any real board.
+          With the design TOML now declaring stackup explicitly, the synthetic default is more trap
+          than fallback.
         </p>
       </div>
     </div>
 
-    <!-- ═══ INTERACTION WITH SOTA-EDA ═══ -->
+    {/* ═══ INTERACTION WITH SOTA-EDA ═══ */}
     <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Where to Read More</div>
     <div class="grid md:grid-cols-3 gap-3">
+      <a href="/worklog/zero-state-baseline" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">WL · 2026-04-28</div>
+        <div class="text-sm font-light tracking-[-0.01em]">Zero-State Baseline</div>
+        <p class="text-xs font-light opacity-60 leading-relaxed mt-2">
+          The 0/0 story: how mutating-input was masquerading as a routing regression, and the
+          post-route via fix that closed the last 3 unconnects.
+        </p>
+      </a>
       <a href="/sota-eda" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
         <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">EDA-01</div>
         <div class="text-sm font-light tracking-[-0.01em]">SOTA Survey + Gap List</div>
@@ -512,18 +753,105 @@ route_design_v2_with_debug
         <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">RT-01</div>
         <div class="text-sm font-light tracking-[-0.01em]">V1 vs V2 Router</div>
         <p class="text-xs font-light opacity-60 leading-relaxed mt-2">
-          Why visibility graphs replaced grids. Now mostly history; V2 is what runs.
-        </p>
-      </a>
-      <a href="/placer-math" class="border border-base-300 bg-base-100 p-4 hover:border-primary/50 transition-colors">
-        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">PL-04</div>
-        <div class="text-sm font-light tracking-[-0.01em]">Interactive Placer Math</div>
-        <p class="text-xs font-light opacity-60 leading-relaxed mt-2">
-          Visualisations of the LSE wirelength, density bell, RUDY congestion, and gamma schedule.
-          Stale on board dimensions; algorithms are accurate.
+          Why visibility graphs replaced grids. Now mostly history; V2 is what the canonical
+          pipeline runs.
         </p>
       </a>
     </div>
 
   </div>
+
+  {/* ═══ INLINE 3D BOARD VIEWER ═══ */}
+  <script is:inline type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js';
+    import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/controls/OrbitControls.js';
+
+    const container = document.getElementById('arch-board-viewer');
+    const canvas = document.getElementById('arch-board-canvas');
+    const staticImg = document.getElementById('arch-board-static');
+    const loadingEl = document.getElementById('arch-board-loading');
+    if (container && canvas) {
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.001, 100);
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setClearColor(0x000000, 0);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+
+      const controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.enableZoom = true;
+      controls.enablePan = false;
+      controls.enableRotate = true;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.4;
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+      const topLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      topLight.position.set(0, 100, 30);
+      scene.add(topLight);
+      const sideLight = new THREE.DirectionalLight(0xffffff, 0.3);
+      sideLight.position.set(80, 40, 60);
+      scene.add(sideLight);
+      const fillLight = new THREE.DirectionalLight(0xffffff, 0.2);
+      fillLight.position.set(-60, 20, -40);
+      scene.add(fillLight);
+
+      const loader = new GLTFLoader();
+      loader.load('/pcb/kvm-board.glb',
+        (gltf) => {
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const center = box.getCenter(new THREE.Vector3());
+          model.position.sub(center);
+          scene.add(model);
+
+          const sphere = box.getBoundingSphere(new THREE.Sphere());
+          const radius = sphere.radius;
+          const fov = THREE.MathUtils.degToRad(camera.fov);
+          const dist = (radius / Math.sin(fov / 2)) * 1.25;
+
+          camera.position.set(radius * 0.2, dist * 0.55, dist * 0.78);
+          camera.near = Math.max(radius * 0.001, 0.001);
+          camera.far = radius * 100;
+          camera.updateProjectionMatrix();
+
+          controls.target.set(0, 0, 0);
+          controls.update();
+
+          if (canvas) canvas.style.display = 'block';
+          if (staticImg) staticImg.style.display = 'none';
+          if (loadingEl) loadingEl.style.display = 'none';
+
+          (function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+          })();
+        },
+        (progress) => {
+          if (loadingEl && progress.total > 0) {
+            loadingEl.textContent = `Loading 3D... ${Math.round((progress.loaded / progress.total) * 100)}%`;
+          }
+        },
+        (error) => {
+          console.error('GLB load failed:', error);
+          if (loadingEl) loadingEl.style.display = 'none';
+        }
+      );
+
+      window.addEventListener('resize', () => {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+    }
+  </script>
 </Layout>

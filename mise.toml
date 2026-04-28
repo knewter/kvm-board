@@ -591,7 +591,7 @@ uv run layout_board.py
 """
 
 [tasks."kicad:route:auto"]
-description = "Legacy V1 routing pipeline (KiCadRoutingTools grid router). The Rust pcb-router is the canonical routing path now — use `mise run pipeline:zero` or `mise run kicad:pipeline` instead. This task is kept because some Python orchestrators (iterate.py, fast_converge.py) still call it."
+description = "Legacy V1 routing pipeline (KiCadRoutingTools grid router). The Rust pcb-router is the canonical routing path now — use `mise run pipeline:zero` or `mise run kicad:pipeline` instead. Kept for reproducing historical numbers."
 run = "uv run {{config_root}}/scripts/kicad/run_routing_pipeline.py"
 
 [tasks."kicad:route:auto-legacy"]
@@ -918,18 +918,12 @@ uv pip install --reinstall "$WHEEL"
 description = "Route using Rust visibility-graph router"
 run = "cargo run -p pcb-router --bin route -- hardware/design/kehvm.toml hardware/kvm-carrier-routed.kicad_pcb"
 
-[tasks."kicad:iterate"]
-description = "Placement-routing iteration loop (converges to best DRC)"
-run = """
-#!/usr/bin/env bash
-set -euo pipefail
-cd "{{config_root}}/scripts/kicad"
-uv run iterate.py
-"""
-
 # Deleted (2026-04-28):
 #   kicad:converge        — pointed to scripts/kicad/converge.py which never existed.
 #   kicad:converge:watch  — same.
+#   kicad:iterate         — iterate.py removed (legacy convergence loop predating
+#                           pipeline:zero / fast_loop.py).
+#   kicad:unified         — unified_pipeline.py removed (replaced by Rust pipeline).
 # Use `mise run pipeline:zero` for the canonical zero-state benchmark, or
 # `mise run kicad:fast-converge` for the live Python placement/routing loop.
 

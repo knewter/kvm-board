@@ -54,66 +54,58 @@ const events = [
 ---
 
 <Layout title="Zero-state baseline — 0/0 from clean TOML">
-  <main class="bg-shell-deep px-section pt-12 pb-24">
-    <div class="container mx-auto max-w-content space-y-12">
-      <header class="space-y-6">
-        <p class="font-mono text-[0.6rem] uppercase tracking-[0.4em] text-blue-glow opacity-90">
-          worklog · 2026-04-28
-        </p>
-        <h1 class="font-display text-5xl md:text-6xl uppercase tracking-tight leading-tight">
-          The 0/5 baseline never existed.<br/>The real one is 0/0.
-        </h1>
-        <p class="text-lg text-shell-light opacity-80 max-w-3xl leading-relaxed">
-          Twelve hours of "the score keeps moving" turned out to be the input file moving, not the
-          score. With a clean zero-state benchmark and one defense-in-depth via fix, the kehVM
-          board now routes deterministically from TOML to a fully-connected, DRC-clean PCB.
-        </p>
-      </header>
+  <div class="max-w-[860px] mx-auto px-6 pt-12 pb-24">
+    <a href="/architecture" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-colors">
+      ← Architecture
+    </a>
 
-      <section class="grid md:grid-cols-3 gap-6 border-t border-cyan-glow/20 pt-10">
-        <div>
-          <p class="font-mono text-[0.6rem] uppercase tracking-[0.3em] opacity-60">Score before</p>
-          <p class="font-display text-3xl mt-2">0S / 3U</p>
-          <p class="text-sm opacity-70">three layer-transition vias missing</p>
-        </div>
-        <div>
-          <p class="font-mono text-[0.6rem] uppercase tracking-[0.3em] opacity-60">Score after</p>
-          <p class="font-display text-3xl mt-2 text-cyan-glow">0S / 0U</p>
-          <p class="text-sm opacity-70">first deterministic clean run</p>
-        </div>
-        <div>
-          <p class="font-mono text-[0.6rem] uppercase tracking-[0.3em] opacity-60">Wall-clock</p>
-          <p class="font-display text-3xl mt-2">665s</p>
-          <p class="text-sm opacity-70">seed 42, 1 round, 2000 placer iters</p>
-        </div>
-      </section>
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mt-8 mb-3">Worklog · 2026-04-28</div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.15] mb-4">The 0/5 baseline never existed.<br/>The real one is 0/0.</h1>
+    <p class="text-sm font-light opacity-65 leading-relaxed max-w-[720px] mb-8">
+      Twelve hours of "the score keeps moving" turned out to be the input file moving, not the score.
+      With a clean zero-state benchmark and one defense-in-depth via fix, the kehVM board now routes
+      deterministically from TOML to a fully-connected, DRC-clean PCB.
+    </p>
 
-      <section class="space-y-6 border-t border-cyan-glow/20 pt-10">
-        {events.map((e) => (
-          <article class="grid md:grid-cols-[12rem_1fr] gap-6 md:gap-10 py-4 border-b border-shell-light/10">
-            <div class="font-mono text-[0.65rem] uppercase tracking-[0.3em] text-cyan-glow opacity-90 pt-1">
-              {e.label}
-            </div>
-            <div class="space-y-2">
-              <h2 class="font-display text-xl uppercase tracking-tight">{e.title}</h2>
-              <p class="text-shell-light opacity-80 leading-relaxed">{e.body}</p>
-            </div>
-          </article>
-        ))}
-      </section>
+    <div class="grid grid-cols-3 gap-4 mt-6 mb-10">
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Score before</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em]">0S / 3U</div>
+        <div class="text-xs opacity-60 mt-1">three layer-transition vias missing</div>
+      </div>
+      <div class="border border-primary/50 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/80 mb-1">Score after</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em] text-primary">0S / 0U</div>
+        <div class="text-xs opacity-60 mt-1">first deterministic clean run</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Wall-clock</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em]">665s</div>
+        <div class="text-xs opacity-60 mt-1">seed 42, 1 round, 2000 placer iters</div>
+      </div>
+    </div>
 
-      <section class="border-t border-cyan-glow/20 pt-10 space-y-4">
-        <p class="font-mono text-[0.6rem] uppercase tracking-[0.3em] opacity-60">Reproduce</p>
-        <pre class="font-mono text-sm bg-shell-darker p-6 rounded border border-shell-light/10 overflow-x-auto"><code>{`mise run pipeline:zero 42 1 2000
+    <div class="space-y-3 mt-8">
+      {events.map((event) => (
+        <section class="border-l-2 border-primary/50 bg-base-100 pl-4 py-3">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70 mb-1">{event.label}</div>
+          <h2 class="text-lg font-light tracking-[-0.02em] mb-2">{event.title}</h2>
+          <p class="text-sm font-light opacity-65 leading-relaxed">{event.body}</p>
+        </section>
+      ))}
+    </div>
+
+    <section class="border border-base-300 bg-base-200/40 p-5 mt-10">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Reproduce</div>
+      <pre class="text-xs font-mono opacity-80 leading-relaxed overflow-x-auto"><code>{`mise run pipeline:zero 42 1 2000
 
 # → /tmp/kvm-bench/<run-id>/board.kicad_pcb (output)
 # → bench-results/<run-id>.json (structured result)`}</code></pre>
-      </section>
+    </section>
 
-      <nav class="border-t border-cyan-glow/20 pt-8 flex items-center justify-between font-mono text-[0.65rem] uppercase tracking-[0.3em] opacity-70">
-        <a href="/worklog/router-via-sites" class="hover:text-cyan-glow">← previous · router via sites</a>
-        <a href="/architecture" class="hover:text-cyan-glow">architecture →</a>
-      </nav>
-    </div>
-  </main>
+    <nav class="border-t border-base-300 mt-12 pt-6 flex items-center justify-between text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50">
+      <a href="/worklog/router-via-sites" class="hover:text-primary hover:opacity-100 transition-colors">← previous · router via sites</a>
+      <a href="/architecture" class="hover:text-primary hover:opacity-100 transition-colors">architecture →</a>
+    </nav>
+  </div>
 </Layout>

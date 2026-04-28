@@ -12,31 +12,65 @@
 
 Treat PCB design like software engineering. The user provides aesthetic direction and functional feedback. Everything else is automated. No manual KiCad steps except reviewing renders.
 
-## PCB Pipeline
+## PCB Pipeline (canonical: pure Rust, deterministic)
 
 ```
-gen_schematics.py → sync_netlist.py → layout_board.py → route_board.py → kicad-cli drc → kicad-cli render
-(circuit + constraints)  (sch→pcb nets)    (placement)       (routing)        (validation)     (output)
+TOML → DesignGraph → Rust placer → Rust router → kicad-cli DRC → board.kicad_pcb
+hardware/design/   crates/         crates/        crates/         /tmp/kvm-bench/
+kehvm.toml         designgraph     placer         router          <run-id>/
 ```
 
-All steps are scripted. `mise run kicad:build` runs the full pipeline end-to-end.
+The canonical pipeline is the **Rust pcb-pipeline binary** at
+`crates/pipeline/src/bin/pipeline.rs`. It runs from TOML to a fully-routed,
+DRC-validated PCB without touching any in-tree file. Run it via:
 
-- **`gen_schematics.py`** — generates all `.kicad_sch` files from Python; defines placement constraints via `kvm_constraints()`
-- **`sync_netlist.py`** — syncs pad-to-net assignments from schematic to PCB (no pcbnew needed)
-- **`layout_board.py`** — file-based PCB editor (`PCBEditor`); reads constraints, executes placement pipeline
-- **`run_routing_pipeline.py`** — multi-step routing: BGA fanout → diff pairs → power → single-ended → fallback
-- **`convergence.py`** — automatic placement↔routing↔DRC feedback loop
-- **`validate_board.py`** — programmatic DRC + overlap detection + renders
-- **`add_power_vias.py`** — per-GND-pad vias + power plane via drops (runs pre-routing)
+- `mise run pipeline:zero [SEED] [ROUNDS] [MAX_ITERS]` — zero-state benchmark.
+  Output PCB lands in `/tmp/kvm-bench/<run-id>/board.kicad_pcb`. Structured
+  result lands in `bench-results/<git_sha>-s<seed>-r<rounds>-i<iters>-<unix_ts>.json`.
+  Same TOML + same code + same seed = same numbers.
+- `mise run kicad:pipeline` — same binary, but writes the routed board into
+  `hardware/kvm-carrier.kicad_pcb` for in-tree development.
 
-## Rust Crates
+Current 0/0 baseline: `pipeline:zero 42 1 2000` → 0 shorts / 0 unconnected /
+17 vias / 43 traces in 665s on commit `c6469c2`.
 
-- **`crates/designgraph/`** — unified data model: TOML→DesignGraph→KiCad export. PyO3 bindings.
-- **`crates/router/`** — visibility-graph router with A* + congestion negotiation.
+### Rust crates
+
+- **`crates/designgraph/`** — unified data model: TOML → DesignGraph → KiCad
+  export. PyO3 bindings.
+- **`crates/placer/`** — analytical placer + canonical entry point used by the
+  pipeline binary.
+- **`crates/router/`** — visibility-graph router with 3D A* + Pathfinder
+  negotiated congestion + recursive shove with PNS-style legality + post-route
+  layer-transition via validator.
+- **`crates/pipeline/`** — orchestrator that runs N rounds of place→route→DRC
+  with per-round feedback weighting on failed nets.
 
 Build: `cargo build --workspace`
 Test: `cargo test --workspace`
-Python bindings: `cd crates/designgraph && maturin develop --features python` (use uv-managed Python)
+Python bindings: `cd crates/designgraph && maturin develop --features python`
+(use uv-managed Python).
+
+### Python scripts (legacy / supporting)
+
+The Python pipeline (`scripts/kicad/fast_loop.py` etc.) predates the Rust
+pipeline and is no longer the canonical entry point for benchmarks. It
+remains the fastest live-feedback iteration loop for placement
+experimentation. Other Python scripts:
+
+- **`scripts/kicad/gen_schematics.py`** — generates `.kicad_sch` files from
+  Python; legacy schematic generator.
+- **`scripts/kicad/sync_netlist.py`** — syncs pad-to-net assignments from
+  schematic to PCB (used by the Python pipelines).
+- **`scripts/kicad/layout_board.py`** — file-based placer used by
+  `fast_loop.py` (CPU/GPU PyTorch analytical).
+- **`scripts/kicad/validate_board.py`** — programmatic DRC + overlap detection.
+- **`scripts/kicad/add_cartouche.py`** — engineering cartouche on F.SilkS.
+- **`scripts/kicad/sexpr.py`** + **`scripts/kicad/pcb_editor.py`** — sexpr
+  parser + PCBEditor abstraction. **Always use these for KiCad-file
+  manipulation.** Never write a new regex over `.kicad_pcb` / `.kicad_sch` /
+  `.kicad_mod` content; see `scripts/kicad/tests/test_sexpr.py` and
+  `test_pcb_editor_*.py` for the migration tests.
 
 ## Key Files
 
@@ -49,18 +83,33 @@ Python bindings: `cd crates/designgraph && maturin develop --features python` (u
 
 ## Board Specifications
 
-- 120mm × 92mm, 4-layer
-- F.Cu / B.Cu: Signal routing + GND pour
-- In1.Cu: GND plane (solid copper)
-- In2.Cu: +3V3 plane
-- Per-GND-pad vias connect F.Cu pads to In1.Cu plane
+- 102.7mm × 91.4mm, **6-layer** (NOT 4 — older notes are stale)
+- Signal layers: **F.Cu, In1.Cu, B.Cu** (3 signal layers)
+- Plane layers: **In2.Cu:GND, In3.Cu:+3V3, In4.Cu:+1V2** (3 planes)
+- Stackup is declared in `hardware/design/kehvm.toml` `[board].stackup`
+- Per-GND-pad vias drop F.Cu pads to In2.Cu (the GND plane)
+- Diff-pair / high-speed signals can use any of the 3 signal layers; do
+  not assume only F.Cu/B.Cu are available when reasoning about layer
+  congestion or assignment
 
 ## Anti-Patterns — Do NOT
 
-- Use `pip` or `python3` directly — always `uv run` or `uv pip`
-- Hard-code pin positions — use `_extract_pin_positions()` from symbol library
-- Edit `.kicad_pcb` files manually — use `PCBEditor` or routing tools
-- Skip netlist sync after schematic changes — run `sync_netlist.py`
-- Use blanket GND stitching grids — use per-pad targeted vias
-- Run routing without pre-placing GND/power vias
-- Place labels without collision checking
+- Use `pip` or `python3` directly — always `uv run` or `uv pip`.
+- Hard-code pin positions — use `_extract_pin_positions()` from symbol
+  library.
+- **Regex KiCad sexprs.** For any structural reading or mutation of
+  `.kicad_pcb` / `.kicad_sch` / `.kicad_sym` / `.kicad_mod`, use
+  `scripts/kicad/sexpr.py` + `scripts/kicad/pcb_editor.py`. Indent-fragile
+  regex like `^\t\(footprint\b` will silently miss space-indented blocks;
+  property nesting like `(at 0 -1.5 0)` before the footprint's own
+  `(at X Y rot)` will trick "first match wins" extractors. The unit
+  tests under `scripts/kicad/tests/test_sexpr.py` and
+  `test_pcb_editor_*.py` document the trap classes.
+- Edit `.kicad_pcb` files manually — use `PCBEditor` or routing tools.
+- Skip netlist sync after schematic changes — run `sync_netlist.py`.
+- Use blanket GND stitching grids — use per-pad targeted vias.
+- Run routing without pre-placing GND/power vias.
+- Place labels without collision checking.
+- Benchmark by overwriting `hardware/kvm-carrier.kicad_pcb` in place.
+  Use `mise run pipeline:zero` so each run starts from nothing and
+  results don't drift across invocations.
