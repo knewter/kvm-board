@@ -275,6 +275,39 @@ def _coord_pair(a, b):
     return (ax, bx)
 
 
+def _extract_xy_pts(node) -> list[tuple[float, float]]:
+    """Walk a parsed (polygon (pts (xy x y) (xy x y) …)) node and return
+    a list of (x, y) tuples in mm. Returns [] if no pts are found.
+    """
+    from sexpr import Symbol
+    if not isinstance(node, list):
+        return []
+    pts: list[tuple[float, float]] = []
+    # Two shapes are common:
+    #   (polygon (pts (xy x y) ...))
+    #   (polygon (xy x y) (xy x y) ...)   — older form
+    for child in node[1:]:
+        if not isinstance(child, list) or not child:
+            continue
+        tag = child[0]
+        if not isinstance(tag, Symbol):
+            continue
+        if tag.name == "pts":
+            for p in child[1:]:
+                if not isinstance(p, list) or not p:
+                    continue
+                pt_tag = p[0]
+                if isinstance(pt_tag, Symbol) and pt_tag.name == "xy" and len(p) >= 3:
+                    px, py = _coord_pair(p[1], p[2])
+                    if px is not None:
+                        pts.append((px, py))
+        elif tag.name == "xy" and len(child) >= 3:
+            px, py = _coord_pair(child[1], child[2])
+            if px is not None:
+                pts.append((px, py))
+    return pts
+
+
 def _local_to_global(fp_x, fp_y, fp_rot_deg, lx, ly):
     """Transform local pad coordinates to global board coordinates."""
     rad = math.radians(-fp_rot_deg)  # negate — KiCad convention
@@ -654,43 +687,63 @@ class PCBEditor:
         return result
 
     def get_zones(self) -> list[ZoneProxy]:
-        """Parse all top-level (zone …) blocks."""
-        zones = []
-        for m in re.finditer(r'^\t\(zone\b', self._content, re.MULTILINE):
-            paren_start = self._content.index('(', m.start())
-            end = _find_matching_close(self._content, paren_start)
-            z_text = self._content[paren_start:end + 1]
+        """Parse all top-level (zone …) blocks via sexpr parser."""
+        from sexpr import Symbol, parse as parse_sexpr_typed
 
-            # Net — KiCad 10: (net "name"), KiCad <=9: (net id)
+        try:
+            tree = parse_sexpr_typed(self._content)
+        except ValueError:
+            return []
+        if not isinstance(tree, list):
+            return []
+
+        zones: list[ZoneProxy] = []
+        for node in tree:
+            if not isinstance(node, list) or not node:
+                continue
+            head = node[0]
+            if not isinstance(head, Symbol) or head.name != "zone":
+                continue
+
             net_name = ""
-            net_m = re.search(r'\(net_name\s+"([^"]*)"\)', z_text)
-            if net_m:
-                net_name = net_m.group(1)
-            else:
-                net_m2 = re.search(r'\(net\s+"([^"]+)"\)', z_text)
-                if net_m2:
-                    net_name = net_m2.group(1)
+            layer = ""
+            z_uuid = ""
+            clearance = 0.0
+            min_thick = 0.0
+            polygon: list[tuple[float, float]] = []
 
-            layer_m = re.search(r'\(layer\s+"([^"]+)"\)', z_text)
-            layer = layer_m.group(1) if layer_m else ""
-
-            uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', z_text)
-            z_uuid = uuid_m.group(1) if uuid_m else ""
-
-            clear_m = re.search(r'\(clearance\s+([\d.]+)\)', z_text)
-            clearance = float(clear_m.group(1)) if clear_m else 0.0
-
-            min_t_m = re.search(r'\(min_thickness\s+([\d.]+)\)', z_text)
-            min_thick = float(min_t_m.group(1)) if min_t_m else 0.0
-
-            # Outline polygon (first (polygon …) block only — skip filled_polygon)
-            polygon = []
-            poly_pos = z_text.find('(polygon')
-            if poly_pos >= 0:
-                poly_end = _find_matching_close(z_text, poly_pos)
-                poly_text = z_text[poly_pos:poly_end + 1]
-                for xy_m in re.finditer(r'\(xy\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', poly_text):
-                    polygon.append((float(xy_m.group(1)), float(xy_m.group(2))))
+            for child in node[1:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "net_name" and len(child) >= 2 and isinstance(child[1], str):
+                    net_name = child[1]
+                elif tag.name == "net" and len(child) >= 2 and isinstance(child[1], str) and not net_name:
+                    # KiCad 10: (net "name") — only used if net_name is absent.
+                    net_name = child[1]
+                elif tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                    layer = child[1]
+                elif tag.name == "uuid" and len(child) >= 2 and isinstance(child[1], str):
+                    z_uuid = child[1]
+                elif tag.name == "clearance" and len(child) >= 2:
+                    if isinstance(child[1], Symbol):
+                        try:
+                            clearance = float(child[1].name)
+                        except ValueError:
+                            pass
+                elif tag.name == "min_thickness" and len(child) >= 2:
+                    if isinstance(child[1], Symbol):
+                        try:
+                            min_thick = float(child[1].name)
+                        except ValueError:
+                            pass
+                elif tag.name == "polygon" and not polygon:
+                    # Outline polygon — first (polygon ...) only. Subsequent
+                    # (filled_polygon ...) is structurally a different tag,
+                    # so the prior `find('(polygon')` substring trap is gone.
+                    polygon = _extract_xy_pts(child)
 
             zones.append(ZoneProxy(
                 net_name=net_name,
@@ -703,28 +756,51 @@ class PCBEditor:
         return zones
 
     def get_text(self) -> list[TextProxy]:
-        """Parse all top-level (gr_text …) blocks."""
-        items = []
-        for m in re.finditer(r'^\t\(gr_text\s', self._content, re.MULTILINE):
-            paren_start = self._content.index('(', m.start())
-            end = _find_matching_close(self._content, paren_start)
-            t_text = self._content[paren_start:end + 1]
+        """Parse all top-level (gr_text …) blocks via sexpr parser."""
+        from sexpr import Symbol, parse as parse_sexpr_typed
 
-            # Text value — first quoted string after gr_text
-            val_m = re.search(r'\(gr_text\s+"([^"]*)"', t_text)
-            val = val_m.group(1) if val_m else ""
+        try:
+            tree = parse_sexpr_typed(self._content)
+        except ValueError:
+            return []
+        if not isinstance(tree, list):
+            return []
 
-            at_m = re.search(r'\(at\s+([\d.eE+-]+)\s+([\d.eE+-]+)', t_text)
-            x = float(at_m.group(1)) * 1e6 if at_m else 0
-            y = float(at_m.group(2)) * 1e6 if at_m else 0
+        items: list[TextProxy] = []
+        for node in tree:
+            if not isinstance(node, list) or not node:
+                continue
+            head = node[0]
+            if not isinstance(head, Symbol) or head.name != "gr_text":
+                continue
+            # (gr_text "value" (at x y [rot]) (layer "...") (uuid "..."))
+            val = ""
+            x = y = 0.0
+            layer = ""
+            t_uuid = ""
+            if len(node) >= 2 and isinstance(node[1], str):
+                val = node[1]
+            for child in node[2:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "at" and len(child) >= 3:
+                    ax, ay = _coord_pair(child[1], child[2])
+                    if ax is not None:
+                        x, y = ax, ay
+                elif tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                    layer = child[1]
+                elif tag.name == "uuid" and len(child) >= 2 and isinstance(child[1], str):
+                    t_uuid = child[1]
 
-            layer_m = re.search(r'\(layer\s+"([^"]+)"\)', t_text)
-            layer = layer_m.group(1) if layer_m else ""
-
-            uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', t_text)
-            t_uuid = uuid_m.group(1) if uuid_m else ""
-
-            items.append(TextProxy(value=val, position=_Vec2(x, y), layer=layer, _uuid=t_uuid))
+            items.append(TextProxy(
+                value=val,
+                position=_Vec2(x * 1e6, y * 1e6),
+                layer=layer,
+                _uuid=t_uuid,
+            ))
         return items
 
     def get_shapes(self) -> list[ShapeProxy]:
