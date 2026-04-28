@@ -4261,19 +4261,26 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // Snapshot of initial obstacles used to rebuild per pass.
     let initial_obstacles_vec: Vec<Obstacle> = initial_obstacles.to_vec();
 
-    // EXPERIMENT REVERTED: tried adding a hard inner-layer corridor
-    // reservation for filter-island nets (Obstacle::from_segment between
-    // their two endpoints, owned by the filter-island net so own-net
-    // filtering allows the island to route freely while foreign nets
-    // are forced around the corridor). Result: router timed out at 600s
-    // because AVDD33_FILT entered an unbounded component-patch retry
-    // loop — every via candidate failed hole-spacing against the
-    // GND stitching vias from add_power_vias, and the reservation
-    // changed the routing landscape such that the repair pipeline
-    // kept attempting alternatives that all hit the same hole-spacing
-    // wall. Real fix needs a max-retry budget on the repair loop AND
-    // a smarter reservation that respects the GND via field. Logged
-    // as future work for SOTA gap "Filtered Power Island Routing".
+    // EXPERIMENT REVERTED (2nd attempt): tried adding a hard inner-layer
+    // corridor reservation for filter-island nets again now that the
+    // retry budget prevents the timeout pathology. Result: 0/12/6
+    // unchanged because only ONE net on this board matches the
+    // is_filter_island_topology criteria (≤3 pins, ≤3mm span), and that
+    // one net wasn't failing to begin with.
+    //
+    // Critical finding: the nets I'd been calling "filter islands" on
+    // this board (AVDD12_FILT, AVDD33_FILT, PCKIN_FILT, REXT_PIN) are
+    // actually MULTI-PIN POWER RAILS with cross-board span:
+    //   AVDD12_FILT  5 pins, 21.5 mm span
+    //   AVDD33_FILT  5 pins, 20.6 mm span
+    //   PCKIN_FILT   2 pins, 11.0 mm span
+    //   REXT_PIN     2 pins, 10.0 mm span
+    //
+    // The "FILT" suffix means filtered supply (post-inductor), but the
+    // chip has multiple AVDD pins all sharing one filtered rail — so
+    // the net is a Steiner-tree problem across the BGA, not a 2-3mm
+    // discrete-to-IC island. Real fix is the multi-drop Steiner
+    // builder (SOTA gap #6).
 
     #[allow(unused_assignments)]
     let mut obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
@@ -12430,6 +12437,16 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
     const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
     const MAX_COMPONENT_PATCHES_PER_NET: usize = 3;
     const MAX_COMPONENT_PATCH_HOLE_RETRIES: usize = 4;
+    // Total A*-based candidate attempts (across all candidates × clearances ×
+    // hole-retries) for a single hint. The component-patch path is the
+    // most expensive routing surface — each call rebuilds the product
+    // graph with full pin-access oracle access-node injection, so a hint
+    // with many candidates that all hit hole-spacing rejection can spend
+    // ~10s per attempt. Cap the total at this budget to keep one
+    // pathological hint from spending the whole route timeout (observed
+    // empirically: AVDD33_FILT under hard filter-island reservation hit
+    // 200+ component-patch attempts in 600s before timing out).
+    const MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS: usize = 24;
 
     let mut outcome = NetComponentPatchOutcome::default();
     let mut patches_per_net = std::collections::HashMap::<String, usize>::new();
@@ -12451,8 +12468,16 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
         if candidates.is_empty() {
             continue;
         }
+        let mut total_attempts: usize = 0;
 
         for candidate in candidates {
+            if total_attempts >= MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS {
+                eprintln!(
+                    "  component-patch: {} hint exhausted budget ({} attempts) — abandoning further candidates",
+                    hint.net_name, total_attempts
+                );
+                break;
+            }
             let candidate_key = net_patch_candidate_key(&hint.net_name, &candidate);
             if rejected_candidates.contains(&candidate_key) {
                 continue;
@@ -12460,7 +12485,7 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
 
             let mut routed_patch = None;
             let mut rejected_hole_issue = None;
-            for patch_clearance in PATCH_CLEARANCE_PASSES {
+            'clearance_passes: for patch_clearance in PATCH_CLEARANCE_PASSES {
                 let mut obstacles = build_rescue_obstacles_with_physical_layers(
                     &hint.net_name,
                     result,
@@ -12471,6 +12496,10 @@ fn apply_net_component_patch_hints_excluding_with_physical_layers(
                 );
 
                 for _retry in 0..MAX_COMPONENT_PATCH_HOLE_RETRIES {
+                    total_attempts += 1;
+                    if total_attempts > MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS {
+                        break 'clearance_passes;
+                    }
                     let Some((route3d, vias)) = route_one_net_3d(
                         &hint.net_name,
                         candidate.a,
