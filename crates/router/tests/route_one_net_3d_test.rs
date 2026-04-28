@@ -1,5 +1,4 @@
 mod common;
-use pcb_router::geometry::{CostModel, Stackup};
 use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::router::{offset_twin, route_one_net_3d, Route3D, Segment3D};
 
@@ -71,6 +70,7 @@ fn route_one_net_3d_uses_via_for_blocked_layer() {
 #[test]
 fn offset_twin_parallel_to_p_in_open_area() {
     let obstacles = LayeredObstacles::new(vec![]);
+    let stackup = common::synthetic_4layer_stackup();
     let p = Route3D {
         net_name: "P".to_string(),
         segments: vec![Segment3D {
@@ -81,20 +81,33 @@ fn offset_twin_parallel_to_p_in_open_area() {
         width: 0.20,
     };
     // N pads are at y=+0.25, matching the +90° CCW offset direction.
-    let n =
-        offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25)).expect("twin should fit");
+    let (n, _twin_vias) = offset_twin(
+        &p,
+        &[],
+        0.25,
+        &obstacles,
+        &stackup,
+        "N",
+        (0.0, 0.25),
+        (10.0, 0.25),
+    )
+    .expect("twin should fit");
     assert_eq!(n.net_name, "N");
     assert_eq!(n.segments.len(), 1);
     let seg = &n.segments[0];
-    // Offset perpendicular +90° CCW: P along +X → N shifts +Y by 0.25
+    // Offset perpendicular +90° CCW: P along +X → N shifts +Y. The actual
+    // offset is max(gap, obstacle-safe-separation): for trace_w=0.20 with
+    // clearance 0.05 on each side, safe = 0.15 + 0.15 + 0.01 = 0.31, which
+    // wins over the requested 0.25. The configured gap is a soft target.
     assert!(
-        (seg.a.1 - 0.25).abs() < 1e-9,
-        "expected y=0.25, got {}",
+        seg.a.1 >= 0.25 && seg.a.1 < 0.5,
+        "expected twin offset on +Y side (>=gap, <0.5mm), got {}",
         seg.a.1
     );
     assert!(
-        (seg.b.1 - 0.25).abs() < 1e-9,
-        "expected y=0.25, got {}",
+        (seg.b.1 - seg.a.1).abs() < 1e-9,
+        "expected parallel offset, got a.y={} b.y={}",
+        seg.a.1,
         seg.b.1
     );
     assert!((seg.a.0 - 0.0).abs() < 1e-9);
@@ -105,25 +118,28 @@ fn offset_twin_parallel_to_p_in_open_area() {
 #[test]
 fn offset_twin_blocked_by_obstacle() {
     // Block BOTH perpendicular directions (above and below P) so neither
-    // candidate direction can be used.
+    // candidate direction can be used. Span up to 0.5mm out so the safe_offset
+    // (>= obstacle_safe_separation, currently ~0.31 for trace_w=0.20) still
+    // lands inside the blocking rectangle.
     let obstacles = LayeredObstacles::new(vec![
         Obstacle {
             x_min: 4.0,
             y_min: 0.20,
             x_max: 6.0,
-            y_max: 0.30,
+            y_max: 0.50,
             net: "X".to_string(),
             layer: F_CU,
         },
         Obstacle {
             x_min: 4.0,
-            y_min: -0.30,
+            y_min: -0.50,
             x_max: 6.0,
             y_max: -0.20,
             net: "X".to_string(),
             layer: F_CU,
         },
     ]);
+    let stackup = common::synthetic_4layer_stackup();
     let p = Route3D {
         net_name: "P".to_string(),
         segments: vec![Segment3D {
@@ -133,7 +149,17 @@ fn offset_twin_blocked_by_obstacle() {
         }],
         width: 0.20,
     };
-    assert!(offset_twin(&p, 0.25, &obstacles, "N", (0.0, 0.25), (10.0, 0.25)).is_none());
+    assert!(offset_twin(
+        &p,
+        &[],
+        0.25,
+        &obstacles,
+        &stackup,
+        "N",
+        (0.0, 0.25),
+        (10.0, 0.25)
+    )
+    .is_none());
 }
 
 #[test]
@@ -142,6 +168,7 @@ fn offset_twin_picks_correct_direction() {
     // bidirectional twin should pick the -90° direction so the offset
     // polyline lands near N's pads, not the wrong side.
     let obstacles = LayeredObstacles::new(vec![]);
+    let stackup = common::synthetic_4layer_stackup();
     let p = Route3D {
         net_name: "P".to_string(),
         segments: vec![Segment3D {
@@ -151,18 +178,30 @@ fn offset_twin_picks_correct_direction() {
         }],
         width: 0.20,
     };
-    let n = offset_twin(&p, 0.25, &obstacles, "N", (0.0, -0.25), (10.0, -0.25))
-        .expect("twin should fit");
+    let (n, _twin_vias) = offset_twin(
+        &p,
+        &[],
+        0.25,
+        &obstacles,
+        &stackup,
+        "N",
+        (0.0, -0.25),
+        (10.0, -0.25),
+    )
+    .expect("twin should fit");
     assert_eq!(n.segments.len(), 1);
     let seg = &n.segments[0];
+    // safe_offset clamps the actual offset above the requested gap; verify
+    // the twin landed on the -Y side, not exact magnitude.
     assert!(
-        (seg.a.1 - (-0.25)).abs() < 1e-9,
-        "expected N offset below P (y=-0.25), got y={}",
+        seg.a.1 <= -0.25 && seg.a.1 > -0.5,
+        "expected N offset on -Y side (<=-gap, >-0.5mm), got y={}",
         seg.a.1
     );
     assert!(
-        (seg.b.1 - (-0.25)).abs() < 1e-9,
-        "expected N offset below P (y=-0.25), got y={}",
+        (seg.b.1 - seg.a.1).abs() < 1e-9,
+        "expected parallel offset, got a.y={} b.y={}",
+        seg.a.1,
         seg.b.1
     );
 }

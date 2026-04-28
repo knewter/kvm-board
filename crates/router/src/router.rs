@@ -12954,7 +12954,13 @@ fn collect_net_pins(design: &DesignGraph) -> Vec<(String, Vec<Point>)> {
         for pin_ref in &net.pins {
             if let Some((comp_ref, _pin_name)) = parse_pin_ref(pin_ref) {
                 if let Some(pos) = placement.positions.get(comp_ref) {
-                    let point = Point::new(pos.x, pos.y);
+                    // Fallback path (no extracted pad positions): assume the
+                    // component is on F.Cu, which matches the placeholder
+                    // exporter (`(layer "F.Cu")` for every footprint). Without
+                    // a layer hint pad_layer() returns 255 (LAYER_ALL) and the
+                    // router treats the pin as PTH — overly permissive and
+                    // a contributor to orphan via emission.
+                    let point = Point::with_layer(pos.x, pos.y, 0);
                     if !pins.iter().any(|p: &Point| p.distance_to(&point) < 0.01) {
                         pins.push(point);
                     }

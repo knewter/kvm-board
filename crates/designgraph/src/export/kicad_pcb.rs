@@ -291,6 +291,13 @@ impl DesignGraph {
                 writeln!(s, "    (at {x:.4} {y:.4})").unwrap();
             }
             writeln!(s, "    (layer \"F.Cu\")").unwrap();
+            // Deterministic placeholder UUID derived from the component ref.
+            // The Python finalize step (embed_footprints_in_pcb) anchors by
+            // this UUID to locate each placeholder block; without it every
+            // footprint is silently skipped, finalize runs to "completion"
+            // with 0 pads embedded, and the pad extractor returns an empty
+            // map. Using ref_name as the seed keeps benchmark runs reproducible.
+            writeln!(s, "    (uuid \"fp-{}\")", ref_name).unwrap();
             writeln!(s, "    (property \"Reference\" \"{}\"", ref_name).unwrap();
             writeln!(s, "      (at 0 -2)").unwrap();
             writeln!(s, "      (layer \"F.SilkS\")").unwrap();
