@@ -100,55 +100,60 @@ def apply_model_overrides_to_pcb(
     pcb_path: str,
     model_overrides: dict[str, str] | None = None,
 ) -> int:
-    """Apply TOML-declared 3D model overrides to existing footprint blocks."""
+    """Apply TOML-declared 3D model overrides to existing footprint blocks.
+
+    Uses PCBEditor to enumerate footprints structurally (by reference)
+    and locate each footprint's source block by UUID. The model-block
+    rewrite itself stays as `replace_or_insert_model_block`, which does
+    bounded textual editing on the footprint block — no need to migrate
+    that to sexpr because it's a single-`(model …)` substitution and
+    the regex is well-anchored.
+    """
+    from pcb_editor import PCBEditor, _find_matching_close
+
     overrides = model_overrides if model_overrides is not None else load_model_overrides()
     if not overrides:
         return 0
 
-    with open(pcb_path) as f:
-        content = f.read()
+    editor = PCBEditor(pcb_path)
+    content = editor._content
+    fps_by_ref: dict[str, str] = {
+        fp.reference_field.text.value: fp._uuid for fp in editor.get_footprints()
+    }
 
-    updated = 0
-    result_parts = []
-    pos = 0
-
-    for match in re.finditer(r'[ \t]+\(footprint "([^"]+)"', content):
-        fp_start = match.start()
-
-        depth = 0
-        fp_end = fp_start
-        for i in range(fp_start, len(content)):
-            if content[i] == '(':
-                depth += 1
-            elif content[i] == ')':
-                depth -= 1
-                if depth == 0:
-                    fp_end = i + 1
-                    break
-
+    # Sort hits by file offset so single-pass surgery doesn't need
+    # multi-pass index updates.
+    edits: list[tuple[int, int, str]] = []
+    for ref, model in overrides.items():
+        uid = fps_by_ref.get(ref)
+        if not uid:
+            continue
+        uuid_pos = content.find(f'(uuid "{uid}")')
+        if uuid_pos < 0:
+            continue
+        fp_start = content.rfind("(footprint ", 0, uuid_pos)
+        if fp_start < 0:
+            continue
+        fp_end = _find_matching_close(content, fp_start) + 1
         block = content[fp_start:fp_end]
-        ref_match = re.search(r'(?:"Reference"|reference)\s+"([^"]+)"', block)
-        if not ref_match:
-            continue
-
-        ref = ref_match.group(1)
-        model = overrides.get(ref)
-        if not model:
-            continue
-
         new_block = replace_or_insert_model_block(block, model)
         if new_block != block:
-            result_parts.append(content[pos:fp_start])
-            result_parts.append(new_block)
-            pos = fp_end
-            updated += 1
+            edits.append((fp_start, fp_end, new_block))
 
-    if updated:
-        result_parts.append(content[pos:])
-        with open(pcb_path, "w") as f:
-            f.write("".join(result_parts))
+    if not edits:
+        return 0
 
-    return updated
+    edits.sort(key=lambda e: e[0])
+    out_parts: list[str] = []
+    cursor = 0
+    for start, end, new in edits:
+        out_parts.append(content[cursor:start])
+        out_parts.append(new)
+        cursor = end
+    out_parts.append(content[cursor:])
+    with open(pcb_path, "w") as f:
+        f.write("".join(out_parts))
+    return len(edits)
 
 
 def embed_footprints_in_pcb(
@@ -158,113 +163,130 @@ def embed_footprints_in_pcb(
     """Replace placeholder footprints with full library definitions.
 
     Preserves: position (at X Y R), Reference, Value, net assignments.
+
+    Iteration uses PCBEditor.get_footprints() so the placeholder check
+    (`fp._pads == []`), reference, value, and position come from the
+    parsed sexpr tree rather than the prior regex pile (which had a
+    `(at ...)` extractor vulnerable to picking up a property's nested
+    at instead of the footprint's own placement).
     """
-    with open(pcb_path) as f:
-        content = f.read()
+    from pcb_editor import PCBEditor, _find_matching_close
 
-    # Find all footprint blocks
+    editor = PCBEditor(pcb_path)
+    content = editor._content
+
+    # Plan all edits up-front so the file rewrite happens in a single
+    # pass. Spans are taken before any mutation; subsequent edits are
+    # offset by previously-applied length deltas.
+    edits: list[tuple[int, int, str]] = []
+    not_found: set[str] = set()
     embedded = 0
-    not_found = set()
-    result_parts = []
-    pos = 0
 
-    for match in re.finditer(r'[ \t]+\(footprint "([^"]+)"', content):
-        fp_name = match.group(1)
-        fp_start = match.start()
-
-        # Find end of this footprint block
-        depth = 0
-        fp_end = fp_start
-        for i in range(fp_start, len(content)):
-            if content[i] == '(':
-                depth += 1
-            elif content[i] == ')':
-                depth -= 1
-                if depth == 0:
-                    fp_end = i + 1
-                    break
-
-        old_block = content[fp_start:fp_end]
-
-        # Check if this is a placeholder (no pads) or already full
-        if '(pad ' in old_block:
-            continue  # Already has pads, skip
-
-        # Extract position, reference, value from placeholder
-        at_match = re.search(r'\(at ([\d.-]+) ([\d.-]+)(?: ([\d.-]+))?\)', old_block)
-        ref_match = re.search(r'(?:"Reference"|reference)\s+"([^"]+)"', old_block)
-        val_match = re.search(r'(?:"Value"|value)\s+"([^"]*)"', old_block)
-
-        if not at_match or not ref_match:
+    for fp in editor.get_footprints():
+        # A placeholder footprint has no pads — get_footprints returns
+        # _pads = [] in that case (it walks the parsed (pad …) children).
+        if fp._pads:
             continue
 
-        x, y = at_match.group(1), at_match.group(2)
-        rot = at_match.group(3) or "0"
-        ref = ref_match.group(1)
-        val = val_match.group(1) if val_match else ""
+        fp_name = fp._footprint_name
+        ref = fp.reference_field.text.value
+        x_str = _fmt_coord(fp.position.x_mm)
+        y_str = _fmt_coord(fp.position.y_mm)
+        rot_str = _fmt_coord(fp.orientation.degrees)
 
-        # Find the library footprint
+        # Value: PCBEditor doesn't currently expose property "Value", so
+        # pull it via a small structural scan of the footprint block.
+        # We anchor by UUID (set by the placeholder writer) and use
+        # _find_matching_close for span tracking.
+        if not fp._uuid:
+            continue
+        uuid_pos = content.find(f'(uuid "{fp._uuid}")')
+        if uuid_pos < 0:
+            continue
+        fp_start = content.rfind("(footprint ", 0, uuid_pos)
+        if fp_start < 0:
+            continue
+        fp_end = _find_matching_close(content, fp_start) + 1
+        old_block = content[fp_start:fp_end]
+        val = _extract_property_value(old_block, "Value")
+
         lib_path = find_footprint_file(fp_name)
         if not lib_path:
             not_found.add(fp_name)
             continue
 
-        # Read the library footprint
         template = read_footprint_template(lib_path)
 
-        # Modify the template:
-        # Library .kicad_mod files don't have (at X Y) — they define footprints
-        # at the origin. We need to INSERT position, layer, and update ref/value.
-
-        # 1. Insert (at X Y R) and (layer "F.Cu") after the opening (footprint "..." line
-        # The library file starts like: (footprint "name"\n  (version ...)\n
-        # We insert position after the first line.
+        # Customise the library template with this instance's data.
+        # The .kicad_mod regex substitutions remain — they're bounded
+        # one-shot replacements on a known well-formed library file
+        # (the property "Reference" / "Value" pattern is part of the
+        # documented .kicad_mod schema and won't appear elsewhere).
         first_newline = template.index("\n")
-        position_line = f'\n\t\t(at {x} {y} {rot})\n\t\t(layer "F.Cu")'
+        position_line = f'\n\t\t(at {x_str} {y_str} {rot_str})\n\t\t(layer "F.Cu")'
         template = template[:first_newline] + position_line + template[first_newline:]
-
-        # 2. Replace reference
         template = re.sub(
-            r'("Reference"\s+)"[^"]*"',
-            f'\\1"{ref}"',
-            template,
+            r'("Reference"\s+)"[^"]*"', f'\\1"{ref}"', template,
         )
         template = re.sub(
-            r'(reference\s+)"[^"]*"',
-            f'\\1"{ref}"',
-            template,
+            r'(reference\s+)"[^"]*"', f'\\1"{ref}"', template,
         )
-
-        # 3. Replace value
         if val:
             template = re.sub(
-                r'("Value"\s+)"[^"]*"',
-                f'\\1"{val}"',
-                template,
+                r'("Value"\s+)"[^"]*"', f'\\1"{val}"', template,
             )
-
-        # 4. Apply source-declared 3D model override before nesting.
         if model_overrides and ref in model_overrides:
             template = replace_or_insert_model_block(template, model_overrides[ref])
 
-        # 5. Add a leading tab for proper nesting
+        # Add a leading tab for proper nesting in the PCB file.
         template = "\t" + template.replace("\n", "\n\t").rstrip("\t")
-
-        # Replace the old block with the full footprint
-        result_parts.append(content[pos:fp_start])
-        result_parts.append(template)
-        pos = fp_end
+        edits.append((fp_start, fp_end, template))
         embedded += 1
 
-    result_parts.append(content[pos:])
-    content = "".join(result_parts)
-
-    with open(pcb_path, "w") as f:
-        f.write(content)
+    if edits:
+        edits.sort(key=lambda e: e[0])
+        out_parts: list[str] = []
+        cursor = 0
+        for start, end, new in edits:
+            out_parts.append(content[cursor:start])
+            out_parts.append(new)
+            cursor = end
+        out_parts.append(content[cursor:])
+        with open(pcb_path, "w") as f:
+            f.write("".join(out_parts))
 
     if not_found:
         print(f"  Not found in library: {', '.join(sorted(not_found))}")
     return embedded
+
+
+def _fmt_coord(value: float) -> str:
+    """Format a coordinate with up to 6 decimal places, trimming trailing
+    zeros. Matches the placeholder writer's expected style for at fields.
+    """
+    s = f"{value:.6f}".rstrip("0").rstrip(".")
+    return s if s else "0"
+
+
+def _extract_property_value(block: str, key: str) -> str:
+    """Find `(property "<key>" "<value>" …)` in a footprint block via sexpr
+    walk and return value, or empty string if missing.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+    try:
+        tree = parse_sexpr_typed(block)
+    except ValueError:
+        return ""
+    if not (isinstance(tree, list) and tree
+            and isinstance(tree[0], Symbol) and tree[0].name == "footprint"):
+        return ""
+    for child in tree[2:]:
+        if (isinstance(child, list) and len(child) >= 3
+                and isinstance(child[0], Symbol) and child[0].name == "property"
+                and isinstance(child[1], str) and child[1] == key
+                and isinstance(child[2], str)):
+            return child[2]
+    return ""
 
 
 def main():
