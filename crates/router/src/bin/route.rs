@@ -81,6 +81,15 @@ fn main() {
     let multilayer = args.iter().any(|a| a == "--multilayer");
     let mut config = RoutingConfig::default();
 
+    // Populate typed routing constraints from the DesignGraph (or use
+    // defaults if the TOML doesn't have a [routing_constraints] table) and
+    // apply env-var overrides on top so legacy benchmark sweeps still work.
+    config.constraints = design
+        .routing_constraints
+        .clone()
+        .unwrap_or_default()
+        .apply_env_overrides();
+
     // Use the TOML-declared stackup and padstack catalog as one coherent
     // runtime model. Mutating only the layer names on the synthetic default
     // leaves stale padstack indices behind and can export vias to missing

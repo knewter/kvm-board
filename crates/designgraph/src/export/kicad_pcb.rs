@@ -484,6 +484,7 @@ mod tests {
                 }],
             }),
             violations: vec![],
+            routing_constraints: None,
         }
     }
 
@@ -608,6 +609,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let pcb = dg.to_kicad_pcb();

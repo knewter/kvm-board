@@ -100,7 +100,11 @@ pub struct NetDef {
 /// Raw TOML structure for a constraints file.
 ///
 /// The real `constraints.toml` also contains `[board]` and `[routing]` sections.
-/// We capture `[board]` metadata and ignore `[routing]` (consumed by the routing pipeline).
+/// We capture `[board]` metadata and ignore the loosely-typed `[routing]`
+/// section (still used by the legacy routing pipeline). The newer typed
+/// `[routing_constraints]` section is parsed into `RoutingConstraints` and
+/// attached to the DesignGraph so the router can consult one source of
+/// truth instead of scattered env vars.
 #[derive(Debug, Deserialize)]
 pub struct ConstraintsToml {
     #[serde(default)]
@@ -115,9 +119,14 @@ pub struct ConstraintsToml {
     pub near: Vec<NearDef>,
     #[serde(default)]
     pub fixed: Vec<FixedDef>,
-    /// Routing config — consumed by the routing pipeline, not the DesignGraph.
+    /// Loosely-typed legacy routing config — consumed by the routing
+    /// pipeline as opaque TOML. Being phased out in favour of the typed
+    /// `routing_constraints` table.
     #[serde(default)]
     pub routing: Option<toml::Value>,
+    /// Typed routing-engine constraints. Empty means use defaults.
+    #[serde(default)]
+    pub routing_constraints: Option<crate::model::RoutingConstraints>,
 }
 
 /// Board metadata from the constraints file (name, revision, etc.).

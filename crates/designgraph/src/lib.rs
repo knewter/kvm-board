@@ -7,4 +7,8 @@ pub mod validate;
 #[cfg(feature = "python")]
 mod python;
 
-pub use model::DesignGraph;
+pub use model::{
+    Board, Component, Constraints, DesignGraph, DiffPairConstraints,
+    EndpointAccessConstraints, Net, NetClass, Placement, Routing, RoutingConstraints,
+    TopologyConstraints, ValidationConstraints, Violation,
+};

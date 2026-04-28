@@ -424,6 +424,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let count = dg.load_kicad_pcb_positions(&pcb_path).unwrap();
@@ -543,6 +544,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let count = dg.load_kicad_pcb_pad_nets(&pcb_path).unwrap();

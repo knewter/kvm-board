@@ -124,6 +124,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         }
     }
 

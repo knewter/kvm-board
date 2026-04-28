@@ -642,6 +642,7 @@ mod from_design_tests {
             placement: None,
             routing: None,
             violations: Vec::new(),
+            routing_constraints: None,
         }
     }
 

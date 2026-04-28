@@ -126,6 +126,7 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         placement: None,
         routing: None,
         violations: Vec::new(),
+        routing_constraints: None,
     })
 }
 
@@ -215,6 +216,9 @@ pub fn load_constraints(design: &mut DesignGraph, path: &Path) -> Result<(), Loa
     };
 
     design.constraints = Some(constraints);
+    if ct.routing_constraints.is_some() {
+        design.routing_constraints = ct.routing_constraints;
+    }
     Ok(())
 }
 

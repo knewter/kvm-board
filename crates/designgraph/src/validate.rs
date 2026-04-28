@@ -294,6 +294,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: Vec::new(),
+            routing_constraints: None,
         }
     }
 
@@ -433,6 +434,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: Vec::new(),
+            routing_constraints: None,
         };
         assert!(graph.validate().is_ok());
     }
@@ -460,6 +462,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: Vec::new(),
+            routing_constraints: None,
         };
         assert!(graph.validate().is_ok());
     }

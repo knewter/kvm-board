@@ -1,4 +1,4 @@
-use designgraph::DesignGraph;
+use designgraph::{DesignGraph, RoutingConstraints};
 
 use crate::astar_3d::{path_to_route, search_biased, ReferenceBias};
 use crate::geometry::{CostModel, Point, Stackup};
@@ -113,6 +113,15 @@ pub struct RoutingConfig {
     /// Previous-round unconnected endpoints as net-fragment evidence. These
     /// let the component patcher choose the nearest current-round fragments.
     pub net_component_patch_hints: Vec<NetComponentPatchHint>,
+    /// Typed routing constraints: pin-access oracle thresholds, diff-pair
+    /// coupling/twin gates, topology detector thresholds, validation gates.
+    /// Single source of truth for what was previously scattered across env
+    /// vars and hardcoded constants in router.rs. Defaults are sensible;
+    /// boards can override per-board via `[routing_constraints]` in their
+    /// constraints TOML; ad-hoc benchmark sweeps can still override at
+    /// runtime via the same env vars (applied on top of TOML defaults via
+    /// `RoutingConstraints::apply_env_overrides`).
+    pub constraints: designgraph::RoutingConstraints,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -239,6 +248,7 @@ impl Default for RoutingConfig {
             short_repair_hints: Vec::new(),
             direct_patch_hints: Vec::new(),
             net_component_patch_hints: Vec::new(),
+            constraints: designgraph::RoutingConstraints::default(),
         }
     }
 }
@@ -2759,6 +2769,11 @@ fn route_one_net_3d_with_locks_internal(
             stackup,
             src_endpoint_escape,
             tgt_endpoint_escape,
+            // TODO: thread config.constraints.endpoint_access.enabled through
+            // route_one_net_3d_with_locks_internal so this read site can
+            // consume the typed constraint instead of the env var. The
+            // current default (true) and the env-override path through
+            // apply_env_overrides keep the effective behaviour identical.
             std::env::var("ROUTER_ENDPOINT_ACCESS")
                 .map(|value| value != "0")
                 .unwrap_or(true),
@@ -4163,13 +4178,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         .iter()
         .map(|(p, n, _)| (n.clone(), p.clone()))
         .collect();
-    let diff_pair_coupling_enabled = std::env::var("DIFF_PAIR_COUPLING")
-        .map(|value| value != "0")
-        .unwrap_or(true);
-    let diff_pair_coupling_strength: f64 = std::env::var("DIFF_PAIR_COUPLING_STRENGTH")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0.35);
+    // Diff-pair coupling/strength sourced from RoutingConstraints
+    // (env-overridable via DIFF_PAIR_COUPLING / DIFF_PAIR_COUPLING_STRENGTH
+    // through apply_env_overrides).
+    let diff_pair_coupling_enabled = config.constraints.diff_pair.coupling_enabled;
+    let diff_pair_coupling_strength: f64 = config.constraints.diff_pair.coupling_strength;
     let hardening_guide_strength: f64 = std::env::var("ROUTER_HARDENING_GUIDE_STRENGTH")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -4692,9 +4705,9 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 // loop. Otherwise fall through to standard A*. Gated behind
                 // DIFF_PAIR_TWIN env var (default off).
                 let mut twin_was_committed = false;
-                let diff_pair_twin_enabled = std::env::var("DIFF_PAIR_TWIN")
-                    .map(|value| value != "0")
-                    .unwrap_or(false);
+                // Twin gate sourced from RoutingConstraints (env-overridable
+                // via DIFF_PAIR_TWIN through apply_env_overrides).
+                let diff_pair_twin_enabled = config.constraints.diff_pair.twin_enabled;
                 if diff_pair_twin_enabled {
                     if let Some((p_name, gap)) = diff_pair_gap.get(net_name).cloned() {
                         if let Some((p_route, p_vias)) = routed_p_nets.get(&p_name).cloned() {
@@ -8686,6 +8699,10 @@ fn rescue_proxy_score_guard_enabled() -> bool {
         .unwrap_or(false)
 }
 
+/// Backward-compatible wrapper for places where the routing config isn't
+/// in scope. Reads the env var directly; unmigrated call sites will pick
+/// up the same default behaviour. New code should consult
+/// `config.constraints.validation.rescue_geometry_validation` instead.
 fn rescue_geometry_validation_enabled() -> bool {
     std::env::var("KVM_RESCUE_GEOMETRY_VALIDATION")
         .map(|value| value != "0")
@@ -14365,6 +14382,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig::default();
@@ -14409,6 +14427,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let result = route_design(&design, &RoutingConfig::default());
@@ -14487,6 +14506,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
@@ -14535,6 +14555,7 @@ mod tests {
             placement: None,
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
@@ -14663,6 +14684,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         // Single-layer: the second net should still route (around the trace obstacle).
@@ -14842,6 +14864,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         // The gap between n1 (y=39.4) and n2 (y=40.6) is 1.2mm.
@@ -14989,6 +15012,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         // Single layer first: vert net must detour around all 5 traces
@@ -15141,6 +15165,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
@@ -15274,6 +15299,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
@@ -15429,6 +15455,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
@@ -15579,6 +15606,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
@@ -15779,6 +15807,7 @@ mod tests {
             placement: Some(Placement { positions }),
             routing: None,
             violations: vec![],
+            routing_constraints: None,
         };
 
         let config = RoutingConfig {
