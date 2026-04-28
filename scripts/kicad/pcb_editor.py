@@ -275,6 +275,52 @@ def _coord_pair(a, b):
     return (ax, bx)
 
 
+def _find_footprint_own_at_span(fp_block: str) -> tuple[int, int] | None:
+    """Return the byte (start, end) of the footprint's OWN `(at …)` node
+    inside `fp_block` — meaning the at sitting at depth 1 (a direct child
+    of the footprint), not the at of a property/pad/fp_text nested inside.
+
+    Returns None if no direct-child at exists.
+
+    Walks the text counting paren depth and skipping quoted strings (so
+    the depth count isn't fooled by '(' or ')' chars inside string
+    atoms). The footprint's outer `(footprint …` opens depth 1; a
+    direct-child `(at …` opens depth 2, after which we record its span.
+    """
+    depth = 0
+    i = 0
+    n = len(fp_block)
+    while i < n:
+        c = fp_block[i]
+        if c == '"':
+            # Skip a quoted string entirely
+            i += 1
+            while i < n and fp_block[i] != '"':
+                if fp_block[i] == '\\' and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            i += 1
+            continue
+        if c == '(':
+            # Look ahead for the tag (alpha + underscore + digit chars).
+            j = i + 1
+            while j < n and fp_block[j] not in " \t\n\r()\"":
+                j += 1
+            tag = fp_block[i + 1:j]
+            depth += 1
+            if depth == 2 and tag == "at":
+                close = _find_matching_close(fp_block, i)
+                return (i, close + 1)
+            i += 1
+        elif c == ')':
+            depth -= 1
+            i += 1
+        else:
+            i += 1
+    return None
+
+
 def _extract_xy_pts(node) -> list[tuple[float, float]]:
     """Walk a parsed (polygon (pts (xy x y) (xy x y) …)) node and return
     a list of (x, y) tuples in mm. Returns [] if no pts are found.
@@ -906,8 +952,17 @@ class PCBEditor:
     def update_items(self, items: list):
         """Update footprints' position and rotation in the file content.
 
-        Finds each footprint by UUID and rewrites its `(at X Y rot)` line.
-        After calling this, the internal cache is invalidated.
+        Locates each footprint by UUID (preferred) or by Reference
+        property, then rewrites its OWN direct-child `(at ...)` — not
+        the first `(at ...)` anywhere in the block, which would clobber
+        a property's nested at when the source declares the property
+        before the footprint's placement.
+
+        The actual at-locator is `_find_footprint_own_at_span`, a paren-
+        depth scan that returns the byte span of the at node sitting
+        at depth 1 (direct footprint child). The text replacement is
+        then surgical: only that span changes, surrounding formatting
+        is preserved exactly.
         """
         for item in items:
             if not isinstance(item, FootprintProxy):
@@ -917,61 +972,64 @@ class PCBEditor:
             new_y = item.position.y_mm
             new_rot = item.orientation.degrees
 
-            # Find the footprint block. Prefer UUIDs, but generated footprints
-            # such as MountingHole may not carry one; fall back to the unique
-            # Reference property in that case.
-            if target_uuid:
-                uuid_pattern = f'(uuid "{target_uuid}")'
-                uuid_pos = self._content.find(uuid_pattern)
-                if uuid_pos < 0:
-                    print(f"  WARNING: UUID {target_uuid} not found in PCB file")
-                    continue
-
-                fp_start = self._content.rfind('(footprint ', 0, uuid_pos)
-                if fp_start < 0:
-                    continue
-                fp_end = _find_matching_close(self._content, fp_start)
-            else:
-                ref = re.escape(item.reference_field.text.value)
-                ref_pattern = re.compile(rf'\(property\s+"Reference"\s+"{ref}"')
-                fp_start = -1
-                fp_end = -1
-                search_from = 0
-                while True:
-                    fp_start = self._content.find('(footprint ', search_from)
-                    if fp_start < 0:
-                        break
-                    fp_end = _find_matching_close(self._content, fp_start)
-                    fp_block = self._content[fp_start:fp_end + 1]
-                    if ref_pattern.search(fp_block):
-                        break
-                    search_from = fp_end + 1
-                if fp_start < 0 or fp_end < 0:
-                    print(f"  WARNING: footprint ref {item.reference_field.text.value} not found")
-                    continue
-
-            fp_block = self._content[fp_start:fp_end + 1]
-
-            # The footprint-level (at ...) comes before any (pad or (property
-            # Find lines starting with \t\t(at  after the first line
-            at_m = re.search(r'(\n\s*\(at\s+[\d.eE+-]+\s+[\d.eE+-]+(?:\s+[\d.eE+-]+)?\))', fp_block)
-            if not at_m:
+            fp_start, fp_end = self._find_footprint_block(item)
+            if fp_start < 0:
                 continue
 
-            old_at = at_m.group(1)
-            # Build replacement — include rotation only if non-zero
-            if abs(new_rot) < 0.001:
-                new_at = f"\n\t\t(at {new_x:.6g} {new_y:.6g})"
-            else:
-                new_at = f"\n\t\t(at {new_x:.6g} {new_y:.6g} {new_rot:.6g})"
+            fp_block = self._content[fp_start:fp_end + 1]
+            at_span = _find_footprint_own_at_span(fp_block)
+            if at_span is None:
+                continue
+            at_start, at_end = at_span
 
-            if old_at != new_at:
-                # Replace only the first (at ...) in this footprint block
-                new_block = fp_block[:at_m.start()] + new_at + fp_block[at_m.end():]
-                self._content = self._content[:fp_start] + new_block + self._content[fp_end + 1:]
+            if abs(new_rot) < 0.001:
+                new_at_text = f"(at {new_x:.6g} {new_y:.6g})"
+            else:
+                new_at_text = f"(at {new_x:.6g} {new_y:.6g} {new_rot:.6g})"
+
+            old_at_text = fp_block[at_start:at_end]
+            if old_at_text == new_at_text:
+                continue
+            new_block = fp_block[:at_start] + new_at_text + fp_block[at_end:]
+            self._content = (
+                self._content[:fp_start] + new_block + self._content[fp_end + 1:]
+            )
 
         # Invalidate cache
         self._footprints = None
+
+    def _find_footprint_block(self, item: FootprintProxy) -> tuple[int, int]:
+        """Return (fp_start, fp_end) byte span of the footprint block in the
+        source. Returns (-1, -1) if not found.
+        """
+        target_uuid = item._uuid
+        if target_uuid:
+            uuid_pattern = f'(uuid "{target_uuid}")'
+            uuid_pos = self._content.find(uuid_pattern)
+            if uuid_pos < 0:
+                print(f"  WARNING: UUID {target_uuid} not found in PCB file")
+                return (-1, -1)
+            fp_start = self._content.rfind('(footprint ', 0, uuid_pos)
+            if fp_start < 0:
+                return (-1, -1)
+            fp_end = _find_matching_close(self._content, fp_start)
+            return (fp_start, fp_end)
+
+        # Fallback: find by Reference property — match the literal target
+        # block via a structural scan, not regex-on-arbitrary-content.
+        target_ref = item.reference_field.text.value
+        target_block = f'(property "Reference" "{target_ref}"'
+        search_from = 0
+        while True:
+            fp_start = self._content.find('(footprint ', search_from)
+            if fp_start < 0:
+                break
+            fp_end = _find_matching_close(self._content, fp_start)
+            if target_block in self._content[fp_start:fp_end + 1]:
+                return (fp_start, fp_end)
+            search_from = fp_end + 1
+        print(f"  WARNING: footprint ref {target_ref} not found")
+        return (-1, -1)
 
     def create_items(self, items: list):
         """Append S-expression blocks to the PCB file (before the last `)`)."""
