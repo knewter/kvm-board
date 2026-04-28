@@ -285,18 +285,26 @@ def phase_1_board_outline(board, cfg):
         print(f"  Removed {len(existing)} existing Edge.Cuts shape(s)")
 
     import uuid as _uuid
-    ox, oy = cfg.origin_x, cfg.origin_y
-    x2, y2 = ox + cfg.width, oy + cfg.height
+    # Edge.Cuts is written in LOCAL board coordinates (origin at 0,0).
+    # cfg.origin_x/y is the page-centering offset used for layout / render
+    # framing, not part of the board's coordinate system. Footprint
+    # placements elsewhere in this file all use (0,0)..(width,height)
+    # local coords too, so the outline must match. Earlier code wrote
+    # the rect at (cfg.origin_x, cfg.origin_y) → (origin+w, origin+h),
+    # producing the phantom outline visible offset by the page-centering
+    # vector when the prior Edge.Cuts wasn't fully cleared (see
+    # cycles 2+3 of the sexpr migration which fixed get_shapes /
+    # remove_items so the cleanup actually catches space-indented lines).
     sexp = f'''\t(gr_rect
-\t\t(start {ox:.6f} {oy:.6f})
-\t\t(end {x2:.6f} {y2:.6f})
+\t\t(start 0.000000 0.000000)
+\t\t(end {cfg.width:.6f} {cfg.height:.6f})
 \t\t(stroke (width 0.05) (type default))
 \t\t(fill none)
 \t\t(layer "Edge.Cuts")
 \t\t(uuid "{_uuid.uuid4()}")
 \t)'''
     board.create_items_raw(sexp)
-    print(f"  Board outline: {cfg.width}x{cfg.height}mm at ({cfg.origin_x}, {cfg.origin_y})")
+    print(f"  Board outline: {cfg.width}x{cfg.height}mm")
 
 
 def phase_2_read_geometry(board, fp_lookup, cfg):
