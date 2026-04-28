@@ -87,7 +87,20 @@ def crop_content(content: str, width: float, height: float, anchor_x: str, ancho
 
     def shift_block(kind: str, text: str) -> str:
         if kind == "footprint":
-            return re.sub(r"(\(at\s+)([-+0-9.eE]+)\s+([-+0-9.eE]+)", shift_pair, text, count=1)
+            # Locate the footprint's OWN (at …) — at depth 1, not nested
+            # inside a property/pad — so we don't move local-coord text
+            # anchors when shifting the footprint's placement.
+            from pcb_editor import _find_footprint_own_at_span
+            span = _find_footprint_own_at_span(text)
+            if span is None:
+                return text
+            at_start, at_end = span
+            at_text = text[at_start:at_end]
+            shifted = re.sub(
+                r"(\(at\s+)([-+0-9.eE]+)\s+([-+0-9.eE]+)",
+                shift_pair, at_text, count=1,
+            )
+            return text[:at_start] + shifted + text[at_end:]
         if kind == "segment":
             text = re.sub(r"(\(start\s+)([-+0-9.eE]+)\s+([-+0-9.eE]+)", shift_pair, text)
             return re.sub(r"(\(end\s+)([-+0-9.eE]+)\s+([-+0-9.eE]+)", shift_pair, text)
