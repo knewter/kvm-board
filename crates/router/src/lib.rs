@@ -3,6 +3,7 @@ pub mod congestion;
 pub mod debug_viz;
 pub mod dense_package;
 pub mod geometry;
+pub mod mst;
 pub mod net_route;
 pub mod obstacles;
 pub mod placer;
