@@ -31,8 +31,17 @@ DRC-validated PCB without touching any in-tree file. Run it via:
 - `mise run kicad:pipeline` — same binary, but writes the routed board into
   `hardware/kvm-carrier.kicad_pcb` for in-tree development.
 
-Current 0/0 baseline: `pipeline:zero 42 1 2000` → 0 shorts / 0 unconnected /
-17 vias / 43 traces in 665s on commit `c6469c2`.
+Current real baseline: `pipeline:zero 42 1 2000` → 0 shorts / 10 unconnected /
+203 vias / 201 routes in 752s on commit `d722830`.
+
+(The previous "0/0 / 17 vias / 43 traces" baseline at `c6469c2` was a
+phantom: the placeholder PCB exporter wasn't emitting `(uuid …)` per
+footprint, so `embed_footprints_in_pcb` skipped every footprint and the
+finalized PCB had **0 pads in the file** — KiCad's DRC reported 0
+unconnected because there was nothing to be unconnected. The
+post-route validator inserted vias on top of routes that connected
+component centers, not real pads. Fixed in `d722830`; real baseline is
+now 0S/10U with 203 real vias on real pads.)
 
 ### Rust crates
 

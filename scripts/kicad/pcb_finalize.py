@@ -314,6 +314,20 @@ def main():
         after = f.read().count("(pad ")
     print(f"  Pads: {before} → {after}")
 
+    # Phantom-PCB guard: if embed_footprints_in_pcb silently skips every
+    # footprint (as happened when the placeholder exporter forgot to emit
+    # UUIDs), `after` stays 0 and the entire downstream pipeline still
+    # runs to "completion" with 0/0 DRC because there are no pads to be
+    # unconnected. Fail loudly here so this regression class gets caught
+    # on the first run, not weeks later.
+    if after == 0 and before == 0:
+        raise SystemExit(
+            f"FATAL: finalize embedded 0 pads (started with 0). "
+            f"Either the placeholder exporter is broken (missing UUIDs?) "
+            f"or every footprint is a placeholder with no library hit. "
+            f"Refusing to produce a phantom PCB."
+        )
+
     # 2. Sync pad nets from TOML
     print("  Step 2: Syncing pad nets...")
     pin_to_net = extract_netlist_from_toml(design_path)

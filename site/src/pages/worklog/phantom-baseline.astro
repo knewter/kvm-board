@@ -1,0 +1,107 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const events = [
+  {
+    label: 'Investigated',
+    title: 'Three latent issues flagged by the upstream router via investigation',
+    body:
+      'A background agent traced why the router was emitting layer transitions without vias. It surfaced three loose ends to clean up: (1) route_one_net_3d_test.rs had pre-existing compile errors from offset_twin signature drift; (2) collect_net_pins fell back to component centers with layer=None, which the router treats as PTH (any layer); (3) extract_pads.py produced an empty pad map for some runs. We started with #3 because it was the most concrete.',
+  },
+  {
+    label: 'Reproduced',
+    title: 'extract_pads.py returns 0 routable nets despite a finalized PCB',
+    body:
+      'On a recent /tmp/kvm-bench run, board.pad_positions.json had 0 routable nets, 0 obstacle entries, and 2 metadata keys. Re-ran extract_pads.py manually against the same PCB: same result. Counted (pad ...) blocks in the .kicad_pcb itself — zero. The PCB had 57 footprints but no pads at all. extract_pads.py was working correctly; there was nothing to extract.',
+  },
+  {
+    label: 'Diagnosed',
+    title: 'embed_footprints_in_pcb skipped every placeholder',
+    body:
+      'pcb_finalize.py runs embed_footprints_in_pcb to swap each placeholder footprint for a full library definition (with pads). Inside that function: `if not fp._uuid: continue`. The placeholder PCB had 14 (uuid …) entries — but every one of them belonged to a cartouche on F.SilkS, not a footprint. Zero footprints had UUIDs, so the embed loop skipped every single footprint silently. Finalize ran to "completion" reporting "Embedded 0 footprints" but no one was reading that line.',
+  },
+  {
+    label: 'Root cause',
+    title: 'kicad_pcb.rs export wrote no UUID per footprint',
+    body:
+      'crates/designgraph/src/export/kicad_pcb.rs:write_footprints emits the placeholder block (footprint name, position, layer, Reference, Value) but never a (uuid …) line. The Python finalize step was anchored to a UUID that the Rust exporter never wrote. This had been the case the entire time the "0/0 baseline" was being celebrated.',
+  },
+  {
+    label: 'Fixed',
+    title: 'Emit deterministic fp-<ref> UUIDs in the placeholder exporter',
+    body:
+      'Added one line to write_footprints to emit (uuid "fp-<ref>") per footprint. Deterministic — same TOML + same code + same seed = same UUIDs, so benchmark reproducibility is preserved. Verified end-to-end: pipeline:zero 42 1 200 went from 0 pads in the finalized PCB to 302 pads embedded; pad_positions.json grew from 0/0 routable nets to 43 routable + 71 obstacle entries.',
+  },
+  {
+    label: 'Disturbing',
+    title: 'The 0/0 baseline never existed — the PCB had no pads',
+    body:
+      'Re-ran pipeline:zero 42 1 2000 on the post-fix code. Result: 0 shorts / 10 unconnected / 203 vias / 201 routes in 752s. The previous "0/0 / 17 vias / 43 traces / 665s" was the score of a router connecting component centers on a PCB that contained no pads. KiCad\'s DRC reported 0 unconnected because there were no pads to be unconnected. The post-route via validator inserted vias to bridge layer transitions in routes that were not connecting anything physical.',
+  },
+  {
+    label: 'Lesson',
+    title: 'A clean DRC on an empty PCB is the same shape as a clean DRC on a routed PCB',
+    body:
+      'The yardstick for "is the design routed?" needs to look at the PCB, not just the DRC report. We were checking DRC.json for shorts/unconnected and counting traces and vias. None of those numbers tell you whether the pads exist. Adding a finalize-pad-count assertion (or just panicking when embed_footprints_in_pcb returns 0) would have caught this on the first phantom run instead of two weeks in. Going to bake that check in next.',
+  },
+];
+---
+
+<Layout title="Phantom baseline — the 0/0 PCB had no pads">
+  <div class="max-w-[860px] mx-auto px-6 pt-12 pb-24">
+    <a href="/architecture" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-colors">
+      ← Architecture
+    </a>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mt-8 mb-3">Worklog · 2026-04-28</div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.15] mb-4">The "0/0 baseline" was<br/>routing component centers.</h1>
+    <p class="text-sm font-light opacity-65 leading-relaxed max-w-[720px] mb-8">
+      A missing UUID in the placeholder exporter caused finalize to skip every footprint.
+      The PCB had 0 pads. KiCad's DRC reported 0 unconnected because there was nothing to be
+      unconnected. The real baseline, with embedded pads, is 0 shorts / 10 unconnected.
+    </p>
+
+    <div class="grid grid-cols-3 gap-4 mt-6 mb-10">
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Phantom 0/0</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em]">17 vias</div>
+        <div class="text-xs opacity-60 mt-1">on a PCB with 0 pads</div>
+      </div>
+      <div class="border border-primary/50 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/80 mb-1">Real 0/10</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em] text-primary">203 vias</div>
+        <div class="text-xs opacity-60 mt-1">302 real pads embedded</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Wall-clock</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em]">752s</div>
+        <div class="text-xs opacity-60 mt-1">seed 42, 1 round, 2000 placer iters</div>
+      </div>
+    </div>
+
+    <div class="space-y-3 mt-8">
+      {events.map((event) => (
+        <section class="border-l-2 border-primary/50 bg-base-100 pl-4 py-3">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70 mb-1">{event.label}</div>
+          <h2 class="text-lg font-light tracking-[-0.02em] mb-2">{event.title}</h2>
+          <p class="text-sm font-light opacity-65 leading-relaxed">{event.body}</p>
+        </section>
+      ))}
+    </div>
+
+    <section class="border border-base-300 bg-base-200/40 p-5 mt-10">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Reproduce</div>
+      <pre class="text-xs font-mono opacity-80 leading-relaxed overflow-x-auto"><code>{`mise run pipeline:zero 42 1 2000
+
+# Real baseline (commit d722830):
+#   201 routes, 203 vias, 0S/10U, 752s
+# pad_positions.json: 43 routable nets, 71 obstacles, 73 metadata keys
+# Embedded pads in /tmp/kvm-bench/<run-id>/board.kicad_pcb: 302`}</code></pre>
+    </section>
+
+    <nav class="border-t border-base-300 mt-12 pt-6 flex items-center justify-between text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50">
+      <a href="/worklog/zero-state-baseline" class="hover:text-primary hover:opacity-100 transition-colors">← previous · zero-state baseline</a>
+      <a href="/architecture" class="hover:text-primary hover:opacity-100 transition-colors">architecture →</a>
+    </nav>
+  </div>
+</Layout>
