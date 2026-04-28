@@ -3292,7 +3292,9 @@ fn endpoint_free_distance_along_dir(
                 // the concern of the obstacle model during A*, not the
                 // pad-access decision. Pad obstacles use the
                 // `__pad_obstacle__` sentinel net prefix.
-                if !obs.net.starts_with("__pad_obstacle__") {
+                if !obs.net.starts_with("__pad_obstacle__")
+                    && !obs.net.starts_with("__pth_obstacle__")
+                {
                     continue;
                 }
                 if obs.contains(x, y) {
@@ -3310,6 +3312,65 @@ fn endpoint_free_distance_along_dir(
         }
     }
     nearest_blocker
+}
+
+/// Lightweight precheck: does this endpoint sit in a row of foreign-net
+/// pads (connector / header geometry)? Used at the access-node-injection
+/// gate to ensure row-aware filtering runs even on dense PTH endpoints
+/// that already have plenty of natural layer edges.
+fn endpoint_is_in_foreign_row(
+    obstacles: &LayeredObstacles,
+    net_name: &str,
+    ep_x: f64,
+    ep_y: f64,
+    num_layers: usize,
+) -> bool {
+    use crate::obstacles::LAYER_ALL;
+    const NEIGHBOR_RADIUS_MM: f64 = 3.0;
+    const COLLINEARITY_THRESHOLD: f64 = 4.0;
+
+    let mut neighbour_offsets: Vec<(f64, f64)> = Vec::new();
+    for layer in 0..=num_layers {
+        let layer_u8 = if layer == num_layers {
+            LAYER_ALL
+        } else {
+            layer as u8
+        };
+        for obs in obstacles.iter_on_layer(layer_u8) {
+            if obs.net == net_name {
+                continue;
+            }
+            if !obs.net.starts_with("__pad_obstacle__") {
+                continue;
+            }
+            let cx = (obs.x_min + obs.x_max) * 0.5;
+            let cy = (obs.y_min + obs.y_max) * 0.5;
+            let dx = cx - ep_x;
+            let dy = cy - ep_y;
+            let d_sq = dx * dx + dy * dy;
+            if d_sq <= NEIGHBOR_RADIUS_MM * NEIGHBOR_RADIUS_MM && d_sq > 1e-6 {
+                neighbour_offsets.push((dx, dy));
+            }
+        }
+    }
+    // Connector rows have 2-4 neighbours within a few mm; BGA pads have
+    // 5+ in a 2D grid. Excluding the dense case prevents row-axis
+    // detection from over-restricting BGA escape routes (which legitimately
+    // need many access directions, not just perpendicular to one row).
+    if neighbour_offsets.len() < 2 || neighbour_offsets.len() > 4 {
+        return false;
+    }
+    let (mut sxx, mut syy, mut sxy) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for &(dx, dy) in &neighbour_offsets {
+        sxx += dx * dx;
+        syy += dy * dy;
+        sxy += dx * dy;
+    }
+    let trace = sxx + syy;
+    let disc = ((sxx - syy).powi(2) + 4.0 * sxy * sxy).max(0.0).sqrt();
+    let lam_major = (trace + disc) * 0.5;
+    let lam_minor = (trace - disc) * 0.5;
+    lam_major > 0.0 && lam_minor > 0.0 && lam_major / lam_minor.max(1e-9) >= COLLINEARITY_THRESHOLD
 }
 
 fn inject_endpoint_access_nodes(
@@ -3377,6 +3438,95 @@ fn inject_endpoint_access_nodes(
         );
     }
 
+    // Connector-row detection. If two or more foreign-net pads sit close to
+    // this endpoint and lie roughly collinear, this is a connector or
+    // header pin. Any access direction that runs ALONG the row would force
+    // an approach trace through the neighbouring pads, even when the
+    // access node itself is technically clear. Restrict access directions
+    // to those whose component perpendicular to the row dominates.
+    //
+    // Detection: PCA on the offset vectors of foreign-net __pad_obstacle__
+    // entries within NEIGHBOR_RADIUS_MM. If the principal eigenvector is
+    // strong enough (variance ratio > collinearity threshold), it's a row.
+    const NEIGHBOR_RADIUS_MM: f64 = 3.0;
+    const COLLINEARITY_THRESHOLD: f64 = 4.0; // major-axis variance >= 4x minor
+    const ROW_PROJECTION_LIMIT: f64 = 0.6; // |dot| <= 0.6 → mostly perpendicular
+    let row_axis: Option<(f64, f64)> = {
+        use crate::obstacles::LAYER_ALL;
+        let mut neighbour_offsets: Vec<(f64, f64)> = Vec::new();
+        for layer in 0..=num_layers {
+            let layer_u8 = if layer == num_layers {
+                LAYER_ALL
+            } else {
+                layer as u8
+            };
+            for obs in obstacles.iter_on_layer(layer_u8) {
+                if obs.net == net_name {
+                    continue;
+                }
+                if !obs.net.starts_with("__pad_obstacle__")
+                    && !obs.net.starts_with("__pth_obstacle__")
+                {
+                    continue;
+                }
+                let cx = (obs.x_min + obs.x_max) * 0.5;
+                let cy = (obs.y_min + obs.y_max) * 0.5;
+                let dx = cx - ep_pos.x;
+                let dy = cy - ep_pos.y;
+                let d_sq = dx * dx + dy * dy;
+                if d_sq <= NEIGHBOR_RADIUS_MM * NEIGHBOR_RADIUS_MM && d_sq > 1e-6 {
+                    neighbour_offsets.push((dx, dy));
+                }
+            }
+        }
+        if neighbour_offsets.len() < 2 || neighbour_offsets.len() > 4 {
+            None
+        } else {
+            // 2x2 covariance matrix of neighbour offsets (mean-centred is
+            // not necessary because we want the row PASSING THROUGH this
+            // pad, so origin is the natural centre).
+            let (mut sxx, mut syy, mut sxy) = (0.0_f64, 0.0_f64, 0.0_f64);
+            for &(dx, dy) in &neighbour_offsets {
+                sxx += dx * dx;
+                syy += dy * dy;
+                sxy += dx * dy;
+            }
+            // Eigenvalues of [[sxx,sxy],[sxy,syy]]: (trace ± sqrt(disc)) / 2
+            let trace = sxx + syy;
+            let disc = ((sxx - syy).powi(2) + 4.0 * sxy * sxy).max(0.0).sqrt();
+            let lam_major = (trace + disc) * 0.5;
+            let lam_minor = (trace - disc) * 0.5;
+            if lam_major <= 0.0 || lam_minor <= 0.0
+                || lam_major / lam_minor.max(1e-9) < COLLINEARITY_THRESHOLD
+            {
+                None
+            } else {
+                // Major eigenvector. For [[a,b],[b,c]] with eigenvalue lam,
+                // (a-lam, b)·v = 0 → v ∝ (b, lam-a) (when b != 0), or
+                // (1, 0) if matrix is already diagonal and a is the larger.
+                let (vx, vy) = if sxy.abs() > 1e-9 {
+                    let mut vx = sxy;
+                    let mut vy = lam_major - sxx;
+                    let n = (vx * vx + vy * vy).sqrt().max(1e-12);
+                    vx /= n;
+                    vy /= n;
+                    (vx, vy)
+                } else if sxx >= syy {
+                    (1.0_f64, 0.0)
+                } else {
+                    (0.0, 1.0_f64)
+                };
+                Some((vx, vy))
+            }
+        }
+    };
+    if let Some((rx, ry)) = row_axis {
+        eprintln!(
+            "    pin-access oracle: {} endpoint {} detected row axis ({:.2},{:.2}) — restricting access to perpendicular directions",
+            net_name, endpoint, rx, ry
+        );
+    }
+
     for radius in ACCESS_RADII_MM {
         for (dir_i, (dx, dy)) in ACCESS_DIRS.iter().copied().enumerate() {
             // Oracle filter: refuse a candidate that would sit beyond this
@@ -3384,6 +3534,18 @@ fn inject_endpoint_access_nodes(
             // body itself doesn't intrude on the foreign pad).
             if radius >= free_dist[dir_i] - SAFETY_MARGIN_MM {
                 continue;
+            }
+            // Connector-row filter: when this endpoint is in a row of
+            // foreign pads (e.g. J5 header signal pin between adjacent
+            // GND pins), reject access directions that run ALONG the row.
+            // An access node along the row is technically clear at its
+            // own position, but ANY approach trace from middle-board to
+            // it must cross neighbouring pads. Restrict to perpendicular.
+            if let Some((rx, ry)) = row_axis {
+                let proj = (dx * rx + dy * ry).abs();
+                if proj > ROW_PROJECTION_LIMIT {
+                    continue;
+                }
             }
             let p = Point::new(ep_pos.x + dx * radius, ep_pos.y + dy * radius);
             let key = (
@@ -3706,7 +3868,16 @@ fn inject_endpoint_pad_escape(
             }
         }
 
-        if endpoint_access_enabled && endpoint_total_layer_edges(graph, endpoint) < 4 {
+        // Inject access nodes when (a) the endpoint has too few existing
+        // layer edges (the original "starved BGA" trigger) OR (b) the
+        // endpoint is in a foreign-pad row (connector / header), where
+        // the row-aware constraint inside inject_endpoint_access_nodes
+        // adds perpendicular escape alternatives that the natural VG
+        // edges (which freely cross neighbour pads) lack.
+        if endpoint_access_enabled
+            && (endpoint_total_layer_edges(graph, endpoint) < 4
+                || endpoint_is_in_foreign_row(obstacles, net_name, ep_pos.x, ep_pos.y, num_layers))
+        {
             let access_nodes =
                 inject_endpoint_access_nodes(graph, cost_model, obstacles, net_name, endpoint);
             if access_nodes > 0 {
