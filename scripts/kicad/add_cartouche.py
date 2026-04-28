@@ -26,7 +26,6 @@ Defaults:
 After running, re-render with scripts/kicad/render_to.sh.
 """
 import argparse
-import re
 import sys
 import uuid
 from pathlib import Path
@@ -75,21 +74,67 @@ def strip_existing_cartouche(text: str) -> str:
 
 
 def board_extents(text: str) -> tuple[float, float, float, float]:
+    """Compute the (x_min, x_max, y_min, y_max) extents of every Edge.Cuts
+    shape in a .kicad_pcb blob.
+
+    Walks the parsed sexpr tree and reads the start/end of every
+    `gr_line` and `gr_rect` (and `gr_arc` start/end) on the Edge.Cuts
+    layer — regardless of indentation or single-line vs multi-line
+    formatting (the prior regex's `\\s*$` anchor missed multi-line
+    gr_rect declarations entirely, so a board outline written as
+    a single rectangle returned the (0, 100, 0, 100) fallback).
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
+    try:
+        tree = parse_sexpr_typed(text)
+    except ValueError:
+        return (0.0, 100.0, 0.0, 100.0)
+    if not isinstance(tree, list):
+        return (0.0, 100.0, 0.0, 100.0)
+
     pts: list[tuple[float, float]] = []
-    for m in re.finditer(r'\(gr_line\s+(.+?)\)\s*$', text, re.MULTILINE):
-        body = m.group(1)
-        if '"Edge.Cuts"' not in body:
+    for node in tree:
+        if not isinstance(node, list) or not node:
             continue
-        sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', body)
-        em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', body)
-        if sm and em:
-            pts.append((float(sm.group(1)), float(sm.group(2))))
-            pts.append((float(em.group(1)), float(em.group(2))))
+        head = node[0]
+        if not isinstance(head, Symbol) or not head.name.startswith("gr_"):
+            continue
+        layer = ""
+        start_pt = end_pt = None
+        for child in node[1:]:
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                layer = child[1]
+            elif tag.name == "start" and len(child) >= 3:
+                start_pt = _xy_pair(child[1], child[2])
+            elif tag.name == "end" and len(child) >= 3:
+                end_pt = _xy_pair(child[1], child[2])
+        if layer != "Edge.Cuts":
+            continue
+        if start_pt is not None:
+            pts.append(start_pt)
+        if end_pt is not None:
+            pts.append(end_pt)
     if not pts:
         return (0.0, 100.0, 0.0, 100.0)
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     return (min(xs), max(xs), min(ys), max(ys))
+
+
+def _xy_pair(a, b) -> tuple[float, float] | None:
+    from sexpr import Symbol
+    try:
+        ax = float(a.name) if isinstance(a, Symbol) else float(a)
+        bx = float(b.name) if isinstance(b, Symbol) else float(b)
+        return (ax, bx)
+    except (ValueError, AttributeError):
+        return None
 
 
 def render_text(item: dict, font: str = "JetBrains Mono") -> str:
