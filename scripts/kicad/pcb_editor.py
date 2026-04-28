@@ -344,68 +344,118 @@ class PCBEditor:
     # ------------------------------------------------------------------
 
     def _parse_footprints(self):
-        """Parse all top-level (footprint …) blocks from the file content."""
+        """Parse all top-level (footprint …) blocks via the sexpr parser.
+
+        Replaces the prior `^\\t\\(footprint\\s+"` regex (which silently
+        skipped non-tab-indented footprints) with a structural tree walk.
+        Internal field extraction (name/at/uuid/layer/reference/pads/
+        courtyard) also moves off regex onto direct tree access, which
+        eliminates a class of "first match wins" bugs (e.g. the previous
+        regex's `(at ...)` matched the FIRST `at` in the footprint text,
+        which could be a property's `(at ...)` rather than the
+        footprint's own placement).
+        """
+        from sexpr import Symbol, parse as parse_sexpr_typed
+
         if self._footprints is not None:
             return
         self._ensure_nets()
         self._footprints = []
-        content = self._content
 
-        # Find top-level footprint blocks (indented with one tab)
-        for m in re.finditer(r'^\t\(footprint\s+"', content, re.MULTILINE):
-            start = m.start()
-            end = _find_matching_close(content, start + 1)  # +1 to skip tab
-            # Actually the '(' is at start+1 for tab-indented, let's be precise
-            paren_start = content.index('(', start)
-            end = _find_matching_close(content, paren_start)
-            fp_text = content[paren_start:end + 1]
+        try:
+            tree = parse_sexpr_typed(self._content)
+        except ValueError:
+            return
+        if not isinstance(tree, list):
+            return
 
-            fp = self._parse_one_footprint(fp_text, paren_start, end + 1)
+        for node in tree:
+            if not isinstance(node, list) or not node:
+                continue
+            head = node[0]
+            if not isinstance(head, Symbol) or head.name != "footprint":
+                continue
+            fp = self._parse_one_footprint_from_tree(node)
             if fp is not None:
                 self._footprints.append(fp)
 
-    def _parse_one_footprint(self, fp_text: str, file_start: int, file_end: int) -> FootprintProxy | None:
-        """Parse a single footprint S-expression block."""
-        # Footprint name
-        name_m = re.search(r'\(footprint\s+"([^"]+)"', fp_text)
-        if not name_m:
+    def _parse_one_footprint_from_tree(self, node: list) -> FootprintProxy | None:
+        """Tree-walk a single (footprint ...) node into a FootprintProxy."""
+        from sexpr import Symbol
+
+        # node[0] is Symbol("footprint"), node[1] is the footprint library name
+        # (a quoted string).
+        if len(node) < 2 or not isinstance(node[1], str):
             return None
-        fp_name = name_m.group(1)
+        fp_name = node[1]
 
-        # Position and rotation
-        at_m = re.search(r'\(at\s+([\d.eE+-]+)\s+([\d.eE+-]+)(?:\s+([\d.eE+-]+))?\)', fp_text)
-        if not at_m:
-            return None
-        fp_x = float(at_m.group(1))
-        fp_y = float(at_m.group(2))
-        fp_rot = float(at_m.group(3)) if at_m.group(3) else 0.0
-
-        # UUID
-        uuid_m = re.search(r'\(uuid\s+"([^"]+)"\)', fp_text)
-        fp_uuid = uuid_m.group(1) if uuid_m else ""
-
-        # Layer
-        layer_m = re.search(r'\(layer\s+"([^"]+)"\)', fp_text)
-        fp_layer = layer_m.group(1) if layer_m else "F.Cu"
-
-        # Reference
-        ref_m = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', fp_text)
-        reference = ref_m.group(1) if ref_m else "?"
-
-        # Pads
-        pads = self._parse_pads(fp_text)
-
-        # Courtyard (fp_rect on F.CrtYd or B.CrtYd)
+        fp_x = fp_y = fp_rot = 0.0
+        has_at = False
+        fp_uuid = ""
+        fp_layer = "F.Cu"
+        reference = "?"
+        pads: list[_RawPad] = []
         courtyard = None
-        crt_m = re.search(
-            r'\(fp_rect\s+\(start\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)\s+\(end\s+([\d.eE+-]+)\s+([\d.eE+-]+)\).*?\(layer\s+"[FB]\.CrtYd"\)',
-            fp_text, re.DOTALL)
-        if crt_m:
-            cx1 = float(crt_m.group(1))
-            cy1 = float(crt_m.group(2))
-            cx2 = float(crt_m.group(3))
-            cy2 = float(crt_m.group(4))
-            courtyard = (min(cx1, cx2), min(cy1, cy2), max(cx1, cx2), max(cy1, cy2))
+
+        for child in node[2:]:
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+
+            if tag.name == "at":
+                # (at x y [rot])
+                if len(child) >= 3:
+                    sx, sy = _coord_pair(child[1], child[2])
+                    if sx is not None:
+                        fp_x, fp_y = sx, sy
+                        has_at = True
+                if len(child) >= 4 and isinstance(child[3], Symbol):
+                    try:
+                        fp_rot = float(child[3].name)
+                    except ValueError:
+                        pass
+            elif tag.name == "uuid" and len(child) >= 2 and isinstance(child[1], str):
+                fp_uuid = child[1]
+            elif tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                fp_layer = child[1]
+            elif tag.name == "property" and len(child) >= 3:
+                # (property "Reference" "R1" ...)
+                if isinstance(child[1], str) and child[1] == "Reference" and isinstance(child[2], str):
+                    reference = child[2]
+            elif tag.name == "pad":
+                pad = self._parse_one_pad_from_tree(child)
+                if pad is not None:
+                    pads.append(pad)
+            elif tag.name == "fp_rect":
+                # Look for a courtyard rect (layer "F.CrtYd" or "B.CrtYd")
+                start_pt = end_pt = None
+                rect_layer = ""
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "start" and len(c) >= 3:
+                        sx, sy = _coord_pair(c[1], c[2])
+                        if sx is not None:
+                            start_pt = (sx, sy)
+                    elif ct.name == "end" and len(c) >= 3:
+                        ex, ey = _coord_pair(c[1], c[2])
+                        if ex is not None:
+                            end_pt = (ex, ey)
+                    elif ct.name == "layer" and len(c) >= 2 and isinstance(c[1], str):
+                        rect_layer = c[1]
+                if rect_layer in ("F.CrtYd", "B.CrtYd") and start_pt and end_pt:
+                    cx1, cy1 = start_pt
+                    cx2, cy2 = end_pt
+                    courtyard = (min(cx1, cx2), min(cy1, cy2),
+                                 max(cx1, cx2), max(cy1, cy2))
+
+        if not has_at:
+            return None
 
         return FootprintProxy(
             reference_field=_TextField(text=_TextValue(value=reference)),
@@ -416,69 +466,95 @@ class PCBEditor:
             _layer=fp_layer,
             _pads=pads,
             _courtyard=courtyard,
-            _file_offset=file_start,
-            _file_end=file_end,
+            # File offsets are no longer used by callers (previously fed into
+            # _content slicing for the legacy update_items path); set to -1
+            # to make accidental use loud rather than silently corrupt.
+            _file_offset=-1,
+            _file_end=-1,
         )
 
-    def _parse_pads(self, fp_text: str) -> list[_RawPad]:
-        """Parse pad blocks within a footprint text."""
-        pads = []
-        for pad_m in re.finditer(r'\(pad\s+"([^"]*)"\s+(\w+)\s+(\w+)', fp_text):
-            pad_start = pad_m.start()
-            pad_end = _find_matching_close(fp_text, pad_start)
-            pad_text = fp_text[pad_start:pad_end + 1]
+    def _parse_one_pad_from_tree(self, node: list) -> _RawPad | None:
+        """Tree-walk a single (pad "num" type shape ...) node into a _RawPad."""
+        from sexpr import Symbol
 
-            pad_num = pad_m.group(1)
-            pad_type = pad_m.group(2)
-            pad_shape = pad_m.group(3)
+        # (pad "num" type shape ...)
+        if len(node) < 4:
+            return None
+        if not isinstance(node[1], str):
+            return None
+        pad_num = node[1]
+        pad_type = node[2].name if isinstance(node[2], Symbol) else str(node[2])
+        pad_shape = node[3].name if isinstance(node[3], Symbol) else str(node[3])
 
-            at_m = re.search(r'\(at\s+([\d.eE+-]+)\s+([\d.eE+-]+)(?:\s+([\d.eE+-]+))?\)', pad_text)
-            if not at_m:
+        lx = ly = pad_rot = 0.0
+        sx_size = sy_size = 0.5
+        pad_layers: list[str] = []
+        net_name = ""
+        net_id = 0
+        drill = 0.0
+
+        for child in node[4:]:
+            if not isinstance(child, list) or not child:
                 continue
-            lx = float(at_m.group(1))
-            ly = float(at_m.group(2))
-            pad_rot = float(at_m.group(3)) if at_m.group(3) else 0.0
-
-            size_m = re.search(r'\(size\s+([\d.eE+-]+)\s+([\d.eE+-]+)\)', pad_text)
-            sx = float(size_m.group(1)) if size_m else 0.5
-            sy = float(size_m.group(2)) if size_m else 0.5
-
-            # Layers
-            layers_section = re.search(r'\(layers\s+([^)]+)\)', pad_text)
-            pad_layers = re.findall(r'"([^"]+)"', layers_section.group(1)) if layers_section else []
-
-            # Net — KiCad 10: (net "name"), KiCad <=9: (net id "name")
-            net_name = ""
-            net_id = 0
-            net_m2 = re.search(r'\(net\s+(\d+)\s+"([^"]*)"\)', pad_text)
-            if net_m2:
-                net_id = int(net_m2.group(1))
-                net_name = net_m2.group(2)
-            else:
-                net_m1 = re.search(r'\(net\s+"([^"]+)"\)', pad_text)
-                if net_m1:
-                    net_name = net_m1.group(1)
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name == "at" and len(child) >= 3:
+                ax, ay = _coord_pair(child[1], child[2])
+                if ax is not None:
+                    lx, ly = ax, ay
+                if len(child) >= 4 and isinstance(child[3], Symbol):
+                    try:
+                        pad_rot = float(child[3].name)
+                    except ValueError:
+                        pass
+            elif tag.name == "size" and len(child) >= 3:
+                ssx, ssy = _coord_pair(child[1], child[2])
+                if ssx is not None:
+                    sx_size, sy_size = ssx, ssy
+            elif tag.name == "layers":
+                # (layers "F.Cu" "F.Paste" "F.Mask")
+                pad_layers = [c for c in child[1:] if isinstance(c, str)]
+            elif tag.name == "net":
+                # KiCad <=9: (net N "name") ; KiCad 10: (net "name")
+                if len(child) >= 3 and isinstance(child[1], Symbol) and isinstance(child[2], str):
+                    try:
+                        net_id = int(child[1].name)
+                        net_name = child[2]
+                    except ValueError:
+                        pass
+                elif len(child) >= 2 and isinstance(child[1], str):
+                    net_name = child[1]
                     net_id = self._net_id(net_name)
+            elif tag.name == "drill":
+                # (drill diameter) or (drill oval x y)
+                if len(child) >= 2:
+                    cand = child[1]
+                    if isinstance(cand, Symbol):
+                        try:
+                            drill = float(cand.name)
+                        except ValueError:
+                            pass
+                    elif isinstance(cand, str):
+                        try:
+                            drill = float(cand)
+                        except ValueError:
+                            pass
 
-            # Drill
-            drill_m = re.search(r'\(drill\s+([\d.]+)', pad_text)
-            drill = float(drill_m.group(1)) if drill_m else 0.0
-
-            pads.append(_RawPad(
-                number=pad_num,
-                pad_type=pad_type,
-                shape=pad_shape,
-                local_x=lx,
-                local_y=ly,
-                size_x=sx,
-                size_y=sy,
-                layers=pad_layers,
-                net_name=net_name,
-                net_id=net_id,
-                drill=drill,
-                rotation=pad_rot,
-            ))
-        return pads
+        return _RawPad(
+            number=pad_num,
+            pad_type=pad_type,
+            shape=pad_shape,
+            local_x=lx,
+            local_y=ly,
+            size_x=sx_size,
+            size_y=sy_size,
+            layers=pad_layers,
+            net_name=net_name,
+            net_id=net_id,
+            drill=drill,
+            rotation=pad_rot,
+        )
 
     # ------------------------------------------------------------------
     # Public query methods
