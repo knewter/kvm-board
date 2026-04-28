@@ -973,6 +973,51 @@ cargo build -p pcb-pipeline --release 2>&1 | tail -3
     --rounds 3 --seed 42
 """
 
+[tasks."pipeline:zero"]
+description = "Zero-state benchmark: clean Rust pipeline from TOML to a TEMP PCB, no in-tree mutation. Args: SEED ROUNDS MAX_ITERS (defaults 42 1 2000)."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+SEED="${1:-42}"
+ROUNDS="${2:-1}"
+MAX_ITERS="${3:-2000}"
+
+ROOT="{{config_root}}"
+DESIGN="$ROOT/hardware/design/kehvm.toml"
+SHA=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo "nogit")
+BENCH_DIR="$ROOT/bench-results"
+RUN_ID="${SHA}-s${SEED}-r${ROUNDS}-i${MAX_ITERS}-$(date +%s)"
+TMP_DIR="/tmp/kvm-bench/${RUN_ID}"
+mkdir -p "$TMP_DIR" "$BENCH_DIR"
+
+PCB_OUT="$TMP_DIR/board.kicad_pcb"
+JSON_OUT="$BENCH_DIR/${RUN_ID}.json"
+
+echo "=== Zero-state benchmark ==="
+echo "  design   : $DESIGN"
+echo "  output   : $PCB_OUT (temp, not in tree)"
+echo "  result   : $JSON_OUT"
+echo "  seed=$SEED rounds=$ROUNDS max-iters=$MAX_ITERS"
+echo
+
+cargo build -p pcb-pipeline --release 2>&1 | tail -3
+
+"$ROOT/target/release/pipeline" \
+    "$DESIGN" \
+    "$PCB_OUT" \
+    --rounds "$ROUNDS" --seed "$SEED" --max-iters "$MAX_ITERS" \
+    --json-out "$JSON_OUT" \
+    --no-finalize
+
+echo
+echo "=== Result ==="
+if command -v jq >/dev/null 2>&1; then
+  jq '{best_round, best_score, total_ms, rounds: [.rounds[] | {round, drc, score, elapsed_ms}]}' "$JSON_OUT"
+else
+  cat "$JSON_OUT"
+fi
+"""
+
 [tasks."sim:qemu-esp"]
 description = "Install Espressif QEMU fork (required for ESP32-S3 simulation)"
 run = """

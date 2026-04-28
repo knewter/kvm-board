@@ -200,7 +200,16 @@ class RUDYEstimator:
         """
         effective_supply = self.supply_per_bin
         if hasattr(self, "zone_supply_mask"):
-            effective_supply = self.supply_per_bin * self.zone_supply_mask
+            # zone_supply_mask is built on CPU at init; cache it on whichever
+            # device `demand` lives on so the placer's per-iteration congestion
+            # call doesn't pay a device transfer cost AND doesn't crash with
+            # a cuda↔cpu tensor mismatch when the placer runs on GPU.
+            cache = getattr(self, "_zone_mask_device_cache", (None, None))
+            cached_dev, cached_mask = cache
+            if cached_dev != demand.device:
+                cached_mask = self.zone_supply_mask.to(demand.device)
+                self._zone_mask_device_cache = (demand.device, cached_mask)
+            effective_supply = self.supply_per_bin * cached_mask
         return demand / effective_supply
 
     # ------------------------------------------------------------------

@@ -1,6 +1,12 @@
 //! CLI entry point for the PCB pipeline.
 //!
-//! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N]
+//! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize]
+//!
+//! When `--json-out` is given, writes a structured `{"rounds": [...], "best": {...}, "config": {...}, "total_ms": ..., "git_sha": ...}` blob
+//! to the given path on completion. Used by the zero-state benchmark + sweep
+//! harness to capture results without parsing stderr.
+//! `--no-finalize` skips cartouche / 3D-model rewrite / placement.json refresh
+//! — useful for benchmarks that should not touch site/ artifacts.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -11,7 +17,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
-        eprintln!("Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N]");
+        eprintln!("Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize]");
         std::process::exit(1);
     }
 
@@ -26,6 +32,8 @@ fn main() {
     let mut rounds = 3usize;
     let mut max_iters = 2000usize;
     let mut seed = 42u64;
+    let mut json_out: Option<PathBuf> = None;
+    let mut do_finalize = true;
 
     let mut i = 2;
     while i < args.len() {
@@ -41,6 +49,13 @@ fn main() {
             "--seed" => {
                 i += 1;
                 seed = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(42);
+            }
+            "--json-out" => {
+                i += 1;
+                json_out = args.get(i).map(PathBuf::from);
+            }
+            "--no-finalize" => {
+                do_finalize = false;
             }
             other if !other.starts_with("--") => {
                 output_path = PathBuf::from(other);
@@ -128,7 +143,94 @@ fn main() {
     eprintln!("  output: {}", result.output_path.display());
     eprintln!("  total: {:.1}s", total_ms as f64 / 1000.0);
 
-    finalize_artifacts(&result.output_path, &design);
+    if let Some(path) = json_out.as_ref() {
+        if let Err(e) = write_json_summary(path, &result, &config, total_ms) {
+            eprintln!("  warn: --json-out write failed: {e}");
+        }
+    }
+
+    if do_finalize {
+        finalize_artifacts(&result.output_path, &design);
+    }
+}
+
+fn write_json_summary(
+    path: &Path,
+    result: &pcb_pipeline::orchestrate::PipelineResult,
+    config: &PipelineConfig,
+    total_ms: u128,
+) -> std::io::Result<()> {
+    use std::fmt::Write as _;
+    let git_sha = std::process::Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                String::from_utf8(o.stdout).ok().map(|s| s.trim().to_string())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
+
+    let mut s = String::new();
+    s.push_str("{\n");
+    write!(s, "  \"git_sha\": \"{}\",\n", git_sha).ok();
+    s.push_str("  \"config\": {\n");
+    write!(s, "    \"rounds\": {},\n", config.rounds).ok();
+    write!(s, "    \"max_iters\": {},\n", config.max_iters).ok();
+    write!(s, "    \"seed\": {},\n", config.seed).ok();
+    write!(
+        s,
+        "    \"design\": \"{}\",\n",
+        config.design_path.display()
+    )
+    .ok();
+    write!(
+        s,
+        "    \"output\": \"{}\"\n",
+        config.output_path.display()
+    )
+    .ok();
+    s.push_str("  },\n");
+    write!(s, "  \"total_ms\": {},\n", total_ms).ok();
+    write!(s, "  \"best_round\": {},\n", result.best_round).ok();
+    write!(s, "  \"best_score\": {:.4},\n", result.best_score).ok();
+    s.push_str("  \"rounds\": [\n");
+    for (idx, r) in result.rounds.iter().enumerate() {
+        s.push_str("    {");
+        write!(s, "\"round\": {}, ", r.round).ok();
+        write!(s, "\"routes_ok\": {}, ", r.routes_ok).ok();
+        write!(s, "\"routes_failed\": {}, ", r.routes_failed).ok();
+        write!(s, "\"vias\": {}, ", r.vias).ok();
+        write!(s, "\"score\": {:.4}, ", r.score).ok();
+        write!(s, "\"elapsed_ms\": {}, ", r.elapsed_ms).ok();
+        match &r.drc {
+            Some(d) => {
+                write!(
+                    s,
+                    "\"drc\": {{\"shorts\": {}, \"unconnected\": {}}}",
+                    d.shorts, d.unconnected
+                )
+                .ok();
+            }
+            None => {
+                s.push_str("\"drc\": null");
+            }
+        }
+        s.push('}');
+        if idx + 1 < result.rounds.len() {
+            s.push(',');
+        }
+        s.push('\n');
+    }
+    s.push_str("  ]\n");
+    s.push_str("}\n");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).ok();
+    }
+    std::fs::write(path, s)
 }
 
 /// Post-pipeline finalization: rewrite local 3D model paths so
