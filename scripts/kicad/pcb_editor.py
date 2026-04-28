@@ -1105,9 +1105,17 @@ class PCBEditor:
         return _map.get(enum_val, f"Unknown.{enum_val}")
 
     def remove_items(self, items: list):
-        """Remove items by UUID from the file content.
+        """Remove items from the file content.
 
-        Finds the enclosing S-expression block for each UUID and removes it.
+        For items with a UUID: locates the enclosing S-expression block by
+        UUID match and snips it. For ShapeProxy items without a UUID
+        (typical of legacy gr_lines written before UUIDs were standard),
+        falls back to structural match — scans every `(gr_<type> ...)`
+        block in the file, parses it via the sexpr API, and removes the
+        first one whose layer + start + end coordinates match the proxy.
+        Without this, hand-written or older-format Edge.Cuts geometry
+        would leak across pipeline runs (the cause of the phantom-outline
+        bug in kvm-carrier-routed.kicad_pcb on 2026-04-28).
         """
         for item in items:
             uid = None
@@ -1116,6 +1124,8 @@ class PCBEditor:
             elif hasattr(item, 'id'):
                 uid = item.id
             if not uid:
+                if isinstance(item, ShapeProxy):
+                    self._remove_shape_by_structure(item)
                 continue
 
             uuid_str = f'(uuid "{uid}")'
@@ -1157,6 +1167,93 @@ class PCBEditor:
 
         # Invalidate caches
         self._footprints = None
+
+    def _remove_shape_by_structure(self, shape: ShapeProxy):
+        """Locate a `(gr_<type> ...)` block by content (layer + start + end)
+        and remove it. Used by `remove_items` for UUID-less shapes.
+        """
+        from sexpr import Symbol, parse as parse_sexpr_typed
+
+        target_kind = f"gr_{shape.shape_type}"
+        target_layer = shape.layer
+        # Compare in mm with a generous tolerance — coords come from the
+        # parser as floats, the proxy stores them as nm internally.
+        def coords_close(a_mm: float, b_mm: float) -> bool:
+            return abs(a_mm - b_mm) < 1e-4
+
+        target_start_mm = (
+            (shape.start.x_mm, shape.start.y_mm) if shape.start else None
+        )
+        target_end_mm = (
+            (shape.end.x_mm, shape.end.y_mm) if shape.end else None
+        )
+
+        # Scan the source for every `(<target_kind>` opener regardless of
+        # indentation.
+        cursor = 0
+        n = len(self._content)
+        while cursor < n:
+            opener = self._content.find(f"({target_kind}", cursor)
+            if opener < 0:
+                return  # no more candidates; no match found, silently no-op
+            # Make sure the next char is whitespace or newline (so we don't
+            # match e.g. `(gr_line_extended` if such a thing existed).
+            after = opener + 1 + len(target_kind)
+            if after < n and self._content[after] not in " \t\n\r(":
+                cursor = opener + 1
+                continue
+            close = _find_matching_close(self._content, opener)
+            block = self._content[opener:close + 1]
+            try:
+                tree = parse_sexpr_typed(block)
+            except ValueError:
+                cursor = opener + 1
+                continue
+            # Extract layer / start / end from the parsed tree
+            block_layer = ""
+            block_start = block_end = None
+            if isinstance(tree, list):
+                for child in tree[1:]:
+                    if not isinstance(child, list) or not child:
+                        continue
+                    tag = child[0]
+                    if not isinstance(tag, Symbol):
+                        continue
+                    if tag.name == "layer" and len(child) >= 2 and isinstance(child[1], str):
+                        block_layer = child[1]
+                    elif tag.name == "start" and len(child) >= 3:
+                        sx, sy = _coord_pair(child[1], child[2])
+                        if sx is not None:
+                            block_start = (sx, sy)
+                    elif tag.name == "end" and len(child) >= 3:
+                        ex, ey = _coord_pair(child[1], child[2])
+                        if ex is not None:
+                            block_end = (ex, ey)
+
+            if block_layer != target_layer:
+                cursor = close + 1
+                continue
+            if target_start_mm is not None and block_start is not None:
+                if not (coords_close(target_start_mm[0], block_start[0])
+                        and coords_close(target_start_mm[1], block_start[1])):
+                    cursor = close + 1
+                    continue
+            if target_end_mm is not None and block_end is not None:
+                if not (coords_close(target_end_mm[0], block_end[0])
+                        and coords_close(target_end_mm[1], block_end[1])):
+                    cursor = close + 1
+                    continue
+
+            # Match — remove the block and any leading whitespace on its line.
+            remove_start = opener
+            line_start = self._content.rfind("\n", 0, opener)
+            if line_start >= 0:
+                between = self._content[line_start + 1:opener]
+                if between == "" or between.isspace():
+                    remove_start = line_start  # eat the preceding newline too
+            remove_end = close + 1
+            self._content = self._content[:remove_start] + self._content[remove_end:]
+            return
 
     def refill_zones(self):
         """Run kicad-cli to refill zones. Saves first, then reloads."""

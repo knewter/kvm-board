@@ -101,3 +101,59 @@ def test_get_shapes_returns_uuid_for_rect(tmp_path):
     shapes = editor.get_shapes()
     rects = [s for s in shapes if s.shape_type == "rect"]
     assert rects[0]._uuid == "5ffaaabc-13b7-4c10-9a57-47e1ce40293d"
+
+
+# ---------------------------------------------------------------------------
+# remove_items end-to-end (the actual workflow phase_1_board_outline uses)
+# ---------------------------------------------------------------------------
+
+def test_remove_items_removes_all_shapes_from_get_shapes(tmp_path):
+    """The phase_1_board_outline pipeline does:
+       existing = [s for s in board.get_shapes() if s.layer == "Edge.Cuts"]
+       board.remove_items(existing)
+    For the bug fix to actually work end-to-end, remove_items must be
+    able to delete every shape that get_shapes returned — including
+    UUID-less, space-indented gr_lines.
+    """
+    pcb_path = _write_fixture(tmp_path)
+    editor = PCBEditor(str(pcb_path))
+
+    edge_cuts_before = [s for s in editor.get_shapes() if s.layer == "Edge.Cuts"]
+    assert len(edge_cuts_before) == 5  # established by the prior test
+
+    editor.remove_items(edge_cuts_before)
+
+    edge_cuts_after = [s for s in editor.get_shapes() if s.layer == "Edge.Cuts"]
+    assert len(edge_cuts_after) == 0, (
+        f"remove_items left {len(edge_cuts_after)} Edge.Cuts shapes behind: "
+        f"{[(s.shape_type, s._uuid) for s in edge_cuts_after]}"
+    )
+
+
+def test_remove_items_preserves_non_edge_cuts_geometry(tmp_path):
+    """Sanity: removing Edge.Cuts must NOT delete other top-level forms
+    like (paper "A4") or (layers ...).
+    """
+    pcb_path = _write_fixture(tmp_path)
+    editor = PCBEditor(str(pcb_path))
+
+    edge_cuts = [s for s in editor.get_shapes() if s.layer == "Edge.Cuts"]
+    editor.remove_items(edge_cuts)
+
+    # File must still contain the layers stack and paper size.
+    assert '"Edge.Cuts"' in editor._content or "Edge.Cuts" in editor._content
+    # Specifically the (layers ...) declaration of Edge.Cuts (layer 44) is preserved
+    assert '(44 "Edge.Cuts" user)' in editor._content
+    assert '(paper "A4")' in editor._content
+
+
+def test_remove_items_round_trips_through_save_and_reload(tmp_path):
+    """End-to-end: remove → save → reload → no Edge.Cuts shapes."""
+    pcb_path = _write_fixture(tmp_path)
+    editor = PCBEditor(str(pcb_path))
+    edge_cuts = [s for s in editor.get_shapes() if s.layer == "Edge.Cuts"]
+    editor.remove_items(edge_cuts)
+    editor.save()
+
+    reloaded = PCBEditor(str(pcb_path))
+    assert len([s for s in reloaded.get_shapes() if s.layer == "Edge.Cuts"]) == 0
