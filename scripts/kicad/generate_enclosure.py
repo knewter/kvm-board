@@ -375,31 +375,78 @@ def has_property(block: str, name: str) -> bool:
 
 
 def footprint_at(block: str) -> tuple[float, float, float]:
-    at_m = AT_RE.search(block)
-    if not at_m:
+    """Return the footprint's OWN (at X Y [rot]) — direct child only."""
+    from sexpr import Symbol, parse as parse_sexpr_typed
+    try:
+        tree = parse_sexpr_typed(block)
+    except ValueError:
         return 0.0, 0.0, 0.0
-    return (
-        float(at_m.group(1)),
-        float(at_m.group(2)),
-        float(at_m.group(3) or 0.0),
-    )
+    if not (isinstance(tree, list) and tree
+            and isinstance(tree[0], Symbol) and tree[0].name == "footprint"):
+        return 0.0, 0.0, 0.0
+    for child in tree[2:]:
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == "at"
+                and len(child) >= 3):
+            try:
+                ax = float(child[1].name) if isinstance(child[1], Symbol) else float(child[1])
+                ay = float(child[2].name) if isinstance(child[2], Symbol) else float(child[2])
+            except (ValueError, AttributeError):
+                continue
+            arot = 0.0
+            if len(child) >= 4:
+                try:
+                    arot = float(child[3].name) if isinstance(child[3], Symbol) else float(child[3])
+                except (ValueError, AttributeError):
+                    pass
+            return ax, ay, arot
+    return 0.0, 0.0, 0.0
 
 
 def fab_bounds(block: str) -> tuple[float, float, float, float] | None:
+    """Bounding box of (fp_line / fp_rect) shapes on F.Fab — tree walk."""
+    from sexpr import Symbol, parse as parse_sexpr_typed
+    try:
+        tree = parse_sexpr_typed(block)
+    except ValueError:
+        return None
+    if not isinstance(tree, list):
+        return None
+
     xs: list[float] = []
     ys: list[float] = []
-    for shape_m in re.finditer(r"\((fp_line|fp_rect)\b", block):
-        start = shape_m.start()
-        try:
-            end = find_matching_close(block, start) + 1
-        except ValueError:
+    for child in tree[2:]:
+        if not (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name in ("fp_line", "fp_rect")):
             continue
-        shape = block[start:end]
-        if '"F.Fab"' not in shape:
+        layer = ""
+        start_pt = end_pt = None
+        for c in child[1:]:
+            if not isinstance(c, list) or not c:
+                continue
+            ct = c[0]
+            if not isinstance(ct, Symbol):
+                continue
+            if ct.name == "layer" and len(c) >= 2 and isinstance(c[1], str):
+                layer = c[1]
+            elif ct.name == "start" and len(c) >= 3:
+                try:
+                    sx = float(c[1].name) if isinstance(c[1], Symbol) else float(c[1])
+                    sy = float(c[2].name) if isinstance(c[2], Symbol) else float(c[2])
+                    start_pt = (sx, sy)
+                except (ValueError, AttributeError):
+                    pass
+            elif ct.name == "end" and len(c) >= 3:
+                try:
+                    ex = float(c[1].name) if isinstance(c[1], Symbol) else float(c[1])
+                    ey = float(c[2].name) if isinstance(c[2], Symbol) else float(c[2])
+                    end_pt = (ex, ey)
+                except (ValueError, AttributeError):
+                    pass
+        if layer != "F.Fab" or not start_pt or not end_pt:
             continue
-        for point_m in POINT_RE.finditer(shape):
-            xs.append(float(point_m.group(2)))
-            ys.append(float(point_m.group(3)))
+        xs.extend([start_pt[0], end_pt[0]])
+        ys.extend([start_pt[1], end_pt[1]])
     if not xs or not ys:
         return None
     return min(xs), min(ys), max(xs), max(ys)
