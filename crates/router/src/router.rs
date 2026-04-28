@@ -9412,11 +9412,20 @@ fn build_rescue_obstacles_with_physical_layers(
             }
             continue;
         }
+        // BGA balls reserve their pad XY on every signal layer with a
+        // tighter via-footprint keepout — see the matching block in
+        // route_design_v2_with_debug for rationale.
+        let net_is_bga = config.bga_pad_nets.contains(real);
         for &(x, y, hw, hh, layer, _, _) in pads {
             if hw < 0.05 && hh < 0.05 {
                 continue;
             }
             obs_vec.push(Obstacle::from_pad(x, y, hw, hh, inflate, real, layer));
+            let pad_is_bga_ball =
+                net_is_bga && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05;
+            if pad_is_bga_ball {
+                obs_vec.push(Obstacle::from_pad(x, y, 0.115, 0.115, 0.07, real, LAYER_ALL));
+            }
         }
     }
 
@@ -13373,7 +13382,26 @@ pub fn route_design_v2_with_debug(
         // to obstacle order when costs are equal).
         let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
         pad_pos_sorted.sort_by(|a, b| a.0.cmp(b.0));
+        // BGA balls need their pad XY reserved on inner signal layers
+        // too, not just F.Cu — otherwise foreign nets routing on In1.Cu
+        // can land traces on the BGA pad XY (which is exactly where this
+        // net's fanout microvia lives), blocking later v3 / rescue from
+        // dropping a stacked microvia at the pad. This was the root cause
+        // of the TC358743 5-net escape failure (DDC_SDA's In1.Cu trace
+        // ran through HDMID2P's pad column at y=46.87).
+        //
+        // The reservation must be tighter than the full pad on inner
+        // layers, though — at 0.5mm BGA pitch, full-pad keepout on every
+        // signal layer leaves no room between adjacent balls' escape
+        // channels. Use the BGA microvia footprint (0.115mm hw + 0.07mm
+        // clearance) for the inner reservation; F.Cu still gets full-pad
+        // because the actual copper is there.
+        let bga_microvia_hw = 0.115_f64;
+        let bga_microvia_clearance = 0.07_f64;
         for (net, pads) in pad_pos_sorted {
+            let net_is_bga = config
+                .bga_pad_nets
+                .contains(net.strip_prefix("__pad_obstacle__").unwrap_or(net.as_str()));
             for &(px, py, hw, hh, layer, _shape, _rratio) in pads {
                 if hw < 0.05 && hh < 0.05 && !net.starts_with("__") {
                     continue;
@@ -13381,6 +13409,23 @@ pub fn route_design_v2_with_debug(
                 initial_obs.push(crate::obstacles::Obstacle::from_pad(
                     px, py, hw, hh, inflate, net, layer,
                 ));
+
+                // BGA-ball pad: also register a tighter via-footprint
+                // obstacle on every signal layer so foreign traces can't
+                // sit on the pad XY at any depth.
+                let pad_is_bga_ball =
+                    net_is_bga && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05;
+                if pad_is_bga_ball {
+                    initial_obs.push(crate::obstacles::Obstacle::from_pad(
+                        px,
+                        py,
+                        bga_microvia_hw,
+                        bga_microvia_hw,
+                        bga_microvia_clearance,
+                        net,
+                        crate::obstacles::LAYER_ALL,
+                    ));
+                }
             }
         }
     }
