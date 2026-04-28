@@ -13,7 +13,6 @@ Usage:
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -62,56 +61,98 @@ def footprint_size_mm(fp_name: str) -> tuple[float, float, float, float]:
 
 
 def _parse_footprint_size(mod_path: str) -> tuple[float, float, float, float]:
-    """Parse courtyard from a .kicad_mod file to get dimensions and center offset.
+    """Parse a .kicad_mod file to get (width, height, center_offset_x, center_offset_y).
 
-    Returns (width, height, center_offset_x, center_offset_y).
-    The center offset is the distance from the footprint origin to the
-    geometric center of the courtyard. For SMD components this is ~(0,0).
-    For pin headers, the origin is at pin 1 so the offset is large.
+    Prefers courtyard (CrtYd) layer extents — the most accurate proxy for
+    "how much board real estate this part needs." Falls back to all
+    geometry (fp_line / fp_rect on any layer) plus pad positions when no
+    CrtYd shapes exist.
 
-    Prefers courtyard (CrtYd) layer extents. Falls back to all geometry + pads.
+    Tree-walk replaces the prior regex pair which (a) used `.*?CrtYd`
+    lazy-match across DOTALL — semantically right today but order-
+    dependent on the layer field appearing AFTER end, and (b) used
+    `\\(pad\\s+.*?\\(at ...)` to fish out pad coords, which silently
+    grabbed the pad's first `(at …)` even when an intervening child
+    declared its own `(at …)`.
     """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
     with open(mod_path) as f:
         content = f.read()
 
     def _extents(xs, ys):
         w = max(xs) - min(xs)
         h = max(ys) - min(ys)
-        cx = (max(xs) + min(xs)) / 2  # center offset from origin
+        cx = (max(xs) + min(xs)) / 2
         cy = (max(ys) + min(ys)) / 2
         return (max(w, 0.5), max(h, 0.5), cx, cy)
 
-    # First try: courtyard layer only (most accurate for clearance)
-    crt_xs, crt_ys = [], []
-    for m in re.finditer(
-        r'\(fp_line\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\).*?CrtYd',
-        content, re.DOTALL,
-    ):
-        crt_xs.extend([float(m.group(1)), float(m.group(3))])
-        crt_ys.extend([float(m.group(2)), float(m.group(4))])
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return (3.0, 3.0, 0.0, 0.0)
 
-    for m in re.finditer(
-        r'\(fp_rect\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\).*?CrtYd',
-        content, re.DOTALL,
-    ):
-        crt_xs.extend([float(m.group(1)), float(m.group(3))])
-        crt_ys.extend([float(m.group(2)), float(m.group(4))])
+    crt_xs: list[float] = []
+    crt_ys: list[float] = []
+    geom_xs: list[float] = []
+    geom_ys: list[float] = []
+    pad_xs: list[float] = []
+    pad_ys: list[float] = []
+
+    def _xy(a, b):
+        try:
+            return (
+                float(a.name) if isinstance(a, Symbol) else float(a),
+                float(b.name) if isinstance(b, Symbol) else float(b),
+            )
+        except (ValueError, AttributeError):
+            return None
+
+    if isinstance(tree, list):
+        for child in tree[1:]:  # skip (footprint "name" …) head
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name in ("fp_line", "fp_rect"):
+                start_pt = end_pt = None
+                layer = ""
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "start" and len(c) >= 3:
+                        start_pt = _xy(c[1], c[2])
+                    elif ct.name == "end" and len(c) >= 3:
+                        end_pt = _xy(c[1], c[2])
+                    elif ct.name == "layer" and len(c) >= 2 and isinstance(c[1], str):
+                        layer = c[1]
+                if start_pt and end_pt:
+                    geom_xs.extend([start_pt[0], end_pt[0]])
+                    geom_ys.extend([start_pt[1], end_pt[1]])
+                    if layer.endswith("CrtYd"):
+                        crt_xs.extend([start_pt[0], end_pt[0]])
+                        crt_ys.extend([start_pt[1], end_pt[1]])
+            elif tag.name == "pad":
+                # First (at X Y) directly under the pad
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if isinstance(ct, Symbol) and ct.name == "at" and len(c) >= 3:
+                        xy = _xy(c[1], c[2])
+                        if xy:
+                            pad_xs.append(xy[0])
+                            pad_ys.append(xy[1])
+                        break
 
     if crt_xs and crt_ys:
         return _extents(crt_xs, crt_ys)
-
-    # Fallback: all geometry + pads
-    xs, ys = [], []
-    for m in re.finditer(r'\(fp_line\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)', content):
-        xs.extend([float(m.group(1)), float(m.group(3))])
-        ys.extend([float(m.group(2)), float(m.group(4))])
-    for m in re.finditer(r'\(fp_rect\s+\(start\s+([\d.-]+)\s+([\d.-]+)\)\s+\(end\s+([\d.-]+)\s+([\d.-]+)\)', content):
-        xs.extend([float(m.group(1)), float(m.group(3))])
-        ys.extend([float(m.group(2)), float(m.group(4))])
-    for m in re.finditer(r'\(pad\s+.*?\(at\s+([\d.-]+)\s+([\d.-]+)', content):
-        xs.append(float(m.group(1)))
-        ys.append(float(m.group(2)))
-
+    xs = geom_xs + pad_xs
+    ys = geom_ys + pad_ys
     if xs and ys:
         return _extents(xs, ys)
     return (3.0, 3.0, 0.0, 0.0)
