@@ -2498,6 +2498,15 @@ fn build_global_guide_reservations(
     let mut reserved_samples = 0usize;
     let reservation_cost = global_capacity_reservation_cost();
 
+    // EXPERIMENT REVERTED: tried bumping filter-island guide reservation
+    // cost by 8x to make the corridor genuinely sticky for other nets'
+    // A*. No measurable effect (same 0/12/6 score) — the reservation
+    // covers cells along the guide centerline only, but the failures are
+    // foreign-net VIAS landing on the filter island's pad-adjacent trace
+    // cells, which the centerline guide doesn't cover. Soft cost on the
+    // wrong cells doesn't help. Real fix is in the obstacle model (see
+    // SOTA gap "Filtered Power Island Routing" notes).
+
     for (_difficulty, net_name, src_pad, tgt_pad, src_locked) in branches {
         let key = branch_guide_key(src_pad, tgt_pad, src_locked, false);
         if guides_by_key.contains_key(&key) {
@@ -4251,6 +4260,21 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
     // Snapshot of initial obstacles used to rebuild per pass.
     let initial_obstacles_vec: Vec<Obstacle> = initial_obstacles.to_vec();
+
+    // EXPERIMENT REVERTED: tried adding a hard inner-layer corridor
+    // reservation for filter-island nets (Obstacle::from_segment between
+    // their two endpoints, owned by the filter-island net so own-net
+    // filtering allows the island to route freely while foreign nets
+    // are forced around the corridor). Result: router timed out at 600s
+    // because AVDD33_FILT entered an unbounded component-patch retry
+    // loop — every via candidate failed hole-spacing against the
+    // GND stitching vias from add_power_vias, and the reservation
+    // changed the routing landscape such that the repair pipeline
+    // kept attempting alternatives that all hit the same hole-spacing
+    // wall. Real fix needs a max-retry budget on the repair loop AND
+    // a smarter reservation that respects the GND via field. Logged
+    // as future work for SOTA gap "Filtered Power Island Routing".
+
     #[allow(unused_assignments)]
     let mut obstacles = LayeredObstacles::new(initial_obstacles_vec.clone());
     let mut routes: Vec<RouteResult> = Vec::new();
