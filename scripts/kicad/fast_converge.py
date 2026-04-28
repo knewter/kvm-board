@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Fast convergence loop — DesignGraph + in-process layout + GPU.
+"""DEPRECATED — use `mise run kicad:fast-converge` (which now points to
+fast_loop.py) for the live Python loop, or `mise run pipeline:zero` for
+deterministic Rust-only zero-state benchmarks. This file remains on disk
+because old planning docs reference its name; do not extend it.
+
+Fast convergence loop — DesignGraph + in-process layout + GPU.
 
 Architecture:
   1. DesignGraph loads board from TOML (13ms)

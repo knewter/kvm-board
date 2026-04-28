@@ -3,7 +3,10 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Placement-routing iteration loop.
+"""Legacy Placement-routing iteration loop (still wired to mise via
+`kicad:iterate`). Calls the V1 `kicad:route:auto` (KiCadRoutingTools grid
+router) per round. The Rust `pipeline:zero` is the canonical convergence
+path now — this file is kept for reproducing historical numbers.
 
 Runs placement -> routing -> DRC -> feedback in a loop until convergence.
 Keeps the best round (lowest actionable DRC violations) and restores it

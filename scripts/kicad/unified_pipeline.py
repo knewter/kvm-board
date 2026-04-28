@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Unified PCB pipeline — DesignGraph is the source of truth.
+"""DEPRECATED — use `mise run pipeline:zero` (Rust pcb-pipeline binary) for
+deterministic zero-state benchmarks, or `mise run kicad:fast-converge`
+(fast_loop.py) for the live Python loop. This file is kept on disk because
+old planning docs reference it; do not extend.
+
+Unified PCB pipeline — DesignGraph is the source of truth.
 
 TOML → DesignGraph → embed footprints → sync netlist →
 layout (subprocess) → sync netlist again → route → DRC → render
