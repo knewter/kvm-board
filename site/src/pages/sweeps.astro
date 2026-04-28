@@ -1,0 +1,725 @@
+---
+// Sweep Results — visualization for hyperparameter sweeps written by
+// scripts/bench/sweep.py. Pulls every `bench-results/sweep-*.json` summary
+// at build time, aggregates them, and renders:
+//   * hero stats (best score, fastest 0/0, slowest 0/0, regression cliff)
+//   * sortable table of (config, score, time, vias)
+//   * stage-time donut for the most recent sweep with timing data
+//   * (max_iters, score) per-seed mini-chart
+//
+// No client-side chart library — everything is static SVG generated here.
+import Layout from '../layouts/Layout.astro';
+
+// Vite glob pulls every sweep summary the harness has written. Importing as
+// raw text and JSON.parse-ing keeps the page robust to future fields
+// without TypeScript type drift.
+const sweepFiles = import.meta.glob('../../../bench-results/sweep-*.json', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+type StageTimings = {
+  placement_ms: number;
+  routing_ms: number;
+  drc_ms: number;
+  finalize_ms: number;
+  extract_pads_ms: number;
+};
+
+type Drc = { shorts: number; unconnected: number };
+
+type SweepRun = {
+  combo: {
+    seed: number;
+    rounds: number;
+    max_iters: number;
+    env: Record<string, string>;
+    label: string;
+  };
+  score: number | null;
+  total_ms: number | null;
+  routes_ok: number | null;
+  routes_failed: number | null;
+  vias: number | null;
+  drc: Drc | null;
+  stages: StageTimings | null;
+  skipped: boolean;
+  success: boolean;
+  error: string | null;
+  json_path: string;
+};
+
+type Sweep = {
+  name: string;
+  git_sha: string;
+  generated_at: number;
+  spec: Record<string, unknown>;
+  runs: SweepRun[];
+};
+
+const sweeps: Sweep[] = Object.entries(sweepFiles)
+  .map(([path, raw]) => {
+    try {
+      const data = JSON.parse(raw) as Sweep;
+      return data;
+    } catch (e) {
+      console.warn(`failed to parse ${path}`, e);
+      return null;
+    }
+  })
+  .filter((s): s is Sweep => s !== null)
+  .sort((a, b) => b.generated_at - a.generated_at);
+
+// Most recent sweep is the headline; older ones go in the archive.
+const headline = sweeps[0] ?? null;
+const headlineRuns = headline?.runs ?? [];
+const successfulRuns = headlineRuns.filter(
+  (r) => r.success && r.score !== null,
+);
+
+// Hero stats
+const bestScore = successfulRuns.length
+  ? Math.min(...successfulRuns.map((r) => r.score ?? Infinity))
+  : null;
+
+const zeroScoreRuns = successfulRuns.filter((r) => (r.score ?? 99) === 0);
+const fastestZero = zeroScoreRuns.length
+  ? zeroScoreRuns.reduce((a, b) =>
+      (a.total_ms ?? Infinity) < (b.total_ms ?? Infinity) ? a : b,
+    )
+  : null;
+const slowestZero = zeroScoreRuns.length
+  ? zeroScoreRuns.reduce((a, b) =>
+      (a.total_ms ?? -1) > (b.total_ms ?? -1) ? a : b,
+    )
+  : null;
+
+// Regression cliff: lowest max_iters where ANY seed reached 0/0.
+// Below this threshold, the score should regress (at least one seed > 0).
+const cliff = (() => {
+  const byIters = new Map<number, SweepRun[]>();
+  for (const r of successfulRuns) {
+    const k = r.combo.max_iters;
+    if (!byIters.has(k)) byIters.set(k, []);
+    byIters.get(k)!.push(r);
+  }
+  const sortedIters = [...byIters.keys()].sort((a, b) => a - b);
+  let lowestZeroIters: number | null = null;
+  let highestNonZeroIters: number | null = null;
+  for (const it of sortedIters) {
+    const rs = byIters.get(it)!;
+    const anyZero = rs.some((r) => (r.score ?? 99) === 0);
+    const allZero = rs.every((r) => (r.score ?? 99) === 0);
+    if (anyZero && lowestZeroIters === null) lowestZeroIters = it;
+    if (!allZero) highestNonZeroIters = it;
+  }
+  return { lowestZeroIters, highestNonZeroIters };
+})();
+
+const baselineMs = 665103; // existing 0/0 baseline (seed=42, r=1, i=2000)
+const fastestZeroDeltaPct =
+  fastestZero?.total_ms != null
+    ? Math.round(((fastestZero.total_ms - baselineMs) / baselineMs) * 100)
+    : null;
+
+// Find the most recent run that actually has stage-timing data.
+const stagedRuns = successfulRuns.filter((r) => r.stages !== null);
+const stageReference =
+  stagedRuns.find((r) => (r.score ?? 99) === 0) ?? stagedRuns[0] ?? null;
+
+// Aggregate stage timings across all staged runs (mean) for a more robust
+// "where the time goes" picture.
+const stageMean = (() => {
+  if (!stagedRuns.length) return null;
+  const acc: StageTimings = {
+    placement_ms: 0,
+    routing_ms: 0,
+    drc_ms: 0,
+    finalize_ms: 0,
+    extract_pads_ms: 0,
+  };
+  for (const r of stagedRuns) {
+    if (!r.stages) continue;
+    acc.placement_ms += r.stages.placement_ms;
+    acc.routing_ms += r.stages.routing_ms;
+    acc.drc_ms += r.stages.drc_ms;
+    acc.finalize_ms += r.stages.finalize_ms;
+    acc.extract_pads_ms += r.stages.extract_pads_ms;
+  }
+  const n = stagedRuns.length;
+  return {
+    placement_ms: acc.placement_ms / n,
+    routing_ms: acc.routing_ms / n,
+    drc_ms: acc.drc_ms / n,
+    finalize_ms: acc.finalize_ms / n,
+    extract_pads_ms: acc.extract_pads_ms / n,
+  };
+})();
+
+const meanTotalKnown = stageMean
+  ? stageMean.placement_ms +
+    stageMean.routing_ms +
+    stageMean.drc_ms +
+    stageMean.finalize_ms +
+    stageMean.extract_pads_ms
+  : 0;
+const meanTotalAll =
+  stagedRuns.length > 0
+    ? stagedRuns.reduce((a, r) => a + (r.total_ms ?? 0), 0) / stagedRuns.length
+    : 0;
+const meanOther = Math.max(0, meanTotalAll - meanTotalKnown);
+
+const stageBars =
+  stageMean !== null
+    ? [
+        { name: 'Routing', ms: stageMean.routing_ms, color: '#f43f5e' },
+        { name: 'Placement', ms: stageMean.placement_ms, color: '#3b82f6' },
+        { name: 'DRC', ms: stageMean.drc_ms, color: '#a855f7' },
+        { name: 'Finalize', ms: stageMean.finalize_ms, color: '#06b6d4' },
+        {
+          name: 'Extract Pads',
+          ms: stageMean.extract_pads_ms,
+          color: '#10b981',
+        },
+        { name: 'Other', ms: meanOther, color: '#737373' },
+      ]
+    : [];
+const stageBarMax = stageBars.length
+  ? Math.max(...stageBars.map((b) => b.ms))
+  : 1;
+
+// (max_iters, score) per seed chart data
+const seedSet = new Set(successfulRuns.map((r) => r.combo.seed));
+const itersSet = new Set(successfulRuns.map((r) => r.combo.max_iters));
+const seeds = [...seedSet].sort((a, b) => a - b);
+const itersSorted = [...itersSet].sort((a, b) => a - b);
+
+const seedColors = [
+  '#3b82f6',
+  '#f43f5e',
+  '#10b981',
+  '#a855f7',
+  '#f59e0b',
+  '#06b6d4',
+  '#ec4899',
+  '#84cc16',
+];
+const colorForSeed = (s: number) => seedColors[seeds.indexOf(s) % seedColors.length];
+
+const chartW = 520;
+const chartH = 220;
+const padL = 44;
+const padR = 12;
+const padT = 14;
+const padB = 36;
+const xMin = itersSorted.length ? itersSorted[0] : 0;
+const xMax = itersSorted.length ? itersSorted[itersSorted.length - 1] : 1;
+const allScores = successfulRuns.map((r) => r.score ?? 0);
+const yMaxRaw = allScores.length ? Math.max(...allScores, 1) : 1;
+const yMax = Math.max(yMaxRaw, 1);
+const xPos = (it: number) =>
+  padL +
+  ((chartW - padL - padR) * (it - xMin)) / Math.max(xMax - xMin, 1);
+const yPos = (s: number) =>
+  padT + (chartH - padT - padB) * (1 - s / yMax);
+
+// Per-seed line series
+const seedSeries = seeds.map((seed) => {
+  const points = successfulRuns
+    .filter((r) => r.combo.seed === seed)
+    .sort((a, b) => a.combo.max_iters - b.combo.max_iters)
+    .map((r) => ({
+      x: xPos(r.combo.max_iters),
+      y: yPos(r.score ?? 0),
+      score: r.score ?? 0,
+      iters: r.combo.max_iters,
+      total_ms: r.total_ms ?? 0,
+    }));
+  return { seed, points, color: colorForSeed(seed) };
+});
+
+// Stage time bar chart geometry
+const stageW = 520;
+const stageRowH = 32;
+const stageH = stageBars.length * stageRowH + 24;
+const stagePadL = 110;
+const stagePadR = 80;
+
+// Sortable table rows (default sort: score asc, then time asc)
+const tableRows = [...successfulRuns].sort((a, b) => {
+  const sa = a.score ?? Infinity;
+  const sb = b.score ?? Infinity;
+  if (sa !== sb) return sa - sb;
+  return (a.total_ms ?? Infinity) - (b.total_ms ?? Infinity);
+});
+
+const formatMs = (ms: number | null | undefined) =>
+  ms == null ? '—' : ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+
+const headlineDate = headline
+  ? new Date(headline.generated_at * 1000).toISOString().slice(0, 16).replace('T', ' ')
+  : '';
+---
+
+<Layout title="Sweep Results — kehVM">
+  <div class="max-w-[1080px] mx-auto px-6 pt-12 pb-24">
+    <!-- Page Header -->
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+      BN-01 — Hyperparameter Sweeps
+    </div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">
+      Sweep Results
+    </h1>
+    <p class="text-sm font-light opacity-50 max-w-[720px] leading-relaxed mb-10">
+      Where does the 11-minute zero-state pipeline spend its wall clock, and which
+      configurations beat the
+      <code class="text-xs bg-base-300 px-1 py-0.5 rounded">seed=42 / rounds=1 / max_iters=2000</code>
+      baseline? Each row below comes from
+      <code class="text-xs bg-base-300 px-1 py-0.5 rounded">target/release/pipeline … --json-out … --stage-timing</code>
+      driven by
+      <code class="text-xs bg-base-300 px-1 py-0.5 rounded">scripts/bench/sweep.py</code>.
+    </p>
+
+    {!headline ? (
+      <div class="border border-warning/40 bg-warning/10 px-5 py-6 mb-12">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-2">
+          NO SWEEPS FOUND
+        </div>
+        <p class="text-sm font-light opacity-70">
+          Run <code class="text-xs bg-base-300 px-1 py-0.5 rounded">mise run bench:sweep</code>
+          (or <code class="text-xs bg-base-300 px-1 py-0.5 rounded">uv run scripts/bench/sweep.py -c
+          scripts/bench/sweeps/converge.yaml</code>) to populate this page.
+        </p>
+      </div>
+    ) : (
+      <>
+        <!-- Hero Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-10">
+          <div class="bg-base-100 rounded-lg p-4 border border-success/30">
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mb-1">Best Score</div>
+            <div class="text-3xl font-light text-success tabular-nums">
+              {bestScore?.toFixed(2) ?? '—'}
+            </div>
+            <div class="text-[0.6rem] opacity-40 mt-1 font-mono">
+              {zeroScoreRuns.length} / {successfulRuns.length} runs at 0/0
+            </div>
+          </div>
+          <div class="bg-base-100 rounded-lg p-4 border border-primary/30">
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mb-1">Fastest 0/0</div>
+            <div class="text-3xl font-light text-primary tabular-nums">
+              {fastestZero ? formatMs(fastestZero.total_ms) : '—'}
+            </div>
+            <div class="text-[0.6rem] opacity-40 mt-1 font-mono">
+              {fastestZero ? fastestZero.combo.label : '—'}
+              {fastestZeroDeltaPct !== null && (
+                <span class={fastestZeroDeltaPct < 0 ? 'text-success' : 'text-warning'}>
+                  {' '}({fastestZeroDeltaPct >= 0 ? '+' : ''}{fastestZeroDeltaPct}%)
+                </span>
+              )}
+            </div>
+          </div>
+          <div class="bg-base-100 rounded-lg p-4 border border-base-300">
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mb-1">Slowest 0/0</div>
+            <div class="text-3xl font-light tabular-nums">
+              {slowestZero ? formatMs(slowestZero.total_ms) : '—'}
+            </div>
+            <div class="text-[0.6rem] opacity-40 mt-1 font-mono">
+              {slowestZero ? slowestZero.combo.label : '—'}
+            </div>
+          </div>
+          <div class="bg-base-100 rounded-lg p-4 border border-warning/30">
+            <div class="text-[0.55rem] uppercase tracking-wider opacity-40 mb-1">Regression Cliff</div>
+            <div class="text-3xl font-light text-warning tabular-nums">
+              {cliff.lowestZeroIters ?? '—'}
+            </div>
+            <div class="text-[0.6rem] opacity-40 mt-1 font-mono">
+              {cliff.lowestZeroIters !== null
+                ? `lowest max_iters reaching 0/0`
+                : 'no run reached 0/0'}
+            </div>
+          </div>
+        </div>
+
+        <!-- Sweep meta -->
+        <div class="flex flex-wrap gap-x-6 gap-y-1 mb-10 text-[0.6rem] uppercase tracking-wider opacity-40 font-mono">
+          <span>sweep <span class="opacity-100 text-base-content/80">{headline.name}</span></span>
+          <span>git <span class="opacity-100 text-base-content/80">{headline.git_sha}</span></span>
+          <span>generated <span class="opacity-100 text-base-content/80">{headlineDate}</span></span>
+          <span>runs <span class="opacity-100 text-base-content/80">{headlineRuns.length}</span></span>
+        </div>
+
+        <!-- Convergence chart -->
+        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+          Convergence Curve — score vs max_iters per seed
+        </div>
+        <div class="bg-base-100 border border-base-300 p-5 mb-12">
+          <svg
+            viewBox={`0 0 ${chartW} ${chartH}`}
+            class="w-full h-auto max-w-[640px]"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            <!-- axes -->
+            <line
+              x1={padL} y1={chartH - padB}
+              x2={chartW - padR} y2={chartH - padB}
+              stroke="currentColor" stroke-opacity="0.2" stroke-width="1"
+            />
+            <line
+              x1={padL} y1={padT}
+              x2={padL} y2={chartH - padB}
+              stroke="currentColor" stroke-opacity="0.2" stroke-width="1"
+            />
+            <!-- y-axis ticks: 0 and yMax -->
+            <text
+              x={padL - 6} y={chartH - padB} class="fill-current"
+              font-size="9" text-anchor="end" dominant-baseline="middle"
+              opacity="0.5"
+            >0</text>
+            <text
+              x={padL - 6} y={padT + 4} class="fill-current"
+              font-size="9" text-anchor="end" dominant-baseline="middle"
+              opacity="0.5"
+            >{yMax.toFixed(0)}</text>
+            <!-- x-axis ticks -->
+            {itersSorted.map((it) => (
+              <>
+                <line
+                  x1={xPos(it)} x2={xPos(it)}
+                  y1={chartH - padB} y2={chartH - padB + 4}
+                  stroke="currentColor" stroke-opacity="0.3" stroke-width="1"
+                />
+                <text
+                  x={xPos(it)} y={chartH - padB + 16}
+                  class="fill-current" font-size="9"
+                  text-anchor="middle" opacity="0.5"
+                >{it}</text>
+              </>
+            ))}
+            <text
+              x={(padL + chartW - padR) / 2}
+              y={chartH - padB + 30}
+              class="fill-current" font-size="9"
+              text-anchor="middle" opacity="0.5"
+              font-family="monospace"
+            >max_iters</text>
+            <!-- baseline 0 score reference -->
+            <line
+              x1={padL} x2={chartW - padR}
+              y1={yPos(0)} y2={yPos(0)}
+              stroke="#10b981" stroke-opacity="0.3" stroke-width="1"
+              stroke-dasharray="3,3"
+            />
+            <text
+              x={chartW - padR - 4} y={yPos(0) - 4}
+              class="fill-success" font-size="9"
+              text-anchor="end" opacity="0.6"
+              font-family="monospace"
+            >0/0 floor</text>
+
+            {seedSeries.map((s) => (
+              <g>
+                {s.points.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke={s.color}
+                    stroke-opacity="0.7"
+                    stroke-width="1.5"
+                    points={s.points.map((p) => `${p.x},${p.y}`).join(' ')}
+                  />
+                )}
+                {s.points.map((p) => (
+                  <circle cx={p.x} cy={p.y} r={3.5} fill={s.color} fill-opacity="0.85">
+                    <title>seed={s.seed} iters={p.iters} score={p.score.toFixed(2)} time={(p.total_ms / 1000).toFixed(1)}s</title>
+                  </circle>
+                ))}
+              </g>
+            ))}
+          </svg>
+
+          <!-- Legend -->
+          <div class="flex flex-wrap gap-4 mt-3 text-[0.6rem] uppercase tracking-wider opacity-60 font-mono">
+            {seeds.map((s) => (
+              <span class="flex items-center gap-1.5">
+                <span
+                  class="w-3 h-0.5 inline-block"
+                  style={`background:${colorForSeed(s)}`}
+                ></span>
+                seed {s}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <!-- Stage breakdown -->
+        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+          Where the {(meanTotalAll / 1000).toFixed(0)}s goes — mean stage time across {stagedRuns.length} timed runs
+        </div>
+        {stageBars.length === 0 ? (
+          <div class="bg-base-100 border border-base-300 p-5 mb-12 text-sm font-light opacity-50">
+            No stage-timing data in this sweep. Re-run with
+            <code class="text-xs bg-base-300 px-1 py-0.5 rounded mx-1">--stage-timing</code>
+            (default in the YAML spec).
+          </div>
+        ) : (
+          <div class="bg-base-100 border border-base-300 p-5 mb-12">
+            <svg
+              viewBox={`0 0 ${stageW} ${stageH}`}
+              class="w-full h-auto max-w-[640px]"
+              preserveAspectRatio="xMidYMid meet"
+            >
+              {stageBars.map((b, i) => {
+                const y = 12 + i * stageRowH;
+                const widthAvail = stageW - stagePadL - stagePadR;
+                const w = (widthAvail * b.ms) / Math.max(stageBarMax, 1);
+                const pct = ((b.ms / Math.max(meanTotalAll, 1)) * 100).toFixed(1);
+                return (
+                  <g>
+                    <text
+                      x={stagePadL - 8} y={y + stageRowH / 2}
+                      class="fill-current" font-size="10"
+                      text-anchor="end" dominant-baseline="middle"
+                      opacity="0.7"
+                    >{b.name}</text>
+                    <rect
+                      x={stagePadL}
+                      y={y + 4}
+                      width={Math.max(w, 1)}
+                      height={stageRowH - 12}
+                      fill={b.color}
+                      fill-opacity="0.55"
+                    />
+                    <text
+                      x={stagePadL + Math.max(w, 1) + 6}
+                      y={y + stageRowH / 2}
+                      class="fill-current" font-size="10"
+                      dominant-baseline="middle" font-family="monospace"
+                      opacity="0.85"
+                    >{(b.ms / 1000).toFixed(1)}s · {pct}%</text>
+                  </g>
+                );
+              })}
+            </svg>
+            {stageReference && (
+              <div class="mt-3 text-[0.6rem] uppercase tracking-wider opacity-40 font-mono">
+                ref run: {stageReference.combo.label} · score {stageReference.score?.toFixed(2)} · total {formatMs(stageReference.total_ms)}
+              </div>
+            )}
+          </div>
+        )}
+
+        <!-- Insights -->
+        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+          What the numbers say
+        </div>
+        <div class="space-y-3 mb-12">
+          {fastestZero && (
+            <div class="border-l-2 border-primary pl-4 py-2">
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-1">
+                FASTER 0/0 IS POSSIBLE
+              </div>
+              <p class="text-sm font-light opacity-70 leading-relaxed">
+                Best 0/0 run at <code class="text-xs bg-base-300 px-1 py-0.5 rounded">{fastestZero.combo.label}</code>
+                finished in {formatMs(fastestZero.total_ms)}
+                {fastestZeroDeltaPct !== null && (
+                  <>
+                    {' '}— {fastestZeroDeltaPct >= 0 ? `+${fastestZeroDeltaPct}` : fastestZeroDeltaPct}%
+                    vs the {(baselineMs / 1000).toFixed(0)}s baseline.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+          {cliff.lowestZeroIters !== null && (
+            <div class="border-l-2 border-warning pl-4 py-2">
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-warning mb-1">
+                CONVERGENCE CLIFF
+              </div>
+              <p class="text-sm font-light opacity-70 leading-relaxed">
+                Lowest <code class="text-xs bg-base-300 px-1 py-0.5 rounded">max_iters</code>
+                that produces a 0/0 result in this sweep:
+                <span class="text-base-content/100 font-semibold"> {cliff.lowestZeroIters}</span>.
+                {cliff.highestNonZeroIters !== null && (
+                  <>
+                    {' '}At and below
+                    <span class="text-base-content/100 font-semibold"> {cliff.highestNonZeroIters} iters</span>
+                    at least one seed regresses (DRC &gt; 0).
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+          {stageMean && (
+            <div class="border-l-2 border-info pl-4 py-2">
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-info mb-1">
+                ROUTING DOMINATES WALL TIME
+              </div>
+              <p class="text-sm font-light opacity-70 leading-relaxed">
+                Across {stagedRuns.length} timed runs the mean breakdown is
+                {' '}<span class="text-base-content/100">routing {(stageMean.routing_ms / 1000).toFixed(1)}s</span>,
+                {' '}<span class="text-base-content/100">placement {(stageMean.placement_ms / 1000).toFixed(1)}s</span>,
+                {' '}<span class="text-base-content/100">DRC {(stageMean.drc_ms / 1000).toFixed(1)}s</span>,
+                {' '}<span class="text-base-content/100">finalize {(stageMean.finalize_ms / 1000).toFixed(1)}s</span>,
+                {' '}<span class="text-base-content/100">extract pads {(stageMean.extract_pads_ms / 1000).toFixed(1)}s</span>.
+                Optimisation effort should land on whichever of those bars is widest.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <!-- Results table -->
+        <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+          All runs — sortable by clicking column headers
+        </div>
+        <div class="bg-base-100 border border-base-300 mb-12 overflow-x-auto">
+          <table id="sweep-table" class="table table-sm text-sm w-full">
+            <thead>
+              <tr class="text-[0.6rem] uppercase tracking-wider opacity-60 cursor-pointer">
+                <th data-sort="label" class="font-bold">Run</th>
+                <th data-sort="score" class="font-bold">Score</th>
+                <th data-sort="time" class="font-bold">Time</th>
+                <th data-sort="routes" class="font-bold">Routes</th>
+                <th data-sort="vias" class="font-bold">Vias</th>
+                <th data-sort="drc" class="font-bold">DRC</th>
+                <th data-sort="placement" class="font-bold">Place</th>
+                <th data-sort="routing" class="font-bold">Route</th>
+                <th data-sort="drcms" class="font-bold">DRCt</th>
+              </tr>
+            </thead>
+            <tbody class="font-mono text-xs">
+              {tableRows.map((r) => {
+                const score = r.score ?? 0;
+                const isZero = score === 0;
+                return (
+                  <tr
+                    data-label={r.combo.label}
+                    data-score={score}
+                    data-time={r.total_ms ?? 0}
+                    data-routes={r.routes_ok ?? 0}
+                    data-vias={r.vias ?? 0}
+                    data-drc={(r.drc?.shorts ?? 0) * 100 + (r.drc?.unconnected ?? 0)}
+                    data-placement={r.stages?.placement_ms ?? 0}
+                    data-routing={r.stages?.routing_ms ?? 0}
+                    data-drcms={r.stages?.drc_ms ?? 0}
+                  >
+                    <td class="font-semibold opacity-90">{r.combo.label}</td>
+                    <td class={isZero ? 'text-success font-bold' : 'opacity-90'}>
+                      {score.toFixed(2)}
+                    </td>
+                    <td>{formatMs(r.total_ms)}</td>
+                    <td>{r.routes_ok}/{(r.routes_ok ?? 0) + (r.routes_failed ?? 0)}</td>
+                    <td>{r.vias ?? '—'}</td>
+                    <td>
+                      {r.drc
+                        ? `${r.drc.shorts}S / ${r.drc.unconnected}U`
+                        : '—'}
+                    </td>
+                    <td class="opacity-70">
+                      {r.stages ? formatMs(r.stages.placement_ms) : '—'}
+                    </td>
+                    <td class="opacity-70">
+                      {r.stages ? formatMs(r.stages.routing_ms) : '—'}
+                    </td>
+                    <td class="opacity-70">
+                      {r.stages ? formatMs(r.stages.drc_ms) : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {sweeps.length > 1 && (
+          <>
+            <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+              Older sweeps
+            </div>
+            <div class="space-y-2 mb-12 font-mono text-xs">
+              {sweeps.slice(1).map((s) => {
+                const ok = s.runs.filter((r) => r.success && (r.score ?? 99) === 0).length;
+                const total = s.runs.length;
+                const date = new Date(s.generated_at * 1000)
+                  .toISOString()
+                  .slice(0, 16)
+                  .replace('T', ' ');
+                return (
+                  <div class="flex items-center gap-4 border border-base-300 px-3 py-2 bg-base-100">
+                    <span class="opacity-100 font-semibold">{s.name}</span>
+                    <span class="opacity-60">{s.git_sha}</span>
+                    <span class="opacity-60">{date}</span>
+                    <span class="opacity-60">{ok}/{total} at 0/0</span>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </>
+    )}
+
+    <!-- How to run -->
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">
+      Reproducing this page
+    </div>
+    <div class="bg-base-200 border border-base-300 p-5 font-mono text-xs leading-relaxed">
+      <div class="opacity-50"># 1. Build the pipeline binary (release)</div>
+      <div>cargo build -p pcb-pipeline --release</div>
+      <div class="mt-2 opacity-50"># 2. Run the headline sweep (12 combinations, parallel)</div>
+      <div>uv run scripts/bench/sweep.py -c scripts/bench/sweeps/converge.yaml -j 3</div>
+      <div class="mt-2 opacity-50"># 3. Or a quick CLI sweep</div>
+      <div>uv run scripts/bench/sweep.py --seeds 42,43 --max-iters 500,1000 -j 2</div>
+      <div class="mt-2 opacity-50"># 4. Mise shortcut</div>
+      <div>mise run bench:sweep</div>
+    </div>
+  </div>
+
+  <script is:inline>
+    // Lightweight column sort. Click a th[data-sort] to sort by that column,
+    // toggle asc/desc on repeated clicks.
+    (function () {
+      const table = document.getElementById('sweep-table');
+      if (!table) return;
+      const tbody = table.querySelector('tbody');
+      if (!tbody) return;
+      const headers = table.querySelectorAll('th[data-sort]');
+      let sortKey = 'score';
+      let sortDir = 1;
+      const apply = () => {
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort((a, b) => {
+          const va = a.dataset[sortKey];
+          const vb = b.dataset[sortKey];
+          if (va == null || vb == null) return 0;
+          const na = Number(va);
+          const nb = Number(vb);
+          if (!Number.isNaN(na) && !Number.isNaN(nb)) {
+            return (na - nb) * sortDir;
+          }
+          return String(va).localeCompare(String(vb)) * sortDir;
+        });
+        rows.forEach((r) => tbody.appendChild(r));
+        headers.forEach((h) => {
+          h.classList.remove('text-primary');
+          if (h.getAttribute('data-sort') === sortKey) {
+            h.classList.add('text-primary');
+          }
+        });
+      };
+      headers.forEach((h) => {
+        h.addEventListener('click', () => {
+          const k = h.getAttribute('data-sort');
+          if (!k) return;
+          if (k === sortKey) {
+            sortDir *= -1;
+          } else {
+            sortKey = k;
+            sortDir = 1;
+          }
+          apply();
+        });
+      });
+      apply();
+    })();
+  </script>
+</Layout>

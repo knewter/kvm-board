@@ -1016,6 +1016,15 @@ echo "Installed:"
 "$QEMU_BIN" -M help 2>&1 | grep esp32
 """
 
+[tasks."bench:sweep"]
+description = "Run the headline hyperparameter sweep (scripts/bench/sweeps/converge.yaml). Args after `--` are forwarded to sweep.py (e.g. `mise run bench:sweep -- -j 4 --force`)."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cargo build -p pcb-pipeline --release 2>&1 | tail -3
+exec uv run scripts/bench/sweep.py -c scripts/bench/sweeps/converge.yaml -j 3 "$@"
+"""
+
 [tasks."sim:board"]
 description = "Run netlist-driven board simulation (pipe + QEMU via netlist)"
 run = """
