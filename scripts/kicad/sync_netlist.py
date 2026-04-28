@@ -162,7 +162,7 @@ def update_pcb_nets(pcb_path: Path, pin_to_net: dict) -> int:
                 is_synthetic = True
 
             old_net = pad.net_name
-            editor.set_pad_net(fp._uuid, pad_num, correct_net)
+            editor.set_pad_net(fp._uuid, pad_num, correct_net, reference=ref)
             if old_net != correct_net:
                 updated += 1
             if is_synthetic:

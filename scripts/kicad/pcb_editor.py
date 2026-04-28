@@ -1080,26 +1080,42 @@ class PCBEditor:
         # Invalidate cache
         self._footprints = None
 
-    def set_pad_net(self, footprint_uuid: str, pad_number: str, net_name: str):
+    def set_pad_net(self, footprint_uuid: str, pad_number: str, net_name: str,
+                    reference: str | None = None):
         """Update the (net …) field of a single pad inside a footprint.
 
-        Locates the footprint by UUID, walks paren depth to find the
-        direct-child (pad …) whose number matches, then either replaces
-        the existing (net …) field or inserts a new one before the
-        pad's closing paren when none exists. Replacement uses the
+        Locates the footprint by UUID first; falls back to a reference-name
+        scan when the UUID is empty (common in DesignGraph-generated boards
+        where embed_footprints injects library templates that don't carry
+        instance UUIDs). Walks paren depth inside the footprint block to
+        find the direct-child (pad …) whose number matches, then either
+        replaces the existing (net …) field or inserts a new one before
+        the pad's closing paren when none exists. Replacement uses the
         KiCad 10 form `(net "NAME")` (no numeric id).
 
-        Silently no-ops when the UUID isn't found or the pad number
-        doesn't appear inside that footprint.
+        Silently no-ops when neither UUID nor reference resolves to a
+        footprint block, or when the pad number doesn't appear inside it.
         """
-        if not footprint_uuid:
-            return
-
-        uuid_pattern = f'(uuid "{footprint_uuid}")'
-        uuid_pos = self._content.find(uuid_pattern)
-        if uuid_pos < 0:
-            return
-        fp_start = self._content.rfind("(footprint ", 0, uuid_pos)
+        fp_start = -1
+        if footprint_uuid:
+            uuid_pattern = f'(uuid "{footprint_uuid}")'
+            uuid_pos = self._content.find(uuid_pattern)
+            if uuid_pos >= 0:
+                fp_start = self._content.rfind("(footprint ", 0, uuid_pos)
+        if fp_start < 0 and reference:
+            # Reference-based scan: walk top-level (footprint …) blocks
+            # and find the one whose property "Reference" matches.
+            target = f'(property "Reference" "{reference}"'
+            search_from = 0
+            while True:
+                cand = self._content.find("(footprint ", search_from)
+                if cand < 0:
+                    break
+                cand_end = _find_matching_close(self._content, cand)
+                if target in self._content[cand:cand_end + 1]:
+                    fp_start = cand
+                    break
+                search_from = cand_end + 1
         if fp_start < 0:
             return
         fp_end = _find_matching_close(self._content, fp_start)
