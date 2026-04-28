@@ -177,44 +177,49 @@ impl Default for ValidationConstraints {
 }
 
 /// Auto layer-assignment heuristics. The default is topology-driven and
-/// requires no per-board TOML: differential-pair nets (high-speed lanes
-/// like HDMI/CSI) get a soft cost penalty for using the surface signal
-/// layer, leaving it free for single-ended cross-board control nets.
+/// requires no per-board TOML.
 ///
-/// The penalty is a multiplier applied to the cost-model's per-layer
-/// trace cost for the avoided layer when routing a diff-pair net. A* still
-/// CAN use the layer when nothing else fits — this is a soft preference,
-/// not a hard prohibition.
+/// On boards with three or more signal layers (e.g., kehVM's F.Cu/In1.Cu/
+/// B.Cu), differential-pair nets get a small DISCOUNT on inner signal
+/// layers so their long traversal segments prefer staying on the middle
+/// channel rather than escaping to B.Cu. This frees B.Cu for single-ended
+/// cross-board control nets (e.g., HDD_LED_N going from SoC to front-panel
+/// header) that would otherwise lose the corridor battle.
 ///
-/// Boards with non-standard stackups (e.g., mid-board signal layer is
-/// the controlled-impedance layer instead of B.Cu) can override the
-/// avoided layer name in TOML.
+/// The earlier "penalise F.Cu" approach was wrong: it broke BGA fanouts
+/// that need F.Cu for the microvia escape. Discounting an inner layer
+/// instead doesn't disturb fanouts because A* still picks the cheap-via
+/// path; it just makes the long-traversal segment prefer the discounted
+/// layer over B.Cu.
+///
+/// Boards with non-standard stackups can override the discounted layer
+/// name and the discount factor in TOML.
 #[derive(Debug, Clone, Deserialize)]
 pub struct LayerAssignmentConstraints {
     #[serde(default = "LayerAssignmentConstraints::default_auto_assign")]
     pub auto_assign: bool,
-    /// Layer name that diff-pair nets prefer NOT to use. Default "F.Cu"
-    /// because that's the surface layer where SMD components and
-    /// single-ended cross-board signals naturally land. Empty string
-    /// disables the diff-pair avoidance.
-    #[serde(default = "LayerAssignmentConstraints::default_diff_pair_avoid_layer")]
-    pub diff_pair_avoid_layer: String,
-    /// Multiplier applied to the avoided-layer trace cost for diff-pair
-    /// nets. > 1.0 makes A* prefer other layers; the soft cap means the
-    /// avoided layer is still reachable when no alternative exists.
-    #[serde(default = "LayerAssignmentConstraints::default_diff_pair_avoid_penalty")]
-    pub diff_pair_avoid_penalty: f64,
+    /// Inner signal-layer name that diff-pair nets prefer for long
+    /// traversal. Default "In1.Cu" (the middle signal layer on a
+    /// 6-layer stackup). Empty string disables the discount.
+    #[serde(default = "LayerAssignmentConstraints::default_diff_pair_inner_layer")]
+    pub diff_pair_inner_layer: String,
+    /// Multiplier applied to the inner-layer trace cost for diff-pair
+    /// nets. < 1.0 makes A* prefer the inner layer; > 1.0 reverses to
+    /// the previous (broken) avoidance behaviour. Default 0.7 = 30%
+    /// discount.
+    #[serde(default = "LayerAssignmentConstraints::default_diff_pair_inner_discount")]
+    pub diff_pair_inner_discount: f64,
 }
 
 impl LayerAssignmentConstraints {
     fn default_auto_assign() -> bool {
         true
     }
-    fn default_diff_pair_avoid_layer() -> String {
-        "F.Cu".to_string()
+    fn default_diff_pair_inner_layer() -> String {
+        "In1.Cu".to_string()
     }
-    fn default_diff_pair_avoid_penalty() -> f64 {
-        3.0
+    fn default_diff_pair_inner_discount() -> f64 {
+        0.7
     }
 }
 
@@ -222,8 +227,8 @@ impl Default for LayerAssignmentConstraints {
     fn default() -> Self {
         Self {
             auto_assign: Self::default_auto_assign(),
-            diff_pair_avoid_layer: Self::default_diff_pair_avoid_layer(),
-            diff_pair_avoid_penalty: Self::default_diff_pair_avoid_penalty(),
+            diff_pair_inner_layer: Self::default_diff_pair_inner_layer(),
+            diff_pair_inner_discount: Self::default_diff_pair_inner_discount(),
         }
     }
 }

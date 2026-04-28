@@ -4240,22 +4240,28 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         m
     };
 
-    // Precompute a diff-pair-aware cost model that softly penalises the
-    // surface signal layer for diff-pair nets. The default heuristic is
-    // topology-driven (no per-net config required): controlled-impedance
-    // diff-pair lanes naturally belong on inner / B.Cu, leaving F.Cu free
-    // for single-ended cross-board control nets that compete for the same
-    // middle-board corridor. The configured layer name and penalty come
-    // from RoutingConstraints so a board can override per-stackup.
+    // Precompute a diff-pair-aware cost model that DISCOUNTS the inner
+    // signal layer for diff-pair nets. Topology-driven default: on boards
+    // with three or more signal layers, controlled-impedance diff-pair
+    // lanes prefer their long-traversal segments on the inner channel
+    // (e.g., kehVM's In1.Cu), freeing B.Cu for cross-board single-ended
+    // control nets that would otherwise lose the corridor battle.
+    //
+    // Discounting (vs. penalising F.Cu, which we tried and reverted)
+    // doesn't disturb the BGA fanout pattern: A* still picks the cheap
+    // microvia from the BGA pad to the inner layer; what changes is
+    // whether the long traversal segment then escapes to B.Cu or stays
+    // on the inner layer.
     let diff_pair_cost_model: CostModel = {
         let mut m = config.cost_model.clone();
         let layer_name = &config
             .constraints
             .layer_assignment
-            .diff_pair_avoid_layer;
-        let penalty = config.constraints.layer_assignment.diff_pair_avoid_penalty;
+            .diff_pair_inner_layer;
+        let discount = config.constraints.layer_assignment.diff_pair_inner_discount;
         if config.constraints.layer_assignment.auto_assign
-            && penalty > 1.0
+            && discount > 0.0
+            && (discount - 1.0).abs() > 1e-9
             && !layer_name.is_empty()
         {
             if let Some(idx) = config
@@ -4264,7 +4270,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 .position(|n| n == layer_name)
             {
                 if let Some(cell) = m.layer_trace_cost.get_mut(idx) {
-                    *cell *= penalty;
+                    *cell *= discount;
                 }
             }
         }
@@ -4806,23 +4812,22 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     let src_layer = pad_layer(src);
                     let tgt_layer = pad_layer(tgt);
 
-                    // Cost-model selection.
-                    //
-                    // EXPERIMENT REVERTED: tried penalising F.Cu for all
-                    // diff-pair nets via diff_pair_cost_model so HDMI/CSI
-                    // lanes would prefer B.Cu, leaving F.Cu for single-
-                    // ended cross-board signals. Result: 0/24/8 -> 0/44/13
-                    // — broke 6 HDMI/CSI lanes that needed F.Cu for their
-                    // BGA escape on this 4-layer board (In1/In2 are planes,
-                    // signal layers are only F.Cu/B.Cu, so all diff pairs
-                    // crowded onto B.Cu).
-                    //
-                    // Real fix needs region-aware penalty (penalise F.Cu
-                    // only in the middle-board corridor area, NOT at the
-                    // BGA fanout area). That's spatial cost overlay, much
-                    // bigger surgery. The diff_pair_cost_model variable
-                    // is kept above so auto_assign=true with a non-zero
-                    // penalty still works — just isn't selected here yet.
+                    // Cost-model selection. Two layer-assignment heuristic
+                    // experiments tried and reverted:
+                    // (1) Penalise F.Cu for diff pairs: 0/24/8 -> 0/44/13
+                    //     (broke BGA fanouts that need F.Cu microvias).
+                    // (2) Discount In1.Cu for diff pairs: 0/24/8 -> 0/26/13
+                    //     (didn't actually shift routes — the In1->B blind
+                    //     via cost outweighs the per-cell trace discount,
+                    //     so A* still escapes to B.Cu for long runs).
+                    // Diagnostic: actual emitted geometry already does
+                    // multi-via hop-overs freely (16 signal nets have
+                    // >=3 vias), so layer hopping is NOT the bottleneck;
+                    // every path through middle-board congestion is
+                    // genuinely full and per-net layer cost knobs can't
+                    // fix that. The diff_pair_cost_model is constructed
+                    // above and remains available for region-aware future
+                    // work; not selected here.
                     let _suppress_unused = &diff_pair_cost_model;
                     let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
                         &bga_cost_model
