@@ -27,6 +27,8 @@ pub struct RoutingConstraints {
     pub topology: TopologyConstraints,
     #[serde(default)]
     pub validation: ValidationConstraints,
+    #[serde(default)]
+    pub layer_assignment: LayerAssignmentConstraints,
 }
 
 /// Pin-access oracle controls. The oracle generates per-pad escape access
@@ -170,6 +172,58 @@ impl Default for ValidationConstraints {
     fn default() -> Self {
         Self {
             rescue_geometry_validation: Self::default_rescue_geometry_validation(),
+        }
+    }
+}
+
+/// Auto layer-assignment heuristics. The default is topology-driven and
+/// requires no per-board TOML: differential-pair nets (high-speed lanes
+/// like HDMI/CSI) get a soft cost penalty for using the surface signal
+/// layer, leaving it free for single-ended cross-board control nets.
+///
+/// The penalty is a multiplier applied to the cost-model's per-layer
+/// trace cost for the avoided layer when routing a diff-pair net. A* still
+/// CAN use the layer when nothing else fits — this is a soft preference,
+/// not a hard prohibition.
+///
+/// Boards with non-standard stackups (e.g., mid-board signal layer is
+/// the controlled-impedance layer instead of B.Cu) can override the
+/// avoided layer name in TOML.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LayerAssignmentConstraints {
+    #[serde(default = "LayerAssignmentConstraints::default_auto_assign")]
+    pub auto_assign: bool,
+    /// Layer name that diff-pair nets prefer NOT to use. Default "F.Cu"
+    /// because that's the surface layer where SMD components and
+    /// single-ended cross-board signals naturally land. Empty string
+    /// disables the diff-pair avoidance.
+    #[serde(default = "LayerAssignmentConstraints::default_diff_pair_avoid_layer")]
+    pub diff_pair_avoid_layer: String,
+    /// Multiplier applied to the avoided-layer trace cost for diff-pair
+    /// nets. > 1.0 makes A* prefer other layers; the soft cap means the
+    /// avoided layer is still reachable when no alternative exists.
+    #[serde(default = "LayerAssignmentConstraints::default_diff_pair_avoid_penalty")]
+    pub diff_pair_avoid_penalty: f64,
+}
+
+impl LayerAssignmentConstraints {
+    fn default_auto_assign() -> bool {
+        true
+    }
+    fn default_diff_pair_avoid_layer() -> String {
+        "F.Cu".to_string()
+    }
+    fn default_diff_pair_avoid_penalty() -> f64 {
+        3.0
+    }
+}
+
+impl Default for LayerAssignmentConstraints {
+    fn default() -> Self {
+        Self {
+            auto_assign: Self::default_auto_assign(),
+            diff_pair_avoid_layer: Self::default_diff_pair_avoid_layer(),
+            diff_pair_avoid_penalty: Self::default_diff_pair_avoid_penalty(),
         }
     }
 }

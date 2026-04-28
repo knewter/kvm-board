@@ -9,6 +9,6 @@ mod python;
 
 pub use model::{
     Board, Component, Constraints, DesignGraph, DiffPairConstraints,
-    EndpointAccessConstraints, Net, NetClass, Placement, Routing, RoutingConstraints,
-    TopologyConstraints, ValidationConstraints, Violation,
+    EndpointAccessConstraints, LayerAssignmentConstraints, Net, NetClass, Placement, Routing,
+    RoutingConstraints, TopologyConstraints, ValidationConstraints, Violation,
 };

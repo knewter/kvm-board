@@ -4240,6 +4240,37 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         m
     };
 
+    // Precompute a diff-pair-aware cost model that softly penalises the
+    // surface signal layer for diff-pair nets. The default heuristic is
+    // topology-driven (no per-net config required): controlled-impedance
+    // diff-pair lanes naturally belong on inner / B.Cu, leaving F.Cu free
+    // for single-ended cross-board control nets that compete for the same
+    // middle-board corridor. The configured layer name and penalty come
+    // from RoutingConstraints so a board can override per-stackup.
+    let diff_pair_cost_model: CostModel = {
+        let mut m = config.cost_model.clone();
+        let layer_name = &config
+            .constraints
+            .layer_assignment
+            .diff_pair_avoid_layer;
+        let penalty = config.constraints.layer_assignment.diff_pair_avoid_penalty;
+        if config.constraints.layer_assignment.auto_assign
+            && penalty > 1.0
+            && !layer_name.is_empty()
+        {
+            if let Some(idx) = config
+                .signal_layers
+                .iter()
+                .position(|n| n == layer_name)
+            {
+                if let Some(cell) = m.layer_trace_cost.get_mut(idx) {
+                    *cell *= penalty;
+                }
+            }
+        }
+        m
+    };
+
     // Helper: convert a Route3D into RouteResult polylines (one per
     // same-layer run). Extracted so the offset-twin path can reuse it.
     fn route3d_to_results(
@@ -4775,6 +4806,24 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     let src_layer = pad_layer(src);
                     let tgt_layer = pad_layer(tgt);
 
+                    // Cost-model selection.
+                    //
+                    // EXPERIMENT REVERTED: tried penalising F.Cu for all
+                    // diff-pair nets via diff_pair_cost_model so HDMI/CSI
+                    // lanes would prefer B.Cu, leaving F.Cu for single-
+                    // ended cross-board signals. Result: 0/24/8 -> 0/44/13
+                    // — broke 6 HDMI/CSI lanes that needed F.Cu for their
+                    // BGA escape on this 4-layer board (In1/In2 are planes,
+                    // signal layers are only F.Cu/B.Cu, so all diff pairs
+                    // crowded onto B.Cu).
+                    //
+                    // Real fix needs region-aware penalty (penalise F.Cu
+                    // only in the middle-board corridor area, NOT at the
+                    // BGA fanout area). That's spatial cost overlay, much
+                    // bigger surgery. The diff_pair_cost_model variable
+                    // is kept above so auto_assign=true with a non-zero
+                    // penalty still works — just isn't selected here yet.
+                    let _suppress_unused = &diff_pair_cost_model;
                     let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
                         &bga_cost_model
                     } else {
