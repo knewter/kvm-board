@@ -343,22 +343,61 @@ class PCBEditor:
     # ------------------------------------------------------------------
 
     def _ensure_nets(self):
-        """Build net name -> id mapping (KiCad 10 has no numeric IDs)."""
+        """Build net name -> id mapping by tree-walking the parsed file.
+
+        Visits every `(net ...)` node in the tree (top-level declarations,
+        pad refs, zone refs). KiCad <=9 form `(net N "name")` is preferred:
+        if any are found, only those entries populate the map. Otherwise
+        the KiCad 10 form `(net "name")` is collected with synthetic ids.
+
+        Tree-walk replaces the prior file-content regex which would match
+        `(net …)` substrings inside string literals — unlikely in clean
+        KiCad output but a real failure mode for the hand-written or
+        annotation-augmented files we sometimes load.
+        """
+        from sexpr import Symbol, parse as parse_sexpr_typed
+
         if self._nets is not None:
             return
         self._nets = {}
         self._net_id_counter = 1
-        # Try KiCad <=9 format first
-        for m in re.finditer(r'\(net\s+(\d+)\s+"([^"]*)"\)', self._content):
-            nid = int(m.group(1))
-            name = m.group(2)
-            self._nets[name] = nid
-            self._net_id_counter = max(self._net_id_counter, nid + 1)
-        if self._nets:
+
+        try:
+            tree = parse_sexpr_typed(self._content)
+        except ValueError:
             return
-        # KiCad 10: collect unique net names from (net "name") in pads/zones
-        for m in re.finditer(r'\(net\s+"([^"]+)"\)', self._content):
-            name = m.group(1)
+
+        kicad9_entries: list[tuple[int, str]] = []
+        kicad10_names: list[str] = []
+
+        def visit(node):
+            if not isinstance(node, list) or not node:
+                return
+            head = node[0]
+            if isinstance(head, Symbol) and head.name == "net":
+                # KiCad <=9: (net N "name")
+                if (len(node) >= 3
+                        and isinstance(node[1], Symbol)
+                        and isinstance(node[2], str)):
+                    try:
+                        kicad9_entries.append((int(node[1].name), node[2]))
+                    except ValueError:
+                        pass
+                # KiCad 10: (net "name")
+                elif len(node) >= 2 and isinstance(node[1], str):
+                    kicad10_names.append(node[1])
+            for child in node[1:]:
+                visit(child)
+
+        visit(tree)
+
+        if kicad9_entries:
+            for nid, name in kicad9_entries:
+                self._nets[name] = nid
+                self._net_id_counter = max(self._net_id_counter, nid + 1)
+            return
+
+        for name in kicad10_names:
             if name not in self._nets:
                 self._nets[name] = self._net_id_counter
                 self._net_id_counter += 1
