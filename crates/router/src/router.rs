@@ -2362,6 +2362,23 @@ fn charge_guide_reservation(
     samples
 }
 
+/// Topology-only detection of a "filter island" net: a short, small net
+/// connecting a discrete passive (R/L/C) to an IC pin, e.g. AVDD33_FILT
+/// connecting an inductor to a BGA pin, or REXT_PIN connecting a 1% precision
+/// resistor to a chip's reference input.
+///
+/// Filter islands need their corridor and via sites *before* the BGA fanout
+/// consumes the same area. Without this, they route last and lose to whatever
+/// committed first; the empirical failure mode is "via-on-track conflict
+/// because XTAL_IN's via lands on AVDD33_FILT's already-routed track."
+///
+/// Detection by topology rather than net name keeps this generic across
+/// boards (any future kvm-board variant or sub-project gets the same
+/// treatment without a hardcoded net list).
+fn is_filter_island_topology(pins_len: usize, span_mm: f64) -> bool {
+    pins_len <= 3 && span_mm <= 3.0
+}
+
 fn branch_difficulty_score(
     net_name: &str,
     src_pad: (f64, f64, u8),
@@ -2385,6 +2402,14 @@ fn branch_difficulty_score(
     }
     if is_power_net(net_name) {
         score += 10.0;
+    }
+    // Filter-island prioritization: above BGA pad bonus so these nets
+    // reserve their guide corridor and via sites before BGA escape and
+    // bulk signal routing run. Empirically necessary for the AVDD/REXT
+    // family on this board — the BGA escape via field would otherwise
+    // overlap their access region.
+    if is_filter_island_topology(pins_len, distance) {
+        score += 60.0;
     }
     score
 }
@@ -3940,6 +3965,15 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
     // Phase 7.2: route BGA-source nets first so they claim escape lanes before
     // non-BGA nets arrive. Stable sort keeps relative order within each group.
+    //
+    // NOTE: A previous attempt sorted filter-island nets (≤3 pins, ≤3mm pin
+    // span) BEFORE BGA nets, on the theory that AVDD/REXT/PCKIN should claim
+    // their corridor first. Empirically that made things significantly
+    // worse: BGA escapes that needed the same corridor failed instead, and
+    // the filter islands themselves still failed because they had no
+    // committed BGA escape to bridge to. Filter-island prioritisation needs
+    // hard reservations + plane-aware Steiner, not pure reordering — see
+    // SOTA gap "Filtered Power Island Routing".
     let mut ordered_pins: Vec<(String, Vec<Point>)> = net_pins.to_vec();
     ordered_pins.sort_by(|(name_a, _), (name_b, _)| {
         let a_is_bga = config.bga_pad_nets.contains(name_a);
