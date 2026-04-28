@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -99,127 +98,239 @@ def _margins(inner: BBox | None, outer: BBox | None) -> dict[str, float] | None:
 
 
 def edge_bbox(content: str) -> BBox | None:
-    points: list[Point] = []
-    for match in re.finditer(
-        r'\(gr_line\s+\(start\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)\s+'
-        r'\(end\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\).*?'
-        r'\(layer\s+"Edge\.Cuts"\)',
-        content,
-    ):
-        points.append((float(match.group(1)), float(match.group(2))))
-        points.append((float(match.group(3)), float(match.group(4))))
-    return _bbox(points)
+    """Edge.Cuts board outline bbox via sexpr (delegates to add_cartouche)."""
+    from add_cartouche import board_extents
+    try:
+        x_min, x_max, y_min, y_max = board_extents(content)
+    except SystemExit:
+        return None
+    if (x_min, x_max, y_min, y_max) == (0.0, 100.0, 0.0, 100.0):
+        return None
+    return (x_min, y_min, x_max, y_max)
 
 
 def footprint_extents(content: str) -> list[FootprintExtent]:
-    starts = [m.start() for m in re.finditer(r'\(footprint\s+"[^"]*"', content)]
-    footprints: list[FootprintExtent] = []
+    """Per-footprint absolute (board-coord) bbox, walking the sexpr tree.
 
-    for idx, start in enumerate(starts):
-        end = starts[idx + 1] if idx + 1 < len(starts) else len(content)
-        block = content[start:end]
-        at = re.search(
-            r'^\(footprint[^\n]*\n\s+\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)(?:\s+([-+0-9.eE]+))?\)',
-            block,
-        )
-        ref = re.search(r'\(property\s+"Reference"\s+"([^"]+)"', block[:3000])
-        if not at or not ref:
+    Each footprint's at + pad/fp geometry is read structurally rather
+    than via order-dependent regex. Corrects the prior `(at ...)`
+    regex's "first wins" trap when a property's nested at appears
+    before the footprint's own placement.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return []
+    if not isinstance(tree, list):
+        return []
+
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
+
+    def _xy(a, b):
+        ax, bx = _flt(a), _flt(b)
+        return (ax, bx) if ax is not None and bx is not None else None
+
+    footprints: list[FootprintExtent] = []
+    for fp_node in tree[1:]:
+        if not (isinstance(fp_node, list) and fp_node
+                and isinstance(fp_node[0], Symbol) and fp_node[0].name == "footprint"):
             continue
 
-        fp_x = float(at.group(1))
-        fp_y = float(at.group(2))
-        fp_rot = float(at.group(3) or 0.0)
+        fp_x = fp_y = fp_rot = 0.0
+        has_at = False
+        ref = ""
         points: list[Point] = []
 
-        for pad in re.finditer(r'\(pad\s+"[^"]+"\s+\w+\s+\w+', block):
-            fragment = block[pad.start() : pad.start() + 800]
-            pad_at = re.search(
-                r'\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)(?:\s+([-+0-9.eE]+))?\)',
-                fragment,
-            )
-            size = re.search(r'\(size\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)', fragment)
-            if not pad_at or not size:
+        for child in fp_node[2:]:
+            if not isinstance(child, list) or not child:
                 continue
-            lx = float(pad_at.group(1))
-            ly = float(pad_at.group(2))
-            local_rot = float(pad_at.group(3) or 0.0)
-            width = float(size.group(1))
-            height = float(size.group(2))
-            ox, oy = _rotate(lx, ly, fp_rot)
-            for px, py in _rect_points(0.0, 0.0, width, height, fp_rot + local_rot):
-                points.append((fp_x + ox + px, fp_y + oy + py))
-
-        for line in re.finditer(
-            r'\(fp_line\s+\(start\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)\s+'
-            r'\(end\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)',
-            block,
-        ):
-            for lx, ly in (
-                (float(line.group(1)), float(line.group(2))),
-                (float(line.group(3)), float(line.group(4))),
-            ):
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name == "at" and len(child) >= 3:
+                pt = _xy(child[1], child[2])
+                if pt:
+                    fp_x, fp_y = pt
+                    has_at = True
+                if len(child) >= 4:
+                    r = _flt(child[3])
+                    if r is not None:
+                        fp_rot = r
+            elif tag.name == "property" and len(child) >= 3:
+                if (isinstance(child[1], str) and child[1] == "Reference"
+                        and isinstance(child[2], str)):
+                    ref = child[2]
+            elif tag.name == "pad":
+                if len(child) < 4:
+                    continue
+                pad_at = pad_size = None
+                local_rot = 0.0
+                for c in child[4:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "at" and len(c) >= 3 and pad_at is None:
+                        pad_at = _xy(c[1], c[2])
+                        if len(c) >= 4:
+                            r = _flt(c[3])
+                            if r is not None:
+                                local_rot = r
+                    elif ct.name == "size" and len(c) >= 3 and pad_size is None:
+                        pad_size = _xy(c[1], c[2])
+                if pad_at is None or pad_size is None:
+                    continue
+                lx, ly = pad_at
+                width, height = pad_size
                 ox, oy = _rotate(lx, ly, fp_rot)
-                points.append((fp_x + ox, fp_y + oy))
+                for px, py in _rect_points(0.0, 0.0, width, height, fp_rot + local_rot):
+                    points.append((fp_x + ox + px, fp_y + oy + py))
+            elif tag.name in ("fp_line", "fp_rect"):
+                start_pt = end_pt = None
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "start" and len(c) >= 3:
+                        start_pt = _xy(c[1], c[2])
+                    elif ct.name == "end" and len(c) >= 3:
+                        end_pt = _xy(c[1], c[2])
+                if start_pt and end_pt:
+                    if tag.name == "fp_line":
+                        for lx, ly in (start_pt, end_pt):
+                            ox, oy = _rotate(lx, ly, fp_rot)
+                            points.append((fp_x + ox, fp_y + oy))
+                    else:  # fp_rect
+                        x1, y1 = start_pt
+                        x2, y2 = end_pt
+                        for lx in (x1, x2):
+                            for ly in (y1, y2):
+                                ox, oy = _rotate(lx, ly, fp_rot)
+                                points.append((fp_x + ox, fp_y + oy))
+            elif tag.name == "fp_circle":
+                center_pt = end_pt = None
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "center" and len(c) >= 3:
+                        center_pt = _xy(c[1], c[2])
+                    elif ct.name == "end" and len(c) >= 3:
+                        end_pt = _xy(c[1], c[2])
+                if center_pt and end_pt:
+                    cx, cy = center_pt
+                    ex, ey = end_pt
+                    radius = math.hypot(ex - cx, ey - cy)
+                    for lx, ly in ((cx - radius, cy - radius),
+                                    (cx + radius, cy + radius)):
+                        ox, oy = _rotate(lx, ly, fp_rot)
+                        points.append((fp_x + ox, fp_y + oy))
 
-        for rect in re.finditer(
-            r'\(fp_rect\s+\(start\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)\s+'
-            r'\(end\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)',
-            block,
-        ):
-            x1, y1, x2, y2 = map(float, rect.groups())
-            for lx in (x1, x2):
-                for ly in (y1, y2):
-                    ox, oy = _rotate(lx, ly, fp_rot)
-                    points.append((fp_x + ox, fp_y + oy))
-
-        for circle in re.finditer(
-            r'\(fp_circle\s+\(center\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)\s+'
-            r'\(end\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)',
-            block,
-        ):
-            cx, cy, ex, ey = map(float, circle.groups())
-            radius = math.hypot(ex - cx, ey - cy)
-            for lx, ly in ((cx - radius, cy - radius), (cx + radius, cy + radius)):
-                ox, oy = _rotate(lx, ly, fp_rot)
-                points.append((fp_x + ox, fp_y + oy))
-
+        if not has_at or not ref:
+            continue
         box = _bbox(points)
         if box is not None:
-            footprints.append(FootprintExtent(ref.group(1), box, (fp_x, fp_y, fp_rot)))
+            footprints.append(FootprintExtent(ref, box, (fp_x, fp_y, fp_rot)))
 
     return footprints
 
 
 def route_bbox(content: str) -> BBox | None:
-    box: BBox | None = None
-    for seg in re.finditer(
-        r'\(segment\s+\(start\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\)\s+'
-        r'\(end\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\).*?'
-        r'\(width\s+([-+0-9.eE]+)\)',
-        content,
-    ):
-        half_width = float(seg.group(5)) / 2.0
-        seg_box = _grow(
-            _bbox(
-                [
-                    (float(seg.group(1)), float(seg.group(2))),
-                    (float(seg.group(3)), float(seg.group(4))),
-                ]
-            ),
-            half_width,
-        )
-        box = _merge(box, seg_box)
+    """Track + via bbox via sexpr tree walk."""
+    from sexpr import Symbol, parse as parse_sexpr_typed
 
-    for via in re.finditer(
-        r'\(via\b.*?\(at\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\).*?\(size\s+([-+0-9.eE]+)\)',
-        content,
-        re.S,
-    ):
-        x = float(via.group(1))
-        y = float(via.group(2))
-        radius = float(via.group(3)) / 2.0
-        box = _merge(box, (x - radius, y - radius, x + radius, y + radius))
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return None
+    if not isinstance(tree, list):
+        return None
+
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
+
+    def _xy(a, b):
+        ax, bx = _flt(a), _flt(b)
+        return (ax, bx) if ax is not None and bx is not None else None
+
+    box: BBox | None = None
+    for node in tree[1:]:
+        if not isinstance(node, list) or not node:
+            continue
+        head = node[0]
+        if not isinstance(head, Symbol):
+            continue
+        if head.name == "segment":
+            start_pt = end_pt = None
+            width = 0.0
+            for child in node[1:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "start" and len(child) >= 3:
+                    start_pt = _xy(child[1], child[2])
+                elif tag.name == "end" and len(child) >= 3:
+                    end_pt = _xy(child[1], child[2])
+                elif tag.name == "width" and len(child) >= 2:
+                    w = _flt(child[1])
+                    if w is not None:
+                        width = w
+            if start_pt and end_pt:
+                seg_box = _grow(_bbox([start_pt, end_pt]), width / 2.0)
+                box = _merge(box, seg_box)
+        elif head.name == "via":
+            via_at = None
+            via_size = 0.5
+            for child in node[1:]:
+                if not isinstance(child, list) or not child:
+                    continue
+                tag = child[0]
+                if not isinstance(tag, Symbol):
+                    continue
+                if tag.name == "at" and len(child) >= 3:
+                    via_at = _xy(child[1], child[2])
+                elif tag.name == "size" and len(child) >= 2:
+                    s = _flt(child[1])
+                    if s is not None:
+                        via_size = s
+            if via_at:
+                x, y = via_at
+                radius = via_size / 2.0
+                box = _merge(box, (x - radius, y - radius, x + radius, y + radius))
     return box
+
+
+def _count_top_level(content: str, tag_name: str) -> int:
+    """Count top-level (`<tag_name>` …) blocks in a sexpr file."""
+    from sexpr import Symbol, parse as parse_sexpr_typed
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return 0
+    if not isinstance(tree, list):
+        return 0
+    n = 0
+    for child in tree[1:]:
+        if (isinstance(child, list) and child
+                and isinstance(child[0], Symbol) and child[0].name == tag_name):
+            n += 1
+    return n
 
 
 def measure(pcb_path: Path, crop_margin: float) -> dict:
@@ -271,8 +382,8 @@ def measure(pcb_path: Path, crop_margin: float) -> dict:
         },
         "counts": {
             "footprints": len(footprints),
-            "segments": len(re.findall(r'\(segment\b', content)),
-            "vias": len(re.findall(r'\(via\b', content)),
+            "segments": _count_top_level(content, "segment"),
+            "vias": _count_top_level(content, "via"),
         },
     }
 
