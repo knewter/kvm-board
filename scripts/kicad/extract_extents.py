@@ -17,163 +17,145 @@ center aligns rather than their pin-1 origin.
 """
 import json
 import math
-import re
 import sys
 from pathlib import Path
 
 
 def extract_extents(pcb_path: str) -> dict:
+    """Extract per-footprint local-coord bounding box + pad positions.
+
+    Walks the parsed sexpr tree of the .kicad_pcb file. For each
+    footprint:
+      - reads pad (at …) and (size …) from the (pad …) child structurally,
+      - reads courtyard fp_line / fp_arc / fp_rect / fp_circle on
+        F.CrtYd or B.CrtYd by checking the (layer …) child directly,
+      - combines pad extents + courtyard extents into a final bbox.
+
+    Pad names can be quoted strings ("1"), empty (""), or bare symbols
+    (1) — the parser exposes both forms uniformly.
+    """
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
     content = Path(pcb_path).read_text()
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return {}
+    if not isinstance(tree, list):
+        return {}
 
-    # Find all footprint block starts.
-    fp_starts = [m.start() for m in re.finditer(r'\(footprint\s+"[^"]*"', content)]
+    result: dict = {}
 
-    result = {}
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
 
-    for idx, start in enumerate(fp_starts):
-        end = fp_starts[idx + 1] if idx + 1 < len(fp_starts) else len(content)
-        block = content[start:end]
+    def _xy(a, b):
+        ax, bx = _flt(a), _flt(b)
+        return (ax, bx) if ax is not None and bx is not None else None
 
-        # Get footprint rotation (needed to orient pad sizes correctly)
-        fp_rot = 0.0
+    for fp_node in tree[1:]:
+        if not (isinstance(fp_node, list) and fp_node
+                and isinstance(fp_node[0], Symbol) and fp_node[0].name == "footprint"):
+            continue
 
-        # New format: position in Reference property
-        ref_prop = re.search(
-            r'\(property\s+"Reference"\s+"([^"]+)"[^\n]*\n\s+\(at\s+([\d.-]+)\s+([\d.-]+)(?:\s+([\d.-]+))?\)',
-            block[:3000]
-        )
-        if ref_prop:
-            ref = ref_prop.group(1)
-            fp_rot = float(ref_prop.group(4) or 0)
-        else:
-            # Old format: (at ...) right after footprint line
-            old_at = re.search(
-                r'^\(footprint[^\n]*\n\s+\(at\s+([\d.]+)\s+([\d.]+)(?:\s+([\d.]+))?\)',
-                block
-            )
-            ref_m = re.search(r'"Reference"\s+"([^"]+)"', block[:2000])
-            if old_at and ref_m:
-                ref = ref_m.group(1)
-                fp_rot = float(old_at.group(3) or 0)
-            else:
+        ref = ""
+        pad_extents: list[tuple[float, float, float, float]] = []
+        pad_locals: dict = {}
+        crty_xs: list[float] = []
+        crty_ys: list[float] = []
+
+        for child in fp_node[2:]:
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
                 continue
 
-        def _scan_balanced(opener: str) -> list[str]:
-            """Yield every balanced (opener ...) block starting in `block`."""
-            blocks: list[str] = []
-            i = 0
-            tag = "(" + opener
-            while True:
-                i = block.find(tag, i)
-                if i < 0:
-                    return blocks
-                depth = 0
-                j = i
-                while j < len(block):
-                    if block[j] == "(":
-                        depth += 1
-                    elif block[j] == ")":
-                        depth -= 1
-                        if depth == 0:
-                            j += 1
-                            break
-                    j += 1
-                blocks.append(block[i:j])
-                i = j
+            if tag.name == "property" and len(child) >= 3:
+                if (isinstance(child[1], str) and child[1] == "Reference"
+                        and isinstance(child[2], str)):
+                    ref = child[2]
 
-        # Collect all pad local positions and sizes. KiCad may write pad names
-        # as quoted strings, empty strings for NPTHs, or unquoted atoms in
-        # older/generated footprints.
-        pad_extents = []  # list of (min_x, max_x, min_y, max_y) per pad
-        pad_locals = {}   # pad_name -> [local_x, local_y]
-        pad_pattern = re.compile(r'\(pad\s+(?:"([^"]*)"|([^\s()]+))\s+\w+\s+\w+')
-        for pm in pad_pattern.finditer(block):
-            pad_name = pm.group(1) if pm.group(1) is not None else pm.group(2)
-            after = block[pm.start():pm.start() + 500]
-            at_m = re.search(r'\(at\s+([\d.-]+)\s+([\d.-]+)', after)
-            size_m = re.search(r'\(size\s+([\d.]+)\s+([\d.]+)\)', after)
-            if not at_m:
-                continue
+            elif tag.name == "pad":
+                # (pad <name> <type> <shape> (at X Y [rot]) (size W H) …)
+                if len(child) < 4:
+                    continue
+                pad_name = child[1] if isinstance(child[1], str) else (
+                    child[1].name if isinstance(child[1], Symbol) else ""
+                )
+                pad_at = pad_size = None
+                for c in child[4:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "at" and len(c) >= 3 and pad_at is None:
+                        pad_at = _xy(c[1], c[2])
+                    elif ct.name == "size" and len(c) >= 3 and pad_size is None:
+                        pad_size = _xy(c[1], c[2])
+                if pad_at is None:
+                    continue
+                lx, ly = pad_at
+                if pad_name not in pad_locals:
+                    pad_locals[pad_name] = [round(lx, 4), round(ly, 4)]
+                pw, ph = pad_size if pad_size else (0.3, 0.3)
+                half_w, half_h = pw / 2.0, ph / 2.0
+                pad_extents.append(
+                    (lx - half_w, lx + half_w, ly - half_h, ly + half_h)
+                )
 
-            lx, ly = float(at_m.group(1)), float(at_m.group(2))
-            # Record per-pad local position. KiCad pad (at x y) is
-            # relative to the footprint origin, BEFORE footprint rotation.
-            # Multiple pads may share a pad_name (multi-shape thermal pads
-            # or duplicate pin-1 markers); first occurrence wins.
-            if pad_name not in pad_locals:
-                pad_locals[pad_name] = [round(lx, 4), round(ly, 4)]
+            elif tag.name in ("fp_line", "fp_rect", "fp_arc", "fp_circle"):
+                layer = ""
+                start_pt = end_pt = mid_pt = center_pt = None
+                for c in child[1:]:
+                    if not isinstance(c, list) or not c:
+                        continue
+                    ct = c[0]
+                    if not isinstance(ct, Symbol):
+                        continue
+                    if ct.name == "layer" and len(c) >= 2 and isinstance(c[1], str):
+                        layer = c[1]
+                    elif ct.name == "start" and len(c) >= 3:
+                        start_pt = _xy(c[1], c[2])
+                    elif ct.name == "end" and len(c) >= 3:
+                        end_pt = _xy(c[1], c[2])
+                    elif ct.name == "mid" and len(c) >= 3:
+                        mid_pt = _xy(c[1], c[2])
+                    elif ct.name == "center" and len(c) >= 3:
+                        center_pt = _xy(c[1], c[2])
+                if layer not in ("F.CrtYd", "B.CrtYd"):
+                    continue
+                if tag.name in ("fp_line", "fp_rect") and start_pt and end_pt:
+                    crty_xs.extend([start_pt[0], end_pt[0]])
+                    crty_ys.extend([start_pt[1], end_pt[1]])
+                elif tag.name == "fp_arc":
+                    for pt in (start_pt, mid_pt, end_pt):
+                        if pt:
+                            crty_xs.append(pt[0])
+                            crty_ys.append(pt[1])
+                elif tag.name == "fp_circle" and center_pt and end_pt:
+                    cx, cy = center_pt
+                    ex, ey = end_pt
+                    r = math.hypot(ex - cx, ey - cy)
+                    crty_xs.extend([cx - r, cx + r])
+                    crty_ys.extend([cy - r, cy + r])
 
-            # Pad size (local, before footprint rotation)
-            if size_m:
-                pw, ph = float(size_m.group(1)), float(size_m.group(2))
-            else:
-                pw, ph = 0.3, 0.3  # fallback for pads without explicit size
+        if not ref:
+            continue
+        if not pad_extents and not crty_xs:
+            continue
 
-            half_w, half_h = pw / 2.0, ph / 2.0
-
-            # Pad extent in local footprint coordinates
-            pad_extents.append((
-                lx - half_w, lx + half_w,
-                ly - half_h, ly + half_h,
-            ))
-
-        if not pad_extents:
-            min_x = max_x = min_y = max_y = None
-        else:
-            # Overall bounding box in local footprint coordinates
+        if pad_extents:
             min_x = min(e[0] for e in pad_extents)
             max_x = max(e[1] for e in pad_extents)
             min_y = min(e[2] for e in pad_extents)
             max_y = max(e[3] for e in pad_extents)
-
-        # Expand bbox by F.CrtYd / B.CrtYd footprint outline if present.
-        # Courtyards represent the keep-out zone the placer should respect;
-        # using them instead of pad-only bbox prevents body-vs-body collisions
-        # (e.g. screw terminal plastic body bumping into pin header plastic body)
-        # that pad bboxes silently allow.
-        crty_xs: list[float] = []
-        crty_ys: list[float] = []
-
-        for fp_block in _scan_balanced("fp_line"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-            em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-            if sm and em:
-                crty_xs.extend([float(sm.group(1)), float(em.group(1))])
-                crty_ys.extend([float(sm.group(2)), float(em.group(2))])
-        for fp_block in _scan_balanced("fp_arc"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            for kw in ("start", "mid", "end"):
-                am = re.search(r'\(' + kw + r'\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-                if am:
-                    crty_xs.append(float(am.group(1)))
-                    crty_ys.append(float(am.group(2)))
-        for fp_block in _scan_balanced("fp_rect"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            sm = re.search(r'\(start\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-            em = re.search(r'\(end\s+([-\d.]+)\s+([-\d.]+)\)', fp_block)
-            if sm and em:
-                crty_xs.extend([float(sm.group(1)), float(em.group(1))])
-                crty_ys.extend([float(sm.group(2)), float(em.group(2))])
-        for fp_block in _scan_balanced("fp_circle"):
-            if '"F.CrtYd"' not in fp_block and '"B.CrtYd"' not in fp_block:
-                continue
-            cm = re.search(
-                r'\(center\s+([-\d.]+)\s+([-\d.]+)\).*?\(end\s+([-\d.]+)\s+([-\d.]+)\)',
-                fp_block,
-                re.DOTALL,
-            )
-            if cm:
-                cx = float(cm.group(1))
-                cy = float(cm.group(2))
-                ex = float(cm.group(3))
-                ey = float(cm.group(4))
-                r = math.hypot(ex - cx, ey - cy)
-                crty_xs.extend([cx - r, cx + r])
-                crty_ys.extend([cy - r, cy + r])
+        else:
+            min_x = max_x = min_y = max_y = None
 
         if crty_xs:
             min_x = min(crty_xs) if min_x is None else min(min_x, min(crty_xs))
@@ -181,16 +163,11 @@ def extract_extents(pcb_path: str) -> dict:
             min_y = min(crty_ys) if min_y is None else min(min_y, min(crty_ys))
             max_y = max(crty_ys) if max_y is None else max(max_y, max(crty_ys))
 
-        if min_x is None or max_x is None or min_y is None or max_y is None:
+        if min_x is None:
             continue
 
-        # If footprint is rotated 90/270, the placed bounding box swaps w/h
-        # But we report in LOCAL coords (before rotation) so the placer can
-        # apply rotation itself.
         width = max_x - min_x
         height = max_y - min_y
-
-        # Origin offset: footprint origin (0,0 local) vs bbox center
         center_x = (min_x + max_x) / 2.0
         center_y = (min_y + max_y) / 2.0
 
@@ -199,10 +176,6 @@ def extract_extents(pcb_path: str) -> dict:
             "height": round(height, 2),
             "origin_offset_x": round(center_x, 2),
             "origin_offset_y": round(center_y, 2),
-            # Per-pad local positions (relative to footprint origin,
-            # before footprint rotation). Used by the placer to compute
-            # rotation-aware HPWL and to rotate the pin cluster around
-            # the component center when a rotation hint is applied.
             "pads": pad_locals,
         }
 
