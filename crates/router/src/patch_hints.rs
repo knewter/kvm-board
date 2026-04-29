@@ -16,10 +16,13 @@
 use crate::collision_sweeps::*;
 use crate::obstacles::LayeredObstacles;
 use crate::rescue::*;
+use crate::net_component_patch::{
+    build_net_patch_components, direct_patch_endpoints_joined,
+    direct_patch_synthetic_endpoints_present,
+};
 use crate::router::{
-    build_net_patch_components, build_rescue_obstacles_with_physical_layers,
-    committed_routes_from_result, direct_patch_endpoints_joined,
-    direct_patch_synthetic_endpoints_present, effective_trace_width_for_net,
+    build_rescue_obstacles_with_physical_layers,
+    committed_routes_from_result, effective_trace_width_for_net,
     extend_route_results_from_route3d, guided_dist_2d, project_point_onto_segment,
     rescue_geometry_validation_enabled, route_one_net_3d, route_one_net_3d_with_locks,
     signal_layer_index, DirectPatchHint, GuidedRescueHint, GuidedRescueTargetKind,

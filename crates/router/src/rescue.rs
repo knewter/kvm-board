@@ -23,10 +23,11 @@ use crate::collision_sweeps::{
     sweep_via_pad_collisions, sweep_via_track_collisions, sweep_via_via_collisions,
 };
 use crate::congestion::{count_drc_conflicts, ConflictVia};
+use crate::net_component_patch::detailed_eco_reroutable_net;
 use crate::router::{
     attempt_repair_route_with_obstacles, attempt_repair_route_with_physical_layers,
     build_rescue_obstacles_with_physical_layers, committed_routes_from_result,
-    detailed_eco_reroutable_net, effective_trace_width_for_net, extend_route_results_from_route3d,
+    effective_trace_width_for_net, extend_route_results_from_route3d,
     normalized_failure_blockers, project_point_onto_segment, remove_net_geometry, routed_pin_count,
     route_one_net_3d_with_locks, select_blocker_repair_records, signal_layer_index,
     via_signal_layers, guided_dist_2d, EscapeOverride, Route3D, RouteResult, RoutingConfig,

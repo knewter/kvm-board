@@ -9,6 +9,7 @@ pub mod dense_package;
 pub mod endpoint_injection;
 pub mod geometry;
 pub mod mst;
+pub mod net_component_patch;
 pub mod net_route;
 pub mod obstacles;
 pub mod offset_twin;
