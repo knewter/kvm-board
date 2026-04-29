@@ -6968,11 +6968,14 @@ mod tests {
             "both nets should route on single layer, failed: {:?}",
             result.failed
         );
-        assert_eq!(result.routes.len(), 2);
+        let routed_nets: std::collections::HashSet<&str> =
+            result.routes.iter().map(|r| r.net_name.as_str()).collect();
+        assert_eq!(routed_nets.len(), 2);
 
         // V2 router uses PathFinder negotiation — both nets route successfully.
-        // (V2 may route direct paths since it resolves conflicts via layer
-        // switching rather than sequential trace-as-obstacle blocking.)
+        // V2 splits routes per layer, so a net traversing two layers via a via
+        // produces two RouteResult entries with the same net_name; we count
+        // distinct nets, not RouteResult entries.
     }
 
     #[test]
