@@ -1,5 +1,6 @@
 pub mod astar_3d;
 pub mod congestion;
+pub mod coupled_pair;
 pub mod debug_viz;
 pub mod dense_package;
 pub mod geometry;
