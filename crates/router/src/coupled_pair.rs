@@ -91,25 +91,7 @@ fn mirror_p_vias_to_n(
     use crate::obstacles::ViaPadstack;
 
     let pick_padstack_for = |p_via: &Via| -> Option<(usize, &ViaPadstack)> {
-        let from_layer = p_via.from_layer;
-        let to_layer = p_via.to_layer;
-        let (lo, hi) = (from_layer.min(to_layer), from_layer.max(to_layer));
-        stackup
-            .padstacks
-            .iter()
-            .enumerate()
-            .filter(|(_, ps)| {
-                let p_lo = ps.from_layer.min(ps.to_layer);
-                let p_hi = ps.from_layer.max(ps.to_layer);
-                p_lo <= lo && p_hi >= hi
-            })
-            .min_by(|a, b| {
-                let span_a = a.1.from_layer.abs_diff(a.1.to_layer);
-                let span_b = b.1.from_layer.abs_diff(b.1.to_layer);
-                span_a
-                    .cmp(&span_b)
-                    .then_with(|| a.1.pad_diameter.partial_cmp(&b.1.pad_diameter).unwrap())
-            })
+        crate::via_utils::padstack_spanning_layers(p_via.from_layer, p_via.to_layer, stackup)
     };
 
     let avg_dir = if let Some(first) = p_route.segments.first() {

@@ -13,3 +13,4 @@ pub mod power_vias;
 pub mod router;
 pub mod spatial;
 pub mod vg_3d;
+pub mod via_utils;

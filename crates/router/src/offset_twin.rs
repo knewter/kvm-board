@@ -8,7 +8,7 @@
 //! set) are rejected and the function returns `None`.
 
 use crate::geometry::Stackup;
-use crate::obstacles::{LayeredObstacles, ViaPadstack};
+use crate::obstacles::LayeredObstacles;
 use crate::router::{signal_layer_index, Route3D, Segment3D, ViaResult};
 
 /// Generate an offset twin `Route3D` (and matching twin vias) from an
@@ -55,25 +55,7 @@ pub fn offset_twin(
     let pick_padstack_for = |p_via: &ViaResult| -> Option<(usize, &ViaPadstack)> {
         let from_layer = signal_layer_index(stackup, &p_via.layers.0)?;
         let to_layer = signal_layer_index(stackup, &p_via.layers.1)?;
-        let (lo, hi) = (from_layer.min(to_layer), from_layer.max(to_layer));
-        // Prefer the narrowest padstack that exactly spans this transition;
-        // matches the cost preference in build_via_edges.
-        stackup
-            .padstacks
-            .iter()
-            .enumerate()
-            .filter(|(_, ps)| {
-                let p_lo = ps.from_layer.min(ps.to_layer);
-                let p_hi = ps.from_layer.max(ps.to_layer);
-                p_lo <= lo && p_hi >= hi
-            })
-            .min_by(|a, b| {
-                let span_a = a.1.from_layer.abs_diff(a.1.to_layer);
-                let span_b = b.1.from_layer.abs_diff(b.1.to_layer);
-                span_a
-                    .cmp(&span_b)
-                    .then_with(|| a.1.pad_diameter.partial_cmp(&b.1.pad_diameter).unwrap())
-            })
+        crate::via_utils::padstack_spanning_layers(from_layer, to_layer, stackup)
     };
 
 
