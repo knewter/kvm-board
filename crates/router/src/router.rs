@@ -3,15 +3,12 @@ use designgraph::DesignGraph;
 use crate::astar_3d::{EdgeQuery, LegalityPredicate, ReferenceBias};
 use crate::coarse_routing::*;
 use crate::collision_sweeps::*;
-use crate::endpoint_injection::*;
 use crate::net_component_patch::*;
 use crate::patch_hints::*;
 use crate::rescue::*;
 use crate::ripup::*;
 use crate::route_one_net::*;
 use crate::geometry::{CostModel, Point, Stackup};
-use crate::obstacles::LayeredObstacles;
-use crate::vg_3d::ProductGraph;
 
 /// True iff `name` looks like a power-rail net (starts with `+` followed by
 /// a digit, e.g. `+5V`, `+1V2`, `+3V3`). Used to widen trace width for power
@@ -5491,6 +5488,9 @@ fn pick_padstack_for_span(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::endpoint_injection::{inject_endpoint_access_nodes, inject_endpoint_pad_escape};
+    use crate::obstacles::LayeredObstacles;
+    use crate::vg_3d::ProductGraph;
     use designgraph::model::placement::{Placement, Position};
     use designgraph::model::*;
     use indexmap::IndexMap;
@@ -9441,34 +9441,5 @@ mod tests {
         );
         assert_eq!(prioritized[0].1, 0.8);
         assert_eq!(prioritized[1].1, -1.0);
-    }
-
-    /// Count actual line-segment crossings between different nets on the same layer.
-    fn count_same_layer_crossings(result: &RoutingResult) -> usize {
-        use crate::geometry::Segment;
-        let mut crossings = 0;
-        for i in 0..result.routes.len() {
-            for j in (i + 1)..result.routes.len() {
-                let a = &result.routes[i];
-                let b = &result.routes[j];
-                if a.layer != b.layer || a.net_name == b.net_name {
-                    continue;
-                }
-                for aw in a.points.windows(2) {
-                    let sa =
-                        Segment::new(Point::new(aw[0].0, aw[0].1), Point::new(aw[1].0, aw[1].1));
-                    for bw in b.points.windows(2) {
-                        let sb = Segment::new(
-                            Point::new(bw[0].0, bw[0].1),
-                            Point::new(bw[1].0, bw[1].1),
-                        );
-                        if sa.intersects(&sb) {
-                            crossings += 1;
-                        }
-                    }
-                }
-            }
-        }
-        crossings
     }
 }
