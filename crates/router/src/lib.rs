@@ -14,6 +14,7 @@ pub mod obstacles;
 pub mod offset_twin;
 pub mod placer;
 pub mod power_vias;
+pub mod rescue;
 pub mod ripup;
 pub mod router;
 pub mod spatial;
