@@ -18,6 +18,7 @@ pub mod placer;
 pub mod power_vias;
 pub mod rescue;
 pub mod ripup;
+pub mod route_one_net;
 pub mod router;
 pub mod spatial;
 pub mod vg_3d;
