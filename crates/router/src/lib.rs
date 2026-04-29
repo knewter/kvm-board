@@ -6,6 +6,7 @@ pub mod congestion;
 pub mod coupled_pair;
 pub mod debug_viz;
 pub mod dense_package;
+pub mod endpoint_injection;
 pub mod geometry;
 pub mod mst;
 pub mod net_route;
