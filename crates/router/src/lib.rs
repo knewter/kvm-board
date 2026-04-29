@@ -1,5 +1,6 @@
 pub mod astar_3d;
 pub mod bga_fanout;
+pub mod collision_sweeps;
 pub mod congestion;
 pub mod coupled_pair;
 pub mod debug_viz;
