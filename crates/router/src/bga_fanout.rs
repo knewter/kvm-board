@@ -690,12 +690,17 @@ pub fn bga_fanout_pass(
     // to an inner/back layer.  Try them in order of ascending target layer
     // (In1.Cu first = shortest via, then In4.Cu, then B.Cu).
     let mut target_layers: Vec<(u8, usize)> = Vec::new();
+    // BGA pad pitch threshold below which only small padstacks should
+    // be used at the pad center. At 0.5mm pitch a 0.45mm through-via
+    // doesn't clear adjacent BGA pads, so reject any padstack whose
+    // pad diameter would conflict at the pitch we observe.
+    let max_bga_via_pad_diameter = 0.30; // BGA microvia (0.23) + Stacked microvia (0.25) fit; through-via (0.45) doesn't
     for (idx, ps) in stackup.padstacks.iter().enumerate() {
         let (lo, hi) = (
             ps.from_layer.min(ps.to_layer),
             ps.from_layer.max(ps.to_layer),
         );
-        if lo == 0 && hi > 0 {
+        if lo == 0 && hi > 0 && ps.pad_diameter <= max_bga_via_pad_diameter {
             // Avoid duplicates — keep the padstack with the smallest via
             // (pad_diameter) for each target layer.
             if let Some(pos) = target_layers.iter().position(|&(tl, _)| tl == hi) {
