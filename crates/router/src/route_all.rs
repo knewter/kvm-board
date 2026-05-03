@@ -702,12 +702,17 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         });
                     }
                 }
-                if diff_pair_coupling_enabled {
-                    // Preserve pair reference availability after the hard-net-first
-                    // difficulty sort. Without this, an N-side branch can route
-                    // before its P-side reference and silently disable pair bias.
-                    enforce_diff_pair_order(&mut ordered_pins);
-                }
+                // At hardening pass, deliberately DO NOT enforce P-before-N
+                // ordering. The hardest-first sort already places the more-
+                // failing partner first, which for stuck N-side pairs means
+                // N gets the empty board and the P-side has to route around
+                // it. Without this relaxation, P-side wins the corridor and
+                // N-side has nowhere left (kvm-board pair-cannibalisation
+                // pattern documented in feedback_hardest_first_ordering.md).
+                // Pair coupling bias is informational; losing it for one
+                // ordering attempt at the final hardening pass is a tolerable
+                // trade for unsticking N-side partners.
+                let _ = diff_pair_coupling_enabled;
                 eprintln!(
                     "  pathfinder HARDENING pass {} (hard obstacles, order={})",
                     pass, hardening_order,
