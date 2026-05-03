@@ -58,7 +58,6 @@ pub fn offset_twin(
         crate::via_utils::padstack_spanning_layers(from_layer, to_layer, stackup)
     };
 
-
     // The configured diff-pair gap is the *centerline-to-centerline* target,
     // but the P-side route's own obstacle inflation is `trace_w/2 +
     // clearance` on each side. Offsetting by exactly `gap` puts the twin

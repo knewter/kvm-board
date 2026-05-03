@@ -13,13 +13,65 @@
 //!   `route_one_net_3d_with_pair_reference`,
 //!   `padstack_clear_of_committed_routes`.
 
-use crate::astar_3d::{path_to_route, search_biased, search_with_legality, LegalityPredicate, ReferenceBias};
+use crate::astar_3d::{
+    path_to_route, search_biased, search_with_legality, LegalityPredicate, ReferenceBias,
+};
 use crate::coarse_routing::*;
 use crate::endpoint_injection::*;
 use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
 use crate::router::{Route3D, Via};
 use crate::vg_3d::ProductGraph;
+
+fn force_starved_endpoint_connectivity(
+    graph: &mut ProductGraph,
+    cost_model: &CostModel,
+    endpoint: usize,
+) {
+    use crate::vg_3d::LayerEdge;
+
+    if endpoint >= graph.nodes.len() {
+        return;
+    }
+
+    let ep = graph.nodes[endpoint];
+    for sl in 0..graph.layer_adj.len() {
+        let edge_count = graph.layer_adj[sl][endpoint].len();
+        if edge_count >= 3 {
+            continue;
+        }
+        let layer_mult = cost_model.layer_trace_cost[sl];
+        let mut candidates: Vec<(u32, f64)> = Vec::new();
+        for (idx, pos) in graph.nodes.iter().enumerate() {
+            if idx == endpoint {
+                continue;
+            }
+            let dx = pos.x - ep.x;
+            let dy = pos.y - ep.y;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 5.0 || dist < 1e-6 {
+                continue;
+            }
+            let already = graph.layer_adj[sl][endpoint]
+                .iter()
+                .any(|edge| edge.to == idx as u32);
+            if already {
+                continue;
+            }
+            candidates.push((idx as u32, dist));
+        }
+        candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        let inject_count = (6_usize).saturating_sub(edge_count).min(candidates.len());
+        for &(node_idx, dist) in &candidates[..inject_count] {
+            let cost = dist * layer_mult;
+            graph.layer_adj[sl][endpoint].push(LayerEdge { to: node_idx, cost });
+            graph.layer_adj[sl][node_idx as usize].push(LayerEdge {
+                to: endpoint as u32,
+                cost,
+            });
+        }
+    }
+}
 
 pub fn route_one_net_3d(
     net_name: &str,
@@ -342,46 +394,12 @@ pub(crate) fn route_one_net_3d_with_locks_internal(
         // path still starts A* on the inner layer and needs connectivity there.
         // Also applies when src is on F.Cu (layer 0) for BGA pads surrounded by
         // foreign pad obstacles that block all visibility/escape edges.
-        {
-            use crate::vg_3d::LayerEdge;
-            // Inject forced connectivity on EVERY layer where node 0 is starved.
-            // This handles: (a) inner-layer escape points with blocked visibility,
-            // (b) BGA pads on F.Cu surrounded by foreign pads, and (c) phantom-via
-            // landing on a layer with no edges (A* hops via phantom via but then
-            // finds zero neighbours on the destination layer).
-            let ep = graph.nodes[0];
-            for sl in 0..graph.layer_adj.len() {
-                let n0_edges = graph.layer_adj[sl][0].len();
-                if n0_edges >= 3 {
-                    continue;
-                }
-                let layer_mult = cost_model.layer_trace_cost[sl];
-                let mut candidates: Vec<(u32, f64)> = Vec::new();
-                for (idx, pos) in graph.nodes.iter().enumerate() {
-                    if idx == 0 {
-                        continue;
-                    }
-                    let dx = pos.x - ep.x;
-                    let dy = pos.y - ep.y;
-                    let dist = (dx * dx + dy * dy).sqrt();
-                    if dist > 5.0 || dist < 1e-6 {
-                        continue;
-                    }
-                    let already = graph.layer_adj[sl][0].iter().any(|e| e.to == idx as u32);
-                    if already {
-                        continue;
-                    }
-                    candidates.push((idx as u32, dist));
-                }
-                candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-                let inject_count = (6_usize).saturating_sub(n0_edges).min(candidates.len());
-                for &(nidx, dist) in &candidates[..inject_count] {
-                    let cost = dist * layer_mult;
-                    graph.layer_adj[sl][0].push(LayerEdge { to: nidx, cost });
-                    graph.layer_adj[sl][nidx as usize].push(LayerEdge { to: 0, cost });
-                }
-            }
-        }
+        // Inject forced connectivity on EVERY layer where node 0 is starved.
+        // This handles: (a) inner-layer escape points with blocked visibility,
+        // (b) BGA pads on F.Cu surrounded by foreign pads, and (c) phantom-via
+        // landing on a layer with no edges (A* hops via phantom via but then
+        // finds zero neighbours on the destination layer).
+        force_starved_endpoint_connectivity(&mut graph, cost_model, 0);
 
         let graph_num_layers = graph.num_layers();
         let pad_layers = |pad_layer: u8| -> Vec<u8> {

@@ -7,8 +7,44 @@
 //! first; falls back to L-shaped escape with optional stacked microvia
 //! to give A* a deeper-layer start when the inner channel is blocked.
 
+use crate::geometry::Point;
 use crate::geometry::Stackup;
 use crate::obstacles::LayeredObstacles;
+
+pub const PIN_ACCESS_V3_OFFSET_RADII_MM: [f64; 7] = [0.18, 0.25, 0.35, 0.50, 0.75, 1.00, 1.50];
+pub const PIN_ACCESS_V3_OFFSET_DIRS: [(f64, f64); 8] = [
+    (
+        std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
+    (
+        std::f64::consts::FRAC_1_SQRT_2,
+        -std::f64::consts::FRAC_1_SQRT_2,
+    ),
+    (
+        -std::f64::consts::FRAC_1_SQRT_2,
+        std::f64::consts::FRAC_1_SQRT_2,
+    ),
+    (
+        -std::f64::consts::FRAC_1_SQRT_2,
+        -std::f64::consts::FRAC_1_SQRT_2,
+    ),
+    (1.0, 0.0),
+    (-1.0, 0.0),
+    (0.0, 1.0),
+    (0.0, -1.0),
+];
+
+pub fn pin_access_v3_offset_candidates(x: f64, y: f64) -> Vec<(f64, f64)> {
+    let mut candidates =
+        Vec::with_capacity(PIN_ACCESS_V3_OFFSET_RADII_MM.len() * PIN_ACCESS_V3_OFFSET_DIRS.len());
+    for radius in PIN_ACCESS_V3_OFFSET_RADII_MM {
+        for (dx, dy) in PIN_ACCESS_V3_OFFSET_DIRS {
+            candidates.push((x + dx * radius, y + dy * radius));
+        }
+    }
+    candidates
+}
 
 /// A BGA escape emitted by the fanout pre-pass: the original BGA pad is
 /// "moved" to `escape_position` on `inner_layer` via a microvia stub.
@@ -37,6 +73,149 @@ pub struct BgaEscape {
 #[derive(Debug, Clone, Default)]
 pub struct BgaFanoutResult {
     pub escapes: Vec<BgaEscape>,
+}
+
+/// Replace BGA pad terminals with their emitted escape terminals for nets
+/// that have more than one escaped BGA ball.
+///
+/// A net-level `EscapeOverride` can only describe one source point. Multi-ball
+/// BGA nets need every escaped ball to remain a routing terminal, otherwise
+/// promoting escapes through a `HashMap<net, EscapeOverride>` silently drops
+/// all but one ball. The fanout stubs/vias still connect each pad to its escape
+/// point; this function makes the global router connect those escape points
+/// together and onward to the rest of the net.
+pub fn substitute_multiball_escape_pins(
+    net_pins: &mut [(String, Vec<Point>)],
+    escapes: &[BgaEscape],
+) -> usize {
+    let mut counts = std::collections::HashMap::<&str, usize>::new();
+    for escape in escapes {
+        *counts.entry(escape.net_name.as_str()).or_default() += 1;
+    }
+
+    let mut replacements = 0usize;
+    for (net_name, pins) in net_pins.iter_mut() {
+        if counts.get(net_name.as_str()).copied().unwrap_or(0) < 2 {
+            continue;
+        }
+        for escape in escapes.iter().filter(|escape| escape.net_name == *net_name) {
+            if let Some(pin) = pins.iter_mut().find(|pin| {
+                (pin.x - escape.pad_position.0).abs() < 1e-6
+                    && (pin.y - escape.pad_position.1).abs() < 1e-6
+            }) {
+                *pin = Point::with_layer(
+                    escape.escape_position.0,
+                    escape.escape_position.1,
+                    escape.inner_layer,
+                );
+                replacements += 1;
+            }
+        }
+    }
+    replacements
+}
+
+/// Reserve every emitted BGA escape landing site on every signal routing
+/// layer. The reservation is owned by the escaped net, so that net can still
+/// use the site, but sibling nets cannot consume the same pad/via column
+/// before late rescue gets a chance to stack or extend the escape.
+pub fn bga_escape_site_reservation_obstacles(
+    escapes: &[BgaEscape],
+    stackup: &Stackup,
+    crossing_trace_half_width: f64,
+) -> Vec<crate::obstacles::Obstacle> {
+    let mut reservations = Vec::new();
+    for escape in escapes {
+        let Some(padstack) = stackup.padstacks.get(escape.via_padstack_idx as usize) else {
+            continue;
+        };
+        let via_half = padstack.pad_diameter / 2.0;
+        for layer in 0..stackup.num_layers {
+            reservations.push(crate::obstacles::Obstacle::from_pad(
+                escape.escape_position.0,
+                escape.escape_position.1,
+                via_half,
+                via_half,
+                padstack.clearance + crossing_trace_half_width,
+                &escape.net_name,
+                layer as u8,
+            ));
+        }
+    }
+    reservations
+}
+
+pub fn bga_escape_offset_site_reservation_obstacles(
+    escapes: &[BgaEscape],
+    stackup: &Stackup,
+    obstacles: &LayeredObstacles,
+    max_per_escape: usize,
+) -> Vec<crate::obstacles::Obstacle> {
+    let mut reservations = Vec::new();
+    if max_per_escape == 0 {
+        return reservations;
+    }
+    let deepest = stackup.num_layers.saturating_sub(1) as u8;
+    for escape in escapes {
+        if escape.inner_layer >= deepest {
+            continue;
+        }
+        let Some((_, padstack)) = stackup
+            .padstacks
+            .iter()
+            .enumerate()
+            .filter(|(_, ps)| {
+                let lo = ps.from_layer.min(ps.to_layer);
+                let hi = ps.from_layer.max(ps.to_layer);
+                lo == escape.inner_layer && hi == deepest
+            })
+            .min_by(|a, b| {
+                a.1.pad_diameter
+                    .partial_cmp(&b.1.pad_diameter)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        else {
+            continue;
+        };
+
+        let mut kept = 0usize;
+        let lo = padstack.from_layer.min(padstack.to_layer);
+        let hi = padstack.from_layer.max(padstack.to_layer);
+        let via_half = padstack.pad_diameter / 2.0;
+        for (x, y) in
+            pin_access_v3_offset_candidates(escape.escape_position.0, escape.escape_position.1)
+        {
+            if kept >= max_per_escape {
+                break;
+            }
+            if !obstacles.via_fits_at(x, y, padstack, Some(&escape.net_name)) {
+                continue;
+            }
+            if obstacles.blocks_segment_on_layer_ignoring_pth(
+                escape.escape_position.0,
+                escape.escape_position.1,
+                x,
+                y,
+                escape.inner_layer,
+                Some(&escape.net_name),
+            ) {
+                continue;
+            }
+            for layer in lo..=hi {
+                reservations.push(crate::obstacles::Obstacle::from_pad(
+                    x,
+                    y,
+                    via_half,
+                    via_half,
+                    padstack.clearance,
+                    &escape.net_name,
+                    layer,
+                ));
+            }
+            kept += 1;
+        }
+    }
+    reservations
 }
 
 /// Compute the centroid of all BGA pads for inside-out ordering.
@@ -91,20 +270,10 @@ fn bga_net_distance_from_center(
 
 /// Detect a stacked microvia padstack: starts at `target_layer` (where the
 /// primary microvia lands) and goes deeper, with a BGA-pitch-compatible
-/// keepout (pad/2 + clearance ≤ 0.22mm). Returns Some((deeper_layer, idx))
+/// keepout (pad/2 + clearance <= 0.22mm). Returns Some((deeper_layer, idx))
 /// iff such a padstack exists AND it physically fits at (x, y) given the
 /// current obstacle set. Prefers the deepest deeper layer (typically B.Cu)
 /// because that's where the extra routing channel is most valuable.
-///
-/// CURRENTLY UNUSED: speculative stacked-via emission during fanout was
-/// removed after it regressed DRC by committing hard obstacles for second
-/// vias that only ~30% of A* routes actually used. SOTA (FreeRouting
-/// BatchFanout, FlexPA, PathFinder) emits the second via on-demand during
-/// routing rather than speculatively during fanout. The helper is retained
-/// for potential future selective reactivation; downstream `EscapeOverride`
-/// still carries `stacked_to_layer` (always `None` now) so dual-layer
-/// A* code keeps compiling.
-#[allow(dead_code)]
 fn detect_stacked_microvia(
     stackup: &Stackup,
     obstacles: &LayeredObstacles,
@@ -129,6 +298,71 @@ fn detect_stacked_microvia(
     }
     match best {
         Some((tl, idx)) => (Some(tl), Some(idx)),
+        None => (None, None),
+    }
+}
+
+fn push_stacked_via_obstacles(
+    stackup: &Stackup,
+    obstacles: &mut LayeredObstacles,
+    x: f64,
+    y: f64,
+    net_name: &str,
+    stacked_to_layer: u8,
+    stacked_padstack_idx: u32,
+) -> usize {
+    let Some(padstack) = stackup.padstacks.get(stacked_padstack_idx as usize) else {
+        return 0;
+    };
+    let via_half = padstack.pad_diameter / 2.0;
+    let lo = padstack.from_layer.min(stacked_to_layer);
+    let hi = padstack.from_layer.max(stacked_to_layer);
+    let mut pushed = 0usize;
+    for layer in lo..=hi {
+        obstacles.push(crate::obstacles::Obstacle::from_pad(
+            x,
+            y,
+            via_half,
+            via_half,
+            padstack.clearance,
+            net_name,
+            layer,
+        ));
+        pushed += 1;
+    }
+    pushed
+}
+
+fn pop_obstacles(obstacles: &mut LayeredObstacles, count: usize) {
+    for _ in 0..count {
+        obstacles.pop();
+    }
+}
+
+fn detect_pair_stacked_microvias(
+    stackup: &Stackup,
+    obstacles: &mut LayeredObstacles,
+    target_layer: u8,
+    p_site: (f64, f64),
+    p_net: &str,
+    n_site: (f64, f64),
+    n_net: &str,
+) -> (Option<(u8, u32)>, Option<(u8, u32)>) {
+    let p_raw =
+        detect_stacked_microvia(stackup, obstacles, target_layer, p_site.0, p_site.1, p_net);
+    let p_stacked = p_raw.0.zip(p_raw.1);
+    let Some((p_to, p_idx)) = p_stacked else {
+        return (None, None);
+    };
+
+    let pushed =
+        push_stacked_via_obstacles(stackup, obstacles, p_site.0, p_site.1, p_net, p_to, p_idx);
+    let n_raw =
+        detect_stacked_microvia(stackup, obstacles, target_layer, n_site.0, n_site.1, n_net);
+    pop_obstacles(obstacles, pushed);
+
+    match n_raw.0.zip(n_raw.1) {
+        Some((n_to, n_idx)) => (Some((p_to, p_idx)), Some((n_to, n_idx))),
         None => (None, None),
     }
 }
@@ -219,6 +453,15 @@ fn try_pair_escape(
         let p_fits = obstacles.via_fits_at(p_ball.0, p_ball.1, via_ps, Some(p_net));
         let n_fits = obstacles.via_fits_at(n_ball.0, n_ball.1, via_ps, Some(n_net));
         if p_fits && n_fits {
+            let (p_stacked, n_stacked) = detect_pair_stacked_microvias(
+                stackup,
+                obstacles,
+                target_layer,
+                *p_ball,
+                p_net,
+                *n_ball,
+                n_net,
+            );
             eprintln!(
                 "  pair-escape POFV: {} / {} L{} (via-in-pad at both balls)",
                 p_net, n_net, target_layer
@@ -231,8 +474,8 @@ fn try_pair_escape(
                 inner_layer: target_layer,
                 via_padstack_idx: padstack_idx as u32,
                 mid_point: None,
-                stacked_to_layer: None,
-                stacked_via_padstack_idx: None,
+                stacked_to_layer: p_stacked.map(|(to, _)| to),
+                stacked_via_padstack_idx: p_stacked.map(|(_, idx)| idx),
             });
             result.escapes.push(BgaEscape {
                 net_name: n_net.to_string(),
@@ -242,8 +485,8 @@ fn try_pair_escape(
                 inner_layer: target_layer,
                 via_padstack_idx: padstack_idx as u32,
                 mid_point: None,
-                stacked_to_layer: None,
-                stacked_via_padstack_idx: None,
+                stacked_to_layer: n_stacked.map(|(to, _)| to),
+                stacked_via_padstack_idx: n_stacked.map(|(_, idx)| idx),
             });
             let via_half = via_ps.pad_diameter / 2.0;
             for l in [f_cu, target_layer] {
@@ -315,6 +558,15 @@ fn try_pair_escape(
                 ) {
                     continue;
                 }
+                let (p_stacked, n_stacked) = detect_pair_stacked_microvias(
+                    stackup,
+                    obstacles,
+                    target_layer,
+                    p_esc,
+                    p_net,
+                    n_esc,
+                    n_net,
+                );
 
                 // SUCCESS — commit both escapes atomically.
                 eprintln!(
@@ -330,8 +582,8 @@ fn try_pair_escape(
                     inner_layer: target_layer,
                     via_padstack_idx: padstack_idx as u32,
                     mid_point: None,
-                    stacked_to_layer: None,
-                    stacked_via_padstack_idx: None,
+                    stacked_to_layer: p_stacked.map(|(to, _)| to),
+                    stacked_via_padstack_idx: p_stacked.map(|(_, idx)| idx),
                 });
                 result.escapes.push(BgaEscape {
                     net_name: n_net.to_string(),
@@ -341,8 +593,8 @@ fn try_pair_escape(
                     inner_layer: target_layer,
                     via_padstack_idx: padstack_idx as u32,
                     mid_point: None,
-                    stacked_to_layer: None,
-                    stacked_via_padstack_idx: None,
+                    stacked_to_layer: n_stacked.map(|(to, _)| to),
+                    stacked_via_padstack_idx: n_stacked.map(|(_, idx)| idx),
                 });
 
                 let stub_half = trace_width / 2.0;
@@ -1025,4 +1277,3 @@ pub fn bga_fanout_pass(
 
     result
 }
-

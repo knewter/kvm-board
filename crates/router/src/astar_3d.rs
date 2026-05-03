@@ -139,8 +139,18 @@ pub struct ReferenceBias<'a> {
 /// corresponding N twin would collide with the obstacle set.
 #[derive(Debug, Clone, Copy)]
 pub enum EdgeQuery {
-    Trace { ax: f64, ay: f64, bx: f64, by: f64, layer: u8 },
-    Via { x: f64, y: f64, padstack_idx: u32 },
+    Trace {
+        ax: f64,
+        ay: f64,
+        bx: f64,
+        by: f64,
+        layer: u8,
+    },
+    Via {
+        x: f64,
+        y: f64,
+        padstack_idx: u32,
+    },
 }
 
 /// Optional callable that returns `true` when an A* edge is legal under

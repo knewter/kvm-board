@@ -65,9 +65,7 @@ fn coupled_pair_single_side_blocker_picks_other_side() {
     // to select the -Y twin direction.
     //
     // Expect: N pads are also on -Y so endpoint distance allows -Y selection.
-    let obstacles = LayeredObstacles::new(vec![rect(
-        0.0, 0.10, 10.0, 0.50, "BLOCK_PLUS_Y", F_CU,
-    )]);
+    let obstacles = LayeredObstacles::new(vec![rect(0.0, 0.10, 10.0, 0.50, "BLOCK_PLUS_Y", F_CU)]);
     let stackup = common::synthetic_4layer_stackup();
     let cm = common::synthetic_4layer_cost_model();
 
@@ -146,9 +144,8 @@ fn coupled_pair_gap_zone_blocker_routes_around_or_fails() {
     // pads are at +0.25). Coupled A* must NOT silently produce a wrong-side
     // pair: either we get a +Y route (detour around the blocker) or we
     // return None.
-    let obstacles = LayeredObstacles::new(vec![rect(
-        4.0, 0.20, 6.0, 0.45, "GAP_ZONE_BLOCKER", F_CU,
-    )]);
+    let obstacles =
+        LayeredObstacles::new(vec![rect(4.0, 0.20, 6.0, 0.45, "GAP_ZONE_BLOCKER", F_CU)]);
     let stackup = common::synthetic_4layer_stackup();
     let cm = common::synthetic_4layer_cost_model();
 

@@ -1,5 +1,4 @@
 mod common;
-use pcb_router::geometry::{CostModel, Stackup};
 
 #[test]
 fn default_costs_satisfy_ordering_invariant() {

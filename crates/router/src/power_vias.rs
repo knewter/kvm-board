@@ -416,6 +416,17 @@ pub struct PowerViaResult {
     /// same outer layer, microvia width).  Without these, radial power vias
     /// are "dangling" on the outer layer.
     pub stubs: Vec<RouteResult>,
+    /// Plane-backed pads that could not receive an access via/stub.
+    pub failed_pads: Vec<PowerAccessFailure>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PowerAccessFailure {
+    pub net_name: String,
+    pub pad_key: String,
+    pub x: f64,
+    pub y: f64,
+    pub reason: String,
 }
 
 /// Optional board boundary for filtering out off-board pads.
@@ -934,6 +945,7 @@ fn place_power_vias_bounded_with_access_plan_options(
 
     let mut result_vias: Vec<ViaResult> = Vec::new();
     let mut result_stubs: Vec<RouteResult> = Vec::new();
+    let mut result_failed_pads: Vec<PowerAccessFailure> = Vec::new();
     let mut failed_pads: usize = 0;
     let mut microvia_in_pad_hits: usize = 0;
     let mut radial_hits: usize = 0;
@@ -1406,23 +1418,30 @@ fn place_power_vias_bounded_with_access_plan_options(
 
             if !placed {
                 failed_pads += 1;
+                let in_pad_reason = fits_layers_debug(
+                    px,
+                    py,
+                    micro_pad_d / 2.0,
+                    micro_clear,
+                    &real_net,
+                    &micro_layers,
+                    &rect_obs,
+                    &seg_obs,
+                    &circle_obs,
+                )
+                .err()
+                .unwrap_or_else(|| "<ok>".into());
+                result_failed_pads.push(PowerAccessFailure {
+                    net_name: real_net.clone(),
+                    pad_key: power_access_pad_key(&real_net, px, py),
+                    x: px,
+                    y: py,
+                    reason: in_pad_reason.clone(),
+                });
                 // Diagnostic: first few failures include what blocked the
                 // in-pad attempt so we can see whether it was a neighbour
                 // pad, a trace, or a previously placed via.
                 if failed_pads <= 5 {
-                    let in_pad_reason = fits_layers_debug(
-                        px,
-                        py,
-                        micro_pad_d / 2.0,
-                        micro_clear,
-                        &real_net,
-                        &micro_layers,
-                        &rect_obs,
-                        &seg_obs,
-                        &circle_obs,
-                    )
-                    .err()
-                    .unwrap_or_else(|| "<ok>".into());
                     eprintln!(
                         "  power_vias: failed to place via for {} pad at ({:.3}, {:.3}) — in-pad blocked by {}",
                         real_net, px, py, in_pad_reason
@@ -1449,6 +1468,7 @@ fn place_power_vias_bounded_with_access_plan_options(
     PowerViaResult {
         vias: result_vias,
         stubs: result_stubs,
+        failed_pads: result_failed_pads,
     }
 }
 

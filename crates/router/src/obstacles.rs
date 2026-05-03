@@ -17,6 +17,18 @@ use rstar::{RTree, RTreeObject, AABB};
 /// Sentinel meaning "obstacle blocks all layers" (e.g. PTH pads, vias).
 pub const LAYER_ALL: u8 = 255;
 
+pub(crate) fn obstacle_matches_ignore_net(obstacle_net: &str, ignore_net: Option<&str>) -> bool {
+    let Some(ignore_net) = ignore_net else {
+        return false;
+    };
+    if obstacle_net == ignore_net {
+        return true;
+    }
+    obstacle_net
+        .strip_prefix("__pad_obstacle__")
+        .is_some_and(|real_net| real_net == ignore_net)
+}
+
 /// Axis-aligned rectangle obstacle with net and layer.
 #[derive(Clone, Debug)]
 pub struct Obstacle {
@@ -297,10 +309,8 @@ impl LayeredObstacles {
         if (layer as usize) < self.per_layer.len() {
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net {
-                    if o.net == n {
-                        continue;
-                    }
+                if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                    continue;
                 }
                 if o.blocks_segment(ax, ay, bx, by) {
                     return true;
@@ -309,10 +319,8 @@ impl LayeredObstacles {
         }
         for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
             let o = &self.obstacles[entry.idx];
-            if let Some(n) = ignore_net {
-                if o.net == n {
-                    continue;
-                }
+            if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                continue;
             }
             if o.blocks_segment(ax, ay, bx, by) {
                 return true;
@@ -339,10 +347,8 @@ impl LayeredObstacles {
         if (layer as usize) < self.per_layer.len() {
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net {
-                    if o.net == n {
-                        continue;
-                    }
+                if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                    continue;
                 }
                 if o.blocks_segment(ax, ay, bx, by) {
                     return true;
@@ -414,10 +420,8 @@ impl LayeredObstacles {
             }
             for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net {
-                    if o.net == n {
-                        continue;
-                    }
+                if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                    continue;
                 }
                 if obstacle_overlaps_circle(o, cx, cy, r) {
                     return false;
@@ -425,10 +429,8 @@ impl LayeredObstacles {
             }
             for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
                 let o = &self.obstacles[entry.idx];
-                if let Some(n) = ignore_net {
-                    if o.net == n {
-                        continue;
-                    }
+                if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                    continue;
                 }
                 if obstacle_overlaps_circle(o, cx, cy, r) {
                     return false;
@@ -519,6 +521,32 @@ impl LayeredObstacles {
 #[cfg(test)]
 mod runtime_layer_tests {
     use super::*;
+
+    #[test]
+    fn ignores_pseudo_pad_obstacle_for_own_net_segment_visibility() {
+        let obstacles = LayeredObstacles::with_num_layers(
+            2,
+            vec![Obstacle::from_pad(
+                0.0,
+                0.0,
+                0.15,
+                0.95,
+                0.0,
+                "__pad_obstacle__HDMICN",
+                0,
+            )],
+        );
+
+        assert!(
+            !obstacles
+                .blocks_segment_on_layer_ignoring_pth(0.0, 0.0, 0.0, 0.45, 0, Some("HDMICN"),),
+            "own pseudo pad should not block endpoint access for its real net"
+        );
+        assert!(
+            obstacles.blocks_segment_on_layer_ignoring_pth(0.0, 0.0, 0.0, 0.45, 0, Some("HDMICP"),),
+            "other-net pseudo pad should still block visibility"
+        );
+    }
 
     #[test]
     fn layered_obstacles_sized_for_6_layer_stackup() {

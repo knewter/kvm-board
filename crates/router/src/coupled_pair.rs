@@ -16,9 +16,7 @@
 use crate::astar_3d::{EdgeQuery, LegalityPredicate};
 use crate::geometry::{CostModel, Stackup};
 use crate::obstacles::LayeredObstacles;
-use crate::router::{
-    route_one_net_3d_with_locks_internal, Route3D, Segment3D, Via,
-};
+use crate::router::{route_one_net_3d_with_locks_internal, Route3D, Segment3D, Via};
 
 /// Result of a coupled diff-pair routing attempt.
 ///
@@ -119,8 +117,8 @@ fn mirror_p_vias_to_n(
             if len_sq < 1e-20 {
                 continue;
             }
-            let t = (((p_via.x - seg.a.0) * sx + (p_via.y - seg.a.1) * sy) / len_sq)
-                .clamp(0.0, 1.0);
+            let t =
+                (((p_via.x - seg.a.0) * sx + (p_via.y - seg.a.1) * sy) / len_sq).clamp(0.0, 1.0);
             let qx = seg.a.0 + t * sx;
             let qy = seg.a.1 + t * sy;
             let d_sq = (p_via.x - qx).powi(2) + (p_via.y - qy).powi(2);
@@ -244,10 +242,14 @@ pub fn route_coupled_pair_3d(
         // so the closure approves all via edges (returning true).
         let legality = |q: &EdgeQuery| -> bool {
             match *q {
-                EdgeQuery::Trace { ax, ay, bx, by, layer } => {
-                    if let Some((oa, ob)) =
-                        twin_segment(ax, ay, bx, by, effective_gap, sign)
-                    {
+                EdgeQuery::Trace {
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    layer,
+                } => {
+                    if let Some((oa, ob)) = twin_segment(ax, ay, bx, by, effective_gap, sign) {
                         !obstacles.blocks_segment_on_layer(
                             oa.0,
                             oa.1,
@@ -297,11 +299,18 @@ pub fn route_coupled_pair_3d(
         else {
             continue;
         };
-        let n_vias =
-            match mirror_p_vias_to_n(&p_route, &p_vias, sign, effective_gap, obstacles, stackup, n_net) {
-                Some(v) => v,
-                None => continue,
-            };
+        let n_vias = match mirror_p_vias_to_n(
+            &p_route,
+            &p_vias,
+            sign,
+            effective_gap,
+            obstacles,
+            stackup,
+            n_net,
+        ) {
+            Some(v) => v,
+            None => continue,
+        };
 
         // Endpoint sanity: reject pairings where the twin endpoints land
         // far from N's declared pads (wrong-side coincidence).

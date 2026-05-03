@@ -3,12 +3,31 @@
 //! Helpers that decorate the routing visibility graph with extra nodes
 //! near each net's pads before A* runs: pad-escape entries that drop
 //! through stacked vias, radial access nodes around a pad, and offset
-//! twin-via injections for diff-pair / coupled cases. Plus three pure
-//! geometric query helpers used by the injection logic.
+//! twin-via injections for diff-pair / coupled cases.
 
 use crate::geometry::{CostModel, Point, Stackup};
 use crate::obstacles::LayeredObstacles;
+use crate::route_planning::{endpoint_is_in_foreign_row, plan_endpoint_access};
 use crate::router::{padstack_clear_of_committed_routes, Route3D};
+
+const PTH_STRICT_ACCESS_EDGE_MIN_MM: f64 = 2.0;
+
+fn endpoint_access_edge_blocked(
+    obstacles: &LayeredObstacles,
+    ax: f64,
+    ay: f64,
+    bx: f64,
+    by: f64,
+    layer: u8,
+    net_name: &str,
+) -> bool {
+    let dist = ((ax - bx).powi(2) + (ay - by).powi(2)).sqrt();
+    if dist <= PTH_STRICT_ACCESS_EDGE_MIN_MM {
+        obstacles.blocks_segment_on_layer_ignoring_pth(ax, ay, bx, by, layer, Some(net_name))
+    } else {
+        obstacles.blocks_segment_on_layer(ax, ay, bx, by, layer, Some(net_name))
+    }
+}
 
 pub(crate) fn inject_offset_endpoint_via_nodes(
     graph: &mut crate::vg_3d::ProductGraph,
@@ -98,13 +117,8 @@ pub(crate) fn inject_offset_endpoint_via_nodes(
                     if !crate::vg_3d::is_octilinear(p, other, 0.5) {
                         continue;
                     }
-                    if obstacles.blocks_segment_on_layer_ignoring_pth(
-                        p.x,
-                        p.y,
-                        other.x,
-                        other.y,
-                        layer,
-                        Some(net_name),
+                    if endpoint_access_edge_blocked(
+                        obstacles, p.x, p.y, other.x, other.y, layer, net_name,
                     ) {
                         continue;
                     }
@@ -165,7 +179,10 @@ pub(crate) fn inject_offset_endpoint_via_nodes(
     added
 }
 
-pub(crate) fn endpoint_total_layer_edges(graph: &crate::vg_3d::ProductGraph, endpoint: u32) -> usize {
+pub(crate) fn endpoint_total_layer_edges(
+    graph: &crate::vg_3d::ProductGraph,
+    endpoint: u32,
+) -> usize {
     if (endpoint as usize) >= graph.nodes.len() {
         return 0;
     }
@@ -176,411 +193,127 @@ pub(crate) fn endpoint_total_layer_edges(graph: &crate::vg_3d::ProductGraph, end
         .sum()
 }
 
-pub(crate) fn point_clear_on_layer(
-    net_name: &str,
-    x: f64,
-    y: f64,
-    layer: u8,
-    obstacles: &LayeredObstacles,
-) -> bool {
-    !obstacles
-        .iter_on_layer(layer)
-        .any(|obs| obs.net != net_name && obs.contains(x, y))
-}
-
-/// Pin-access oracle helper: given an endpoint, return the maximum free
-/// distance (in mm) we can travel from `ep_pos` in direction `(dx, dy)` on
-/// ANY routable layer before hitting a foreign-net obstacle.
-///
-/// Returns the distance to the nearest foreign-pad edge along the ray.
-/// Used to skip access-node candidates that would land on a foreign pad
-/// (e.g., J5 connector signal pin's neighbouring GND pad), which the prior
-/// fixed-radii approach happily produced. A candidate is considered safe
-/// if it sits at least `safety_mm` short of the nearest blocker on every
-/// layer it could span as a via site.
-pub(crate) fn endpoint_free_distance_along_dir(
-    obstacles: &LayeredObstacles,
-    net_name: &str,
-    ep_x: f64,
-    ep_y: f64,
-    dx: f64,
-    dy: f64,
-    num_layers: usize,
-    max_search_mm: f64,
-) -> f64 {
-    use crate::obstacles::LAYER_ALL;
-
-    let step = 0.025_f64; // 25 µm probe cadence — finer than typical pad gaps
-    let mut t = 0.0_f64;
-    let mut nearest_blocker = f64::INFINITY;
-    while t <= max_search_mm {
-        t += step;
-        let x = ep_x + dx * t;
-        let y = ep_y + dy * t;
-        // A via at this point spans every signal layer; reject the candidate
-        // if any foreign-net pad on any layer (or LAYER_ALL) contains it.
-        let mut blocked = false;
-        for layer in 0..=num_layers {
-            // Layer indices for obstacle iter; LAYER_ALL covered by 0 in the
-            // existing iter_on_layer helper since LAYER_ALL obstacles match
-            // any layer. Iterate signal layers explicitly.
-            let layer_u8 = if layer == num_layers {
-                LAYER_ALL
-            } else {
-                layer as u8
-            };
-            for obs in obstacles.iter_on_layer(layer_u8) {
-                if obs.net == net_name {
-                    continue;
-                }
-                // Skip non-pad obstacles for this oracle: tracks/vias are
-                // the concern of the obstacle model during A*, not the
-                // pad-access decision. Pad obstacles use the
-                // `__pad_obstacle__` sentinel net prefix.
-                if !obs.net.starts_with("__pad_obstacle__")
-                    && !obs.net.starts_with("__pth_obstacle__")
-                {
-                    continue;
-                }
-                if obs.contains(x, y) {
-                    blocked = true;
-                    break;
-                }
-            }
-            if blocked {
-                break;
-            }
-        }
-        if blocked {
-            nearest_blocker = nearest_blocker.min(t);
-            break;
-        }
-    }
-    nearest_blocker
-}
-
-/// Lightweight precheck: does this endpoint sit in a row of foreign-net
-/// pads (connector / header geometry)? Used at the access-node-injection
-/// gate to ensure row-aware filtering runs even on dense PTH endpoints
-/// that already have plenty of natural layer edges.
-pub(crate) fn endpoint_is_in_foreign_row(
-    obstacles: &LayeredObstacles,
-    net_name: &str,
-    ep_x: f64,
-    ep_y: f64,
-    num_layers: usize,
-) -> bool {
-    use crate::obstacles::LAYER_ALL;
-    const NEIGHBOR_RADIUS_MM: f64 = 3.0;
-    const COLLINEARITY_THRESHOLD: f64 = 4.0;
-
-    let mut neighbour_offsets: Vec<(f64, f64)> = Vec::new();
-    for layer in 0..=num_layers {
-        let layer_u8 = if layer == num_layers {
-            LAYER_ALL
-        } else {
-            layer as u8
-        };
-        for obs in obstacles.iter_on_layer(layer_u8) {
-            if obs.net == net_name {
-                continue;
-            }
-            if !obs.net.starts_with("__pad_obstacle__") {
-                continue;
-            }
-            let cx = (obs.x_min + obs.x_max) * 0.5;
-            let cy = (obs.y_min + obs.y_max) * 0.5;
-            let dx = cx - ep_x;
-            let dy = cy - ep_y;
-            let d_sq = dx * dx + dy * dy;
-            if d_sq <= NEIGHBOR_RADIUS_MM * NEIGHBOR_RADIUS_MM && d_sq > 1e-6 {
-                neighbour_offsets.push((dx, dy));
-            }
-        }
-    }
-    // Connector rows have 2-4 neighbours within a few mm; BGA pads have
-    // 5+ in a 2D grid. Excluding the dense case prevents row-axis
-    // detection from over-restricting BGA escape routes (which legitimately
-    // need many access directions, not just perpendicular to one row).
-    if neighbour_offsets.len() < 2 || neighbour_offsets.len() > 4 {
-        return false;
-    }
-    let (mut sxx, mut syy, mut sxy) = (0.0_f64, 0.0_f64, 0.0_f64);
-    for &(dx, dy) in &neighbour_offsets {
-        sxx += dx * dx;
-        syy += dy * dy;
-        sxy += dx * dy;
-    }
-    let trace = sxx + syy;
-    let disc = ((sxx - syy).powi(2) + 4.0 * sxy * sxy).max(0.0).sqrt();
-    let lam_major = (trace + disc) * 0.5;
-    let lam_minor = (trace - disc) * 0.5;
-    lam_major > 0.0 && lam_minor > 0.0 && lam_major / lam_minor.max(1e-9) >= COLLINEARITY_THRESHOLD
-}
-
 pub(crate) fn inject_endpoint_access_nodes(
     graph: &mut crate::vg_3d::ProductGraph,
     cost_model: &CostModel,
     obstacles: &LayeredObstacles,
     net_name: &str,
     endpoint: u32,
+    stackup: Option<&Stackup>,
+    committed_routes: &[Route3D],
 ) -> usize {
-    use crate::vg_3d::LayerEdge;
+    use crate::vg_3d::{LayerEdge, ViaEdge};
 
     if (endpoint as usize) >= graph.nodes.len() {
         return 0;
     }
 
-    // Adaptive radii: the oracle decides per-direction how far is safe before
-    // hitting a foreign pad. Each candidate must (a) not land on a foreign
-    // pad on any spanned layer and (b) sit at least `SAFETY_MARGIN_MM` short
-    // of the nearest blocker so a via at the access point still has room.
-    //
-    // Oracle v3 (2026-04-28): added the two short radii (0.15, 0.22 mm) so
-    // the BGA-corner case has access nodes that stay inside the pad's own
-    // copper area. The longer radii fail the EP→candidate segment check when
-    // the candidate crosses into a neighbour's inflated clearance bbox; the
-    // short radii sit inside the pad keepout and clear because the EP's own
-    // pad is same-net (skipped). They bridge EP to the longer-radius
-    // candidates that connect to the rest of the visibility graph (both lie
-    // on the same octilinear ray from EP, so the standard candidate-to-other
-    // link makes them visible to each other). Diagnostic case: AVDD12_FILT
-    // pin 1 at (24.481,46.175) reported `0 layer_edges, 2 via_edges` even
-    // though 37 access nodes were "added" — none had a back-edge to EP.
-    const ACCESS_RADII_MM: [f64; 8] = [0.15, 0.22, 0.30, 0.45, 0.65, 0.90, 1.25, 1.75];
-    const SAFETY_MARGIN_MM: f64 = 0.075;
-    const MAX_RAY_MM: f64 = 2.5;
-    const SQRT_1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
-    const ACCESS_DIRS: [(f64, f64); 8] = [
-        (1.0, 0.0),
-        (-1.0, 0.0),
-        (0.0, 1.0),
-        (0.0, -1.0),
-        (SQRT_1_2, SQRT_1_2),
-        (SQRT_1_2, -SQRT_1_2),
-        (-SQRT_1_2, SQRT_1_2),
-        (-SQRT_1_2, -SQRT_1_2),
-    ];
-    const NODE_QUANT: f64 = 10_000.0;
-
     let num_layers = graph.num_layers();
-    let ep_pos = graph.nodes[endpoint as usize];
-    let mut seen: std::collections::HashSet<(i64, i64)> = graph
-        .nodes
-        .iter()
-        .map(|p| {
-            (
-                (p.x * NODE_QUANT).round() as i64,
-                (p.y * NODE_QUANT).round() as i64,
-            )
-        })
-        .collect();
+    let plan = plan_endpoint_access(graph, obstacles, net_name, endpoint, stackup);
     let mut added = 0usize;
 
-    // Precompute per-direction free distance once per endpoint. This is the
-    // pin-access oracle: only generate access nodes in directions where the
-    // ray from the pad clears foreign pads on every spanned layer.
-    let mut free_dist: [f64; 8] = [f64::INFINITY; 8];
-    for (i, &(dx, dy)) in ACCESS_DIRS.iter().enumerate() {
-        free_dist[i] = endpoint_free_distance_along_dir(
-            obstacles,
-            net_name,
-            ep_pos.x,
-            ep_pos.y,
-            dx,
-            dy,
-            num_layers,
-            MAX_RAY_MM,
-        );
-    }
-
-    // Connector-row detection. If two or more foreign-net pads sit close to
-    // this endpoint and lie roughly collinear, this is a connector or
-    // header pin. Any access direction that runs ALONG the row would force
-    // an approach trace through the neighbouring pads, even when the
-    // access node itself is technically clear. Restrict access directions
-    // to those whose component perpendicular to the row dominates.
-    //
-    // Detection: PCA on the offset vectors of foreign-net __pad_obstacle__
-    // entries within NEIGHBOR_RADIUS_MM. If the principal eigenvector is
-    // strong enough (variance ratio > collinearity threshold), it's a row.
-    const NEIGHBOR_RADIUS_MM: f64 = 3.0;
-    const COLLINEARITY_THRESHOLD: f64 = 4.0; // major-axis variance >= 4x minor
-    const ROW_PROJECTION_LIMIT: f64 = 0.6; // |dot| <= 0.6 → mostly perpendicular
-    let row_axis: Option<(f64, f64)> = {
-        use crate::obstacles::LAYER_ALL;
-        let mut neighbour_offsets: Vec<(f64, f64)> = Vec::new();
-        for layer in 0..=num_layers {
-            let layer_u8 = if layer == num_layers {
-                LAYER_ALL
-            } else {
-                layer as u8
-            };
-            for obs in obstacles.iter_on_layer(layer_u8) {
-                if obs.net == net_name {
-                    continue;
-                }
-                if !obs.net.starts_with("__pad_obstacle__")
-                    && !obs.net.starts_with("__pth_obstacle__")
-                {
-                    continue;
-                }
-                let cx = (obs.x_min + obs.x_max) * 0.5;
-                let cy = (obs.y_min + obs.y_max) * 0.5;
-                let dx = cx - ep_pos.x;
-                let dy = cy - ep_pos.y;
-                let d_sq = dx * dx + dy * dy;
-                if d_sq <= NEIGHBOR_RADIUS_MM * NEIGHBOR_RADIUS_MM && d_sq > 1e-6 {
-                    neighbour_offsets.push((dx, dy));
-                }
-            }
-        }
-        if neighbour_offsets.len() < 2 || neighbour_offsets.len() > 4 {
-            None
-        } else {
-            // 2x2 covariance matrix of neighbour offsets (mean-centred is
-            // not necessary because we want the row PASSING THROUGH this
-            // pad, so origin is the natural centre).
-            let (mut sxx, mut syy, mut sxy) = (0.0_f64, 0.0_f64, 0.0_f64);
-            for &(dx, dy) in &neighbour_offsets {
-                sxx += dx * dx;
-                syy += dy * dy;
-                sxy += dx * dy;
-            }
-            // Eigenvalues of [[sxx,sxy],[sxy,syy]]: (trace ± sqrt(disc)) / 2
-            let trace = sxx + syy;
-            let disc = ((sxx - syy).powi(2) + 4.0 * sxy * sxy).max(0.0).sqrt();
-            let lam_major = (trace + disc) * 0.5;
-            let lam_minor = (trace - disc) * 0.5;
-            if lam_major <= 0.0 || lam_minor <= 0.0
-                || lam_major / lam_minor.max(1e-9) < COLLINEARITY_THRESHOLD
-            {
-                None
-            } else {
-                // Major eigenvector. For [[a,b],[b,c]] with eigenvalue lam,
-                // (a-lam, b)·v = 0 → v ∝ (b, lam-a) (when b != 0), or
-                // (1, 0) if matrix is already diagonal and a is the larger.
-                let (vx, vy) = if sxy.abs() > 1e-9 {
-                    let mut vx = sxy;
-                    let mut vy = lam_major - sxx;
-                    let n = (vx * vx + vy * vy).sqrt().max(1e-12);
-                    vx /= n;
-                    vy /= n;
-                    (vx, vy)
-                } else if sxx >= syy {
-                    (1.0_f64, 0.0)
-                } else {
-                    (0.0, 1.0_f64)
-                };
-                Some((vx, vy))
-            }
-        }
-    };
-    if let Some((rx, ry)) = row_axis {
+    if let Some((rx, ry)) = plan.row_axis {
         eprintln!(
             "    pin-access oracle: {} endpoint {} detected row axis ({:.2},{:.2}) — restricting access to perpendicular directions",
             net_name, endpoint, rx, ry
         );
     }
 
-    for radius in ACCESS_RADII_MM {
-        for (dir_i, (dx, dy)) in ACCESS_DIRS.iter().copied().enumerate() {
-            // Oracle filter: refuse a candidate that would sit beyond this
-            // direction's free distance (minus a safety margin so the via
-            // body itself doesn't intrude on the foreign pad).
-            if radius >= free_dist[dir_i] - SAFETY_MARGIN_MM {
+    for candidate in plan.candidates {
+        let p = candidate.point;
+        let new_idx = graph.nodes.len() as u32;
+        let mut per_layer_edges: Vec<Vec<(u32, f64)>> = vec![Vec::new(); num_layers];
+        for &layer_u8 in &candidate.clear_layers {
+            let layer = layer_u8 as usize;
+            if layer >= num_layers {
                 continue;
             }
-            // Connector-row filter: when this endpoint is in a row of
-            // foreign pads (e.g. J5 header signal pin between adjacent
-            // GND pins), reject access directions that run ALONG the row.
-            // An access node along the row is technically clear at its
-            // own position, but ANY approach trace from middle-board to
-            // it must cross neighbouring pads. Restrict to perpendicular.
-            if let Some((rx, ry)) = row_axis {
-                let proj = (dx * rx + dy * ry).abs();
-                if proj > ROW_PROJECTION_LIMIT {
-                    continue;
-                }
-            }
-            let p = Point::new(ep_pos.x + dx * radius, ep_pos.y + dy * radius);
-            let key = (
-                (p.x * NODE_QUANT).round() as i64,
-                (p.y * NODE_QUANT).round() as i64,
-            );
-            if !seen.insert(key) {
-                continue;
+            let layer_mult = cost_model.layer_trace_cost[layer];
+
+            if candidate.endpoint_edge_layers.contains(&layer_u8) {
+                per_layer_edges[layer].push((endpoint, candidate.radius_mm * layer_mult));
             }
 
-            let new_idx = graph.nodes.len() as u32;
-            let mut per_layer_edges: Vec<Vec<(u32, f64)>> = vec![Vec::new(); num_layers];
-            for layer in 0..num_layers {
-                let layer_u8 = layer as u8;
-                if !point_clear_on_layer(net_name, p.x, p.y, layer_u8, obstacles) {
+            for other_idx in 0..graph.nodes.len() {
+                let other = graph.nodes[other_idx];
+                if !crate::vg_3d::is_octilinear(p, other, 0.5) {
                     continue;
                 }
-                let layer_mult = cost_model.layer_trace_cost[layer];
+                if endpoint_access_edge_blocked(
+                    obstacles, p.x, p.y, other.x, other.y, layer_u8, net_name,
+                ) {
+                    continue;
+                }
+                let dist = ((p.x - other.x).powi(2) + (p.y - other.y).powi(2)).sqrt();
+                if dist < 1e-9 {
+                    continue;
+                }
+                per_layer_edges[layer].push((other_idx as u32, dist * layer_mult));
+            }
+        }
 
-                if !obstacles.blocks_segment_on_layer_ignoring_pth(
-                    ep_pos.x,
-                    ep_pos.y,
+        if per_layer_edges.iter().all(|edges| edges.is_empty()) {
+            continue;
+        }
+
+        graph.nodes.push(p);
+        for layer_adj in &mut graph.layer_adj {
+            layer_adj.push(Vec::new());
+        }
+        for (layer, edges) in per_layer_edges.into_iter().enumerate() {
+            for (other_idx, cost) in edges {
+                let already = graph.layer_adj[layer][new_idx as usize]
+                    .iter()
+                    .any(|edge| edge.to == other_idx);
+                if already {
+                    continue;
+                }
+                graph.layer_adj[layer][new_idx as usize].push(LayerEdge {
+                    to: other_idx,
+                    cost,
+                });
+                graph.layer_adj[layer][other_idx as usize].push(LayerEdge { to: new_idx, cost });
+            }
+        }
+        if let Some(stackup) = stackup {
+            for planned_via in candidate.via_edges {
+                let Some(padstack) = stackup.padstacks.get(planned_via.padstack_idx as usize)
+                else {
+                    continue;
+                };
+                if !padstack_clear_of_committed_routes(
                     p.x,
                     p.y,
-                    layer_u8,
-                    Some(net_name),
+                    padstack,
+                    net_name,
+                    committed_routes,
                 ) {
-                    per_layer_edges[layer].push((endpoint, radius * layer_mult));
+                    continue;
                 }
-
-                for other_idx in 0..graph.nodes.len() {
-                    let other = graph.nodes[other_idx];
-                    if !crate::vg_3d::is_octilinear(p, other, 0.5) {
-                        continue;
-                    }
-                    if obstacles.blocks_segment_on_layer_ignoring_pth(
-                        p.x,
-                        p.y,
-                        other.x,
-                        other.y,
-                        layer_u8,
-                        Some(net_name),
-                    ) {
-                        continue;
-                    }
-                    let dist = ((p.x - other.x).powi(2) + (p.y - other.y).powi(2)).sqrt();
-                    if dist < 1e-9 {
-                        continue;
-                    }
-                    per_layer_edges[layer].push((other_idx as u32, dist * layer_mult));
+                let from_layer = planned_via.from_layer;
+                let to_layer = planned_via.to_layer;
+                let base_cost = cost_model.via_cost[from_layer as usize][to_layer as usize];
+                if !base_cost.is_finite() {
+                    continue;
                 }
-            }
-
-            if per_layer_edges.iter().all(|edges| edges.is_empty()) {
-                continue;
-            }
-
-            graph.nodes.push(p);
-            for layer_adj in &mut graph.layer_adj {
-                layer_adj.push(Vec::new());
-            }
-            for (layer, edges) in per_layer_edges.into_iter().enumerate() {
-                for (other_idx, cost) in edges {
-                    let already = graph.layer_adj[layer][new_idx as usize]
-                        .iter()
-                        .any(|edge| edge.to == other_idx);
-                    if already {
-                        continue;
-                    }
-                    graph.layer_adj[layer][new_idx as usize].push(LayerEdge {
-                        to: other_idx,
-                        cost,
+                let lo = padstack.from_layer.min(padstack.to_layer);
+                let hi = padstack.from_layer.max(padstack.to_layer);
+                let physical_span = (hi - lo) as f64;
+                let transition_span = from_layer.abs_diff(to_layer) as f64;
+                let overspan_penalty = (physical_span - transition_span).max(0.0);
+                let geometry_tiebreaker = padstack.pad_diameter * 0.01;
+                graph
+                    .via_edges
+                    .entry((new_idx, from_layer))
+                    .or_default()
+                    .push(ViaEdge {
+                        to_layer,
+                        padstack_idx: planned_via.padstack_idx,
+                        cost: base_cost + overspan_penalty + geometry_tiebreaker,
                     });
-                    graph.layer_adj[layer][other_idx as usize]
-                        .push(LayerEdge { to: new_idx, cost });
-                }
             }
-            added += 1;
         }
+        added += 1;
     }
 
     added
@@ -834,8 +567,15 @@ pub(crate) fn inject_endpoint_pad_escape(
             && (endpoint_total_layer_edges(graph, endpoint) < 4
                 || endpoint_is_in_foreign_row(obstacles, net_name, ep_pos.x, ep_pos.y, num_layers))
         {
-            let access_nodes =
-                inject_endpoint_access_nodes(graph, cost_model, obstacles, net_name, endpoint);
+            let access_nodes = inject_endpoint_access_nodes(
+                graph,
+                cost_model,
+                obstacles,
+                net_name,
+                endpoint,
+                Some(stackup),
+                committed_routes,
+            );
             if access_nodes > 0 {
                 eprintln!(
                     "    endpoint access: {} added {} radial access node(s) near endpoint {}",
@@ -870,12 +610,6 @@ pub(crate) fn inject_endpoint_pad_escape(
                 if already {
                     continue;
                 }
-                // Phase 1 Task 1.4: require visibility along the escape
-                // segment, ignoring PTH all-layer obstacles (the router
-                // models escape through the plated hole). This prevents
-                // unlimited-range bypass edges that caused shorts across
-                // foreign signal traces in the BGA area while still
-                // allowing short stubs from surrounded PTH pads.
                 if obstacles.blocks_segment_on_layer_ignoring_pth(
                     ep_pos.x,
                     ep_pos.y,

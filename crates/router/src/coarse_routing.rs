@@ -12,7 +12,9 @@
 use crate::geometry::{Point, Stackup};
 use crate::mst::rectilinear_mst_edges;
 use crate::obstacles::LayeredObstacles;
-use crate::router::{is_power_net, guided_dist_2d, EscapeOverride, Route3D, RoutingConfig, Segment3D};
+use crate::router::{
+    guided_dist_2d, is_power_net, EscapeOverride, Route3D, RoutingConfig, Segment3D,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct BranchGuide {
@@ -151,7 +153,10 @@ pub(crate) fn scale_coarse_cost(cost: f64) -> u64 {
     (cost * 1000.0).round().min(u64::MAX as f64) as u64
 }
 
-pub(crate) fn coarse_grid_bounds(src_pad: (f64, f64, u8), tgt_pad: (f64, f64, u8)) -> CoarseGridBounds {
+pub(crate) fn coarse_grid_bounds(
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+) -> CoarseGridBounds {
     const COARSE_GUIDE_BIN_MM: f64 = 1.0;
 
     let dx = tgt_pad.0 - src_pad.0;
@@ -546,7 +551,10 @@ pub(crate) fn simplify_coarse_guide_points(
     simplified
 }
 
-pub(crate) fn reduce_coarse_guide_points(points: &[(f64, f64)], max_waypoints: usize) -> Vec<(f64, f64)> {
+pub(crate) fn reduce_coarse_guide_points(
+    points: &[(f64, f64)],
+    max_waypoints: usize,
+) -> Vec<(f64, f64)> {
     if points.len() <= max_waypoints + 2 {
         return points.to_vec();
     }
@@ -593,7 +601,10 @@ pub(crate) fn reduce_coarse_guide_points(points: &[(f64, f64)], max_waypoints: u
         .collect()
 }
 
-pub(crate) fn sampled_staged_guide_points(points: &[(f64, f64)], max_waypoints: usize) -> Vec<(f64, f64)> {
+pub(crate) fn sampled_staged_guide_points(
+    points: &[(f64, f64)],
+    max_waypoints: usize,
+) -> Vec<(f64, f64)> {
     if points.len() <= 2 {
         return points.to_vec();
     }
@@ -883,6 +894,265 @@ pub(crate) fn branch_difficulty_score(
     score
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct BundleBranchGuidePlan {
+    pub(crate) net_name: String,
+    pub(crate) src_pad: (f64, f64, u8),
+    pub(crate) tgt_pad: (f64, f64, u8),
+    pub(crate) src_locked: bool,
+    pub(crate) tgt_locked: bool,
+    pub(crate) guide: BranchGuide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum BundleAxis {
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct BundleGroupKey {
+    axis: BundleAxis,
+    direction: i8,
+    source_band: i32,
+    target_band: i32,
+}
+
+#[derive(Debug, Clone)]
+struct BundleBranchCandidate {
+    net_name: String,
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+    src_locked: bool,
+    tgt_locked: bool,
+    source_order: f64,
+    target_order: f64,
+    source_center: (f64, f64),
+    target_center: (f64, f64),
+    is_diff_pair: bool,
+}
+
+fn bundle_band(value: f64) -> i32 {
+    (value / 5.0).round() as i32
+}
+
+fn normalized_bundle_geometry(
+    src_pad: (f64, f64, u8),
+    tgt_pad: (f64, f64, u8),
+) -> (BundleGroupKey, f64, f64, (f64, f64), (f64, f64)) {
+    let dx = tgt_pad.0 - src_pad.0;
+    let dy = tgt_pad.1 - src_pad.1;
+    if dy.abs() >= dx.abs() {
+        let (source, target, direction) = if src_pad.1 <= tgt_pad.1 {
+            ((src_pad.0, src_pad.1), (tgt_pad.0, tgt_pad.1), 1)
+        } else {
+            ((tgt_pad.0, tgt_pad.1), (src_pad.0, src_pad.1), -1)
+        };
+        (
+            BundleGroupKey {
+                axis: BundleAxis::Vertical,
+                direction,
+                source_band: bundle_band(source.1),
+                target_band: bundle_band(target.1),
+            },
+            source.0,
+            target.0,
+            source,
+            target,
+        )
+    } else {
+        let (source, target, direction) = if src_pad.0 <= tgt_pad.0 {
+            ((src_pad.0, src_pad.1), (tgt_pad.0, tgt_pad.1), 1)
+        } else {
+            ((tgt_pad.0, tgt_pad.1), (src_pad.0, src_pad.1), -1)
+        };
+        (
+            BundleGroupKey {
+                axis: BundleAxis::Horizontal,
+                direction,
+                source_band: bundle_band(source.0),
+                target_band: bundle_band(target.0),
+            },
+            source.1,
+            target.1,
+            source,
+            target,
+        )
+    }
+}
+
+fn synthesize_bundle_guide(
+    source_centroid: (f64, f64),
+    target_centroid: (f64, f64),
+    lane_offset: f64,
+    lane_index: usize,
+) -> BranchGuide {
+    let vx = target_centroid.0 - source_centroid.0;
+    let vy = target_centroid.1 - source_centroid.1;
+    let len = (vx * vx + vy * vy).sqrt();
+    let (nx, ny) = if len > 1e-6 {
+        (-vy / len, vx / len)
+    } else {
+        (0.0, 1.0)
+    };
+
+    let waypoints = [0.24, 0.50, 0.76]
+        .iter()
+        .map(|&t| {
+            (
+                source_centroid.0 + vx * t + nx * lane_offset,
+                source_centroid.1 + vy * t + ny * lane_offset,
+            )
+        })
+        .collect();
+
+    BranchGuide {
+        waypoints,
+        score: -500.0 + lane_index as f64 * 0.01,
+        mode: "bundle-lane",
+    }
+}
+
+/// Detect same-direction BGA-to-edge two-pin bundles and assign lane-
+/// separated guide centerlines before detailed A* routes compete for the
+/// channel. This is the global-routing layer split used by SOTA board
+/// routers, but scoped to the existing branch-guide machinery.
+pub(crate) fn plan_bundle_branch_guides(
+    ordered_pins: &[(String, Vec<Point>)],
+    stackup: &Stackup,
+    config: &RoutingConfig,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+) -> Vec<BundleBranchGuidePlan> {
+    let diff_pair_nets: std::collections::HashSet<&str> = config
+        .diff_pairs
+        .iter()
+        .flat_map(|(p, n, _)| [p.as_str(), n.as_str()])
+        .collect();
+    let mut groups: std::collections::HashMap<BundleGroupKey, Vec<BundleBranchCandidate>> =
+        std::collections::HashMap::new();
+
+    for (net_name, pins_orig) in ordered_pins {
+        if pins_orig.len() != 2 || is_power_net(net_name) || !config.bga_pad_nets.contains(net_name)
+        {
+            continue;
+        }
+
+        let pins_owned;
+        let pins = if let Some(escape) = escape_overrides.get(net_name) {
+            let mut replaced = pins_orig.clone();
+            replaced[0] = Point::with_layer(escape.x, escape.y, escape.inner_layer);
+            pins_owned = replaced;
+            &pins_owned
+        } else {
+            pins_orig
+        };
+
+        let src = &pins[0];
+        let tgt = &pins[1];
+        let src_layer = src.layer.unwrap_or(255);
+        let tgt_layer = tgt.layer.unwrap_or(255);
+        let src_pad = (src.x, src.y, default_route_layer(src_layer, stackup));
+        let tgt_pad = (tgt.x, tgt.y, default_route_layer(tgt_layer, stackup));
+        let src_locked = escape_overrides.contains_key(net_name);
+        if !branch_needs_guides(src_pad, tgt_pad, src_locked, false) {
+            continue;
+        }
+
+        let dx = tgt_pad.0 - src_pad.0;
+        let dy = tgt_pad.1 - src_pad.1;
+        let distance = (dx * dx + dy * dy).sqrt();
+        if distance < 18.0 {
+            continue;
+        }
+
+        let (group_key, source_order, target_order, source_center, target_center) =
+            normalized_bundle_geometry(src_pad, tgt_pad);
+        groups
+            .entry(group_key)
+            .or_default()
+            .push(BundleBranchCandidate {
+                net_name: net_name.clone(),
+                src_pad,
+                tgt_pad,
+                src_locked,
+                tgt_locked: false,
+                source_order,
+                target_order,
+                source_center,
+                target_center,
+                is_diff_pair: diff_pair_nets.contains(net_name.as_str()),
+            });
+    }
+
+    let mut plans = Vec::new();
+    for (_key, mut candidates) in groups {
+        if candidates.len() < 4 || !candidates.iter().any(|candidate| candidate.is_diff_pair) {
+            continue;
+        }
+        candidates.sort_by(|a, b| {
+            a.source_order
+                .total_cmp(&b.source_order)
+                .then_with(|| a.target_order.total_cmp(&b.target_order))
+                .then_with(|| a.net_name.cmp(&b.net_name))
+        });
+
+        let source_centroid = {
+            let (sum_x, sum_y) = candidates.iter().fold((0.0, 0.0), |acc, candidate| {
+                (
+                    acc.0 + candidate.source_center.0,
+                    acc.1 + candidate.source_center.1,
+                )
+            });
+            (
+                sum_x / candidates.len() as f64,
+                sum_y / candidates.len() as f64,
+            )
+        };
+        let target_centroid = {
+            let (sum_x, sum_y) = candidates.iter().fold((0.0, 0.0), |acc, candidate| {
+                (
+                    acc.0 + candidate.target_center.0,
+                    acc.1 + candidate.target_center.1,
+                )
+            });
+            (
+                sum_x / candidates.len() as f64,
+                sum_y / candidates.len() as f64,
+            )
+        };
+
+        let lane_pitch = std::env::var("ROUTER_BUNDLE_LANE_PITCH_MM")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(0.55);
+        let center = (candidates.len().saturating_sub(1)) as f64 * 0.5;
+        for (idx, candidate) in candidates.iter().enumerate() {
+            let lane_offset = (idx as f64 - center) * lane_pitch;
+            plans.push(BundleBranchGuidePlan {
+                net_name: candidate.net_name.clone(),
+                src_pad: candidate.src_pad,
+                tgt_pad: candidate.tgt_pad,
+                src_locked: candidate.src_locked,
+                tgt_locked: candidate.tgt_locked,
+                guide: synthesize_bundle_guide(source_centroid, target_centroid, lane_offset, idx),
+            });
+        }
+    }
+
+    plans.sort_by(|a, b| {
+        a.net_name
+            .cmp(&b.net_name)
+            .then_with(|| {
+                quantize_guide_coord_mm(a.src_pad.0).cmp(&quantize_guide_coord_mm(b.src_pad.0))
+            })
+            .then_with(|| {
+                quantize_guide_coord_mm(a.src_pad.1).cmp(&quantize_guide_coord_mm(b.src_pad.1))
+            })
+    });
+    plans
+}
+
 pub(crate) fn build_global_guide_reservations(
     ordered_pins: &[(String, Vec<Point>)],
     guide_obstacles: &LayeredObstacles,
@@ -943,6 +1213,53 @@ pub(crate) fn build_global_guide_reservations(
     // cells, which the centerline guide doesn't cover. Soft cost on the
     // wrong cells doesn't help. Real fix is in the obstacle model (see
     // SOTA gap "Filtered Power Island Routing" notes).
+
+    let bundle_plans = plan_bundle_branch_guides(ordered_pins, stackup, config, escape_overrides);
+    for plan in bundle_plans {
+        let key = branch_guide_key(plan.src_pad, plan.tgt_pad, plan.src_locked, plan.tgt_locked);
+        if guides_by_key.contains_key(&key) {
+            continue;
+        }
+
+        reserved_samples += charge_guide_reservation(
+            &mut congestion,
+            plan.src_pad,
+            plan.tgt_pad,
+            &plan.guide,
+            stackup,
+            reservation_cost * 1.6,
+        );
+
+        let mut guides = vec![plan.guide.clone()];
+        guides.extend(build_coarse_branch_guides(
+            &plan.net_name,
+            plan.src_pad,
+            plan.tgt_pad,
+            guide_obstacles,
+            stackup,
+            Some(&congestion),
+            1.0,
+        ));
+        guides_by_key.insert(key, guides);
+
+        let reverse_key =
+            branch_guide_key(plan.tgt_pad, plan.src_pad, plan.tgt_locked, plan.src_locked);
+        guides_by_key.entry(reverse_key).or_insert_with(|| {
+            let mut reversed = plan.guide.clone();
+            reversed.waypoints.reverse();
+            let mut guides = vec![reversed];
+            guides.extend(build_coarse_branch_guides(
+                &plan.net_name,
+                plan.tgt_pad,
+                plan.src_pad,
+                guide_obstacles,
+                stackup,
+                Some(&congestion),
+                1.0,
+            ));
+            guides
+        });
+    }
 
     for (_difficulty, net_name, src_pad, tgt_pad, src_locked) in branches {
         let key = branch_guide_key(src_pad, tgt_pad, src_locked, false);

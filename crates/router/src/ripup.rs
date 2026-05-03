@@ -8,10 +8,13 @@
 //! conflicts via `seed_via_conflicts_from_escape_hints`, and returns a
 //! `RipupResult` summarising what was dropped.
 
+use crate::astar_3d::{EdgeQuery, LegalityPredicate};
 use crate::geometry::{CostModel, Point};
+use crate::route_one_net::push_same_net_route_obstacles;
+use crate::route_one_net::route_one_net_3d_with_locks_internal;
 use crate::router::{
-    route_one_net_3d_with_locks, EscapeOverride, Route3D, RoutingConfig, RoutingFailureKind,
-    RoutingFailureRecord, Segment3D, ViaResult,
+    route_one_net_3d_with_locks, EscapeOverride, Route3D, RoutingConfig, RoutingEventKind,
+    RoutingEventRecord, Segment3D, ViaResult,
 };
 
 pub(crate) struct RipupResult {
@@ -25,7 +28,774 @@ pub(crate) struct RipupResult {
     /// New ViaResults for touched nets.
     pub(crate) new_vias: Vec<ViaResult>,
     /// Structured failures for unrecovered nets in this ripup phase.
-    pub(crate) failure_records: Vec<RoutingFailureRecord>,
+    pub(crate) event_records: Vec<RoutingEventRecord>,
+}
+
+fn pins_with_escape_override(
+    net_name: &str,
+    pin_lookup: &std::collections::HashMap<&str, &Vec<Point>>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+) -> Option<Vec<Point>> {
+    let mut pins = (*pin_lookup.get(net_name)?).clone();
+    if let Some(&EscapeOverride {
+        x,
+        y,
+        inner_layer,
+        stacked_to_layer: _,
+    }) = escape_overrides.get(net_name)
+    {
+        if let Some(first) = pins.first_mut() {
+            *first = Point::with_layer(x, y, inner_layer);
+        }
+    }
+    Some(pins)
+}
+
+fn via_to_result(
+    net_name: &str,
+    via: &crate::router::Via,
+    config: &RoutingConfig,
+    layer_name: &dyn Fn(u8) -> String,
+) -> ViaResult {
+    let from_name = layer_name(via.from_layer);
+    let to_name = layer_name(via.to_layer);
+    let (l1, l2) = if via.from_layer <= via.to_layer {
+        (from_name, to_name)
+    } else {
+        (to_name, from_name)
+    };
+    ViaResult {
+        net_name: net_name.to_string(),
+        x: via.x,
+        y: via.y,
+        diameter: config.via_diameter,
+        drill: config.via_drill,
+        layers: (l1, l2),
+    }
+}
+
+fn committed_obstacles_excluding(
+    committed_routes: &std::collections::HashMap<String, Route3D>,
+    initial_obstacles: &[crate::obstacles::Obstacle],
+    removed: &std::collections::HashSet<String>,
+    config: &RoutingConfig,
+    effective_trace_inflate: &dyn Fn(&str) -> f64,
+    via_r: f64,
+) -> crate::obstacles::LayeredObstacles {
+    use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
+
+    let mut obs = LayeredObstacles::new(initial_obstacles.to_vec());
+    for (name, route) in committed_routes {
+        if removed.contains(name) {
+            continue;
+        }
+        let inflate = effective_trace_inflate(name);
+        for seg in &route.segments {
+            obs.push(Obstacle::from_segment(
+                seg.a.0,
+                seg.a.1,
+                seg.b.0,
+                seg.b.1,
+                inflate,
+                name,
+                if (seg.layer as usize) < config.stackup.num_layers {
+                    seg.layer
+                } else {
+                    LAYER_ALL
+                },
+            ));
+        }
+        for pair in route.segments.windows(2) {
+            if pair[0].layer == pair[1].layer {
+                continue;
+            }
+            let vx = pair[1].a.0;
+            let vy = pair[1].a.1;
+            obs.push(Obstacle {
+                x_min: vx - via_r,
+                y_min: vy - via_r,
+                x_max: vx + via_r,
+                y_max: vy + via_r,
+                net: name.clone(),
+                layer: LAYER_ALL,
+            });
+        }
+    }
+    obs
+}
+
+fn route_transaction_net(
+    net_name: &str,
+    pin_lookup: &std::collections::HashMap<&str, &Vec<Point>>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+    committed_routes: &std::collections::HashMap<String, Route3D>,
+    removed: &std::collections::HashSet<String>,
+    obstacles: &crate::obstacles::LayeredObstacles,
+    config: &RoutingConfig,
+    bga_cost_model: &CostModel,
+    corner_inflate: f64,
+    effective_trace_width: &dyn Fn(&str) -> f64,
+    layer_name: &dyn Fn(u8) -> String,
+) -> Option<(Route3D, Vec<ViaResult>, Vec<crate::router::Via>)> {
+    let pins = pins_with_escape_override(net_name, pin_lookup, escape_overrides)?;
+    if pins.len() < 2 {
+        return None;
+    }
+    let cost = if config.bga_pad_nets.contains(net_name) {
+        bga_cost_model
+    } else {
+        &config.cost_model
+    };
+    let width = effective_trace_width(net_name);
+    let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
+    let committed_snapshot: Vec<Route3D> = committed_routes
+        .values()
+        .filter(|route| route.net_name != net_name && !removed.contains(&route.net_name))
+        .cloned()
+        .collect();
+    let mut segments = Vec::<Segment3D>::new();
+    let mut via_results = Vec::<ViaResult>::new();
+    let mut raw_vias = Vec::<crate::router::Via>::new();
+
+    for (idx, pair) in pins.windows(2).enumerate() {
+        let src = &pair[0];
+        let tgt = &pair[1];
+        let src_layer = src.layer.unwrap_or(255);
+        let tgt_layer = tgt.layer.unwrap_or(255);
+        let has_escape = idx == 0 && escape_overrides.contains_key(net_name);
+        let result = route_one_net_3d_with_locks(
+            net_name,
+            (src.x, src.y, src_layer),
+            (tgt.x, tgt.y, tgt_layer),
+            obstacles,
+            &config.stackup,
+            cost,
+            width,
+            corner_inflate,
+            has_escape,
+            false,
+            None,
+            0.0,
+            &committed_snapshot,
+            via_keepout_r,
+        )
+        .or_else(|| {
+            has_escape.then(|| {
+                route_one_net_3d_with_locks(
+                    net_name,
+                    (src.x, src.y, src_layer),
+                    (tgt.x, tgt.y, tgt_layer),
+                    obstacles,
+                    &config.stackup,
+                    cost,
+                    width,
+                    corner_inflate,
+                    false,
+                    false,
+                    None,
+                    0.0,
+                    &committed_snapshot,
+                    via_keepout_r,
+                )
+            })?
+        });
+        let (route, vias) = result?;
+        for via in &vias {
+            via_results.push(via_to_result(net_name, via, config, layer_name));
+        }
+        raw_vias.extend(vias);
+        segments.extend(route.segments);
+    }
+    if segments.is_empty() {
+        return None;
+    }
+    Some((
+        Route3D {
+            net_name: net_name.to_string(),
+            segments,
+            width,
+        },
+        via_results,
+        raw_vias,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn route_shaped_diff_pair_transaction(
+    p_net: &str,
+    n_net: &str,
+    gap: f64,
+    pin_lookup: &std::collections::HashMap<&str, &Vec<Point>>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+    committed_routes: &std::collections::HashMap<String, Route3D>,
+    removed: &std::collections::HashSet<String>,
+    obstacles: &crate::obstacles::LayeredObstacles,
+    config: &RoutingConfig,
+    bga_cost_model: &CostModel,
+    corner_inflate: f64,
+    effective_trace_width: &dyn Fn(&str) -> f64,
+    layer_name: &dyn Fn(u8) -> String,
+) -> Option<Vec<(String, Route3D, Vec<ViaResult>, Vec<crate::router::Via>)>> {
+    let p_pins = pins_with_escape_override(p_net, pin_lookup, escape_overrides)?;
+    let n_pins = pins_with_escape_override(n_net, pin_lookup, escape_overrides)?;
+    if p_pins.len() != 2 || n_pins.len() != 2 {
+        return None;
+    }
+
+    let p_width = effective_trace_width(p_net);
+    let p_cost = if config.bga_pad_nets.contains(p_net) {
+        bga_cost_model
+    } else {
+        &config.cost_model
+    };
+    let via_keepout_r = config.via_diameter * 0.5 + config.clearance;
+    let committed_snapshot: Vec<Route3D> = committed_routes
+        .values()
+        .filter(|route| !removed.contains(&route.net_name))
+        .cloned()
+        .collect();
+    let p_src = (p_pins[0].x, p_pins[0].y, p_pins[0].layer.unwrap_or(255));
+    let p_tgt = (p_pins[1].x, p_pins[1].y, p_pins[1].layer.unwrap_or(255));
+    let effective_gap = crate::coupled_pair::coupled_safe_offset(gap, p_width);
+    let endpoint_skip_r_sq = 2.5_f64 * 2.5_f64;
+    let p_src_x = p_src.0;
+    let p_src_y = p_src.1;
+    let p_tgt_x = p_tgt.0;
+    let p_tgt_y = p_tgt.1;
+
+    let mut best_p: Option<(f64, Route3D, Vec<crate::router::Via>)> = None;
+    for &sign in &[1.0_f64, -1.0_f64] {
+        let legality = |q: &EdgeQuery| -> bool {
+            match *q {
+                EdgeQuery::Trace {
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    layer,
+                } => {
+                    let mid_x = (ax + bx) * 0.5;
+                    let mid_y = (ay + by) * 0.5;
+                    let d_src_sq = (mid_x - p_src_x).powi(2) + (mid_y - p_src_y).powi(2);
+                    let d_tgt_sq = (mid_x - p_tgt_x).powi(2) + (mid_y - p_tgt_y).powi(2);
+                    if d_src_sq < endpoint_skip_r_sq || d_tgt_sq < endpoint_skip_r_sq {
+                        return true;
+                    }
+                    if let Some((oa, ob)) =
+                        crate::coupled_pair::twin_segment(ax, ay, bx, by, effective_gap, sign)
+                    {
+                        !obstacles.blocks_segment_on_layer(
+                            oa.0,
+                            oa.1,
+                            ob.0,
+                            ob.1,
+                            layer,
+                            Some(n_net),
+                        )
+                    } else {
+                        true
+                    }
+                }
+                EdgeQuery::Via { .. } => true,
+            }
+        };
+        let Some((p_route, p_vias)) = route_one_net_3d_with_locks_internal(
+            p_net,
+            p_src,
+            p_tgt,
+            obstacles,
+            &config.stackup,
+            p_cost,
+            p_width,
+            corner_inflate,
+            escape_overrides.contains_key(p_net),
+            false,
+            None,
+            0.0,
+            &committed_snapshot,
+            via_keepout_r,
+            true,
+            true,
+            None,
+            Some(&legality as LegalityPredicate),
+        ) else {
+            continue;
+        };
+        let p_len: f64 = p_route
+            .segments
+            .iter()
+            .map(|s| ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt())
+            .sum();
+        if best_p
+            .as_ref()
+            .map_or(true, |(best_len, _, _)| p_len < *best_len)
+        {
+            best_p = Some((p_len, p_route, p_vias));
+        }
+    }
+    let (_, p_route, p_raw_vias) = best_p?;
+
+    let mut staged_obstacles = crate::obstacles::LayeredObstacles::with_num_layers(
+        obstacles.num_layers(),
+        obstacles.obstacles.clone(),
+    );
+    push_same_net_route_obstacles(
+        &mut staged_obstacles,
+        p_net,
+        &p_route,
+        &p_raw_vias,
+        p_route.width,
+        config.clearance,
+        config.via_diameter,
+        config.stackup.num_layers,
+    );
+    let (n_route, n_vias, n_raw_vias) = route_transaction_net(
+        n_net,
+        pin_lookup,
+        escape_overrides,
+        committed_routes,
+        removed,
+        &staged_obstacles,
+        config,
+        bga_cost_model,
+        corner_inflate,
+        effective_trace_width,
+        layer_name,
+    )?;
+
+    let p_vias: Vec<ViaResult> = p_raw_vias
+        .iter()
+        .map(|via| via_to_result(p_net, via, config, layer_name))
+        .collect();
+
+    Some(vec![
+        (p_net.to_string(), p_route, p_vias, p_raw_vias),
+        (n_net.to_string(), n_route, n_vias, n_raw_vias),
+    ])
+}
+
+fn diff_pair_transaction_blockers(
+    failed_net: &str,
+    partner_net: &str,
+    committed_routes: &std::collections::HashMap<String, Route3D>,
+    pin_lookup: &std::collections::HashMap<&str, &Vec<Point>>,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+    learned_blockers: &[String],
+    via_conflicts: &std::collections::HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    const MAX_BLOCKERS: usize = 8;
+    const BBOX_MARGIN_MM: f64 = 10.0;
+
+    let mut ordered = Vec::<String>::new();
+
+    for blocker in learned_blockers {
+        if blocker != failed_net
+            && blocker != partner_net
+            && committed_routes.contains_key(blocker)
+            && !ordered.iter().any(|known| known == blocker)
+        {
+            ordered.push(blocker.clone());
+        }
+    }
+
+    if let Some(blockers) = via_conflicts.get(failed_net) {
+        for blocker in blockers {
+            if blocker != failed_net
+                && blocker != partner_net
+                && committed_routes.contains_key(blocker)
+                && !ordered.iter().any(|known| known == blocker)
+            {
+                ordered.push(blocker.clone());
+            }
+        }
+    }
+    if let Some(blockers) = via_conflicts.get(partner_net) {
+        for blocker in blockers {
+            if blocker != failed_net
+                && blocker != partner_net
+                && committed_routes.contains_key(blocker)
+                && !ordered.iter().any(|known| known == blocker)
+            {
+                ordered.push(blocker.clone());
+            }
+        }
+    }
+
+    let mut pins = Vec::<Point>::new();
+    if let Some(mut failed_pins) =
+        pins_with_escape_override(failed_net, pin_lookup, escape_overrides)
+    {
+        pins.append(&mut failed_pins);
+    }
+    if let Some(mut partner_pins) =
+        pins_with_escape_override(partner_net, pin_lookup, escape_overrides)
+    {
+        pins.append(&mut partner_pins);
+    }
+    if pins.is_empty() {
+        ordered.truncate(MAX_BLOCKERS);
+        return ordered;
+    }
+
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for pin in &pins {
+        min_x = min_x.min(pin.x);
+        min_y = min_y.min(pin.y);
+        max_x = max_x.max(pin.x);
+        max_y = max_y.max(pin.y);
+    }
+    let center = ((min_x + max_x) * 0.5, (min_y + max_y) * 0.5);
+    let mut nearby = Vec::<(String, f64)>::new();
+    for (name, route) in committed_routes {
+        if name == failed_net || name == partner_net || ordered.iter().any(|known| known == name) {
+            continue;
+        }
+        let mut best = f64::INFINITY;
+        for seg in &route.segments {
+            let sx_min = seg.a.0.min(seg.b.0);
+            let sy_min = seg.a.1.min(seg.b.1);
+            let sx_max = seg.a.0.max(seg.b.0);
+            let sy_max = seg.a.1.max(seg.b.1);
+            if sx_max < min_x - BBOX_MARGIN_MM
+                || sx_min > max_x + BBOX_MARGIN_MM
+                || sy_max < min_y - BBOX_MARGIN_MM
+                || sy_min > max_y + BBOX_MARGIN_MM
+            {
+                continue;
+            }
+            let mid = ((seg.a.0 + seg.b.0) * 0.5, (seg.a.1 + seg.b.1) * 0.5);
+            best = best.min(((mid.0 - center.0).powi(2) + (mid.1 - center.1).powi(2)).sqrt());
+        }
+        if best.is_finite() {
+            nearby.push((name.clone(), best));
+        }
+    }
+    nearby.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    for (name, _) in nearby {
+        if !ordered.iter().any(|known| known == &name) {
+            ordered.push(name);
+        }
+        if ordered.len() >= MAX_BLOCKERS {
+            break;
+        }
+    }
+    ordered.truncate(MAX_BLOCKERS);
+    ordered
+}
+
+pub(crate) fn diff_pair_transaction_rescue_phase(
+    failed_nets: &[String],
+    committed_routes: &mut std::collections::HashMap<String, Route3D>,
+    ordered_pins: &[(String, Vec<Point>)],
+    initial_obstacles: &[crate::obstacles::Obstacle],
+    config: &RoutingConfig,
+    escape_overrides: &std::collections::HashMap<String, EscapeOverride>,
+    bga_cost_model: &CostModel,
+    corner_inflate: f64,
+    effective_trace_width: &dyn Fn(&str) -> f64,
+    effective_trace_inflate: &dyn Fn(&str) -> f64,
+    layer_name: &dyn Fn(u8) -> String,
+    prior_event_records: &[RoutingEventRecord],
+    blocker_oracle: &crate::blocker_oracle::BlockerOracle,
+    via_conflicts: &std::collections::HashMap<String, Vec<String>>,
+) -> RipupResult {
+    let pin_lookup: std::collections::HashMap<&str, &Vec<Point>> = ordered_pins
+        .iter()
+        .map(|(name, pins)| (name.as_str(), pins))
+        .collect();
+    let mut p_to_n = std::collections::HashMap::<String, String>::new();
+    let mut n_to_p = std::collections::HashMap::<String, String>::new();
+    let mut pair_gap = std::collections::HashMap::<String, f64>::new();
+    for (p, n, _) in &config.diff_pairs {
+        p_to_n.insert(p.clone(), n.clone());
+        n_to_p.insert(n.clone(), p.clone());
+    }
+    for (p, n, gap) in &config.diff_pairs {
+        pair_gap.insert(p.clone(), *gap);
+        pair_gap.insert(n.clone(), *gap);
+    }
+
+    let mut touched_nets = std::collections::HashSet::<String>::new();
+    let mut new_vias = Vec::<ViaResult>::new();
+    let mut event_records = Vec::<RoutingEventRecord>::new();
+    let mut recovered_nets = std::collections::HashSet::<String>::new();
+    let mut recovered = 0usize;
+    let via_r = config.via_diameter * 0.5 + config.clearance;
+
+    for failed_net in failed_nets {
+        if recovered_nets.contains(failed_net) {
+            continue;
+        }
+        let Some(partner_net) = n_to_p
+            .get(failed_net)
+            .or_else(|| p_to_n.get(failed_net))
+            .cloned()
+        else {
+            continue;
+        };
+        if !committed_routes.contains_key(&partner_net) {
+            continue;
+        }
+
+        let mut learned_blockers = Vec::<String>::new();
+        for record in prior_event_records.iter().rev() {
+            if record.net_name != *failed_net && record.net_name != partner_net {
+                continue;
+            }
+            for blocker in &record.blockers {
+                if blocker != failed_net
+                    && blocker != &partner_net
+                    && committed_routes.contains_key(blocker)
+                    && !learned_blockers.iter().any(|known| known == blocker)
+                {
+                    learned_blockers.push(blocker.clone());
+                }
+            }
+        }
+        const DIFF_PAIR_ORACLE_BLOCKER_BUDGET: usize = 8;
+        for blocker in blocker_oracle
+            .blocker_closure(failed_net, DIFF_PAIR_ORACLE_BLOCKER_BUDGET)
+            .into_iter()
+            .chain(blocker_oracle.blocker_closure(&partner_net, DIFF_PAIR_ORACLE_BLOCKER_BUDGET))
+        {
+            if blocker != *failed_net
+                && blocker != partner_net
+                && committed_routes.contains_key(&blocker)
+                && !learned_blockers.iter().any(|known| known == &blocker)
+            {
+                learned_blockers.push(blocker);
+            }
+        }
+
+        let candidate_blockers = diff_pair_transaction_blockers(
+            failed_net,
+            &partner_net,
+            committed_routes,
+            &pin_lookup,
+            escape_overrides,
+            &learned_blockers,
+            via_conflicts,
+        );
+        let mut blocker_sets = Vec::<Vec<String>>::from([Vec::new()]);
+        for blocker in &candidate_blockers {
+            blocker_sets.push(vec![blocker.clone()]);
+        }
+        for i in 0..candidate_blockers.len().min(5) {
+            for j in (i + 1)..candidate_blockers.len().min(6) {
+                blocker_sets.push(vec![
+                    candidate_blockers[i].clone(),
+                    candidate_blockers[j].clone(),
+                ]);
+            }
+        }
+
+        let mut attempted = Vec::<String>::new();
+        let mut committed = false;
+        for blockers in blocker_sets {
+            attempted.push(if blockers.is_empty() {
+                partner_net.clone()
+            } else {
+                format!("{}+{}", partner_net, blockers.join("+"))
+            });
+            let mut removed = std::collections::HashSet::<String>::from([
+                failed_net.clone(),
+                partner_net.clone(),
+            ]);
+            for blocker in &blockers {
+                removed.insert(blocker.clone());
+            }
+            let mut obs = committed_obstacles_excluding(
+                committed_routes,
+                initial_obstacles,
+                &removed,
+                config,
+                effective_trace_inflate,
+                via_r,
+            );
+
+            let p_net = n_to_p
+                .get(failed_net)
+                .cloned()
+                .unwrap_or_else(|| failed_net.clone());
+            let n_net = p_to_n
+                .get(failed_net)
+                .cloned()
+                .unwrap_or_else(|| failed_net.clone());
+            let pair_routes = if let Some(gap) = pair_gap.get(failed_net).copied() {
+                route_shaped_diff_pair_transaction(
+                    &p_net,
+                    &n_net,
+                    gap,
+                    &pin_lookup,
+                    escape_overrides,
+                    committed_routes,
+                    &removed,
+                    &obs,
+                    config,
+                    bga_cost_model,
+                    corner_inflate,
+                    effective_trace_width,
+                    layer_name,
+                )
+            } else {
+                None
+            };
+            let Some(pair_routes) = pair_routes.or_else(|| {
+                let (failed_route, failed_vias, failed_raw_vias) = route_transaction_net(
+                    failed_net,
+                    &pin_lookup,
+                    escape_overrides,
+                    committed_routes,
+                    &removed,
+                    &obs,
+                    config,
+                    bga_cost_model,
+                    corner_inflate,
+                    effective_trace_width,
+                    layer_name,
+                )?;
+                push_same_net_route_obstacles(
+                    &mut obs,
+                    failed_net,
+                    &failed_route,
+                    &failed_raw_vias,
+                    failed_route.width,
+                    config.clearance,
+                    config.via_diameter,
+                    config.stackup.num_layers,
+                );
+
+                let (partner_route, partner_vias, partner_raw_vias) = route_transaction_net(
+                    &partner_net,
+                    &pin_lookup,
+                    escape_overrides,
+                    committed_routes,
+                    &removed,
+                    &obs,
+                    config,
+                    bga_cost_model,
+                    corner_inflate,
+                    effective_trace_width,
+                    layer_name,
+                )?;
+                Some(vec![
+                    (
+                        failed_net.clone(),
+                        failed_route,
+                        failed_vias,
+                        failed_raw_vias,
+                    ),
+                    (
+                        partner_net.clone(),
+                        partner_route,
+                        partner_vias,
+                        partner_raw_vias,
+                    ),
+                ])
+            }) else {
+                continue;
+            };
+            for (net, route, _, raw_vias) in &pair_routes {
+                push_same_net_route_obstacles(
+                    &mut obs,
+                    net,
+                    route,
+                    raw_vias,
+                    route.width,
+                    config.clearance,
+                    config.via_diameter,
+                    config.stackup.num_layers,
+                );
+            }
+
+            let mut blocker_routes =
+                Vec::<(String, Route3D, Vec<ViaResult>, Vec<crate::router::Via>)>::new();
+            let mut blockers_ok = true;
+            for blocker in &blockers {
+                let Some((route, vias, raw_vias)) = route_transaction_net(
+                    blocker,
+                    &pin_lookup,
+                    escape_overrides,
+                    committed_routes,
+                    &removed,
+                    &obs,
+                    config,
+                    bga_cost_model,
+                    corner_inflate,
+                    effective_trace_width,
+                    layer_name,
+                ) else {
+                    blockers_ok = false;
+                    break;
+                };
+                push_same_net_route_obstacles(
+                    &mut obs,
+                    blocker,
+                    &route,
+                    &raw_vias,
+                    route.width,
+                    config.clearance,
+                    config.via_diameter,
+                    config.stackup.num_layers,
+                );
+                blocker_routes.push((blocker.clone(), route, vias, raw_vias));
+            }
+            if !blockers_ok {
+                continue;
+            }
+
+            for (net, route, vias, _) in pair_routes {
+                committed_routes.insert(net.clone(), route);
+                touched_nets.insert(net);
+                new_vias.extend(vias);
+            }
+            for (blocker, route, vias, _) in blocker_routes {
+                committed_routes.insert(blocker.clone(), route);
+                touched_nets.insert(blocker);
+                new_vias.extend(vias);
+            }
+            recovered_nets.insert(failed_net.clone());
+            recovered_nets.insert(partner_net.clone());
+            recovered += 1;
+            committed = true;
+            eprintln!(
+                "  diff-pair rescue: {} recovered with partner {} after moving {:?}",
+                failed_net, partner_net, blockers
+            );
+            break;
+        }
+
+        if !committed {
+            event_records.push(RoutingEventRecord {
+                net_name: failed_net.clone(),
+                kind: RoutingEventKind::RescueFailed,
+                stage: "diff-pair-rescue".to_string(),
+                detail: "partner transaction failed".to_string(),
+                location: pin_lookup
+                    .get(failed_net.as_str())
+                    .and_then(|pins| pins.first())
+                    .map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
+                blockers: attempted,
+            });
+        }
+    }
+
+    let still_failed = failed_nets
+        .iter()
+        .filter(|net| !recovered_nets.contains(*net))
+        .cloned()
+        .collect();
+
+    RipupResult {
+        still_failed,
+        recovered,
+        touched_nets,
+        new_vias,
+        event_records,
+    }
 }
 
 /// After the main routing pass, attempt to route failed nets by temporarily
@@ -52,6 +822,7 @@ pub(crate) fn targeted_ripup_phase(
     effective_trace_inflate: &dyn Fn(&str) -> f64,
     layer_name: &dyn Fn(u8) -> String,
     via_conflicts: &std::collections::HashMap<String, Vec<String>>,
+    blocker_oracle: &crate::blocker_oracle::BlockerOracle,
     ripup_iter: usize,
 ) -> RipupResult {
     use crate::obstacles::{LayeredObstacles, Obstacle, LAYER_ALL};
@@ -94,7 +865,7 @@ pub(crate) fn targeted_ripup_phase(
     let mut recovered: usize = 0;
     let mut touched_nets: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut new_vias: Vec<ViaResult> = Vec::new();
-    let mut failure_records: Vec<RoutingFailureRecord> = Vec::new();
+    let mut event_records: Vec<RoutingEventRecord> = Vec::new();
 
     // Build a quick lookup: net_name -> pin pairs from ordered_pins
     let pin_lookup: std::collections::HashMap<&str, &Vec<Point>> = ordered_pins
@@ -128,9 +899,9 @@ pub(crate) fn targeted_ripup_phase(
             Some(p) => *p,
             None => {
                 still_failed.push(failed_net.clone());
-                failure_records.push(RoutingFailureRecord {
+                event_records.push(RoutingEventRecord {
                     net_name: failed_net.clone(),
-                    kind: RoutingFailureKind::RipupExhausted,
+                    kind: RoutingEventKind::RipupExhausted,
                     stage: format!("ripup.iter{}", ripup_iter),
                     detail: "missing pin metadata for failed net".to_string(),
                     location: None,
@@ -141,9 +912,9 @@ pub(crate) fn targeted_ripup_phase(
         };
         if pins_orig.len() < 2 {
             still_failed.push(failed_net.clone());
-            failure_records.push(RoutingFailureRecord {
+            event_records.push(RoutingEventRecord {
                 net_name: failed_net.clone(),
-                kind: RoutingFailureKind::RipupExhausted,
+                kind: RoutingEventKind::RipupExhausted,
                 stage: format!("ripup.iter{}", ripup_iter),
                 detail: "not enough pins for reroute".to_string(),
                 location: pins_orig
@@ -231,6 +1002,7 @@ pub(crate) fn targeted_ripup_phase(
             failed_net,
             candidates,
             via_conflicts,
+            blocker_oracle,
             committed_routes,
             max_candidates,
         );
@@ -847,6 +1619,7 @@ pub(crate) fn targeted_ripup_phase(
                 failed_net,
                 candidates,
                 via_conflicts,
+                blocker_oracle,
                 committed_routes,
                 max_candidates,
             );
@@ -860,6 +1633,7 @@ pub(crate) fn targeted_ripup_phase(
 
             let mut did_recover = false;
             let mut multi_blockers_tried: Vec<String> = Vec::new();
+            let mut multi_blocker_pairs_tried: Vec<(String, String)> = Vec::new();
 
             const MAX_PAIR_OUTER: usize = 5;
             const MAX_PAIR_INNER: usize = 6;
@@ -868,6 +1642,8 @@ pub(crate) fn targeted_ripup_phase(
                     let blocker_a_name = candidates[i].0.clone();
                     let blocker_b_name = candidates[j].0.clone();
                     multi_blockers_tried.push(format!("{}+{}", blocker_a_name, blocker_b_name));
+                    multi_blocker_pairs_tried
+                        .push((blocker_a_name.clone(), blocker_b_name.clone()));
 
                     let data_a = match committed_routes.remove(&blocker_a_name) {
                         Some(d) => d,
@@ -1311,18 +2087,15 @@ pub(crate) fn targeted_ripup_phase(
                         "timestamp_ms": phase_start.elapsed().as_millis() as u64,
                     })
                 );
-                failure_records.push(RoutingFailureRecord {
+                event_records.push(RoutingEventRecord {
                     net_name: failed_net.clone(),
-                    kind: RoutingFailureKind::RipupExhausted,
+                    kind: RoutingEventKind::RipupExhausted,
                     stage: format!("ripup.iter{}", ripup_iter),
                     detail: format!("single+multi blocker search {}", outcome),
                     location: pins
                         .first()
                         .map(|point| (point.x, point.y, point.layer.unwrap_or(255))),
-                    blockers: multi_blockers_tried
-                        .iter()
-                        .flat_map(|pair| pair.split('+').map(|name| name.to_string()))
-                        .collect(),
+                    blockers: flatten_multi_blocker_pairs(&multi_blocker_pairs_tried),
                 });
                 multi_still_failed.push(failed_net.clone());
             }
@@ -1335,7 +2108,7 @@ pub(crate) fn targeted_ripup_phase(
         recovered,
         touched_nets,
         new_vias,
-        failure_records,
+        event_records,
     }
 }
 
@@ -1366,19 +2139,21 @@ pub(crate) fn seed_via_conflicts_from_escape_hints(
     seeded
 }
 
+pub(crate) fn flatten_multi_blocker_pairs(pairs: &[(String, String)]) -> Vec<String> {
+    pairs
+        .iter()
+        .flat_map(|(a, b)| [a.clone(), b.clone()])
+        .collect()
+}
+
 pub(crate) fn prioritize_ripup_candidates(
     failed_net: &str,
     candidates: Vec<(String, f64)>,
     via_conflicts: &std::collections::HashMap<String, Vec<String>>,
+    blocker_oracle: &crate::blocker_oracle::BlockerOracle,
     committed_routes: &std::collections::HashMap<String, Route3D>,
     max_candidates: usize,
 ) -> Vec<(String, f64)> {
-    let Some(priority_names) = via_conflicts.get(failed_net) else {
-        let mut out = candidates;
-        out.truncate(max_candidates);
-        return out;
-    };
-
     let mut candidate_map: std::collections::HashMap<String, f64> = candidates
         .iter()
         .map(|(name, distance)| (name.clone(), *distance))
@@ -1386,7 +2161,18 @@ pub(crate) fn prioritize_ripup_candidates(
     let mut seen = std::collections::HashSet::new();
     let mut prioritized = Vec::new();
 
-    for name in priority_names {
+    let mut priority_names = Vec::<String>::new();
+    if let Some(via_priority_names) = via_conflicts.get(failed_net) {
+        priority_names.extend(via_priority_names.iter().cloned());
+    }
+    priority_names.extend(blocker_oracle.blocker_closure(failed_net, max_candidates));
+    if priority_names.is_empty() {
+        let mut out = candidates;
+        out.truncate(max_candidates);
+        return out;
+    }
+
+    for name in &priority_names {
         if name == failed_net {
             continue;
         }

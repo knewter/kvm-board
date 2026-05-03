@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use pcb_router::geometry::{CostModel, Stackup};
 
 /// 4-layer synthetic stackup matching the old default_4layer() shape.

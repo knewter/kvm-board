@@ -1,5 +1,5 @@
 mod common;
-use pcb_router::geometry::{CostModel, Point, Stackup};
+use pcb_router::geometry::Point;
 use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::vg_3d::{
     build_layer_edges, build_vg_nodes, build_via_edges, is_octilinear, ProductGraph,

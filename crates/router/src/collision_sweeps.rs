@@ -9,7 +9,7 @@
 
 use crate::router::{
     signal_layer_index, via_span_layer_indices, via_span_signal_layer_indices, RouteResult,
-    RoutingConfig, RoutingFailureKind, RoutingFailureRecord, RoutingResult, ViaResult,
+    RoutingConfig, RoutingEventKind, RoutingEventRecord, RoutingResult, ViaResult,
 };
 
 /// Drop vias that physically overlap foreign traces on layers they span.
@@ -28,8 +28,25 @@ pub(crate) fn sweep_via_track_collisions_with_physical_layers(
     physical_layers: Option<&[String]>,
     label: &str,
 ) {
+    sweep_via_track_collisions_with_physical_layers_and_bga_reservations(
+        result,
+        stackup,
+        physical_layers,
+        label,
+        &[],
+    );
+}
+
+pub(crate) fn sweep_via_track_collisions_with_physical_layers_and_bga_reservations(
+    result: &mut RoutingResult,
+    stackup: &crate::geometry::Stackup,
+    physical_layers: Option<&[String]>,
+    label: &str,
+    bga_escape_site_reservations: &[crate::obstacles::Obstacle],
+) {
     let mut drops: Vec<usize> = Vec::new();
-    let mut records: Vec<RoutingFailureRecord> = Vec::new();
+    let mut route_drops: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut records: Vec<RoutingEventRecord> = Vec::new();
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     for (vi, via) in result.vias.iter().enumerate() {
         let via_layers = physical_layers
@@ -41,7 +58,7 @@ pub(crate) fn sweep_via_track_collisions_with_physical_layers(
             continue;
         }
         let via_clearance = via.diameter * 0.5 + DRU_MIN_CLEARANCE;
-        for route in &result.routes {
+        for (route_idx, route) in result.routes.iter().enumerate() {
             if route.net_name == via.net_name {
                 continue;
             }
@@ -69,6 +86,42 @@ pub(crate) fn sweep_via_track_collisions_with_physical_layers(
                     (via.x - qx).powi(2) + (via.y - qy).powi(2)
                 };
                 if dist_sq < threshold_sq {
+                    if bga_escape_site_reservations.iter().any(|reservation| {
+                        reservation.net == via.net_name
+                            && reservation.layer == route_layer
+                            && reservation.contains(via.x, via.y)
+                    }) {
+                        eprintln!(
+                            "  via-sweep[{}]: drop {} route on {} — hits reserved {} escape via ({:.3},{:.3}) {}↔{}",
+                            label,
+                            route.net_name,
+                            route.layer,
+                            via.net_name,
+                            via.x,
+                            via.y,
+                            via.layers.0,
+                            via.layers.1,
+                        );
+                        records.push(RoutingEventRecord {
+                            net_name: route.net_name.clone(),
+                            kind: RoutingEventKind::ViaTrackCollisionDrop,
+                            stage: format!("via-sweep[{label}]"),
+                            detail: format!(
+                                "{} track on {} hits reserved {} escape via ({:.3},{:.3}) {}↔{}",
+                                route.net_name,
+                                route.layer,
+                                via.net_name,
+                                via.x,
+                                via.y,
+                                via.layers.0,
+                                via.layers.1
+                            ),
+                            location: Some((via.x, via.y, route_layer)),
+                            blockers: vec![via.net_name.clone()],
+                        });
+                        route_drops.insert(route_idx);
+                        break;
+                    }
                     eprintln!(
                         "  via-sweep[{}]: drop {} via ({:.3},{:.3}) {}↔{} — hits {} track on {}",
                         label,
@@ -80,9 +133,9 @@ pub(crate) fn sweep_via_track_collisions_with_physical_layers(
                         route.net_name,
                         route.layer,
                     );
-                    records.push(RoutingFailureRecord {
+                    records.push(RoutingEventRecord {
                         net_name: via.net_name.clone(),
-                        kind: RoutingFailureKind::ViaTrackCollisionDrop,
+                        kind: RoutingEventKind::ViaTrackCollisionDrop,
                         stage: format!("via-sweep[{label}]"),
                         detail: format!(
                             "via ({:.3},{:.3}) {}↔{} hits {} track on {}",
@@ -125,6 +178,14 @@ pub(crate) fn sweep_via_track_collisions_with_physical_layers(
     }
     let mut drops_vec: Vec<usize> = expanded.into_iter().collect();
     drops_vec.sort();
+    let mut route_drops_vec: Vec<usize> = route_drops.into_iter().collect();
+    route_drops_vec.sort();
+    for route_idx in route_drops_vec.into_iter().rev() {
+        let dropped = result.routes.remove(route_idx);
+        if !result.failed.contains(&dropped.net_name) {
+            result.failed.push(dropped.net_name);
+        }
+    }
     if !drops_vec.is_empty() {
         eprintln!(
             "  via-sweep[{}]: dropped {} vias (incl. {} stack members)",
@@ -139,7 +200,7 @@ pub(crate) fn sweep_via_track_collisions_with_physical_layers(
             }
         }
     }
-    result.failure_records.extend(records);
+    result.extend_failure_records(records);
 }
 
 /// Drop vias that violate clearance to foreign vias on overlapping layers.
@@ -159,7 +220,7 @@ pub(crate) fn sweep_via_via_collisions_with_physical_layers(
 ) {
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     let mut drops = std::collections::HashSet::<usize>::new();
-    let mut records: Vec<RoutingFailureRecord> = Vec::new();
+    let mut records: Vec<RoutingEventRecord> = Vec::new();
     let failed_set: std::collections::HashSet<&str> =
         result.failed.iter().map(|name| name.as_str()).collect();
 
@@ -228,9 +289,9 @@ pub(crate) fn sweep_via_via_collisions_with_physical_layers(
                 blocker.layers.0,
                 blocker.layers.1,
             );
-            records.push(RoutingFailureRecord {
+            records.push(RoutingEventRecord {
                 net_name: dropped.net_name.clone(),
-                kind: RoutingFailureKind::ViaViaCollisionDrop,
+                kind: RoutingEventKind::ViaViaCollisionDrop,
                 stage: format!("via-via-sweep[{label}]"),
                 detail: format!(
                     "via ({:.3},{:.3}) {}↔{} hits {} via ({:.3},{:.3}) {}↔{}",
@@ -286,7 +347,7 @@ pub(crate) fn sweep_via_via_collisions_with_physical_layers(
             }
         }
     }
-    result.failure_records.extend(records);
+    result.extend_failure_records(records);
 }
 
 /// Drop vias that physically overlap foreign pads on layers they span.
@@ -297,7 +358,7 @@ pub(crate) fn sweep_via_pad_collisions(
     label: &str,
 ) {
     let mut drops: Vec<usize> = Vec::new();
-    let mut records: Vec<RoutingFailureRecord> = Vec::new();
+    let mut records: Vec<RoutingEventRecord> = Vec::new();
     const DRU_MIN_CLEARANCE: f64 = 0.05;
 
     let mut pad_pos_sorted: Vec<_> = pad_pos.iter().collect();
@@ -358,9 +419,9 @@ pub(crate) fn sweep_via_pad_collisions(
                         px,
                         py,
                     );
-                    records.push(RoutingFailureRecord {
+                    records.push(RoutingEventRecord {
                         net_name: via.net_name.clone(),
-                        kind: RoutingFailureKind::ViaPadCollisionDrop,
+                        kind: RoutingEventKind::ViaPadCollisionDrop,
                         stage: format!("via-pad-sweep[{label}]"),
                         detail: format!(
                             "via ({:.3},{:.3}) {}↔{} hits {} pad",
@@ -410,7 +471,7 @@ pub(crate) fn sweep_via_pad_collisions(
             }
         }
     }
-    result.failure_records.extend(records);
+    result.extend_failure_records(records);
 }
 
 /// Drop traces that sit too close to foreign pads (physical short risk).
@@ -433,7 +494,7 @@ pub(crate) fn sweep_trace_pad_collisions_with_pad_margin(
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     const PAD_MATCH_EPS: f64 = 1e-4;
     let mut route_drops: Vec<usize> = Vec::new();
-    let mut records: Vec<RoutingFailureRecord> = Vec::new();
+    let mut records: Vec<RoutingEventRecord> = Vec::new();
     'routes: for (ri, route) in result.routes.iter().enumerate() {
         let route_layer = match signal_layer_index(stackup, &route.layer) {
             Some(i) => i,
@@ -496,9 +557,9 @@ pub(crate) fn sweep_trace_pad_collisions_with_pad_margin(
                             label, route.net_name, route.layer,
                             ax, ay, bx, by, pad_real, px, py,
                         );
-                        records.push(RoutingFailureRecord {
+                        records.push(RoutingEventRecord {
                             net_name: route.net_name.clone(),
-                            kind: RoutingFailureKind::TracePadCollisionDrop,
+                            kind: RoutingEventKind::TracePadCollisionDrop,
                             stage: format!("trace-sweep[{label}]"),
                             detail: format!(
                                 "trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) hits {} pad",
@@ -529,7 +590,7 @@ pub(crate) fn sweep_trace_pad_collisions_with_pad_margin(
             }
         }
     }
-    result.failure_records.extend(records);
+    result.extend_failure_records(records);
 }
 
 pub(crate) fn point_to_segment_distance_sq(px: f64, py: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -627,7 +688,7 @@ pub(crate) fn sweep_trace_via_collisions_impl(
     target_nets: Option<&std::collections::HashSet<String>>,
 ) {
     const DRU_MIN_CLEARANCE: f64 = 0.05;
-    let mut drops: Vec<(usize, usize, RoutingFailureRecord)> = Vec::new();
+    let mut drops: Vec<(usize, usize, RoutingEventRecord)> = Vec::new();
     let mut seen_routes = std::collections::HashSet::new();
 
     'routes: for (ri, route) in result.routes.iter().enumerate() {
@@ -661,9 +722,9 @@ pub(crate) fn sweep_trace_via_collisions_impl(
                     drops.push((
                         ri,
                         seg_idx,
-                        RoutingFailureRecord {
+                        RoutingEventRecord {
                             net_name: route.net_name.clone(),
-                            kind: RoutingFailureKind::TraceViaCollisionDrop,
+                            kind: RoutingEventKind::TraceViaCollisionDrop,
                             stage: format!("trace-via-sweep[{label}]"),
                             detail: format!(
                                 "trace on {} seg ({:.3},{:.3})→({:.3},{:.3}) hits {} via ({:.3},{:.3}) {}↔{}",
@@ -702,7 +763,7 @@ pub(crate) fn sweep_trace_via_collisions_impl(
             records.push(record);
         }
     }
-    result.failure_records.extend(records);
+    result.extend_failure_records(records);
 }
 
 /// Drop same-layer trace segments that cross or violate the DRC floor clearance.
@@ -714,7 +775,7 @@ pub(crate) fn sweep_trace_trace_collisions(
     const DRU_MIN_CLEARANCE: f64 = 0.05;
     let failed: std::collections::HashSet<&str> =
         result.failed.iter().map(|net| net.as_str()).collect();
-    let mut drops: Vec<(usize, usize, RoutingFailureRecord)> = Vec::new();
+    let mut drops: Vec<(usize, usize, RoutingEventRecord)> = Vec::new();
     let mut seen_routes = std::collections::HashSet::new();
 
     for ai in 0..result.routes.len() {
@@ -775,9 +836,9 @@ pub(crate) fn sweep_trace_trace_collisions(
                     drops.push((
                         drop_idx,
                         drop_seg_idx,
-                        RoutingFailureRecord {
+                        RoutingEventRecord {
                             net_name: drop_route.net_name.clone(),
-                            kind: RoutingFailureKind::TraceTraceCollisionDrop,
+                            kind: RoutingEventKind::TraceTraceCollisionDrop,
                             stage: format!("trace-trace-sweep[{label}]"),
                             detail: format!(
                                 "trace on {} violates {} trace on {}",
@@ -810,7 +871,7 @@ pub(crate) fn sweep_trace_trace_collisions(
             records.push(record);
         }
     }
-    result.failure_records.extend(records);
+    result.extend_failure_records(records);
 }
 
 pub(crate) fn route_hits_foreign_via(

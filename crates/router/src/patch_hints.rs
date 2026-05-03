@@ -14,19 +14,18 @@
 //! round left specific nets unrouted with hints attached.
 
 use crate::collision_sweeps::*;
-use crate::obstacles::LayeredObstacles;
-use crate::rescue::*;
 use crate::net_component_patch::{
     build_net_patch_components, direct_patch_endpoints_joined,
     direct_patch_synthetic_endpoints_present,
 };
+use crate::obstacles::LayeredObstacles;
+use crate::rescue::*;
 use crate::router::{
-    build_rescue_obstacles_with_physical_layers,
-    committed_routes_from_result, effective_trace_width_for_net,
-    extend_route_results_from_route3d, guided_dist_2d, project_point_onto_segment,
-    rescue_geometry_validation_enabled, route_one_net_3d, route_one_net_3d_with_locks,
-    signal_layer_index, DirectPatchHint, GuidedRescueHint, GuidedRescueTargetKind,
-    NetFragmentIndex, RouteResult, RoutingConfig, RoutingResult, ViaResult,
+    build_rescue_obstacles_with_physical_layers, committed_routes_from_result,
+    effective_trace_width_for_net, extend_route_results_from_route3d, guided_dist_2d,
+    project_point_onto_segment, rescue_geometry_validation_enabled, route_one_net_3d,
+    route_one_net_3d_with_locks, signal_layer_index, DirectPatchHint, GuidedRescueHint,
+    GuidedRescueTargetKind, NetFragmentIndex, RouteResult, RoutingConfig, RoutingResult, ViaResult,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -520,6 +519,76 @@ pub(crate) struct DirectPatchRouteCandidate {
     pub(crate) description: Option<String>,
 }
 
+type DirectPatchRouteKey = (String, i64, Vec<(i64, i64)>);
+type DirectPatchViaKey = (i64, i64, i64, i64, String, String);
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct DirectPatchRejectedCandidateKey {
+    net_name: String,
+    routes: Vec<DirectPatchRouteKey>,
+    vias: Vec<DirectPatchViaKey>,
+}
+
+fn direct_patch_quantized_mm(value: f64) -> i64 {
+    const QUANT_MM: f64 = 0.001;
+    (value / QUANT_MM).round() as i64
+}
+
+fn direct_patch_candidate_rejection_key(
+    net_name: &str,
+    candidate: &DirectPatchRouteCandidate,
+) -> DirectPatchRejectedCandidateKey {
+    let mut routes: Vec<DirectPatchRouteKey> = candidate
+        .routes
+        .iter()
+        .map(|route| {
+            let mut points: Vec<(i64, i64)> = route
+                .points
+                .iter()
+                .map(|(x, y)| (direct_patch_quantized_mm(*x), direct_patch_quantized_mm(*y)))
+                .collect();
+            let mut reversed = points.clone();
+            reversed.reverse();
+            if reversed < points {
+                points = reversed;
+            }
+            (
+                route.layer.clone(),
+                direct_patch_quantized_mm(route.width),
+                points,
+            )
+        })
+        .collect();
+    routes.sort();
+
+    let mut vias: Vec<DirectPatchViaKey> = candidate
+        .vias
+        .iter()
+        .map(|via| {
+            let (layer_a, layer_b) = if via.layers.0 <= via.layers.1 {
+                (via.layers.0.clone(), via.layers.1.clone())
+            } else {
+                (via.layers.1.clone(), via.layers.0.clone())
+            };
+            (
+                direct_patch_quantized_mm(via.x),
+                direct_patch_quantized_mm(via.y),
+                direct_patch_quantized_mm(via.diameter),
+                direct_patch_quantized_mm(via.drill),
+                layer_a,
+                layer_b,
+            )
+        })
+        .collect();
+    vias.sort();
+
+    DirectPatchRejectedCandidateKey {
+        net_name: net_name.to_string(),
+        routes,
+        vias,
+    }
+}
+
 pub(crate) fn offset_layer_stitch_candidates(
     net_name: &str,
     a: (f64, f64, u8),
@@ -890,6 +959,9 @@ pub(crate) fn apply_direct_patch_hints_with_physical_layers(
             continue;
         }
 
+        let mut rejected_candidates =
+            std::collections::HashSet::<DirectPatchRejectedCandidateKey>::new();
+
         'clearance_passes: for patch_clearance in PATCH_CLEARANCE_PASSES {
             let obstacles = build_rescue_obstacles_with_physical_layers(
                 &hint.net_name,
@@ -954,6 +1026,10 @@ pub(crate) fn apply_direct_patch_hints_with_physical_layers(
                 if candidate.routes.is_empty() && candidate.vias.is_empty() {
                     continue;
                 }
+                let rejected_key = direct_patch_candidate_rejection_key(&hint.net_name, &candidate);
+                if rejected_candidates.contains(&rejected_key) {
+                    continue;
+                }
                 if let Some(reason) = rescue_geometry_validation_enabled()
                     .then(|| {
                         candidate_geometry_collision(
@@ -969,6 +1045,7 @@ pub(crate) fn apply_direct_patch_hints_with_physical_layers(
                         "  direct-patch: {} candidate rejected by pre-commit geometry validation: {}",
                         hint.net_name, reason
                     );
+                    rejected_candidates.insert(rejected_key);
                     continue;
                 }
 
@@ -1074,6 +1151,7 @@ pub(crate) fn apply_direct_patch_hints_with_physical_layers(
                         post_conflicts
                     );
                     *result = pre;
+                    rejected_candidates.insert(rejected_key);
                 }
             }
         }
@@ -1084,4 +1162,67 @@ pub(crate) fn apply_direct_patch_hints_with_physical_layers(
         result.refresh_fragment_index(config);
     }
     applied
+}
+
+#[cfg(test)]
+mod direct_patch_rejection_cache_tests {
+    use super::*;
+
+    fn route(points: Vec<(f64, f64)>) -> RouteResult {
+        RouteResult {
+            net_name: "N".to_string(),
+            points,
+            layer: "F.Cu".to_string(),
+            width: 0.15,
+        }
+    }
+
+    fn via(x: f64, y: f64, layers: (&str, &str)) -> ViaResult {
+        ViaResult {
+            net_name: "N".to_string(),
+            x,
+            y,
+            diameter: 0.45,
+            drill: 0.25,
+            layers: (layers.0.to_string(), layers.1.to_string()),
+        }
+    }
+
+    #[test]
+    fn direct_patch_rejection_key_normalizes_route_and_via_order() {
+        let forward = DirectPatchRouteCandidate {
+            routes: vec![route(vec![(1.0, 2.0), (3.0, 4.0)])],
+            vias: vec![via(2.0, 3.0, ("F.Cu", "B.Cu"))],
+            description: None,
+        };
+        let reversed = DirectPatchRouteCandidate {
+            routes: vec![route(vec![(3.0, 4.0), (1.0, 2.0)])],
+            vias: vec![via(2.0, 3.0, ("B.Cu", "F.Cu"))],
+            description: None,
+        };
+
+        assert_eq!(
+            direct_patch_candidate_rejection_key("N", &forward),
+            direct_patch_candidate_rejection_key("N", &reversed)
+        );
+    }
+
+    #[test]
+    fn direct_patch_rejection_key_coalesces_tiny_coordinate_jitter() {
+        let base = DirectPatchRouteCandidate {
+            routes: vec![route(vec![(38.9040, 44.8740), (39.4040, 45.3740)])],
+            vias: vec![via(38.9040, 44.8740, ("F.Cu", "In1.Cu"))],
+            description: None,
+        };
+        let jittered = DirectPatchRouteCandidate {
+            routes: vec![route(vec![(38.9043, 44.8737), (39.4042, 45.3744)])],
+            vias: vec![via(38.9043, 44.8737, ("F.Cu", "In1.Cu"))],
+            description: None,
+        };
+
+        assert_eq!(
+            direct_patch_candidate_rejection_key("N", &base),
+            direct_patch_candidate_rejection_key("N", &jittered)
+        );
+    }
 }

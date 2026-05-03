@@ -512,7 +512,8 @@ fn main() {
                 "vias": result.vias.len(),
                 "failed": result.failed.len(),
                 "failed_nets": &result.failed,
-                "failure_records": result.failure_records.iter().map(|record| {
+                "blocker_oracle": result.blocker_oracle.to_json(),
+                "event_records": result.event_records.iter().map(|record| {
                     serde_json::json!({
                         "net": &record.net_name,
                         "kind": format!("{:?}", record.kind),

@@ -1,6 +1,10 @@
 mod common;
+use pcb_router::geometry::Point;
 use pcb_router::obstacles::{LayeredObstacles, Obstacle};
-use pcb_router::router::bga_fanout_pass;
+use pcb_router::router::{
+    bga_escape_offset_site_reservation_obstacles, bga_escape_site_reservation_obstacles,
+    bga_fanout_pass, pin_access_v3_offset_candidates, substitute_multiball_escape_pins, BgaEscape,
+};
 use std::collections::{HashMap, HashSet};
 
 type PadTuple = (f64, f64, f64, f64, u8, u8, f64);
@@ -717,19 +721,18 @@ fn bga_fanout_stub_does_not_cross_foreign_power_pad() {
     }
 }
 
-/// Stacked microvia emission was REMOVED from bga_fanout_pass as an
-/// SOTA-alignment fix: speculative second-via commits were forcing hard
+/// Stacked microvia emission was REMOVED from single-net bga_fanout_pass as
+/// a SOTA-alignment fix: speculative second-via commits were forcing hard
 /// obstacles across the full layer span even though only ~30% of A* routes
 /// actually used the deeper layer, regressing DRC score by ~20 points.
-/// FreeRouting BatchFanout / FlexPA / PathFinder all emit the second via
-/// on-demand during routing instead.
 ///
 /// The padstack schema and `detect_stacked_microvia()` helper are retained
-/// for potential future selective reactivation; this test now asserts the
-/// post-fix invariant: `stacked_to_layer` and `stacked_via_padstack_idx`
-/// are ALWAYS None, even when a suitable In1→B padstack is present.
+/// for selective reactivation; this test asserts the post-fix invariant for
+/// ordinary single-ended fanout: `stacked_to_layer` and
+/// `stacked_via_padstack_idx` remain None even when a suitable In1→B padstack
+/// is present.
 #[test]
-fn bga_fanout_never_emits_speculative_stacked_microvia() {
+fn bga_fanout_single_net_never_emits_speculative_stacked_microvia() {
     use pcb_router::geometry::Stackup;
     use pcb_router::obstacles::{LayeredObstacles, ViaPadstack};
     use pcb_router::router::bga_fanout_pass;
@@ -802,6 +805,84 @@ fn bga_fanout_never_emits_speculative_stacked_microvia() {
 }
 
 #[test]
+fn bga_fanout_diff_pair_pofv_reserves_deep_escape_as_pair_bundle() {
+    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::ViaPadstack;
+
+    let stackup = Stackup {
+        num_layers: 3,
+        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+        padstacks: vec![
+            ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.23,
+                drill: 0.10,
+                clearance: 0.07,
+            },
+            ViaPadstack {
+                from_layer: 1,
+                to_layer: 2,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+            },
+        ],
+    };
+
+    let mut pad_positions = HashMap::new();
+    pad_positions.insert(
+        "HDMICP".to_string(),
+        vec![
+            (10.0, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (30.0, 10.0, 0.50, 0.50, 0u8, 0u8, 0.0),
+        ],
+    );
+    pad_positions.insert(
+        "HDMICN".to_string(),
+        vec![
+            (10.5, 10.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (30.0, 10.5, 0.50, 0.50, 0u8, 0u8, 0.0),
+        ],
+    );
+
+    let bga_pad_nets = HashSet::from(["HDMICP".to_string(), "HDMICN".to_string()]);
+    let mut obstacles = LayeredObstacles::with_num_layers(
+        stackup.num_layers,
+        vec![
+            Obstacle::from_pad(10.0, 10.0, 0.15, 0.15, 0.09, "HDMICP", 0),
+            Obstacle::from_pad(10.5, 10.0, 0.15, 0.15, 0.09, "HDMICN", 0),
+        ],
+    );
+
+    let result = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &HashMap::new(),
+        &[("HDMICP".to_string(), "HDMICN".to_string(), 0.15)],
+        0.10,
+        0.09,
+    );
+
+    assert_eq!(result.escapes.len(), 2, "pair fanout emits both halves");
+    for escape in &result.escapes {
+        assert_eq!(escape.inner_layer, 1, "primary escape lands on In1.Cu");
+        assert_eq!(
+            escape.stacked_to_layer,
+            Some(2),
+            "diff-pair BGA escape should reserve a paired deep-layer exit"
+        );
+        assert_eq!(
+            escape.stacked_via_padstack_idx,
+            Some(1),
+            "diff-pair BGA escape should use the In1.Cu↔B.Cu microvia padstack"
+        );
+    }
+}
+
+#[test]
 fn bga_fanout_obstacles_registered_after_escape() {
     // After a successful escape emits a via + stub, the obstacles set must
     // contain geometry for both so subsequent escapes treat it as committed.
@@ -831,6 +912,126 @@ fn bga_fanout_obstacles_registered_after_escape() {
         "escape should add obstacles to the set (before={}, after={})",
         initial_count,
         after_count
+    );
+}
+
+#[test]
+fn bga_escape_site_reservation_blocks_sibling_on_deeper_layer() {
+    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::ViaPadstack;
+
+    let stackup = Stackup {
+        num_layers: 3,
+        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+        padstacks: vec![
+            ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+            },
+            ViaPadstack {
+                from_layer: 1,
+                to_layer: 2,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+            },
+        ],
+    };
+    let escapes = vec![BgaEscape {
+        net_name: "HDMID0N".into(),
+        pad_position: (38.9045, 45.8745),
+        escape_position: (38.9045, 45.8745),
+        fanout_layer: 0,
+        inner_layer: 1,
+        via_padstack_idx: 0,
+        mid_point: None,
+        stacked_to_layer: None,
+        stacked_via_padstack_idx: None,
+    }];
+
+    let reservations = bga_escape_site_reservation_obstacles(&escapes, &stackup);
+    let obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, reservations);
+
+    assert!(
+        obstacles.blocks_segment_on_layer(38.9045, 45.0, 38.9045, 47.0, 2, Some("HDMICN"),),
+        "sibling HDMI lane must not consume HDMID0N's BGA escape column on B.Cu"
+    );
+    assert!(
+        !obstacles.blocks_segment_on_layer(38.9045, 45.0, 38.9045, 47.0, 2, Some("HDMID0N"),),
+        "owning net must still be able to route through its reserved escape column"
+    );
+    assert!(
+        !obstacles.via_fits_at(38.9045, 45.8745, &stackup.padstacks[1], Some("HDMICN")),
+        "sibling stacked microvia must see the reserved escape column as occupied"
+    );
+    assert!(
+        obstacles.via_fits_at(38.9045, 45.8745, &stackup.padstacks[1], Some("HDMID0N")),
+        "owning net must still be able to place an on-demand stacked microvia"
+    );
+}
+
+#[test]
+fn bga_escape_offset_reservations_preserve_v3_landing_sites() {
+    use pcb_router::geometry::Stackup;
+    use pcb_router::obstacles::ViaPadstack;
+
+    let stackup = Stackup {
+        num_layers: 3,
+        layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+        padstacks: vec![
+            ViaPadstack {
+                from_layer: 0,
+                to_layer: 1,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.09,
+            },
+            ViaPadstack {
+                from_layer: 1,
+                to_layer: 2,
+                pad_diameter: 0.25,
+                drill: 0.15,
+                clearance: 0.05,
+            },
+        ],
+    };
+    let escape = BgaEscape {
+        net_name: "HDMID0N".into(),
+        pad_position: (38.9045, 45.8745),
+        escape_position: (38.9045, 45.8745),
+        fanout_layer: 0,
+        inner_layer: 1,
+        via_padstack_idx: 0,
+        mid_point: None,
+        stacked_to_layer: None,
+        stacked_via_padstack_idx: None,
+    };
+    let base_obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, Vec::new());
+    let reservations =
+        bga_escape_offset_site_reservation_obstacles(&[escape], &stackup, &base_obstacles, 1);
+    let first_site = pin_access_v3_offset_candidates(38.9045, 45.8745)[0];
+    let obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, reservations);
+
+    assert!(
+        !obstacles.via_fits_at(
+            first_site.0,
+            first_site.1,
+            &stackup.padstacks[1],
+            Some("HDMICN")
+        ),
+        "sibling nets must see reserved v3 offset landing sites as occupied"
+    );
+    assert!(
+        obstacles.via_fits_at(
+            first_site.0,
+            first_site.1,
+            &stackup.padstacks[1],
+            Some("HDMID0N")
+        ),
+        "owning net must still be allowed to use its reserved v3 offset landing site"
     );
 }
 
@@ -920,4 +1121,72 @@ fn pair_aware_escape_emits_both_in_same_direction() {
         p_dir,
         n_dir
     );
+}
+
+#[test]
+fn bga_fanout_multiball_net_substitutes_each_escape_terminal() {
+    let mut pad_positions = HashMap::new();
+    pad_positions.insert(
+        "/hdmi/AVDD12_FILT".to_string(),
+        vec![
+            // Two U5-side BGA balls on the same logical filtered rail.
+            (38.9045, 44.8745, 0.15, 0.15, 0u8, 0u8, 0.0),
+            (39.4045, 45.8745, 0.15, 0.15, 0u8, 0u8, 0.0),
+            // External filter pad.
+            (45.5845, 46.6344, 0.50, 0.50, 0u8, 0u8, 0.0),
+        ],
+    );
+    let mut bga_pad_nets = HashSet::new();
+    bga_pad_nets.insert("/hdmi/AVDD12_FILT".to_string());
+    let mut obstacles = LayeredObstacles::new(Vec::new());
+    let stackup = common::synthetic_4layer_stackup();
+    let plane_map = HashMap::new();
+
+    let fanout = bga_fanout_pass(
+        &pad_positions,
+        &bga_pad_nets,
+        &mut obstacles,
+        &stackup,
+        &plane_map,
+        &[],
+        0.10,
+        0.09,
+    );
+    let escapes: Vec<_> = fanout
+        .escapes
+        .iter()
+        .filter(|escape| escape.net_name == "/hdmi/AVDD12_FILT")
+        .collect();
+    assert_eq!(
+        escapes.len(),
+        2,
+        "setup must emit one BGA fanout escape per U5 ball"
+    );
+
+    let mut net_pins = vec![(
+        "/hdmi/AVDD12_FILT".to_string(),
+        vec![
+            Point::with_layer(38.9045, 44.8745, 0),
+            Point::with_layer(39.4045, 45.8745, 0),
+            Point::with_layer(45.5845, 46.6344, 0),
+        ],
+    )];
+    let replaced = substitute_multiball_escape_pins(&mut net_pins, &fanout.escapes);
+
+    assert_eq!(
+        replaced,
+        escapes.len(),
+        "each escaped BGA ball must survive promotion into route terminals"
+    );
+    for escape in escapes {
+        assert!(
+            net_pins[0].1.iter().any(|pin| {
+                (pin.x - escape.escape_position.0).abs() < 1e-6
+                    && (pin.y - escape.escape_position.1).abs() < 1e-6
+                    && pin.layer == Some(escape.inner_layer)
+            }),
+            "missing substituted terminal for escape {:?}",
+            escape
+        );
+    }
 }

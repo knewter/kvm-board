@@ -3,7 +3,7 @@ use pcb_router::astar_3d::{
     coupling_reservoir, heuristic, octilinear_distance, pack, path_to_route, search, state_layer,
     state_node, unpack,
 };
-use pcb_router::geometry::{CostModel, Point, Stackup};
+use pcb_router::geometry::Point;
 use pcb_router::obstacles::{LayeredObstacles, Obstacle};
 use pcb_router::router::{Route3D, Segment3D};
 use pcb_router::vg_3d::ProductGraph;
