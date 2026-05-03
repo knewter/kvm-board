@@ -667,13 +667,24 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             // flexible and can fit around the hard nets). This matches
             // SOTA ordering (FreeRouting, OpenROAD: hard nets first).
             if is_hardening_pass {
+                // Default "hardest" — sort by soft difficulty so nets that
+                // failed most often in soft passes go FIRST (they're hard;
+                // give them the empty board to claim their tight corridors).
+                // SOTA pattern (FreeRouting, OpenROAD).
+                //
+                // Empirically (kvm-board, 2026-05-03): on a benchmark where
+                // "original" produced 0S/8U with 9 failed nets, switching to
+                // "hardest" produced 0S/5U with 3 failed nets. The hardest-
+                // first sort lets HDMI/CSI diff pairs claim corridors before
+                // their downstream cleanup neighbors, breaking the pair-
+                // cannibalisation pattern (HDMID1P winning the corridor
+                // HDMID1N also needs).
                 let hardening_order = std::env::var("ROUTER_HARDENING_ORDER")
-                    .unwrap_or_else(|_| "original".to_string());
+                    .unwrap_or_else(|_| "hardest".to_string());
                 match hardening_order.as_str() {
                     "original" => {
-                        // Keep the ordering attempt's current order. This is useful
-                        // when soft negotiation found a low-failure order and the
-                        // difficulty sort over-constrains dense escapes.
+                        // Keep the ordering attempt's current order. Available
+                        // for ablation experiments; not the default.
                     }
                     "easiest" => {
                         ordered_pins.sort_by(|a, b| {
@@ -683,6 +694,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         });
                     }
                     _ => {
+                        // "hardest" (default) and any other value.
                         ordered_pins.sort_by(|a, b| {
                             let a_succ = net_soft_successes.get(&a.0).copied().unwrap_or(0);
                             let b_succ = net_soft_successes.get(&b.0).copied().unwrap_or(0);
