@@ -208,7 +208,9 @@ fn write_json_summary(
         .ok()
         .and_then(|o| {
             if o.status.success() {
-                String::from_utf8(o.stdout).ok().map(|s| s.trim().to_string())
+                String::from_utf8(o.stdout)
+                    .ok()
+                    .map(|s| s.trim().to_string())
             } else {
                 None
             }
@@ -222,18 +224,8 @@ fn write_json_summary(
     write!(s, "    \"rounds\": {},\n", config.rounds).ok();
     write!(s, "    \"max_iters\": {},\n", config.max_iters).ok();
     write!(s, "    \"seed\": {},\n", config.seed).ok();
-    write!(
-        s,
-        "    \"design\": \"{}\",\n",
-        config.design_path.display()
-    )
-    .ok();
-    write!(
-        s,
-        "    \"output\": \"{}\"\n",
-        config.output_path.display()
-    )
-    .ok();
+    write!(s, "    \"design\": \"{}\",\n", config.design_path.display()).ok();
+    write!(s, "    \"output\": \"{}\"\n", config.output_path.display()).ok();
     s.push_str("  },\n");
     write!(s, "  \"total_ms\": {},\n", total_ms).ok();
     write!(s, "  \"best_round\": {},\n", result.best_round).ok();

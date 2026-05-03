@@ -1030,6 +1030,7 @@ mod tests {
     fn test_estimate_footprint_size() {
         let (w, h) = estimate_footprint_size("BGA-289_16x16");
         assert!(w > 10.0);
+        assert!(h > 10.0);
         let (w, h) = estimate_footprint_size("R_0603");
         // Courtyard dimensions, not body: 2.2 x 1.2 mm
         assert!((w - 2.2).abs() < 0.01);

@@ -931,7 +931,7 @@ mod tests {
     fn rotation_hint_no_plurality_returns_none() {
         // 2 pins voting +90°, 2 pins voting -90° — split, no plurality.
         let comp = (40.0, 48.0);
-        let pins = vec![
+        let _pins = vec![
             FailedNetEndpoint {
                 pin_offset: (2.0, 0.0),
                 target_world: (40.0, 87.0),
