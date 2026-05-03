@@ -1673,36 +1673,6 @@ pub fn route_design_v2_with_debug(
         );
     }
 
-    // Post-shove component-patch retry. The recursive-shove final pass and
-    // post-shove canonicalisation/dangling-via cleanup can re-fragment
-    // nets whose components were bridged earlier by component-patch (e.g.
-    // a successful shove of net X re-routes through space that was a
-    // component-patch bridge for net Y; the bridge stays but its
-    // connectivity-relevance changes). Rerun auto-patch here to repair
-    // any re-fragmentation before fragment-sync[final] commits the
-    // failure as final.
-    if auto_component_patch_enabled() {
-        if let Some(ref pad_pos) = config.pad_positions {
-            let auto_hints = build_auto_net_component_patch_hints(&result, pad_pos, config);
-            if !auto_hints.is_empty() {
-                eprintln!(
-                    "  component-patch: post-shove auto-discovered {} split-net hint(s)",
-                    auto_hints.len()
-                );
-                let rejected = std::collections::HashSet::<NetComponentPatchCandidateKey>::new();
-                apply_net_component_patch_hints_excluding_with_physical_layers(
-                    &mut result,
-                    &auto_hints,
-                    pad_pos,
-                    config,
-                    &rejected,
-                    None,
-                );
-                result.refresh_fragment_index(config);
-            }
-        }
-    }
-
     if let Some(ref pad_pos) = config.pad_positions {
         sync_failed_nets_with_fragmented_components(
             &mut result,
