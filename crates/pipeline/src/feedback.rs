@@ -434,11 +434,9 @@ pub fn compute_routing_failure_heatmap(
         return None;
     }
     // Gaussian-smooth with a 3×3 separable kernel ([1, 2, 1] / 4 each axis).
-    // Output normalised to the same total mass as input.
     let mut smoothed = vec![vec![0.0_f64; bins_x]; bins_y];
     let kernel = [1.0_f64, 2.0, 1.0];
     let kernel_sum = 4.0;
-    // Horizontal pass into a temp grid
     let mut tmp = vec![vec![0.0_f64; bins_x]; bins_y];
     for y in 0..bins_y {
         for x in 0..bins_x {
@@ -452,7 +450,6 @@ pub fn compute_routing_failure_heatmap(
             tmp[y][x] = sum / kernel_sum;
         }
     }
-    // Vertical pass
     for y in 0..bins_y {
         for x in 0..bins_x {
             let mut sum = 0.0;
@@ -463,6 +460,21 @@ pub fn compute_routing_failure_heatmap(
                 }
             }
             smoothed[y][x] = sum / kernel_sum;
+        }
+    }
+    // Normalize to peak HEATMAP_TARGET_PEAK so it composes additively with
+    // RUDY congestion (typical RUDY peak ~0.5; heatmap peak above that
+    // would dominate and cause the placer to scatter components on
+    // round 2). Empirically: 0.3 keeps placement stable while still
+    // adding measurable repulsive pressure at hotspots.
+    const HEATMAP_TARGET_PEAK: f64 = 0.3;
+    let peak = smoothed.iter().flatten().cloned().fold(0.0_f64, f64::max);
+    if peak > 0.0 {
+        let scale = HEATMAP_TARGET_PEAK / peak;
+        for row in &mut smoothed {
+            for cell in row.iter_mut() {
+                *cell *= scale;
+            }
         }
     }
     Some(smoothed)
