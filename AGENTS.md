@@ -1,5 +1,43 @@
 # PCB Design Automation — Agent Instructions
 
+## Fast local search: QMD
+
+This project is indexed by **QMD** (Tobi Lütke's local hybrid-search engine
+— github.com/tobi/qmd). The index covers all markdown files in the repo:
+specs in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`,
+this `AGENTS.md`, `CLAUDE.md`, design notes, etc.
+
+**Use it for any "where did we discuss X" or "what do we know about Y"
+question** — it's faster, more accurate, and uses fewer tokens than
+running `grep -r` or spawning an Explore subagent for known concepts.
+
+```bash
+# Hybrid (recommended) — keyword + vector + LLM rerank, takes ~1-2s
+qmd query "router hardening pass ordering"
+
+# Lexical only — fastest, exact-string match (BM25)
+qmd search "AVDD12_FILT"
+
+# Vector only — semantic, slower
+qmd vsearch "decoupling cap placement"
+
+# Get full context around a hit
+qmd get docs/superpowers/specs/2026-05-03-router-instrumentation-design.md:50 -l 30
+
+# Re-index after adding new docs (e.g., after committing a new spec)
+qmd update
+```
+
+**When to use which:**
+- Looking up a specific identifier (`HDMICN`, `pick_padstack_for_span`,
+  `AVDD12_FILT`) → `qmd search`
+- Concept lookup ("how do we handle BGA escape contention") → `qmd query`
+- "Show me line 50 of that spec" → `qmd get path:line`
+
+**When NOT to use it:** for live code, prefer `Read`/`Grep` since QMD
+indexes markdown only by default. The router/placer source under
+`crates/` is NOT indexed; use `grep` or the Explore agent for code.
+
 ## Python Rules
 
 **ALWAYS use `uv` for Python.** Never use `pip`, `pip install`, `python -m pip`, or bare `python3`. Use:
