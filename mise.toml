@@ -1164,3 +1164,19 @@ run = """
 cd site
 npm run builder
 """
+
+[tasks."bench:timeline"]
+description = "Print per-net failure/recovery timeline for a benchmark run. Pass run-dir or path to board.router_failures.json. Optional --net <NAME>."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cargo run --release -p pcb-router --bin bench-timeline -- "$@"
+"""
+
+[tasks."bench:diff"]
+description = "Diff two benchmark runs (regressed/recovered/stable failed nets, count deltas, blocker delta). Pass two run-dirs or two failure JSON paths."
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+cargo run --release -p pcb-router --bin bench-diff -- "$@"
+"""
