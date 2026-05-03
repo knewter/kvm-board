@@ -7273,3 +7273,27 @@ fn stage_strings_use_zero_padded_iteration_counters() {
     let rescue = format!("rescue.pass.{:02}", 0);
     assert_eq!(rescue, "rescue.pass.00");
 }
+
+#[test]
+fn ripup_recovery_emits_recovered_by_ripup_record() {
+    use crate::routing_types::{RoutingEventKind, RoutingEventRecord};
+
+    // We don't run the full ripup loop here — just assert that a
+    // hand-constructed record matching the new schema round-trips
+    // through BlockerOracle::record_event without recording a fact
+    // (recovery events should be skipped by the oracle).
+    let record = RoutingEventRecord {
+        net_name: "HDMID1P".to_string(),
+        kind: RoutingEventKind::RecoveredByRipup,
+        stage: "ripup.iter.00".to_string(),
+        detail: "ripped CEC".to_string(),
+        location: Some((0.0, 0.0, 0)),
+        blockers: vec!["CEC".to_string()],
+    };
+    let mut oracle = crate::blocker_oracle::BlockerOracle::default();
+    oracle.record_event(&record);
+    assert!(
+        oracle.is_empty(),
+        "recovery records must not produce blocker facts"
+    );
+}

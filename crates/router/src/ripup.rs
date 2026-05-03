@@ -1454,6 +1454,14 @@ pub(crate) fn targeted_ripup_phase(
             }
 
             // Both routed successfully! Commit the swap.
+            event_records.push(RoutingEventRecord {
+                net_name: failed_net.clone(),
+                kind: RoutingEventKind::RecoveredByRipup,
+                stage: format!("ripup.iter.{:02}", ripup_iter),
+                detail: format!("ripped {}", blocker_name),
+                location: None,
+                blockers: vec![blocker_name.clone()],
+            });
             eprintln!(
                 "    ripup: {} recovered by ripping {}",
                 failed_net, blocker_name
@@ -2000,6 +2008,17 @@ pub(crate) fn targeted_ripup_phase(
                             new_vias.extend(vb_vias);
                             recovered += 1;
                             did_recover = true;
+                            event_records.push(RoutingEventRecord {
+                                net_name: failed_net.clone(),
+                                kind: RoutingEventKind::RecoveredByRipup,
+                                stage: format!("ripup.iter.{:02}", ripup_iter),
+                                detail: format!(
+                                    "ripped {} + {} (multi-blocker)",
+                                    blocker_a_name, blocker_b_name
+                                ),
+                                location: None,
+                                blockers: vec![blocker_a_name.clone(), blocker_b_name.clone()],
+                            });
                             eprintln!(
                                 "    ripup: {} recovered by ripping {} + {} (multi-blocker)",
                                 failed_net, blocker_a_name, blocker_b_name
