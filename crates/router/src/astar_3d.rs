@@ -692,6 +692,115 @@ mod tests {
     }
 
     #[test]
+    fn astar_prefers_stacked_microvias_over_through_via_for_full_layer_span() {
+        // At a single-XY node that needs to traverse F.Cu → B.Cu (5 layer
+        // span), the router should prefer a stacked microvia path
+        // (F→In1 small + In1→B small) over a direct through-via with a
+        // big pad. This is the kvm-board fix that lets fine-pitch BGA
+        // pad columns route to bottom layer without 0.45mm pads
+        // blocking neighbors at 0.5mm pitch.
+        //
+        // Setup mirrors the kvm-board stackup:
+        //   layer 0  F.Cu (signal)
+        //   layer 1  In1.Cu (signal, shared by both microvias)
+        //   layer 2  In2.Cu plane (skipped — no signal traffic)
+        //   layer 3  In3.Cu plane
+        //   layer 4  In4.Cu plane
+        //   layer 5  B.Cu (signal)
+        //
+        // Padstacks:
+        //   - 0: BGA microvia      F→In1, pad=0.23  (small, fine-pitch friendly)
+        //   - 1: Stacked microvia  In1→B, pad=0.25  (small, fine-pitch friendly)
+        //   - 2: Through via        F→B, pad=0.45  (big, blocks fine-pitch neighbors)
+        //
+        // Cost model uses the production quadratic `1.5 * span²` cost so
+        // a single F→B via costs 37.5 and a stacked F→In1 + In1→B path
+        // costs 1.5 + 24 = 25.5 — stacked is strictly cheaper.
+        let mut graph = ProductGraph::with_num_layers(6);
+        graph.nodes = vec![Point::new(0.0, 0.0)];
+
+        // No on-layer trace edges needed — single-node single-XY case.
+        for layer_adj in &mut graph.layer_adj {
+            layer_adj.push(Vec::new());
+        }
+
+        // Padstack 0: BGA microvia F.Cu → In1.Cu, span 1, cost 1.5
+        // Padstack 1: Stacked microvia In1.Cu → B.Cu, span 4, cost 24.0
+        // Padstack 2: Through via F.Cu → B.Cu, span 5, cost 37.5
+        graph.via_edges.insert(
+            (0, 0),
+            vec![
+                // BGA microvia F→In1
+                ViaEdge {
+                    to_layer: 1,
+                    padstack_idx: 0,
+                    cost: 1.5,
+                },
+                // Through via F→B (direct path, expensive)
+                ViaEdge {
+                    to_layer: 5,
+                    padstack_idx: 2,
+                    cost: 37.5,
+                },
+            ],
+        );
+        graph.via_edges.insert(
+            (0, 1),
+            vec![
+                // Stacked microvia In1→B
+                ViaEdge {
+                    to_layer: 5,
+                    padstack_idx: 1,
+                    cost: 24.0,
+                },
+            ],
+        );
+
+        let cost_model = CostModel {
+            layer_trace_cost: vec![1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+            via_cost: {
+                let mut m = vec![vec![0.0; 6]; 6];
+                for i in 0..6 {
+                    for j in 0..6 {
+                        if i != j {
+                            let span = (i as f64 - j as f64).abs();
+                            m[i][j] = (1.5 * span * span).max(1.5);
+                        }
+                    }
+                }
+                m
+            },
+            bga_via_discount: 1.0,
+            power_via_discount: 1.0,
+            bend_cost_45: 0.0,
+            bend_cost_90: 0.0,
+            negotiation_multiplier: 1.0,
+        };
+
+        let path = search(&graph, 0, 0, 0, 5, &cost_model, None, 0.0)
+            .expect("F.Cu → B.Cu single-node path should exist");
+
+        // Expectation: A* picks the stacked path (2 vias) over the
+        // single through-via (1 via).
+        let via_padstacks: Vec<u32> = path.via_padstacks.iter().filter_map(|&p| p).collect();
+
+        assert_eq!(
+            via_padstacks,
+            vec![0, 1],
+            "router should pick stacked microvias [BGA microvia, Stacked microvia] \
+             instead of single through-via [padstack 2]; got via_padstacks={:?}",
+            via_padstacks
+        );
+
+        // And the total cost should reflect the stacked path.
+        assert!(
+            (path.g_cost - 25.5).abs() < 0.01,
+            "expected g_cost ≈ 25.5 (stacked microvia path), got {}",
+            path.g_cost
+        );
+    }
+
+    #[test]
     fn equal_cost_frontier_uses_deterministic_state_tiebreak() {
         let mut graph = ProductGraph::with_num_layers(1);
         graph.nodes = vec![
