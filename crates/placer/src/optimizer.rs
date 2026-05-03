@@ -345,16 +345,36 @@ pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> Place
 
     for iter in 0..5 {
         let mut cong = compute_rudy_congestion(&output, input);
+        // Tighter feedback loop: add L-shape global-router demand as
+        // additional inflation pressure inside the placement loop, so
+        // each inflation iter sees REAL routing demand (not just
+        // RUDY's bbox-spread estimate). Normalized to peak 0.3 to
+        // compose with RUDY (typical RUDY peak ~0.5) without
+        // dominating the gradient.
+        let lshape = compute_l_shape_congestion(&output, input);
+        let lshape_peak = lshape.max_demand();
+        if lshape_peak > 0.0 {
+            let scale = 0.3 / lshape_peak;
+            for y in 0..lshape.bins_y {
+                let Some(cong_row) = cong.get_mut(y) else {
+                    break;
+                };
+                for x in 0..lshape.bins_x {
+                    let Some(cell) = cong_row.get_mut(x) else {
+                        break;
+                    };
+                    *cell += lshape.demand[y][x] * scale;
+                }
+            }
+        }
         // Fold last round's routing-failure heatmap into RUDY congestion
         // so components in failure hotspots get inflated and repelled
         // from the area on the next placement pass.
         add_routing_failure_heatmap_to_congestion(&mut cong, &input.routing_failure_heatmap);
         let max_c = cong.iter().flatten().cloned().fold(0.0f64, f64::max);
         if max_c <= 0.3 {
-            // Diagnostic: report L-shape too, even on convergence
-            let lshape = compute_l_shape_congestion(&output, input);
             eprintln!(
-                "  inflation: converged at iter {} (rudy={:.2}, l-shape={:.2})",
+                "  inflation: converged at iter {} (rudy+lshape={:.2}, l-shape={:.2})",
                 iter,
                 max_c,
                 lshape.max_demand() / 10.0
