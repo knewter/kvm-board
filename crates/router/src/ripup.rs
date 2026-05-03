@@ -64,12 +64,27 @@ fn via_to_result(
     } else {
         (to_name, from_name)
     };
+    let lo = via.from_layer.min(via.to_layer);
+    let hi = via.from_layer.max(via.to_layer);
+    let (diameter, drill, _, _) = crate::layer_transition_vias::pick_padstack_for_span(
+        &config.stackup,
+        lo,
+        hi,
+        config.via_diameter,
+        config.via_drill,
+    )
+    .unwrap_or((
+        config.via_diameter,
+        config.via_drill,
+        l1.clone(),
+        l2.clone(),
+    ));
     ViaResult {
         net_name: net_name.to_string(),
         x: via.x,
         y: via.y,
-        diameter: config.via_diameter,
-        drill: config.via_drill,
+        diameter,
+        drill,
         layers: (l1, l2),
     }
 }
