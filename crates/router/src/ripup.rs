@@ -591,6 +591,24 @@ pub(crate) fn diff_pair_transaction_rescue_phase(
                 ]);
             }
         }
+        // Triple-blocker tuples. Bounded: top-4 candidates → C(4,3)=4
+        // combinations. Empirically (kvm-board, 2026-05-03): the 3 remaining
+        // failed N-side diff pairs (HDMICN, HDMID0N, HDMID2N) all fail with
+        // 24 pair attempts exhausted — same blockers (+5V, HDMICP, CEC,
+        // DDC_SCL, HDMI_HPD) form an immovable wall. Trying triples gives
+        // a chance for the search to find a triple-displacement that opens
+        // a corridor where pairs cannot.
+        for i in 0..candidate_blockers.len().min(4) {
+            for j in (i + 1)..candidate_blockers.len().min(5) {
+                for k in (j + 1)..candidate_blockers.len().min(6) {
+                    blocker_sets.push(vec![
+                        candidate_blockers[i].clone(),
+                        candidate_blockers[j].clone(),
+                        candidate_blockers[k].clone(),
+                    ]);
+                }
+            }
+        }
 
         let mut attempted = Vec::<String>::new();
         let mut committed = false;
