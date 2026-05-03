@@ -329,6 +329,44 @@ impl LayeredObstacles {
         false
     }
 
+    /// Return the first obstacle on the given layer (or any all-layer
+    /// obstacle) that blocks the segment from (x1, y1) to (x2, y2),
+    /// excluding any obstacle whose net matches `ignore_net`. Returns
+    /// `None` if the segment is unblocked. Used by failure-frontier
+    /// diagnostics to attribute blocked A* edges to a specific net.
+    pub fn first_blocking_obstacle_on_layer(
+        &self,
+        x1: f64,
+        y1: f64,
+        x2: f64,
+        y2: f64,
+        layer: u8,
+        ignore_net: Option<&str>,
+    ) -> Option<&Obstacle> {
+        let env = AABB::from_corners([x1.min(x2), y1.min(y2)], [x1.max(x2), y1.max(y2)]);
+        if (layer as usize) < self.per_layer.len() {
+            for entry in self.per_layer[layer as usize].locate_in_envelope_intersecting(&env) {
+                let o = &self.obstacles[entry.idx];
+                if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                    continue;
+                }
+                if o.blocks_segment(x1, y1, x2, y2) {
+                    return Some(o);
+                }
+            }
+        }
+        for entry in self.all_layer.locate_in_envelope_intersecting(&env) {
+            let o = &self.obstacles[entry.idx];
+            if obstacle_matches_ignore_net(&o.net, ignore_net) {
+                continue;
+            }
+            if o.blocks_segment(x1, y1, x2, y2) {
+                return Some(o);
+            }
+        }
+        None
+    }
+
     /// Visibility check on a single copper layer that IGNORES all-layer
     /// obstacles (PTH pads, through vias). Used by the endpoint escape
     /// mechanism to allow stub edges that pass close to neighboring PTH

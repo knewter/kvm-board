@@ -7324,3 +7324,47 @@ fn rescue_and_shove_recovery_records_round_trip_oracle() {
         );
     }
 }
+
+#[test]
+fn extract_frontier_blockers_aggregates_and_truncates() {
+    use crate::astar_3d::{extract_frontier_blockers, FRONTIER_REPORT_LIMIT};
+
+    type State = u32;
+    let frontier: Vec<State> = vec![1, 2, 3];
+    let result = extract_frontier_blockers(&frontier, Some("ROUTING_NET"), |&state| match state {
+        1 => vec![
+            (Some("POP".to_string()), (1.0, 1.0, 0u8)),
+            (Some("POP".to_string()), (1.0, 1.0, 0u8)),
+            (Some("ROUTING_NET".to_string()), (2.0, 2.0, 0u8)),
+        ],
+        2 => vec![
+            (Some("POP".to_string()), (1.0, 1.0, 0u8)),
+            (Some("PUSH".to_string()), (3.0, 3.0, 1u8)),
+            (None, (4.0, 4.0, 0u8)),
+        ],
+        3 => vec![
+            (Some("POP".to_string()), (1.0, 1.0, 0u8)),
+            (Some("PUSH".to_string()), (3.0, 3.0, 1u8)),
+        ],
+        _ => vec![],
+    });
+    assert!(result.len() <= FRONTIER_REPORT_LIMIT);
+    assert_eq!(result[0].blocker_net.as_deref(), Some("POP"));
+    assert_eq!(result[0].count, 4);
+    let push = result
+        .iter()
+        .find(|b| b.blocker_net.as_deref() == Some("PUSH"))
+        .expect("PUSH blocker should be present");
+    assert_eq!(push.count, 2);
+    let unowned = result
+        .iter()
+        .find(|b| b.blocker_net.is_none())
+        .expect("unowned blocker should be present");
+    assert_eq!(unowned.count, 1);
+    assert!(
+        result
+            .iter()
+            .all(|b| b.blocker_net.as_deref() != Some("ROUTING_NET")),
+        "self-blocker must be filtered"
+    );
+}

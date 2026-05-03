@@ -12,6 +12,71 @@ use std::collections::{BinaryHeap, HashMap};
 const LAYER_BITS: u32 = 3;
 const LAYER_MASK: u32 = (1 << LAYER_BITS) - 1;
 
+/// One blocker observed at the failure-frontier of a failed A* search.
+/// Aggregated across the top FRONTIER_TOP_K open-set states.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FrontierBlocker {
+    /// Net that owns the blocking obstacle. None for unowned (board edge,
+    /// fixed pad with no net assignment).
+    pub blocker_net: Option<String>,
+    /// (x, y, layer) of the rejected neighbor edge midpoint.
+    pub location: (f64, f64, u8),
+    /// How many top-K frontier states hit this blocker.
+    pub count: usize,
+}
+
+/// Number of top-f-score frontier states examined when extracting
+/// frontier blockers on A* failure.
+pub const FRONTIER_TOP_K: usize = 8;
+
+/// Maximum number of FrontierBlocker entries returned per failed A*.
+pub const FRONTIER_REPORT_LIMIT: usize = 6;
+
+/// Extract frontier blocker aggregations from a finished-but-failed
+/// A* search's open set. The caller passes the unfinished open set
+/// (already sorted by f_score, lowest first), the routing net's name
+/// (to skip self-blockers), and a closure that, given a frontier
+/// state, returns an iterable of `(blocker_net, (x, y, layer))` for
+/// each rejected outgoing neighbor. `blocker_net = None` means the
+/// blocker is unowned (board edge / fixed pad with no net).
+pub fn extract_frontier_blockers<F, S, NeighborIter>(
+    frontier: &[S],
+    own_net: Option<&str>,
+    neighbors_of: F,
+) -> Vec<FrontierBlocker>
+where
+    F: Fn(&S) -> NeighborIter,
+    NeighborIter: IntoIterator<Item = (Option<String>, (f64, f64, u8))>,
+{
+    use std::collections::BTreeMap;
+    let mut counts: BTreeMap<(Option<String>, i64, i64, u8), usize> = BTreeMap::new();
+    for state in frontier.iter().take(FRONTIER_TOP_K) {
+        for (blocker_net, (x, y, layer)) in neighbors_of(state) {
+            // Skip if the blocker is the own net (we don't block ourselves).
+            if let Some(own) = own_net {
+                if blocker_net.as_deref() == Some(own) {
+                    continue;
+                }
+            }
+            // Quantize location to 0.001mm for stable aggregation.
+            let qx = (x * 1000.0).round() as i64;
+            let qy = (y * 1000.0).round() as i64;
+            *counts.entry((blocker_net, qx, qy, layer)).or_insert(0) += 1;
+        }
+    }
+    let mut out: Vec<FrontierBlocker> = counts
+        .into_iter()
+        .map(|((blocker_net, qx, qy, layer), count)| FrontierBlocker {
+            blocker_net,
+            location: ((qx as f64) / 1000.0, (qy as f64) / 1000.0, layer),
+            count,
+        })
+        .collect();
+    out.sort_by(|a, b| b.count.cmp(&a.count));
+    out.truncate(FRONTIER_REPORT_LIMIT);
+    out
+}
+
 pub type State = u32;
 
 #[inline]
