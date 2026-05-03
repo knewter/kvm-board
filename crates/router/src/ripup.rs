@@ -1240,21 +1240,12 @@ pub(crate) fn targeted_ripup_phase(
                                 net: failed_net.to_string(),
                                 layer: LAYER_ALL,
                             });
-                            let from_name = layer_name(via.from_layer);
-                            let to_name = layer_name(via.to_layer);
-                            let (l1, l2) = if via.from_layer <= via.to_layer {
-                                (from_name, to_name)
-                            } else {
-                                (to_name, from_name)
-                            };
-                            failed_via_results.push(ViaResult {
-                                net_name: failed_net.clone(),
-                                x: via.x,
-                                y: via.y,
-                                diameter: config.via_diameter,
-                                drill: config.via_drill,
-                                layers: (l1, l2),
-                            });
+                            failed_via_results.push(via_to_result(
+                                failed_net,
+                                via,
+                                config,
+                                &layer_name,
+                            ));
                         }
                         failed_segments.extend(route3d.segments);
                     }
@@ -1421,21 +1412,12 @@ pub(crate) fn targeted_ripup_phase(
                                 net: blocker_name.to_string(),
                                 layer: LAYER_ALL,
                             });
-                            let from_name = layer_name(via.from_layer);
-                            let to_name = layer_name(via.to_layer);
-                            let (l1, l2) = if via.from_layer <= via.to_layer {
-                                (from_name, to_name)
-                            } else {
-                                (to_name, from_name)
-                            };
-                            blocker_via_results.push(ViaResult {
-                                net_name: blocker_name.clone(),
-                                x: via.x,
-                                y: via.y,
-                                diameter: config.via_diameter,
-                                drill: config.via_drill,
-                                layers: (l1, l2),
-                            });
+                            blocker_via_results.push(via_to_result(
+                                blocker_name,
+                                via,
+                                config,
+                                &layer_name,
+                            ));
                         }
                         blocker_segments.extend(route3d.segments);
                     }
@@ -1807,21 +1789,12 @@ pub(crate) fn targeted_ripup_phase(
                                         net: failed_net.to_string(),
                                         layer: LAYER_ALL,
                                     });
-                                    let from_name = layer_name(via.from_layer);
-                                    let to_name = layer_name(via.to_layer);
-                                    let (l1, l2) = if via.from_layer <= via.to_layer {
-                                        (from_name, to_name)
-                                    } else {
-                                        (to_name, from_name)
-                                    };
-                                    failed_via_results.push(ViaResult {
-                                        net_name: failed_net.clone(),
-                                        x: via.x,
-                                        y: via.y,
-                                        diameter: config.via_diameter,
-                                        drill: config.via_drill,
-                                        layers: (l1, l2),
-                                    });
+                                    failed_via_results.push(via_to_result(
+                                        failed_net,
+                                        via,
+                                        config,
+                                        &layer_name,
+                                    ));
                                 }
                                 failed_segments.extend(route3d.segments);
                             }
@@ -1941,21 +1914,12 @@ pub(crate) fn targeted_ripup_phase(
                                 match result {
                                     Some((r3d, rvias)) => {
                                         for via in &rvias {
-                                            let from_name = layer_name(via.from_layer);
-                                            let to_name = layer_name(via.to_layer);
-                                            let (l1, l2) = if via.from_layer <= via.to_layer {
-                                                (from_name, to_name)
-                                            } else {
-                                                (to_name, from_name)
-                                            };
-                                            via_results.push(ViaResult {
-                                                net_name: victim_name.to_string(),
-                                                x: via.x,
-                                                y: via.y,
-                                                diameter: config.via_diameter,
-                                                drill: config.via_drill,
-                                                layers: (l1, l2),
-                                            });
+                                            via_results.push(via_to_result(
+                                                victim_name,
+                                                via,
+                                                config,
+                                                &layer_name,
+                                            ));
                                         }
                                         segs.extend(r3d.segments);
                                     }
