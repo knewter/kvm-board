@@ -90,7 +90,11 @@ fn resolve_failures_json(p: &std::path::Path) -> Result<PathBuf, String> {
     if candidate.is_file() {
         return Ok(candidate);
     }
-    Err(format!("no failures JSON at {} or {}", p.display(), candidate.display()))
+    Err(format!(
+        "no failures JSON at {} or {}",
+        p.display(),
+        candidate.display()
+    ))
 }
 
 fn print_timeline_to(
@@ -120,16 +124,18 @@ fn print_timeline_to(
         events.sort_by(|a, b| a.stage.cmp(&b.stage));
         let final_state = if failed.contains(&net) {
             "failed"
-        } else if events.iter().any(|e| {
-            parse_kind(&e.kind).map_or(false, |k| !k.is_failure())
-        }) {
+        } else if events
+            .iter()
+            .any(|e| parse_kind(&e.kind).map_or(false, |k| !k.is_failure()))
+        {
             "recovered"
         } else {
             "routed cleanly"
         };
         writeln!(out, "{} ({})", net, final_state)?;
         for e in events {
-            let loc = e.location
+            let loc = e
+                .location
                 .as_ref()
                 .map(|l| format!("({:.3}, {:.3}, L{})", l.x, l.y, l.layer))
                 .unwrap_or_else(|| "-".to_string());
@@ -151,7 +157,9 @@ fn print_timeline_to(
     let mut blocker_counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut blocker_nets: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
     for r in &file.records {
-        let Some(kind) = parse_kind(&r.kind) else { continue; };
+        let Some(kind) = parse_kind(&r.kind) else {
+            continue;
+        };
         if !kind.is_failure() {
             continue;
         }
@@ -159,7 +167,10 @@ fn print_timeline_to(
             // Strip our "@x.y,L" suffix if present to get the net name only.
             let net = blocker.split('@').next().unwrap_or(blocker).to_string();
             *blocker_counts.entry(net.clone()).or_insert(0) += 1;
-            blocker_nets.entry(net).or_default().insert(r.net_name.clone());
+            blocker_nets
+                .entry(net)
+                .or_default()
+                .insert(r.net_name.clone());
         }
     }
     let mut top: Vec<(String, usize, usize)> = blocker_counts
@@ -174,7 +185,11 @@ fn print_timeline_to(
 
     writeln!(out, "=== Aggregate blockers ===")?;
     for (name, count, n_distinct) in top {
-        writeln!(out, "  {:<30} ({} mentions across {} failed nets)", name, count, n_distinct)?;
+        writeln!(
+            out,
+            "  {:<30} ({} mentions across {} failed nets)",
+            name, count, n_distinct
+        )?;
     }
 
     Ok(())

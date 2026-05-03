@@ -844,12 +844,28 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         } else {
                             (to_name, from_name)
                         };
+                        let lo = via.from_layer.min(via.to_layer);
+                        let hi = via.from_layer.max(via.to_layer);
+                        let (diameter, drill, _, _) =
+                            crate::layer_transition_vias::pick_padstack_for_span(
+                                &config.stackup,
+                                lo,
+                                hi,
+                                config.via_diameter,
+                                config.via_drill,
+                            )
+                            .unwrap_or((
+                                config.via_diameter,
+                                config.via_drill,
+                                l1.clone(),
+                                l2.clone(),
+                            ));
                         new_vias_out.push(ViaResult {
                             net_name: commit_net_name.to_string(),
                             x: via.x,
                             y: via.y,
-                            diameter: config.via_diameter,
-                            drill: config.via_drill,
+                            diameter,
+                            drill,
                             layers: (l1, l2),
                         });
                         new_obstacles.push(Obstacle {
@@ -2207,12 +2223,28 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                         } else {
                             (to_name, from_name)
                         };
+                        let lo = via.from_layer.min(via.to_layer);
+                        let hi = via.from_layer.max(via.to_layer);
+                        let (diameter, drill, _, _) =
+                            crate::layer_transition_vias::pick_padstack_for_span(
+                                &config.stackup,
+                                lo,
+                                hi,
+                                config.via_diameter,
+                                config.via_drill,
+                            )
+                            .unwrap_or((
+                                config.via_diameter,
+                                config.via_drill,
+                                l1.clone(),
+                                l2.clone(),
+                            ));
                         net_vias.push(ViaResult {
                             net_name: net_name.clone(),
                             x: via.x,
                             y: via.y,
-                            diameter: config.via_diameter,
-                            drill: config.via_drill,
+                            diameter,
+                            drill,
                             layers: (l1, l2),
                         });
                         // Vias are all-layer obstacles for subsequent nets.

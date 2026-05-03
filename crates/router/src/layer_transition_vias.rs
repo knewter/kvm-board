@@ -227,7 +227,7 @@ pub(crate) fn drop_one_sided_dangling_vias(
 /// `(pad_diameter, drill, from_layer_name, to_layer_name)`. Falls back
 /// to `default_diameter` / `default_drill` with explicit signal-layer
 /// names when no padstack matches (e.g. minimal stackups in tests).
-fn pick_padstack_for_span(
+pub(crate) fn pick_padstack_for_span(
     stackup: &Stackup,
     lo: u8,
     hi: u8,
