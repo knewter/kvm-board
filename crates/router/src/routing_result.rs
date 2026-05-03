@@ -115,42 +115,35 @@ fn canonicalize_via_results(vias: Vec<ViaResult>, config: &RoutingConfig) -> Vec
     };
 
     let mut out: Vec<ViaResult> = Vec::with_capacity(vias.len());
-    // Keyed by (x_quant, y_quant, net_name, lo_layer, hi_layer) so that vias
-    // with the SAME layer span dedupe but vias with DIFFERENT spans (e.g.
-    // a stacked microvia pair F→In1 + In1→B) remain as separate via
-    // elements. Merging stacked microvias into one big through-via was
-    // bloating the output pad to the larger padstack's diameter (0.45mm
-    // through-via instead of 0.23mm BGA microvia + 0.25mm In1-B microvia),
-    // which broke neighbor clearance at 0.5mm BGA pitch and prevented
-    // adjacent N-side pairs from placing their own escape vias (kvm-board
-    // HDMICN/HDMID0N/HDMID2N failure pattern, 2026-05-03).
-    let mut by_site: HashMap<(i64, i64, String, usize, usize), usize> = HashMap::new();
+    let mut by_site: HashMap<(i64, i64, String), usize> = HashMap::new();
 
     for via in vias {
-        let Some(a0) = layer_index(&via.layers.0) else {
-            // Unknown layer name — preserve the via as-is, no dedupe.
-            out.push(via);
-            continue;
-        };
-        let Some(a1) = layer_index(&via.layers.1) else {
-            out.push(via);
-            continue;
-        };
-        let lo = a0.min(a1);
-        let hi = a0.max(a1);
         let key = (
             (via.x * 10_000.0).round() as i64,
             (via.y * 10_000.0).round() as i64,
             via.net_name.clone(),
-            lo,
-            hi,
         );
 
         if let Some(&idx) = by_site.get(&key) {
-            // Identical-span duplicate: merge geometry conservatively (max
-            // pad/drill) since the spans match. This is the classic
-            // dedupe case.
             let existing = &mut out[idx];
+            let Some(a0) = layer_index(&existing.layers.0) else {
+                continue;
+            };
+            let Some(a1) = layer_index(&existing.layers.1) else {
+                continue;
+            };
+            let Some(b0) = layer_index(&via.layers.0) else {
+                continue;
+            };
+            let Some(b1) = layer_index(&via.layers.1) else {
+                continue;
+            };
+            let lo = a0.min(a1).min(b0.min(b1));
+            let hi = a0.max(a1).max(b0.max(b1));
+            existing.layers = (
+                config.stackup.layer_names[lo].clone(),
+                config.stackup.layer_names[hi].clone(),
+            );
             existing.diameter = existing.diameter.max(via.diameter);
             existing.drill = existing.drill.max(via.drill);
         } else {
