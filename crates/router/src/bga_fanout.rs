@@ -119,15 +119,6 @@ pub fn substitute_multiball_escape_pins(
 /// layer. The reservation is owned by the escaped net, so that net can still
 /// use the site, but sibling nets cannot consume the same pad/via column
 /// before late rescue gets a chance to stack or extend the escape.
-///
-/// When an escape has a stacked-microvia variant (stacked_to_layer is set),
-/// the reservation on the layers covered by the STACKED padstack uses the
-/// stacked padstack's larger pad+clearance, since that's the geometry the
-/// rescue stage will eventually try to place. Without this, sibling nets'
-/// inter-BGA-pad traces can pass within the base-microvia reservation but
-/// inside the larger stacked-microvia footprint, and the late stacked-via
-/// placement will fail with "blocked by <sibling-net>" — the kvm-board
-/// HDMICN/HDMID0N/HDMID2N failure pattern documented 2026-05-03.
 pub fn bga_escape_site_reservation_obstacles(
     escapes: &[BgaEscape],
     stackup: &Stackup,
@@ -139,32 +130,15 @@ pub fn bga_escape_site_reservation_obstacles(
             continue;
         };
         let via_half = padstack.pad_diameter / 2.0;
-        // Stacked padstack (deeper layer span) — bigger via in many designs.
-        let stacked_padstack = escape
-            .stacked_via_padstack_idx
-            .and_then(|idx| stackup.padstacks.get(idx as usize));
-        let stacked_layer_range = match (escape.stacked_to_layer, stacked_padstack) {
-            (Some(to), Some(_)) => Some((escape.inner_layer.min(to), escape.inner_layer.max(to))),
-            _ => None,
-        };
         for layer in 0..stackup.num_layers {
-            let layer_u8 = layer as u8;
-            // Pick the dominant padstack on this layer: stacked padstack if
-            // the layer is within its span, else the base padstack.
-            let (lh, lc) = match (stacked_padstack, stacked_layer_range) {
-                (Some(sp), Some((lo, hi))) if layer_u8 >= lo && layer_u8 <= hi => {
-                    (sp.pad_diameter / 2.0, sp.clearance)
-                }
-                _ => (via_half, padstack.clearance),
-            };
             reservations.push(crate::obstacles::Obstacle::from_pad(
                 escape.escape_position.0,
                 escape.escape_position.1,
-                lh,
-                lh,
-                lc + crossing_trace_half_width,
+                via_half,
+                via_half,
+                padstack.clearance + crossing_trace_half_width,
                 &escape.net_name,
-                layer_u8,
+                layer as u8,
             ));
         }
     }
