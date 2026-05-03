@@ -426,7 +426,15 @@ impl CostModel {
                     continue;
                 }
                 let span = (i as f64 - j as f64).abs();
-                via_cost[i][j] = (1.5 * span).max(1.5);
+                // Quadratic penalty on span: a single F→B through-via
+                // (span=5) costs more than two stacked microvias
+                // F→In1 + In1→B (spans 1 + 4). At 0.5mm BGA pitch this
+                // matters because the through-via padstack (0.45mm pad)
+                // doesn't fit at adjacent BGA pad columns; the router
+                // must prefer the stacked-microvia path that uses
+                // smaller padstacks (BGA microvia 0.23mm + stacked
+                // In1-B microvia 0.25mm).
+                via_cost[i][j] = (1.5 * span * span).max(1.5);
             }
         }
         CostModel {
