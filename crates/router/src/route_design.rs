@@ -1208,6 +1208,14 @@ pub fn route_design_v2_with_debug(
                     &obstacles,
                     config,
                 ) {
+                    result.push_failure_record(
+                        net_name.clone(),
+                        RoutingEventKind::RecoveredByRescue,
+                        format!("rescue.pass.{:02}", pass_idx),
+                        format!("guided: {} segs, {} vias", net_routes.len(), net_vias.len()),
+                        None,
+                        Vec::new(),
+                    );
                     eprintln!(
                         "  rescue: {} re-routed ({} segs, {} vias)",
                         net_name,
@@ -1273,6 +1281,14 @@ pub fn route_design_v2_with_debug(
                         None
                     };
                 if all_ok && !net_routes.is_empty() && geometry_rejection.is_none() {
+                    result.push_failure_record(
+                        net_name.clone(),
+                        RoutingEventKind::RecoveredByRescue,
+                        format!("rescue.pass.{:02}", pass_idx),
+                        format!("{} segs, {} vias", net_routes.len(), net_vias.len()),
+                        None,
+                        Vec::new(),
+                    );
                     eprintln!(
                         "  rescue: {} re-routed ({} segs, {} vias)",
                         net_name,
@@ -1596,6 +1612,14 @@ pub fn route_design_v2_with_debug(
                     &mut protected,
                 ) {
                     shove_recovered += 1;
+                    result.push_failure_record(
+                        net_name.clone(),
+                        RoutingEventKind::RecoveredByFinalShove,
+                        "final-shove".to_string(),
+                        "recovered by displacing blockers".to_string(),
+                        None,
+                        Vec::new(),
+                    );
                     eprintln!(
                         "  final-shove: {} recovered by displacing blockers",
                         net_name

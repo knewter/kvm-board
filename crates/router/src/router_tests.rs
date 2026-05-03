@@ -7297,3 +7297,30 @@ fn ripup_recovery_emits_recovered_by_ripup_record() {
         "recovery records must not produce blocker facts"
     );
 }
+
+#[test]
+fn rescue_and_shove_recovery_records_round_trip_oracle() {
+    use crate::routing_types::{RoutingEventKind, RoutingEventRecord};
+    let kinds = [
+        RoutingEventKind::RecoveredByRescue,
+        RoutingEventKind::RecoveredByRecursiveShove,
+        RoutingEventKind::RecoveredByFinalShove,
+    ];
+    for kind in kinds {
+        let record = RoutingEventRecord {
+            net_name: "X".to_string(),
+            kind,
+            stage: "test".to_string(),
+            detail: "test".to_string(),
+            location: None,
+            blockers: vec!["Y".to_string()],
+        };
+        let mut oracle = crate::blocker_oracle::BlockerOracle::default();
+        oracle.record_event(&record);
+        assert!(
+            oracle.is_empty(),
+            "recovery kind {:?} must not produce blocker facts",
+            kind
+        );
+    }
+}

@@ -421,6 +421,14 @@ pub(crate) fn repair_net_with_recursive_shove_collecting_blockers(
                 *result = snapshot;
                 continue;
             }
+            result.push_failure_record(
+                net_name.to_string(),
+                RoutingEventKind::RecoveredByRecursiveShove,
+                "recursive-shove".to_string(),
+                format!("moved {}", blocker),
+                None,
+                vec![blocker.clone()],
+            );
             eprintln!(
                 "  recursive-shove: {} recovered by moving {}",
                 net_name, blocker
