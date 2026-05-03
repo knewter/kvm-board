@@ -902,7 +902,7 @@ pub(crate) fn targeted_ripup_phase(
                 event_records.push(RoutingEventRecord {
                     net_name: failed_net.clone(),
                     kind: RoutingEventKind::RipupExhausted,
-                    stage: format!("ripup.iter{}", ripup_iter),
+                    stage: format!("ripup.iter.{:02}", ripup_iter),
                     detail: "missing pin metadata for failed net".to_string(),
                     location: None,
                     blockers: Vec::new(),
@@ -915,7 +915,7 @@ pub(crate) fn targeted_ripup_phase(
             event_records.push(RoutingEventRecord {
                 net_name: failed_net.clone(),
                 kind: RoutingEventKind::RipupExhausted,
-                stage: format!("ripup.iter{}", ripup_iter),
+                stage: format!("ripup.iter.{:02}", ripup_iter),
                 detail: "not enough pins for reroute".to_string(),
                 location: pins_orig
                     .first()
@@ -2090,7 +2090,7 @@ pub(crate) fn targeted_ripup_phase(
                 event_records.push(RoutingEventRecord {
                     net_name: failed_net.clone(),
                     kind: RoutingEventKind::RipupExhausted,
-                    stage: format!("ripup.iter{}", ripup_iter),
+                    stage: format!("ripup.iter.{:02}", ripup_iter),
                     detail: format!("single+multi blocker search {}", outcome),
                     location: pins
                         .first()

@@ -2253,7 +2253,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     event_records.push(RoutingEventRecord {
                         net_name: net_name.clone(),
                         kind: RoutingEventKind::MainRouteFailed,
-                        stage: format!("pathfinder.order{}.pass{}", ordering_attempt, pass),
+                        stage: format!("pathfinder.order{:02}.pass{:02}", ordering_attempt, pass),
                         detail: format!("all {} branch(es) failed to route", branches_failed),
                         location: pins
                             .first()
@@ -2267,7 +2267,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     event_records.push(RoutingEventRecord {
                         net_name: net_name.clone(),
                         kind: RoutingEventKind::PartialRouteFailed,
-                        stage: format!("pathfinder.order{}.pass{}", ordering_attempt, pass),
+                        stage: format!("pathfinder.order{:02}.pass{:02}", ordering_attempt, pass),
                         detail: format!(
                             "{} branch(es) routed, {} branch(es) failed",
                             branches_routed, branches_failed

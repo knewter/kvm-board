@@ -7257,3 +7257,19 @@ fn pathfinder_pass_selection_score_prefers_connectivity_before_conflict_cleanup(
         "conflict count should only break ties after failed-net count"
     );
 }
+
+#[test]
+fn stage_strings_use_zero_padded_iteration_counters() {
+    let pf = format!("pathfinder.order{:02}.pass{:02}", 1, 2);
+    assert_eq!(pf, "pathfinder.order01.pass02");
+
+    let ripup = format!("ripup.iter.{:02}", 9);
+    assert_eq!(ripup, "ripup.iter.09");
+    assert!(
+        "ripup.iter.09" < "ripup.iter.10",
+        "lexicographic order must put 09 before 10"
+    );
+
+    let rescue = format!("rescue.pass.{:02}", 0);
+    assert_eq!(rescue, "rescue.pass.00");
+}

@@ -1302,7 +1302,7 @@ pub fn route_design_v2_with_debug(
                     result.push_failure_record(
                         net_name.clone(),
                         RoutingEventKind::RescueFailed,
-                        format!("rescue.pass{}", pass_idx),
+                        format!("rescue.pass.{:02}", pass_idx),
                         if let Some(reason) = geometry_rejection {
                             format!("pair reroute rejected by geometry validation: {reason}")
                         } else {
