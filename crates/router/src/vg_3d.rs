@@ -401,6 +401,115 @@ mod tests {
     use crate::obstacles::ViaPadstack;
 
     #[test]
+    fn build_via_edges_suppresses_throughvia_at_fine_pitch_bga_neighbor() {
+        // At a BGA pad with a 0.5mm-pitch neighbor that has its own via,
+        // a 0.45mm through-via padstack should NOT fit at the BGA pad
+        // (clearance violation: 0.225 + 0.115 + 0.15 = 0.49mm needed,
+        // 0.5mm available means a tight pass — but with neighbor's
+        // own clearance it tips over). The smaller microvia padstacks
+        // (BGA microvia 0.23, stacked microvia 0.25) DO fit. So
+        // build_via_edges should emit microvia edges and skip the
+        // through-via edge for this node.
+        //
+        // This test fails if via_fits_at is too permissive — i.e., the
+        // root cause of HDMID2N getting a 0.45mm F→B via at its BGA pad
+        // despite an adjacent HDMID2P microvia.
+        use crate::obstacles::Obstacle;
+        let stackup = Stackup {
+            num_layers: 6,
+            layer_names: vec![
+                "F.Cu".into(),
+                "In1.Cu".into(),
+                "In2.Cu".into(),
+                "In3.Cu".into(),
+                "In4.Cu".into(),
+                "B.Cu".into(),
+            ],
+            padstacks: vec![
+                // BGA microvia 0.23
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.23,
+                    drill: 0.10,
+                    clearance: 0.07,
+                },
+                // Stacked microvia 0.25 In1→B
+                ViaPadstack {
+                    from_layer: 1,
+                    to_layer: 5,
+                    pad_diameter: 0.25,
+                    drill: 0.15,
+                    clearance: 0.09,
+                },
+                // Through via 0.45 F→B
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 5,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+            ],
+        };
+
+        // Place HDMID2P microvia pad obstacles on every layer at (-0.5, 0):
+        // a 0.23mm pad with 0.07mm clearance.
+        let mut obs_list: Vec<Obstacle> = Vec::new();
+        for layer in 0..stackup.num_layers as u8 {
+            obs_list.push(Obstacle::from_pad(
+                -0.5, 0.0, 0.115, 0.115, 0.07, "HDMID2P", layer,
+            ));
+        }
+        let obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, obs_list);
+        let cost_model = CostModel::from_stackup(&stackup);
+
+        // HDMID2N's BGA pad at (0, 0).
+        let edges = build_via_edges(
+            &[Point::new(0.0, 0.0)],
+            &obstacles,
+            &stackup,
+            Some("HDMID2N"),
+            &cost_model,
+        );
+
+        let f_edges = edges.get(&(0, 0)).expect("F.Cu via edges");
+
+        // Microvia (padstack 0) F→In1 should be present.
+        assert!(
+            f_edges
+                .iter()
+                .any(|e| e.padstack_idx == 0 && e.to_layer == 1),
+            "BGA microvia F→In1 (small pad) must be available at fine-pitch BGA pad. \
+             Edges at (0, F.Cu): {:?}",
+            f_edges
+        );
+
+        // Through-via (padstack 2) F→B should NOT be present (clearance violation).
+        let throughvia_edge = f_edges
+            .iter()
+            .find(|e| e.padstack_idx == 2 && e.to_layer == 5);
+        assert!(
+            throughvia_edge.is_none(),
+            "Through-via 0.45mm F→B must NOT fit at a 0.5mm-pitch BGA pad with \
+             a neighbor microvia at (-0.5, 0). via_fits_at is too permissive. \
+             Found edge: {:?}",
+            throughvia_edge
+        );
+
+        // Stacked microvia (padstack 1) In1→B should be present.
+        let in1_edges = edges.get(&(0, 1)).expect("In1.Cu via edges");
+        assert!(
+            in1_edges
+                .iter()
+                .any(|e| e.padstack_idx == 1 && e.to_layer == 5),
+            "Stacked microvia In1→B (small pad) must be available at fine-pitch BGA pad. \
+             Edges at (0, In1.Cu): {:?}",
+            in1_edges
+        );
+    }
+
+    #[test]
     fn via_edges_prefer_narrow_padstack_for_same_transition() {
         let stackup = Stackup {
             num_layers: 3,
