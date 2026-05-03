@@ -434,7 +434,7 @@ impl CostModel {
                 // must prefer the stacked-microvia path that uses
                 // smaller padstacks (BGA microvia 0.23mm + stacked
                 // In1-B microvia 0.25mm).
-                via_cost[i][j] = (1.5 * span * span * span).max(1.5);
+                via_cost[i][j] = (1.5 * span * span).max(1.5);
             }
         }
         CostModel {
