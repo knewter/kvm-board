@@ -356,6 +356,118 @@ pub fn compute_net_weights(
         .collect()
 }
 
+/// Build a routing-failure heatmap from the router's event_records.
+/// Returns a `[bins_y][bins_x]` grid in 1mm bins. Each location-tagged
+/// failure event (MainRouteFailed, PartialRouteFailed, RescueFailed,
+/// RipupExhausted) deposits weight at its bin; recovery events do not
+/// contribute. The grid is then Gaussian-smoothed (3×3 kernel) so the
+/// pressure from a single failure radiates to its immediate neighbors,
+/// matching the typical scale of an A* corridor (~2-3mm).
+///
+/// The placer's `place_with_inflation` adds this heatmap to RUDY
+/// congestion, inflating components in failure hotspots so they're
+/// repelled to less-congested space on the next placement pass.
+///
+/// Inputs:
+/// - `event_records`: from `RoutingResult::event_records`
+/// - `board_width`, `board_height`: placer's board dimensions in mm
+///
+/// Returns `None` when there are no location-tagged failure events
+/// (e.g., on a clean route). Empty grid is treated equivalently by
+/// `place_with_inflation`.
+pub fn compute_routing_failure_heatmap(
+    event_records: &[pcb_router::routing_types::RoutingEventRecord],
+    board_width: f64,
+    board_height: f64,
+) -> Option<Vec<Vec<f64>>> {
+    use pcb_router::routing_types::RoutingEventKind;
+    let bin_size = 1.0_f64;
+    let bins_x = (board_width / bin_size).ceil() as usize;
+    let bins_y = (board_height / bin_size).ceil() as usize;
+    if bins_x == 0 || bins_y == 0 {
+        return None;
+    }
+    let mut raw = vec![vec![0.0_f64; bins_x]; bins_y];
+    let mut any = false;
+    for record in event_records {
+        // Failures only — recovery events represent successful resolution.
+        let weight = match record.kind {
+            RoutingEventKind::MainRouteFailed => 1.0,
+            RoutingEventKind::PartialRouteFailed => 0.7,
+            RoutingEventKind::RipupExhausted => 0.5,
+            RoutingEventKind::RescueFailed => 0.5,
+            // Collision drops are aftermath of an upstream failure — small weight.
+            RoutingEventKind::ViaTrackCollisionDrop
+            | RoutingEventKind::ViaViaCollisionDrop
+            | RoutingEventKind::ViaPadCollisionDrop
+            | RoutingEventKind::TracePadCollisionDrop
+            | RoutingEventKind::TraceViaCollisionDrop
+            | RoutingEventKind::TraceTraceCollisionDrop => 0.2,
+            // Recovery events: do not contribute to failure pressure.
+            RoutingEventKind::RecoveredByRipup
+            | RoutingEventKind::RecoveredByRescue
+            | RoutingEventKind::RecoveredByRecursiveShove
+            | RoutingEventKind::RecoveredByFinalShove => 0.0,
+        };
+        if weight <= 0.0 {
+            continue;
+        }
+        let Some((x, y, _layer)) = record.location else {
+            continue;
+        };
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        let bx = (x / bin_size).floor() as i64;
+        let by = (y / bin_size).floor() as i64;
+        if bx < 0 || by < 0 {
+            continue;
+        }
+        let (bx, by) = (bx as usize, by as usize);
+        if bx >= bins_x || by >= bins_y {
+            continue;
+        }
+        raw[by][bx] += weight;
+        any = true;
+    }
+    if !any {
+        return None;
+    }
+    // Gaussian-smooth with a 3×3 separable kernel ([1, 2, 1] / 4 each axis).
+    // Output normalised to the same total mass as input.
+    let mut smoothed = vec![vec![0.0_f64; bins_x]; bins_y];
+    let kernel = [1.0_f64, 2.0, 1.0];
+    let kernel_sum = 4.0;
+    // Horizontal pass into a temp grid
+    let mut tmp = vec![vec![0.0_f64; bins_x]; bins_y];
+    for y in 0..bins_y {
+        for x in 0..bins_x {
+            let mut sum = 0.0;
+            for dx in 0..3 {
+                let kx = x as i64 + dx as i64 - 1;
+                if kx >= 0 && (kx as usize) < bins_x {
+                    sum += raw[y][kx as usize] * kernel[dx];
+                }
+            }
+            tmp[y][x] = sum / kernel_sum;
+        }
+    }
+    // Vertical pass
+    for y in 0..bins_y {
+        for x in 0..bins_x {
+            let mut sum = 0.0;
+            for dy in 0..3 {
+                let ky = y as i64 + dy as i64 - 1;
+                if ky >= 0 && (ky as usize) < bins_y {
+                    sum += tmp[ky as usize][x] * kernel[dy];
+                }
+            }
+            smoothed[y][x] = sum / kernel_sum;
+        }
+    }
+    Some(smoothed)
+}
+
 /// Convert failed pad↔pad DRC items into dynamic near-pair constraints for
 /// the next placement round.
 pub fn compute_dynamic_near_pairs(
@@ -636,6 +748,83 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
+    fn routing_failure_heatmap_concentrates_pressure_at_failure_locations() {
+        use pcb_router::routing_types::{RoutingEventKind, RoutingEventRecord};
+        let records = vec![
+            RoutingEventRecord {
+                net_name: "HDMICN".into(),
+                kind: RoutingEventKind::MainRouteFailed,
+                stage: "pathfinder.order00.pass04".into(),
+                detail: "all 1 branch(es) failed".into(),
+                location: Some((38.0, 45.0, 1)),
+                blockers: Vec::new(),
+            },
+            RoutingEventRecord {
+                net_name: "HDMID0N".into(),
+                kind: RoutingEventKind::MainRouteFailed,
+                stage: "pathfinder.order00.pass04".into(),
+                detail: "all 1 branch(es) failed".into(),
+                location: Some((38.0, 46.0, 1)),
+                blockers: Vec::new(),
+            },
+            RoutingEventRecord {
+                net_name: "HDMID2N".into(),
+                kind: RoutingEventKind::RipupExhausted,
+                stage: "ripup.iter.00".into(),
+                detail: "exhausted".into(),
+                location: Some((38.0, 47.0, 1)),
+                blockers: Vec::new(),
+            },
+            RoutingEventRecord {
+                net_name: "ISOLATED".into(),
+                kind: RoutingEventKind::MainRouteFailed,
+                stage: "pathfinder.order00.pass00".into(),
+                detail: "isolated".into(),
+                location: Some((10.0, 10.0, 0)),
+                blockers: Vec::new(),
+            },
+            // Recovery event — should NOT contribute to pressure.
+            RoutingEventRecord {
+                net_name: "HDMID1P".into(),
+                kind: RoutingEventKind::RecoveredByRipup,
+                stage: "ripup.iter.00".into(),
+                detail: "ripped CEC".into(),
+                location: Some((38.0, 46.0, 1)),
+                blockers: vec!["CEC".into()],
+            },
+        ];
+
+        let heatmap = compute_routing_failure_heatmap(&records, 102.7, 91.4)
+            .expect("heatmap should be present");
+
+        let cluster_peak = (44..=48)
+            .flat_map(|y| (36..=40).map(move |x| (y, x)))
+            .filter_map(|(y, x)| heatmap.get(y).and_then(|row| row.get(x)).copied())
+            .fold(0.0f64, f64::max);
+        let isolated_peak = heatmap[10][10];
+
+        assert!(
+            cluster_peak > isolated_peak,
+            "cluster of 3 failures should have higher peak than 1 isolated failure: cluster={}, isolated={}",
+            cluster_peak,
+            isolated_peak
+        );
+        assert!(cluster_peak > 0.0);
+        assert!(isolated_peak > 0.0);
+        assert!(
+            cluster_peak < 5.0,
+            "peak should reflect 3 events with reasonable weights: {}",
+            cluster_peak
+        );
+    }
+
+    #[test]
+    fn routing_failure_heatmap_returns_none_for_empty_input() {
+        let heatmap = compute_routing_failure_heatmap(&[], 100.0, 100.0);
+        assert!(heatmap.is_none());
+    }
+
+    #[test]
     fn congestion_metric_picks_no_rotation_when_already_aligned() {
         // 3 components in a row at y=5: comp0 (with pin offset +1, 0)
         // at (5,5), comp1 at (15,5), comp2 at (25,5). The L-path from
@@ -697,6 +886,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let output = PlacerOutput {
             positions: vec![(5.0, 5.0), (15.0, 5.0), (25.0, 5.0)],
@@ -763,6 +953,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let output = PlacerOutput {
             positions: vec![(5.0, 5.0), (25.0, 25.0)],
@@ -1240,6 +1431,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let output = PlacerOutput {
             positions: vec![(24.0, 5.8), (38.5, 48.3)],
@@ -1311,6 +1503,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let output = PlacerOutput {
             positions: vec![(24.0, 5.8), (38.5, 48.3)],
@@ -1418,6 +1611,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let output = PlacerOutput {
             positions: vec![(24.0, 5.8), (38.5, 48.3)],
@@ -1490,6 +1684,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let output = PlacerOutput {
             positions: vec![(38.5, 48.3), (43.0, 50.0)],

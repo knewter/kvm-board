@@ -238,6 +238,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
+            routing_failure_heatmap: None,
         }
     }
 

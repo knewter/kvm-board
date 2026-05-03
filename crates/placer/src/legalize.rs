@@ -84,20 +84,19 @@ fn push_apart(
     }
 
     let total_shift = ox.min(oy) + NUDGE;
-    let mut displacement = 0.0;
 
-    if ox <= oy {
+    let displacement = if ox <= oy {
         // Push on X axis
         if a_fixed {
             let dir = if bx >= ax { 1.0 } else { -1.0 };
             let new_bx = clamp_x(bx + dir * total_shift, bw, board_w);
-            displacement = (new_bx - bx).abs();
             positions[j].0 = new_bx;
+            (new_bx - bx).abs()
         } else if b_fixed {
             let dir = if ax <= bx { -1.0 } else { 1.0 };
             let new_ax = clamp_x(ax + dir * total_shift, aw, board_w);
-            displacement = (new_ax - ax).abs();
             positions[i].0 = new_ax;
+            (new_ax - ax).abs()
         } else {
             let half = total_shift / 2.0;
             let (new_ax, new_bx) = if ax < bx {
@@ -111,22 +110,22 @@ fn push_apart(
                     clamp_x(bx - half, bw, board_w),
                 )
             };
-            displacement = (new_ax - ax).abs() + (new_bx - bx).abs();
             positions[i].0 = new_ax;
             positions[j].0 = new_bx;
+            (new_ax - ax).abs() + (new_bx - bx).abs()
         }
     } else {
         // Push on Y axis
         if a_fixed {
             let dir = if by >= ay { 1.0 } else { -1.0 };
             let new_by = clamp_y(by + dir * total_shift, bh, board_h);
-            displacement = (new_by - by).abs();
             positions[j].1 = new_by;
+            (new_by - by).abs()
         } else if b_fixed {
             let dir = if ay <= by { -1.0 } else { 1.0 };
             let new_ay = clamp_y(ay + dir * total_shift, ah, board_h);
-            displacement = (new_ay - ay).abs();
             positions[i].1 = new_ay;
+            (new_ay - ay).abs()
         } else {
             let half = total_shift / 2.0;
             let (new_ay, new_by) = if ay < by {
@@ -140,11 +139,11 @@ fn push_apart(
                     clamp_y(by - half, bh, board_h),
                 )
             };
-            displacement = (new_ay - ay).abs() + (new_by - by).abs();
             positions[i].1 = new_ay;
             positions[j].1 = new_by;
+            (new_ay - ay).abs() + (new_by - by).abs()
         }
-    }
+    };
 
     displacement
 }
@@ -558,6 +557,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
+            routing_failure_heatmap: None,
         };
         let mut output = PlacerOutput {
             positions: vec![(20.0, 50.0), (80.0, 50.0)],
@@ -600,6 +600,7 @@ mod tests {
             initial_positions: None,
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
+            routing_failure_heatmap: None,
         };
         // Place R1 right inside the exclusion zone
         let mut output = PlacerOutput {

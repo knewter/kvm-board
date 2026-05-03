@@ -314,6 +314,29 @@ fn compute_rudy_congestion(output: &PlacerOutput, input: &PlacerInput) -> Vec<Ve
 /// doesn't open the BGA bottleneck; growing the BGA is meaningless).
 /// L-shape congestion is consumed by the routing-feedback layer above
 /// (rotation hints) where it has more leverage.
+/// Fold a per-round routing-failure heatmap into a RUDY congestion grid.
+/// Both grids are indexed `[bins_y][bins_x]` in 1mm bins. The heatmap is
+/// added in-place; mismatched dimensions are clipped at the smaller
+/// extent. Empty/None heatmap is a no-op.
+pub fn add_routing_failure_heatmap_to_congestion(
+    cong: &mut [Vec<f64>],
+    heatmap: &Option<Vec<Vec<f64>>>,
+) {
+    let Some(hm) = heatmap.as_ref() else {
+        return;
+    };
+    if hm.is_empty() {
+        return;
+    }
+    for (j, row) in cong.iter_mut().enumerate() {
+        let Some(hm_row) = hm.get(j) else { break };
+        for (k, cell) in row.iter_mut().enumerate() {
+            let Some(&hm_val) = hm_row.get(k) else { break };
+            *cell += hm_val;
+        }
+    }
+}
+
 pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
     use crate::global_route::compute_l_shape_congestion;
 
@@ -321,7 +344,11 @@ pub fn place_with_inflation(input: &PlacerInput, config: &PlacerConfig) -> Place
     let mut output = place(&inflated, config);
 
     for iter in 0..5 {
-        let cong = compute_rudy_congestion(&output, input);
+        let mut cong = compute_rudy_congestion(&output, input);
+        // Fold last round's routing-failure heatmap into RUDY congestion
+        // so components in failure hotspots get inflated and repelled
+        // from the area on the next placement pass.
+        add_routing_failure_heatmap_to_congestion(&mut cong, &input.routing_failure_heatmap);
         let max_c = cong.iter().flatten().cloned().fold(0.0f64, f64::max);
         if max_c <= 0.3 {
             // Diagnostic: report L-shape too, even on convergence

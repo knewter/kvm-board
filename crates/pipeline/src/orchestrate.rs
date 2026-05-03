@@ -3224,6 +3224,29 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             let weights = compute_net_weights(&net_names, &failed_nets, 1.0, 5.0);
             placer_input.net_weights = Some(weights);
 
+            // Routing-failure heatmap: deposits weight at each failure
+            // event's location, Gaussian-smoothed. Fed into the placer's
+            // RUDY congestion in `place_with_inflation`, causing
+            // components in failure hotspots to be inflated and repelled
+            // away on the next placement pass. Repulsive pressure
+            // (rather than attractive net weights) is what unsticks
+            // unrelated components like AVDD12_FILT decoupling caps from
+            // sitting on top of the BGA escape stacking columns.
+            let heatmap = crate::feedback::compute_routing_failure_heatmap(
+                &routing_result.event_records,
+                placer_input.board_width,
+                placer_input.board_height,
+            );
+            if let Some(ref hm) = heatmap {
+                let cells = hm.iter().flatten().filter(|v| **v > 0.0).count();
+                let max_v = hm.iter().flatten().cloned().fold(0.0f64, f64::max);
+                eprintln!(
+                    "  routing-failure heatmap: {} non-zero bins, peak={:.2}",
+                    cells, max_v
+                );
+            }
+            placer_input.routing_failure_heatmap = heatmap;
+
             // Rotation feedback: for each component with ≥2 failed-net pins,
             // see if rotating it would put those pins on the side facing
             // their targets. Only apply hints to BGA components — small

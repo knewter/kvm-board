@@ -15,6 +15,7 @@ fn make_input(components: Vec<Component>, board_w: f64, board_h: f64) -> PlacerI
         initial_positions: None,
         net_weights: None,
         rotation_hints: std::collections::HashMap::new(),
+        routing_failure_heatmap: None,
     }
 }
 

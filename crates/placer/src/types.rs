@@ -52,6 +52,16 @@ pub struct PlacerInput {
     /// their hint set here too — the placer treats it as a fixed
     /// rotation for HPWL purposes.
     pub rotation_hints: std::collections::HashMap<usize, f64>,
+    /// Optional routing-failure heatmap from a prior round, in 1mm
+    /// bins matching the board dimensions. Each cell is a non-negative
+    /// pressure value: high values mean routes failed in that bin in
+    /// the previous round. The placer adds this to RUDY congestion in
+    /// `place_with_inflation`, causing components in failure hotspots
+    /// to be inflated and repelled from the area on the next placement
+    /// pass. Shape: `[bins_y][bins_x]` where bins = ceil(dim / 1.0).
+    /// `None` (or empty) on the first round and on `pipeline:zero`
+    /// where there's no prior round to feed back from.
+    pub routing_failure_heatmap: Option<Vec<Vec<f64>>>,
 }
 
 #[derive(Debug, Clone)]

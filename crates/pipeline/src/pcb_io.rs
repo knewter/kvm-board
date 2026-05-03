@@ -915,6 +915,7 @@ pub fn build_placer_input(
         initial_positions,
         net_weights: None,
         rotation_hints: HashMap::new(),
+        routing_failure_heatmap: None,
     };
 
     (input, constraint_set, fixed_rotations)
