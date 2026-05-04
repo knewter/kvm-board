@@ -125,15 +125,10 @@ def main():
         plane_nets=plane_nets,
     )
 
-    # Inject diff pair constraints:
-    # [[p_net, n_net, gap_mm, allow_pad_swap, prefer_layer], ...]
-    # `prefer_layer` (string or null): per-group layer override. When set,
-    # both P and N nets of the group prefer this layer for long-traversal
-    # routing (overrides the global diff_pair_inner_layer). Pairs stay
-    # coupled within themselves; different groups can sit on different
-    # layers to avoid corridor saturation.
-    # `allow_pad_swap` is the per-group flag for TMDS-style P↔N pad swap
-    # retry. 3-element and 4-element legacy forms are still accepted.
+    # Inject diff pair constraints: [[p_net, n_net, gap_mm, allow_pad_swap], ...]
+    # allow_pad_swap is a per-group flag for the TMDS-style P↔N pad swap
+    # retry mechanism in the router. Default false (3-element form is also
+    # accepted for backward compatibility).
     if meta.get("diff_pairs"):
         default_gap = float(meta.get("diff_pair_gap", 0.15))
         flat_pairs = []
@@ -142,9 +137,8 @@ def main():
             neg = dp.get("negative", [])
             gap = float(dp.get("gap", default_gap))
             allow_pad_swap = bool(dp.get("allow_pad_swap", False))
-            prefer_layer = dp.get("prefer_layer")  # str or None
             for p, n in zip(pos, neg):
-                flat_pairs.append([p, n, gap, allow_pad_swap, prefer_layer])
+                flat_pairs.append([p, n, gap, allow_pad_swap])
         if flat_pairs:
             pad_pos["__diff_pairs__"] = flat_pairs
             swap_count = sum(1 for entry in flat_pairs if entry[3])

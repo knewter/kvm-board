@@ -295,22 +295,14 @@ fn parse_pad_positions(
     HashMap<String, Vec<String>>,
     Vec<(String, String, f64)>,
     std::collections::HashSet<String>,
-    HashMap<String, String>,
 ) {
     let mut pad_map: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
     let mut sibling_nets: HashMap<String, Vec<String>> = HashMap::new();
     let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
     // Diff-pair groups opted in to TMDS-style P↔N pad swap retry.
-    // 4th element of the JSON tuple `[p, n, gap, allow_swap, prefer_layer?]`.
-    // 3-element tuples (legacy) imply `allow_swap = false, prefer_layer = None`.
+    // Encoded in the JSON as a 4-element tuple `[p, n, gap, allow_swap]`.
+    // 3-element tuples (legacy) imply `allow_swap = false`.
     let mut pad_swap_allowed: std::collections::HashSet<String> = std::collections::HashSet::new();
-    // Per-net layer override: net_name → layer_name. When a diff-pair group
-    // declares prefer_layer, BOTH P and N nets of that group are mapped
-    // to the declared layer here. Used to route distinct pair groups on
-    // distinct layers (e.g., HDMI on In1.Cu, CSI on B.Cu) to relieve
-    // corridor saturation. Pairs stay coupled within themselves;
-    // different groups sit on different layers.
-    let mut layer_overrides: HashMap<String, String> = HashMap::new();
 
     for (net, value) in parsed {
         // Diff pair constraints
@@ -324,15 +316,9 @@ fn parse_pad_positions(
                             let gap = tuple[2].as_f64();
                             let allow_swap =
                                 tuple.get(3).and_then(|v| v.as_bool()).unwrap_or(false);
-                            let prefer_layer =
-                                tuple.get(4).and_then(|v| v.as_str()).map(String::from);
                             if let (Some(p), Some(n), Some(gap)) = (p, n, gap) {
                                 if allow_swap {
                                     pad_swap_allowed.insert(p.clone());
-                                }
-                                if let Some(ref layer) = prefer_layer {
-                                    layer_overrides.insert(p.clone(), layer.clone());
-                                    layer_overrides.insert(n.clone(), layer.clone());
                                 }
                                 diff_pairs.push((p, n, gap));
                             }
@@ -396,13 +382,7 @@ fn parse_pad_positions(
         }
     }
 
-    (
-        pad_map,
-        sibling_nets,
-        diff_pairs,
-        pad_swap_allowed,
-        layer_overrides,
-    )
+    (pad_map, sibling_nets, diff_pairs, pad_swap_allowed)
 }
 
 #[derive(Debug, Clone)]
@@ -2157,8 +2137,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // Inject real pad positions if extraction succeeded
         if let Some(ref raw) = pad_positions_raw {
-            let (pad_map, sibling_nets, diff_pairs, pad_swap_allowed, layer_overrides) =
-                parse_pad_positions(raw);
+            let (pad_map, sibling_nets, diff_pairs, pad_swap_allowed) = parse_pad_positions(raw);
             let routable = pad_map.keys().filter(|k| !k.starts_with("__")).count();
             eprintln!(
                 "  loaded {} routable nets, {} obstacle entries from pad positions",
@@ -2180,23 +2159,6 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     pad_swap_allowed.len()
                 );
                 routing_config.pad_swap_allowed_pairs = pad_swap_allowed;
-            }
-            if !layer_overrides.is_empty() {
-                let mut summary: HashMap<String, usize> = HashMap::new();
-                for layer in layer_overrides.values() {
-                    *summary.entry(layer.clone()).or_insert(0) += 1;
-                }
-                let summary_str = summary
-                    .iter()
-                    .map(|(k, v)| format!("{}={}", k, v))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                eprintln!(
-                    "  diff-pair layer overrides: {} nets ({})",
-                    layer_overrides.len(),
-                    summary_str
-                );
-                routing_config.diff_pair_layer_overrides = layer_overrides;
             }
             if let Some(feedback_drc) = &best_drc {
                 let guided_hints = build_guided_rescue_hints(

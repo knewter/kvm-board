@@ -93,16 +93,6 @@ pub struct RoutingConfig {
     /// finalizer can rewrite pad-net assignments. Default empty
     /// (byte-identical to pre-feature behaviour).
     pub pad_swap_allowed_pairs: std::collections::HashSet<String>,
-    /// Per-net layer override: net_name → preferred layer name. Used
-    /// to route distinct diff-pair groups on distinct layers (e.g.,
-    /// HDMI on In1.Cu, CSI on B.Cu) to relieve corridor saturation
-    /// on the global `LayerAssignmentConstraints.diff_pair_inner_layer`.
-    /// When a net is in the map, its A* cost model uses the override
-    /// layer's discount instead of the global inner layer's. Both P
-    /// and N nets of a pair group are populated when the group declares
-    /// a `prefer_layer` override; pairs stay coupled within themselves.
-    /// Default empty (byte-identical to pre-feature behaviour).
-    pub diff_pair_layer_overrides: std::collections::HashMap<String, String>,
     /// Per-clearance override for BGA escape nets. When Some, the BGA microvia
     /// padstack uses this tighter clearance. Default 0.09 mm.
     pub bga_escape_clearance: Option<f64>,
@@ -284,7 +274,6 @@ impl Default for RoutingConfig {
             bga_pad_nets: std::collections::HashSet::new(),
             diff_pairs: Vec::new(),
             pad_swap_allowed_pairs: std::collections::HashSet::new(),
-            diff_pair_layer_overrides: std::collections::HashMap::new(),
             bga_escape_clearance: Some(0.09),
             initial_l_shape_demand: None,
             initial_layer_history: Vec::new(),

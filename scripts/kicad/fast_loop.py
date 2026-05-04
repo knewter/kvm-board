@@ -1814,11 +1814,9 @@ def main():
                 gap = float(dp.get("gap", default_gap))
                 # 4th tuple element: opt-in flag for TMDS-style P↔N pad swap
                 # retry. See pad_swap.rs in crates/router.
-                # 5th element: optional per-group layer override (str or None).
                 allow_pad_swap = bool(dp.get("allow_pad_swap", False))
-                prefer_layer = dp.get("prefer_layer")  # str or None
                 for p, n in zip(pos, neg):
-                    flat_pairs.append([p, n, gap, allow_pad_swap, prefer_layer])
+                    flat_pairs.append([p, n, gap, allow_pad_swap])
             if flat_pairs:
                 pad_positions["__diff_pairs__"] = flat_pairs
         # Phase 1 Task 1.2: BGA escape clearance override

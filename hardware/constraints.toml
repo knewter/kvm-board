@@ -213,14 +213,6 @@ negative = ["CSI_D0N", "CSI_D1N", "CSI_CKN"]
 # supports D-PHY lane polarity swap via configuration; firmware sets it
 # at runtime when the router reports a swap was performed.
 allow_pad_swap = true
-# CSI long-traversal goes to J10 at the south edge. Routing CSI on B.Cu
-# is geometrically natural for a south-side connector and removes CSI
-# from In1.Cu's middle channel, freeing that corridor for the HDMI
-# diff-pair traversal U5→J6 (north edge). Per-pair-GROUP layer
-# assignment — both P and N of the CSI group go to B.Cu (pairs stay
-# coupled within themselves). Distinct from the reverted Tier 2 which
-# split P↔N WITHIN a pair and uncoupled at the BGA escape.
-prefer_layer = "B.Cu"
 
 # NOTE: DDC and I2C are SINGLE-ENDED buses, not true differential pairs.
 # They were declared here as a routing hack; the router should treat them
