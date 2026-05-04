@@ -4,7 +4,36 @@
 //! apart along the minimum-overlap axis, and clamps to board bounds.
 //! Port of `scripts/kicad/placer/legalize.py:295-400`.
 
-use crate::types::{Component, PlacerInput, PlacerOutput};
+use crate::types::{Component, PlacerInput, PlacerOutput, RotationConstraint};
+
+/// World-space AABB half-extents of a component, accounting for its
+/// `rotation_constraint`. For `Fixed(angle)` rotations the AABB grows
+/// in both axes per `(|cos|·w + |sin|·h)/2`; at 45° on a square it's
+/// sqrt(2)/2 ≈ 0.707× larger than the unrotated half-extent. For
+/// non-Fixed (default-orthogonal etc.), the rotation is treated as 0°
+/// for legalization — those components either stay axis-aligned or are
+/// SA-refined later. Caller passes the unrotated `width`/`height` from
+/// the Component; this helper returns the world-space half-extents.
+pub(crate) fn rotated_half_extents(comp: &Component) -> (f64, f64) {
+    let rot_deg = match comp.rotation_constraint {
+        RotationConstraint::Fixed(a) => a,
+        _ => 0.0,
+    };
+    if rot_deg.abs() < 1e-9 || (rot_deg - 90.0).abs() < 1e-9
+        || (rot_deg - 180.0).abs() < 1e-9 || (rot_deg - 270.0).abs() < 1e-9
+    {
+        // Orthogonal: AABB is axis-aligned (and 90/270 swap w/h).
+        let swap = (rot_deg - 90.0).abs() < 1e-9 || (rot_deg - 270.0).abs() < 1e-9;
+        let (w, h) = if swap { (comp.height, comp.width) } else { (comp.width, comp.height) };
+        return (w * 0.5, h * 0.5);
+    }
+    let r = rot_deg.to_radians();
+    let c = r.cos().abs();
+    let s = r.sin().abs();
+    let hx = (c * comp.width + s * comp.height) * 0.5;
+    let hy = (s * comp.width + c * comp.height) * 0.5;
+    (hx, hy)
+}
 
 /// Result of a legalization pass.
 #[derive(Debug, Clone)]
@@ -29,21 +58,19 @@ fn find_overlaps(positions: &[(f64, f64)], components: &[Component]) -> Vec<(usi
     let mut pairs = Vec::new();
     for i in 0..n {
         let (ax, ay) = positions[i];
-        let aw = components[i].width;
-        let ah = components[i].height;
+        let (a_hx, a_hy) = rotated_half_extents(&components[i]);
         for j in (i + 1)..n {
             let (bx, by) = positions[j];
-            let bw = components[j].width;
-            let bh = components[j].height;
-            // AABB centered at position: rect spans [x - w/2, x + w/2]
-            let a_left = ax - aw / 2.0;
-            let a_right = ax + aw / 2.0;
-            let a_top = ay - ah / 2.0;
-            let a_bottom = ay + ah / 2.0;
-            let b_left = bx - bw / 2.0;
-            let b_right = bx + bw / 2.0;
-            let b_top = by - bh / 2.0;
-            let b_bottom = by + bh / 2.0;
+            let (b_hx, b_hy) = rotated_half_extents(&components[j]);
+            // AABB centered at position
+            let a_left = ax - a_hx;
+            let a_right = ax + a_hx;
+            let a_top = ay - a_hy;
+            let a_bottom = ay + a_hy;
+            let b_left = bx - b_hx;
+            let b_right = bx + b_hx;
+            let b_top = by - b_hy;
+            let b_bottom = by + b_hy;
             if a_left < b_right && a_right > b_left && a_top < b_bottom && a_bottom > b_top {
                 pairs.push((i, j));
             }
@@ -64,14 +91,19 @@ fn push_apart(
 ) -> f64 {
     let (ax, ay) = positions[i];
     let (bx, by) = positions[j];
-    let aw = components[i].width;
-    let ah = components[i].height;
-    let bw = components[j].width;
-    let bh = components[j].height;
+    let (a_hx, a_hy) = rotated_half_extents(&components[i]);
+    let (b_hx, b_hy) = rotated_half_extents(&components[j]);
+    // Legacy unrotated dimensions kept for clamp_x/clamp_y board-bounds
+    // checks below — those clamp the component's AABB to the board edge,
+    // and using the rotated half-extents is the correct world-space test.
+    let aw = a_hx * 2.0;
+    let ah = a_hy * 2.0;
+    let bw = b_hx * 2.0;
+    let bh = b_hy * 2.0;
 
-    // Overlap amounts on each axis (center-based AABB)
-    let ox = (aw / 2.0 + bw / 2.0) - (bx - ax).abs();
-    let oy = (ah / 2.0 + bh / 2.0) - (by - ay).abs();
+    // Overlap amounts on each axis (center-based AABB, rotation-aware)
+    let ox = (a_hx + b_hx) - (bx - ax).abs();
+    let oy = (a_hy + b_hy) - (by - ay).abs();
 
     if ox <= 0.0 || oy <= 0.0 {
         return 0.0; // no actual overlap
@@ -171,8 +203,7 @@ fn has_exclusion_zone_violation(
             continue;
         }
         let (cx, cy) = positions[i];
-        let hw = comp.width / 2.0;
-        let hh = comp.height / 2.0;
+        let (hw, hh) = rotated_half_extents(comp);
         for zone in exclusion_zones {
             let ox = ((cx + hw).min(zone.x + zone.w) - (cx - hw).max(zone.x)).max(0.0);
             let oy = ((cy + hh).min(zone.y + zone.h) - (cy - hh).max(zone.y)).max(0.0);

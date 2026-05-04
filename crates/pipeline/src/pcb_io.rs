@@ -403,12 +403,24 @@ pub fn build_placer_input(
         };
         let is_bga = comp.footprint.to_uppercase().contains("BGA");
 
+        // EXPERIMENT: force U5 (16x16 BGA, HDMI receiver) to 45° via env-var override
+        // to test whether rotated escape geometry breaks the 0S/3U diff-pair-N
+        // plateau at column 2. Hardcoded path until rotation Task 7 (TOML schema)
+        // lands. Set FORCE_U5_ROTATION=45 to enable.
+        let rot_constraint = if comp.ref_ == "U5"
+            && std::env::var("FORCE_U5_ROTATION").ok().as_deref() == Some("45")
+        {
+            RotationConstraint::Fixed(45.0)
+        } else {
+            RotationConstraint::default_orthogonal()
+        };
+
         components.push(PlacerComponent {
             ref_name: comp.ref_.clone(),
             width: w,
             height: h,
             fixed: false,
-            rotation_constraint: RotationConstraint::default_orthogonal(),
+            rotation_constraint: rot_constraint,
         });
 
         if is_bga {
@@ -902,7 +914,7 @@ pub fn build_placer_input(
         module_pairs: module_pair_constraints,
     };
 
-    let input = PlacerInput {
+    let mut input = PlacerInput {
         board_width: board_w,
         board_height: board_h,
         components,
@@ -914,10 +926,22 @@ pub fn build_placer_input(
         bga_radii,
         initial_positions,
         net_weights: None,
+        // Mirror Fixed-rotation constraints into rotation_hints so the
+        // optimizer's HPWL / pin-world calculation sees rotated pin
+        // offsets from iteration 0. Without this, the placer drags
+        // Fixed-rotated components (edge connectors, U5 with U5-Fixed-45,
+        // etc.) toward unrotated-pin-geometry positions and the
+        // post-placer apply_placement slaps the rotation on top —
+        // producing physically inconsistent placements.
         rotation_hints: HashMap::new(),
         routing_failure_heatmap: None,
         default_rotation_constraint: RotationConstraint::default_orthogonal(),
     };
+    for (i, comp) in input.components.iter().enumerate() {
+        if let RotationConstraint::Fixed(angle) = comp.rotation_constraint {
+            input.rotation_hints.insert(i, angle);
+        }
+    }
 
     (input, constraint_set)
 }
