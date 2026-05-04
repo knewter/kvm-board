@@ -2101,11 +2101,6 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             multilayer: true,
             ..RoutingConfig::default()
         };
-        if let Some(rc) = design.routing_constraints.clone() {
-            routing_config.constraints = rc.apply_env_overrides();
-        } else {
-            routing_config.constraints = routing_config.constraints.clone().apply_env_overrides();
-        }
 
         // Configure multilayer routing from design stackup
         let total_layers = design.board.layers;
