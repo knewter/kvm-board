@@ -938,9 +938,24 @@ pub fn build_placer_input(
         routing_failure_heatmap: None,
         default_rotation_constraint: RotationConstraint::default_orthogonal(),
     };
+    // Mirror Fixed rotations into rotation_hints ONLY for non-orthogonal
+    // angles. Orthogonal Fixed rotations (0/90/180/270, e.g. edge connectors)
+    // are handled correctly by the orchestrator's `apply_placement` overlay
+    // path AFTER placement; populating hints there changes the HPWL the
+    // optimizer sees and breaks placement convergence patterns the existing
+    // benches were tuned against. Non-orthogonal Fixed (e.g. 45°) NEEDS
+    // hint propagation so the placer's pin geometry matches the eventual
+    // rotated footprint.
     for (i, comp) in input.components.iter().enumerate() {
         if let RotationConstraint::Fixed(angle) = comp.rotation_constraint {
-            input.rotation_hints.insert(i, angle);
+            let normed = ((angle % 360.0) + 360.0) % 360.0;
+            let is_orthogonal = (normed - 0.0).abs() < 1e-9
+                || (normed - 90.0).abs() < 1e-9
+                || (normed - 180.0).abs() < 1e-9
+                || (normed - 270.0).abs() < 1e-9;
+            if !is_orthogonal {
+                input.rotation_hints.insert(i, angle);
+            }
         }
     }
 
