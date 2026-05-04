@@ -184,6 +184,8 @@ fn main() {
                     std::collections::HashMap::<(String, String, String), (f64, f64, u8)>::new();
                 let mut sibling_nets = std::collections::HashMap::new();
                 let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
+                let mut pad_swap_allowed: std::collections::HashSet<String> =
+                    std::collections::HashSet::new();
 
                 if let Some(value) = parsed.get("__pad_refs__") {
                     if let Some(arr) = value.as_array() {
@@ -228,7 +230,12 @@ fn main() {
                                         let p = tuple[0].as_str().map(String::from);
                                         let n = tuple[1].as_str().map(String::from);
                                         let gap = tuple[2].as_f64();
+                                        let allow_swap =
+                                            tuple.get(3).and_then(|v| v.as_bool()).unwrap_or(false);
                                         if let (Some(p), Some(n), Some(gap)) = (p, n, gap) {
+                                            if allow_swap {
+                                                pad_swap_allowed.insert(p.clone());
+                                            }
                                             diff_pairs.push((p, n, gap));
                                         }
                                     }
@@ -421,6 +428,13 @@ fn main() {
                 if !diff_pairs.is_empty() {
                     eprintln!("  Loaded {} diff pair constraints", diff_pairs.len());
                     config.diff_pairs = diff_pairs;
+                }
+                if !pad_swap_allowed.is_empty() {
+                    eprintln!(
+                        "  pad-swap allowed groups: {} (P-net keys)",
+                        pad_swap_allowed.len()
+                    );
+                    config.pad_swap_allowed_pairs = pad_swap_allowed;
                 }
                 if !config.direct_patch_hints.is_empty() {
                     eprintln!(

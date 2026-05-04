@@ -16,6 +16,7 @@ pub mod net_component_patch;
 pub mod net_route;
 pub mod obstacles;
 pub mod offset_twin;
+pub mod pad_swap;
 pub mod patch_hints;
 pub mod placer;
 pub mod power_vias;

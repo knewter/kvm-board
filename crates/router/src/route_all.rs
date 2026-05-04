@@ -2806,6 +2806,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         fragment_index: NetFragmentIndex::default(),
         event_records,
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+        swapped_pairs: Vec::new(),
     };
     result.canonicalize_vias(config);
     result.dedup_vias_against_pth_and_clusters(config);

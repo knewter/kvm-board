@@ -312,6 +312,7 @@ mod tests {
             fragment_index: crate::routing_types::NetFragmentIndex::default(),
             event_records: Vec::new(),
             blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+            swapped_pairs: Vec::new(),
         }
     }
 

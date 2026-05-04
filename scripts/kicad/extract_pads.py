@@ -125,7 +125,10 @@ def main():
         plane_nets=plane_nets,
     )
 
-    # Inject diff pair constraints: [[p_net, n_net, gap_mm], ...]
+    # Inject diff pair constraints: [[p_net, n_net, gap_mm, allow_pad_swap], ...]
+    # allow_pad_swap is a per-group flag for the TMDS-style P↔N pad swap
+    # retry mechanism in the router. Default false (3-element form is also
+    # accepted for backward compatibility).
     if meta.get("diff_pairs"):
         default_gap = float(meta.get("diff_pair_gap", 0.15))
         flat_pairs = []
@@ -133,11 +136,16 @@ def main():
             pos = dp.get("positive", [])
             neg = dp.get("negative", [])
             gap = float(dp.get("gap", default_gap))
+            allow_pad_swap = bool(dp.get("allow_pad_swap", False))
             for p, n in zip(pos, neg):
-                flat_pairs.append([p, n, gap])
+                flat_pairs.append([p, n, gap, allow_pad_swap])
         if flat_pairs:
             pad_pos["__diff_pairs__"] = flat_pairs
-            print(f"  diff pairs: {len(flat_pairs)}", file=sys.stderr)
+            swap_count = sum(1 for entry in flat_pairs if entry[3])
+            print(
+                f"  diff pairs: {len(flat_pairs)} ({swap_count} pad-swap allowed)",
+                file=sys.stderr,
+            )
 
     # Inject BGA escape clearance override
     bga_escape = meta.get("bga_escape_clearance", 0.09)

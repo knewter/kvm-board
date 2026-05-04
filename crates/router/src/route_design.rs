@@ -926,6 +926,123 @@ pub fn route_design_v2_with_debug(
         &escape_overrides,
         Some(&mut suppressed_fanout_nets),
     );
+
+    // 3a. TMDS-style pad-swap retry. For diff-pair groups marked
+    // `allow_pad_swap = true` in TOML, if either side failed to route on
+    // the canonical (P-then-N) ordering, swap P↔N pad assignments at
+    // BOTH endpoints (BGA + connector) and re-route once. The TMDS lane
+    // polarity invert is signal-equivalent (firmware sets the receiver
+    // IC polarity-invert bit). If the retry doesn't strictly reduce the
+    // failure count, the swap is reverted and the original result kept.
+    //
+    // No-op when `pad_swap_allowed_pairs` is empty (default) — keeps
+    // pre-feature behaviour byte-identical for unconfigured boards.
+    if !routing_config.pad_swap_allowed_pairs.is_empty() {
+        let mut already_swapped: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        let mut accepted_swaps: Vec<(String, String)> = Vec::new();
+        loop {
+            let eligible = crate::pad_swap::eligible_pairs_for_swap_retry(
+                &result.failed,
+                &routing_config.diff_pairs,
+                &routing_config.pad_swap_allowed_pairs,
+                &already_swapped,
+            );
+            if eligible.is_empty() {
+                break;
+            }
+            // One swap per retry pass. Snapshot rollback state then apply
+            // every eligible swap together (multiple pairs can fail in
+            // the same pass; we swap them all and re-route once to amortise).
+            let snap_net_pins = net_pins.clone();
+            let snap_escape_overrides = escape_overrides.clone();
+            let snap_bga_terminals = routing_config.bga_escape_terminals.clone();
+            let snap_bga_reservations = routing_config.bga_escape_site_reservations.clone();
+            let snap_fanout_routes = fanout_route_results.clone();
+            let snap_fanout_vias = fanout_via_results.clone();
+            let snap_fanout_escapes = fanout_escapes.clone();
+            let snap_initial_obs = initial_obs.clone();
+            let snap_suppressed = suppressed_fanout_nets.clone();
+            let snap_failures = result.failed.len();
+
+            let mut applied_now: Vec<(String, String)> = Vec::new();
+            for (p, n) in &eligible {
+                let did = crate::pad_swap::apply_pad_swap(
+                    crate::pad_swap::SwapState {
+                        net_pins: &mut net_pins,
+                        escape_overrides: &mut escape_overrides,
+                        bga_escape_terminals: &mut routing_config.bga_escape_terminals,
+                        bga_escape_site_reservations: &mut routing_config
+                            .bga_escape_site_reservations,
+                        fanout_route_results: &mut fanout_route_results,
+                        fanout_via_results: &mut fanout_via_results,
+                        fanout_escapes: &mut fanout_escapes,
+                        initial_obs: &mut initial_obs,
+                    },
+                    p,
+                    n,
+                );
+                if did {
+                    already_swapped.insert(p.clone());
+                    applied_now.push((p.clone(), n.clone()));
+                }
+            }
+            if applied_now.is_empty() {
+                break;
+            }
+            eprintln!(
+                "  pad-swap: retrying with {} pair(s) swapped: {:?}",
+                applied_now.len(),
+                applied_now
+            );
+
+            let mut retry_suppressed: std::collections::HashSet<String> =
+                std::collections::HashSet::new();
+            let retry_result = route_all_nets_3d_with_overrides_and_suppression(
+                &net_pins,
+                &initial_obs,
+                &routing_config,
+                debug_dir,
+                &escape_overrides,
+                Some(&mut retry_suppressed),
+            );
+            if retry_result.failed.len() < snap_failures {
+                eprintln!(
+                    "  pad-swap: accepted ({} → {} failed)",
+                    snap_failures,
+                    retry_result.failed.len()
+                );
+                accepted_swaps.extend(applied_now);
+                result = retry_result;
+                suppressed_fanout_nets = retry_suppressed;
+                // Loop again: maybe another swap-allowed pair still fails
+                // and is now eligible after the first batch settled.
+                // `already_swapped` prevents revisiting the same pair.
+            } else {
+                eprintln!(
+                    "  pad-swap: rejected (still {} failed; reverting)",
+                    retry_result.failed.len()
+                );
+                // Restore state for downstream stages that read these
+                // variables (fanout_*, escape_overrides via routing_config,
+                // bga_escape_*, suppressed_fanout_nets). `net_pins` and
+                // `initial_obs` are no longer read after this loop so we
+                // skip restoring them; reassigning would just churn.
+                let _ = (snap_net_pins, snap_initial_obs);
+                escape_overrides = snap_escape_overrides;
+                routing_config.bga_escape_terminals = snap_bga_terminals;
+                routing_config.bga_escape_site_reservations = snap_bga_reservations;
+                fanout_route_results = snap_fanout_routes;
+                fanout_via_results = snap_fanout_vias;
+                fanout_escapes = snap_fanout_escapes;
+                suppressed_fanout_nets = snap_suppressed;
+                break;
+            }
+        }
+        if !accepted_swaps.is_empty() {
+            result.swapped_pairs = accepted_swaps;
+        }
+    }
     // Strip fanout artefacts for nets where the locked route failed and
     // the router fell back to routing the original BGA pad on F.Cu —
     // the fanout microvia + stub are orphaned in that case.

@@ -294,10 +294,15 @@ fn parse_pad_positions(
     HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     HashMap<String, Vec<String>>,
     Vec<(String, String, f64)>,
+    std::collections::HashSet<String>,
 ) {
     let mut pad_map: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
     let mut sibling_nets: HashMap<String, Vec<String>> = HashMap::new();
     let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
+    // Diff-pair groups opted in to TMDS-style P↔N pad swap retry.
+    // Encoded in the JSON as a 4-element tuple `[p, n, gap, allow_swap]`.
+    // 3-element tuples (legacy) imply `allow_swap = false`.
+    let mut pad_swap_allowed: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for (net, value) in parsed {
         // Diff pair constraints
@@ -309,7 +314,12 @@ fn parse_pad_positions(
                             let p = tuple[0].as_str().map(String::from);
                             let n = tuple[1].as_str().map(String::from);
                             let gap = tuple[2].as_f64();
+                            let allow_swap =
+                                tuple.get(3).and_then(|v| v.as_bool()).unwrap_or(false);
                             if let (Some(p), Some(n), Some(gap)) = (p, n, gap) {
+                                if allow_swap {
+                                    pad_swap_allowed.insert(p.clone());
+                                }
                                 diff_pairs.push((p, n, gap));
                             }
                         }
@@ -372,7 +382,7 @@ fn parse_pad_positions(
         }
     }
 
-    (pad_map, sibling_nets, diff_pairs)
+    (pad_map, sibling_nets, diff_pairs, pad_swap_allowed)
 }
 
 #[derive(Debug, Clone)]
@@ -2127,7 +2137,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
 
         // Inject real pad positions if extraction succeeded
         if let Some(ref raw) = pad_positions_raw {
-            let (pad_map, sibling_nets, diff_pairs) = parse_pad_positions(raw);
+            let (pad_map, sibling_nets, diff_pairs, pad_swap_allowed) = parse_pad_positions(raw);
             let routable = pad_map.keys().filter(|k| !k.starts_with("__")).count();
             eprintln!(
                 "  loaded {} routable nets, {} obstacle entries from pad positions",
@@ -2142,6 +2152,13 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             if !diff_pairs.is_empty() {
                 eprintln!("  diff pair constraints: {}", diff_pairs.len());
                 routing_config.diff_pairs = diff_pairs;
+            }
+            if !pad_swap_allowed.is_empty() {
+                eprintln!(
+                    "  pad-swap allowed groups: {} (P-net keys)",
+                    pad_swap_allowed.len()
+                );
+                routing_config.pad_swap_allowed_pairs = pad_swap_allowed;
             }
             if let Some(feedback_drc) = &best_drc {
                 let guided_hints = build_guided_rescue_hints(

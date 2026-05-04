@@ -84,6 +84,15 @@ pub struct RoutingConfig {
     /// a parallel offset trace at `gap_mm`. If the offset twin collides with
     /// obstacles, falls back to normal A* routing for the N net.
     pub diff_pairs: Vec<(String, String, f64)>,
+    /// Set of P-net names belonging to diff-pair groups that have opted in
+    /// to TMDS-style polarity-invert pad swapping. When the N-side route
+    /// fails on the canonical ordering, the router may swap P↔N pad
+    /// assignments at *all* endpoints of the pair (BGA + connector) and
+    /// retry. The schematic netlist is not modified; the output PCB
+    /// records the swap via `RoutingResult::swapped_pairs` so the
+    /// finalizer can rewrite pad-net assignments. Default empty
+    /// (byte-identical to pre-feature behaviour).
+    pub pad_swap_allowed_pairs: std::collections::HashSet<String>,
     /// Per-clearance override for BGA escape nets. When Some, the BGA microvia
     /// padstack uses this tighter clearance. Default 0.09 mm.
     pub bga_escape_clearance: Option<f64>,
@@ -264,6 +273,7 @@ impl Default for RoutingConfig {
             },
             bga_pad_nets: std::collections::HashSet::new(),
             diff_pairs: Vec::new(),
+            pad_swap_allowed_pairs: std::collections::HashSet::new(),
             bga_escape_clearance: Some(0.09),
             initial_l_shape_demand: None,
             initial_layer_history: Vec::new(),
@@ -423,6 +433,15 @@ pub struct RoutingResult {
     pub event_records: Vec<RoutingEventRecord>,
     /// Live and exported blocker/conflict facts learned during routing.
     pub blocker_oracle: crate::blocker_oracle::BlockerOracle,
+    /// Diff-pair groups whose P↔N pad assignments were swapped at
+    /// routing time to recover from N-side escape failure (TMDS
+    /// polarity-invert workaround). Each entry is `(p_net, n_net)` and
+    /// indicates that the routes/vias emitted for `p_net` actually land
+    /// on the pads originally labelled `n_net` and vice versa. The
+    /// finalizer must rewrite pad-net assignments on the affected
+    /// footprints to match this, otherwise the PCB-level connectivity
+    /// check will fail.
+    pub swapped_pairs: Vec<(String, String)>,
 }
 
 // ============================================================================
