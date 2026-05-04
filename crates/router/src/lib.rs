@@ -5,6 +5,7 @@ pub mod coarse_routing;
 pub mod collision_sweeps;
 pub mod congestion;
 pub mod coupled_pair;
+pub mod dangling_prune;
 pub mod debug_viz;
 pub mod dense_package;
 pub mod endpoint_injection;

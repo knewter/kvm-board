@@ -2784,6 +2784,20 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         }
     }
 
+    // Post-route dangling-track prune. Defensive cleanup for stranded
+    // segments that ripup left behind: tracks whose free end doesn't
+    // terminate at a pad or via on the same net. Runs after the last
+    // hardening pass / via validator / diff-pair rescue and before any
+    // kicad_pcb emission. See `crates/router/src/dangling_prune.rs`.
+    let dangling_pruned =
+        crate::dangling_prune::prune_dangling_tracks(&mut routes, &vias, &ordered_pins);
+    if dangling_pruned > 0 {
+        eprintln!(
+            "  dangling-track prune: removed {} stranded segment(s)",
+            dangling_pruned
+        );
+    }
+
     let mut result = RoutingResult {
         routes,
         vias,
