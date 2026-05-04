@@ -424,9 +424,8 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
         return 0.0;
     }
 
-    // HPWL cost function — applies per-component rotation when computing
-    // pin world positions so rotation candidates are scored faithfully.
-    let hpwl = |positions: &[(f64, f64)], rotations: &[f64]| -> f64 {
+    // HPWL cost function
+    let hpwl = |positions: &[(f64, f64)]| -> f64 {
         let mut total = 0.0;
         for net in &input.netlist.nets {
             if net.pins.len() < 2 {
@@ -440,18 +439,7 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
             );
             for pin in &net.pins {
                 let (cx, cy) = positions[pin.comp_idx];
-                let rot_deg = rotations[pin.comp_idx];
-                let (px, py) = if rot_deg.abs() < 1e-9 {
-                    (cx + pin.offset_x, cy + pin.offset_y)
-                } else {
-                    let r = rot_deg.to_radians();
-                    let c = r.cos();
-                    let s = r.sin();
-                    (
-                        cx + pin.offset_x * c - pin.offset_y * s,
-                        cy + pin.offset_x * s + pin.offset_y * c,
-                    )
-                };
+                let (px, py) = (cx + pin.offset_x, cy + pin.offset_y);
                 xn = xn.min(px);
                 xx = xx.max(px);
                 yn = yn.min(py);
@@ -462,7 +450,7 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
         total
     };
 
-    let initial_cost = hpwl(&output.positions, &output.rotations);
+    let initial_cost = hpwl(&output.positions);
     let mut current_cost = initial_cost;
     let t0 = current_cost * 0.005; // moderate initial temperature
     let mut accepted = 0;
@@ -519,7 +507,7 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
             continue;
         }
 
-        let new_cost = hpwl(&output.positions, &output.rotations);
+        let new_cost = hpwl(&output.positions);
         let delta = new_cost - current_cost;
 
         if delta < 0.0 || (t > 1e-6 && rng() < (-delta / t).exp()) {
@@ -530,56 +518,9 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
         }
     }
 
-    // Discrete rotation refinement: greedy try-each per movable component.
-    //
-    // For every component whose rotation_constraint exposes a finite
-    // discrete candidate set (Discrete(set) or SnapStep with step ≥ 5°),
-    // probe every candidate, keep the one with the lowest HPWL.
-    //
-    // Components whose `discrete_set()` returns `None` are skipped:
-    //   * Fixed(angle) is not optimizable.
-    //   * SnapStep with step < 5° is too dense to enumerate; the
-    //     continuous gradient (Task 5) handles those.
-    //
-    // Default-orthogonal components (SnapStep(90°)) enumerate the
-    // implicit grid [0°, 90°, 180°, 270°] — same set the previous
-    // hardcoded enumeration would have used.
-    let mut rot_accepted = 0;
-    for &idx in &movable {
-        let constraint = &input.components[idx].rotation_constraint;
-        let candidates: Vec<f64> = match constraint.discrete_set() {
-            Some(set) => set,
-            None => continue, // Fixed or continuous (gradient handles)
-        };
-        if candidates.is_empty() {
-            continue;
-        }
-        let original_rot = output.rotations[idx];
-        let mut best_rot = original_rot;
-        let mut best_cost = current_cost;
-        for cand in &candidates {
-            // Sanity: candidate must be in the discrete set (debug only).
-            debug_assert!(
-                candidates.iter().any(|c| (c - cand).abs() < 1e-9),
-                "rotation candidate {cand} not in discrete_set"
-            );
-            output.rotations[idx] = *cand;
-            let c = hpwl(&output.positions, &output.rotations);
-            if c < best_cost {
-                best_cost = c;
-                best_rot = *cand;
-            }
-        }
-        output.rotations[idx] = best_rot;
-        if (best_rot - original_rot).abs() > 1e-9 {
-            rot_accepted += 1;
-            current_cost = best_cost;
-        }
-    }
-
     eprintln!(
-        "  SA refine: {} swaps + {} rotations accepted of {} iterations, HPWL {:.1} -> {:.1}",
-        accepted, rot_accepted, iterations, initial_cost, current_cost
+        "  SA refine: {} accepted of {} iterations, HPWL {:.1} -> {:.1}",
+        accepted, iterations, initial_cost, current_cost
     );
     current_cost
 }
@@ -689,117 +630,6 @@ mod tests {
         assert!(
             !(inside_x && inside_y),
             "Component should be pushed out of exclusion zone, but at ({cx}, {cy})"
-        );
-    }
-
-    /// Build a 2-component PlacerInput where rotating component 0 by
-    /// some angle measurably reduces the single-net HPWL.
-    ///
-    /// Geometry:
-    ///   - Comp 0 at (10, 5), one pin at offset (5, 0). At rotation 0° the
-    ///     pin world position is (15, 5); at 180° it is (5, 5).
-    ///   - Comp 1 at (20, 5), one pin at offset (-5, 0). World position
-    ///     (15, 5).
-    ///
-    /// Net 0 connects both pins. With comp 0 at rotation=180° the HPWL
-    /// is 10 mm; at 0° the HPWL is 0. SA refine should find the win.
-    fn make_rotation_test_input(rot_constraint: RotationConstraint) -> (PlacerInput, PlacerOutput) {
-        use crate::types::{NetPins, Netlist, PinInfo};
-        let components = vec![
-            Component {
-                ref_name: "C0".into(),
-                width: 10.0,
-                height: 5.0,
-                fixed: false,
-                rotation_constraint: rot_constraint,
-            },
-            Component {
-                ref_name: "C1".into(),
-                width: 10.0,
-                height: 5.0,
-                fixed: false,
-                rotation_constraint: RotationConstraint::SnapStep(90.0),
-            },
-        ];
-        let netlist = Netlist {
-            nets: vec![NetPins {
-                name: "N".into(),
-                pins: vec![
-                    PinInfo {
-                        comp_idx: 0,
-                        offset_x: 5.0,
-                        offset_y: 0.0,
-                    },
-                    PinInfo {
-                        comp_idx: 1,
-                        offset_x: -5.0,
-                        offset_y: 0.0,
-                    },
-                ],
-            }],
-        };
-        let input = PlacerInput {
-            board_width: 50.0,
-            board_height: 20.0,
-            components,
-            netlist,
-            near_pairs: Vec::new(),
-            module_pairs: Vec::new(),
-            exclusion_zones: Vec::new(),
-            bga_indices: Vec::new(),
-            bga_radii: Vec::new(),
-            initial_positions: Some(vec![(10.0, 5.0), (20.0, 5.0)]),
-            net_weights: None,
-            rotation_hints: std::collections::HashMap::new(),
-            routing_failure_heatmap: None,
-            default_rotation_constraint: RotationConstraint::default_orthogonal(),
-        };
-        // Start C0 rotated 180° — pin at (5, 5), 10 mm from C1's pin.
-        let output = PlacerOutput {
-            positions: vec![(10.0, 5.0), (20.0, 5.0)],
-            rotations: vec![180.0, 0.0],
-            diagnostics: crate::types::PlacerDiagnostics {
-                iterations: 0,
-                final_wl: 0.0,
-                final_overflow: 0.0,
-                final_loss: 0.0,
-            },
-        };
-        (input, output)
-    }
-
-    #[test]
-    fn sa_refine_picks_rotation_in_discrete_set() {
-        // Discrete([0, 45, 90]) — must end up at 0 (the only one of
-        // these that fully aligns the pin to (15, 5)).
-        let (input, mut output) =
-            make_rotation_test_input(RotationConstraint::Discrete(vec![0.0, 45.0, 90.0]));
-        sa_refine(&mut output, &input, 50);
-        let r = output.rotations[0];
-        assert!(
-            (r - 0.0).abs() < 1e-9 || (r - 45.0).abs() < 1e-9 || (r - 90.0).abs() < 1e-9,
-            "rotation should be in discrete set {{0, 45, 90}}, got {r}"
-        );
-        // Greedy search should find 0° as the minimum.
-        assert!(
-            (r - 0.0).abs() < 1e-9,
-            "expected 0° (HPWL minimum), got {r}"
-        );
-    }
-
-    #[test]
-    fn sa_refine_does_not_move_fixed_rotation() {
-        // Fixed(135.0) — sa_refine must not touch the rotation. Seed the
-        // output rotation at 135° so the pre-condition matches the
-        // constraint, then verify SA leaves it unchanged even though 0°
-        // would reduce HPWL.
-        let (input, mut output) = make_rotation_test_input(RotationConstraint::Fixed(135.0));
-        output.rotations[0] = 135.0;
-        sa_refine(&mut output, &input, 50);
-        assert!(
-            (output.rotations[0] - 135.0).abs() < 1e-9,
-            "Fixed(135°) component must not be rotated, got {}",
-            output.rotations[0]
         );
     }
 }
