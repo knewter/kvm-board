@@ -231,6 +231,12 @@ def embed_footprints_in_pcb(
         template = re.sub(
             r'(reference\s+)"[^"]*"', f'\\1"{ref}"', template,
         )
+        # Move per-footprint Reference text off F.SilkS so it doesn't
+        # generate silk_overlap / silk_over_copper DRC warnings against
+        # adjacent footprint silk segments and pads. The schematic still
+        # carries the ref designator; on the physical board, the silk
+        # ref is cosmetic. F.Fab keeps it visible in CAD without printing.
+        template = _move_reference_to_fab(template)
         if val:
             template = re.sub(
                 r'("Value"\s+)"[^"]*"', f'\\1"{val}"', template,
@@ -266,6 +272,31 @@ def _fmt_coord(value: float) -> str:
     """
     s = f"{value:.6f}".rstrip("0").rstrip(".")
     return s if s else "0"
+
+
+def _move_reference_to_fab(template: str) -> str:
+    """Rewrite the layer of the ``(property "Reference" …)`` block from
+    F.SilkS to F.Fab.
+
+    Operates on a single .kicad_mod-style footprint template. Locates the
+    Reference property's span via paren matching (so any nested at /
+    effects don't trick a regex-only approach), then replaces the first
+    ``(layer "F.SilkS")`` occurrence inside that span. If the property
+    isn't found or already targets a non-silk layer, returns the template
+    unchanged.
+    """
+    from pcb_editor import _find_matching_close
+
+    marker = '(property "Reference"'
+    start = template.find(marker)
+    if start < 0:
+        return template
+    end = _find_matching_close(template, start) + 1
+    block = template[start:end]
+    new_block = block.replace('(layer "F.SilkS")', '(layer "F.Fab")', 1)
+    if new_block == block:
+        return template
+    return template[:start] + new_block + template[end:]
 
 
 def _extract_property_value(block: str, key: str) -> str:
