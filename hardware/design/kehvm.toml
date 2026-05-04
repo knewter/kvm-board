@@ -212,6 +212,19 @@ pad_diameter = 0.45
 drill = 0.20
 clearance = 0.15
 
+# Tight-pitch thru-via: 0.30mm pad / 0.20mm drill at JLCPCB's 0.05mm
+# minimum annular ring. Fits at 0.5mm BGA pitch — 4 adjacent thru-vias
+# have 0.30mm hole-to-hole gap (rule: 0.25mm). Lets the deep-thru-via
+# fallback (af55eb22) generalize to multiple column-2 BGA N-pads on
+# the kehVM TC358743 footprint, breaking the 0S/3U escape plateau.
+[[stackup_vias]]
+name = "Through via (BGA-pitch)"
+from = "F.Cu"
+to = "B.Cu"
+pad_diameter = 0.30
+drill = 0.20
+clearance = 0.075
+
 [[stackup_vias]]
 name = "Blind F-In1 (standard)"
 from = "F.Cu"
