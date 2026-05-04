@@ -209,19 +209,6 @@ pub struct LayerAssignmentConstraints {
     /// discount.
     #[serde(default = "LayerAssignmentConstraints::default_diff_pair_inner_discount")]
     pub diff_pair_inner_discount: f64,
-    /// Optional layer override for the NEGATIVE side of a diff pair.
-    /// When set, N-side nets discount this layer instead of the global
-    /// `diff_pair_inner_layer`. The P-side keeps the original discount.
-    /// This splits the pair across layers to relieve escape contention
-    /// at fine-pitch BGAs (HSDP escape pattern). When None, both P and
-    /// N share the same discount as before (no behavior change).
-    #[serde(default)]
-    pub diff_pair_n_layer_override: Option<String>,
-    /// Discount applied to `diff_pair_n_layer_override` for N-side.
-    /// Required when `diff_pair_n_layer_override` is Some, ignored
-    /// otherwise. Default 0.7 matches the P-side default.
-    #[serde(default)]
-    pub diff_pair_n_layer_discount: Option<f64>,
 }
 
 impl LayerAssignmentConstraints {
@@ -242,8 +229,6 @@ impl Default for LayerAssignmentConstraints {
             auto_assign: Self::default_auto_assign(),
             diff_pair_inner_layer: Self::default_diff_pair_inner_layer(),
             diff_pair_inner_discount: Self::default_diff_pair_inner_discount(),
-            diff_pair_n_layer_override: None,
-            diff_pair_n_layer_discount: None,
         }
     }
 }

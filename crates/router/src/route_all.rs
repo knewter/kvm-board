@@ -323,9 +323,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // microvia from the BGA pad to the inner layer; what changes is
     // whether the long traversal segment then escapes to B.Cu or stays
     // on the inner layer.
-    // Helper: apply a per-layer trace-cost discount in place.
-    let apply_layer_discount = |base: &CostModel, layer_name: &str, discount: f64| -> CostModel {
-        let mut m = base.clone();
+    let diff_pair_cost_model: CostModel = {
+        let mut m = config.cost_model.clone();
+        let layer_name = &config.constraints.layer_assignment.diff_pair_inner_layer;
+        let discount = config.constraints.layer_assignment.diff_pair_inner_discount;
         if config.constraints.layer_assignment.auto_assign
             && discount > 0.0
             && (discount - 1.0).abs() > 1e-9
@@ -339,57 +340,6 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         }
         m
     };
-
-    let diff_pair_cost_model: CostModel = apply_layer_discount(
-        &config.cost_model,
-        &config.constraints.layer_assignment.diff_pair_inner_layer,
-        config.constraints.layer_assignment.diff_pair_inner_discount,
-    );
-    // BGA + P-side discount stack: diff-pair P nets that are also BGA
-    // sources keep the BGA via-cost discount AND get the inner-layer
-    // discount on top.
-    let diff_pair_bga_cost_model: CostModel = apply_layer_discount(
-        &bga_cost_model,
-        &config.constraints.layer_assignment.diff_pair_inner_layer,
-        config.constraints.layer_assignment.diff_pair_inner_discount,
-    );
-    // Tier-2 split-layer escape: when an N-side override layer is configured,
-    // N-side nets discount that layer (typically F.Cu) instead of the
-    // P-side inner layer. This breaks the P-claims-corridor pattern at
-    // fine-pitch BGA escape (HSDP escape pattern). When the override is
-    // None, both sides share the P-side discount — backward compat.
-    let (n_layer_name, n_layer_discount) = match (
-        config
-            .constraints
-            .layer_assignment
-            .diff_pair_n_layer_override
-            .as_ref(),
-        config
-            .constraints
-            .layer_assignment
-            .diff_pair_n_layer_discount,
-    ) {
-        (Some(name), Some(disc)) => (name.clone(), disc),
-        (Some(name), None) => (
-            name.clone(),
-            // Default to P-side discount when N override is set without
-            // its own discount value.
-            config.constraints.layer_assignment.diff_pair_inner_discount,
-        ),
-        _ => (
-            // No override: share P's discount target.
-            config
-                .constraints
-                .layer_assignment
-                .diff_pair_inner_layer
-                .clone(),
-            config.constraints.layer_assignment.diff_pair_inner_discount,
-        ),
-    };
-    let diff_pair_n_cost_model: CostModel =
-        apply_layer_discount(&config.cost_model, &n_layer_name, n_layer_discount);
-    let diff_pair_n_bga_cost_model: CostModel =
-        apply_layer_discount(&bga_cost_model, &n_layer_name, n_layer_discount);
 
     // Helper: convert a Route3D into RouteResult polylines (one per
     // same-layer run). Extracted so the offset-twin path can reuse it.
@@ -1032,13 +982,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                     // BGA cost discount applies if P is a
                                     // BGA-source net (the typical case for
                                     // diff-pair partners on the kehVM).
-                                    // This is the coupled-pair P-side flow,
-                                    // so we always use the P-side diff-pair
-                                    // model (Tier-2 split-layer escape).
                                     let cm_for_p = if config.bga_pad_nets.contains(net_name) {
-                                        &diff_pair_bga_cost_model
+                                        &bga_cost_model
                                     } else {
-                                        &diff_pair_cost_model
+                                        &config.cost_model
                                     };
 
                                     let n_trace_width = effective_trace_width(&n_name);
@@ -1307,36 +1254,27 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     let src_layer = pad_layer(src);
                     let tgt_layer = pad_layer(tgt);
 
-                    // Cost-model selection. Tier-2 split-layer escape:
-                    // P and N sides of a diff pair can prefer DIFFERENT
-                    // layers, breaking the "P claims the corridor first
-                    // and N is boxed out" pattern at fine-pitch BGA
-                    // escape. P uses `diff_pair_inner_layer` (typically
-                    // In1.Cu); N uses `diff_pair_n_layer_override` when
-                    // configured (typically F.Cu). When N override is
-                    // None, both sides share the P discount — backward
-                    // compat for boards that don't opt in.
-                    //
-                    // Diff-pair models stack the BGA via discount when
-                    // the net is a BGA source (the common case at U5),
-                    // so layer-discount and BGA-discount compose rather
-                    // than override.
-                    //
-                    // History: prior iterations tried (1) penalising F.Cu
-                    // (broke fanouts) and (2) using diff_pair_cost_model
-                    // for both sides (didn't shift routes — both sides
-                    // competed for the same In1.Cu corridor, the very
-                    // bug Tier-2 fixes).
-                    let is_n_side = n_to_p.contains_key(net_name);
-                    let is_p_side = p_to_n.contains_key(net_name);
-                    let is_bga = config.bga_pad_nets.contains(net_name);
-                    let effective_cost_model = match (is_n_side, is_p_side, is_bga) {
-                        (true, _, true) => &diff_pair_n_bga_cost_model,
-                        (true, _, false) => &diff_pair_n_cost_model,
-                        (_, true, true) => &diff_pair_bga_cost_model,
-                        (_, true, false) => &diff_pair_cost_model,
-                        (_, _, true) => &bga_cost_model,
-                        _ => &config.cost_model,
+                    // Cost-model selection. Two layer-assignment heuristic
+                    // experiments tried and reverted:
+                    // (1) Penalise F.Cu for diff pairs: 0/24/8 -> 0/44/13
+                    //     (broke BGA fanouts that need F.Cu microvias).
+                    // (2) Discount In1.Cu for diff pairs: 0/24/8 -> 0/26/13
+                    //     (didn't actually shift routes — the In1->B blind
+                    //     via cost outweighs the per-cell trace discount,
+                    //     so A* still escapes to B.Cu for long runs).
+                    // Diagnostic: actual emitted geometry already does
+                    // multi-via hop-overs freely (16 signal nets have
+                    // >=3 vias), so layer hopping is NOT the bottleneck;
+                    // every path through middle-board congestion is
+                    // genuinely full and per-net layer cost knobs can't
+                    // fix that. The diff_pair_cost_model is constructed
+                    // above and remains available for region-aware future
+                    // work; not selected here.
+                    let _suppress_unused = &diff_pair_cost_model;
+                    let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
+                        &bga_cost_model
+                    } else {
+                        &config.cost_model
                     };
                     let pair_reference_bias = if diff_pair_coupling_enabled {
                         diff_pair_gap
