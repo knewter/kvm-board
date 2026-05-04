@@ -210,6 +210,22 @@ negative = ["CSI_D0N", "CSI_D1N", "CSI_CKN"]
 # positive = ["DDC_SCL", "I2C_SCL"]
 # negative = ["DDC_SDA", "I2C_SDA"]
 
+# ── Typed routing constraints (consumed by the Rust router) ─────
+# Tier-2 split-layer diff-pair escape: P prefers In1.Cu (long-traversal
+# inner channel, current behavior), N prefers F.Cu (escape layer, top).
+# The two sides of a pair want different layers so they stop competing
+# for the same In1.Cu corridor at U5's fine-pitch BGA. The pair becomes
+# uncoupled at the escape, which is acceptable for HDMI TMDS at 1.65 Gb/s
+# (mid-band; long re-coupled traversal dominates the impedance budget).
+# B.Cu was considered for N but B.Cu requires F.Cu→B.Cu thru-hole vias
+# that don't fit fine-pitch BGA pads; F.Cu keeps N on top with no via.
+[routing_constraints.layer_assignment]
+auto_assign = true
+diff_pair_inner_layer = "In1.Cu"
+diff_pair_inner_discount = 0.7
+diff_pair_n_layer_override = "F.Cu"
+diff_pair_n_layer_discount = 0.7
+
 # ── Routing Pipeline ────────────────────────────────────────────
 
 [routing.defaults]

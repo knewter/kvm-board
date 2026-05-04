@@ -448,6 +448,7 @@ rotation = 90.0
             placement: None,
             routing: None,
             violations: Vec::new(),
+            routing_constraints: None,
         };
 
         load_constraints(&mut design, &path).unwrap();
