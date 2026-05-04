@@ -849,18 +849,21 @@ mod tests {
                 width: 4.0,
                 height: 4.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
             Component {
                 ref_name: "U2".into(),
                 width: 1.0,
                 height: 1.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
             Component {
                 ref_name: "U3".into(),
                 width: 1.0,
                 height: 1.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
         ];
         let netlist = Netlist {
@@ -899,6 +902,7 @@ mod tests {
             net_weights: None,
             rotation_hints: HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let output = PlacerOutput {
             positions: vec![(5.0, 5.0), (15.0, 5.0), (25.0, 5.0)],
@@ -927,12 +931,14 @@ mod tests {
                 width: 4.0,
                 height: 4.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
             Component {
                 ref_name: "U2".into(),
                 width: 1.0,
                 height: 1.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
         ];
         let netlist = Netlist {
@@ -966,6 +972,7 @@ mod tests {
             net_weights: None,
             rotation_hints: HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let output = PlacerOutput {
             positions: vec![(5.0, 5.0), (25.0, 25.0)],
@@ -1426,12 +1433,14 @@ mod tests {
                     width: 10.0,
                     height: 4.0,
                     fixed: true,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
                 Component {
                     ref_name: "hdmi.U5".into(),
                     width: 4.0,
                     height: 4.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
             ],
             netlist: Netlist { nets: vec![] },
@@ -1444,6 +1453,7 @@ mod tests {
             net_weights: None,
             rotation_hints: HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let output = PlacerOutput {
             positions: vec![(24.0, 5.8), (38.5, 48.3)],
@@ -1482,12 +1492,14 @@ mod tests {
                     width: 10.0,
                     height: 4.0,
                     fixed: true,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
                 Component {
                     ref_name: "hdmi.U5".into(),
                     width: 4.0,
                     height: 4.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
             ],
             netlist: Netlist {
@@ -1516,6 +1528,7 @@ mod tests {
             net_weights: None,
             rotation_hints: HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let output = PlacerOutput {
             positions: vec![(24.0, 5.8), (38.5, 48.3)],
@@ -1558,12 +1571,14 @@ mod tests {
                     width: 10.0,
                     height: 4.0,
                     fixed: true,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
                 Component {
                     ref_name: "hdmi.U5".into(),
                     width: 4.0,
                     height: 4.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
             ],
             netlist: Netlist {
@@ -1624,6 +1639,7 @@ mod tests {
             net_weights: None,
             rotation_hints: HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let output = PlacerOutput {
             positions: vec![(24.0, 5.8), (38.5, 48.3)],
@@ -1663,12 +1679,14 @@ mod tests {
                     width: 4.0,
                     height: 4.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
                 Component {
                     ref_name: "hdmi.R4".into(),
                     width: 2.0,
                     height: 1.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
             ],
             netlist: Netlist {
@@ -1697,6 +1715,7 @@ mod tests {
             net_weights: None,
             rotation_hints: HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let output = PlacerOutput {
             positions: vec![(38.5, 48.3), (43.0, 50.0)],

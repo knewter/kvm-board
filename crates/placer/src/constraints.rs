@@ -180,6 +180,7 @@ mod tests {
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         }
     }
 
@@ -204,6 +205,7 @@ mod tests {
             width: 20.0,
             height: 5.0,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         }]);
         let mut output = make_output(vec![(60.0, 46.0)]);
 
@@ -229,6 +231,7 @@ mod tests {
             width: 8.0,
             height: 6.0,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         }]);
         let mut output = make_output(vec![(50.0, 50.0)]);
 
@@ -267,12 +270,14 @@ mod tests {
                 width: 10.0,
                 height: 10.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
             Component {
                 ref_name: "U2".into(),
                 width: 10.0,
                 height: 10.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
         ]);
         // Place 60mm apart on X

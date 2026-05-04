@@ -528,6 +528,7 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::RotationConstraint;
 
     #[test]
     fn no_overlap_is_noop() {
@@ -540,12 +541,14 @@ mod tests {
                     width: 10.0,
                     height: 10.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
                 Component {
                     ref_name: "U2".into(),
                     width: 10.0,
                     height: 10.0,
                     fixed: false,
+                    rotation_constraint: RotationConstraint::default_orthogonal(),
                 },
             ],
             netlist: Default::default(),
@@ -558,6 +561,7 @@ mod tests {
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         let mut output = PlacerOutput {
             positions: vec![(20.0, 50.0), (80.0, 50.0)],
@@ -585,6 +589,7 @@ mod tests {
                 width: 4.0,
                 height: 2.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             }],
             netlist: Default::default(),
             near_pairs: vec![],
@@ -601,6 +606,7 @@ mod tests {
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         };
         // Place R1 right inside the exclusion zone
         let mut output = PlacerOutput {

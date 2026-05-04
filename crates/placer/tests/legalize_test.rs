@@ -16,6 +16,7 @@ fn make_input(components: Vec<Component>, board_w: f64, board_h: f64) -> PlacerI
         net_weights: None,
         rotation_hints: std::collections::HashMap::new(),
         routing_failure_heatmap: None,
+        default_rotation_constraint: RotationConstraint::default_orthogonal(),
     }
 }
 
@@ -43,12 +44,14 @@ fn legalize_resolves_overlapping_pair() {
                 width: 10.0,
                 height: 10.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
             Component {
                 ref_name: "U2".into(),
                 width: 10.0,
                 height: 10.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
         ],
         120.0,
@@ -90,12 +93,14 @@ fn legalize_respects_fixed() {
                 width: 10.0,
                 height: 10.0,
                 fixed: true,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
             Component {
                 ref_name: "U1".into(),
                 width: 10.0,
                 height: 10.0,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             },
         ],
         120.0,

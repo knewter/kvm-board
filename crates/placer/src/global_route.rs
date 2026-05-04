@@ -195,7 +195,7 @@ fn cells_on_segment(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{Component, NetPins, Netlist, PinInfo};
+    use crate::types::{Component, NetPins, Netlist, PinInfo, RotationConstraint};
 
     fn make_input(comps: &[(f64, f64, f64, f64)], nets: &[Vec<usize>]) -> PlacerInput {
         let components: Vec<Component> = comps
@@ -206,6 +206,7 @@ mod tests {
                 width: w,
                 height: h,
                 fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
             })
             .collect();
         let netlist = Netlist {
@@ -239,6 +240,7 @@ mod tests {
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
         }
     }
 

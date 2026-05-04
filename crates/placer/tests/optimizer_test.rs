@@ -1,6 +1,6 @@
 use pcb_placer::config::PlacerConfig;
 use pcb_placer::optimizer::place;
-use pcb_placer::types::{Component, NetPins, Netlist, PinInfo, PlacerInput};
+use pcb_placer::types::{Component, NetPins, Netlist, PinInfo, PlacerInput, RotationConstraint};
 
 fn make_4_component_input() -> PlacerInput {
     // 4 components on a 40mm x 30mm board, 2 nets connecting them
@@ -10,24 +10,28 @@ fn make_4_component_input() -> PlacerInput {
             width: 5.0,
             height: 5.0,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         },
         Component {
             ref_name: "U2".into(),
             width: 4.0,
             height: 3.0,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         },
         Component {
             ref_name: "C1".into(),
             width: 2.0,
             height: 1.0,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         },
         Component {
             ref_name: "R1".into(),
             width: 2.0,
             height: 1.0,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         },
     ];
 
@@ -85,6 +89,7 @@ fn make_4_component_input() -> PlacerInput {
         net_weights: None,
         rotation_hints: std::collections::HashMap::new(),
         routing_failure_heatmap: None,
+        default_rotation_constraint: RotationConstraint::default_orthogonal(),
     }
 }
 

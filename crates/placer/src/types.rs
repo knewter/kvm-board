@@ -4,6 +4,10 @@ pub struct Component {
     pub width: f64,  // mm
     pub height: f64, // mm
     pub fixed: bool,
+    /// Rotation constraint for this component. Default: orthogonal
+    /// 90° snap. Set explicitly via TOML or via edge-connector
+    /// constraint logic in pcb_io.rs.
+    pub rotation_constraint: RotationConstraint,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +66,12 @@ pub struct PlacerInput {
     /// `None` (or empty) on the first round and on `pipeline:zero`
     /// where there's no prior round to feed back from.
     pub routing_failure_heatmap: Option<Vec<Vec<f64>>>,
+    /// Board-level default rotation constraint, applied to any
+    /// component whose `rotation_constraint` was not explicitly set.
+    /// `pcb_io.rs::build_placer_input` populates this from
+    /// `[board].default_rotation` in the design TOML, falling back to
+    /// `RotationConstraint::default_orthogonal()`.
+    pub default_rotation_constraint: RotationConstraint,
 }
 
 #[derive(Debug, Clone)]

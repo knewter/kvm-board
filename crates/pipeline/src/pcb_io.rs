@@ -7,7 +7,7 @@ use std::process::Command;
 use designgraph::DesignGraph;
 use pcb_placer::constraints::{ConstraintSet, EdgeConstraint, ModulePairConstraint, Side};
 use pcb_placer::types::{
-    Component as PlacerComponent, NetPins, Netlist, PinInfo, PlacerInput, Rect,
+    Component as PlacerComponent, NetPins, Netlist, PinInfo, PlacerInput, Rect, RotationConstraint,
 };
 
 /// Real footprint bounding box extracted from a finalized PCB.
@@ -407,6 +407,7 @@ pub fn build_placer_input(
             width: w,
             height: h,
             fixed: false,
+            rotation_constraint: RotationConstraint::default_orthogonal(),
         });
 
         if is_bga {
@@ -916,6 +917,7 @@ pub fn build_placer_input(
         net_weights: None,
         rotation_hints: HashMap::new(),
         routing_failure_heatmap: None,
+        default_rotation_constraint: RotationConstraint::default_orthogonal(),
     };
 
     (input, constraint_set, fixed_rotations)
