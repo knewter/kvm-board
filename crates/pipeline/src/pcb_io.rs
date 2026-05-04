@@ -408,9 +408,9 @@ pub fn build_placer_input(
         // plateau at column 2. Hardcoded path until rotation Task 7 (TOML schema)
         // lands. Set FORCE_U5_ROTATION=45 to enable.
         let bare = comp.ref_.rfind('.').map(|p| &comp.ref_[p + 1..]).unwrap_or(comp.ref_.as_str());
-        let env_force = std::env::var("FORCE_U5_ROTATION").ok();
-        let rot_constraint = if bare == "U5" && env_force.as_deref() == Some("45") {
-            eprintln!("[debug] U5 forced to Fixed(45.0) via FORCE_U5_ROTATION (ref={})", comp.ref_);
+        let rot_constraint = if bare == "U5"
+            && std::env::var("FORCE_U5_ROTATION").ok().as_deref() == Some("45")
+        {
             RotationConstraint::Fixed(45.0)
         } else {
             RotationConstraint::default_orthogonal()
