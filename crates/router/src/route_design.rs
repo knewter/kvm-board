@@ -1000,6 +1000,7 @@ pub fn route_design_v2_with_debug(
     result.vias.splice(0..0, fanout_via_results);
     let config = &routing_config;
     result.canonicalize_vias(config);
+    result.dedup_vias_against_pth_and_clusters(config);
     result.refresh_fragment_index(config);
 
     // 3b. Pre-power_vias sweep: clean the obstacle view before power_vias
@@ -1085,6 +1086,7 @@ pub fn route_design_v2_with_debug(
         result.vias.extend(pv.vias);
         result.routes.extend(pv.stubs);
         result.canonicalize_vias(config);
+        result.dedup_vias_against_pth_and_clusters(config);
         eprintln!(
             "  Power vias: {} added ({} total)",
             result.vias.len() - before,
@@ -1642,6 +1644,7 @@ pub fn route_design_v2_with_debug(
     // same-net padstacks become a single layer-spanning via instead of a
     // co-located-hole DRC violation.
     result.canonicalize_vias(config);
+    result.dedup_vias_against_pth_and_clusters(config);
     result.refresh_fragment_index(config);
 
     // Defense-in-depth: scan every net's emitted segments and ensure each
@@ -1662,6 +1665,7 @@ pub fn route_design_v2_with_debug(
         // Re-canonicalize in case the new vias span the same physical
         // layer pair as an existing one (different padstack idx).
         result.canonicalize_vias(config);
+        result.dedup_vias_against_pth_and_clusters(config);
         result.refresh_fragment_index(config);
     }
 

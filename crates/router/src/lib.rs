@@ -31,4 +31,5 @@ pub mod routing_result;
 pub mod routing_types;
 pub mod spatial;
 pub mod vg_3d;
+pub mod via_dedup;
 pub mod via_utils;

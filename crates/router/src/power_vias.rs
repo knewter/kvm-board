@@ -961,8 +961,7 @@ fn place_power_vias_bounded_with_access_plan_options(
     fn xy_key(x: f64, y: f64) -> (i64, i64) {
         ((x * 20.0).round() as i64, (y * 20.0).round() as i64)
     }
-    let mut pth_xys_by_net: HashMap<String, std::collections::HashSet<(i64, i64)>> =
-        HashMap::new();
+    let mut pth_xys_by_net: HashMap<String, std::collections::HashSet<(i64, i64)>> = HashMap::new();
     for (net, pads) in &pad_positions_sorted {
         let real_net: String = if let Some(stripped) = net.strip_prefix("__pad_obstacle__") {
             stripped.to_string()

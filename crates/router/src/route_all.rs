@@ -2808,6 +2808,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
     };
     result.canonicalize_vias(config);
+    result.dedup_vias_against_pth_and_clusters(config);
     result.refresh_fragment_index(config);
     result.rebuild_blocker_oracle_from_failures();
     result

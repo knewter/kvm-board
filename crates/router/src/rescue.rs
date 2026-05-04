@@ -2193,6 +2193,7 @@ pub(crate) fn try_pin_access_v3_pair_blocker_transaction(
                     && post_score < pre_score
                 {
                     pair_txn.canonicalize_vias(config);
+                    pair_txn.dedup_vias_against_pth_and_clusters(config);
                     pair_txn.refresh_fragment_index(config);
                     eprintln!(
                         "  pin-access v3 pair: {} recovered with partner {} after moving {:?} via ({:.3},{:.3}) + ({:.3},{:.3}) (score {} -> {})",
@@ -2795,6 +2796,7 @@ pub(crate) fn try_pin_access_v3_blocker_transaction(
                     && board_acceptance.score < pre_board_acceptance.score
                 {
                     txn.canonicalize_vias(config);
+                    txn.dedup_vias_against_pth_and_clusters(config);
                     txn.refresh_fragment_index(config);
                     txn.blocker_oracle = learned_oracle.clone();
                     if skipped_duplicate_transactions > 0 || skipped_failed_rebuilds > 0 {
@@ -3106,6 +3108,7 @@ pub(crate) fn run_pin_access_v3_rescue(
 
     if rescued > 0 {
         result.canonicalize_vias(config);
+        result.dedup_vias_against_pth_and_clusters(config);
         result.refresh_fragment_index(config);
         eprintln!("  pin-access v3: rescued {} net(s)", rescued);
     }

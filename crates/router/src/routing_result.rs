@@ -14,6 +14,27 @@ impl RoutingResult {
         self.vias = canonicalize_via_results(std::mem::take(&mut self.vias), config);
     }
 
+    /// Drop emitted vias that conflict with same-net structures already on
+    /// the board, namely:
+    ///
+    ///   1. **PTH pads of the same net**: a through-hole pin already drills
+    ///      the entire stackup, so any blind/through via stacked on top
+    ///      duplicates the hole and trips DRC `holes_co_located`. The
+    ///      net's connectivity is preserved by the PTH itself.
+    ///   2. **Same-net vias too close to drill** (Phase 2): two same-net
+    ///      vias whose hole edges are within 0.25 mm trigger DRC
+    ///      `hole_to_hole`. We retain the first one seen and drop later
+    ///      duplicates — the surviving via still provides the layer
+    ///      transition for either site (they're on the same net).
+    ///
+    /// Mirror of the dedup that `power_vias.rs` already does inline before
+    /// emitting power vias; this pass catches the OTHER emission paths
+    /// (signal A* path, BGA fanout, rescue, ripup, etc.) by filtering at
+    /// the result chokepoint. See `via_dedup` module for primitives.
+    pub(crate) fn dedup_vias_against_pth_and_clusters(&mut self, config: &RoutingConfig) {
+        self.vias = crate::via_dedup::filter_vias(std::mem::take(&mut self.vias), config);
+    }
+
     pub(crate) fn push_failure_record(
         &mut self,
         net_name: impl Into<String>,
