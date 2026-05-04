@@ -246,6 +246,94 @@ fn compute_bga_center(
     }
 }
 
+/// Compute the bounding box of all BGA balls (small F.Cu pads) across all
+/// BGA nets. Returns Some((xmin, ymin, xmax, ymax)) when at least one ball
+/// exists, otherwise None.
+///
+/// Used to classify each ball in a pair as "inner-column" or
+/// "outer-column" relative to its nearest bbox edge — see
+/// `is_inner_column_relative`.
+fn compute_bga_bbox(
+    pad_positions: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    bga_pad_nets: &std::collections::HashSet<String>,
+) -> Option<(f64, f64, f64, f64)> {
+    let mut xmin = f64::INFINITY;
+    let mut ymin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    let mut found = false;
+    let mut bga_sorted: Vec<&String> = bga_pad_nets.iter().collect();
+    bga_sorted.sort();
+    for net in bga_sorted {
+        if let Some(pads) = pad_positions.get(net.as_str()) {
+            for &(x, y, hw, hh, layer, _, _) in pads {
+                // BGA-ball detection mirrors callers: F.Cu, small (<=0.20mm)
+                // square-ish pads.
+                if layer == 0 && hw <= 0.20 && hh <= 0.20 && (hw - hh).abs() < 0.05 {
+                    if x < xmin {
+                        xmin = x;
+                    }
+                    if y < ymin {
+                        ymin = y;
+                    }
+                    if x > xmax {
+                        xmax = x;
+                    }
+                    if y > ymax {
+                        ymax = y;
+                    }
+                    found = true;
+                }
+            }
+        }
+    }
+    if found {
+        Some((xmin, ymin, xmax, ymax))
+    } else {
+        None
+    }
+}
+
+/// Classify `my_ball` as inner-column relative to `partner_ball` for the
+/// given BGA bbox. The "column" here is the escape direction implied by the
+/// ball's nearest bbox edge: a ball whose partner is closer to the same
+/// edge has the partner blocking the shallow inner-layer escape lane, so
+/// `my_ball` should escape on a deeper layer to bypass the threading
+/// problem.
+///
+/// Returns true iff `partner_ball`'s perpendicular distance to `my_ball`'s
+/// nearest edge is strictly less than `my_ball`'s own distance to that
+/// edge. False on equal distances or when partner is farther from the
+/// edge.
+fn is_inner_column_relative(
+    my_ball: (f64, f64),
+    partner_ball: (f64, f64),
+    bbox: (f64, f64, f64, f64),
+) -> bool {
+    let (xmin, ymin, xmax, ymax) = bbox;
+    // Perpendicular distances from my_ball to each of the four edges.
+    let d_w = (my_ball.0 - xmin).abs();
+    let d_e = (xmax - my_ball.0).abs();
+    let d_s = (my_ball.1 - ymin).abs();
+    let d_n = (ymax - my_ball.1).abs();
+    // Pick the smallest — this is the escape direction my_ball would pick.
+    // Ordering ties consistently: W, E, S, N (deterministic).
+    let (my_d, partner_d) = {
+        let mut best: (f64, f64) = (d_w, (partner_ball.0 - xmin).abs());
+        if d_e < best.0 {
+            best = (d_e, (xmax - partner_ball.0).abs());
+        }
+        if d_s < best.0 {
+            best = (d_s, (partner_ball.1 - ymin).abs());
+        }
+        if d_n < best.0 {
+            best = (d_n, (ymax - partner_ball.1).abs());
+        }
+        best
+    };
+    partner_d < my_d
+}
+
 /// Distance of the closest BGA pad of a net from the BGA center.
 fn bga_net_distance_from_center(
     net: &str,
@@ -387,6 +475,7 @@ fn try_pair_escape(
     obstacles: &mut LayeredObstacles,
     stackup: &Stackup,
     target_layers: &[(u8, usize)],
+    bga_bbox: Option<(f64, f64, f64, f64)>,
     trace_width: f64,
     f_cu: u8,
     result: &mut BgaFanoutResult,
@@ -442,37 +531,118 @@ fn try_pair_escape(
         None => all_dirs.to_vec(),
     };
 
+    // 4b. Inner-column classification (generic, geometric — no hardcoded
+    // layers/nets). For each ball, find its nearest BGA-bbox edge; if the
+    // partner is closer to that same edge, the partner's escape lane
+    // blocks ours on the shallow inner layer. Such "inner-column" balls
+    // benefit from escaping on the DEEPEST available target layer (a
+    // through-via at BGA pitch when the catalog provides one), bypassing
+    // the lane-threading problem entirely. In a typical inner-vs-outer
+    // BGA-edge config exactly one of the two will be inner-column.
+    let (p_inner, n_inner) = match bga_bbox {
+        Some(b) => (
+            is_inner_column_relative(*p_ball, *n_ball, b),
+            is_inner_column_relative(*n_ball, *p_ball, b),
+        ),
+        None => (false, false),
+    };
+
+    // Build per-pad target-layer iteration order: inner-column pads try
+    // the DEEPEST entry first (target_layers is sorted ascending, so
+    // last is deepest); outer-column pads keep the shallow-first order.
+    let p_layer_order: Vec<(u8, usize)> = if p_inner {
+        target_layers.iter().rev().copied().collect()
+    } else {
+        target_layers.to_vec()
+    };
+    let n_layer_order: Vec<(u8, usize)> = if n_inner {
+        target_layers.iter().rev().copied().collect()
+    } else {
+        target_layers.to_vec()
+    };
+
+    // Build candidate (p_layer, n_layer) pair list. When neither pad is
+    // inner-column the candidate list collapses to the original symmetric
+    // shallow-first iteration. When one is inner-column, the asymmetric
+    // (deep, shallow) or (shallow, deep) pair leads, then symmetric
+    // fallbacks follow.
+    let mut pair_candidates: Vec<((u8, usize), (u8, usize))> = Vec::new();
+    let mut seen: std::collections::HashSet<((u8, usize), (u8, usize))> =
+        std::collections::HashSet::new();
+    if p_inner != n_inner {
+        // Asymmetric leader: each pad's preferred (first) layer.
+        if let (Some(&pl), Some(&nl)) = (p_layer_order.first(), n_layer_order.first()) {
+            if pl != nl {
+                pair_candidates.push((pl, nl));
+                seen.insert((pl, nl));
+            }
+        }
+    }
+    // Symmetric fallbacks (and primary path when neither is inner): both
+    // pads on the same target layer, shallow-to-deep.
+    for &tl in target_layers {
+        let pair = (tl, tl);
+        if seen.insert(pair) {
+            pair_candidates.push(pair);
+        }
+    }
+
     // 5. POFV-at-each-ball first: if both vias fit at the ball centers,
     // emit a pair of zero-length stubs. This is the cheapest escape for
     // interior BGA balls where lateral escape is geometrically impossible
     // (neighboring balls' keepouts surround each ball). Because both
     // halves land at their own ball centers, parallel diff-pair geometry
     // is preserved by construction (ball pitch ≡ pair spacing).
-    for &(target_layer, padstack_idx) in target_layers {
-        let via_ps = &stackup.padstacks[padstack_idx];
-        let p_fits = obstacles.via_fits_at(p_ball.0, p_ball.1, via_ps, Some(p_net));
-        let n_fits = obstacles.via_fits_at(n_ball.0, n_ball.1, via_ps, Some(n_net));
+    for &((p_target_layer, p_padstack_idx), (n_target_layer, n_padstack_idx)) in &pair_candidates {
+        let p_via_ps = &stackup.padstacks[p_padstack_idx];
+        let n_via_ps = &stackup.padstacks[n_padstack_idx];
+        let p_fits = obstacles.via_fits_at(p_ball.0, p_ball.1, p_via_ps, Some(p_net));
+        let n_fits = obstacles.via_fits_at(n_ball.0, n_ball.1, n_via_ps, Some(n_net));
         if p_fits && n_fits {
-            let (p_stacked, n_stacked) = detect_pair_stacked_microvias(
-                stackup,
-                obstacles,
-                target_layer,
-                *p_ball,
-                p_net,
-                *n_ball,
-                n_net,
-            );
+            // Stacked-microvia detection. For symmetric pairs use the
+            // pair helper (cross-conflict pre-check between p and n
+            // stacks). For asymmetric pairs the stacks start on different
+            // inner_layers so we detect each independently.
+            let (p_stacked, n_stacked) = if p_target_layer == n_target_layer {
+                detect_pair_stacked_microvias(
+                    stackup,
+                    obstacles,
+                    p_target_layer,
+                    *p_ball,
+                    p_net,
+                    *n_ball,
+                    n_net,
+                )
+            } else {
+                let p_raw = detect_stacked_microvia(
+                    stackup,
+                    obstacles,
+                    p_target_layer,
+                    p_ball.0,
+                    p_ball.1,
+                    p_net,
+                );
+                let n_raw = detect_stacked_microvia(
+                    stackup,
+                    obstacles,
+                    n_target_layer,
+                    n_ball.0,
+                    n_ball.1,
+                    n_net,
+                );
+                (p_raw.0.zip(p_raw.1), n_raw.0.zip(n_raw.1))
+            };
             eprintln!(
-                "  pair-escape POFV: {} / {} L{} (via-in-pad at both balls)",
-                p_net, n_net, target_layer
+                "  pair-escape POFV: {} L{} / {} L{} (via-in-pad at both balls; p_inner={} n_inner={})",
+                p_net, p_target_layer, n_net, n_target_layer, p_inner, n_inner
             );
             result.escapes.push(BgaEscape {
                 net_name: p_net.to_string(),
                 pad_position: *p_ball,
                 escape_position: *p_ball,
                 fanout_layer: f_cu,
-                inner_layer: target_layer,
-                via_padstack_idx: padstack_idx as u32,
+                inner_layer: p_target_layer,
+                via_padstack_idx: p_padstack_idx as u32,
                 mid_point: None,
                 stacked_to_layer: p_stacked.map(|(to, _)| to),
                 stacked_via_padstack_idx: p_stacked.map(|(_, idx)| idx),
@@ -482,29 +652,33 @@ fn try_pair_escape(
                 pad_position: *n_ball,
                 escape_position: *n_ball,
                 fanout_layer: f_cu,
-                inner_layer: target_layer,
-                via_padstack_idx: padstack_idx as u32,
+                inner_layer: n_target_layer,
+                via_padstack_idx: n_padstack_idx as u32,
                 mid_point: None,
                 stacked_to_layer: n_stacked.map(|(to, _)| to),
                 stacked_via_padstack_idx: n_stacked.map(|(_, idx)| idx),
             });
-            let via_half = via_ps.pad_diameter / 2.0;
-            for l in [f_cu, target_layer] {
+            let p_via_half = p_via_ps.pad_diameter / 2.0;
+            let n_via_half = n_via_ps.pad_diameter / 2.0;
+            // Each pad's via stub spans F.Cu + its own target_layer.
+            for &l in &[f_cu, p_target_layer] {
                 obstacles.push(Obstacle::from_pad(
                     p_ball.0,
                     p_ball.1,
-                    via_half,
-                    via_half,
-                    via_ps.clearance,
+                    p_via_half,
+                    p_via_half,
+                    p_via_ps.clearance,
                     p_net,
                     l,
                 ));
+            }
+            for &l in &[f_cu, n_target_layer] {
                 obstacles.push(Obstacle::from_pad(
                     n_ball.0,
                     n_ball.1,
-                    via_half,
-                    via_half,
-                    via_ps.clearance,
+                    n_via_half,
+                    n_via_half,
+                    n_via_ps.clearance,
                     n_net,
                     l,
                 ));
@@ -522,19 +696,22 @@ fn try_pair_escape(
     let _ = gap;
     const FANOUT_DISTANCES: [f64; 9] = [0.4, 0.7, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0];
 
-    for &(target_layer, padstack_idx) in target_layers {
-        let via_ps = &stackup.padstacks[padstack_idx];
+    for &((p_target_layer, p_padstack_idx), (n_target_layer, n_padstack_idx)) in &pair_candidates {
+        let p_via_ps = &stackup.padstacks[p_padstack_idx];
+        let n_via_ps = &stackup.padstacks[n_padstack_idx];
 
         for &dir in &dir_priority {
             for &dist in &FANOUT_DISTANCES {
                 let p_esc = (p_ball.0 + dir.0 * dist, p_ball.1 + dir.1 * dist);
                 let n_esc = (n_ball.0 + dir.0 * dist, n_ball.1 + dir.1 * dist);
 
-                // Both vias must fit at their escape points.
-                if !obstacles.via_fits_at(p_esc.0, p_esc.1, via_ps, Some(p_net)) {
+                // Both vias must fit at their escape points (with their
+                // own per-pad padstack — asymmetric when one pad is
+                // inner-column relative to the BGA bbox).
+                if !obstacles.via_fits_at(p_esc.0, p_esc.1, p_via_ps, Some(p_net)) {
                     continue;
                 }
-                if !obstacles.via_fits_at(n_esc.0, n_esc.1, via_ps, Some(n_net)) {
+                if !obstacles.via_fits_at(n_esc.0, n_esc.1, n_via_ps, Some(n_net)) {
                     continue;
                 }
                 // Both stubs must clear.
@@ -558,20 +735,44 @@ fn try_pair_escape(
                 ) {
                     continue;
                 }
-                let (p_stacked, n_stacked) = detect_pair_stacked_microvias(
-                    stackup,
-                    obstacles,
-                    target_layer,
-                    p_esc,
-                    p_net,
-                    n_esc,
-                    n_net,
-                );
+                // Stacked-microvia detection. Symmetric pairs use the
+                // pair helper (cross-conflict pre-check between p and n
+                // stacks); asymmetric pairs detect independently because
+                // each stack starts on a different inner_layer.
+                let (p_stacked, n_stacked) = if p_target_layer == n_target_layer {
+                    detect_pair_stacked_microvias(
+                        stackup,
+                        obstacles,
+                        p_target_layer,
+                        p_esc,
+                        p_net,
+                        n_esc,
+                        n_net,
+                    )
+                } else {
+                    let p_raw = detect_stacked_microvia(
+                        stackup,
+                        obstacles,
+                        p_target_layer,
+                        p_esc.0,
+                        p_esc.1,
+                        p_net,
+                    );
+                    let n_raw = detect_stacked_microvia(
+                        stackup,
+                        obstacles,
+                        n_target_layer,
+                        n_esc.0,
+                        n_esc.1,
+                        n_net,
+                    );
+                    (p_raw.0.zip(p_raw.1), n_raw.0.zip(n_raw.1))
+                };
 
                 // SUCCESS — commit both escapes atomically.
                 eprintln!(
-                    "  pair-escape: {} / {} direction=({:.2},{:.2}) dist={:.2} L{}",
-                    p_net, n_net, dir.0, dir.1, dist, target_layer
+                    "  pair-escape: {} L{} / {} L{} direction=({:.2},{:.2}) dist={:.2} (p_inner={} n_inner={})",
+                    p_net, p_target_layer, n_net, n_target_layer, dir.0, dir.1, dist, p_inner, n_inner
                 );
 
                 result.escapes.push(BgaEscape {
@@ -579,8 +780,8 @@ fn try_pair_escape(
                     pad_position: *p_ball,
                     escape_position: p_esc,
                     fanout_layer: f_cu,
-                    inner_layer: target_layer,
-                    via_padstack_idx: padstack_idx as u32,
+                    inner_layer: p_target_layer,
+                    via_padstack_idx: p_padstack_idx as u32,
                     mid_point: None,
                     stacked_to_layer: p_stacked.map(|(to, _)| to),
                     stacked_via_padstack_idx: p_stacked.map(|(_, idx)| idx),
@@ -590,8 +791,8 @@ fn try_pair_escape(
                     pad_position: *n_ball,
                     escape_position: n_esc,
                     fanout_layer: f_cu,
-                    inner_layer: target_layer,
-                    via_padstack_idx: padstack_idx as u32,
+                    inner_layer: n_target_layer,
+                    via_padstack_idx: n_padstack_idx as u32,
                     mid_point: None,
                     stacked_to_layer: n_stacked.map(|(to, _)| to),
                     stacked_via_padstack_idx: n_stacked.map(|(_, idx)| idx),
@@ -604,23 +805,26 @@ fn try_pair_escape(
                 obstacles.push(Obstacle::from_segment(
                     n_ball.0, n_ball.1, n_esc.0, n_esc.1, stub_half, n_net, f_cu,
                 ));
-                let via_half = via_ps.pad_diameter / 2.0;
-                for l in [f_cu, target_layer] {
+                let p_via_half = p_via_ps.pad_diameter / 2.0;
+                let n_via_half = n_via_ps.pad_diameter / 2.0;
+                for &l in &[f_cu, p_target_layer] {
                     obstacles.push(Obstacle::from_pad(
                         p_esc.0,
                         p_esc.1,
-                        via_half,
-                        via_half,
-                        via_ps.clearance,
+                        p_via_half,
+                        p_via_half,
+                        p_via_ps.clearance,
                         p_net,
                         l,
                     ));
+                }
+                for &l in &[f_cu, n_target_layer] {
                     obstacles.push(Obstacle::from_pad(
                         n_esc.0,
                         n_esc.1,
-                        via_half,
-                        via_half,
-                        via_ps.clearance,
+                        n_via_half,
+                        n_via_half,
+                        n_via_ps.clearance,
                         n_net,
                         l,
                     ));
@@ -717,6 +921,9 @@ pub fn bga_fanout_pass(
 
     // Inside-out BGA fanout: inner balls escape first (SOTA technique).
     let bga_center = compute_bga_center(pad_positions, bga_pad_nets);
+    // Bbox over all BGA balls — used to classify each pair-escape pad as
+    // inner-column or outer-column relative to its nearest bbox edge.
+    let bga_bbox = compute_bga_bbox(pad_positions, bga_pad_nets);
     let mut nets_sorted: Vec<&String> = bga_pad_nets.iter().collect();
     nets_sorted.sort_by(|a, b| {
         let da = bga_net_distance_from_center(a, pad_positions, bga_center);
@@ -790,6 +997,7 @@ pub fn bga_fanout_pass(
                                     obstacles,
                                     stackup,
                                     &target_layers,
+                                    bga_bbox,
                                     trace_width,
                                     f_cu,
                                     &mut result,
