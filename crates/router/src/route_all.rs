@@ -323,9 +323,11 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     // microvia from the BGA pad to the inner layer; what changes is
     // whether the long traversal segment then escapes to B.Cu or stays
     // on the inner layer.
-    let diff_pair_cost_model: CostModel = {
+    // Closure: build a diff-pair cost model that discounts the named
+    // signal layer. Used both for the global default (`In1.Cu`) and for
+    // per-pair-group `prefer_layer` overrides.
+    let build_diff_pair_cm = |layer_name: &str| -> CostModel {
         let mut m = config.cost_model.clone();
-        let layer_name = &config.constraints.layer_assignment.diff_pair_inner_layer;
         let discount = config.constraints.layer_assignment.diff_pair_inner_discount;
         if config.constraints.layer_assignment.auto_assign
             && discount > 0.0
@@ -340,6 +342,18 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         }
         m
     };
+    let diff_pair_cost_model: CostModel =
+        build_diff_pair_cm(&config.constraints.layer_assignment.diff_pair_inner_layer);
+    // Per-override-layer cost models: one per unique layer in
+    // `diff_pair_layer_overrides`. Built once; selected per net at A* time
+    // based on `diff_pair_layer_overrides[net_name]`.
+    let diff_pair_override_cost_models: std::collections::HashMap<String, CostModel> = config
+        .diff_pair_layer_overrides
+        .values()
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .map(|layer| (layer.clone(), build_diff_pair_cm(layer)))
+        .collect();
 
     // Helper: convert a Route3D into RouteResult polylines (one per
     // same-layer run). Extracted so the offset-twin path can reuse it.
@@ -1271,11 +1285,24 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     // above and remains available for region-aware future
                     // work; not selected here.
                     let _suppress_unused = &diff_pair_cost_model;
-                    let effective_cost_model = if config.bga_pad_nets.contains(net_name) {
-                        &bga_cost_model
-                    } else {
-                        &config.cost_model
-                    };
+                    // Per-pair-group layer override: when a diff-pair group
+                    // declares `prefer_layer`, both P and N nets of that
+                    // group route with a cost model that discounts the
+                    // override layer instead of the global inner layer.
+                    // Conservative: only nets explicitly in the overrides
+                    // map get the override; everything else uses the
+                    // existing dispatch (bga_cost_model for BGA nets,
+                    // config.cost_model otherwise).
+                    let effective_cost_model =
+                        if let Some(layer) = config.diff_pair_layer_overrides.get(net_name) {
+                            diff_pair_override_cost_models
+                                .get(layer)
+                                .unwrap_or(&config.cost_model)
+                        } else if config.bga_pad_nets.contains(net_name) {
+                            &bga_cost_model
+                        } else {
+                            &config.cost_model
+                        };
                     let pair_reference_bias = if diff_pair_coupling_enabled {
                         diff_pair_gap
                             .get(net_name)
