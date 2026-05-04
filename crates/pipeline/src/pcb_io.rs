@@ -407,9 +407,10 @@ pub fn build_placer_input(
         // to test whether rotated escape geometry breaks the 0S/3U diff-pair-N
         // plateau at column 2. Hardcoded path until rotation Task 7 (TOML schema)
         // lands. Set FORCE_U5_ROTATION=45 to enable.
-        let rot_constraint = if comp.ref_ == "U5"
-            && std::env::var("FORCE_U5_ROTATION").ok().as_deref() == Some("45")
-        {
+        let bare = comp.ref_.rfind('.').map(|p| &comp.ref_[p + 1..]).unwrap_or(comp.ref_.as_str());
+        let env_force = std::env::var("FORCE_U5_ROTATION").ok();
+        let rot_constraint = if bare == "U5" && env_force.as_deref() == Some("45") {
+            eprintln!("[debug] U5 forced to Fixed(45.0) via FORCE_U5_ROTATION (ref={})", comp.ref_);
             RotationConstraint::Fixed(45.0)
         } else {
             RotationConstraint::default_orthogonal()
