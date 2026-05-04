@@ -363,12 +363,13 @@ fn estimate_footprint_size(footprint: &str) -> (f64, f64) {
 /// If `real_extents` is provided, footprint dimensions come from actual pad
 /// bounding boxes (extracted from a finalized PCB) instead of string heuristics.
 ///
-/// Returns (PlacerInput, ConstraintSet, fixed_rotations) where fixed_rotations
-/// maps component index → rotation in degrees for edge connectors.
+/// Returns (PlacerInput, ConstraintSet). Edge-connector / explicit-fixed
+/// rotation pinning is now stored on each `Component.rotation_constraint`
+/// as `RotationConstraint::Fixed(angle)` rather than a separate HashMap.
 pub fn build_placer_input(
     design: &DesignGraph,
     real_extents: Option<&HashMap<String, FootprintExtent>>,
-) -> (PlacerInput, ConstraintSet, HashMap<usize, f64>) {
+) -> (PlacerInput, ConstraintSet) {
     let board_w = design.board.width;
     let board_h = design.board.height;
 
@@ -494,8 +495,6 @@ pub fn build_placer_input(
     // Track which components get fixed positions (edge-snapped)
     // Map: component index → (x, y) fixed position
     let mut fixed_positions: HashMap<usize, (f64, f64)> = HashMap::new();
-    // Track fixed rotations for edge connectors (degrees)
-    let mut fixed_rotations: HashMap<usize, f64> = HashMap::new();
 
     if let Some(constraints) = &design.constraints {
         // --- Near constraints: soft force pulling ref toward target ---
@@ -531,7 +530,7 @@ pub fn build_placer_input(
                     fixed_positions.insert(idx, (fc.x, fc.y));
                     if let Some(rot) = fc.rotation {
                         if rot.abs() > 0.1 {
-                            fixed_rotations.insert(idx, rot);
+                            components[idx].rotation_constraint = RotationConstraint::Fixed(rot);
                         }
                     }
                 }
@@ -664,7 +663,7 @@ pub fn build_placer_input(
                         };
                         fixed_positions.insert(idx, pos);
                         if rot.abs() > 0.1 {
-                            fixed_rotations.insert(idx, rot);
+                            components[idx].rotation_constraint = RotationConstraint::Fixed(rot);
                         }
                         edge_constraints.push(EdgeConstraint {
                             ref_name: components[idx].ref_name.clone(),
@@ -785,7 +784,7 @@ pub fn build_placer_input(
                     );
                     fixed_positions.insert(idx, pos);
                     if rot.abs() > 0.1 {
-                        fixed_rotations.insert(idx, rot);
+                        components[idx].rotation_constraint = RotationConstraint::Fixed(rot);
                     }
                     edge_constraints.push(EdgeConstraint {
                         ref_name: components[idx].ref_name.clone(),
@@ -920,7 +919,7 @@ pub fn build_placer_input(
         default_rotation_constraint: RotationConstraint::default_orthogonal(),
     };
 
-    (input, constraint_set, fixed_rotations)
+    (input, constraint_set)
 }
 
 /// Like `edge_position` but with an additional explicit inward offset and origin offset.

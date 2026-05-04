@@ -1887,8 +1887,24 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
     // Clean up pre-placement PCB
     let _ = std::fs::remove_file(&pre_pcb);
 
-    let (mut placer_input, constraint_set, mut fixed_rotations) =
-        build_placer_input(design, extents_ref);
+    let (mut placer_input, constraint_set) = build_placer_input(design, extents_ref);
+    // Build fixed_rotations from per-component constraints. This is kept
+    // as a HashMap for the round-feedback path that overlays per-round
+    // rotation suggestions on top of constraint-pinned values. Edge-
+    // connector rotation pinning now lives on Component.rotation_constraint
+    // as RotationConstraint::Fixed(angle); see pcb_io::build_placer_input.
+    let mut fixed_rotations: std::collections::HashMap<usize, f64> = placer_input
+        .components
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, comp)| {
+            if let pcb_placer::types::RotationConstraint::Fixed(angle) = comp.rotation_constraint {
+                Some((idx, angle))
+            } else {
+                None
+            }
+        })
+        .collect();
     let mut best_score = f64::MAX;
     let mut best_round = 0;
     let mut best_drc: Option<DrcResult> = None;
