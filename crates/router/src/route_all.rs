@@ -1762,6 +1762,132 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             );
                         }
                     }
+                    // Fallback 3: deep-thru escape. The N-side of a diff pair at
+                    // a fine-pitch BGA can be unrouteable on F.Cu/In1.Cu when its
+                    // P partner has claimed the natural escape corridor. HDMID2N
+                    // empirically succeeds via a F.Cu→B.Cu thru-via at the BGA
+                    // pad followed by traversal on B.Cu (uncongested). Force that
+                    // path for any net stuck after Fallbacks 1 and 2 by explicitly
+                    // starting A* on the last signal layer (B.Cu);
+                    // route_one_net_3d will insert a thru-via at the BGA pad to
+                    // bridge from the actual F.Cu pad to B.Cu.
+                    if result.is_none() && has_escape_override {
+                        let bga_src = &pins_orig[0];
+                        let bga_pad_layer = pad_layer(bga_src);
+                        let last_signal_layer =
+                            (config.num_signal_layers as u8).saturating_sub(1);
+                        if last_signal_layer != bga_pad_layer
+                            && config.num_signal_layers >= 2
+                        {
+                            eprintln!(
+                                "    [diag] {} F.Cu fallback also failed → trying B.Cu start (layer {}) deep-thru fallback",
+                                net_name, last_signal_layer
+                            );
+                            // pass_local_suppressed already inserted by Fallback 2;
+                            // do not insert twice.
+                            let bga_src_layer = last_signal_layer;
+                            if staged_guides_enabled && guide_first_enabled {
+                                let guide_candidates = cached_branch_guides(
+                                    &mut branch_guide_cache,
+                                    net_name,
+                                    (bga_src.x, bga_src.y, bga_src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    false,
+                                    false,
+                                    &guide_base_obstacles,
+                                    &config.stackup,
+                                );
+                                if !guide_candidates.is_empty() {
+                                    guide_first_attempts += 1;
+                                    let candidate_count = guide_candidates.len();
+                                    let best_candidate = guide_candidates.first().cloned();
+                                    result = attempt_branch_guided_route(
+                                        net_name,
+                                        (bga_src.x, bga_src.y, bga_src_layer),
+                                        (tgt.x, tgt.y, tgt_layer),
+                                        &guide_candidates,
+                                        &obstacles,
+                                        &config.stackup,
+                                        effective_cost_model,
+                                        net_trace_width,
+                                        corner_inflate,
+                                        false,
+                                        false,
+                                        Some(&congestion),
+                                        p_fac,
+                                        &committed_routes_snapshot,
+                                        via_keepout_r,
+                                    );
+                                    if result.is_some() {
+                                        guide_first_successes += 1;
+                                    }
+                                    guide_records.push(serde_json::json!({
+                                        "net": net_name,
+                                        "stage": "guide-first-deep-thru",
+                                        "src": {"x": bga_src.x, "y": bga_src.y, "layer": bga_src_layer},
+                                        "tgt": {"x": tgt.x, "y": tgt.y, "layer": tgt_layer},
+                                        "candidate_count": candidate_count,
+                                        "best": best_candidate.as_ref().map(|guide| serde_json::json!({
+                                            "mode": guide.mode,
+                                            "score": guide.score,
+                                            "waypoints": guide.waypoints.iter().map(|(x, y)| {
+                                                serde_json::json!({"x": x, "y": y})
+                                            }).collect::<Vec<_>>(),
+                                        })),
+                                        "outcome": if result.is_some() { "routed" } else { "fallback-direct" },
+                                    }));
+                                }
+                            }
+                            if result.is_none() {
+                                result = route_one_net_3d_with_pair_reference(
+                                    net_name,
+                                    (bga_src.x, bga_src.y, bga_src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    false,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                    route_reference_bias,
+                                );
+                            }
+                            if result.is_none() && staged_guides_enabled {
+                                let guide_candidates = cached_branch_guides(
+                                    &mut branch_guide_cache,
+                                    net_name,
+                                    (bga_src.x, bga_src.y, bga_src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    false,
+                                    false,
+                                    &guide_base_obstacles,
+                                    &config.stackup,
+                                );
+                                result = attempt_branch_guided_route(
+                                    net_name,
+                                    (bga_src.x, bga_src.y, bga_src_layer),
+                                    (tgt.x, tgt.y, tgt_layer),
+                                    &guide_candidates,
+                                    &obstacles,
+                                    &config.stackup,
+                                    effective_cost_model,
+                                    net_trace_width,
+                                    corner_inflate,
+                                    false,
+                                    false,
+                                    Some(&congestion),
+                                    p_fac,
+                                    &committed_routes_snapshot,
+                                    via_keepout_r,
+                                );
+                            }
+                        }
+                    }
                     if result.is_none() && staged_guides_enabled && !has_escape_override {
                         let guide_candidates = cached_branch_guides(
                             &mut branch_guide_cache,
