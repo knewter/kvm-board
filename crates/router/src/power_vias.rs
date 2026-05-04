@@ -951,6 +951,44 @@ fn place_power_vias_bounded_with_access_plan_options(
     let mut radial_hits: usize = 0;
     let mut escape_then_plane_hits: usize = 0;
 
+    // Dedup state. Two checks before emitting any power via:
+    //   (a) same-net PTH pad already at this XY (within 0.05mm) — the PTH
+    //       pin already provides through-board connectivity, so a blind
+    //       via stacked on top would just trigger holes_co_located DRC.
+    //   (b) same-net power via already emitted at this XY (within 0.05mm)
+    //       — duplicates trigger hole_to_hole DRC at 0mm spacing.
+    // Rounding to 0.05mm via `(x * 20).round() as i64` keys.
+    fn xy_key(x: f64, y: f64) -> (i64, i64) {
+        ((x * 20.0).round() as i64, (y * 20.0).round() as i64)
+    }
+    let mut pth_xys_by_net: HashMap<String, std::collections::HashSet<(i64, i64)>> =
+        HashMap::new();
+    for (net, pads) in &pad_positions_sorted {
+        let real_net: String = if let Some(stripped) = net.strip_prefix("__pad_obstacle__") {
+            stripped.to_string()
+        } else {
+            (*net).clone()
+        };
+        for &(px, py, _hw, _hh, layer, _, _) in *pads {
+            if layer == 255 {
+                pth_xys_by_net
+                    .entry(real_net.clone())
+                    .or_default()
+                    .insert(xy_key(px, py));
+            }
+        }
+    }
+    // Seed emitted-via XYs with any pre-existing vias on the same real
+    // net so a power via doesn't drop on top of a routing via.
+    let mut emitted_xys_by_net: HashMap<String, std::collections::HashSet<(i64, i64)>> =
+        HashMap::new();
+    for v in existing_vias {
+        emitted_xys_by_net
+            .entry(v.net_name.clone())
+            .or_default()
+            .insert(xy_key(v.x, v.y));
+    }
+
     for (net_name, pads) in &pad_positions_sorted {
         // The Python pipeline rekeys plane-backed nets (GND, +3V3) from their
         // real net name to `__pad_obstacle__<net>` so the signal router
@@ -1159,6 +1197,24 @@ fn place_power_vias_bounded_with_access_plan_options(
                     }
 
                     if let Some((ex, ey, plane_pad_d, plane_drill, plane_layers)) = escape {
+                        // Dedup: if a same-net PTH pad already sits at the
+                        // microvia XY, the PTH already provides outer→plane
+                        // connectivity — skip the entire escape-then-plane
+                        // emission. Likewise if a prior power via on this net
+                        // already drilled this XY, don't stack another.
+                        let stage1_key = xy_key(vpx, vpy);
+                        let stage1_dup = pth_xys_by_net
+                            .get(&real_net)
+                            .map(|s| s.contains(&stage1_key))
+                            .unwrap_or(false)
+                            || emitted_xys_by_net
+                                .get(&real_net)
+                                .map(|s| s.contains(&stage1_key))
+                                .unwrap_or(false);
+                        if stage1_dup {
+                            escape_then_plane_hits += 1;
+                            continue;
+                        }
                         // Emit microvia at (vpx, vpy) — pad center if possible,
                         // or a small offset within the pad if the center was
                         // blocked by a trace clipping the pad area.
@@ -1171,6 +1227,10 @@ fn place_power_vias_bounded_with_access_plan_options(
                             micro_drill,
                             &stage1_layers,
                         );
+                        emitted_xys_by_net
+                            .entry(real_net.clone())
+                            .or_default()
+                            .insert(stage1_key);
                         circle_obs.push(Keepout {
                             x: vpx,
                             y: vpy,
@@ -1200,22 +1260,39 @@ fn place_power_vias_bounded_with_access_plan_options(
                             &inner_top,
                             micro_pad_d,
                         );
-                        // Emit plane via stack at the escape point.
-                        emit_vias_for_layers(
-                            &mut result_vias,
-                            &real_net,
-                            ex,
-                            ey,
-                            plane_pad_d,
-                            plane_drill,
-                            &plane_layers,
-                        );
-                        circle_obs.push(Keepout {
-                            x: ex,
-                            y: ey,
-                            r: plane_pad_d / 2.0,
-                            net: real_net.clone(),
-                        });
+                        // Emit plane via stack at the escape point — unless
+                        // a same-net PTH pad or prior emitted via already
+                        // drilled there.
+                        let escape_key = xy_key(ex, ey);
+                        let escape_dup = pth_xys_by_net
+                            .get(&real_net)
+                            .map(|s| s.contains(&escape_key))
+                            .unwrap_or(false)
+                            || emitted_xys_by_net
+                                .get(&real_net)
+                                .map(|s| s.contains(&escape_key))
+                                .unwrap_or(false);
+                        if !escape_dup {
+                            emit_vias_for_layers(
+                                &mut result_vias,
+                                &real_net,
+                                ex,
+                                ey,
+                                plane_pad_d,
+                                plane_drill,
+                                &plane_layers,
+                            );
+                            emitted_xys_by_net
+                                .entry(real_net.clone())
+                                .or_default()
+                                .insert(escape_key);
+                            circle_obs.push(Keepout {
+                                x: ex,
+                                y: ey,
+                                r: plane_pad_d / 2.0,
+                                net: real_net.clone(),
+                            });
+                        }
                         escape_then_plane_hits += 1;
                         continue;
                     }
@@ -1260,6 +1337,23 @@ fn place_power_vias_bounded_with_access_plan_options(
                 }
             }
             if let Some((vpx, vpy)) = in_pad_microvia_pos {
+                // Dedup: if a same-net PTH pad already provides through-board
+                // connectivity at this XY, or a prior power via on this net
+                // already drilled here, skip emission. Pad is still "placed"
+                // — counted as in-pad — because connectivity is satisfied.
+                let key = xy_key(vpx, vpy);
+                let dup = pth_xys_by_net
+                    .get(&real_net)
+                    .map(|s| s.contains(&key))
+                    .unwrap_or(false)
+                    || emitted_xys_by_net
+                        .get(&real_net)
+                        .map(|s| s.contains(&key))
+                        .unwrap_or(false);
+                if dup {
+                    microvia_in_pad_hits += 1;
+                    continue;
+                }
                 emit_vias_for_layers(
                     &mut result_vias,
                     &real_net,
@@ -1269,6 +1363,10 @@ fn place_power_vias_bounded_with_access_plan_options(
                     micro_drill,
                     &micro_layers,
                 );
+                emitted_xys_by_net
+                    .entry(real_net.clone())
+                    .or_default()
+                    .insert(key);
                 // Anchor stub on outer copper so KiCad DRC sees the
                 // via stack as connected on the outer copper layer.
                 // The stub must be long enough that KiCad's connectivity
@@ -1372,6 +1470,23 @@ fn place_power_vias_bounded_with_access_plan_options(
                             ) {
                                 continue; // try next candidate padstack or angle
                             }
+                            // Dedup: if a same-net PTH pad or a prior emitted
+                            // via on this net already drilled this XY, skip
+                            // and try a different angle/radius. Stacking a
+                            // blind via on a PTH pin or another via produces
+                            // holes_co_located / hole_to_hole DRC failures.
+                            let key = xy_key(vx, vy);
+                            let dup = pth_xys_by_net
+                                .get(&real_net)
+                                .map(|s| s.contains(&key))
+                                .unwrap_or(false)
+                                || emitted_xys_by_net
+                                    .get(&real_net)
+                                    .map(|s| s.contains(&key))
+                                    .unwrap_or(false);
+                            if dup {
+                                continue;
+                            }
                             if use_micro_stack {
                                 emit_vias_for_layers(
                                     &mut result_vias,
@@ -1392,6 +1507,10 @@ fn place_power_vias_bounded_with_access_plan_options(
                                     layers: (copper_layer.to_string(), plane_layer.clone()),
                                 });
                             }
+                            emitted_xys_by_net
+                                .entry(real_net.clone())
+                                .or_default()
+                                .insert(key);
                             // Stub trace from pad center to radial via on the
                             // outer copper layer so the via isn't "dangling".
                             emit_stub_and_obstacle(
