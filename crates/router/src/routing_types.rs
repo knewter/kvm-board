@@ -84,14 +84,12 @@ pub struct RoutingConfig {
     /// a parallel offset trace at `gap_mm`. If the offset twin collides with
     /// obstacles, falls back to normal A* routing for the N net.
     pub diff_pairs: Vec<(String, String, f64)>,
-    /// Set of P-net names belonging to diff-pair groups that have opted in
-    /// to TMDS-style polarity-invert pad swapping. When the N-side route
-    /// fails on the canonical ordering, the router may swap P↔N pad
-    /// assignments at *all* endpoints of the pair (BGA + connector) and
-    /// retry. The schematic netlist is not modified; the output PCB
-    /// records the swap via `RoutingResult::swapped_pairs` so the
-    /// finalizer can rewrite pad-net assignments. Default empty
-    /// (byte-identical to pre-feature behaviour).
+    /// Deprecated opt-in set for TMDS-style polarity-invert pad swapping.
+    /// The retry is disabled by default because it perturbed dense BGA
+    /// escapes and made the direct DRC repair path worse. It can still be
+    /// enabled for experiments with `KVM_PAD_SWAP_RETRY=1`, but must be
+    /// rebuilt around exact DRC gating and current escape reservations
+    /// before it should be used in canonical runs.
     pub pad_swap_allowed_pairs: std::collections::HashSet<String>,
     /// Per-clearance override for BGA escape nets. When Some, the BGA microvia
     /// padstack uses this tighter clearance. Default 0.09 mm.

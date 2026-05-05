@@ -927,19 +927,16 @@ pub fn route_design_v2_with_debug(
         Some(&mut suppressed_fanout_nets),
     );
 
-    // 3a. TMDS-style pad-swap retry. For diff-pair groups marked
-    // `allow_pad_swap = true` in TOML, if either side failed to route on
-    // the canonical (P-then-N) ordering, swap P↔N pad assignments at
-    // BOTH endpoints (BGA + connector) and re-route once. The TMDS lane
-    // polarity invert is signal-equivalent (firmware sets the receiver
-    // IC polarity-invert bit). If the retry doesn't strictly reduce the
-    // failure count, the swap is reverted and the original result kept.
-    //
-    // No-op when `pad_swap_allowed_pairs` is empty (default) — keeps
-    // pre-feature behaviour byte-identical for unconfigured boards.
+    // 3a. Deprecated TMDS-style pad-swap retry. Recent zero-state runs
+    // showed this retry perturbing dense BGA escapes before the exact DRC
+    // patch phases could repair them, making canonical runs slower and
+    // worse. Keep it disabled by default; re-enable only with
+    // KVM_PAD_SWAP_RETRY=1 for experiments. Before this becomes canonical
+    // again, rebuild it around exact DRC gating and current escape
+    // reservations.
     let pad_swap_retry_enabled = std::env::var("KVM_PAD_SWAP_RETRY")
         .map(|value| value != "0")
-        .unwrap_or(true);
+        .unwrap_or(false);
     if pad_swap_retry_enabled && !routing_config.pad_swap_allowed_pairs.is_empty() {
         let mut already_swapped: std::collections::HashSet<String> =
             std::collections::HashSet::new();

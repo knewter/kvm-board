@@ -198,21 +198,19 @@ ground = ["GND", "AGND"]
 [[diff_pairs]]
 positive = ["HDMID0P", "HDMID1P", "HDMID2P", "HDMICP"]
 negative = ["HDMID0N", "HDMID1N", "HDMID2N", "HDMICN"]
-# TMDS lanes support polarity invert at the receiver (TC358743 et al via
-# I2C). On dense BGA escapes, P claims the outer-column easy escape and
-# the N pad in the inner column gets blocked. Allow the router to swap
-# P↔N pads at both endpoints (BGA + connector) when N fails to route;
-# the schematic stays unchanged and firmware sets the per-lane invert
-# bit on the receiver to compensate.
-allow_pad_swap = true
+# Deprecated: pad swap is disabled by default. Recent zero-state runs showed
+# this retry perturbing dense BGA escapes before the exact DRC patch phases
+# could repair them, making the benchmark slower and worse. Rebuild the
+# algorithm around exact DRC gating and current escape reservations before
+# re-enabling.
+allow_pad_swap = false
 
 [[diff_pairs]]
 positive = ["CSI_D0P", "CSI_D1P", "CSI_CKP"]
 negative = ["CSI_D0N", "CSI_D1N", "CSI_CKN"]
-# CSI MIPI lanes: same opt-in. The MIPI receiver on Milk-V Duo S
-# supports D-PHY lane polarity swap via configuration; firmware sets it
-# at runtime when the router reports a swap was performed.
-allow_pad_swap = true
+# Deprecated with the TMDS pad-swap path above; keep disabled until the retry
+# is rebuilt and validated against exact DRC failures.
+allow_pad_swap = false
 
 # NOTE: DDC and I2C are SINGLE-ENDED buses, not true differential pairs.
 # They were declared here as a routing hack; the router should treat them

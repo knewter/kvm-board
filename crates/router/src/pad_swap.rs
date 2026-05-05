@@ -1,6 +1,15 @@
 //! TMDS-style pad-swap mechanism for differential pairs.
 //!
-//! ## Why
+//! ## Deprecated
+//!
+//! Disabled by default as of the direct DRC endpoint repair work. The retry
+//! was making the kehVM benchmark slower and worse by perturbing dense BGA
+//! escapes before the exact DRC patch phases could repair them. Treat this
+//! module as historical plumbing: re-enable only with `KVM_PAD_SWAP_RETRY=1`,
+//! and rebuild the algorithm around exact DRC gating and current escape
+//! reservations before relying on it again.
+//!
+//! ## Historical intent
 //!
 //! On dense BGA escapes, the canonical (P-then-N) routing order can paint
 //! the N-side into a corner: the P pad sits in the outer column with an

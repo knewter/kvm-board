@@ -316,7 +316,8 @@ fn parse_pad_positions(
     let mut pad_map: HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>> = HashMap::new();
     let mut sibling_nets: HashMap<String, Vec<String>> = HashMap::new();
     let mut diff_pairs: Vec<(String, String, f64)> = Vec::new();
-    // Diff-pair groups opted in to TMDS-style P↔N pad swap retry.
+    // Deprecated diff-pair groups opted in to TMDS-style P↔N pad swap retry.
+    // The retry is disabled by default and should be rebuilt before canonical use.
     // Encoded in the JSON as a 4-element tuple `[p, n, gap, allow_swap]`.
     // 3-element tuples (legacy) imply `allow_swap = false`.
     let mut pad_swap_allowed: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -2175,7 +2176,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             }
             if !pad_swap_allowed.is_empty() {
                 eprintln!(
-                    "  pad-swap allowed groups: {} (P-net keys)",
+                    "  deprecated pad-swap configured groups: {} (P-net keys; requires KVM_PAD_SWAP_RETRY=1)",
                     pad_swap_allowed.len()
                 );
                 routing_config.pad_swap_allowed_pairs = pad_swap_allowed;

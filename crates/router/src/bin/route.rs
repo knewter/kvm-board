@@ -431,7 +431,7 @@ fn main() {
                 }
                 if !pad_swap_allowed.is_empty() {
                     eprintln!(
-                        "  pad-swap allowed groups: {} (P-net keys)",
+                        "  deprecated pad-swap configured groups: {} (P-net keys; requires KVM_PAD_SWAP_RETRY=1)",
                         pad_swap_allowed.len()
                     );
                     config.pad_swap_allowed_pairs = pad_swap_allowed;
