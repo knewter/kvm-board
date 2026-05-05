@@ -80,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         placement: None,
         routing: None,
         violations: vec![],
-            routing_constraints: None,
+        routing_constraints: None,
     };
 
     netlist::load_pcb_netlist(&mut dg, &config.pcb_file)?;

@@ -14,8 +14,8 @@ pub use net::Net;
 pub use placement::Placement;
 pub use routing::Routing;
 pub use routing_constraints::{
-    DiffPairConstraints, EndpointAccessConstraints, LayerAssignmentConstraints,
-    RoutingConstraints, TopologyConstraints, ValidationConstraints,
+    DiffPairConstraints, EndpointAccessConstraints, LayerAssignmentConstraints, RoutingConstraints,
+    TopologyConstraints, ValidationConstraints,
 };
 pub use violation::Violation;
 

@@ -1,59 +1,44 @@
 {
   "best_round": 0,
-  "best_score": 22.0,
+  "best_score": 1.0,
   "drc": {
-    "shorts": 2,
-    "unconnected": 2,
-    "violations": 4
+    "shorts": 0,
+    "unconnected": 0,
+    "violations": 1
   },
-  "started_at": 1777309592.76135,
-  "status": "done",
+  "status": "needs_attention",
   "steps": [
     {
-      "completed_at": 1777309594.7779417,
       "details": {
-        "components": 21
+        "source": "hardware/kvm-carrier.kicad_pcb"
       },
-      "name": "R0 Placement",
-      "started_at": 1777309592.76135,
-      "status": "done",
-      "tool": "placer"
-    },
-    {
-      "completed_at": 1777309594.7933679,
-      "details": {
-        "displacement_mm": 9.033405900835263
-      },
-      "name": "R0 Legalization",
-      "started_at": 1777309594.79075,
-      "status": "done",
-      "tool": "legalize"
-    },
-    {
-      "completed_at": 1777309647.7668052,
-      "details": {
-        "failed": 8,
-        "failure_records": 15,
-        "fragment_nets": 8,
-        "traces": 17,
-        "vias": 6
-      },
-      "name": "R0 Routing",
-      "started_at": 1777309595.1939533,
+      "name": "Promoted routed PCB",
       "status": "done",
       "tool": "router"
     },
     {
-      "completed_at": 1777309647.8308752,
       "details": {
-        "shorts": 2,
-        "unconnected": 2,
-        "violations": 4
+        "shorts": 0,
+        "unconnected": 0,
+        "violations": 1
       },
-      "name": "R0 DRC",
-      "started_at": 1777309647.830874,
-      "status": "done",
+      "name": "KiCad DRC",
+      "status": "needs_attention",
       "tool": "drc"
+    },
+    {
+      "details": {
+        "glb": "kvm-board.glb",
+        "renders": [
+          "pcb-3d-top.png",
+          "pcb-3d-bottom.png",
+          "pipeline-render.png",
+          "pcb-all-layers.svg"
+        ]
+      },
+      "name": "Site assets",
+      "status": "done",
+      "tool": "render"
     }
   ]
 }

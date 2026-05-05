@@ -8,6 +8,9 @@ use std::process::Command;
 pub struct DrcResult {
     pub shorts: usize,
     pub unconnected: usize,
+    /// Non-connectivity KiCad violations such as courtyard overlap,
+    /// mask bridge, hole clearance, and edge clearance.
+    pub other_violations: usize,
     /// Net names involved in violations.
     pub failed_nets: Vec<String>,
     /// Endpoint component refs extracted from unconnected pad↔pad DRC items.
@@ -16,6 +19,15 @@ pub struct DrcResult {
     pub failed_connections: Vec<FailedConnection>,
     /// Exact shorting items from KiCad DRC, used for short-specific feedback.
     pub shorting_items: Vec<ShortingItem>,
+    /// Locations of non-connectivity DRC violations. The placer consumes
+    /// these as generic repulsive congestion pressure on later rounds.
+    pub violation_points: Vec<(f64, f64)>,
+}
+
+impl DrcResult {
+    pub fn total_violations(&self) -> usize {
+        self.shorts + self.unconnected + self.other_violations
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +118,8 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
     let mut failed_ref_pairs = Vec::new();
     let mut failed_connections = Vec::new();
     let mut shorting_items = Vec::new();
+    let mut other_violations = 0usize;
+    let mut violation_points = Vec::new();
 
     if let Some(violations) = doc.get("violations").and_then(|v| v.as_array()) {
         for v in violations {
@@ -118,6 +132,10 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
             if type_name == "unconnected_items" {
                 unconnected_from_violations += 1;
             }
+            let is_connectivity = type_name == "shorting_items" || type_name == "unconnected_items";
+            if !type_name.is_empty() && !is_connectivity {
+                other_violations += 1;
+            }
 
             // Extract net names from items
             if let Some(items) = v.get("items").and_then(|i| i.as_array()) {
@@ -125,6 +143,13 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
                     if let Some(net) = item.get("net").and_then(|n| n.as_str()) {
                         if !net.is_empty() && !failed_nets.contains(&net.to_string()) {
                             failed_nets.push(net.to_string());
+                        }
+                    }
+                    if !is_connectivity {
+                        if let Some((x, y)) = item.get("pos").and_then(|pos| {
+                            Some((pos.get("x")?.as_f64()?, pos.get("y")?.as_f64()?))
+                        }) {
+                            violation_points.push((x, y));
                         }
                     }
                 }
@@ -227,10 +252,12 @@ fn parse_drc_json(path: &Path) -> Option<DrcResult> {
     Some(DrcResult {
         shorts,
         unconnected,
+        other_violations,
         failed_nets,
         failed_ref_pairs,
         failed_connections,
         shorting_items,
+        violation_points,
     })
 }
 
@@ -270,8 +297,17 @@ fn extract_short_nets_from_desc(desc: &str) -> Vec<String> {
 }
 
 fn extract_ref_from_item_desc(desc: &str) -> Option<String> {
+    if let Some(rest) = desc.strip_prefix("Footprint ") {
+        let reference = rest.split_whitespace().next().unwrap_or("").trim();
+        if !reference.is_empty() {
+            return Some(reference.to_string());
+        }
+    }
     let (_, rest) = desc.split_once(" of ")?;
-    let (reference, _) = rest.split_once(" on ")?;
+    let reference = rest
+        .split_once(" on ")
+        .map(|(reference, _)| reference)
+        .unwrap_or(rest);
     let reference = reference.trim();
     if reference.is_empty() {
         None
@@ -280,8 +316,15 @@ fn extract_ref_from_item_desc(desc: &str) -> Option<String> {
     }
 }
 
+fn strip_pad_prefix(desc: &str) -> Option<&str> {
+    desc.strip_prefix("Pad ")
+        .or_else(|| desc.strip_prefix("PTH pad "))
+        .or_else(|| desc.strip_prefix("SMD pad "))
+        .or_else(|| desc.strip_prefix("NPTH pad "))
+}
+
 fn extract_pad_name_from_item_desc(desc: &str) -> Option<String> {
-    let rest = desc.strip_prefix("Pad ")?;
+    let rest = strip_pad_prefix(desc)?;
     let end = rest
         .find(" [")
         .or_else(|| rest.find(" of "))
@@ -311,7 +354,7 @@ fn extract_layer_names_from_item_desc(desc: &str) -> Vec<String> {
 
 fn parse_failed_endpoint(entry: &serde_json::Value, desc: &str) -> FailedConnectionEndpoint {
     let desc_lower = desc.to_ascii_lowercase();
-    let kind = if desc.starts_with("Pad ") {
+    let kind = if strip_pad_prefix(desc).is_some() {
         FailedEndpointKind::Pad
     } else if desc.starts_with("Track ") {
         FailedEndpointKind::Track
@@ -480,6 +523,108 @@ pub fn compute_routing_failure_heatmap(
     Some(smoothed)
 }
 
+/// Build a placer congestion heatmap from exact KiCad non-connectivity
+/// DRC locations. These are not board-specific constraints: KiCad tells
+/// us where the current placement created mask/courtyard/hole/edge
+/// pressure, and the next placer round treats those locations as
+/// congested space.
+pub fn compute_drc_violation_heatmap(
+    drc: &DrcResult,
+    board_width: f64,
+    board_height: f64,
+) -> Option<Vec<Vec<f64>>> {
+    let bin_size = 1.0_f64;
+    let bins_x = (board_width / bin_size).ceil() as usize;
+    let bins_y = (board_height / bin_size).ceil() as usize;
+    if bins_x == 0 || bins_y == 0 || drc.violation_points.is_empty() {
+        return None;
+    }
+
+    let mut raw = vec![vec![0.0_f64; bins_x]; bins_y];
+    let mut any = false;
+    for &(x, y) in &drc.violation_points {
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        let bx = (x / bin_size).floor() as i64;
+        let by = (y / bin_size).floor() as i64;
+        if bx < 0 || by < 0 {
+            continue;
+        }
+        let (bx, by) = (bx as usize, by as usize);
+        if bx >= bins_x || by >= bins_y {
+            continue;
+        }
+        raw[by][bx] += 1.0;
+        any = true;
+    }
+    if !any {
+        return None;
+    }
+
+    let mut smoothed = vec![vec![0.0_f64; bins_x]; bins_y];
+    let kernel = [1.0_f64, 2.0, 1.0];
+    let kernel_sum = 4.0;
+    let mut tmp = vec![vec![0.0_f64; bins_x]; bins_y];
+    for y in 0..bins_y {
+        for x in 0..bins_x {
+            let mut sum = 0.0;
+            for dx in 0..3 {
+                let kx = x as i64 + dx as i64 - 1;
+                if kx >= 0 && (kx as usize) < bins_x {
+                    sum += raw[y][kx as usize] * kernel[dx];
+                }
+            }
+            tmp[y][x] = sum / kernel_sum;
+        }
+    }
+    for y in 0..bins_y {
+        for x in 0..bins_x {
+            let mut sum = 0.0;
+            for dy in 0..3 {
+                let ky = y as i64 + dy as i64 - 1;
+                if ky >= 0 && (ky as usize) < bins_y {
+                    sum += tmp[ky as usize][x] * kernel[dy];
+                }
+            }
+            smoothed[y][x] = sum / kernel_sum;
+        }
+    }
+
+    const DRC_HEATMAP_TARGET_PEAK: f64 = 0.4;
+    let peak = smoothed.iter().flatten().cloned().fold(0.0_f64, f64::max);
+    if peak > 0.0 {
+        let scale = DRC_HEATMAP_TARGET_PEAK / peak;
+        for row in &mut smoothed {
+            for cell in row.iter_mut() {
+                *cell *= scale;
+            }
+        }
+    }
+    Some(smoothed)
+}
+
+pub fn merge_heatmaps(a: Option<Vec<Vec<f64>>>, b: Option<Vec<Vec<f64>>>) -> Option<Vec<Vec<f64>>> {
+    match (a, b) {
+        (None, None) => None,
+        (Some(hm), None) | (None, Some(hm)) => Some(hm),
+        (Some(mut left), Some(right)) => {
+            for (y, row) in right.iter().enumerate() {
+                if y >= left.len() {
+                    break;
+                }
+                for (x, value) in row.iter().enumerate() {
+                    if x >= left[y].len() {
+                        break;
+                    }
+                    left[y][x] += *value;
+                }
+            }
+            Some(left)
+        }
+    }
+}
+
 /// Convert failed pad↔pad DRC items into dynamic near-pair constraints for
 /// the next placement round.
 pub fn compute_dynamic_near_pairs(
@@ -559,7 +704,7 @@ pub fn compute_dynamic_near_pairs(
 
 /// Score a DRC result: lower is better. Shorts are penalized 10x vs unconnected.
 pub fn score_drc(drc: &DrcResult) -> f64 {
-    (drc.shorts as f64) * 10.0 + (drc.unconnected as f64)
+    (drc.shorts as f64) * 10.0 + (drc.other_violations as f64) * 10.0 + (drc.unconnected as f64)
 }
 
 /// Corridor-aware rotation suggestion. For each candidate rotation
@@ -1294,6 +1439,50 @@ mod tests {
     }
 
     #[test]
+    fn parse_drc_json_extracts_pth_pad_connections() {
+        let path = std::env::temp_dir().join(format!(
+            "kvm-feedback-pth-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let json = r#"{
+          "violations": [],
+          "unconnected_items": [
+            {
+              "description": "Missing connection between items",
+              "items": [
+                {
+                  "description": "PTH pad 1 [+12V] of J4",
+                  "pos": { "x": 18.73, "y": 85.9 }
+                },
+                {
+                  "description": "SMD pad 1 [+12V] of D2 on F.Cu",
+                  "pos": { "x": 71.2213, "y": 51.1955 }
+                }
+              ]
+            }
+          ]
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let drc = parse_drc_json(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(drc.failed_connections.len(), 1);
+        let connection = &drc.failed_connections[0];
+        assert_eq!(connection.net_name.as_deref(), Some("+12V"));
+        assert_eq!(connection.endpoints[0].kind, FailedEndpointKind::Pad);
+        assert_eq!(connection.endpoints[0].ref_name.as_deref(), Some("J4"));
+        assert_eq!(connection.endpoints[0].pad_name.as_deref(), Some("1"));
+        assert_eq!(connection.endpoints[1].kind, FailedEndpointKind::Pad);
+        assert_eq!(connection.endpoints[1].ref_name.as_deref(), Some("D2"));
+        assert_eq!(connection.endpoints[1].pad_name.as_deref(), Some("1"));
+        assert_eq!(connection.endpoints[1].layers, vec!["F.Cu".to_string()]);
+    }
+
+    #[test]
     fn parse_drc_json_extracts_shorting_items() {
         let path = std::env::temp_dir().join(format!(
             "kvm-feedback-shorts-{}-{}.json",
@@ -1412,10 +1601,56 @@ mod tests {
     }
 
     #[test]
+    fn parse_drc_json_scores_physical_violations_and_heatmap_points() {
+        let path = std::env::temp_dir().join(format!(
+            "kvm-feedback-physical-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let json = r#"{
+          "violations": [
+            {
+              "type": "courtyards_overlap",
+              "description": "Courtyards overlap",
+              "items": [
+                {
+                  "description": "Footprint J9",
+                  "pos": { "x": 65.0, "y": 26.0 }
+                },
+                {
+                  "description": "Footprint J8",
+                  "pos": { "x": 50.8, "y": 26.0 }
+                }
+              ]
+            }
+          ],
+          "unconnected_items": []
+        }"#;
+        std::fs::write(&path, json).unwrap();
+        let drc = parse_drc_json(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(drc.shorts, 0);
+        assert_eq!(drc.unconnected, 0);
+        assert_eq!(drc.other_violations, 1);
+        assert_eq!(drc.total_violations(), 1);
+        assert_eq!(score_drc(&drc), 10.0);
+        assert_eq!(drc.violation_points, vec![(65.0, 26.0), (50.8, 26.0)]);
+
+        let heatmap = compute_drc_violation_heatmap(&drc, 80.0, 60.0)
+            .expect("physical DRC points should create placement pressure");
+        assert!(heatmap.iter().flatten().any(|value| *value > 0.0));
+    }
+
+    #[test]
     fn dynamic_near_pairs_resolve_bare_ref_names() {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["HDMID1N".to_string()],
             failed_ref_pairs: vec![FailedRefPair {
                 a_ref: "J6".to_string(),
@@ -1423,6 +1658,7 @@ mod tests {
             }],
             failed_connections: vec![],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,
@@ -1478,10 +1714,12 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["HDMID2N".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,
@@ -1553,6 +1791,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 3,
+            other_violations: 0,
             failed_nets: vec![
                 "HDMID1N".to_string(),
                 "HDMID2N".to_string(),
@@ -1561,6 +1800,7 @@ mod tests {
             failed_ref_pairs: vec![],
             failed_connections: vec![],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,
@@ -1665,10 +1905,12 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["/hdmi/AVDD33_FILT".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let input = PlacerInput {
             board_width: 120.0,

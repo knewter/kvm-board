@@ -126,7 +126,7 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         placement: None,
         routing: None,
         violations: Vec::new(),
-        routing_constraints: None,
+        routing_constraints: board_toml.routing_constraints,
     })
 }
 
@@ -383,6 +383,33 @@ rotation = 90.0
     }
 
     #[test]
+    fn test_load_design_preserves_board_routing_constraints() {
+        let tmp = TempDir::new().unwrap();
+        let board_toml = r#"
+[board]
+name = "test"
+width = 50.0
+height = 40.0
+layers = 2
+stackup = ["F.Cu", "B.Cu"]
+
+[routing_constraints.power_plane]
+infer_outer_ground_pour = true
+"#;
+        fs::write(tmp.path().join("board.toml"), board_toml).unwrap();
+
+        let design = load_design(&tmp.path().join("board.toml")).unwrap();
+        assert!(
+            design
+                .routing_constraints
+                .as_ref()
+                .expect("routing constraints should be loaded")
+                .power_plane
+                .infer_outer_ground_pour
+        );
+    }
+
+    #[test]
     fn test_load_constraints() {
         let tmp = TempDir::new().unwrap();
         write_test_files(tmp.path());
@@ -448,6 +475,7 @@ rotation = 90.0
             placement: None,
             routing: None,
             violations: Vec::new(),
+            routing_constraints: None,
         };
 
         load_constraints(&mut design, &path).unwrap();

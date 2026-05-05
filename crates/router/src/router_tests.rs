@@ -4230,6 +4230,41 @@ fn rescue_obstacles_match_via_track_sweep_clearance() {
 }
 
 #[test]
+fn rescue_obstacles_match_trace_trace_sweep_clearance() {
+    let mut config = RoutingConfig::default();
+    config.stackup = crate::geometry::Stackup {
+        layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
+        num_layers: 2,
+        padstacks: Vec::new(),
+    };
+    config.trace_width = 0.10;
+    let result = RoutingResult {
+        routes: vec![RouteResult {
+            net_name: "BLOCKER".to_string(),
+            points: vec![(0.0, 0.0), (10.0, 0.0)],
+            layer: "F.Cu".to_string(),
+            width: 0.10,
+        }],
+        vias: Vec::new(),
+        failed: Vec::new(),
+        iterations: 0,
+        fragment_index: NetFragmentIndex::default(),
+        event_records: Vec::new(),
+        blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+        swapped_pairs: Vec::new(),
+    };
+    let obstacles = build_rescue_obstacles(
+        "ROUTE",
+        &result,
+        &std::collections::HashMap::new(),
+        &config,
+        0.05,
+    );
+
+    assert!(obstacles.blocks_segment_on_layer(0.0, 0.13, 10.0, 0.13, 0, Some("ROUTE")));
+}
+
+#[test]
 fn rescue_obstacles_preserve_bga_escape_site_reservations() {
     let mut config = RoutingConfig::default();
     config.stackup = crate::geometry::Stackup {
@@ -6530,6 +6565,40 @@ fn component_patch_rejects_via_too_close_to_pth_hole() {
     }];
 
     assert!(component_patch_hole_clearance_violation(&vias, &result, &pad_pos).is_some());
+}
+
+#[test]
+fn component_patch_allows_same_net_via_at_pth_barrel_center() {
+    let pad_pos = std::collections::HashMap::from([
+        (
+            "+12V".to_string(),
+            vec![(0.0, 0.0, 0.60, 0.60, crate::obstacles::LAYER_ALL, 3, 0.0)],
+        ),
+        (
+            "__pth_obstacle__J1_1".to_string(),
+            vec![(0.0, 0.0, 0.60, 0.60, crate::obstacles::LAYER_ALL, 3, 0.0)],
+        ),
+    ]);
+    let result = RoutingResult {
+        routes: Vec::new(),
+        vias: Vec::new(),
+        failed: Vec::new(),
+        iterations: 0,
+        fragment_index: NetFragmentIndex::default(),
+        event_records: Vec::new(),
+        blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+        swapped_pairs: Vec::new(),
+    };
+    let vias = vec![ViaResult {
+        net_name: "+12V".to_string(),
+        x: 0.0,
+        y: 0.0,
+        diameter: 0.45,
+        drill: 0.20,
+        layers: ("F.Cu".to_string(), "B.Cu".to_string()),
+    }];
+
+    assert!(component_patch_hole_clearance_violation(&vias, &result, &pad_pos).is_none());
 }
 
 #[test]

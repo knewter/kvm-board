@@ -53,6 +53,60 @@ def update_dimensions(design: Path, width: float, height: float) -> None:
     design.write_text(text)
 
 
+def design_workspace_path(base_design: Path, case_dir: Path) -> Path:
+    """Map a repo design path to its copied temp-workspace path."""
+    try:
+        rel = base_design.relative_to(ROOT / "hardware")
+    except ValueError as exc:
+        raise ValueError(f"--base-design must live under {ROOT / 'hardware'}") from exc
+    return case_dir / "hardware" / rel
+
+
+def default_output_for_design(design: Path) -> Path:
+    """Choose a generated PCB path without board-specific identifiers."""
+    if design.name == "main.toml":
+        return design.parent / f"{design.parent.name}.kicad_pcb"
+    if design.name == "kehvm.toml" and design.parent.name == "design":
+        return design.parent.parent / "kvm-carrier.kicad_pcb"
+    return design.with_suffix(".kicad_pcb")
+
+
+def constraints_for_design(design: Path) -> Path:
+    local = design.parent / "constraints.toml"
+    if local.exists():
+        return local
+    parent = design.parent.parent / "constraints.toml"
+    if parent.exists():
+        return parent
+    return parent
+
+
+def best_pipeline_round(summary_path: Path) -> dict:
+    if not summary_path.exists():
+        return {}
+    data = json.loads(summary_path.read_text())
+    rounds = data.get("rounds") or []
+    best_round = data.get("best_round")
+    selected = None
+    for item in rounds:
+        if item.get("round") == best_round:
+            selected = item
+            break
+    if selected is None and rounds:
+        selected = min(rounds, key=lambda item: item.get("score", float("inf")))
+    if selected is None:
+        selected = {}
+    return {
+        "best_round": best_round,
+        "best_score": data.get("best_score"),
+        "total_ms": data.get("total_ms"),
+        "drc": selected.get("drc"),
+        "routes_ok": selected.get("routes_ok"),
+        "routes_failed": selected.get("routes_failed"),
+        "vias": selected.get("vias"),
+    }
+
+
 def run_logged(cmd: list[str], log_path: Path, timeout: int, cwd: Path = ROOT) -> int:
     with log_path.open("a") as log:
         log.write(f"\n$ {' '.join(cmd)}\n")
@@ -529,6 +583,70 @@ def project_stem(hw_dir: Path) -> str:
     return "kvm-carrier"
 
 
+def run_fast_loop_candidate(
+    design: Path,
+    pcb: Path,
+    state_dir: Path,
+    log_path: Path,
+    args: argparse.Namespace,
+) -> tuple[int, dict]:
+    del pcb
+    cmd = [
+        "uv",
+        "run",
+        str(SCRIPT_DIR / "fast_loop.py"),
+        str(design),
+        "--rounds",
+        str(args.rounds),
+        "--state-dir",
+        str(state_dir),
+    ]
+    if args.skip_route:
+        cmd.append("--skip-route")
+    if args.clearance is not None:
+        cmd.extend(["--clearance", str(args.clearance)])
+    return run_logged(cmd, log_path, args.timeout, cwd=SCRIPT_DIR), {}
+
+
+def run_rust_pipeline_candidate(
+    design: Path,
+    pcb: Path,
+    _state_dir: Path,
+    log_path: Path,
+    args: argparse.Namespace,
+) -> tuple[int, dict]:
+    pipeline_bin = args.pipeline_bin
+    if not pipeline_bin.exists():
+        build_exit = run_logged(
+            ["cargo", "build", "--release", "-p", "pcb-pipeline", "--bin", "pipeline"],
+            log_path,
+            args.timeout,
+        )
+        if build_exit != 0:
+            return build_exit, {"pipeline_build_exit": build_exit}
+
+    summary_path = pcb.parent / "pipeline-summary.json"
+    cmd = [
+        str(pipeline_bin),
+        str(design),
+        str(pcb),
+        "--rounds",
+        str(args.rounds),
+        "--seed",
+        str(args.seed),
+        "--max-iters",
+        str(args.max_iters),
+        "--json-out",
+        str(summary_path),
+        "--stage-timing",
+        "--no-finalize",
+    ]
+    exit_code = run_logged(cmd, log_path, args.timeout)
+    summary = best_pipeline_round(summary_path)
+    summary["summary_json"] = str(summary_path)
+    return exit_code, summary
+
+
 def benchmark_one(
     width: float,
     height: float,
@@ -541,50 +659,44 @@ def benchmark_one(
     case_dir.mkdir(parents=True)
     copy_hardware(case_dir)
 
-    design = case_dir / "hardware" / "design" / args.base_design.name
-    constraints = case_dir / "hardware" / "constraints.toml"
-    pcb = case_dir / "hardware" / f"{project_stem(case_dir / 'hardware')}.kicad_pcb"
+    design = design_workspace_path(args.base_design, case_dir)
+    constraints = constraints_for_design(design)
+    pcb = default_output_for_design(design)
     state_dir = case_dir / "state"
     log_path = case_dir / "run.log"
     update_dimensions(design, width, height)
 
-    cmd = [
-        "uv",
-        "run",
-        "python",
-        "fast_loop.py",
-        str(design),
-        "--rounds",
-        str(args.rounds),
-        "--state-dir",
-        str(state_dir),
-    ]
-    if args.skip_route:
-        cmd.append("--skip-route")
-    if args.clearance is not None:
-        cmd.extend(["--clearance", str(args.clearance)])
-
     started = time.time()
     try:
-        fast_loop_exit = run_logged(cmd, log_path, args.timeout, cwd=SCRIPT_DIR)
+        if args.engine == "fast-loop":
+            pipeline_exit, pipeline_summary = run_fast_loop_candidate(
+                design, pcb, state_dir, log_path, args
+            )
+        else:
+            pipeline_exit, pipeline_summary = run_rust_pipeline_candidate(
+                design, pcb, state_dir, log_path, args
+            )
     except subprocess.TimeoutExpired:
         return {
             "size": {"width": width, "height": height, "area": round(width * height, 2)},
             "status": "timeout",
             "seconds": round(time.time() - started, 1),
-            "failure_classification": pipeline_failure_classification("fast_loop timed out"),
+            "engine": args.engine,
+            "failure_classification": pipeline_failure_classification(f"{args.engine} timed out"),
             "routing_metrics": extract_routing_metrics(log_path),
             "work_dir": str(case_dir),
         }
 
-    if fast_loop_exit != 0:
+    if pipeline_exit != 0:
         return {
             "size": {"width": width, "height": height, "area": round(width * height, 2)},
             "status": "pipeline_failed",
             "seconds": round(time.time() - started, 1),
-            "fast_loop_exit": fast_loop_exit,
+            "engine": args.engine,
+            "pipeline_exit": pipeline_exit,
+            "pipeline": pipeline_summary,
             "failure_classification": pipeline_failure_classification(
-                f"fast_loop exited with {fast_loop_exit}"
+                f"{args.engine} exited with {pipeline_exit}"
             ),
             "routing_metrics": extract_routing_metrics(log_path),
             "work_dir": str(case_dir),
@@ -608,7 +720,9 @@ def benchmark_one(
         "size": {"width": width, "height": height, "area": round(width * height, 2)},
         "status": "clean" if clean else "dirty",
         "seconds": round(time.time() - started, 1),
-        "fast_loop_exit": fast_loop_exit,
+        "engine": args.engine,
+        "pipeline_exit": pipeline_exit,
+        "pipeline": pipeline_summary,
         "drc": drc,
         "failure_classification": failure_classification,
         "routing_metrics": extract_routing_metrics(log_path),
@@ -623,6 +737,10 @@ def main() -> int:
     parser.add_argument("--base-design", type=Path, default=ROOT / "hardware" / "design" / "kehvm.toml")
     parser.add_argument("--sizes", type=parse_size, nargs="*", help="Candidate sizes like 112x88 108x86")
     parser.add_argument("--rounds", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--max-iters", type=int, default=2000)
+    parser.add_argument("--engine", choices=("rust", "fast-loop"), default="rust")
+    parser.add_argument("--pipeline-bin", type=Path, default=ROOT / "target" / "release" / "pipeline")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--work-root", type=Path, default=Path("/tmp/kvm-board-shrink"))
     parser.add_argument("--results", type=Path, default=Path("/tmp/kvm-board-shrink-results.json"))
@@ -632,6 +750,7 @@ def main() -> int:
     args = parser.parse_args()
 
     args.base_design = args.base_design.resolve()
+    args.pipeline_bin = args.pipeline_bin.resolve()
     args.work_root = args.work_root.resolve()
     args.results = args.results.resolve()
     args.work_root.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,273 @@
 {
-  "counts_by_kind": {},
+  "blocker_oracle": {
+    "fact_count": 7,
+    "facts": [
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/pd/CC2",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (17.444,10.180) F.Cu↔B.Cu hits /pd/CC2 track on B.Cu",
+        "location": {
+          "layer": 1,
+          "x": 17.4444,
+          "y": 10.1799
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "VBUS",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "7 branch(es) routed, 1 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.82,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "unconnected-(J1-Pad)",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "7 branch(es) routed, 1 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.82,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "/pd/CC2",
+        "count": 3,
+        "kind": "failure_record",
+        "last_detail": "5 branch(es) routed, 1 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.02,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order00.pass04",
+          "pathfinder.order01.pass04",
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "GND",
+        "count": 2,
+        "kind": "failure_record",
+        "last_detail": "5 branch(es) routed, 1 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.02,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order01.pass04",
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "__pth_obstacle__J1_",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (15.020,8.695)→(15.020,6.695) hits __pth_obstacle__J1_ pad",
+        "location": {
+          "layer": 0,
+          "x": 15.02,
+          "y": 7.25
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "__pth_obstacle__J2_2",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (5.730,20.900)→(7.105,19.525) hits __pth_obstacle__J2_2 pad",
+        "location": {
+          "layer": 0,
+          "x": 7.0,
+          "y": 19.63
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      }
+    ],
+    "precedence": [],
+    "precedence_count": 0
+  },
+  "counts_by_kind": {
+    "partial_route_failed": 4,
+    "recovered_by_rescue": 1,
+    "recovered_by_ripup": 1,
+    "rescue_failed": 2,
+    "trace_pad_collision_drop": 2,
+    "via_track_collision_drop": 1
+  },
+  "event_record_count": 11,
   "failed_nets": [],
-  "failure_record_count": 0,
   "fragment_nets": 9,
-  "records": []
+  "records": [
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [
+        "/pd/CC2",
+        "GND"
+      ],
+      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [
+        "VBUS",
+        "unconnected-(J1-Pad)"
+      ],
+      "detail": "7 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.82,
+        "y": 8.695
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order02.pass04"
+    },
+    {
+      "blockers": [
+        "/pd/CC2",
+        "GND"
+      ],
+      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order02.pass04"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "ripped /pd/CC2",
+      "kind": "recovered_by_ripup",
+      "location": null,
+      "net_name": "VBUS",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "via (17.444,10.180) F.Cu↔B.Cu hits /pd/CC2 track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 17.4444,
+        "y": 10.1799
+      },
+      "net_name": "GND",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J1_"
+      ],
+      "detail": "trace on F.Cu seg (15.020,8.695)→(15.020,6.695) hits __pth_obstacle__J1_ pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 7.25
+      },
+      "net_name": "VBUS",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J2_2"
+      ],
+      "detail": "trace on F.Cu seg (5.730,20.900)→(7.105,19.525) hits __pth_obstacle__J2_2 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 6.9999999999999964,
+        "y": 19.63
+      },
+      "net_name": "VBUS",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "9 segs, 8 vias",
+      "kind": "recovered_by_rescue",
+      "location": null,
+      "net_name": "GND",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=2)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "rescue.pass.01"
+    }
+  ]
 }

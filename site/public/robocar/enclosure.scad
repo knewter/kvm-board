@@ -17,7 +17,7 @@ floor_height = 1.2;
 // Case wall thickness
 wall_thickness = 1.2;
 // Space between the top of the PCB and the top of the case
-headroom = 10.0;
+headroom = 8.5;
 
 /* [M3 screws] */
 // Outer diameter for the insert
@@ -108,14 +108,14 @@ module pcb() {
         linear_extrude(thickness) {
             polygon(points = [[0.0,0.0], [90.0,0.0], [90.0,80.0], [0.0,80.0], [0.0,0.0]]);
         }
-    translate([1.6, 1.6, -1])
-        cylinder(thickness+2, 1.6, 1.6);
-    translate([88.4, 1.6, -1])
-        cylinder(thickness+2, 1.6, 1.6);
-    translate([1.6, 78.4, -1])
+    translate([8.5, 5, -1])
+        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
+    translate([81.5, 5, -1])
+        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
+    translate([5, 75, -1])
         cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
-    translate([88.4, 78.4, -1])
-        cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
+    translate([81.5, 52, -1])
+        cylinder(thickness+2, 1.6000000000000014, 1.6000000000000014);
     }
 }
 
@@ -140,25 +140,10 @@ translate([-45.0, -40.0, 0]) {
             case_outline();
         }
 
-    // J1 PinHeader_1x20_P2.54mm_Vertical PinHeader_1x20_P2.54mm_Vertical
-    translate([2.27, 16.0, pcb_top])
+    // J5 PinHeader_1x07_P2.54mm_Vertical PinHeader_1x07_P2.54mm_Vertical
+    translate([47.999, 20.9971, pcb_top])
     rotate([0, 0, 0])
-        #connector(-9.27,-1.27,1.27,49.53,8.7);
-
-    // J2 PinHeader_1x20_P2.54mm_Vertical PinHeader_1x20_P2.54mm_Vertical
-    translate([87.73, 16.0, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.27,-1.27,9.27,49.53,8.7);
-
-    // J3 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([18.0, 4.1, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-1.5,-3.1,4.04,11.1,10.2);
-
-    // J4 TerminalBlock_Phoenix_MPT-0,5-4-2.54_1x04_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-4-2.54_1x04_P2.54mm_Horizontal
-    translate([18.0, 75.9, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.5,-3.1,9.12,11.1,10.2);
+        #connector(-1.77,-1.78,1.77,25.02,8.7);
 
     }
 
@@ -168,21 +153,21 @@ translate([-45.0, -40.0, 0]) {
     }
 
     if (render == "all" || render == "case") {
-        // TC_MH1 [('M3', 3)]
-        translate([1.6, 1.6, floor_height])
-        mount(3.2, 6.0, standoff_height)
+        // MH1 [('M3', 3)]
+        translate([8.5, 5, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH2 [('M3', 3)]
-        translate([88.4, 1.6, floor_height])
-        mount(3.2, 6.0, standoff_height)
+        // MH2 [('M3', 3)]
+        translate([81.5, 5, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH3 [('M3', 3)]
-        translate([1.6, 78.4, floor_height])
-        mount(3.2, 6.0, standoff_height)
+        // MH3 [('M3', 3)]
+        translate([5, 75, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH4 [('M3', 3)]
-        translate([88.4, 78.4, floor_height])
-        mount(3.2, 6.0, standoff_height)
+        // MH4 [('M3', 3)]
+        translate([81.5, 52, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
     }
 }

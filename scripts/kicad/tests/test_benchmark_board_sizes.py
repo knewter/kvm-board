@@ -7,7 +7,10 @@
 from pathlib import Path
 
 from benchmark_board_sizes import (
+    best_pipeline_round,
     classify_failures,
+    default_output_for_design,
+    design_workspace_path,
     extract_routing_metrics,
     pipeline_failure_classification,
     plane_nets_from_design,
@@ -119,6 +122,46 @@ def test_pipeline_failure_classification() -> None:
     assert result["primary"] == "pipeline_execution"
     assert result["categories"]["pipeline_execution"]["count"] == 1
     assert result["categories"]["pipeline_execution"]["reasons"] == ["fast_loop exited with 2"]
+
+
+def test_workspace_paths_preserve_subproject_design_layout(tmp_path: Path) -> None:
+    repo_hardware = Path(__file__).resolve().parents[3] / "hardware"
+    base_design = repo_hardware / "design" / "door-sec" / "main.toml"
+    case_dir = tmp_path / "case"
+
+    design = design_workspace_path(base_design, case_dir)
+
+    assert design == case_dir / "hardware" / "design" / "door-sec" / "main.toml"
+    assert default_output_for_design(design) == (
+        case_dir / "hardware" / "design" / "door-sec" / "door-sec.kicad_pcb"
+    )
+
+
+def test_best_pipeline_round_reads_rust_summary(tmp_path: Path) -> None:
+    summary = tmp_path / "pipeline-summary.json"
+    summary.write_text(
+        """
+{
+  "best_round": 1,
+  "best_score": 0.0,
+  "total_ms": 1234,
+  "rounds": [
+    {"round": 0, "routes_ok": 5, "routes_failed": 1, "vias": 3, "score": 2.0, "drc": {"shorts": 0, "unconnected": 2}},
+    {"round": 1, "routes_ok": 7, "routes_failed": 0, "vias": 4, "score": 0.0, "drc": {"shorts": 0, "unconnected": 0}}
+  ]
+}
+""".strip()
+    )
+
+    assert best_pipeline_round(summary) == {
+        "best_round": 1,
+        "best_score": 0.0,
+        "total_ms": 1234,
+        "drc": {"shorts": 0, "unconnected": 0},
+        "routes_ok": 7,
+        "routes_failed": 0,
+        "vias": 4,
+    }
 
 
 def test_extract_routing_metrics_reads_per_round_router_logs(tmp_path: Path) -> None:

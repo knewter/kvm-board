@@ -108,13 +108,13 @@ module pcb() {
         linear_extrude(thickness) {
             polygon(points = [[0.0,0.0], [80.0,0.0], [80.0,100.0], [0.0,100.0], [0.0,0.0]]);
         }
-    translate([5.0, 5.0, -1])
+    translate([8.5, 12, -1])
         cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
-    translate([75.0, 5.0, -1])
+    translate([71.5, 5, -1])
         cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
-    translate([5.0, 95.0, -1])
+    translate([5, 95, -1])
         cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
-    translate([75.0, 95.0, -1])
+    translate([71.5, 70, -1])
         cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
     }
 }
@@ -140,30 +140,10 @@ translate([-40.0, -50.0, 0]) {
             case_outline();
         }
 
-    // J1 PinHeader_1x22_P2.54mm_Vertical PinHeader_1x22_P2.54mm_Vertical
-    translate([2.27, 20.0, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-9.27,-1.27,1.27,54.61,8.7);
-
-    // J2 PinHeader_1x22_P2.54mm_Vertical PinHeader_1x22_P2.54mm_Vertical
-    translate([77.73, 20.0, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.27,-1.27,9.27,54.61,8.7);
-
-    // J3 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([16.0, 4.1, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-1.5,-3.1,4.04,11.1,10.2);
-
-    // J4 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([16.0, 95.9, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.5,-3.1,4.04,11.1,10.2);
-
     // J5 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([40.0, 95.9, pcb_top])
+    translate([38.73, 95.9, pcb_top])
     rotate([0, 0, 0])
-        #connector(-1.5,-3.1,4.04,11.1,10.2);
+        #connector(-2,-3.6,4.54,11.6,10.2);
 
     }
 
@@ -174,20 +154,20 @@ translate([-40.0, -50.0, 0]) {
 
     if (render == "all" || render == "case") {
         // MH1 [('M3', 3)]
-        translate([5.0, 5.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([8.5, 12, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
         // MH2 [('M3', 3)]
-        translate([75.0, 5.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([71.5, 5, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
         // MH3 [('M3', 3)]
-        translate([5.0, 95.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([5, 95, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
         // MH4 [('M3', 3)]
-        translate([75.0, 95.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([71.5, 70, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
     }
 }

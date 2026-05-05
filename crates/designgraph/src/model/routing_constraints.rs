@@ -29,6 +29,8 @@ pub struct RoutingConstraints {
     pub validation: ValidationConstraints,
     #[serde(default)]
     pub layer_assignment: LayerAssignmentConstraints,
+    #[serde(default)]
+    pub power_plane: PowerPlaneConstraints,
 }
 
 /// Pin-access oracle controls. The oracle generates per-pad escape access
@@ -233,6 +235,25 @@ impl Default for LayerAssignmentConstraints {
     }
 }
 
+/// Power/ground connectivity intent. Dedicated internal planes are inferred
+/// directly from `board.stackup` entries such as `In2.Cu:GND`. Some 2-layer
+/// boards instead rely on the finalizer's outer GND pours; those boards can
+/// opt in here so the router treats that GND as plane-backed instead of
+/// spending routing channels on it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PowerPlaneConstraints {
+    #[serde(default)]
+    pub infer_outer_ground_pour: bool,
+}
+
+impl Default for PowerPlaneConstraints {
+    fn default() -> Self {
+        Self {
+            infer_outer_ground_pour: false,
+        }
+    }
+}
+
 impl RoutingConstraints {
     /// Apply environment-variable overrides on top of the TOML-derived
     /// defaults. Each override is of the form: if the env var is set and
@@ -265,6 +286,9 @@ impl RoutingConstraints {
         }
         if let Some(v) = env_bool("KVM_RESCUE_GEOMETRY_VALIDATION") {
             self.validation.rescue_geometry_validation = v;
+        }
+        if let Some(v) = env_bool("KVM_INFER_OUTER_GND_POUR") {
+            self.power_plane.infer_outer_ground_pour = v;
         }
 
         self

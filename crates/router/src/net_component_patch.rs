@@ -28,6 +28,7 @@ use crate::router::{
     NetComponentPatchOutcome, OrphanCleanupHint, RouteResult, RoutingConfig, RoutingResult,
     ViaResult,
 };
+use crate::routing_types::is_power_net;
 pub(crate) use crate::routing_types::net_patch_quantized_point;
 
 #[derive(Debug, Clone)]
@@ -670,9 +671,56 @@ pub(crate) fn direct_patch_synthetic_endpoints_present(
     let contains = |point| {
         components.iter().any(|component| {
             net_patch_component_contains_point(component, point, SYNTHETIC_ENDPOINT_TOLERANCE_MM)
-        })
+        }) || routing_result_contains_net_point(
+            &hint.net_name,
+            point,
+            result,
+            config,
+            SYNTHETIC_ENDPOINT_TOLERANCE_MM,
+        )
     };
     (!needs_a || contains(hint.a)) && (!needs_b || contains(hint.b))
+}
+
+fn routing_result_contains_net_point(
+    net_name: &str,
+    point: (f64, f64, u8),
+    result: &RoutingResult,
+    config: &RoutingConfig,
+    tolerance_mm: f64,
+) -> bool {
+    for route in result
+        .routes
+        .iter()
+        .filter(|route| route.net_name == net_name)
+    {
+        let Some(layer) = signal_layer_index(&config.stackup, &route.layer) else {
+            continue;
+        };
+        if layer != point.2 {
+            continue;
+        }
+        for window in route.points.windows(2) {
+            if net_patch_point_to_segment_distance((point.0, point.1), window[0], window[1])
+                <= tolerance_mm
+            {
+                return true;
+            }
+        }
+    }
+
+    result
+        .vias
+        .iter()
+        .filter(|via| via.net_name == net_name)
+        .any(|via| {
+            via_signal_layers(via, 255, &config.stackup)
+                .into_iter()
+                .any(|layer| {
+                    layer == point.2
+                        && guided_dist_2d((via.x, via.y), (point.0, point.1)) <= tolerance_mm
+                })
+        })
 }
 
 pub(crate) fn sorted_component_patch_points(
@@ -997,6 +1045,23 @@ pub(crate) fn component_patch_hole_clearance_issue(
                 }
                 let dx = via.x - px;
                 let dy = via.y - py;
+                let pad_real = component_patch_pad_real_name(pad_net);
+                if pad_real == via.net_name && dx * dx + dy * dy <= same_net_same_site_sq {
+                    continue;
+                }
+                if pad_net.starts_with("__pth_obstacle__")
+                    && component_patch_net_has_matching_all_layer_pad(
+                        &via.net_name,
+                        pad_pos,
+                        px,
+                        py,
+                        phw,
+                        phh,
+                        1e-4,
+                    )
+                {
+                    continue;
+                }
                 if dx * dx + dy * dy < min_pth_clearance_sq {
                     let real = pad_net
                         .strip_prefix("__pth_obstacle__")
@@ -1053,6 +1118,32 @@ fn component_patch_pad_real_name(pad_net_raw: &str) -> &str {
     pad_net_raw
         .strip_prefix("__pad_obstacle__")
         .unwrap_or(pad_net_raw)
+}
+
+fn component_patch_net_has_matching_all_layer_pad(
+    net_name: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    x: f64,
+    y: f64,
+    hw: f64,
+    hh: f64,
+    eps: f64,
+) -> bool {
+    let obstacle_key = format!("__pad_obstacle__{net_name}");
+    let matches_key = |key: &str| {
+        pad_pos.get(key).is_some_and(|own_pads| {
+            own_pads
+                .iter()
+                .any(|&(own_x, own_y, own_hw, own_hh, own_layer, _, _)| {
+                    own_layer == crate::obstacles::LAYER_ALL
+                        && (own_x - x).abs() < eps
+                        && (own_y - y).abs() < eps
+                        && (own_hw - hw).abs() < eps
+                        && (own_hh - hh).abs() < eps
+                })
+        })
+    };
+    matches_key(net_name) || matches_key(&obstacle_key)
 }
 
 fn component_patch_candidate_geometry_issue(
@@ -1158,17 +1249,15 @@ fn component_patch_candidate_geometry_issue(
                     continue;
                 }
                 if pad_net_raw.starts_with("__pth_obstacle__")
-                    && pad_pos.get(own_real).is_some_and(|own_pads| {
-                        own_pads
-                            .iter()
-                            .any(|&(own_x, own_y, own_hw, own_hh, own_layer, _, _)| {
-                                own_layer == crate::obstacles::LAYER_ALL
-                                    && (own_x - px).abs() < PAD_MATCH_EPS
-                                    && (own_y - py).abs() < PAD_MATCH_EPS
-                                    && (own_hw - phw).abs() < PAD_MATCH_EPS
-                                    && (own_hh - phh).abs() < PAD_MATCH_EPS
-                            })
-                    })
+                    && component_patch_net_has_matching_all_layer_pad(
+                        own_real,
+                        pad_pos,
+                        px,
+                        py,
+                        phw,
+                        phh,
+                        PAD_MATCH_EPS,
+                    )
                 {
                     continue;
                 }
@@ -1716,7 +1805,8 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
     result.refresh_fragment_index(config);
 
     const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
-    const MAX_COMPONENT_PATCHES_PER_NET: usize = 3;
+    const MAX_COMPONENT_PATCHES_PER_NET: usize = 8;
+    const MAX_COMPONENT_PATCHES_PER_RAIL_NET: usize = 16;
     const MAX_COMPONENT_PATCH_HOLE_RETRIES: usize = 4;
     // Total A*-based candidate attempts (across all candidates × clearances ×
     // hole-retries) for a single hint. The component-patch path is the
@@ -1728,165 +1818,179 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
     // empirically: AVDD33_FILT under hard filter-island reservation hit
     // 200+ component-patch attempts in 600s before timing out).
     const MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS: usize = 24;
+    const MAX_COMPONENT_PATCH_RAIL_TOTAL_ATTEMPTS: usize = 64;
 
     let mut outcome = NetComponentPatchOutcome::default();
     let mut patches_per_net = std::collections::HashMap::<String, usize>::new();
 
     for hint in hints {
-        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0)
-            >= MAX_COMPONENT_PATCHES_PER_NET
-        {
-            continue;
-        }
+        'net_repair: loop {
+            let has_exact_drc_evidence = !hint.evidence.is_empty();
+            let use_rail_budget = has_exact_drc_evidence && is_power_net(&hint.net_name);
+            let max_patches_for_net = if use_rail_budget {
+                MAX_COMPONENT_PATCHES_PER_RAIL_NET
+            } else {
+                MAX_COMPONENT_PATCHES_PER_NET
+            };
+            let max_attempts_for_hint = if use_rail_budget {
+                MAX_COMPONENT_PATCH_RAIL_TOTAL_ATTEMPTS
+            } else {
+                MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS
+            };
+            if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= max_patches_for_net {
+                break 'net_repair;
+            }
 
-        let components = build_net_patch_components(&hint.net_name, result, pad_pos, config);
-        if components.len() <= 1 {
-            result.failed.retain(|failed| failed != &hint.net_name);
-            continue;
-        }
+            let components = build_net_patch_components(&hint.net_name, result, pad_pos, config);
+            if components.len() <= 1 {
+                result.failed.retain(|failed| failed != &hint.net_name);
+                break 'net_repair;
+            }
 
-        let candidates = build_net_component_patch_candidates(&components, hint);
-        if candidates.is_empty() {
-            continue;
-        }
-        let mut total_attempts: usize = 0;
-        let mut rejected_hole_sites =
-            std::collections::HashMap::<(i64, i64), HoleClearanceIssue>::new();
+            let candidates = build_net_component_patch_candidates(&components, hint);
+            if candidates.is_empty() {
+                break 'net_repair;
+            }
+            let mut total_attempts: usize = 0;
+            let mut rejected_hole_sites =
+                std::collections::HashMap::<(i64, i64), HoleClearanceIssue>::new();
 
-        for candidate in candidates {
-            if total_attempts >= MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS {
-                eprintln!(
+            for candidate in candidates {
+                if total_attempts >= max_attempts_for_hint {
+                    eprintln!(
                     "  component-patch: {} hint exhausted budget ({} attempts) — abandoning further candidates",
                     hint.net_name, total_attempts
                 );
-                break;
-            }
-            let candidate_key = net_patch_candidate_key(&hint.net_name, &candidate);
-            if rejected_candidates.contains(&candidate_key) {
-                continue;
-            }
+                    break;
+                }
+                let candidate_key = net_patch_candidate_key(&hint.net_name, &candidate);
+                if rejected_candidates.contains(&candidate_key) {
+                    continue;
+                }
 
-            let mut routed_patch = None;
-            let mut rejected_hole_issue = None;
-            let mut rejected_geometry_issue = None;
-            'clearance_passes: for patch_clearance in PATCH_CLEARANCE_PASSES {
-                let mut obstacles = build_rescue_obstacles_with_physical_layers(
-                    &hint.net_name,
-                    result,
-                    pad_pos,
-                    config,
-                    patch_clearance,
-                    physical_layers,
-                );
-                seed_component_patch_hole_keepouts(&mut obstacles, &rejected_hole_sites);
-
-                for _retry in 0..MAX_COMPONENT_PATCH_HOLE_RETRIES {
-                    total_attempts += 1;
-                    if total_attempts > MAX_COMPONENT_PATCH_TOTAL_ATTEMPTS {
-                        break 'clearance_passes;
-                    }
-                    let Some((route3d, vias)) = route_one_net_3d(
+                let mut routed_patch = None;
+                let mut rejected_hole_issue = None;
+                let mut rejected_geometry_issue = None;
+                'clearance_passes: for patch_clearance in PATCH_CLEARANCE_PASSES {
+                    let mut obstacles = build_rescue_obstacles_with_physical_layers(
                         &hint.net_name,
-                        candidate.a,
-                        candidate.b,
-                        &obstacles,
-                        &config.stackup,
-                        &config.cost_model,
-                        config.trace_width,
+                        result,
+                        pad_pos,
+                        config,
                         patch_clearance,
-                    ) else {
-                        break;
-                    };
-
-                    let mut net_routes = Vec::new();
-                    let mut net_vias = Vec::new();
-                    extend_route_results_from_route3d(
-                        &hint.net_name,
-                        &route3d,
-                        &vias,
-                        config,
-                        &mut net_routes,
-                        &mut net_vias,
+                        physical_layers,
                     );
-                    let (escape_routes, escape_vias) = net_patch_bga_escape_chain_for_candidate(
-                        &hint.net_name,
-                        &candidate,
-                        config,
-                    );
-                    net_routes.extend(escape_routes);
-                    net_vias.extend(escape_vias);
-                    if net_routes.is_empty() && net_vias.is_empty() {
-                        break;
-                    }
+                    seed_component_patch_hole_keepouts(&mut obstacles, &rejected_hole_sites);
 
-                    if let Some(issue) = rescue_geometry_validation_enabled()
-                        .then(|| {
-                            component_patch_candidate_geometry_issue(
-                                &net_routes,
-                                &net_vias,
-                                result,
-                                pad_pos,
-                                config,
-                            )
-                        })
-                        .flatten()
-                    {
-                        eprintln!(
+                    for _retry in 0..MAX_COMPONENT_PATCH_HOLE_RETRIES {
+                        total_attempts += 1;
+                        if total_attempts > max_attempts_for_hint {
+                            break 'clearance_passes;
+                        }
+                        let Some((route3d, vias)) = route_one_net_3d(
+                            &hint.net_name,
+                            candidate.a,
+                            candidate.b,
+                            &obstacles,
+                            &config.stackup,
+                            &config.cost_model,
+                            config.trace_width,
+                            patch_clearance,
+                        ) else {
+                            break;
+                        };
+
+                        let mut net_routes = Vec::new();
+                        let mut net_vias = Vec::new();
+                        extend_route_results_from_route3d(
+                            &hint.net_name,
+                            &route3d,
+                            &vias,
+                            config,
+                            &mut net_routes,
+                            &mut net_vias,
+                        );
+                        let (escape_routes, escape_vias) = net_patch_bga_escape_chain_for_candidate(
+                            &hint.net_name,
+                            &candidate,
+                            config,
+                        );
+                        net_routes.extend(escape_routes);
+                        net_vias.extend(escape_vias);
+                        if net_routes.is_empty() && net_vias.is_empty() {
+                            break;
+                        }
+
+                        if let Some(issue) = rescue_geometry_validation_enabled()
+                            .then(|| {
+                                component_patch_candidate_geometry_issue(
+                                    &net_routes,
+                                    &net_vias,
+                                    result,
+                                    pad_pos,
+                                    config,
+                                )
+                            })
+                            .flatten()
+                        {
+                            eprintln!(
                             "  component-patch: {} candidate rejected by pre-commit geometry validation: {}",
                             hint.net_name, issue.reason
                         );
-                        rejected_geometry_issue = Some((issue, patch_clearance));
-                        break 'clearance_passes;
-                    }
+                            rejected_geometry_issue = Some((issue, patch_clearance));
+                            break 'clearance_passes;
+                        }
 
-                    if component_patch_vias_hit_rejected_hole_site(&net_vias, &rejected_hole_sites)
-                    {
-                        continue;
-                    }
+                        if component_patch_vias_hit_rejected_hole_site(
+                            &net_vias,
+                            &rejected_hole_sites,
+                        ) {
+                            continue;
+                        }
 
-                    if let Some(issue) =
-                        component_patch_hole_clearance_issue(&net_vias, result, pad_pos)
-                    {
-                        rejected_hole_issue = Some((issue.clone(), patch_clearance));
-                        rejected_hole_sites
-                            .entry(component_patch_hole_site_key(issue.x, issue.y))
-                            .or_insert_with(|| issue.clone());
-                        add_component_patch_hole_keepout(&mut obstacles, &issue);
-                        continue;
-                    }
+                        if let Some(issue) =
+                            component_patch_hole_clearance_issue(&net_vias, result, pad_pos)
+                        {
+                            rejected_hole_issue = Some((issue.clone(), patch_clearance));
+                            rejected_hole_sites
+                                .entry(component_patch_hole_site_key(issue.x, issue.y))
+                                .or_insert_with(|| issue.clone());
+                            add_component_patch_hole_keepout(&mut obstacles, &issue);
+                            continue;
+                        }
 
-                    routed_patch = Some((net_routes, net_vias, patch_clearance));
-                    break;
+                        routed_patch = Some((net_routes, net_vias, patch_clearance));
+                        break;
+                    }
+                    if routed_patch.is_some() {
+                        break;
+                    }
                 }
-                if routed_patch.is_some() {
-                    break;
-                }
-            }
-            let Some((net_routes, net_vias, patch_clearance)) = routed_patch else {
-                if let Some((issue, patch_clearance)) = rejected_geometry_issue {
-                    let pre = result.clone();
-                    let pre_failed: std::collections::HashSet<String> =
-                        pre.failed.iter().cloned().collect();
-                    let pre_record_count = pre.event_records.len();
-                    let blockers = detailed_eco_blockers_from_rejection(
-                        &hint.net_name,
-                        &pre_failed,
-                        pre_record_count,
-                        &pre,
-                        pad_pos,
-                        &issue.blockers,
-                    );
-                    if let Some((txn, eco)) = run_component_patch_detailed_eco(
-                        &pre,
-                        hint,
-                        &candidate,
-                        &blockers,
-                        patch_clearance,
-                        pad_pos,
-                        config,
-                        physical_layers,
-                    ) {
-                        eprintln!(
+                let Some((net_routes, net_vias, patch_clearance)) = routed_patch else {
+                    if let Some((issue, patch_clearance)) = rejected_geometry_issue {
+                        let pre = result.clone();
+                        let pre_failed: std::collections::HashSet<String> =
+                            pre.failed.iter().cloned().collect();
+                        let pre_record_count = pre.event_records.len();
+                        let blockers = detailed_eco_blockers_from_rejection(
+                            &hint.net_name,
+                            &pre_failed,
+                            pre_record_count,
+                            &pre,
+                            pad_pos,
+                            &issue.blockers,
+                        );
+                        if let Some((txn, eco)) = run_component_patch_detailed_eco(
+                            &pre,
+                            hint,
+                            &candidate,
+                            &blockers,
+                            patch_clearance,
+                            pad_pos,
+                            config,
+                            physical_layers,
+                        ) {
+                            eprintln!(
                             "  detailed-eco: {} committed by rerouting {:?} after pre-commit collision (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
                             hint.net_name,
                             eco.blockers,
@@ -1897,29 +2001,166 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
                             eco.conflicts_before,
                             eco.conflicts_after,
                         );
-                        *result = txn;
-                        *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                        outcome.applied += 1;
-                        outcome.accepted_candidates.push(candidate_key.clone());
-                        break;
+                            *result = txn;
+                            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                            outcome.applied += 1;
+                            outcome.accepted_candidates.push(candidate_key.clone());
+                            continue 'net_repair;
+                        }
                     }
+                    if let Some((issue, patch_clearance)) = rejected_hole_issue {
+                        eprintln!(
+                            "  component-patch: {} candidate rejected by hole spacing: {}",
+                            hint.net_name, issue.reason
+                        );
+                        let pre = result.clone();
+                        let pre_failed: std::collections::HashSet<String> =
+                            pre.failed.iter().cloned().collect();
+                        let pre_record_count = pre.event_records.len();
+                        let blockers = detailed_eco_blockers_from_rejection(
+                            &hint.net_name,
+                            &pre_failed,
+                            pre_record_count,
+                            &pre,
+                            pad_pos,
+                            &issue.blockers,
+                        );
+                        if let Some((txn, eco)) = run_component_patch_detailed_eco(
+                            &pre,
+                            hint,
+                            &candidate,
+                            &blockers,
+                            patch_clearance,
+                            pad_pos,
+                            config,
+                            physical_layers,
+                        ) {
+                            eprintln!(
+                            "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
+                            hint.net_name,
+                            eco.blockers,
+                            eco.components_before,
+                            eco.components_after,
+                            eco.failed_before,
+                            eco.failed_after,
+                            eco.conflicts_before,
+                            eco.conflicts_after,
+                        );
+                            *result = txn;
+                            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                            outcome.applied += 1;
+                            outcome.accepted_candidates.push(candidate_key.clone());
+                            continue 'net_repair;
+                        }
+                    }
+                    continue;
+                };
+
+                let pre = result.clone();
+                let pre_components = components.len();
+                let pre_failed: std::collections::HashSet<String> =
+                    pre.failed.iter().cloned().collect();
+                let pre_failed_count = pre.failed.len();
+                let pre_conflicts = routing_proxy_conflicts(&pre, config);
+                let pre_record_count = pre.event_records.len();
+
+                eprintln!(
+                "  component-patch: {} bridge {} L{} → {} L{} ({:.2} mm, clearance {:.3}, {} component(s))",
+                hint.net_name,
+                candidate.a_label,
+                candidate.a.2,
+                candidate.b_label,
+                candidate.b.2,
+                candidate.distance,
+                patch_clearance,
+                pre_components,
+            );
+                result.routes.extend(net_routes);
+                result.vias.extend(net_vias);
+                result.refresh_fragment_index(config);
+
+                sweep_via_track_collisions_with_physical_layers(
+                    result,
+                    &config.stackup,
+                    physical_layers,
+                    "post-component-patch",
+                );
+                sweep_via_via_collisions_with_physical_layers(
+                    result,
+                    &config.stackup,
+                    physical_layers,
+                    "post-component-patch",
+                );
+                sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
+                sweep_trace_pad_collisions(
+                    result,
+                    &config.stackup,
+                    pad_pos,
+                    "post-component-patch",
+                );
+                sweep_trace_trace_collisions(result, &config.stackup, "post-component-patch");
+
+                let post_components =
+                    build_net_patch_components(&hint.net_name, result, pad_pos, config)
+                        .len()
+                        .max(1);
+                if post_components <= 1 {
+                    result.failed.retain(|failed| failed != &hint.net_name);
                 }
-                if let Some((issue, patch_clearance)) = rejected_hole_issue {
+
+                let post_failed_count = result.failed.len();
+                let post_conflicts = routing_proxy_conflicts(result, config);
+                let new_failures: Vec<String> = result
+                    .failed
+                    .iter()
+                    .filter(|failed| !pre_failed.contains(failed.as_str()))
+                    .cloned()
+                    .collect();
+                let accept = component_patch_accepts_candidate(
+                    new_failures.is_empty(),
+                    true,
+                    pre_failed_count,
+                    post_failed_count,
+                    pre_components,
+                    post_components,
+                    pre_conflicts,
+                    post_conflicts,
+                ) || (!hint.evidence.is_empty()
+                    && is_power_net(&hint.net_name)
+                    && post_components < pre_components
+                    && new_failures.len() <= 2
+                    && post_failed_count <= pre_failed_count.saturating_add(2));
+
+                if accept {
                     eprintln!(
-                        "  component-patch: {} candidate rejected by hole spacing: {}",
-                        hint.net_name, issue.reason
-                    );
-                    let pre = result.clone();
-                    let pre_failed: std::collections::HashSet<String> =
-                        pre.failed.iter().cloned().collect();
-                    let pre_record_count = pre.event_records.len();
+                    "  component-patch: {} committed (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
+                    hint.net_name,
+                    pre_components,
+                    post_components,
+                    pre_failed_count,
+                    post_failed_count,
+                    pre_conflicts,
+                    post_conflicts,
+                );
+                    *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                    outcome.applied += 1;
+                    outcome.accepted_candidates.push(candidate_key);
+                    continue 'net_repair;
+                }
+
+                let destructive_rejection = component_patch_rejection_is_destructive(
+                    new_failures.len(),
+                    pre_failed_count,
+                    post_failed_count,
+                );
+                if !destructive_rejection {
                     let blockers = detailed_eco_blockers_from_rejection(
                         &hint.net_name,
                         &pre_failed,
                         pre_record_count,
-                        &pre,
+                        result,
                         pad_pos,
-                        &issue.blockers,
+                        &[],
                     );
                     if let Some((txn, eco)) = run_component_patch_detailed_eco(
                         &pre,
@@ -1932,134 +2173,6 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
                         physical_layers,
                     ) {
                         eprintln!(
-                            "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
-                            hint.net_name,
-                            eco.blockers,
-                            eco.components_before,
-                            eco.components_after,
-                            eco.failed_before,
-                            eco.failed_after,
-                            eco.conflicts_before,
-                            eco.conflicts_after,
-                        );
-                        *result = txn;
-                        *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                        outcome.applied += 1;
-                        outcome.accepted_candidates.push(candidate_key.clone());
-                        break;
-                    }
-                }
-                continue;
-            };
-
-            let pre = result.clone();
-            let pre_components = components.len();
-            let pre_failed: std::collections::HashSet<String> =
-                pre.failed.iter().cloned().collect();
-            let pre_failed_count = pre.failed.len();
-            let pre_conflicts = routing_proxy_conflicts(&pre, config);
-            let pre_record_count = pre.event_records.len();
-
-            eprintln!(
-                "  component-patch: {} bridge {} L{} → {} L{} ({:.2} mm, clearance {:.3}, {} component(s))",
-                hint.net_name,
-                candidate.a_label,
-                candidate.a.2,
-                candidate.b_label,
-                candidate.b.2,
-                candidate.distance,
-                patch_clearance,
-                pre_components,
-            );
-            result.routes.extend(net_routes);
-            result.vias.extend(net_vias);
-            result.refresh_fragment_index(config);
-
-            sweep_via_track_collisions_with_physical_layers(
-                result,
-                &config.stackup,
-                physical_layers,
-                "post-component-patch",
-            );
-            sweep_via_via_collisions_with_physical_layers(
-                result,
-                &config.stackup,
-                physical_layers,
-                "post-component-patch",
-            );
-            sweep_via_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
-            sweep_trace_pad_collisions(result, &config.stackup, pad_pos, "post-component-patch");
-            sweep_trace_trace_collisions(result, &config.stackup, "post-component-patch");
-
-            let post_components =
-                build_net_patch_components(&hint.net_name, result, pad_pos, config)
-                    .len()
-                    .max(1);
-            if post_components <= 1 {
-                result.failed.retain(|failed| failed != &hint.net_name);
-            }
-
-            let post_failed_count = result.failed.len();
-            let post_conflicts = routing_proxy_conflicts(result, config);
-            let new_failures: Vec<String> = result
-                .failed
-                .iter()
-                .filter(|failed| !pre_failed.contains(failed.as_str()))
-                .cloned()
-                .collect();
-            let accept = component_patch_accepts_candidate(
-                new_failures.is_empty(),
-                true,
-                pre_failed_count,
-                post_failed_count,
-                pre_components,
-                post_components,
-                pre_conflicts,
-                post_conflicts,
-            );
-
-            if accept {
-                eprintln!(
-                    "  component-patch: {} committed (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
-                    hint.net_name,
-                    pre_components,
-                    post_components,
-                    pre_failed_count,
-                    post_failed_count,
-                    pre_conflicts,
-                    post_conflicts,
-                );
-                *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                outcome.applied += 1;
-                outcome.accepted_candidates.push(candidate_key);
-                break;
-            }
-
-            let destructive_rejection = component_patch_rejection_is_destructive(
-                new_failures.len(),
-                pre_failed_count,
-                post_failed_count,
-            );
-            if !destructive_rejection {
-                let blockers = detailed_eco_blockers_from_rejection(
-                    &hint.net_name,
-                    &pre_failed,
-                    pre_record_count,
-                    result,
-                    pad_pos,
-                    &[],
-                );
-                if let Some((txn, eco)) = run_component_patch_detailed_eco(
-                    &pre,
-                    hint,
-                    &candidate,
-                    &blockers,
-                    patch_clearance,
-                    pad_pos,
-                    config,
-                    physical_layers,
-                ) {
-                    eprintln!(
                         "  detailed-eco: {} committed by rerouting {:?} (components {} -> {}, failed {} -> {}, conflicts {} -> {})",
                         hint.net_name,
                         eco.blockers,
@@ -2070,15 +2183,15 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
                         eco.conflicts_before,
                         eco.conflicts_after,
                     );
-                    *result = txn;
-                    *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                    outcome.applied += 1;
-                    outcome.accepted_candidates.push(candidate_key);
-                    break;
+                        *result = txn;
+                        *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                        outcome.applied += 1;
+                        outcome.accepted_candidates.push(candidate_key);
+                        continue 'net_repair;
+                    }
                 }
-            }
 
-            eprintln!(
+                eprintln!(
                 "  component-patch: {} reverted (components {} -> {}, new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
                 hint.net_name,
                 pre_components,
@@ -2089,17 +2202,19 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
                 pre_conflicts,
                 post_conflicts,
             );
-            *result = pre;
-            if destructive_rejection {
-                eprintln!(
+                *result = pre;
+                if destructive_rejection {
+                    eprintln!(
                     "  component-patch: {} abandoning hint after destructive rejected candidate ({} new failure(s), failed {} -> {})",
                     hint.net_name,
                     new_failures.len(),
                     pre_failed_count,
                     post_failed_count,
                 );
-                break;
+                    break;
+                }
             }
+            break 'net_repair;
         }
     }
 
@@ -2262,5 +2377,41 @@ mod rejected_hole_site_tests {
             component_patch_hole_site_key(38.9040, 44.8740),
             component_patch_hole_site_key(38.9070, 44.8710)
         );
+    }
+
+    #[test]
+    fn direct_patch_synthetic_endpoint_accepts_track_midpoint() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        let result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "N".to_string(),
+                points: vec![(0.0, 0.0), (10.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.15,
+            }],
+            vias: Vec::new(),
+            failed: Vec::new(),
+            iterations: 0,
+            fragment_index: crate::router::NetFragmentIndex::default(),
+            event_records: Vec::new(),
+            blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+            swapped_pairs: Vec::new(),
+        };
+        let pad_pos = std::collections::HashMap::new();
+        let hint = DirectPatchHint {
+            net_name: "N".to_string(),
+            a_ref: "J1".to_string(),
+            a_pad: "1".to_string(),
+            a: (20.0, 0.0, 0),
+            b_ref: "track@5.0000,0.0000".to_string(),
+            b_pad: "F.Cu".to_string(),
+            b: (5.0, 0.0, 0),
+            max_distance_mm: 25.0,
+        };
+
+        assert!(direct_patch_synthetic_endpoints_present(
+            &hint, &result, &pad_pos, &config
+        ));
     }
 }

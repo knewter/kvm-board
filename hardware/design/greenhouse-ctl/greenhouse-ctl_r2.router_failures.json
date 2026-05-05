@@ -1,31 +1,460 @@
 {
+  "blocker_oracle": {
+    "fact_count": 28,
+    "facts": [
+      {
+        "blocked_net": "+12V",
+        "blocker_net": "__pth_obstacle__J4_2",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on B.Cu seg (20.105,87.275)→(18.730,85.900) hits __pth_obstacle__J4_2 pad",
+        "location": {
+          "layer": 1,
+          "x": 20.0,
+          "y": 87.17
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "+3V3",
+        "blocker_net": "SOIL_A3",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (63.586,27.437)→(65.000,26.022) hits SOIL_A3 pad",
+        "location": {
+          "layer": 0,
+          "x": 65.0,
+          "y": 26.0223
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "+3V3",
+        "blocker_net": "SOIL_A3",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (65.000,26.022)→(66.414,24.608) hits SOIL_A3 pad",
+        "location": {
+          "layer": 0,
+          "x": 65.5515,
+          "y": 25.4709
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "FAN_DRIVE",
+        "blocker_net": "+12V",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 23.19
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "FAN_DRIVE",
+        "blocker_net": "/gh/FAN_LOW",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 23.19
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "FAN_DRIVE",
+        "blocker_net": "/gh/LED_K_TO_GPIO",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 23.19
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "FAN_DRIVE",
+        "blocker_net": "SOIL_A0",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 23.19
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "FAN_DRIVE",
+        "blocker_net": "SOIL_A1",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 23.19
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "FAN_DRIVE",
+        "blocker_net": "SOIL_A2",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 23.19
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SCL",
+        "blocker_net": "+12V",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 46.05
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SCL",
+        "blocker_net": "/gh/FAN_LOW",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 46.05
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SCL",
+        "blocker_net": "/gh/LED_K_TO_GPIO",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 46.05
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SCL",
+        "blocker_net": "/gh/LED_R_TO_LED_A",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 46.05
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SCL",
+        "blocker_net": "SOIL_A1",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 46.05
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SCL",
+        "blocker_net": "SOIL_A2",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 46.05
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SDA",
+        "blocker_net": "+12V",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 43.51
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SDA",
+        "blocker_net": "/gh/FAN_LOW",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 43.51
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SDA",
+        "blocker_net": "/gh/LED_K_TO_GPIO",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 43.51
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SDA",
+        "blocker_net": "/gh/LED_R_TO_LED_A",
+        "count": 8,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 43.51
+        },
+        "stages": [
+          "pathfinder.order00.pass04",
+          "pathfinder.order01.pass04",
+          "pathfinder.order02.pass04",
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SDA",
+        "blocker_net": "SOIL_A1",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 43.51
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "I2C_SDA",
+        "blocker_net": "SOIL_A2",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 43.51
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "PUMP_DRIVE",
+        "blocker_net": "SOIL_A1",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (30.330,32.520) F.Cu↔B.Cu hits SOIL_A1 track on F.Cu",
+        "location": {
+          "layer": 0,
+          "x": 30.3299,
+          "y": 32.5204
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "SOIL_A3",
+        "blocker_net": "/gh/FAN_LOW",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 40.97
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "SOIL_A3",
+        "blocker_net": "/gh/LED_K_TO_GPIO",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 40.97
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "SOIL_A3",
+        "blocker_net": "/gh/LED_R_TO_LED_A",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 40.97
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "SOIL_A3",
+        "blocker_net": "PUMP_DRIVE",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 40.97
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "SOIL_A3",
+        "blocker_net": "SOIL_A1",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 40.97
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "SOIL_A3",
+        "blocker_net": "SOIL_A2",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 40.97
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      }
+    ],
+    "precedence": [],
+    "precedence_count": 0
+  },
   "counts_by_kind": {
     "main_route_failed": 6,
-    "partial_route_failed": 9,
-    "trace_pad_collision_drop": 7
+    "partial_route_failed": 6,
+    "recovered_by_rescue": 2,
+    "rescue_failed": 10,
+    "ripup_exhausted": 4,
+    "trace_pad_collision_drop": 3,
+    "via_track_collision_drop": 1
   },
+  "event_record_count": 32,
   "failed_nets": [
-    "+3V3",
-    "+12V",
-    "SOIL_A3",
-    "GND"
+    "SOIL_A3"
   ],
-  "failure_record_count": 22,
-  "fragment_nets": 17,
+  "fragment_nets": 20,
   "records": [
     {
-      "blockers": [
-        "/gh/Q1_GATE"
-      ],
-      "detail": "14 branch(es) routed, 2 branch(es) failed",
-      "kind": "partial_route_failed",
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 71.34
+        "y": 23.19
       },
-      "net_name": "GND",
-      "stage": "pathfinder.order0.pass4"
+      "net_name": "FAN_DRIVE",
+      "stage": "pathfinder.order00.pass04"
     },
     {
       "blockers": [],
@@ -34,60 +463,48 @@
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 51.02
+        "y": 46.05
       },
       "net_name": "I2C_SCL",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 48.48
-      },
-      "net_name": "I2C_SDA",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 45.94
-      },
-      "net_name": "SOIL_A3",
-      "stage": "pathfinder.order0.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 33.24
-      },
-      "net_name": "SSR_HEATER",
-      "stage": "pathfinder.order0.pass4"
+      "stage": "pathfinder.order00.pass04"
     },
     {
       "blockers": [
-        "/gh/Q1_GATE"
+        "/gh/LED_R_TO_LED_A"
       ],
-      "detail": "14 branch(es) routed, 2 branch(es) failed",
+      "detail": "1 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 71.34
+        "y": 43.51
       },
-      "net_name": "GND",
-      "stage": "pathfinder.order1.pass4"
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 40.97
+      },
+      "net_name": "SOIL_A3",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 23.19
+      },
+      "net_name": "FAN_DRIVE",
+      "stage": "pathfinder.order01.pass04"
     },
     {
       "blockers": [],
@@ -96,60 +513,48 @@
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 51.02
+        "y": 46.05
       },
       "net_name": "I2C_SCL",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "1 branch(es) routed, 1 branch(es) failed",
-      "kind": "partial_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 48.48
-      },
-      "net_name": "I2C_SDA",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 45.94
-      },
-      "net_name": "SOIL_A3",
-      "stage": "pathfinder.order1.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 33.24
-      },
-      "net_name": "SSR_HEATER",
-      "stage": "pathfinder.order1.pass4"
+      "stage": "pathfinder.order01.pass04"
     },
     {
       "blockers": [
-        "/gh/Q1_GATE"
+        "/gh/LED_R_TO_LED_A"
       ],
-      "detail": "14 branch(es) routed, 2 branch(es) failed",
+      "detail": "1 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 71.34
+        "y": 43.51
       },
-      "net_name": "GND",
-      "stage": "pathfinder.order2.pass4"
+      "net_name": "I2C_SDA",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 40.97
+      },
+      "net_name": "SOIL_A3",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 23.19
+      },
+      "net_name": "FAN_DRIVE",
+      "stage": "pathfinder.order02.pass04"
     },
     {
       "blockers": [],
@@ -158,22 +563,24 @@
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 51.02
+        "y": 46.05
       },
       "net_name": "I2C_SCL",
-      "stage": "pathfinder.order2.pass4"
+      "stage": "pathfinder.order02.pass04"
     },
     {
-      "blockers": [],
+      "blockers": [
+        "/gh/LED_R_TO_LED_A"
+      ],
       "detail": "1 branch(es) routed, 1 branch(es) failed",
       "kind": "partial_route_failed",
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 48.48
+        "y": 43.51
       },
       "net_name": "I2C_SDA",
-      "stage": "pathfinder.order2.pass4"
+      "stage": "pathfinder.order02.pass04"
     },
     {
       "blockers": [],
@@ -182,74 +589,206 @@
       "location": {
         "layer": 255,
         "x": 2.27,
-        "y": 45.94
+        "y": 40.97
       },
       "net_name": "SOIL_A3",
-      "stage": "pathfinder.order2.pass4"
-    },
-    {
-      "blockers": [],
-      "detail": "all 1 branch(es) failed to route",
-      "kind": "main_route_failed",
-      "location": {
-        "layer": 255,
-        "x": 2.27,
-        "y": 33.24
-      },
-      "net_name": "SSR_HEATER",
-      "stage": "pathfinder.order2.pass4"
+      "stage": "pathfinder.order02.pass04"
     },
     {
       "blockers": [
-        "+3V3"
+        "+12V",
+        "SOIL_A1",
+        "+12V",
+        "/gh/FAN_LOW",
+        "+12V",
+        "SOIL_A0",
+        "+12V",
+        "SOIL_A2",
+        "+12V",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A1",
+        "/gh/FAN_LOW",
+        "SOIL_A1",
+        "SOIL_A0",
+        "SOIL_A1",
+        "SOIL_A2",
+        "SOIL_A1",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/FAN_LOW",
+        "SOIL_A0",
+        "/gh/FAN_LOW",
+        "SOIL_A2",
+        "/gh/FAN_LOW",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A0",
+        "SOIL_A2",
+        "SOIL_A0",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A2",
+        "/gh/LED_K_TO_GPIO"
       ],
-      "detail": "trace on B.Cu seg (63.548,26.000)→(64.923,27.375) hits +3V3 pad",
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 23.19
+      },
+      "net_name": "FAN_DRIVE",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "SOIL_A2",
+        "/gh/FAN_LOW",
+        "SOIL_A2",
+        "+12V",
+        "SOIL_A2",
+        "/gh/LED_R_TO_LED_A",
+        "SOIL_A2",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A2",
+        "SOIL_A1",
+        "/gh/FAN_LOW",
+        "+12V",
+        "/gh/FAN_LOW",
+        "/gh/LED_R_TO_LED_A",
+        "/gh/FAN_LOW",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/FAN_LOW",
+        "SOIL_A1",
+        "+12V",
+        "/gh/LED_R_TO_LED_A",
+        "+12V",
+        "/gh/LED_K_TO_GPIO",
+        "+12V",
+        "SOIL_A1",
+        "/gh/LED_R_TO_LED_A",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/LED_R_TO_LED_A",
+        "SOIL_A1",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A1"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 46.05
+      },
+      "net_name": "I2C_SCL",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "/gh/LED_R_TO_LED_A",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/LED_R_TO_LED_A",
+        "SOIL_A2",
+        "/gh/LED_R_TO_LED_A",
+        "/gh/FAN_LOW",
+        "/gh/LED_R_TO_LED_A",
+        "SOIL_A1",
+        "/gh/LED_R_TO_LED_A",
+        "+12V",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A2",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/FAN_LOW",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A1",
+        "/gh/LED_K_TO_GPIO",
+        "+12V",
+        "SOIL_A2",
+        "/gh/FAN_LOW",
+        "SOIL_A2",
+        "SOIL_A1",
+        "SOIL_A2",
+        "+12V",
+        "/gh/FAN_LOW",
+        "SOIL_A1",
+        "/gh/FAN_LOW",
+        "+12V",
+        "SOIL_A1",
+        "+12V"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 43.51
+      },
+      "net_name": "I2C_SDA",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "SOIL_A1",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A1",
+        "PUMP_DRIVE",
+        "SOIL_A1",
+        "SOIL_A2",
+        "SOIL_A1",
+        "/gh/FAN_LOW",
+        "SOIL_A1",
+        "/gh/LED_R_TO_LED_A",
+        "/gh/LED_K_TO_GPIO",
+        "PUMP_DRIVE",
+        "/gh/LED_K_TO_GPIO",
+        "SOIL_A2",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/FAN_LOW",
+        "/gh/LED_K_TO_GPIO",
+        "/gh/LED_R_TO_LED_A",
+        "PUMP_DRIVE",
+        "SOIL_A2",
+        "PUMP_DRIVE",
+        "/gh/FAN_LOW",
+        "PUMP_DRIVE",
+        "/gh/LED_R_TO_LED_A",
+        "SOIL_A2",
+        "/gh/FAN_LOW",
+        "SOIL_A2",
+        "/gh/LED_R_TO_LED_A",
+        "/gh/FAN_LOW",
+        "/gh/LED_R_TO_LED_A"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 40.97
+      },
+      "net_name": "SOIL_A3",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "SOIL_A1"
+      ],
+      "detail": "via (30.330,32.520) F.Cu↔B.Cu hits SOIL_A1 track on F.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 30.329925000000003,
+        "y": 32.520355555555554
+      },
+      "net_name": "PUMP_DRIVE",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J4_2"
+      ],
+      "detail": "trace on B.Cu seg (20.105,87.275)→(18.730,85.900) hits __pth_obstacle__J4_2 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
         "layer": 1,
-        "x": 64.28155,
-        "y": 26.733150000000002
-      },
-      "net_name": "GND",
-      "stage": "trace-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "+3V3"
-      ],
-      "detail": "trace on F.Cu seg (63.548,26.000)→(64.923,24.625) hits +3V3 pad",
-      "kind": "trace_pad_collision_drop",
-      "location": {
-        "layer": 0,
-        "x": 64.27485,
-        "y": 25.27315
-      },
-      "net_name": "GND",
-      "stage": "trace-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "+3V3"
-      ],
-      "detail": "trace on B.Cu seg (64.713,27.375)→(66.088,26.000) hits +3V3 pad",
-      "kind": "trace_pad_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 65.54485000000001,
-        "y": 26.543149999999997
-      },
-      "net_name": "SOIL_A3",
-      "stage": "trace-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "/gh/FAN_LOW"
-      ],
-      "detail": "trace on F.Cu seg (21.375,87.275)→(20.000,85.900) hits /gh/FAN_LOW pad",
-      "kind": "trace_pad_collision_drop",
-      "location": {
-        "layer": 0,
-        "x": 21.270000000000017,
+        "x": 20.000000000000018,
         "y": 87.17
       },
       "net_name": "+12V",
@@ -259,26 +798,12 @@
       "blockers": [
         "SOIL_A3"
       ],
-      "detail": "trace on B.Cu seg (65.008,24.205)→(65.008,26.006) hits SOIL_A3 pad",
-      "kind": "trace_pad_collision_drop",
-      "location": {
-        "layer": 1,
-        "x": 65.0082,
-        "y": 25.9998
-      },
-      "net_name": "+3V3",
-      "stage": "trace-sweep[pre-pv]"
-    },
-    {
-      "blockers": [
-        "SOIL_A3"
-      ],
-      "detail": "trace on F.Cu seg (65.008,26.006)→(63.594,27.421) hits SOIL_A3 pad",
+      "detail": "trace on F.Cu seg (63.586,27.437)→(65.000,26.022) hits SOIL_A3 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
         "layer": 0,
-        "x": 65.0082,
-        "y": 26.0065
+        "x": 65.0,
+        "y": 26.0223
       },
       "net_name": "+3V3",
       "stage": "trace-sweep[pre-pv]"
@@ -287,15 +812,151 @@
       "blockers": [
         "SOIL_A3"
       ],
-      "detail": "trace on B.Cu seg (65.008,26.006)→(66.422,24.592) hits SOIL_A3 pad",
+      "detail": "trace on F.Cu seg (65.000,26.022)→(66.414,24.608) hits SOIL_A3 pad",
       "kind": "trace_pad_collision_drop",
       "location": {
-        "layer": 1,
-        "x": 65.55155,
-        "y": 25.46315
+        "layer": 0,
+        "x": 65.55145,
+        "y": 25.470850000000002
       },
       "net_name": "+3V3",
       "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 21.27,
+        "y": 4.1
+      },
+      "net_name": "+12V",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute rejected by geometry validation: +3V3 trace on F.Cu hits SOIL_A3 pad 66.080,25.999",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 13.03
+      },
+      "net_name": "+3V3",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "1 segs, 0 vias",
+      "kind": "recovered_by_rescue",
+      "location": null,
+      "net_name": "FAN_DRIVE",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 46.05
+      },
+      "net_name": "I2C_SCL",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 43.51
+      },
+      "net_name": "I2C_SDA",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "2 segs, 1 vias",
+      "kind": "recovered_by_rescue",
+      "location": null,
+      "net_name": "PUMP_DRIVE",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 40.97
+      },
+      "net_name": "SOIL_A3",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 46.05
+      },
+      "net_name": "I2C_SCL",
+      "stage": "rescue.pass.01"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 43.51
+      },
+      "net_name": "I2C_SDA",
+      "stage": "rescue.pass.01"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 40.97
+      },
+      "net_name": "SOIL_A3",
+      "stage": "rescue.pass.01"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute rejected by geometry validation: +3V3 trace on F.Cu hits SOIL_A3 pad 66.080,25.999",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 13.03
+      },
+      "net_name": "+3V3",
+      "stage": "rescue.pass.01"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 21.27,
+        "y": 4.1
+      },
+      "net_name": "+12V",
+      "stage": "rescue.pass.01"
     }
   ]
 }

@@ -1,24 +1,7 @@
 {
-  "counts_by_kind": {
-    "via_pad_collision_drop": 1
-  },
+  "counts_by_kind": {},
   "failed_nets": [],
-  "failure_record_count": 1,
-  "fragment_nets": 9,
-  "records": [
-    {
-      "blockers": [
-        "/pd/USB_SBU2"
-      ],
-      "detail": "via (9.096,9.049) F.Cu↔B.Cu removed from exact DRC short",
-      "kind": "via_pad_collision_drop",
-      "location": {
-        "layer": 0,
-        "x": 9.096446609406726,
-        "y": 9.048553390593273
-      },
-      "net_name": "VBUS",
-      "stage": "short-via-drop"
-    }
-  ]
+  "failure_record_count": 0,
+  "fragment_nets": 0,
+  "records": []
 }

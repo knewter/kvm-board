@@ -44,6 +44,6 @@ echo "Exporting GLB..."
 kicad-cli pcb export glb "$PCB" -o "$SITE/${SLUG}.glb" --include-tracks --include-pads --include-zones --include-silkscreen --include-soldermask --include-inner-copper --subst-models --cut-vias-in-body || echo "  warn: GLB export failed (kicad-cli version?)"
 
 echo "Running DRC..."
-kicad-cli pcb drc "$PCB" -o "$SITE/drc-results.json" --format json --severity-error --severity-warning --schematic-parity --units mm || echo "  warn: DRC reported violations"
+kicad-cli pcb drc "$PCB" -o "$SITE/drc-results.json" --format json --refill-zones --severity-error --severity-warning --schematic-parity --units mm || echo "  warn: DRC reported violations"
 
 echo "done -> $SITE"

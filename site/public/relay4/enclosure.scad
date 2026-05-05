@@ -17,7 +17,7 @@ floor_height = 1.2;
 // Case wall thickness
 wall_thickness = 1.2;
 // Space between the top of the PCB and the top of the case
-headroom = 10.0;
+headroom = 0;
 
 /* [M3 screws] */
 // Outer diameter for the insert
@@ -108,13 +108,13 @@ module pcb() {
         linear_extrude(thickness) {
             polygon(points = [[0.0,0.0], [80.0,0.0], [80.0,65.0], [0.0,65.0], [0.0,0.0]]);
         }
-    translate([5.0, 5.0, -1])
+    translate([8.5, 12, -1])
         cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
-    translate([75.0, 5.0, -1])
-        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
-    translate([5.0, 60.0, -1])
+    translate([72.5, 21, -1])
         cylinder(thickness+2, 1.6000000000000014, 1.6000000000000014);
-    translate([75.0, 60.0, -1])
+    translate([5, 60, -1])
+        cylinder(thickness+2, 1.6000000000000014, 1.6000000000000014);
+    translate([72.5, 45, -1])
         cylinder(thickness+2, 1.6000000000000014, 1.6000000000000014);
     }
 }
@@ -140,26 +140,6 @@ translate([-40.0, -32.5, 0]) {
             case_outline();
         }
 
-    // J1 PinHeader_1x06_P2.54mm_Vertical PinHeader_1x06_P2.54mm_Vertical
-    translate([2.27, 13.0, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-9.27,-1.27,1.27,13.97,8.7);
-
-    // J2 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([16.0, 4.1, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-1.5,-3.1,4.04,11.1,10.2);
-
-    // J3 TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal
-    translate([75.9, 13.0, pcb_top])
-    rotate([0, 0, -270.0])
-        #connector(-1.5,-11.1,6.58,3.1,10.2);
-
-    // J4 TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal
-    translate([75.9, 32.5, pcb_top])
-    rotate([0, 0, -270.0])
-        #connector(-1.5,-11.1,6.58,3.1,10.2);
-
     }
 
     if (show_pcb && $preview) {
@@ -169,20 +149,20 @@ translate([-40.0, -32.5, 0]) {
 
     if (render == "all" || render == "case") {
         // MH1 [('M3', 3)]
-        translate([5.0, 5.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([8.5, 12, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
         // MH2 [('M3', 3)]
-        translate([75.0, 5.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([72.5, 21, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
         // MH3 [('M3', 3)]
-        translate([5.0, 60.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([5, 60, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
         // MH4 [('M3', 3)]
-        translate([75.0, 60.0, floor_height])
-        mount(3.2, 6.9, standoff_height)
+        translate([72.5, 45, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
     }
 }

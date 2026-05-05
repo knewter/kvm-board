@@ -17,15 +17,16 @@ use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
     apply_direct_patch_hints_exact_gated_with_physical_layers, apply_guided_patch_hints,
     apply_net_component_patch_hints_excluding_with_physical_layers, drop_orphan_via_hints,
-    drop_short_hint_tracks, drop_short_hint_vias, route_design_v2_with_debug, BlockerOracle,
-    DirectPatchHint, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
+    drop_short_hint_tracks, drop_short_hint_vias, is_power_net, route_design_v2_with_debug,
+    BlockerOracle, DirectPatchHint, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
     NetComponentPatchCandidateKey, NetComponentPatchHint, OrphanCleanupHint, RoutingConfig,
     RoutingEventKind, RoutingEventRecord, RoutingResult, ShortRepairHint,
 };
 
 use crate::feedback::{
-    compute_net_weights, run_drc, score_drc, suggest_rotation_by_congestion,
-    suggest_rotation_delta, DrcResult, FailedEndpointKind, FailedNetEndpoint,
+    compute_drc_violation_heatmap, compute_dynamic_near_pairs, compute_net_weights, merge_heatmaps,
+    run_drc, score_drc, suggest_rotation_by_congestion, suggest_rotation_delta, DrcResult,
+    FailedEndpointKind, FailedNetEndpoint,
 };
 use crate::finalize::finalize_pcb;
 use crate::pcb_io::{apply_placement, build_placer_input, extract_footprint_extents};
@@ -652,6 +653,7 @@ fn build_direct_unconnected_patch_hints(
 ) -> Vec<DirectPatchHint> {
     const MAX_DIRECT_HINTS_TOTAL: usize = 48;
     const MAX_DIRECT_HINTS_PER_NET: usize = 4;
+    const MAX_DIRECT_HINTS_PER_RAIL_NET: usize = 12;
     const MAX_DIRECT_ENDPOINT_BRIDGE_MM: f64 = 8.0;
     const MAX_DIRECT_ENDPOINT_BRIDGE_CAP_MM: f64 = 70.0;
     const TARGET_QUANT: f64 = 10_000.0;
@@ -692,8 +694,16 @@ fn build_direct_unconnected_patch_hints(
                         let distance = ((a.anchor.0 - b.anchor.0).powi(2)
                             + (a.anchor.1 - b.anchor.1).powi(2))
                         .sqrt();
-                        let max_distance_mm = MAX_DIRECT_ENDPOINT_BRIDGE_MM
-                            .max((distance * 1.10).min(MAX_DIRECT_ENDPOINT_BRIDGE_CAP_MM));
+                        let is_exact_pad_to_pad = matches!(
+                            (connection.endpoints[i].kind, connection.endpoints[j].kind),
+                            (FailedEndpointKind::Pad, FailedEndpointKind::Pad)
+                        );
+                        let max_distance_mm = if is_exact_pad_to_pad {
+                            MAX_DIRECT_ENDPOINT_BRIDGE_MM.max(distance * 1.10)
+                        } else {
+                            MAX_DIRECT_ENDPOINT_BRIDGE_MM
+                                .max((distance * 1.10).min(MAX_DIRECT_ENDPOINT_BRIDGE_CAP_MM))
+                        };
                         if distance > max_distance_mm
                             || (distance < 1e-6 && a.anchor.2 == b.anchor.2)
                         {
@@ -734,7 +744,12 @@ fn build_direct_unconnected_patch_hints(
                             continue;
                         }
                         let count = per_net.entry(net_name.clone()).or_insert(0);
-                        if *count >= MAX_DIRECT_HINTS_PER_NET {
+                        let max_hints_for_net = if is_power_net(&net_name) {
+                            MAX_DIRECT_HINTS_PER_RAIL_NET
+                        } else {
+                            MAX_DIRECT_HINTS_PER_NET
+                        };
+                        if *count >= max_hints_for_net {
                             continue;
                         }
                         *count += 1;
@@ -790,6 +805,7 @@ fn build_net_component_patch_hints(
 ) -> Vec<NetComponentPatchHint> {
     const MAX_COMPONENT_HINTS_TOTAL: usize = 16;
     const MAX_EVIDENCE_PER_NET: usize = 12;
+    const MAX_EVIDENCE_PER_RAIL_NET: usize = 24;
     const MAX_COMPONENT_BRIDGE_MM: f64 = 24.0;
     const MAX_COMPONENT_BRIDGE_CAP_MM: f64 = 70.0;
     const EVIDENCE_QUANT: f64 = 10_000.0;
@@ -830,7 +846,12 @@ fn build_net_component_patch_hints(
                     continue;
                 }
                 let evidence = by_net.entry(net_name.clone()).or_default();
-                if evidence.len() < MAX_EVIDENCE_PER_NET {
+                let max_evidence = if is_power_net(&net_name) {
+                    MAX_EVIDENCE_PER_RAIL_NET
+                } else {
+                    MAX_EVIDENCE_PER_NET
+                };
+                if evidence.len() < max_evidence {
                     evidence.push(anchor.anchor);
                 }
             }
@@ -1107,6 +1128,7 @@ fn apply_routing_result_to_design(design: &mut DesignGraph, routing_result: &Rou
         vias: routing_result
             .vias
             .iter()
+            .filter(|v| v.layers.0 != v.layers.1)
             .map(|v| designgraph::model::routing::Via {
                 net: v.net_name.clone(),
                 x: v.x,
@@ -1128,6 +1150,23 @@ fn write_finalized_routed_pcb(design: &DesignGraph, round_pcb: &Path, design_pat
 
     eprintln!("  finalizing routed PCB...");
     timed_finalize_pcb(round_pcb, design_path);
+
+    let cleanup_script = repo_relative("scripts/kicad/pcb_drc_cleanup.py");
+    if cleanup_script.exists() {
+        let status = Command::new("uv")
+            .args([
+                "run",
+                cleanup_script.to_str().unwrap_or_default(),
+                round_pcb.to_str().unwrap_or_default(),
+                "--no-cartouche",
+            ])
+            .status();
+        if let Ok(status) = status {
+            if !status.success() {
+                eprintln!("  warning: DRC cleanup exited with status {status}");
+            }
+        }
+    }
 }
 
 fn score_drc_or_proxy(drc: &Option<DrcResult>, routes_failed: usize) -> f64 {
@@ -1135,8 +1174,8 @@ fn score_drc_or_proxy(drc: &Option<DrcResult>, routes_failed: usize) -> f64 {
         Some(d) => {
             let s = score_drc(d);
             eprintln!(
-                "  DRC: {} shorts, {} unconnected, score={:.1}",
-                d.shorts, d.unconnected, s
+                "  DRC: {} shorts, {} unconnected, {} other, score={:.1}",
+                d.shorts, d.unconnected, d.other_violations, s
             );
             s
         }
@@ -1197,6 +1236,134 @@ fn cleanup_candidate_shorts_exact(
     write_finalized_routed_pcb(design, round_pcb, design_path);
     eprintln!("  running DRC after {label} short cleanup...");
     timed_run_drc(round_pcb)
+}
+
+fn run_iterative_direct_unconnected_patch(
+    label: &str,
+    design: &mut DesignGraph,
+    round_pcb: &Path,
+    design_path: &Path,
+    routing_config: &RoutingConfig,
+    pad_ref_positions: &[PadRefPosition],
+    pad_positions: &HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    routing_result: &mut RoutingResult,
+    drc: &mut Option<DrcResult>,
+    score: &mut f64,
+    routes_ok: &mut usize,
+    routes_failed: &mut usize,
+    vias_count: &mut usize,
+    fragment_nets: &mut usize,
+    failure_record_count: &mut usize,
+) {
+    let max_passes = std::env::var("PIPELINE_DIRECT_UNCONNECTED_PATCH_PASSES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(8usize)
+        .max(1);
+    let physical_copper_layers = physical_copper_layers_for_design(design, routing_config);
+
+    for pass in 0..max_passes {
+        let current_direct_hints = drc
+            .as_ref()
+            .filter(|d| d.unconnected > 0)
+            .map(|d| {
+                build_direct_unconnected_patch_hints(d, pad_ref_positions, &routing_config.stackup)
+            })
+            .unwrap_or_default();
+        if current_direct_hints.is_empty() {
+            break;
+        }
+
+        eprintln!(
+            "  {label} direct unconnected patch pass {}: {} endpoint-pair hint(s)",
+            pass + 1,
+            current_direct_hints.len()
+        );
+        let pre_direct_result = routing_result.clone();
+        let mut direct_result = routing_result.clone();
+        let applied = apply_direct_patch_hints_exact_gated_with_physical_layers(
+            &mut direct_result,
+            &current_direct_hints,
+            pad_positions,
+            routing_config,
+            Some(&physical_copper_layers),
+        );
+        if applied == 0 {
+            eprintln!("  {label} direct unconnected patch: no bridges produced");
+            break;
+        }
+
+        let (
+            mut direct_routes_ok,
+            mut direct_routes_failed,
+            mut direct_vias_count,
+            mut direct_fragment_nets,
+            mut direct_failure_record_count,
+        ) = routing_stats(&direct_result);
+        eprintln!(
+            "  {label} direct patch routing: {} traces, {} vias, {} failed ({} endpoint bridge(s))",
+            direct_routes_ok, direct_vias_count, direct_routes_failed, applied
+        );
+
+        apply_routing_result_to_design(design, &direct_result);
+        write_finalized_routed_pcb(design, round_pcb, design_path);
+        eprintln!("  running DRC after {label} direct unconnected patch...");
+        let mut direct_drc = timed_run_drc(round_pcb);
+        let mut direct_score = score_drc_or_proxy(&direct_drc, direct_routes_failed);
+        if direct_score >= *score && direct_drc.as_ref().is_some_and(|d| d.shorts > 0) {
+            let board_stackup = design.board.stackup.clone();
+            if let Some(cleanup_drc) = cleanup_candidate_shorts_exact(
+                &format!("{label} direct unconnected patch"),
+                design,
+                round_pcb,
+                design_path,
+                &mut direct_result,
+                &direct_drc,
+                routing_config,
+                board_stackup.as_ref(),
+            ) {
+                (
+                    direct_routes_ok,
+                    direct_routes_failed,
+                    direct_vias_count,
+                    direct_fragment_nets,
+                    direct_failure_record_count,
+                ) = routing_stats(&direct_result);
+                direct_drc = Some(cleanup_drc);
+                direct_score = score_drc_or_proxy(&direct_drc, direct_routes_failed);
+            }
+        }
+
+        if direct_score < *score {
+            eprintln!(
+                "  {label} direct unconnected patch accepted: score {:.1} -> {:.1}",
+                *score, direct_score
+            );
+            *routing_result = direct_result;
+            *routes_ok = direct_routes_ok;
+            *routes_failed = direct_routes_failed;
+            *vias_count = direct_vias_count;
+            *fragment_nets = direct_fragment_nets;
+            *failure_record_count = direct_failure_record_count;
+            *drc = direct_drc;
+            *score = direct_score;
+            if *score <= 0.0 || !drc.as_ref().is_some_and(|d| d.unconnected > 0) {
+                break;
+            }
+        } else {
+            eprintln!(
+                "  {label} direct unconnected patch rejected: score {:.1} >= {:.1}",
+                direct_score, *score
+            );
+            *routing_result = pre_direct_result;
+            apply_routing_result_to_design(design, routing_result);
+            write_finalized_routed_pcb(design, round_pcb, design_path);
+            eprintln!("  rerunning DRC after restoring original route...");
+            *drc = timed_run_drc(round_pcb);
+            *score = score_drc_or_proxy(drc, *routes_failed);
+            break;
+        }
+    }
 }
 
 fn now_unix() -> f64 {
@@ -1919,6 +2086,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
     let _ = std::fs::remove_file(&pre_pcb);
 
     let (mut placer_input, constraint_set) = build_placer_input(design, extents_ref);
+    let base_near_pairs = placer_input.near_pairs.clone();
     // Build fixed_rotations from per-component constraints. This is kept
     // as a HashMap for the round-feedback path that overlays per-round
     // rotation suggestions on top of constraint-pinned values. Edge-
@@ -2129,9 +2297,16 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let route_start = now_unix();
         eprintln!("  routing (with real pad positions)...");
         let mut routing_config = RoutingConfig {
+            board_width: design.board.width,
+            board_height: design.board.height,
             multilayer: true,
             ..RoutingConfig::default()
         };
+        routing_config.constraints = design
+            .routing_constraints
+            .clone()
+            .unwrap_or_default()
+            .apply_env_overrides();
 
         // Configure multilayer routing from design stackup
         let total_layers = design.board.layers;
@@ -2491,100 +2666,25 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             std::env::var("PIPELINE_SAME_ROUND_DIRECT_UNCONNECTED_PATCH")
                 .map(|v| v != "0")
                 .unwrap_or(true);
-        let current_direct_hints = drc
-            .as_ref()
-            .filter(|d| d.unconnected > 0)
-            .map(|d| {
-                build_direct_unconnected_patch_hints(d, &pad_ref_positions, &routing_config.stackup)
-            })
-            .unwrap_or_default();
-        if same_round_direct_unconnected_patch && !current_direct_hints.is_empty() {
+        if same_round_direct_unconnected_patch && drc.as_ref().is_some_and(|d| d.unconnected > 0) {
             if let Some(pad_positions) = routing_config.pad_positions.as_ref() {
-                eprintln!(
-                    "  same-round direct unconnected patch: {} endpoint-pair hints",
-                    current_direct_hints.len()
-                );
-                let physical_copper_layers =
-                    physical_copper_layers_for_design(design, &routing_config);
-                let pre_direct_result = routing_result.clone();
-                let mut direct_result = routing_result.clone();
-                let applied = apply_direct_patch_hints_exact_gated_with_physical_layers(
-                    &mut direct_result,
-                    &current_direct_hints,
-                    pad_positions,
+                run_iterative_direct_unconnected_patch(
+                    "same-round",
+                    design,
+                    &round_pcb,
+                    &config.design_path,
                     &routing_config,
-                    Some(&physical_copper_layers),
+                    &pad_ref_positions,
+                    pad_positions,
+                    &mut routing_result,
+                    &mut drc,
+                    &mut score,
+                    &mut routes_ok,
+                    &mut routes_failed,
+                    &mut vias_count,
+                    &mut fragment_nets,
+                    &mut failure_record_count,
                 );
-                if applied == 0 {
-                    eprintln!("  same-round direct unconnected patch: no bridges produced");
-                } else {
-                    let (
-                        mut direct_routes_ok,
-                        mut direct_routes_failed,
-                        mut direct_vias_count,
-                        mut direct_fragment_nets,
-                        mut direct_failure_record_count,
-                    ) = routing_stats(&direct_result);
-                    eprintln!(
-                        "  direct unconnected patch routing: {} traces, {} vias, {} failed ({} endpoint bridges)",
-                        direct_routes_ok, direct_vias_count, direct_routes_failed, applied
-                    );
-
-                    apply_routing_result_to_design(design, &direct_result);
-                    write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
-                    eprintln!("  running DRC after direct unconnected patch...");
-                    let mut direct_drc = timed_run_drc(&round_pcb);
-                    let mut direct_score = score_drc_or_proxy(&direct_drc, direct_routes_failed);
-                    if direct_score >= score && direct_drc.as_ref().is_some_and(|d| d.shorts > 0) {
-                        let board_stackup = design.board.stackup.clone();
-                        if let Some(cleanup_drc) = cleanup_candidate_shorts_exact(
-                            "same-round direct unconnected patch",
-                            design,
-                            &round_pcb,
-                            &config.design_path,
-                            &mut direct_result,
-                            &direct_drc,
-                            &routing_config,
-                            board_stackup.as_ref(),
-                        ) {
-                            (
-                                direct_routes_ok,
-                                direct_routes_failed,
-                                direct_vias_count,
-                                direct_fragment_nets,
-                                direct_failure_record_count,
-                            ) = routing_stats(&direct_result);
-                            direct_drc = Some(cleanup_drc);
-                            direct_score = score_drc_or_proxy(&direct_drc, direct_routes_failed);
-                        }
-                    }
-
-                    if direct_score < score {
-                        eprintln!(
-                            "  same-round direct unconnected patch accepted: score {:.1} -> {:.1}",
-                            score, direct_score
-                        );
-                        routing_result = direct_result;
-                        routes_ok = direct_routes_ok;
-                        routes_failed = direct_routes_failed;
-                        vias_count = direct_vias_count;
-                        fragment_nets = direct_fragment_nets;
-                        failure_record_count = direct_failure_record_count;
-                        drc = direct_drc;
-                        score = direct_score;
-                    } else {
-                        eprintln!(
-                            "  same-round direct unconnected patch rejected: score {:.1} >= {:.1}",
-                            direct_score, score
-                        );
-                        routing_result = pre_direct_result;
-                        apply_routing_result_to_design(design, &routing_result);
-                        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
-                        eprintln!("  rerunning DRC after restoring original route...");
-                        drc = timed_run_drc(&round_pcb);
-                        score = score_drc_or_proxy(&drc, routes_failed);
-                    }
-                }
             }
         }
 
@@ -2902,107 +3002,25 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             std::env::var("PIPELINE_FINAL_DIRECT_UNCONNECTED_PATCH")
                 .map(|v| v != "0")
                 .unwrap_or(true);
-        let final_direct_hints = drc
-            .as_ref()
-            .filter(|d| d.unconnected > 0)
-            .map(|d| {
-                build_direct_unconnected_patch_hints(d, &pad_ref_positions, &routing_config.stackup)
-            })
-            .unwrap_or_default();
-        if final_direct_unconnected_patch && !final_direct_hints.is_empty() {
+        if final_direct_unconnected_patch && drc.as_ref().is_some_and(|d| d.unconnected > 0) {
             if let Some(pad_positions) = routing_config.pad_positions.as_ref() {
-                eprintln!(
-                    "  final direct unconnected patch: {} endpoint-pair hints",
-                    final_direct_hints.len()
-                );
-                let physical_copper_layers =
-                    physical_copper_layers_for_design(design, &routing_config);
-                let pre_final_direct_result = routing_result.clone();
-                let mut final_direct_result = routing_result.clone();
-                let applied = apply_direct_patch_hints_exact_gated_with_physical_layers(
-                    &mut final_direct_result,
-                    &final_direct_hints,
-                    pad_positions,
+                run_iterative_direct_unconnected_patch(
+                    "final",
+                    design,
+                    &round_pcb,
+                    &config.design_path,
                     &routing_config,
-                    Some(&physical_copper_layers),
+                    &pad_ref_positions,
+                    pad_positions,
+                    &mut routing_result,
+                    &mut drc,
+                    &mut score,
+                    &mut routes_ok,
+                    &mut routes_failed,
+                    &mut vias_count,
+                    &mut fragment_nets,
+                    &mut failure_record_count,
                 );
-                if applied == 0 {
-                    eprintln!("  final direct unconnected patch: no bridges produced");
-                } else {
-                    let (
-                        mut final_direct_routes_ok,
-                        mut final_direct_routes_failed,
-                        mut final_direct_vias_count,
-                        mut final_direct_fragment_nets,
-                        mut final_direct_failure_record_count,
-                    ) = routing_stats(&final_direct_result);
-                    eprintln!(
-                        "  final direct patch routing: {} traces, {} vias, {} failed ({} endpoint bridges)",
-                        final_direct_routes_ok,
-                        final_direct_vias_count,
-                        final_direct_routes_failed,
-                        applied
-                    );
-
-                    apply_routing_result_to_design(design, &final_direct_result);
-                    write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
-                    eprintln!("  running DRC after final direct patch...");
-                    let mut final_direct_drc = timed_run_drc(&round_pcb);
-                    let mut final_direct_score =
-                        score_drc_or_proxy(&final_direct_drc, final_direct_routes_failed);
-                    if final_direct_score >= score
-                        && final_direct_drc.as_ref().is_some_and(|d| d.shorts > 0)
-                    {
-                        let board_stackup = design.board.stackup.clone();
-                        if let Some(cleanup_drc) = cleanup_candidate_shorts_exact(
-                            "final direct unconnected patch",
-                            design,
-                            &round_pcb,
-                            &config.design_path,
-                            &mut final_direct_result,
-                            &final_direct_drc,
-                            &routing_config,
-                            board_stackup.as_ref(),
-                        ) {
-                            (
-                                final_direct_routes_ok,
-                                final_direct_routes_failed,
-                                final_direct_vias_count,
-                                final_direct_fragment_nets,
-                                final_direct_failure_record_count,
-                            ) = routing_stats(&final_direct_result);
-                            final_direct_drc = Some(cleanup_drc);
-                            final_direct_score =
-                                score_drc_or_proxy(&final_direct_drc, final_direct_routes_failed);
-                        }
-                    }
-
-                    if final_direct_score < score {
-                        eprintln!(
-                            "  final direct unconnected patch accepted: score {:.1} -> {:.1}",
-                            score, final_direct_score
-                        );
-                        routing_result = final_direct_result;
-                        routes_ok = final_direct_routes_ok;
-                        routes_failed = final_direct_routes_failed;
-                        vias_count = final_direct_vias_count;
-                        fragment_nets = final_direct_fragment_nets;
-                        failure_record_count = final_direct_failure_record_count;
-                        drc = final_direct_drc;
-                        score = final_direct_score;
-                    } else {
-                        eprintln!(
-                            "  final direct unconnected patch rejected: score {:.1} >= {:.1}",
-                            final_direct_score, score
-                        );
-                        routing_result = pre_final_direct_result;
-                        apply_routing_result_to_design(design, &routing_result);
-                        write_finalized_routed_pcb(design, &round_pcb, &config.design_path);
-                        eprintln!("  rerunning DRC after restoring original route...");
-                        drc = timed_run_drc(&round_pcb);
-                        score = score_drc_or_proxy(&drc, routes_failed);
-                    }
-                }
             }
         }
 
@@ -3133,7 +3151,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                 Some(d) => serde_json::json!({
                     "shorts": d.shorts,
                     "unconnected": d.unconnected,
-                    "violations": d.shorts + d.unconnected
+                    "other": d.other_violations,
+                    "violations": d.total_violations()
                 }),
                 None => serde_json::json!({
                     "shorts": 0,
@@ -3275,6 +3294,27 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             let weights = compute_net_weights(&net_names, &failed_nets, 1.0, 5.0);
             placer_input.net_weights = Some(weights);
 
+            let mut feedback_drc = drc.clone();
+            if let Some(d) = feedback_drc.as_mut() {
+                for net in &failed_nets {
+                    if !d.failed_nets.contains(net) {
+                        d.failed_nets.push(net.clone());
+                    }
+                }
+            }
+            placer_input.near_pairs = base_near_pairs.clone();
+            if let Some(d) = feedback_drc.as_ref() {
+                let dynamic_near_pairs =
+                    compute_dynamic_near_pairs(d, &placer_input, &placer_output);
+                if !dynamic_near_pairs.is_empty() {
+                    eprintln!(
+                        "  dynamic DRC near-pairs: {} generic failed-connection constraints",
+                        dynamic_near_pairs.len()
+                    );
+                    placer_input.near_pairs.extend(dynamic_near_pairs);
+                }
+            }
+
             // Routing-failure heatmap: deposits weight at each failure
             // event's location, Gaussian-smoothed. Fed into the placer's
             // RUDY congestion in `place_with_inflation`, causing
@@ -3283,11 +3323,19 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             // (rather than attractive net weights) is what unsticks
             // unrelated components like AVDD12_FILT decoupling caps from
             // sitting on top of the BGA escape stacking columns.
-            let heatmap = crate::feedback::compute_routing_failure_heatmap(
+            let routing_heatmap = crate::feedback::compute_routing_failure_heatmap(
                 &routing_result.event_records,
                 placer_input.board_width,
                 placer_input.board_height,
             );
+            let drc_heatmap = drc.as_ref().and_then(|d| {
+                compute_drc_violation_heatmap(
+                    d,
+                    placer_input.board_width,
+                    placer_input.board_height,
+                )
+            });
+            let heatmap = merge_heatmaps(routing_heatmap, drc_heatmap);
             if let Some(ref hm) = heatmap {
                 let cells = hm.iter().flatten().filter(|v| **v > 0.0).count();
                 let max_v = hm.iter().flatten().cloned().fold(0.0f64, f64::max);
@@ -3556,6 +3604,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["HDMID1N".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![FailedConnection {
@@ -3580,6 +3629,7 @@ mod tests {
                 ],
             }],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let pad_refs = vec![PadRefPosition {
             net_name: "HDMID1N".to_string(),
@@ -3605,6 +3655,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 2,
+            other_violations: 0,
             failed_nets: vec!["HDMID1N".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![
@@ -3652,6 +3703,7 @@ mod tests {
                 },
             ],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let pad_refs = vec![PadRefPosition {
             net_name: "HDMID1N".to_string(),
@@ -3675,6 +3727,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["N1".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![FailedConnection {
@@ -3699,6 +3752,7 @@ mod tests {
                 ],
             }],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let pad_refs = vec![
             PadRefPosition {
@@ -3735,6 +3789,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["N_LONG".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![FailedConnection {
@@ -3759,6 +3814,7 @@ mod tests {
                 ],
             }],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let pad_refs = vec![
             PadRefPosition {
@@ -3788,10 +3844,69 @@ mod tests {
     }
 
     #[test]
+    fn direct_unconnected_patch_hints_allow_board_scale_pad_pad_gaps() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            other_violations: 0,
+            failed_nets: vec!["N_LONG".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![FailedConnection {
+                net_name: Some("N_LONG".to_string()),
+                endpoints: vec![
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("N_LONG".to_string()),
+                        ref_name: Some("J1".to_string()),
+                        pad_name: Some("1".to_string()),
+                        pos: Some((0.0, 0.0)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("N_LONG".to_string()),
+                        ref_name: Some("D1".to_string()),
+                        pad_name: Some("1".to_string()),
+                        pos: Some((72.0, 0.0)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                ],
+            }],
+            shorting_items: vec![],
+            violation_points: vec![],
+        };
+        let pad_refs = vec![
+            PadRefPosition {
+                net_name: "N_LONG".to_string(),
+                ref_name: "conn.J1".to_string(),
+                pad_name: "1".to_string(),
+                x: 0.0,
+                y: 0.0,
+                layer: 0,
+            },
+            PadRefPosition {
+                net_name: "N_LONG".to_string(),
+                ref_name: "led.D1".to_string(),
+                pad_name: "1".to_string(),
+                x: 72.0,
+                y: 0.0,
+                layer: 0,
+            },
+        ];
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
+
+        let hints = build_direct_unconnected_patch_hints(&drc, &pad_refs, &stackup);
+
+        assert_eq!(hints.len(), 1);
+        assert!(hints[0].max_distance_mm > 72.0);
+    }
+
+    #[test]
     fn direct_unconnected_patch_hints_include_colocated_layer_stitches() {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["N0".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![FailedConnection {
@@ -3816,6 +3931,7 @@ mod tests {
                 ],
             }],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let pad_refs = vec![PadRefPosition {
             net_name: "N0".to_string(),
@@ -3839,6 +3955,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 1,
+            other_violations: 0,
             failed_nets: vec!["N_LONG".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![FailedConnection {
@@ -3863,6 +3980,7 @@ mod tests {
                 ],
             }],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let pad_refs = vec![PadRefPosition {
             net_name: "N_LONG".to_string(),
@@ -3886,6 +4004,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 0,
             unconnected: 2,
+            other_violations: 0,
             failed_nets: vec!["N1".to_string(), "N2".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![
@@ -3933,6 +4052,7 @@ mod tests {
                 },
             ],
             shorting_items: vec![],
+            violation_points: vec![],
         };
         let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
 
@@ -3980,6 +4100,7 @@ mod tests {
         let drc = DrcResult {
             shorts: 1,
             unconnected: 0,
+            other_violations: 0,
             failed_nets: vec!["I2C_SCL".to_string(), "/hdmi/REXT_PIN".to_string()],
             failed_ref_pairs: vec![],
             failed_connections: vec![],
@@ -4004,6 +4125,7 @@ mod tests {
                     },
                 ],
             }],
+            violation_points: vec![],
         };
 
         let hints = build_short_repair_hints(&drc);

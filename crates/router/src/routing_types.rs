@@ -1,14 +1,50 @@
-/// True iff `name` looks like a power-rail net (starts with `+` followed by
-/// a digit, e.g. `+5V`, `+1V2`, `+3V3`). Used to widen trace width for power
-/// nets that don't have a copper plane in the stackup.
+/// True iff `name` looks like a power-rail net. Used to widen trace width for
+/// power nets that do not have a copper plane in the stackup.
 pub fn is_power_net(name: &str) -> bool {
-    name.starts_with('+')
-        && name.len() > 1
-        && name
-            .chars()
-            .nth(1)
-            .map(|c| c.is_ascii_digit())
-            .unwrap_or(false)
+    let local = name.rsplit('/').next().unwrap_or(name).trim();
+    let normalized = local
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == '`')
+        .to_ascii_uppercase();
+    let n = normalized.as_str();
+
+    let mut chars = n.chars();
+    if matches!(chars.next(), Some('+') | Some('-'))
+        && chars.next().is_some_and(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
+
+    const EXACT_RAIL_NAMES: &[&str] = &[
+        "VCC", "VDD", "VEE", "VSS", "VBAT", "VBUS", "VIN", "VOUT", "VSYS", "VUSB", "VAUX", "VREF",
+    ];
+    if EXACT_RAIL_NAMES.contains(&n) {
+        return true;
+    }
+
+    const RAIL_PREFIXES: &[&str] = &[
+        "VCC", "VDD", "VEE", "VSS", "VBAT", "VBUS", "VIN", "VOUT", "VSYS", "VUSB", "VAUX", "VREF",
+    ];
+    RAIL_PREFIXES.iter().any(|prefix| {
+        n.strip_prefix(prefix).is_some_and(|suffix| {
+            !suffix.is_empty()
+                && suffix
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_digit() || matches!(c, '_' | '-' | '+' | '.'))
+        })
+    })
+}
+
+pub fn is_ground_net(name: &str) -> bool {
+    let local = name.rsplit('/').next().unwrap_or(name).trim();
+    let normalized = local
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == '`')
+        .to_ascii_uppercase();
+    matches!(
+        normalized.as_str(),
+        "GND" | "AGND" | "DGND" | "PGND" | "GNDA" | "GNDD" | "GNDREF"
+    ) || normalized.ends_with("_GND")
+        || normalized.ends_with("-GND")
 }
 
 pub(crate) fn net_patch_quantized_point(point: (f64, f64, u8)) -> (i64, i64, u8) {
@@ -23,6 +59,16 @@ pub(crate) fn net_patch_quantized_point(point: (f64, f64, u8)) -> (i64, i64, u8)
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
 pub struct RoutingConfig {
+    /// Board width in mm. Used by router-side physical keepouts such as
+    /// board-edge copper clearance.
+    pub board_width: f64,
+    /// Board height in mm. Used by router-side physical keepouts such as
+    /// board-edge copper clearance.
+    pub board_height: f64,
+    /// Minimum copper-to-board-edge clearance in mm. KiCad's default board
+    /// setup rule is 0.5mm; route centerlines and vias must stay far enough
+    /// inside this wall for their actual copper geometry to clear the edge.
+    pub board_edge_clearance: f64,
     /// Clearance around obstacles in mm.
     pub clearance: f64,
     /// Trace width in mm.
@@ -247,8 +293,11 @@ pub struct ShortRepairHint {
 impl Default for RoutingConfig {
     fn default() -> Self {
         RoutingConfig {
-            clearance: 0.1,          // JLCPCB 6-layer minimum (0.09mm), 0.1mm for safety
-            trace_width: 0.1,        // JLCPCB 6-layer safe minimum
+            board_width: 0.0,
+            board_height: 0.0,
+            board_edge_clearance: 0.5,
+            clearance: 0.1,   // JLCPCB 6-layer minimum (0.09mm), 0.1mm for safety
+            trace_width: 0.1, // JLCPCB 6-layer safe minimum
             power_trace_width: 0.25, // wider for non-plane power rails
             via_cost: 5.0,
             max_iterations: 10,
@@ -315,6 +364,50 @@ pub struct ViaResult {
     pub drill: f64,
     /// Layer pair (from, to).
     pub layers: (String, String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_ground_net, is_power_net};
+
+    #[test]
+    fn power_net_detection_accepts_generic_supply_rails() {
+        for name in [
+            "+12V",
+            "+3V3",
+            "-5V",
+            "VBAT",
+            "VBAT_SW",
+            "VBUS",
+            "VIN",
+            "VOUT_5V",
+            "VSYS",
+            "/sheet/VCC3V3",
+        ] {
+            assert!(is_power_net(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn power_net_detection_rejects_non_rail_signals() {
+        for name in ["GPIO12", "SENSOR_VBAT_OK", "VIDEO0", "DCDC_EN", "AVOID"] {
+            assert!(!is_power_net(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn ground_net_detection_accepts_common_ground_names() {
+        for name in ["GND", "AGND", "DGND", "PGND", "/sheet/GND", "USB_GND"] {
+            assert!(is_ground_net(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn ground_net_detection_rejects_non_ground_signals() {
+        for name in ["GND_OK", "GPIO_GND_SENSE", "GROUND_FAULT", "+3V3"] {
+            assert!(!is_ground_net(name), "{name}");
+        }
+    }
 }
 
 /// A current-round routable fragment that later repair passes can target.

@@ -13,6 +13,7 @@ import argparse
 import os
 import re
 import tomllib
+import uuid
 from pathlib import Path
 
 FOOTPRINT_DIRS = [
@@ -94,6 +95,28 @@ def replace_or_insert_model_block(footprint: str, model_path: str) -> str:
 \t)
 """
     return footprint[:insert_at] + model_block + footprint[insert_at:]
+
+
+def _rewrite_instance_uuids(footprint: str, ref: str) -> str:
+    """Make library-template UUIDs unique for this footprint instance.
+
+    KiCad library footprints carry stable UUIDs for pads, properties, and
+    drawing primitives. If we embed the same template multiple times without
+    rewriting them, different component instances share pad UUIDs and KiCad's
+    DRC/connectivity report can point at the wrong pad. Derive deterministic
+    per-instance UUIDs from the reference plus the template UUID.
+    """
+
+    counter = 0
+
+    def repl(match: re.Match[str]) -> str:
+        nonlocal counter
+        counter += 1
+        old_uuid = match.group(1)
+        new_uuid = uuid.uuid5(uuid.NAMESPACE_URL, f"kvm-board:{ref}:{counter}:{old_uuid}")
+        return f'(uuid "{new_uuid}")'
+
+    return re.sub(r'\(uuid\s+"([0-9a-fA-F-]+)"\)', repl, footprint)
 
 
 def apply_model_overrides_to_pcb(
@@ -243,6 +266,7 @@ def embed_footprints_in_pcb(
             )
         if model_overrides and ref in model_overrides:
             template = replace_or_insert_model_block(template, model_overrides[ref])
+        template = _rewrite_instance_uuids(template, ref)
 
         # Add a leading tab for proper nesting in the PCB file.
         template = "\t" + template.replace("\n", "\n\t").rstrip("\t")

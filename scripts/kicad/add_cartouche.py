@@ -140,8 +140,8 @@ def _xy_pair(a, b) -> tuple[float, float] | None:
 def render_text(item: dict, font: str = "JetBrains Mono") -> str:
     """Render a (gr_text ...) S-expression on F.SilkS."""
     bold = "\n\t\t\t\t(bold yes)" if item.get("bold") else ""
-    size = item["size"]
-    thickness = round(size * 0.15, 3)
+    size = max(float(item["size"]), 0.8)
+    thickness = round(max(size * 0.15, 0.15), 3)
     u = f"{CARTOUCHE_MARKER}{uuid.uuid4().hex[:8]}"
     ax = item["x"]
     ay = item["y"]

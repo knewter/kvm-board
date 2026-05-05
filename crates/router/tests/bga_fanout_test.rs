@@ -952,7 +952,7 @@ fn bga_escape_site_reservation_blocks_sibling_on_deeper_layer() {
         stacked_via_padstack_idx: None,
     }];
 
-    let reservations = bga_escape_site_reservation_obstacles(&escapes, &stackup);
+    let reservations = bga_escape_site_reservation_obstacles(&escapes, &stackup, 0.05);
     let obstacles = LayeredObstacles::with_num_layers(stackup.num_layers, reservations);
 
     assert!(

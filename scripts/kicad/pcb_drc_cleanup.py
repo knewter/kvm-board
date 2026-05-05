@@ -957,6 +957,8 @@ def gr_text(
     justify = "" if h_align == "center" else f"\n\t\t\t(justify {h_align})"
     bold_text = "\n\t\t\t\t(bold yes)" if bold else ""
     escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    size = max(float(size), 0.8)
+    thickness = max(size * 0.15, 0.15)
     return (
         f'\t(gr_text "{escaped}"\n'
         f"\t\t(at {x:.4f} {y:.4f} 0)\n"
@@ -965,7 +967,7 @@ def gr_text(
         "\t\t(effects\n"
         "\t\t\t(font\n"
         f"\t\t\t\t(size {size:.4f} {size:.4f})\n"
-        f"\t\t\t\t(thickness {size * 0.15:.4f}){bold_text}\n"
+        f"\t\t\t\t(thickness {thickness:.4f}){bold_text}\n"
         f"\t\t\t){justify}\n"
         "\t\t)\n"
         "\t)"
@@ -1118,6 +1120,24 @@ def parse_track_drc_item(item: dict) -> DrcItemRef | None:
     )
 
 
+def parse_via_drc_item(item: dict) -> DrcItemRef | None:
+    desc = item.get("description", "")
+    pos = item.get("pos") or {}
+    via = re.search(r"(?:Blind via|Via) \[([^\]]+)\] on ([^\s]+) - ([^\s]+)", desc)
+    if not via or not {"x", "y"} <= set(pos):
+        return None
+    return DrcItemRef(
+        kind="via",
+        net_name=via.group(1),
+        layer=None,
+        layers=(via.group(2), via.group(3)),
+        x=float(pos["x"]),
+        y=float(pos["y"]),
+        uuid_text=item.get("uuid"),
+        length=None,
+    )
+
+
 def load_clearance_pairs(drc_json: Path) -> list[ClearancePair]:
     if not drc_json.exists():
         return []
@@ -1132,6 +1152,56 @@ def load_clearance_pairs(drc_json: Path) -> list[ClearancePair]:
         if len(tracks) == 2 and tracks[0].layer == tracks[1].layer:
             pairs.append(ClearancePair(clearance=clearance, tracks=(tracks[0], tracks[1])))
     return pairs
+
+
+def remove_conflicting_vias_by_drc(content: str, drc_json: Path) -> tuple[str, dict[str, int]]:
+    if not drc_json.exists():
+        return content, {"conflicting_vias_removed": 0}
+    data = json.loads(drc_json.read_text())
+    net_ids_by_name = {name: net_id for net_id, name in parse_net_map(content).items()}
+
+    target_uuids: set[str] = set()
+    target_sites: set[tuple[int, tuple[int, int]]] = set()
+
+    def add_target(ref: DrcItemRef) -> None:
+        if ref.uuid_text:
+            target_uuids.add(ref.uuid_text)
+        if ref.net_name is None:
+            return
+        net_id = net_ids_by_name.get(ref.net_name)
+        if net_id is not None:
+            target_sites.add((net_id, point_key(ref.x, ref.y)))
+
+    for violation in data.get("violations", []):
+        kind = violation.get("type")
+        items = violation.get("items", [])
+        via_refs = [ref for item in items if (ref := parse_via_drc_item(item))]
+        if not via_refs:
+            continue
+
+        if kind in {"shorting_items", "solder_mask_bridge", "hole_clearance"}:
+            if any(parse_via_drc_item(item) is None for item in items):
+                for ref in via_refs:
+                    add_target(ref)
+        elif kind == "hole_to_hole" and len(via_refs) >= 2:
+            for ref in via_refs[1:]:
+                add_target(ref)
+
+    if not target_uuids and not target_sites:
+        return content, {"conflicting_vias_removed": 0}
+
+    replacements: list[tuple[int, int, str]] = []
+    for block in top_level_blocks(content):
+        if block.kind != "via":
+            continue
+        via = parse_via(block)
+        if not via:
+            continue
+        uid = _block_uuid(block.text)
+        if (uid and uid in target_uuids) or (via.net_id, point_key(via.x, via.y)) in target_sites:
+            replacements.append((block.start, block.end, ""))
+
+    return apply_replacements(content, replacements), {"conflicting_vias_removed": len(replacements)}
 
 
 def remove_blocks_by_uuid(content: str, uuids: set[str]) -> tuple[str, int]:
@@ -1467,6 +1537,8 @@ def main() -> int:
         stats.update(dangling_stats)
         content, pth_stats = remove_pth_collocated_vias_by_drc(content, args.drc_json)
         stats.update(pth_stats)
+        content, conflict_via_stats = remove_conflicting_vias_by_drc(content, args.drc_json)
+        stats.update(conflict_via_stats)
         content, clearance_stats = repair_short_track_clearance_by_drc(content, args.drc_json)
         stats.update(clearance_stats)
 

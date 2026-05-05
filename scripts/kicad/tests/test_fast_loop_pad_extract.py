@@ -45,6 +45,42 @@ def test_extract_pad_positions_uses_footprint_at_before_reference_property(tmp_p
     assert pads["TEST"][1][:2] == [42.5, 34.25]
 
 
+def test_extract_pad_positions_uses_kicad_clockwise_rotation(tmp_path: Path) -> None:
+    pcb = tmp_path / "board.kicad_pcb"
+    pcb.write_text(
+        """
+(kicad_pcb
+  (footprint "TerminalBlock:Test"
+    (at 10 20 270)
+    (layer "F.Cu")
+    (property "Reference" "J1"
+      (at 0 0 0)
+      (layer "F.Fab")
+    )
+    (pad "1" thru_hole circle
+      (at 2.54 0)
+      (size 1.1 1.1)
+      (layers "*.Cu" "*.Mask")
+      (net "SIG")
+    )
+    (pad "2" thru_hole circle
+      (at 5.08 0)
+      (size 1.1 1.1)
+      (layers "*.Cu" "*.Mask")
+      (net "SIG")
+    )
+  )
+)
+""".strip()
+    )
+
+    pads = extract_pad_positions(str(pcb))
+
+    assert pads["SIG"][0][:2] == [10.0, 22.54]
+    assert pads["SIG"][1][:2] == [10.0, 25.08]
+    assert pads["__pad_refs__"][0][:5] == ["SIG", "J1", "1", 10.0, 22.54]
+
+
 def test_base_routing_net_weights_boosts_diff_pairs_and_bga_signals() -> None:
     pi = SimpleNamespace(comp_refs=["U5", "J1"], bga_indices=[0])
     pin_to_net = {

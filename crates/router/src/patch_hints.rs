@@ -29,6 +29,7 @@ use crate::router::{
     GuidedRescueHint, GuidedRescueTargetKind, NetFragmentIndex, RouteResult, RoutingConfig,
     RoutingResult, ViaResult,
 };
+use crate::routing_types::is_power_net;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GuidedBridgeCandidate {
@@ -1464,6 +1465,7 @@ fn apply_direct_patch_hints_with_options(
 
     const PATCH_CLEARANCE_PASSES: [f64; 3] = [0.05, 0.025, 0.0];
     const MAX_DIRECT_PATCHES_PER_NET: usize = 3;
+    const MAX_DIRECT_PATCHES_PER_RAIL_NET: usize = 8;
     const DIRECT_PATCH_QUANT: f64 = 10_000.0;
 
     let mut hints = hints.to_vec();
@@ -1483,7 +1485,12 @@ fn apply_direct_patch_hints_with_options(
     let mut seen = std::collections::HashSet::new();
 
     for hint in hints {
-        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= MAX_DIRECT_PATCHES_PER_NET {
+        let max_patches_for_net = if is_power_net(&hint.net_name) {
+            MAX_DIRECT_PATCHES_PER_RAIL_NET
+        } else {
+            MAX_DIRECT_PATCHES_PER_NET
+        };
+        if patches_per_net.get(&hint.net_name).copied().unwrap_or(0) >= max_patches_for_net {
             continue;
         }
         let distance = guided_dist_2d((hint.a.0, hint.a.1), (hint.b.0, hint.b.1));
@@ -1691,14 +1698,14 @@ fn apply_direct_patch_hints_with_options(
                 let components_not_worse = post_components <= pre_components;
                 let proxy_conflicts_ok =
                     allow_proxy_conflict_increase || post_conflicts <= pre_conflicts;
+                let endpoint_repaired = post_endpoint_joined && components_not_worse;
                 let accept = new_failures.is_empty()
                     && proxy_conflicts_ok
                     && post_failed_count <= pre_failed_count
                     && if net_previously_failed {
-                        components_reduced
-                            || (net_cleared && post_endpoint_joined && components_not_worse)
+                        components_reduced || (net_cleared && endpoint_repaired)
                     } else {
-                        components_reduced
+                        components_reduced || endpoint_repaired
                     };
 
                 if accept {

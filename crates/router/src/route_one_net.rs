@@ -25,6 +25,7 @@ use crate::vg_3d::ProductGraph;
 
 fn force_starved_endpoint_connectivity(
     graph: &mut ProductGraph,
+    obstacles: &LayeredObstacles,
     cost_model: &CostModel,
     endpoint: usize,
 ) {
@@ -56,6 +57,13 @@ fn force_starved_endpoint_connectivity(
                 .iter()
                 .any(|edge| edge.to == idx as u32);
             if already {
+                continue;
+            }
+            if obstacles
+                .obstacles_on_layer(sl as u8)
+                .filter(|obstacle| obstacle.net == "__board_edge__")
+                .any(|obstacle| obstacle.blocks_segment(ep.x, ep.y, pos.x, pos.y))
+            {
                 continue;
             }
             candidates.push((idx as u32, dist));
@@ -399,7 +407,7 @@ pub(crate) fn route_one_net_3d_with_locks_internal(
         // (b) BGA pads on F.Cu surrounded by foreign pads, and (c) phantom-via
         // landing on a layer with no edges (A* hops via phantom via but then
         // finds zero neighbours on the destination layer).
-        force_starved_endpoint_connectivity(&mut graph, cost_model, 0);
+        force_starved_endpoint_connectivity(&mut graph, obstacles, cost_model, 0);
 
         let graph_num_layers = graph.num_layers();
         let pad_layers = |pad_layer: u8| -> Vec<u8> {

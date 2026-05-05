@@ -17,7 +17,7 @@ floor_height = 1.2;
 // Case wall thickness
 wall_thickness = 1.2;
 // Space between the top of the PCB and the top of the case
-headroom = 10.0;
+headroom = 0;
 
 /* [M2.5 screws] */
 // Outer diameter for the insert
@@ -100,22 +100,6 @@ module connector(min_x, min_y, max_x, max_y, height) {
         cube([size_x, size_y, height], center=true);
 }
 
-module Cutout_TypeC_substract() {
-    width = 10;
-    length = 10;
-    height = 3.5;
-    translate([-length/2, 0, height/2])
-    rotate([0,90,0])
-        union() {
-            translate([0, -(width/2 - height/2), 0])
-                cylinder(length, height/2, height/2);
-            translate([0, (width/2 - height/2), 0])
-                cylinder(length, height/2, height/2);
-            translate([0, 0, length/2])
-                cube([height, width-height, length], center=true);
-        }
-}
-
 module pcb() {
     thickness = 1.6;
 
@@ -124,14 +108,14 @@ module pcb() {
         linear_extrude(thickness) {
             polygon(points = [[0.0,0.0], [35.0,0.0], [35.0,25.0], [0.0,25.0], [0.0,0.0]]);
         }
-    translate([3.0, 13.0, -1])
+    translate([3, 13, -1])
         cylinder(thickness+2, 1.0999999999999996, 1.0999999999999996);
-    translate([32.0, 3.0, -1])
+    translate([32, 3, -1])
         cylinder(thickness+2, 1.0999999999999996, 1.0999999999999996);
-    translate([14.0, 22.0, -1])
+    translate([15, 22, -1])
         cylinder(thickness+2, 1.1000000000000014, 1.1000000000000014);
-    translate([32.0, 22.0, -1])
-        cylinder(thickness+2, 1.1000000000000014, 1.1000000000000014);
+    translate([23, 10, -1])
+        cylinder(thickness+2, 1.0999999999999996, 1.0999999999999996);
     }
 }
 
@@ -156,21 +140,6 @@ translate([-17.5, -12.5, 0]) {
             case_outline();
         }
 
-    // J1 USB_C_Receptacle_HRO_TYPE-C-31-M-12 
-    translate([7.0, 4.65, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-4.47,-3.65,4.47,9.65,3.7);
-
-    // J2 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([7.0, 20.9, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.5,-3.1,4.04,9.1,10.2);
-
-    // Substract: Hole to fit the plug of a Type-C connector
-    translate([7.0, -2.0, pcb_top])
-    rotate([0, 0, -270.0])
-        Cutout_TypeC_substract();
-
     }
 
     if (show_pcb && $preview) {
@@ -180,20 +149,20 @@ translate([-17.5, -12.5, 0]) {
 
     if (render == "all" || render == "case") {
         // MH1 [('M2.5', 2.5)]
-        translate([3.0, 13.0, floor_height])
-        mount(2.2, 4.9, standoff_height)
+        translate([3, 13, floor_height])
+        mount(2.2, 4.2, standoff_height)
             Insert_M2_5();
         // MH2 [('M2.5', 2.5)]
-        translate([32.0, 3.0, floor_height])
-        mount(2.2, 4.9, standoff_height)
+        translate([32, 3, floor_height])
+        mount(2.2, 4.2, standoff_height)
             Insert_M2_5();
         // MH3 [('M2.5', 2.5)]
-        translate([14.0, 22.0, floor_height])
-        mount(2.2, 4.9, standoff_height)
+        translate([15, 22, floor_height])
+        mount(2.2, 4.2, standoff_height)
             Insert_M2_5();
         // MH4 [('M2.5', 2.5)]
-        translate([32.0, 22.0, floor_height])
-        mount(2.2, 4.9, standoff_height)
+        translate([23, 10, floor_height])
+        mount(2.2, 4.2, standoff_height)
             Insert_M2_5();
     }
 }

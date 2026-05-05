@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-27T07:38:17",
+    "date": "2026-05-05T17:58:16",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -28,201 +28,56 @@
         "error",
         "warning"
     ],
-    "kicad_version": "10.99.0",
+    "kicad_version": "10.0.1",
     "schematic_parity": [],
     "source": "relay4_r2.kicad_pcb",
     "unconnected_items": [],
     "violations": [
         {
-            "description": "Courtyards overlap",
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.1365 mm)",
             "items": [
                 {
-                    "description": "Footprint R4",
+                    "description": "Via [/rl/U2_OUT_TO_GATE2] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 54.2292,
-                        "y": 27.6476
+                        "x": 56.517,
+                        "y": 33.2
                     },
-                    "uuid": "3818e7f7-3103-4e7c-8d04-4f8f011c0705"
-                },
-                {
-                    "description": "Footprint U2",
-                    "pos": {
-                        "x": 45.9908,
-                        "y": 27.9944
-                    },
-                    "uuid": "eb57647b-99d9-4b22-8392-8d3e480f3762"
-                }
-            ],
-            "severity": "error",
-            "type": "courtyards_overlap"
-        },
-        {
-            "description": "PTH inside courtyard",
-            "items": [
-                {
-                    "description": "PTH pad 4 [/rl/U2_OUT_TO_GATE2] of U2",
-                    "pos": {
-                        "x": 53.6108,
-                        "y": 27.9944
-                    },
-                    "uuid": "440fdc9b-4b8d-46ab-9357-f40f0ebb3757"
-                },
-                {
-                    "description": "Footprint R4",
-                    "pos": {
-                        "x": 54.2292,
-                        "y": 27.6476
-                    },
-                    "uuid": "3818e7f7-3103-4e7c-8d04-4f8f011c0705"
-                }
-            ],
-            "severity": "error",
-            "type": "pth_inside_courtyard"
-        },
-        {
-            "description": "Silkscreen clipped by solder mask",
-            "items": [
-                {
-                    "description": "Reference field of C1",
-                    "pos": {
-                        "x": 22.9472,
-                        "y": 25.5998
-                    },
-                    "uuid": "81f61b1b-5e6d-41cd-b5e1-5b76e36dc2f5"
-                },
-                {
-                    "description": "Pad 2 [/rl/U1_LED_DRV] of R1 on F.Cu",
-                    "pos": {
-                        "x": 22.2103,
-                        "y": 24.9675
-                    },
-                    "uuid": "8588c958-6f7a-4d28-af3c-8cc68eaf38e6"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_over_copper"
-        },
-        {
-            "description": "Silkscreen clipped by solder mask",
-            "items": [
-                {
-                    "description": "Segment of R4 on F.Silkscreen",
-                    "pos": {
-                        "x": 54.075559,
-                        "y": 28.0276
-                    },
-                    "uuid": "eca569de-ec0b-4344-b507-2d0a199e085e"
+                    "uuid": "5eabf129-2daa-4396-b8a7-2fed5d49db96"
                 },
                 {
                     "description": "PTH pad 4 [/rl/U2_OUT_TO_GATE2] of U2",
                     "pos": {
-                        "x": 53.6108,
-                        "y": 27.9944
+                        "x": 55.8941,
+                        "y": 32.9114
                     },
-                    "uuid": "440fdc9b-4b8d-46ab-9357-f40f0ebb3757"
+                    "uuid": "d1d18246-8801-4536-a433-6edbd70e2ace"
                 }
             ],
             "severity": "warning",
-            "type": "silk_over_copper"
+            "type": "hole_to_hole"
         },
         {
-            "description": "Footprint 'Relay_SPDT_Songle_SRD-S-1xxxxx' not found in library 'Relay_THT'",
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.1365 mm)",
             "items": [
                 {
-                    "description": "Footprint K1",
+                    "description": "Via [/rl/U2_OUT_TO_GATE2] on F.Cu - B.Cu",
                     "pos": {
-                        "x": 76.7496,
-                        "y": 6.4
+                        "x": 56.517,
+                        "y": 33.2
                     },
-                    "uuid": "e984c0f2-da61-49b3-afae-14e0a75b6f6f"
-                }
-            ],
-            "severity": "warning",
-            "type": "lib_footprint_issues"
-        },
-        {
-            "description": "Footprint 'Relay_SPDT_Songle_SRD-S-1xxxxx' not found in library 'Relay_THT'",
-            "items": [
-                {
-                    "description": "Footprint K2",
-                    "pos": {
-                        "x": 77.9421,
-                        "y": 22.7831
-                    },
-                    "uuid": "f3e3d5da-9a37-4339-bd04-695ba7d5a08a"
-                }
-            ],
-            "severity": "warning",
-            "type": "lib_footprint_issues"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
-                        "x": 0.0,
-                        "y": 0.0
-                    },
-                    "uuid": "039dad75-8496-4b2d-88b6-e4b5e45ebf24"
+                    "uuid": "5eabf129-2daa-4396-b8a7-2fed5d49db96"
                 },
                 {
-                    "description": "Polygon of J2 on F.Silkscreen",
+                    "description": "PTH pad 4 [/rl/U2_OUT_TO_GATE2] of U2",
                     "pos": {
-                        "x": 16.0,
-                        "y": 0.53
+                        "x": 55.8941,
+                        "y": 32.9114
                     },
-                    "uuid": "b04ec21b-020b-458e-b0a5-e522e8d8a716"
+                    "uuid": "d1d18246-8801-4536-a433-6edbd70e2ace"
                 }
             ],
             "severity": "warning",
-            "type": "silk_edge_clearance"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
-                        "x": 80.0,
-                        "y": 0.0
-                    },
-                    "uuid": "db9643e7-bfd8-4be4-a575-bf29317d972a"
-                },
-                {
-                    "description": "Reference field of J3",
-                    "pos": {
-                        "x": 80.12,
-                        "y": 15.54
-                    },
-                    "uuid": "ec18ada8-ccfd-4741-9002-caddd2e7ec70"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_edge_clearance"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
-                        "x": 80.0,
-                        "y": 0.0
-                    },
-                    "uuid": "db9643e7-bfd8-4be4-a575-bf29317d972a"
-                },
-                {
-                    "description": "Reference field of J4",
-                    "pos": {
-                        "x": 80.12,
-                        "y": 35.04
-                    },
-                    "uuid": "544449b1-ff82-4a9c-8942-14b4ee5221a0"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_edge_clearance"
+            "type": "hole_to_hole"
         }
     ]
 }

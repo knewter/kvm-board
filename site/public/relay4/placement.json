@@ -9,8 +9,8 @@
   },
   "components": {
     "J1": {
-      "x": 20.742,
-      "y": 19.382,
+      "x": 2.27,
+      "y": 19.35,
       "rot": 0.0,
       "w": 1.7,
       "h": 14.4,
@@ -18,17 +18,17 @@
       "footprint": "PinHeader_1x06_P2.54mm_Vertical"
     },
     "J2": {
-      "x": 14.198,
-      "y": 9.115,
-      "rot": 0.0,
+      "x": 14.73,
+      "y": 3.105,
+      "rot": 180.0,
       "w": 4.74,
       "h": 4.19,
       "value": "5V_IN",
       "footprint": "TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal"
     },
     "U1": {
-      "x": 43.979,
-      "y": 11.892,
+      "x": 24.578,
+      "y": 18.18,
       "rot": 0.0,
       "w": 9.22,
       "h": 4.14,
@@ -36,35 +36,44 @@
       "footprint": "DIP-4_W7.62mm"
     },
     "Q1": {
-      "x": 48.008,
-      "y": 25.152,
+      "x": 32.64,
+      "y": 22.1,
       "rot": 0.0,
-      "w": 3.86,
-      "h": 3.4,
+      "w": 3.35,
+      "h": 2.5,
       "value": "AO3400A",
       "footprint": "SOT-23"
     },
-    "J3": {
-      "x": 15.522,
-      "y": 29.073,
+    "K1": {
+      "x": 52.1,
+      "y": 7.975,
       "rot": 0.0,
-      "w": 7.28,
-      "h": 4.19,
+      "w": 17.2,
+      "h": 15.05,
+      "value": "SRD-05VDC",
+      "footprint": "Relay_SPDT_SANYOU_SRD_Series_Form_C"
+    },
+    "J3": {
+      "x": 76.895,
+      "y": 10.46,
+      "rot": 270.0,
+      "w": 4.19,
+      "h": 7.28,
       "value": "RELAY_OUT_1",
       "footprint": "TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
     },
     "D1": {
-      "x": 35.042,
-      "y": 26.0,
+      "x": 61.36,
+      "y": 25.168,
       "rot": 0.0,
-      "w": 7.0,
-      "h": 3.5,
+      "w": 6.5,
+      "h": 1.8,
       "value": "1N4007",
       "footprint": "D_SMA"
     },
     "R1": {
-      "x": 38.642,
-      "y": 15.387,
+      "x": 23.313,
+      "y": 26.861,
       "rot": 0.0,
       "w": 1.56,
       "h": 0.64,
@@ -72,8 +81,8 @@
       "footprint": "R_0402_1005Metric"
     },
     "R2": {
-      "x": 48.157,
-      "y": 22.5,
+      "x": 34.36,
+      "y": 27.656,
       "rot": 0.0,
       "w": 1.56,
       "h": 0.64,
@@ -81,8 +90,8 @@
       "footprint": "R_0402_1005Metric"
     },
     "U2": {
-      "x": 70.811,
-      "y": 27.27,
+      "x": 50.876,
+      "y": 35.126,
       "rot": 0.0,
       "w": 9.22,
       "h": 4.14,
@@ -90,35 +99,44 @@
       "footprint": "DIP-4_W7.62mm"
     },
     "Q2": {
-      "x": 30.641,
-      "y": 30.959,
+      "x": 57.068,
+      "y": 29.202,
       "rot": 0.0,
-      "w": 3.86,
-      "h": 3.4,
+      "w": 3.35,
+      "h": 2.5,
       "value": "AO3400A",
       "footprint": "SOT-23"
     },
-    "J4": {
-      "x": 42.541,
-      "y": 40.003,
+    "K2": {
+      "x": 25.049,
+      "y": 37.051,
       "rot": 0.0,
-      "w": 7.28,
-      "h": 4.19,
+      "w": 17.2,
+      "h": 15.05,
+      "value": "SRD-05VDC",
+      "footprint": "Relay_SPDT_SANYOU_SRD_Series_Form_C"
+    },
+    "J4": {
+      "x": 76.895,
+      "y": 29.96,
+      "rot": 270.0,
+      "w": 4.19,
+      "h": 7.28,
       "value": "RELAY_OUT_2",
       "footprint": "TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal"
     },
     "D2": {
-      "x": 55.424,
-      "y": 39.0,
+      "x": 44.096,
+      "y": 41.209,
       "rot": 0.0,
-      "w": 7.0,
-      "h": 3.5,
+      "w": 6.5,
+      "h": 1.8,
       "value": "1N4007",
       "footprint": "D_SMA"
     },
     "R3": {
-      "x": 65.888,
-      "y": 19.0,
+      "x": 45.64,
+      "y": 37.241,
       "rot": 0.0,
       "w": 1.56,
       "h": 0.64,
@@ -126,8 +144,8 @@
       "footprint": "R_0402_1005Metric"
     },
     "R4": {
-      "x": 30.64,
-      "y": 28.669,
+      "x": 56.614,
+      "y": 36.946,
       "rot": 0.0,
       "w": 1.56,
       "h": 0.64,
@@ -135,13 +153,49 @@
       "footprint": "R_0402_1005Metric"
     },
     "C1": {
-      "x": 25.65,
-      "y": 32.1,
+      "x": 25.257,
+      "y": 50.1,
       "rot": 0.0,
       "w": 4.1,
       "h": 1.6,
       "value": "100u",
       "footprint": "CP_Radial_D6.3mm_P2.50mm"
+    },
+    "MH1": {
+      "x": 8.5,
+      "y": 12.0,
+      "rot": 0.0,
+      "w": 3.2,
+      "h": 3.2,
+      "value": "MountingHole",
+      "footprint": "MountingHole_3.2mm_M3"
+    },
+    "MH2": {
+      "x": 60.0,
+      "y": 5.0,
+      "rot": 0.0,
+      "w": 3.2,
+      "h": 3.2,
+      "value": "MountingHole",
+      "footprint": "MountingHole_3.2mm_M3"
+    },
+    "MH3": {
+      "x": 5.0,
+      "y": 60.0,
+      "rot": 0.0,
+      "w": 3.2,
+      "h": 3.2,
+      "value": "MountingHole",
+      "footprint": "MountingHole_3.2mm_M3"
+    },
+    "MH4": {
+      "x": 72.5,
+      "y": 45.0,
+      "rot": 0.0,
+      "w": 3.2,
+      "h": 3.2,
+      "value": "MountingHole",
+      "footprint": "MountingHole_3.2mm_M3"
     }
   }
 }

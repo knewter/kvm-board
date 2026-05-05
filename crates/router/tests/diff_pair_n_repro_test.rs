@@ -57,7 +57,10 @@ fn diff_pair_n_kehvm_fixture_routes_all_nets() {
     config.bga_vip_drill = 0.15;
 
     // BGA escape clearance from fixture
-    if let Some(arr) = pads_obj.get("__bga_escape_clearance__").and_then(|v| v.as_array()) {
+    if let Some(arr) = pads_obj
+        .get("__bga_escape_clearance__")
+        .and_then(|v| v.as_array())
+    {
         if let Some(inner) = arr.first().and_then(|v| v.as_array()) {
             if let Some(c) = inner.first().and_then(|v| v.as_f64()) {
                 config.bga_escape_clearance = Some(c);
@@ -167,14 +170,11 @@ fn diff_pair_n_kehvm_fixture_routes_all_nets() {
 
     // Plane map: in this fixture GND/+3V3/+1V2/+2V5 are plane-backed
     // (the pad_obstacle prefix marks them as already-handled).
-    let plane_map: HashMap<String, String> = [
-        ("GND", "In2.Cu"),
-        ("+3V3", "In3.Cu"),
-        ("+1V2", "In4.Cu"),
-    ]
-    .iter()
-    .map(|(n, l)| (n.to_string(), l.to_string()))
-    .collect();
+    let plane_map: HashMap<String, String> =
+        [("GND", "In2.Cu"), ("+3V3", "In3.Cu"), ("+1V2", "In4.Cu")]
+            .iter()
+            .map(|(n, l)| (n.to_string(), l.to_string()))
+            .collect();
 
     // ── 1. BGA fanout pass ─────────────────────────────────────
     let bga_escape_clearance = config.bga_escape_clearance.unwrap_or(0.09);
@@ -227,16 +227,29 @@ fn diff_pair_n_kehvm_fixture_routes_all_nets() {
     eprintln!("\n=== kehVM diff-pair-N repro ===");
     eprintln!(
         "  total nets {}, succeeded {}, failed {} in {:.1}s",
-        total, succeeded, result.failed.len(), route_secs
+        total,
+        succeeded,
+        result.failed.len(),
+        route_secs
     );
-    eprintln!("  routes {}, vias {}", result.routes.len(), result.vias.len());
+    eprintln!(
+        "  routes {}, vias {}",
+        result.routes.len(),
+        result.vias.len()
+    );
 
-    let target_n_nets: HashSet<&str> =
-        ["HDMID0N", "HDMID1N", "HDMID2N", "HDMICN"].iter().copied().collect();
+    let target_n_nets: HashSet<&str> = ["HDMID0N", "HDMID1N", "HDMID2N", "HDMICN"]
+        .iter()
+        .copied()
+        .collect();
     eprintln!("\n  HDMI N-side outcomes:");
     let failed_set: HashSet<&String> = result.failed.iter().collect();
     for n in &target_n_nets {
-        let s = if failed_set.contains(&n.to_string()) { "FAIL" } else { "ok  " };
+        let s = if failed_set.contains(&n.to_string()) {
+            "FAIL"
+        } else {
+            "ok  "
+        };
         eprintln!("    {} {}", s, n);
     }
 

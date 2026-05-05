@@ -46,6 +46,10 @@ pub struct BoardToml {
     /// KiCad net classes emitted into the PCB for DRC overrides.
     #[serde(rename = "net_classes", default)]
     pub net_classes: Vec<NetClassDef>,
+    /// Typed routing-engine constraints declared by a project. Empty means
+    /// use router defaults unless a separate constraints TOML overrides them.
+    #[serde(default)]
+    pub routing_constraints: Option<crate::model::RoutingConstraints>,
 }
 
 #[derive(Debug, Deserialize)]

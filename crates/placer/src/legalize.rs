@@ -19,12 +19,18 @@ pub(crate) fn rotated_half_extents(comp: &Component) -> (f64, f64) {
         RotationConstraint::Fixed(a) => a,
         _ => 0.0,
     };
-    if rot_deg.abs() < 1e-9 || (rot_deg - 90.0).abs() < 1e-9
-        || (rot_deg - 180.0).abs() < 1e-9 || (rot_deg - 270.0).abs() < 1e-9
+    if rot_deg.abs() < 1e-9
+        || (rot_deg - 90.0).abs() < 1e-9
+        || (rot_deg - 180.0).abs() < 1e-9
+        || (rot_deg - 270.0).abs() < 1e-9
     {
         // Orthogonal: AABB is axis-aligned (and 90/270 swap w/h).
         let swap = (rot_deg - 90.0).abs() < 1e-9 || (rot_deg - 270.0).abs() < 1e-9;
-        let (w, h) = if swap { (comp.height, comp.width) } else { (comp.width, comp.height) };
+        let (w, h) = if swap {
+            (comp.height, comp.width)
+        } else {
+            (comp.width, comp.height)
+        };
         return (w * 0.5, h * 0.5);
     }
     let r = rot_deg.to_radians();

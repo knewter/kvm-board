@@ -407,14 +407,17 @@ pub fn build_placer_input(
         // to test whether rotated escape geometry breaks the 0S/3U diff-pair-N
         // plateau at column 2. Hardcoded path until rotation Task 7 (TOML schema)
         // lands. Set FORCE_U5_ROTATION=45 to enable.
-        let bare = comp.ref_.rfind('.').map(|p| &comp.ref_[p + 1..]).unwrap_or(comp.ref_.as_str());
-        let rot_constraint = if bare == "U5"
-            && std::env::var("FORCE_U5_ROTATION").ok().as_deref() == Some("45")
-        {
-            RotationConstraint::Fixed(45.0)
-        } else {
-            RotationConstraint::default_orthogonal()
-        };
+        let bare = comp
+            .ref_
+            .rfind('.')
+            .map(|p| &comp.ref_[p + 1..])
+            .unwrap_or(comp.ref_.as_str());
+        let rot_constraint =
+            if bare == "U5" && std::env::var("FORCE_U5_ROTATION").ok().as_deref() == Some("45") {
+                RotationConstraint::Fixed(45.0)
+            } else {
+                RotationConstraint::default_orthogonal()
+            };
 
         components.push(PlacerComponent {
             ref_name: comp.ref_.clone(),
@@ -726,82 +729,216 @@ pub fn build_placer_input(
 
         // --- Edge constraints: fix connectors at board edges ---
         if let Some(edges) = &constraints.edge {
-            // Space connectors on the same edge evenly
-            let mut top_count = 0usize;
-            let mut bottom_count = 0usize;
-            let mut left_count = 0usize;
-            let mut right_count = 0usize;
+            #[derive(Clone)]
+            struct EdgeItem {
+                idx: usize,
+                side: Side,
+                base_offset: f64,
+                rot: f64,
+                ew: f64,
+                eh: f64,
+                eox: f64,
+                eoy: f64,
+                extra_offset: f64,
+            }
 
-            for ec in edges {
-                if let Some(&idx) = ref_to_idx.get(&ec.ref_) {
-                    let side = parse_side(&ec.side);
-                    let w = components[idx].width;
-                    let h = components[idx].height;
+            #[derive(Clone, Copy)]
+            struct Aabb {
+                x0: f64,
+                y0: f64,
+                x1: f64,
+                y1: f64,
+            }
 
-                    // Compute offset: spread connectors along the edge
-                    let slot = match side {
-                        Side::Top => {
-                            top_count += 1;
-                            top_count
-                        }
-                        Side::Bottom => {
-                            bottom_count += 1;
-                            bottom_count
-                        }
-                        Side::Left => {
-                            left_count += 1;
-                            left_count
-                        }
-                        Side::Right => {
-                            right_count += 1;
-                            right_count
-                        }
-                    };
-                    let offset = match side {
-                        Side::Top | Side::Bottom => {
-                            // Distribute along X: start at 20%, step by ~20% of board width
-                            board_w * 0.2 + (slot as f64 - 1.0) * board_w * 0.3
-                        }
-                        Side::Left | Side::Right => {
-                            board_h * 0.2 + (slot as f64 - 1.0) * board_h * 0.3
-                        }
-                    };
+            fn norm_deg(angle: f64) -> f64 {
+                angle.rem_euclid(360.0)
+            }
 
-                    // Rotated connectors swap width/height for positioning
-                    let rot = ec.rotation.unwrap_or(0.0);
-                    let (oox, ooy) = lookup_origin_offset(&components[idx].ref_name);
-                    let (ew, eh, eox, eoy) =
-                        if (rot % 180.0).abs() > 45.0 && (rot % 180.0).abs() < 135.0 {
-                            (h, w, ooy, oox) // 90°/270°: swap w/h and offsets
-                        } else {
-                            (w, h, oox, ooy)
+            fn world_dims(w: f64, h: f64, rot: f64) -> (f64, f64) {
+                let rot = norm_deg(rot);
+                if (rot - 90.0).abs() < 1e-9 || (rot - 270.0).abs() < 1e-9 {
+                    (h, w)
+                } else {
+                    (w, h)
+                }
+            }
+
+            fn rotated_center_offset(
+                origin_to_center_x: f64,
+                origin_to_center_y: f64,
+                rot: f64,
+            ) -> (f64, f64) {
+                let rad = rot.to_radians();
+                let cos = rad.cos();
+                let sin = rad.sin();
+                (
+                    origin_to_center_x * cos + origin_to_center_y * sin,
+                    -origin_to_center_x * sin + origin_to_center_y * cos,
+                )
+            }
+
+            fn aabb_at(pos: (f64, f64), w: f64, h: f64, margin: f64) -> Aabb {
+                Aabb {
+                    x0: pos.0 - w * 0.5 - margin,
+                    y0: pos.1 - h * 0.5 - margin,
+                    x1: pos.0 + w * 0.5 + margin,
+                    y1: pos.1 + h * 0.5 + margin,
+                }
+            }
+
+            fn overlap_area(a: Aabb, b: Aabb) -> f64 {
+                let w = (a.x1.min(b.x1) - a.x0.max(b.x0)).max(0.0);
+                let h = (a.y1.min(b.y1) - a.y0.max(b.y0)).max(0.0);
+                w * h
+            }
+
+            fn offboard_penalty(r: Aabb, board_w: f64, board_h: f64) -> f64 {
+                (0.0 - r.x0).max(0.0)
+                    + (0.0 - r.y0).max(0.0)
+                    + (r.x1 - board_w).max(0.0)
+                    + (r.y1 - board_h).max(0.0)
+            }
+
+            let fixed_keepouts = |positions: &HashMap<usize, (f64, f64)>,
+                                  comps: &[PlacerComponent],
+                                  skip_idx: usize|
+             -> Vec<Aabb> {
+                positions
+                    .iter()
+                    .filter_map(|(&idx, &pos)| {
+                        if idx == skip_idx {
+                            return None;
+                        }
+                        let rot = match comps[idx].rotation_constraint {
+                            RotationConstraint::Fixed(angle) => angle,
+                            _ => 0.0,
                         };
-                    // For 180° rotation, negate origin offsets (origin flips)
-                    let (eox, eoy) = if (rot % 360.0).abs() > 135.0 && (rot % 360.0).abs() < 225.0 {
-                        (-eox, -eoy)
-                    } else {
-                        (eox, eoy)
+                        let (w, h) = world_dims(comps[idx].width, comps[idx].height, rot);
+                        Some(aabb_at(pos, w, h, 1.0))
+                    })
+                    .collect()
+            };
+
+            let mut per_side_counts: HashMap<&'static str, usize> = HashMap::new();
+            let mut edge_items = Vec::new();
+            for ec in edges {
+                let Some(&idx) = ref_to_idx.get(&ec.ref_) else {
+                    continue;
+                };
+                let side = parse_side(&ec.side);
+                let side_key = match side {
+                    Side::Top => "top",
+                    Side::Bottom => "bottom",
+                    Side::Left => "left",
+                    Side::Right => "right",
+                };
+                let slot = {
+                    let count = per_side_counts.entry(side_key).or_insert(0);
+                    *count += 1;
+                    *count
+                };
+                let base_offset = match side {
+                    Side::Top | Side::Bottom => board_w * 0.2 + (slot as f64 - 1.0) * board_w * 0.3,
+                    Side::Left | Side::Right => board_h * 0.2 + (slot as f64 - 1.0) * board_h * 0.3,
+                };
+
+                let rot = ec.rotation.unwrap_or(0.0);
+                let (oox, ooy) = lookup_origin_offset(&components[idx].ref_name);
+                let (ew, eh) = world_dims(components[idx].width, components[idx].height, rot);
+                let (eox, eoy) = rotated_center_offset(oox, ooy, rot);
+                edge_items.push(EdgeItem {
+                    idx,
+                    side,
+                    base_offset,
+                    rot,
+                    ew,
+                    eh,
+                    eox,
+                    eoy,
+                    extra_offset: ec.pcb_edge_offset.unwrap_or(0.0),
+                });
+            }
+
+            let mut assigned_edge_keepouts = Vec::<Aabb>::new();
+            for side in [Side::Top, Side::Bottom, Side::Left, Side::Right] {
+                for item in edge_items.iter().filter(|item| item.side == side) {
+                    let board_dim = match side {
+                        Side::Top | Side::Bottom => board_w,
+                        Side::Left | Side::Right => board_h,
                     };
-                    // Read pcb_edge_offset from constraint if available
-                    let extra_offset = ec.pcb_edge_offset.unwrap_or(0.0);
-                    let pos = edge_position_with_offset(
-                        side,
-                        offset,
-                        ew,
-                        eh,
-                        board_w,
-                        board_h,
-                        extra_offset,
-                        eox,
-                        eoy,
-                    );
-                    fixed_positions.insert(idx, pos);
-                    if rot.abs() > 0.1 {
-                        components[idx].rotation_constraint = RotationConstraint::Fixed(rot);
+                    let along_size = match side {
+                        Side::Top | Side::Bottom => item.ew,
+                        Side::Left | Side::Right => item.eh,
+                    };
+                    let min_offset = (along_size * 0.5 + 0.75).min(board_dim * 0.5);
+                    let max_offset = (board_dim - along_size * 0.5 - 0.75).max(min_offset);
+
+                    let mut candidates = vec![item.base_offset.clamp(min_offset, max_offset)];
+                    let mut cursor = min_offset;
+                    while cursor <= max_offset + 1e-9 {
+                        candidates.push(cursor);
+                        cursor += 0.5;
+                    }
+                    candidates.sort_by(|a, b| {
+                        let da = (*a - item.base_offset).abs();
+                        let db = (*b - item.base_offset).abs();
+                        da.total_cmp(&db)
+                    });
+                    candidates.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+
+                    let fixed = fixed_keepouts(&fixed_positions, &components, item.idx);
+                    let mut best = None::<(f64, f64, (f64, f64), Aabb)>;
+                    for candidate in candidates {
+                        let pos = edge_position_with_offset(
+                            item.side,
+                            candidate,
+                            item.ew,
+                            item.eh,
+                            board_w,
+                            board_h,
+                            item.extra_offset,
+                            item.eox,
+                            item.eoy,
+                        );
+                        let rect =
+                            aabb_at((pos.0 + item.eox, pos.1 + item.eoy), item.ew, item.eh, 0.75);
+                        let overlap: f64 = fixed
+                            .iter()
+                            .chain(assigned_edge_keepouts.iter())
+                            .map(|other| overlap_area(rect, *other))
+                            .sum();
+                        let offboard = offboard_penalty(rect, board_w, board_h);
+                        let penalty = overlap * 100.0 + offboard * 100.0;
+                        let cost = penalty + (candidate - item.base_offset).abs();
+                        if best
+                            .as_ref()
+                            .is_none_or(|(best_cost, _, _, _)| cost < *best_cost)
+                        {
+                            best = Some((cost, candidate, pos, rect));
+                        }
+                        if penalty <= 1e-9 {
+                            break;
+                        }
+                    }
+
+                    let Some((_cost, offset, pos, rect)) = best else {
+                        continue;
+                    };
+                    if (offset - item.base_offset).abs() > 0.25 {
+                        eprintln!(
+                            "    edge-pack: {} offset {:.1} -> {:.1}",
+                            components[item.idx].ref_name, item.base_offset, offset
+                        );
+                    }
+                    fixed_positions.insert(item.idx, pos);
+                    assigned_edge_keepouts.push(rect);
+                    if item.rot.abs() > 0.1 {
+                        components[item.idx].rotation_constraint =
+                            RotationConstraint::Fixed(item.rot);
                     }
                     edge_constraints.push(EdgeConstraint {
-                        ref_name: components[idx].ref_name.clone(),
-                        side,
+                        ref_name: components[item.idx].ref_name.clone(),
+                        side: item.side,
                         offset,
                     });
                 }
@@ -1003,26 +1140,26 @@ fn edge_position_with_offset(
             // Max extent inward (positive Y) = h/2 + origin_offset_y
             let extent_toward_edge = h / 2.0 - origin_offset_y;
             let inward = extent_toward_edge.max(margin) + margin + extra_inward;
-            (offset, inward)
+            (offset - origin_offset_x, inward)
         }
         Side::Bottom => {
             // Edge is at y=board_h. Pads extend in +Y toward edge.
             // Max extent toward edge = h/2 + origin_offset_y
             let extent_toward_edge = h / 2.0 + origin_offset_y;
             let inward = extent_toward_edge.max(margin) + margin + extra_inward;
-            (offset, board_h - inward)
+            (offset - origin_offset_x, board_h - inward)
         }
         Side::Left => {
             // Edge is at x=0. Pads extend in -X toward edge.
             let extent_toward_edge = w / 2.0 - origin_offset_x;
             let inward = extent_toward_edge.max(margin) + margin + extra_inward;
-            (inward, offset)
+            (inward, offset - origin_offset_y)
         }
         Side::Right => {
             // Edge is at x=board_w. Pads extend in +X toward edge.
             let extent_toward_edge = w / 2.0 + origin_offset_x;
             let inward = extent_toward_edge.max(margin) + margin + extra_inward;
-            (board_w - inward, offset)
+            (board_w - inward, offset - origin_offset_y)
         }
     }
 }

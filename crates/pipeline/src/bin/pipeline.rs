@@ -127,7 +127,7 @@ fn main() {
     eprintln!("\n=== Pipeline Summary ===");
     for r in &result.rounds {
         let drc_str = match &r.drc {
-            Some(d) => format!("{}S/{}U", d.shorts, d.unconnected),
+            Some(d) => format!("{}S/{}U/{}O", d.shorts, d.unconnected, d.other_violations),
             None => format!("{}F(proxy)", r.routes_failed),
         };
         eprintln!(
@@ -243,8 +243,11 @@ fn write_json_summary(
             Some(d) => {
                 write!(
                     s,
-                    "\"drc\": {{\"shorts\": {}, \"unconnected\": {}}}",
-                    d.shorts, d.unconnected
+                    "\"drc\": {{\"shorts\": {}, \"unconnected\": {}, \"other\": {}, \"violations\": {}}}",
+                    d.shorts,
+                    d.unconnected,
+                    d.other_violations,
+                    d.total_violations()
                 )
                 .ok();
             }

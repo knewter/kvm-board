@@ -8,7 +8,7 @@ pub mod validate;
 mod python;
 
 pub use model::{
-    Board, Component, Constraints, DesignGraph, DiffPairConstraints,
-    EndpointAccessConstraints, LayerAssignmentConstraints, Net, NetClass, Placement, Routing,
-    RoutingConstraints, TopologyConstraints, ValidationConstraints, Violation,
+    Board, Component, Constraints, DesignGraph, DiffPairConstraints, EndpointAccessConstraints,
+    LayerAssignmentConstraints, Net, NetClass, Placement, Routing, RoutingConstraints,
+    TopologyConstraints, ValidationConstraints, Violation,
 };

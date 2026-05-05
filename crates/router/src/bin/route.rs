@@ -80,6 +80,8 @@ fn main() {
     // Route
     let multilayer = args.iter().any(|a| a == "--multilayer");
     let mut config = RoutingConfig::default();
+    config.board_width = design.board.width;
+    config.board_height = design.board.height;
 
     // Populate typed routing constraints from the DesignGraph (or use
     // defaults if the TOML doesn't have a [routing_constraints] table) and

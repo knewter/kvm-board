@@ -575,14 +575,24 @@ fn try_pair_escape(
                     let n_via_half = n_via_a.pad_diameter / 2.0;
                     for l in [f_cu, p_tl_a] {
                         obstacles.push(Obstacle::from_pad(
-                            p_ball.0, p_ball.1, p_via_half, p_via_half,
-                            p_via_a.clearance, p_net, l,
+                            p_ball.0,
+                            p_ball.1,
+                            p_via_half,
+                            p_via_half,
+                            p_via_a.clearance,
+                            p_net,
+                            l,
                         ));
                     }
                     for l in [f_cu, n_tl_a] {
                         obstacles.push(Obstacle::from_pad(
-                            n_ball.0, n_ball.1, n_via_half, n_via_half,
-                            n_via_a.clearance, n_net, l,
+                            n_ball.0,
+                            n_ball.1,
+                            n_via_half,
+                            n_via_half,
+                            n_via_a.clearance,
+                            n_net,
+                            l,
                         ));
                     }
                     return true;
@@ -815,15 +825,27 @@ pub fn bga_fanout_pass(
         for net in bga_pad_nets {
             if let Some(pads) = pad_positions.get(net) {
                 for &(cx, cy, _, _, _, _, _) in pads {
-                    if cx < x_min { x_min = cx; }
-                    if cy < y_min { y_min = cy; }
-                    if cx > x_max { x_max = cx; }
-                    if cy > y_max { y_max = cy; }
+                    if cx < x_min {
+                        x_min = cx;
+                    }
+                    if cy < y_min {
+                        y_min = cy;
+                    }
+                    if cx > x_max {
+                        x_max = cx;
+                    }
+                    if cy > y_max {
+                        y_max = cy;
+                    }
                     any = true;
                 }
             }
         }
-        if any { Some((x_min, y_min, x_max, y_max)) } else { None }
+        if any {
+            Some((x_min, y_min, x_max, y_max))
+        } else {
+            None
+        }
     };
 
     // Build a symmetric pair-lookup keyed by either half of the pair. Used

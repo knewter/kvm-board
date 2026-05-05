@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-27T07:37:32",
+    "date": "2026-05-05T17:57:15",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -28,316 +28,125 @@
         "error",
         "warning"
     ],
-    "kicad_version": "10.99.0",
+    "kicad_version": "10.0.1",
     "schematic_parity": [],
     "source": "relay4_r0.kicad_pcb",
     "unconnected_items": [],
     "violations": [
         {
-            "description": "Tracks crossing",
+            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0250 mm)",
             "items": [
                 {
-                    "description": "Track [/rl/U1_LED_DRV] on F.Cu, length 5.1279 mm",
+                    "description": "Track [GND] on B.Cu, length 8.6250 mm",
                     "pos": {
-                        "x": 24.0525,
-                        "y": 20.0738
+                        "x": 20.1175,
+                        "y": 38.8898
                     },
-                    "uuid": "341a47e4-44a8-41c5-9d27-4e867dcf7354"
+                    "uuid": "169b975c-2865-4294-a6f3-fd4f85a9b167"
                 },
                 {
-                    "description": "Track [GND] on F.Cu, length 1.5203 mm",
+                    "description": "Track [+5V] on B.Cu, length 23.5063 mm",
                     "pos": {
-                        "x": 22.9775,
-                        "y": 21.5388
+                        "x": 3.395,
+                        "y": 30.595
                     },
-                    "uuid": "39f5db64-9a1e-4cae-b709-4166fc1e6480"
+                    "uuid": "9490b97d-9299-45d5-8afa-db4a78771b90"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
+            "type": "clearance"
         },
         {
-            "description": "Tracks crossing",
+            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0250 mm)",
             "items": [
                 {
-                    "description": "Track [/rl/U1_OUT_TO_GATE1] on F.Cu, length 6.6333 mm",
+                    "description": "Track [GND] on B.Cu, length 8.6250 mm",
                     "pos": {
-                        "x": 32.9972,
-                        "y": 19.4642
+                        "x": 20.1175,
+                        "y": 38.8898
                     },
-                    "uuid": "70fb3698-57c6-485e-9637-5dcd414171bb"
+                    "uuid": "169b975c-2865-4294-a6f3-fd4f85a9b167"
                 },
                 {
-                    "description": "Track [GND] on F.Cu, length 1.7389 mm",
+                    "description": "Track [+5V] on B.Cu, length 0.4000 mm",
                     "pos": {
-                        "x": 31.6725,
-                        "y": 19.95
+                        "x": 19.9175,
+                        "y": 47.3148
                     },
-                    "uuid": "b34e1846-75ba-4333-b353-569edb5ea49a"
+                    "uuid": "1ae2f8a2-ea7b-444f-9899-c08b0ed2676a"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
+            "type": "clearance"
         },
         {
-            "description": "Tracks crossing",
+            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0250 mm)",
             "items": [
                 {
-                    "description": "Track [/rl/U1_LED_DRV] on F.Cu, length 5.1279 mm",
+                    "description": "Track [+5V] on B.Cu, length 0.4000 mm",
                     "pos": {
-                        "x": 24.0525,
-                        "y": 20.0738
+                        "x": 19.9175,
+                        "y": 47.3148
                     },
-                    "uuid": "341a47e4-44a8-41c5-9d27-4e867dcf7354"
+                    "uuid": "1ae2f8a2-ea7b-444f-9899-c08b0ed2676a"
                 },
                 {
-                    "description": "Track [GND] on F.Cu, length 0.4797 mm",
+                    "description": "Track [GND] on B.Cu, length 6.4109 mm",
                     "pos": {
-                        "x": 24.0525,
-                        "y": 20.4638
+                        "x": 20.1175,
+                        "y": 47.5148
                     },
-                    "uuid": "a1caf316-cea2-4da8-bb23-a42b1e755f82"
+                    "uuid": "80835238-321a-4dad-a9da-0656feee0cd5"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
+            "type": "clearance"
         },
         {
-            "description": "Tracks crossing",
+            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0250 mm)",
             "items": [
                 {
-                    "description": "Track [/rl/U2_OUT_TO_GATE2] on F.Cu, length 1.5203 mm",
+                    "description": "Track [+5V] on B.Cu, length 4.1109 mm",
                     "pos": {
-                        "x": 53.5581,
-                        "y": 27.9977
+                        "x": 19.9175,
+                        "y": 47.7148
                     },
-                    "uuid": "84c06a38-68b4-464c-887e-36fd6808f8eb"
+                    "uuid": "20b319f8-378a-4814-8fb0-8ae5a2d350a1"
                 },
                 {
-                    "description": "Track [+5V] on F.Cu, length 10.4530 mm",
+                    "description": "Track [GND] on B.Cu, length 6.4109 mm",
                     "pos": {
-                        "x": 54.5811,
-                        "y": 19.0098
+                        "x": 20.1175,
+                        "y": 47.5148
                     },
-                    "uuid": "fbd20c06-097a-4361-9240-cf01568c1efe"
+                    "uuid": "80835238-321a-4dad-a9da-0656feee0cd5"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
+            "type": "clearance"
         },
         {
-            "description": "Tracks crossing",
+            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0250 mm)",
             "items": [
                 {
-                    "description": "Track [+5V] on F.Cu, length 17.8482 mm",
+                    "description": "Track [+5V] on B.Cu, length 1.3102 mm",
                     "pos": {
-                        "x": 31.6725,
-                        "y": 22.6138
+                        "x": 24.0284,
+                        "y": 47.7148
                     },
-                    "uuid": "23a893ca-b501-42c1-880d-ac18626ad175"
+                    "uuid": "6cb6e866-8c6b-4a2c-9ec5-133a4d6abad3"
                 },
                 {
-                    "description": "Track [GND] on F.Cu, length 3.4675 mm",
+                    "description": "Track [GND] on B.Cu, length 6.4109 mm",
                     "pos": {
-                        "x": 34.4114,
-                        "y": 22.035
+                        "x": 20.1175,
+                        "y": 47.5148
                     },
-                    "uuid": "7747059c-2209-4f6e-8d2c-7ad40cf6bbbb"
+                    "uuid": "80835238-321a-4dad-a9da-0656feee0cd5"
                 }
             ],
             "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [+5V] on F.Cu, length 17.8482 mm",
-                    "pos": {
-                        "x": 31.6725,
-                        "y": 22.6138
-                    },
-                    "uuid": "23a893ca-b501-42c1-880d-ac18626ad175"
-                },
-                {
-                    "description": "Track [/rl/U1_OUT_TO_GATE1] on F.Cu, length 6.6333 mm",
-                    "pos": {
-                        "x": 32.9972,
-                        "y": 19.4642
-                    },
-                    "uuid": "70fb3698-57c6-485e-9637-5dcd414171bb"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [/rl/U2_OUT_TO_GATE2] on F.Cu, length 0.3900 mm",
-                    "pos": {
-                        "x": 54.6331,
-                        "y": 29.0727
-                    },
-                    "uuid": "9e2a5a43-4409-43d7-9a40-14db20b53110"
-                },
-                {
-                    "description": "Track [+5V] on F.Cu, length 1.5203 mm",
-                    "pos": {
-                        "x": 54.6331,
-                        "y": 29.4627
-                    },
-                    "uuid": "a7203ae2-b7b4-4fb0-8c64-b2d288e6ad67"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [/rl/U2_OUT_TO_GATE2] on F.Cu, length 0.3900 mm",
-                    "pos": {
-                        "x": 54.6331,
-                        "y": 29.0727
-                    },
-                    "uuid": "9e2a5a43-4409-43d7-9a40-14db20b53110"
-                },
-                {
-                    "description": "Track [+5V] on F.Cu, length 10.4530 mm",
-                    "pos": {
-                        "x": 54.5811,
-                        "y": 19.0098
-                    },
-                    "uuid": "fbd20c06-097a-4361-9240-cf01568c1efe"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Tracks crossing",
-            "items": [
-                {
-                    "description": "Track [/rl/U2_OUT_TO_GATE2] on F.Cu, length 5.6889 mm",
-                    "pos": {
-                        "x": 54.6331,
-                        "y": 29.4627
-                    },
-                    "uuid": "0e30c6df-f0dd-4419-b419-13d6f12f7b68"
-                },
-                {
-                    "description": "Track [+5V] on F.Cu, length 10.4530 mm",
-                    "pos": {
-                        "x": 54.5811,
-                        "y": 19.0098
-                    },
-                    "uuid": "fbd20c06-097a-4361-9240-cf01568c1efe"
-                }
-            ],
-            "severity": "error",
-            "type": "tracks_crossing"
-        },
-        {
-            "description": "Footprint 'Relay_SPDT_Songle_SRD-S-1xxxxx' not found in library 'Relay_THT'",
-            "items": [
-                {
-                    "description": "Footprint K1",
-                    "pos": {
-                        "x": 47.7618,
-                        "y": 15.8057
-                    },
-                    "uuid": "1647075e-a48a-4ca9-9edb-e713ff8f0a96"
-                }
-            ],
-            "severity": "warning",
-            "type": "lib_footprint_issues"
-        },
-        {
-            "description": "Footprint 'Relay_SPDT_Songle_SRD-S-1xxxxx' not found in library 'Relay_THT'",
-            "items": [
-                {
-                    "description": "Footprint K2",
-                    "pos": {
-                        "x": 57.3605,
-                        "y": 29.0324
-                    },
-                    "uuid": "5826063c-1610-42fa-9517-18e2c1e49e91"
-                }
-            ],
-            "severity": "warning",
-            "type": "lib_footprint_issues"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
-                        "x": 0.0,
-                        "y": 0.0
-                    },
-                    "uuid": "febe948d-2408-4a2b-99e0-0b9d8e8a82fe"
-                },
-                {
-                    "description": "Polygon of J2 on F.Silkscreen",
-                    "pos": {
-                        "x": 16.0,
-                        "y": 0.53
-                    },
-                    "uuid": "556bf4bc-575d-4eef-8fd0-c81ccacf2994"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_edge_clearance"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
-                        "x": 80.0,
-                        "y": 0.0
-                    },
-                    "uuid": "afb4f973-3ddc-467e-b967-e2ca0cae5fb0"
-                },
-                {
-                    "description": "Reference field of J3",
-                    "pos": {
-                        "x": 80.12,
-                        "y": 15.54
-                    },
-                    "uuid": "86277ad5-571c-47de-97e0-e19757e811f5"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_edge_clearance"
-        },
-        {
-            "description": "Silkscreen clipped by board edge",
-            "items": [
-                {
-                    "description": "Segment on Edge.Cuts",
-                    "pos": {
-                        "x": 80.0,
-                        "y": 0.0
-                    },
-                    "uuid": "afb4f973-3ddc-467e-b967-e2ca0cae5fb0"
-                },
-                {
-                    "description": "Reference field of J4",
-                    "pos": {
-                        "x": 80.12,
-                        "y": 35.04
-                    },
-                    "uuid": "f7eca725-4cff-4233-98a2-deae6a5507c8"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_edge_clearance"
+            "type": "clearance"
         }
     ]
 }

@@ -862,7 +862,15 @@ uv run "$ROOT/scripts/kicad/generate_enclosure.py" "$PCB" \
 
 [tasks."kicad:shrink-benchmark"]
 description = "Benchmark candidate board sizes in isolated temp workspaces"
-run = "uv run {{config_root}}/scripts/kicad/benchmark_board_sizes.py \"$@\""
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="{{config_root}}"
+if [[ "${KVM_BOARD_NIX_SHELL:-0}" != "1" && "${KVM_BOARD_NO_NIX:-0}" != "1" && -f "$ROOT/flake.nix" ]] && command -v nix >/dev/null 2>&1; then
+  exec nix develop "$ROOT#kicad" --command env KVM_BOARD_NIX_SHELL=1 mise run kicad:shrink-benchmark "$@"
+fi
+exec uv run "$ROOT/scripts/kicad/benchmark_board_sizes.py" "$@"
+"""
 
 [tasks."kicad:crop-board"]
 description = "Crop promoted PCB geometry to a smaller outline"

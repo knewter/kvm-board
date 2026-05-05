@@ -317,6 +317,11 @@ pub(crate) fn build_rescue_obstacles_with_physical_layers_excluding_bga_reservat
 
     let mut obs_vec: Vec<Obstacle> = Vec::new();
     let candidate_width = effective_trace_width_for_net(config, net_name);
+    obs_vec.extend(board_edge_obstacles(
+        config.board_width,
+        config.board_height,
+        config.board_edge_clearance + candidate_width * 0.5,
+    ));
     let inflate = candidate_width / 2.0 + rescue_clearance;
     obs_vec.extend(
         config
@@ -338,6 +343,9 @@ pub(crate) fn build_rescue_obstacles_with_physical_layers_excluding_bga_reservat
         if obs_net.starts_with("__pth_obstacle__") {
             for &(x, y, hw, hh, _, _, _) in pads {
                 if hw < 0.05 && hh < 0.05 {
+                    continue;
+                }
+                if pad_positions_have_matching_all_layer_pad(pad_pos, net_name, x, y, hw, hh) {
                     continue;
                 }
                 obs_vec.push(Obstacle::from_pad(x, y, hw, hh, inflate, real, LAYER_ALL));
@@ -375,7 +383,7 @@ pub(crate) fn build_rescue_obstacles_with_physical_layers_excluding_bga_reservat
                 window[0].1,
                 window[1].0,
                 window[1].1,
-                route.width * 0.5 + rescue_clearance,
+                route.width * 0.5 + candidate_width * 0.5 + rescue_clearance,
                 &route.net_name,
                 layer,
             ));
@@ -409,6 +417,79 @@ pub(crate) fn build_rescue_obstacles_with_physical_layers_excluding_bga_reservat
     }
 
     LayeredObstacles::with_num_layers(config.stackup.num_layers, obs_vec)
+}
+
+fn pad_positions_have_matching_all_layer_pad(
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    net_name: &str,
+    x: f64,
+    y: f64,
+    hw: f64,
+    hh: f64,
+) -> bool {
+    const PAD_MATCH_EPS: f64 = 1e-4;
+    let obstacle_key = format!("__pad_obstacle__{net_name}");
+    let matches_key = |key: &str| {
+        pad_pos.get(key).is_some_and(|pads| {
+            pads.iter().any(|&(px, py, phw, phh, layer, _, _)| {
+                layer == crate::obstacles::LAYER_ALL
+                    && (px - x).abs() < PAD_MATCH_EPS
+                    && (py - y).abs() < PAD_MATCH_EPS
+                    && (phw - hw).abs() < PAD_MATCH_EPS
+                    && (phh - hh).abs() < PAD_MATCH_EPS
+            })
+        })
+    };
+    matches_key(net_name) || matches_key(&obstacle_key)
+}
+
+pub(crate) fn board_edge_obstacles(
+    board_width: f64,
+    board_height: f64,
+    centerline_keepout: f64,
+) -> Vec<crate::obstacles::Obstacle> {
+    use crate::obstacles::{Obstacle, LAYER_ALL};
+
+    if board_width <= 0.0 || board_height <= 0.0 || centerline_keepout <= 0.0 {
+        return Vec::new();
+    }
+
+    let moat = board_width.max(board_height).max(100.0);
+    let k = centerline_keepout;
+    vec![
+        Obstacle {
+            x_min: -moat,
+            y_min: -moat,
+            x_max: k,
+            y_max: board_height + moat,
+            net: "__board_edge__".to_string(),
+            layer: LAYER_ALL,
+        },
+        Obstacle {
+            x_min: board_width - k,
+            y_min: -moat,
+            x_max: board_width + moat,
+            y_max: board_height + moat,
+            net: "__board_edge__".to_string(),
+            layer: LAYER_ALL,
+        },
+        Obstacle {
+            x_min: -moat,
+            y_min: -moat,
+            x_max: board_width + moat,
+            y_max: k,
+            net: "__board_edge__".to_string(),
+            layer: LAYER_ALL,
+        },
+        Obstacle {
+            x_min: -moat,
+            y_min: board_height - k,
+            x_max: board_width + moat,
+            y_max: board_height + moat,
+            net: "__board_edge__".to_string(),
+            layer: LAYER_ALL,
+        },
+    ]
 }
 
 pub(crate) fn routed_pin_count(

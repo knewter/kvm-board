@@ -131,8 +131,11 @@ impl DesignGraph {
         writeln!(s, "  (constraint hole_size (min 0.1mm))").unwrap();
         writeln!(s, "  (constraint annular_width (min 0.05mm))").unwrap();
         writeln!(s, "  (constraint hole_clearance (min 0.1mm))").unwrap();
-        // No edge_clearance constraint — edge-snapped connectors have pads at
-        // the board boundary. KiCad's built-in 0.0mm default is appropriate.
+        // KiCad 10's implicit board setup edge clearance is 0.5mm. The
+        // generated boards use edge-mounted stock footprints whose own pads can
+        // be 0.45mm from the outline, so declare the pipeline's manufacturable
+        // floor explicitly instead of inheriting a stricter GUI default.
+        writeln!(s, "  (constraint edge_clearance (min 0.45mm))").unwrap();
         writeln!(s, ")").unwrap();
         s
     }

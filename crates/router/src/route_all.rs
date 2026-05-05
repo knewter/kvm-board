@@ -1774,11 +1774,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                     if result.is_none() && has_escape_override {
                         let bga_src = &pins_orig[0];
                         let bga_pad_layer = pad_layer(bga_src);
-                        let last_signal_layer =
-                            (config.num_signal_layers as u8).saturating_sub(1);
-                        if last_signal_layer != bga_pad_layer
-                            && config.num_signal_layers >= 2
-                        {
+                        let last_signal_layer = (config.num_signal_layers as u8).saturating_sub(1);
+                        if last_signal_layer != bga_pad_layer && config.num_signal_layers >= 2 {
                             eprintln!(
                                 "    [diag] {} F.Cu fallback also failed → trying B.Cu start (layer {}) deep-thru fallback",
                                 net_name, last_signal_layer

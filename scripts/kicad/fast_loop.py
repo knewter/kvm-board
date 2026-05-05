@@ -147,6 +147,18 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
     front_layer = layer_indices.get("F.Cu", 0)
     back_layer = layer_indices.get("B.Cu", max(layer_indices.values(), default=1))
 
+    def _pad_world(fp_x: float, fp_y: float, fp_rot: float, lx: float, ly: float) -> tuple[float, float]:
+        """Transform footprint-local pad coordinates into KiCad board coordinates.
+
+        KiCad board Y increases downward, so its positive footprint rotation
+        is clockwise in the usual mathematical coordinate frame.
+        """
+        rot_r = _math.radians(fp_rot)
+        return (
+            fp_x + lx * _math.cos(rot_r) + ly * _math.sin(rot_r),
+            fp_y - lx * _math.sin(rot_r) + ly * _math.cos(rot_r),
+        )
+
     def _find_matching_close(text: str, open_idx: int) -> int:
         depth = 0
         in_string = False
@@ -267,9 +279,7 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
             if at_m and net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
                 net = net_m.group(1)
-                rot_r = _math.radians(fp_rot)
-                gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
-                gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                gx, gy = _pad_world(fp_x, fp_y, fp_rot, lx, ly)
                 # Synthetic singleton nets (NC pads) should be treated as
                 # physical obstacles, not routable nets. sync_netlist.py
                 # assigns `unconnected-(ref-PadN)` to any pad with no TOML
@@ -319,17 +329,13 @@ def extract_pad_positions(pcb_path: str, power_nets: set[str] | None = None,
             # SMD pads without net assignment still block physically (e.g., unconnected BGA balls).
             if pad_type == "smd" and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
-                rot_r = _math.radians(fp_rot)
-                gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
-                gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                gx, gy = _pad_world(fp_x, fp_y, fp_rot, lx, ly)
                 nc_key = f"__pad_obstacle__nonet_{ref}_{pm.group(1)}"
                 net_pads[nc_key] = [[round(gx, 4), round(gy, 4), round(pad_hw, 3), round(pad_hh, 3), pad_layer, shape_code, round(pad_rratio, 3)]]
             # PTH/NPTH pads without net assignment still block physically
             if pad_type in ("thru_hole", "np_thru_hole") and at_m and not net_m:
                 lx, ly = float(at_m.group(1)), float(at_m.group(2))
-                rot_r = _math.radians(fp_rot)
-                gx = fp_x + lx * _math.cos(rot_r) - ly * _math.sin(rot_r)
-                gy = fp_y + lx * _math.sin(rot_r) + ly * _math.cos(rot_r)
+                gx, gy = _pad_world(fp_x, fp_y, fp_rot, lx, ly)
                 pth_key = f"__pth_obstacle__{ref}_{pm.group(1)}"
                 if pth_key not in net_pads:
                     net_pads[pth_key] = []

@@ -108,14 +108,14 @@ module pcb() {
         linear_extrude(thickness) {
             polygon(points = [[0.0,0.0], [100.0,0.0], [100.0,90.0], [0.0,90.0], [0.0,0.0]]);
         }
-    translate([1.6, 1.6, -1])
-        cylinder(thickness+2, 1.6, 1.6);
-    translate([98.4, 1.6, -1])
-        cylinder(thickness+2, 1.6, 1.6);
-    translate([1.6, 88.4, -1])
+    translate([8.5, 6, -1])
+        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
+    translate([91.5, 6, -1])
+        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
+    translate([6, 84, -1])
         cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
-    translate([98.4, 88.4, -1])
-        cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
+    translate([91.5, 60, -1])
+        cylinder(thickness+2, 1.6000000000000014, 1.6000000000000014);
     }
 }
 
@@ -140,30 +140,20 @@ translate([-50.0, -45.0, 0]) {
             case_outline();
         }
 
-    // J1 PinHeader_1x22_P2.54mm_Vertical PinHeader_1x22_P2.54mm_Vertical
-    translate([2.27, 18.0, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-10.27,-1.27,1.27,54.61,8.7);
-
-    // J2 PinHeader_1x22_P2.54mm_Vertical PinHeader_1x22_P2.54mm_Vertical
-    translate([97.73, 18.0, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.27,-1.27,10.27,54.61,8.7);
-
-    // J3 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([20.0, 4.1, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-1.5,-3.1,4.04,12.1,10.2);
-
-    // J4 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([20.0, 85.9, pcb_top])
-    rotate([0, 0, 0])
-        #connector(-1.5,-3.1,4.04,12.1,10.2);
-
     // J5 TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal
-    translate([50.0, 85.9, pcb_top])
+    translate([48.73, 85.9, pcb_top])
     rotate([0, 0, 0])
-        #connector(-1.5,-3.1,4.04,12.1,10.2);
+        #connector(-2,-3.6,4.54,12.6,10.2);
+
+    // J6 TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal
+    translate([50.3578, 39.1471, pcb_top])
+    rotate([0, 0, 0])
+        #connector(-2,-12.6,7.08,3.6,10.2);
+
+    // J8 TerminalBlock_Phoenix_MPT-0,5-8-2.54_1x08_P2.54mm_Horizontal TerminalBlock_Phoenix_MPT-0,5-8-2.54_1x08_P2.54mm_Horizontal
+    translate([40.9497, 18.9717, pcb_top])
+    rotate([0, 0, 0])
+        #connector(-2,-12.6,19.78,3.6,10.2);
 
     }
 
@@ -173,21 +163,21 @@ translate([-50.0, -45.0, 0]) {
     }
 
     if (render == "all" || render == "case") {
-        // TC_MH1 [('M3', 3)]
-        translate([1.6, 1.6, floor_height])
-        mount(3.2, 7.0, standoff_height)
+        // MH1 [('M3', 3)]
+        translate([8.5, 6, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH2 [('M3', 3)]
-        translate([98.4, 1.6, floor_height])
-        mount(3.2, 7.0, standoff_height)
+        // MH2 [('M3', 3)]
+        translate([91.5, 6, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH3 [('M3', 3)]
-        translate([1.6, 88.4, floor_height])
-        mount(3.2, 7.0, standoff_height)
+        // MH3 [('M3', 3)]
+        translate([6, 84, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH4 [('M3', 3)]
-        translate([98.4, 88.4, floor_height])
-        mount(3.2, 7.0, standoff_height)
+        // MH4 [('M3', 3)]
+        translate([91.5, 60, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
     }
 }

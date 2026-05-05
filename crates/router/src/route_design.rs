@@ -9,12 +9,12 @@ use crate::rescue::*;
 use crate::route_all::route_all_nets_3d_with_overrides_and_suppression;
 use crate::route_one_net::*;
 use crate::router::{
-    add_missing_layer_transition_vias, build_rescue_obstacles_with_physical_layers,
-    clear_plane_net_failures, committed_routes_from_result, drop_failed_net_geometry,
-    drop_one_sided_dangling_vias, effective_trace_width_for_net, escape_site_avoid_obstacles,
-    extend_route_results_from_route3d, final_geometry_sanitizer_enabled,
-    final_trace_pad_sweep_enabled, final_via_track_sweep_enabled, guided_dist_2d,
-    plane_access_history_seed, post_rescue_trace_via_sweep_enabled,
+    add_missing_layer_transition_vias, board_edge_obstacles,
+    build_rescue_obstacles_with_physical_layers, clear_plane_net_failures,
+    committed_routes_from_result, drop_failed_net_geometry, drop_one_sided_dangling_vias,
+    effective_trace_width_for_net, escape_site_avoid_obstacles, extend_route_results_from_route3d,
+    final_geometry_sanitizer_enabled, final_trace_pad_sweep_enabled, final_via_track_sweep_enabled,
+    guided_dist_2d, plane_access_history_seed, post_rescue_trace_via_sweep_enabled,
     rescue_geometry_validation_enabled, rescue_proxy_score_guard_enabled, signal_layer_index,
     via_span_signal_layer_indices,
 };
@@ -205,7 +205,7 @@ pub fn route_design_v2_with_debug(
     // not by the signal router. Non-plane power rails (+5V, +1V2, +1V8,
     // +2V5 on this board) ARE routed as signals by the 3D router with the
     // wider `config.power_trace_width`.
-    let plane_map: std::collections::HashMap<String, String> = design
+    let explicit_plane_map: std::collections::HashMap<String, String> = design
         .board
         .stackup
         .as_ref()
@@ -219,6 +219,23 @@ pub fn route_design_v2_with_debug(
                 .collect()
         })
         .unwrap_or_default();
+    let mut plane_map = explicit_plane_map;
+    if config.constraints.power_plane.infer_outer_ground_pour {
+        if let Some(stackup) = design.board.stackup.as_ref() {
+            let has_outer_ground_pours = stackup.iter().any(|entry| entry == "F.Cu")
+                && stackup.iter().any(|entry| entry == "B.Cu");
+            if has_outer_ground_pours {
+                for net in &design.nets {
+                    if is_ground_net(&net.name) {
+                        plane_map
+                            .entry(net.name.clone())
+                            .or_insert_with(|| "F.Cu".to_string());
+                    }
+                }
+            }
+        }
+    }
+    let via_plane_map = plane_map.clone();
 
     // Full physical stack (signal + plane layers) in top→bottom order.
     // Used by shared access-site planning and by post-route validation.
@@ -247,6 +264,9 @@ pub fn route_design_v2_with_debug(
             .iter()
             .filter_map(|(net, pts)| {
                 if net.starts_with("__pad_obstacle__") || net.starts_with("__pth_obstacle__") {
+                    return None;
+                }
+                if plane_map.contains_key((*net).as_str()) {
                     return None;
                 }
                 let points: Vec<Point> = pts
@@ -294,6 +314,25 @@ pub fn route_design_v2_with_debug(
     let inflate = max_trace_width / 2.0 + config.clearance;
     #[allow(unused_mut)]
     let mut initial_obs: Vec<crate::obstacles::Obstacle> = Vec::new();
+    let board_w = if config.board_width > 0.0 {
+        config.board_width
+    } else {
+        design.board.width
+    };
+    let board_h = if config.board_height > 0.0 {
+        config.board_height
+    } else {
+        design.board.height
+    };
+    let edge_keepout = config.board_edge_clearance + max_trace_width * 0.5;
+    let edge_obstacles = board_edge_obstacles(board_w, board_h, edge_keepout);
+    if !edge_obstacles.is_empty() {
+        eprintln!(
+            "  board-edge keepout: {:.3}mm copper clearance ({:.3}mm centerline wall)",
+            config.board_edge_clearance, edge_keepout
+        );
+        initial_obs.extend(edge_obstacles);
+    }
     if let Some(ref pad_pos) = config.pad_positions {
         // Determinism: sort pad iteration by net name so initial obstacle
         // ordering is reproducible across runs (A* tiebreaking is sensitive
@@ -362,7 +401,7 @@ pub fn route_design_v2_with_debug(
     let power_access_plan = if let Some(ref pad_pos) = config.pad_positions {
         crate::power_vias::plan_power_access_sites(
             pad_pos,
-            &plane_map,
+            &via_plane_map,
             &config.stackup,
             Some(&all_layers),
         )
@@ -1159,6 +1198,9 @@ pub fn route_design_v2_with_debug(
     // entry (e.g. +5V, +1V2, +1V8, +2V5 on this board) get no power via.
     if let Some(ref pad_pos) = config.pad_positions {
         eprintln!("  Power plane map: {:?}", plane_map);
+        if via_plane_map != plane_map {
+            eprintln!("  Via-access plane map: {:?}", via_plane_map);
+        }
         let before = result.vias.len();
         let bb = crate::power_vias::BoardBounds {
             x_min: 0.0,
@@ -1194,7 +1236,7 @@ pub fn route_design_v2_with_debug(
             &clean_routes,
             &clean_vias,
             pad_pos,
-            &plane_map,
+            &via_plane_map,
             &config.stackup,
             Some(&bb),
             Some(&all_layers),
@@ -1557,36 +1599,55 @@ pub fn route_design_v2_with_debug(
     // still get a chance to close their last pad↔via or via↔track gap.
     if let Some(ref pad_pos) = config.pad_positions {
         if !config.direct_patch_hints.is_empty() {
+            let direct_hints: Vec<_> = config
+                .direct_patch_hints
+                .iter()
+                .filter(|hint| !plane_map.contains_key(hint.net_name.as_str()))
+                .cloned()
+                .collect();
             eprintln!(
                 "  direct-patch: applying {} DRC endpoint hint(s)",
-                config.direct_patch_hints.len()
+                direct_hints.len()
             );
-            apply_direct_patch_hints_with_physical_layers(
-                &mut result,
-                &config.direct_patch_hints,
-                pad_pos,
-                config,
-                Some(&all_layers),
-            );
+            if !direct_hints.is_empty() {
+                apply_direct_patch_hints_with_physical_layers(
+                    &mut result,
+                    &direct_hints,
+                    pad_pos,
+                    config,
+                    Some(&all_layers),
+                );
+            }
         }
         run_guided_patch_pass(&mut result, &all_layers, pad_pos, config);
         if !config.net_component_patch_hints.is_empty() {
+            let component_hints: Vec<_> = config
+                .net_component_patch_hints
+                .iter()
+                .filter(|hint| !plane_map.contains_key(hint.net_name.as_str()))
+                .cloned()
+                .collect();
             eprintln!(
                 "  component-patch: applying {} DRC split-net hint(s)",
-                config.net_component_patch_hints.len()
+                component_hints.len()
             );
-            let rejected = std::collections::HashSet::<NetComponentPatchCandidateKey>::new();
-            apply_net_component_patch_hints_excluding_with_physical_layers(
-                &mut result,
-                &config.net_component_patch_hints,
-                pad_pos,
-                config,
-                &rejected,
-                Some(&all_layers),
-            );
+            if !component_hints.is_empty() {
+                let rejected = std::collections::HashSet::<NetComponentPatchCandidateKey>::new();
+                apply_net_component_patch_hints_excluding_with_physical_layers(
+                    &mut result,
+                    &component_hints,
+                    pad_pos,
+                    config,
+                    &rejected,
+                    Some(&all_layers),
+                );
+            }
         }
         if auto_component_patch_enabled() {
-            let auto_hints = build_auto_net_component_patch_hints(&result, pad_pos, config);
+            let auto_hints: Vec<_> = build_auto_net_component_patch_hints(&result, pad_pos, config)
+                .into_iter()
+                .filter(|hint| !plane_map.contains_key(hint.net_name.as_str()))
+                .collect();
             if !auto_hints.is_empty() {
                 eprintln!(
                     "  component-patch: auto-discovered {} split-net hint(s)",
