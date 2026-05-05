@@ -15,7 +15,8 @@
 
 use crate::collision_sweeps::*;
 use crate::net_component_patch::{
-    build_net_patch_components, direct_patch_endpoints_joined,
+    build_net_patch_components, detailed_eco_max_blockers, detailed_eco_reroutable_net,
+    detailed_eco_router_enabled, direct_patch_endpoints_joined,
     direct_patch_synthetic_endpoints_present,
 };
 use crate::obstacles::LayeredObstacles;
@@ -23,9 +24,10 @@ use crate::rescue::*;
 use crate::router::{
     build_rescue_obstacles_with_physical_layers, committed_routes_from_result,
     effective_trace_width_for_net, extend_route_results_from_route3d, guided_dist_2d,
-    project_point_onto_segment, rescue_geometry_validation_enabled, route_one_net_3d,
-    route_one_net_3d_with_locks, signal_layer_index, DirectPatchHint, GuidedRescueHint,
-    GuidedRescueTargetKind, NetFragmentIndex, RouteResult, RoutingConfig, RoutingResult, ViaResult,
+    project_point_onto_segment, remove_net_geometry, rescue_geometry_validation_enabled,
+    route_one_net_3d, route_one_net_3d_with_locks, signal_layer_index, DirectPatchHint,
+    GuidedRescueHint, GuidedRescueTargetKind, NetFragmentIndex, RouteResult, RoutingConfig,
+    RoutingResult, ViaResult,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -512,7 +514,7 @@ pub(crate) fn proposed_vias_fit_obstacles(
     })
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct DirectPatchRouteCandidate {
     pub(crate) routes: Vec<RouteResult>,
     pub(crate) vias: Vec<ViaResult>,
@@ -889,6 +891,126 @@ pub(crate) fn existing_via_endpoint_candidates(
     candidates
 }
 
+pub(crate) fn pad_edge_access_candidates(
+    net_name: &str,
+    a: (f64, f64, u8),
+    b: (f64, f64, u8),
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    obstacles: &LayeredObstacles,
+    config: &RoutingConfig,
+    patch_clearance: f64,
+) -> Vec<DirectPatchRouteCandidate> {
+    let Some(pads) = pad_pos.get(net_name) else {
+        return Vec::new();
+    };
+    let layer_name = |layer: u8| config.stackup.layer_names.get(layer as usize).cloned();
+    let directions = [
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (0.0, 1.0),
+        (0.0, -1.0),
+        (
+            std::f64::consts::FRAC_1_SQRT_2,
+            std::f64::consts::FRAC_1_SQRT_2,
+        ),
+        (
+            std::f64::consts::FRAC_1_SQRT_2,
+            -std::f64::consts::FRAC_1_SQRT_2,
+        ),
+        (
+            -std::f64::consts::FRAC_1_SQRT_2,
+            std::f64::consts::FRAC_1_SQRT_2,
+        ),
+        (
+            -std::f64::consts::FRAC_1_SQRT_2,
+            -std::f64::consts::FRAC_1_SQRT_2,
+        ),
+    ];
+
+    let mut candidates = Vec::new();
+    let mut add_for_endpoint = |source: (f64, f64, u8),
+                                target: (f64, f64, u8),
+                                target_label: &'static str| {
+        for (px, py, w, h, layer_start, layer_end, _rot) in pads {
+            let pad_radius = 0.5 * w.max(*h);
+            if guided_dist_2d((target.0, target.1), (*px, *py)) > pad_radius + 0.003 {
+                continue;
+            }
+            if target.2 < (*layer_start).min(*layer_end)
+                || target.2 > (*layer_start).max(*layer_end)
+            {
+                continue;
+            }
+            let access_radius =
+                pad_radius + patch_clearance.max(config.clearance) + config.trace_width;
+            for (dx, dy) in directions {
+                let access = (px + dx * access_radius, py + dy * access_radius, target.2);
+                if !obstacles.blocks_segment_on_layer(
+                    access.0,
+                    access.1,
+                    target.0,
+                    target.1,
+                    target.2,
+                    Some(net_name),
+                ) {
+                    let Some((route3d, vias)) = route_one_net_3d(
+                        net_name,
+                        source,
+                        access,
+                        obstacles,
+                        &config.stackup,
+                        &config.cost_model,
+                        config.trace_width,
+                        patch_clearance,
+                    ) else {
+                        continue;
+                    };
+                    let mut routes = Vec::new();
+                    let mut via_results = Vec::new();
+                    extend_route_results_from_route3d(
+                        net_name,
+                        &route3d,
+                        &vias,
+                        config,
+                        &mut routes,
+                        &mut via_results,
+                    );
+                    if !proposed_vias_fit_obstacles(
+                        net_name,
+                        &via_results,
+                        obstacles,
+                        config,
+                        patch_clearance,
+                    ) {
+                        continue;
+                    }
+                    let Some(layer) = layer_name(target.2) else {
+                        continue;
+                    };
+                    routes.push(RouteResult {
+                        net_name: net_name.to_string(),
+                        points: vec![(access.0, access.1), (target.0, target.1)],
+                        layer,
+                        width: config.trace_width,
+                    });
+                    candidates.push(DirectPatchRouteCandidate {
+                            routes,
+                            vias: via_results,
+                            description: Some(format!(
+                                "  direct-patch: {} pad-edge access candidate at {} endpoint ({:.3},{:.3})",
+                                net_name, target_label, access.0, access.1
+                            )),
+                        });
+                }
+            }
+        }
+    };
+
+    add_for_endpoint(a, b, "target");
+    add_for_endpoint(b, a, "source");
+    candidates
+}
+
 pub fn apply_direct_patch_hints(
     result: &mut RoutingResult,
     hints: &[DirectPatchHint],
@@ -916,6 +1038,415 @@ pub fn apply_direct_patch_hints_exact_gated_with_physical_layers(
     physical_layers: Option<&[String]>,
 ) -> usize {
     apply_direct_patch_hints_with_options(result, hints, pad_pos, config, physical_layers, true)
+}
+
+fn direct_patch_has_committed_geometry(result: &RoutingResult, net_name: &str) -> bool {
+    result.routes.iter().any(|route| route.net_name == net_name)
+        || result.vias.iter().any(|via| via.net_name == net_name)
+}
+
+fn direct_patch_eco_max_blockers() -> usize {
+    std::env::var("KVM_DIRECT_PATCH_ECO_MAX_BLOCKERS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| detailed_eco_max_blockers().max(6))
+        .min(recursive_shove_max_candidates().max(1))
+}
+
+fn direct_patch_push_blocker(
+    blockers: &mut Vec<String>,
+    blocker: &str,
+    target_net: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    max_blockers: usize,
+) {
+    if blockers.len() >= max_blockers
+        || !detailed_eco_reroutable_net(blocker, target_net, pad_pos)
+        || !direct_patch_has_committed_geometry(result, blocker)
+        || blockers.iter().any(|known| known == blocker)
+    {
+        return;
+    }
+    blockers.push(blocker.to_string());
+}
+
+fn direct_patch_prioritize_blocker(
+    blockers: &mut Vec<String>,
+    blocker: &str,
+    target_net: &str,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    insert_at: usize,
+    max_blockers: usize,
+) {
+    if !detailed_eco_reroutable_net(blocker, target_net, pad_pos)
+        || !direct_patch_has_committed_geometry(result, blocker)
+    {
+        return;
+    }
+    if let Some(existing) = blockers.iter().position(|known| known == blocker) {
+        if existing <= insert_at {
+            return;
+        }
+        blockers.remove(existing);
+    }
+    let idx = insert_at.min(blockers.len());
+    blockers.insert(idx, blocker.to_string());
+    blockers.truncate(max_blockers);
+}
+
+fn direct_patch_blocker_order(
+    result: &RoutingResult,
+    target_net: &str,
+    initial_blocker: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Vec<String> {
+    let max_blockers = direct_patch_eco_max_blockers();
+    let mut blockers = Vec::<String>::new();
+
+    direct_patch_push_blocker(
+        &mut blockers,
+        initial_blocker,
+        target_net,
+        result,
+        pad_pos,
+        max_blockers,
+    );
+
+    for blocker in result
+        .blocker_oracle
+        .blocker_closure(target_net, max_blockers)
+    {
+        direct_patch_push_blocker(
+            &mut blockers,
+            &blocker,
+            target_net,
+            result,
+            pad_pos,
+            max_blockers,
+        );
+    }
+    for blocker in result
+        .blocker_oracle
+        .blocker_closure(initial_blocker, max_blockers)
+    {
+        direct_patch_push_blocker(
+            &mut blockers,
+            &blocker,
+            target_net,
+            result,
+            pad_pos,
+            max_blockers,
+        );
+    }
+
+    result.blocker_oracle.apply_rebuild_precedence(&blockers)
+}
+
+fn direct_patch_candidate_still_blocked_by(
+    target_net: &str,
+    reason: &str,
+    blockers: &mut Vec<String>,
+    txn: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    next_index: usize,
+) {
+    let max_blockers = direct_patch_eco_max_blockers();
+    if let Some(blocker) = validation_collision_blocker(reason, target_net, pad_pos) {
+        direct_patch_prioritize_blocker(
+            blockers,
+            &blocker,
+            target_net,
+            txn,
+            pad_pos,
+            next_index,
+            max_blockers,
+        );
+    }
+}
+
+fn direct_patch_reroute_candidate_in_transaction(
+    hint: &DirectPatchHint,
+    txn: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    patch_clearance: f64,
+) -> Option<DirectPatchRouteCandidate> {
+    let obstacles = build_rescue_obstacles_with_physical_layers(
+        &hint.net_name,
+        txn,
+        pad_pos,
+        config,
+        patch_clearance,
+        physical_layers,
+    );
+    let (route3d, vias) = route_one_net_3d(
+        &hint.net_name,
+        hint.a,
+        hint.b,
+        &obstacles,
+        &config.stackup,
+        &config.cost_model,
+        config.trace_width,
+        patch_clearance,
+    )?;
+    let mut routes = Vec::new();
+    let mut via_results = Vec::new();
+    extend_route_results_from_route3d(
+        &hint.net_name,
+        &route3d,
+        &vias,
+        config,
+        &mut routes,
+        &mut via_results,
+    );
+    if routes.is_empty() && via_results.is_empty() {
+        return None;
+    }
+    Some(DirectPatchRouteCandidate {
+        routes,
+        vias: via_results,
+        description: Some(format!(
+            "  direct-patch-eco: {} rerouted bridge inside blocker transaction",
+            hint.net_name
+        )),
+    })
+}
+
+fn direct_patch_transactional_eco(
+    result: &mut RoutingResult,
+    hint: &DirectPatchHint,
+    candidate: &DirectPatchRouteCandidate,
+    rejection_reason: &str,
+    distance: f64,
+    patch_clearance: f64,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    allow_proxy_conflict_increase: bool,
+) -> bool {
+    if !detailed_eco_router_enabled() {
+        return false;
+    }
+    let Some(initial_blocker) =
+        validation_collision_blocker(rejection_reason, &hint.net_name, pad_pos)
+    else {
+        return false;
+    };
+    let mut blocker_order =
+        direct_patch_blocker_order(result, &hint.net_name, &initial_blocker, pad_pos);
+    if blocker_order.is_empty() {
+        return false;
+    }
+
+    let pre = result.clone();
+    let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+    let pre_failed_count = pre.failed.len();
+    let pre_conflicts = routing_proxy_conflicts(&pre, config);
+    let pre_components = build_net_patch_components(&hint.net_name, &pre, pad_pos, config).len();
+    let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
+    let max_blockers = direct_patch_eco_max_blockers();
+
+    let mut blocker_count = 1usize;
+    while blocker_count <= blocker_order.len().min(max_blockers) {
+        let active_blockers: Vec<String> = blocker_order[..blocker_count].to_vec();
+        let active_set: std::collections::HashSet<String> =
+            active_blockers.iter().cloned().collect();
+        let mut txn = pre.clone();
+        for blocker in &active_blockers {
+            remove_net_geometry(&mut txn, blocker);
+        }
+        txn.refresh_fragment_index(config);
+
+        let eco_candidate = direct_patch_reroute_candidate_in_transaction(
+            hint,
+            &txn,
+            pad_pos,
+            config,
+            physical_layers,
+            patch_clearance,
+        )
+        .unwrap_or_else(|| candidate.clone());
+
+        if let Some(reason) = rescue_geometry_validation_enabled()
+            .then(|| {
+                candidate_geometry_collision(
+                    &eco_candidate.routes,
+                    &eco_candidate.vias,
+                    &txn,
+                    config,
+                )
+            })
+            .flatten()
+        {
+            eprintln!(
+                "  direct-patch-eco: {} rejected with blockers {:?}: pre-commit geometry validation: {}",
+                hint.net_name, active_blockers, reason
+            );
+            direct_patch_candidate_still_blocked_by(
+                &hint.net_name,
+                &reason,
+                &mut blocker_order,
+                &txn,
+                pad_pos,
+                blocker_count,
+            );
+            blocker_count += 1;
+            continue;
+        }
+
+        if let Some(description) = eco_candidate.description.as_deref() {
+            eprintln!("{}", description);
+        }
+        eprintln!(
+            "  direct-patch-eco: {} bridge {}.{} → {}.{} ({:.2} mm, clearance {:.3}) moving {:?}",
+            hint.net_name,
+            hint.a_ref,
+            hint.a_pad,
+            hint.b_ref,
+            hint.b_pad,
+            distance,
+            patch_clearance,
+            active_blockers,
+        );
+        txn.routes.extend(eco_candidate.routes.clone());
+        txn.vias.extend(eco_candidate.vias.clone());
+        txn.failed.retain(|failed| failed != &hint.net_name);
+        txn.refresh_fragment_index(config);
+
+        let mut rerouted_all = true;
+        for blocker in &active_blockers {
+            let mut protected = std::collections::HashSet::from([hint.net_name.clone()]);
+            let mut discovered_blockers = Vec::<String>::new();
+            if repair_net_with_recursive_shove_collecting_blockers(
+                blocker,
+                &mut txn,
+                pad_pos,
+                config,
+                0.05,
+                physical_layers,
+                recursive_shove_depth(),
+                &mut protected,
+                &mut discovered_blockers,
+                &active_set,
+            ) {
+                txn.failed.retain(|failed| failed != blocker);
+                txn.refresh_fragment_index(config);
+            } else {
+                for discovered in discovered_blockers {
+                    direct_patch_push_blocker(
+                        &mut blocker_order,
+                        &discovered,
+                        &hint.net_name,
+                        &pre,
+                        pad_pos,
+                        max_blockers,
+                    );
+                }
+                rerouted_all = false;
+                eprintln!(
+                    "  direct-patch-eco: {} blocker reroute failed for {} while moving {:?}",
+                    hint.net_name, blocker, active_blockers
+                );
+                break;
+            }
+        }
+        if !rerouted_all {
+            blocker_count += 1;
+            continue;
+        }
+
+        sweep_via_track_collisions_with_physical_layers(
+            &mut txn,
+            &config.stackup,
+            physical_layers,
+            "post-direct-patch-eco",
+        );
+        sweep_via_via_collisions_with_physical_layers(
+            &mut txn,
+            &config.stackup,
+            physical_layers,
+            "post-direct-patch-eco",
+        );
+        sweep_via_pad_collisions(&mut txn, &config.stackup, pad_pos, "post-direct-patch-eco");
+        sweep_trace_pad_collisions(&mut txn, &config.stackup, pad_pos, "post-direct-patch-eco");
+        sweep_trace_trace_collisions(&mut txn, &config.stackup, "post-direct-patch-eco");
+        txn.refresh_fragment_index(config);
+
+        let post_failed_count = txn.failed.len();
+        let post_conflicts = routing_proxy_conflicts(&txn, config);
+        let post_components =
+            build_net_patch_components(&hint.net_name, &txn, pad_pos, config).len();
+        let post_endpoint_joined =
+            direct_patch_endpoints_joined(&hint.net_name, hint.a, hint.b, &txn, pad_pos, config);
+        let new_failures: Vec<String> = txn
+            .failed
+            .iter()
+            .filter(|failed| !pre_failed.contains(failed.as_str()))
+            .cloned()
+            .collect();
+        let touched_nets: Vec<String> = std::iter::once(hint.net_name.clone())
+            .chain(active_blockers.iter().cloned())
+            .collect();
+        let unresolved_touched: Vec<String> = touched_nets
+            .iter()
+            .filter(|net| txn.failed.iter().any(|failed| failed == *net))
+            .cloned()
+            .collect();
+        let component_regressions =
+            touched_net_component_regressions(&pre, &txn, &touched_nets, pad_pos, config);
+        let components_reduced = post_components < pre_components;
+        let components_not_worse = post_components <= pre_components;
+        let proxy_conflicts_ok = allow_proxy_conflict_increase || post_conflicts <= pre_conflicts;
+        let accept = new_failures.is_empty()
+            && unresolved_touched.is_empty()
+            && component_regressions.is_empty()
+            && proxy_conflicts_ok
+            && post_failed_count <= pre_failed_count
+            && if net_previously_failed {
+                components_reduced || (post_endpoint_joined && components_not_worse)
+            } else {
+                components_reduced
+            };
+
+        if accept {
+            eprintln!(
+                "  direct-patch-eco: {} committed with blockers {:?} (components {} -> {}, endpoints_joined={}, failed {} -> {}, conflicts {} -> {})",
+                hint.net_name,
+                active_blockers,
+                pre_components,
+                post_components,
+                post_endpoint_joined,
+                pre_failed_count,
+                post_failed_count,
+                pre_conflicts,
+                post_conflicts
+            );
+            *result = txn;
+            return true;
+        }
+
+        eprintln!(
+            "  direct-patch-eco: {} reverted blockers {:?} (components {} -> {}, endpoints_joined={}, unresolved={:?}, regressions={:?}, new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
+            hint.net_name,
+            active_blockers,
+            pre_components,
+            post_components,
+            post_endpoint_joined,
+            unresolved_touched,
+            component_regressions,
+            new_failures,
+            pre_failed_count,
+            post_failed_count,
+            pre_conflicts,
+            post_conflicts
+        );
+        blocker_count += 1;
+    }
+
+    false
 }
 
 fn apply_direct_patch_hints_with_options(
@@ -1042,6 +1573,15 @@ fn apply_direct_patch_hints_with_options(
                     });
                 }
             }
+            candidates.extend(pad_edge_access_candidates(
+                &hint.net_name,
+                hint.a,
+                hint.b,
+                pad_pos,
+                &obstacles,
+                config,
+                patch_clearance,
+            ));
 
             for candidate in candidates {
                 if candidate.routes.is_empty() && candidate.vias.is_empty() {
@@ -1066,6 +1606,22 @@ fn apply_direct_patch_hints_with_options(
                         "  direct-patch: {} candidate rejected by pre-commit geometry validation: {}",
                         hint.net_name, reason
                     );
+                    if direct_patch_transactional_eco(
+                        result,
+                        &hint,
+                        &candidate,
+                        &reason,
+                        distance,
+                        patch_clearance,
+                        pad_pos,
+                        config,
+                        physical_layers,
+                        allow_proxy_conflict_increase,
+                    ) {
+                        *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                        applied += 1;
+                        break 'clearance_passes;
+                    }
                     rejected_candidates.insert(rejected_key);
                     continue;
                 }
@@ -1247,5 +1803,90 @@ mod direct_patch_rejection_cache_tests {
             direct_patch_candidate_rejection_key("N", &base),
             direct_patch_candidate_rejection_key("N", &jittered)
         );
+    }
+
+    #[test]
+    fn direct_patch_eco_moves_validation_blocker_transactionally() {
+        let mut config = RoutingConfig::default();
+        config.stackup = crate::geometry::Stackup::synthetic_4layer();
+        config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+        config.trace_width = 0.10;
+        config.clearance = 0.05;
+        let pad_pos = std::collections::HashMap::from([
+            (
+                "TARGET".to_string(),
+                vec![
+                    (0.0, 0.0, 0.10, 0.10, 0, 0, 0.0),
+                    (4.0, 0.0, 0.10, 0.10, 0, 0, 0.0),
+                ],
+            ),
+            (
+                "BLOCKER".to_string(),
+                vec![
+                    (2.0, -1.0, 0.10, 0.10, 0, 0, 0.0),
+                    (2.0, 1.0, 0.10, 0.10, 0, 0, 0.0),
+                ],
+            ),
+        ]);
+        let mut result = RoutingResult {
+            routes: vec![RouteResult {
+                net_name: "BLOCKER".to_string(),
+                points: vec![(2.0, -1.0), (2.0, 1.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.10,
+            }],
+            vias: Vec::new(),
+            failed: vec!["TARGET".to_string()],
+            iterations: 0,
+            fragment_index: NetFragmentIndex::default(),
+            event_records: Vec::new(),
+            blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+            swapped_pairs: Vec::new(),
+        };
+        let hint = DirectPatchHint {
+            net_name: "TARGET".to_string(),
+            a_ref: "A".to_string(),
+            a_pad: "1".to_string(),
+            a: (0.0, 0.0, 0),
+            b_ref: "B".to_string(),
+            b_pad: "1".to_string(),
+            b: (4.0, 0.0, 0),
+            max_distance_mm: 5.0,
+        };
+        let candidate = DirectPatchRouteCandidate {
+            routes: vec![RouteResult {
+                net_name: "TARGET".to_string(),
+                points: vec![(0.0, 0.0), (4.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.10,
+            }],
+            vias: Vec::new(),
+            description: None,
+        };
+        let reason =
+            candidate_geometry_collision(&candidate.routes, &candidate.vias, &result, &config)
+                .expect("candidate should initially hit blocker");
+
+        let applied = direct_patch_transactional_eco(
+            &mut result,
+            &hint,
+            &candidate,
+            &reason,
+            4.0,
+            0.05,
+            &pad_pos,
+            &config,
+            Some(&config.stackup.layer_names),
+            false,
+        );
+
+        assert!(applied);
+        assert_eq!(result.failed, Vec::<String>::new());
+        assert!(result.routes.iter().any(|route| route.net_name == "TARGET"));
+        assert!(result
+            .routes
+            .iter()
+            .any(|route| route.net_name == "BLOCKER"));
+        assert_eq!(routing_proxy_conflicts(&result, &config), 0);
     }
 }

@@ -937,7 +937,10 @@ pub fn route_design_v2_with_debug(
     //
     // No-op when `pad_swap_allowed_pairs` is empty (default) — keeps
     // pre-feature behaviour byte-identical for unconfigured boards.
-    if !routing_config.pad_swap_allowed_pairs.is_empty() {
+    let pad_swap_retry_enabled = std::env::var("KVM_PAD_SWAP_RETRY")
+        .map(|value| value != "0")
+        .unwrap_or(true);
+    if pad_swap_retry_enabled && !routing_config.pad_swap_allowed_pairs.is_empty() {
         let mut already_swapped: std::collections::HashSet<String> =
             std::collections::HashSet::new();
         let mut accepted_swaps: Vec<(String, String)> = Vec::new();
