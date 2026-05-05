@@ -16,7 +16,10 @@ pub use crate::net_component_patch::{
     apply_net_component_patch_hints_excluding_with_physical_layers, drop_orphan_via_hints,
 };
 pub use crate::offset_twin::offset_twin;
-pub use crate::patch_hints::{apply_direct_patch_hints, apply_guided_patch_hints};
+pub use crate::patch_hints::{
+    apply_direct_patch_hints, apply_direct_patch_hints_exact_gated_with_physical_layers,
+    apply_direct_patch_hints_with_physical_layers, apply_guided_patch_hints,
+};
 pub use crate::rescue::{drop_short_hint_tracks, drop_short_hint_vias};
 pub(crate) use crate::route_one_net::{
     padstack_clear_of_committed_routes, route_one_net_3d_with_locks_internal,

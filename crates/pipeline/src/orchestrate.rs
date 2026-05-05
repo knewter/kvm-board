@@ -15,7 +15,7 @@ use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
-    apply_direct_patch_hints, apply_guided_patch_hints,
+    apply_direct_patch_hints_exact_gated_with_physical_layers, apply_guided_patch_hints,
     apply_net_component_patch_hints_excluding_with_physical_layers, drop_orphan_via_hints,
     drop_short_hint_tracks, drop_short_hint_vias, route_design_v2_with_debug, BlockerOracle,
     DirectPatchHint, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
@@ -37,6 +37,23 @@ fn repo_relative(rel: &str) -> PathBuf {
         .and_then(|p| p.parent())
         .unwrap_or(&manifest)
         .join(rel)
+}
+
+fn physical_copper_layers_for_design(
+    design: &DesignGraph,
+    routing_config: &RoutingConfig,
+) -> Vec<String> {
+    design
+        .board
+        .stackup
+        .as_ref()
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|entry| entry.split(':').next().unwrap_or(entry).to_string())
+                .collect()
+        })
+        .unwrap_or_else(|| routing_config.stackup.layer_names.clone())
 }
 
 // Per-round stage-time accumulators. We use a thread-local because the
@@ -635,6 +652,7 @@ fn build_direct_unconnected_patch_hints(
     const MAX_DIRECT_HINTS_TOTAL: usize = 48;
     const MAX_DIRECT_HINTS_PER_NET: usize = 4;
     const MAX_DIRECT_ENDPOINT_BRIDGE_MM: f64 = 8.0;
+    const MAX_DIRECT_ENDPOINT_BRIDGE_CAP_MM: f64 = 70.0;
     const TARGET_QUANT: f64 = 10_000.0;
 
     let mut pad_lookup: HashMap<(String, String, String), &PadRefPosition> = HashMap::new();
@@ -673,7 +691,9 @@ fn build_direct_unconnected_patch_hints(
                         let distance = ((a.anchor.0 - b.anchor.0).powi(2)
                             + (a.anchor.1 - b.anchor.1).powi(2))
                         .sqrt();
-                        if distance > MAX_DIRECT_ENDPOINT_BRIDGE_MM
+                        let max_distance_mm = MAX_DIRECT_ENDPOINT_BRIDGE_MM
+                            .max((distance * 1.10).min(MAX_DIRECT_ENDPOINT_BRIDGE_CAP_MM));
+                        if distance > max_distance_mm
                             || (distance < 1e-6 && a.anchor.2 == b.anchor.2)
                         {
                             continue;
@@ -725,7 +745,7 @@ fn build_direct_unconnected_patch_hints(
                             b_ref: b.anchor_ref.clone(),
                             b_pad: b.anchor_pad.clone(),
                             b: b.anchor,
-                            max_distance_mm: MAX_DIRECT_ENDPOINT_BRIDGE_MM,
+                            max_distance_mm,
                         });
                         if hints.len() >= MAX_DIRECT_HINTS_TOTAL {
                             break;
@@ -2483,13 +2503,16 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     "  same-round direct unconnected patch: {} endpoint-pair hints",
                     current_direct_hints.len()
                 );
+                let physical_copper_layers =
+                    physical_copper_layers_for_design(design, &routing_config);
                 let pre_direct_result = routing_result.clone();
                 let mut direct_result = routing_result.clone();
-                let applied = apply_direct_patch_hints(
+                let applied = apply_direct_patch_hints_exact_gated_with_physical_layers(
                     &mut direct_result,
                     &current_direct_hints,
                     pad_positions,
                     &routing_config,
+                    Some(&physical_copper_layers),
                 );
                 if applied == 0 {
                     eprintln!("  same-round direct unconnected patch: no bridges produced");
@@ -2576,17 +2599,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             if let Some(pad_positions) = routing_config.pad_positions.as_ref() {
                 const MAX_COMPONENT_PATCH_EXACT_ATTEMPTS: usize = 8;
                 const MAX_COMPONENT_PATCH_PASSES: usize = 4;
-                let physical_copper_layers: Vec<String> = design
-                    .board
-                    .stackup
-                    .as_ref()
-                    .map(|entries| {
-                        entries
-                            .iter()
-                            .map(|entry| entry.split(':').next().unwrap_or(entry).to_string())
-                            .collect()
-                    })
-                    .unwrap_or_else(|| routing_config.stackup.layer_names.clone());
+                let physical_copper_layers =
+                    physical_copper_layers_for_design(design, &routing_config);
                 for patch_pass in 0..MAX_COMPONENT_PATCH_PASSES {
                     let current_component_hints = drc
                         .as_ref()
@@ -2900,13 +2914,16 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
                     "  final direct unconnected patch: {} endpoint-pair hints",
                     final_direct_hints.len()
                 );
+                let physical_copper_layers =
+                    physical_copper_layers_for_design(design, &routing_config);
                 let pre_final_direct_result = routing_result.clone();
                 let mut final_direct_result = routing_result.clone();
-                let applied = apply_direct_patch_hints(
+                let applied = apply_direct_patch_hints_exact_gated_with_physical_layers(
                     &mut final_direct_result,
                     &final_direct_hints,
                     pad_positions,
                     &routing_config,
+                    Some(&physical_copper_layers),
                 );
                 if applied == 0 {
                     eprintln!("  final direct unconnected patch: no bridges produced");
@@ -3710,6 +3727,63 @@ mod tests {
         assert_eq!(hints[0].b_ref, "ic.U1");
         assert_eq!(hints[0].a, (0.0, 0.0, 0));
         assert_eq!(hints[0].b, (3.0, 0.0, 0));
+    }
+
+    #[test]
+    fn direct_unconnected_patch_hints_adapt_to_long_exact_drc_gaps() {
+        let drc = DrcResult {
+            shorts: 0,
+            unconnected: 1,
+            failed_nets: vec!["N_LONG".to_string()],
+            failed_ref_pairs: vec![],
+            failed_connections: vec![FailedConnection {
+                net_name: Some("N_LONG".to_string()),
+                endpoints: vec![
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("N_LONG".to_string()),
+                        ref_name: Some("J1".to_string()),
+                        pad_name: Some("1".to_string()),
+                        pos: Some((0.0, 0.0)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                    FailedConnectionEndpoint {
+                        kind: FailedEndpointKind::Pad,
+                        net_name: Some("N_LONG".to_string()),
+                        ref_name: Some("U1".to_string()),
+                        pad_name: Some("1".to_string()),
+                        pos: Some((40.0, 0.0)),
+                        layers: vec!["F.Cu".to_string()],
+                    },
+                ],
+            }],
+            shorting_items: vec![],
+        };
+        let pad_refs = vec![
+            PadRefPosition {
+                net_name: "N_LONG".to_string(),
+                ref_name: "conn.J1".to_string(),
+                pad_name: "1".to_string(),
+                x: 0.0,
+                y: 0.0,
+                layer: 0,
+            },
+            PadRefPosition {
+                net_name: "N_LONG".to_string(),
+                ref_name: "ic.U1".to_string(),
+                pad_name: "1".to_string(),
+                x: 40.0,
+                y: 0.0,
+                layer: 0,
+            },
+        ];
+        let stackup = pcb_router::geometry::Stackup::synthetic_4layer();
+
+        let hints = build_direct_unconnected_patch_hints(&drc, &pad_refs, &stackup);
+
+        assert_eq!(hints.len(), 1);
+        assert!(hints[0].max_distance_mm > 40.0);
+        assert!(hints[0].max_distance_mm < 45.0);
     }
 
     #[test]

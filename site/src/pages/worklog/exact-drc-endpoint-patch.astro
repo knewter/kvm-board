@@ -1,0 +1,110 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+const events = [
+  {
+    label: 'Baseline',
+    title: 'The pinned KiCad benchmark made the real floor visible',
+    body:
+      'After moving KiCad CLI behind the Nix flake, pipeline:zero 42 1 2000 produced a real, repeatable board: 0 shorts / 3 unconnected, 211 routes, 205 vias, score 3.0. That became the first trustworthy target after the phantom baseline and host-tool drift were removed.',
+  },
+  {
+    label: 'Observed',
+    title: 'KiCad had exact endpoint evidence the router was ignoring',
+    body:
+      'The DRC JSON reported pad-to-pad missing connections with precise endpoint coordinates. The pipeline already had a direct endpoint patch pass, but it only admitted short local gaps. These failures were longer board-level gaps, so the direct patcher never got a chance to try them.',
+  },
+  {
+    label: 'Fixed',
+    title: 'Direct endpoint hints now scale to exact DRC gaps',
+    body:
+      'The hint builder now derives each direct bridge budget from the DRC endpoint distance, capped to keep it bounded, instead of hard-capping all endpoint pairs at 8 mm. The inputs are KiCad DRC endpoints, pad refs, and stackup layers. There are no board-specific net or component names in the implementation.',
+  },
+  {
+    label: 'Fixed',
+    title: 'Same-round direct patching uses the physical copper stackup',
+    body:
+      'The net-component patch path already passed the board stackup as physical copper layer names. The same-round and final direct patch paths now do the same, so via-span obstacle checks agree with the real six-layer board rather than only the compressed signal-layer index.',
+  },
+  {
+    label: 'Fixed',
+    title: 'Exact-gated patch acceptance can defer to KiCad DRC',
+    body:
+      'One direct bridge joined its endpoints and removed a failed net, but the router proxy conflict counter increased. The default direct patch API stays strict. The pipeline now uses a separate exact-gated API only where it immediately writes the candidate PCB, runs KiCad DRC, and restores the prior route unless the full DRC score improves.',
+  },
+  {
+    label: 'Result',
+    title: '0 shorts / 3 unconnected became 0 shorts / 2 unconnected',
+    body:
+      'pipeline:zero 42 1 2000 on commit a72ace9f with this patch: 213 routes, 209 vias, score 2.0, 0 shorts / 2 unconnected in 1309.2s. The accepted bridge was generic DRC-driven endpoint repair, not a named-net exception.',
+  },
+  {
+    label: 'Still Open',
+    title: 'The last two are candidate-validation blocked',
+    body:
+      'The remaining endpoint candidates are found, but pre-commit geometry validation rejects them before KiCad can score a transaction. The next generic fix is to make direct-patch candidate validation use the same physical layer model as obstacle construction and post-commit sweeps, then let exact DRC decide only the candidates that are internally coherent.',
+  },
+];
+---
+
+<Layout
+  title="Exact DRC Endpoint Patch - kehVM Worklog"
+  description="A worklog entry for the exact-gated direct DRC endpoint patch that moved the deterministic benchmark from 0S/3U to 0S/2U."
+>
+  <div class="max-w-[860px] mx-auto px-6 pt-12 pb-24">
+    <a href="/architecture" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-colors">
+      Back to Architecture
+    </a>
+
+    <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mt-8 mb-3">Worklog - 2026-05-05</div>
+    <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.15] mb-4">Let KiCad's exact DRC evidence<br/>drive the last endpoint patches.</h1>
+    <p class="text-sm font-light opacity-65 leading-relaxed max-w-[720px] mb-8">
+      The router was close enough that KiCad could point directly at the remaining opens.
+      The missing step was letting those exact endpoint pairs become bounded, DRC-gated
+      repair candidates instead of treating every direct patch as a tiny local stitch.
+    </p>
+
+    <div class="grid grid-cols-3 gap-4 mt-6 mb-10">
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Before</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em]">0S / 3U</div>
+        <div class="text-xs opacity-60 mt-1">Nix-backed real DRC baseline</div>
+      </div>
+      <div class="border border-primary/50 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/80 mb-1">After</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em] text-primary">0S / 2U</div>
+        <div class="text-xs opacity-60 mt-1">one accepted endpoint bridge</div>
+      </div>
+      <div class="border border-base-300 bg-base-100 p-4">
+        <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">Run</div>
+        <div class="text-2xl font-extralight tracking-[-0.03em]">1309s</div>
+        <div class="text-xs opacity-60 mt-1">seed 42, 1 round, 2000 iters</div>
+      </div>
+    </div>
+
+    <div class="space-y-3 mt-8">
+      {events.map((event) => (
+        <section class="border-l-2 border-primary/50 bg-base-100 pl-4 py-3">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary/70 mb-1">{event.label}</div>
+          <h2 class="text-lg font-light tracking-[-0.02em] mb-2">{event.title}</h2>
+          <p class="text-sm font-light opacity-65 leading-relaxed">{event.body}</p>
+        </section>
+      ))}
+    </div>
+
+    <section class="border border-base-300 bg-base-200/40 p-5 mt-10">
+      <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Reproduce</div>
+      <pre class="text-xs font-mono opacity-80 leading-relaxed overflow-x-auto"><code>{`mise run pipeline:zero 42 1 2000
+
+# Result:
+#   bench-results/a72ace9f-s42-r1-i2000-1777958028.json
+#   /tmp/kvm-bench/a72ace9f-s42-r1-i2000-1777958028/board.kicad_pcb
+#   213 routes, 209 vias, 0S/2U, score 2.0`}</code></pre>
+    </section>
+
+    <nav class="border-t border-base-300 mt-12 pt-6 flex items-center justify-between text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50">
+      <a href="/worklog/phantom-baseline" class="hover:text-primary hover:opacity-100 transition-colors">previous - phantom baseline</a>
+      <a href="/architecture" class="hover:text-primary hover:opacity-100 transition-colors">architecture</a>
+    </nav>
+  </div>
+</Layout>

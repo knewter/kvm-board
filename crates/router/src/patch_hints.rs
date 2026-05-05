@@ -895,15 +895,36 @@ pub fn apply_direct_patch_hints(
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) -> usize {
-    apply_direct_patch_hints_with_physical_layers(result, hints, pad_pos, config, None)
+    apply_direct_patch_hints_with_options(result, hints, pad_pos, config, None, false)
 }
 
-pub(crate) fn apply_direct_patch_hints_with_physical_layers(
+pub fn apply_direct_patch_hints_with_physical_layers(
     result: &mut RoutingResult,
     hints: &[DirectPatchHint],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
     physical_layers: Option<&[String]>,
+) -> usize {
+    apply_direct_patch_hints_with_options(result, hints, pad_pos, config, physical_layers, false)
+}
+
+pub fn apply_direct_patch_hints_exact_gated_with_physical_layers(
+    result: &mut RoutingResult,
+    hints: &[DirectPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+) -> usize {
+    apply_direct_patch_hints_with_options(result, hints, pad_pos, config, physical_layers, true)
+}
+
+fn apply_direct_patch_hints_with_options(
+    result: &mut RoutingResult,
+    hints: &[DirectPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    allow_proxy_conflict_increase: bool,
 ) -> usize {
     if hints.is_empty() {
         return 0;
@@ -1112,8 +1133,10 @@ pub(crate) fn apply_direct_patch_hints_with_physical_layers(
                 let net_cleared = net_previously_failed && !result.failed.contains(&hint.net_name);
                 let components_reduced = post_components < pre_components;
                 let components_not_worse = post_components <= pre_components;
+                let proxy_conflicts_ok =
+                    allow_proxy_conflict_increase || post_conflicts <= pre_conflicts;
                 let accept = new_failures.is_empty()
-                    && post_conflicts <= pre_conflicts
+                    && proxy_conflicts_ok
                     && post_failed_count <= pre_failed_count
                     && if net_previously_failed {
                         components_reduced
