@@ -740,7 +740,15 @@ echo "Routed: $ROUTED"
 
 [tasks."kicad:drc"]
 description = "Run Design Rules Check on PCB"
-run = "kicad-cli pcb drc {{config_root}}/hardware/kvm-carrier.kicad_pcb --format json --exit-code-violations --refill-zones"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="{{config_root}}"
+if [[ "${KVM_BOARD_NIX_SHELL:-0}" != "1" && "${KVM_BOARD_NO_NIX:-0}" != "1" && -f "$ROOT/flake.nix" ]] && command -v nix >/dev/null 2>&1; then
+  exec nix develop "$ROOT#kicad" --command env KVM_BOARD_NIX_SHELL=1 mise run kicad:drc "$@"
+fi
+exec kicad-cli pcb drc "$ROOT/hardware/kvm-carrier.kicad_pcb" --format json --exit-code-violations --refill-zones
+"""
 
 [tasks."kicad:finalize"]
 description = "Canonicalize generated PCB geometry and iterate DRC-driven cleanup"
@@ -748,6 +756,9 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="{{config_root}}"
+if [[ "${KVM_BOARD_NIX_SHELL:-0}" != "1" && "${KVM_BOARD_NO_NIX:-0}" != "1" && -f "$ROOT/flake.nix" ]] && command -v nix >/dev/null 2>&1; then
+  exec nix develop "$ROOT#kicad" --command env KVM_BOARD_NIX_SHELL=1 mise run kicad:finalize "$@"
+fi
 PCB="${PCB:-$ROOT/hardware/kvm-carrier.kicad_pcb}"
 DRC="${DRC:-/tmp/kvm-finalize-drc.json}"
 DESIGN="${DESIGN:-$ROOT/hardware/design/kehvm.toml}"
@@ -777,6 +788,9 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="{{config_root}}"
+if [[ "${KVM_BOARD_NIX_SHELL:-0}" != "1" && "${KVM_BOARD_NO_NIX:-0}" != "1" && -f "$ROOT/flake.nix" ]] && command -v nix >/dev/null 2>&1; then
+  exec nix develop "$ROOT#kicad" --command env KVM_BOARD_NIX_SHELL=1 mise run kicad:render "$@"
+fi
 SITE="$ROOT/site/public/pcb"
 EXPORTS="$ROOT/hardware/exports"
 PCB="${PCB:-$ROOT/hardware/kvm-carrier.kicad_pcb}"
@@ -945,10 +959,14 @@ description = "Unified Rust pipeline: TOML → place → route → DRC (determin
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
+ROOT="{{config_root}}"
+if [[ "${KVM_BOARD_NIX_SHELL:-0}" != "1" && "${KVM_BOARD_NO_NIX:-0}" != "1" && -f "$ROOT/flake.nix" ]] && command -v nix >/dev/null 2>&1; then
+  exec nix develop "$ROOT#kicad" --command env KVM_BOARD_NIX_SHELL=1 mise run kicad:pipeline "$@"
+fi
 cargo build -p pcb-pipeline --release 2>&1 | tail -3
-./target/release/pipeline \
-    {{config_root}}/hardware/design/kehvm.toml \
-    {{config_root}}/hardware/kvm-carrier.kicad_pcb \
+"$ROOT/target/release/pipeline" \
+    "$ROOT/hardware/design/kehvm.toml" \
+    "$ROOT/hardware/kvm-carrier.kicad_pcb" \
     --rounds 3 --seed 42
 """
 
@@ -957,11 +975,14 @@ description = "Zero-state benchmark: clean Rust pipeline from TOML to a TEMP PCB
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
+ROOT="{{config_root}}"
+if [[ "${KVM_BOARD_NIX_SHELL:-0}" != "1" && "${KVM_BOARD_NO_NIX:-0}" != "1" && -f "$ROOT/flake.nix" ]] && command -v nix >/dev/null 2>&1; then
+  exec nix develop "$ROOT#kicad" --command env KVM_BOARD_NIX_SHELL=1 mise run pipeline:zero "$@"
+fi
 SEED="${1:-42}"
 ROUNDS="${2:-1}"
 MAX_ITERS="${3:-2000}"
 
-ROOT="{{config_root}}"
 DESIGN="$ROOT/hardware/design/kehvm.toml"
 SHA=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo "nogit")
 BENCH_DIR="$ROOT/bench-results"
