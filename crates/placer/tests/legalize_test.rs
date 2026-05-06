@@ -12,7 +12,9 @@ fn make_input(components: Vec<Component>, board_w: f64, board_h: f64) -> PlacerI
         exclusion_zones: vec![],
         bga_indices: vec![],
         bga_radii: vec![],
+        component_origin_offsets: vec![],
         initial_positions: None,
+        position_anchors: vec![],
         net_weights: None,
         rotation_hints: std::collections::HashMap::new(),
         routing_failure_heatmap: None,
@@ -32,6 +34,41 @@ fn make_output(positions: Vec<(f64, f64)>) -> PlacerOutput {
             final_loss: 0.0,
         },
     }
+}
+
+#[test]
+fn legalize_uses_footprint_origin_offsets_for_aabbs() {
+    let mut input = make_input(
+        vec![
+            Component {
+                ref_name: "J1".into(),
+                width: 10.0,
+                height: 30.0,
+                fixed: true,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
+            },
+            Component {
+                ref_name: "MH1".into(),
+                width: 6.0,
+                height: 6.0,
+                fixed: true,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
+            },
+        ],
+        120.0,
+        92.0,
+    );
+    input.component_origin_offsets = vec![(0.0, 15.0), (0.0, 0.0)];
+    let mut output = make_output(vec![(95.0, 15.0), (96.0, 6.0)]);
+
+    let result = legalize(&mut output, &input, 10);
+
+    assert!(
+        result.ok,
+        "origin-offset geometry should not report a false overlap: {:?}",
+        result.issues
+    );
+    assert_eq!(output.positions, vec![(95.0, 15.0), (96.0, 6.0)]);
 }
 
 /// Two 10mm components overlapping at the same position get pushed apart.

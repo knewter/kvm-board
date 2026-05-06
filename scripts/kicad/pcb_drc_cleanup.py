@@ -95,6 +95,14 @@ class ClearancePair:
     tracks: tuple[DrcItemRef, DrcItemRef]
 
 
+@dataclass(frozen=True)
+class TrackHoleClearance:
+    clearance: float
+    actual: float | None
+    track: DrcItemRef
+    hole_xy: tuple[float, float]
+
+
 def find_matching_close(text: str, start: int) -> int:
     depth = 0
     in_string = False
@@ -1130,6 +1138,24 @@ def parse_via_drc_item(item: dict) -> DrcItemRef | None:
     )
 
 
+def parse_hole_drc_item(item: dict) -> tuple[float, float] | None:
+    desc = item.get("description", "")
+    pos = item.get("pos") or {}
+    if not re.search(r"\b(?:NPTH|PTH) pad\b", desc) or not {"x", "y"} <= set(pos):
+        return None
+    return (float(pos["x"]), float(pos["y"]))
+
+
+def _drc_rule_clearance(description: str) -> float:
+    match = re.search(r"clearance\s+([-+0-9.eE]+)\s+mm", description)
+    return float(match.group(1)) if match else 0.1
+
+
+def _drc_actual_clearance(description: str) -> float | None:
+    match = re.search(r"actual\s+([-+0-9.eE]+)\s+mm", description)
+    return float(match.group(1)) if match else None
+
+
 def load_clearance_pairs(drc_json: Path) -> list[ClearancePair]:
     if not drc_json.exists():
         return []
@@ -1144,6 +1170,30 @@ def load_clearance_pairs(drc_json: Path) -> list[ClearancePair]:
         if len(tracks) == 2 and tracks[0].layer == tracks[1].layer:
             pairs.append(ClearancePair(clearance=clearance, tracks=(tracks[0], tracks[1])))
     return pairs
+
+
+def load_track_hole_clearances(drc_json: Path) -> list[TrackHoleClearance]:
+    if not drc_json.exists():
+        return []
+    data = json.loads(drc_json.read_text())
+    repairs: list[TrackHoleClearance] = []
+    for violation in data.get("violations", []):
+        if violation.get("type") != "hole_clearance":
+            continue
+        desc = violation.get("description", "")
+        tracks = [ref for item in violation.get("items", []) if (ref := parse_track_drc_item(item))]
+        holes = [xy for item in violation.get("items", []) if (xy := parse_hole_drc_item(item))]
+        if len(tracks) != 1 or len(holes) != 1:
+            continue
+        repairs.append(
+            TrackHoleClearance(
+                clearance=_drc_rule_clearance(desc),
+                actual=_drc_actual_clearance(desc),
+                track=tracks[0],
+                hole_xy=holes[0],
+            )
+        )
+    return repairs
 
 
 def remove_conflicting_vias_by_drc(content: str, drc_json: Path) -> tuple[str, dict[str, int]]:
@@ -1491,6 +1541,105 @@ def repair_short_track_clearance_by_drc(content: str, drc_json: Path) -> tuple[s
     return apply_replacements(content, replacements), {"clearance_elbows_shoved": shoved}
 
 
+def repair_track_hole_clearance_by_drc(content: str, drc_json: Path) -> tuple[str, dict[str, int]]:
+    repairs = load_track_hole_clearances(drc_json)
+    if not repairs:
+        return content, {"hole_clearance_vertices_shoved": 0}
+
+    blocks = top_level_blocks(content)
+    net_ids_by_name = {name: net_id for net_id, name in parse_net_map(content).items()}
+    vias = [v for b in blocks if b.kind == "via" for v in [parse_via(b)] if v]
+    segments = [s for b in blocks if b.kind == "segment" for s in [parse_segment(b)] if s]
+    via_sites = {(via.net_id, point_key(via.x, via.y)) for via in vias}
+
+    def find_segment(ref: DrcItemRef) -> SegmentInfo | None:
+        if ref.net_name is None or ref.layer is None:
+            return None
+        net_id = net_ids_by_name.get(ref.net_name)
+        if net_id is None:
+            return None
+        if ref.uuid_text:
+            for seg in segments:
+                if seg.uuid_text == ref.uuid_text:
+                    return seg
+        ref_xy = (ref.x, ref.y)
+        candidates: list[tuple[float, SegmentInfo]] = []
+        for seg in segments:
+            if seg.net_id != net_id or seg.layer != ref.layer:
+                continue
+            length_err = abs(segment_length(seg) - ref.length) if ref.length is not None else 0.0
+            if ref.length is not None and length_err > 0.02:
+                continue
+            proximity = point_to_segment_distance(ref_xy, seg.start_xy, seg.end_xy)
+            if proximity <= 0.03:
+                candidates.append((length_err + proximity, seg))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: item[0])
+        return candidates[0][1]
+
+    updates: dict[int, tuple[tuple[float, float], tuple[float, float]]] = {}
+    shoved = 0
+
+    for repair in repairs:
+        seg = find_segment(repair.track)
+        if seg is None:
+            continue
+
+        ref_xy = (repair.track.x, repair.track.y)
+        endpoints = [seg.start_xy, seg.end_xy]
+        move_point = min(endpoints, key=lambda xy: dist(xy, ref_xy))
+        if dist(move_point, ref_xy) > 0.05:
+            continue
+        if (seg.net_id, point_key(*move_point)) in via_sites:
+            continue
+
+        connected = [
+            other
+            for other in segments
+            if other.net_id == seg.net_id
+            and other.layer == seg.layer
+            and (point_key(*other.start_xy) == point_key(*move_point) or point_key(*other.end_xy) == point_key(*move_point))
+        ]
+        if len(connected) < 2:
+            continue
+
+        dx = move_point[0] - repair.hole_xy[0]
+        dy = move_point[1] - repair.hole_xy[1]
+        current = math.hypot(dx, dy)
+        if current <= 1e-9:
+            nearest = nearest_point_on_segment(repair.hole_xy, seg.start_xy, seg.end_xy)
+            dx = nearest[0] - repair.hole_xy[0]
+            dy = nearest[1] - repair.hole_xy[1]
+            current = math.hypot(dx, dy)
+        if current <= 1e-9:
+            continue
+
+        shortfall = (
+            max(0.0, repair.clearance - repair.actual)
+            if repair.actual is not None
+            else repair.clearance
+        )
+        delta = min(max(shortfall + 0.04, 0.04), 0.35)
+        new_point = (move_point[0] + dx / current * delta, move_point[1] + dy / current * delta)
+
+        for other in connected:
+            start_xy = new_point if point_key(*other.start_xy) == point_key(*move_point) else other.start_xy
+            end_xy = new_point if point_key(*other.end_xy) == point_key(*move_point) else other.end_xy
+            updates[other.block.start] = (start_xy, end_xy)
+        shoved += 1
+
+    if not updates:
+        return content, {"hole_clearance_vertices_shoved": 0}
+
+    replacements: list[tuple[int, int, str]] = []
+    for seg in segments:
+        if seg.block.start in updates:
+            start_xy, end_xy = updates[seg.block.start]
+            replacements.append((seg.block.start, seg.block.end, render_segment(seg, start_xy, end_xy)))
+    return apply_replacements(content, replacements), {"hole_clearance_vertices_shoved": shoved}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pcb", type=Path)
@@ -1533,6 +1682,8 @@ def main() -> int:
         stats.update(conflict_via_stats)
         content, clearance_stats = repair_short_track_clearance_by_drc(content, args.drc_json)
         stats.update(clearance_stats)
+        content, track_hole_stats = repair_track_hole_clearance_by_drc(content, args.drc_json)
+        stats.update(track_hole_stats)
 
     if not args.no_cartouche:
         content, cartouche_stats = add_cartouche(content, args.design, args.constraints, args.drc_json)

@@ -124,12 +124,49 @@ pub fn heuristic(
         .iter()
         .cloned()
         .fold(f64::INFINITY, f64::min);
-    let layer_diff_cost = if layer != goal_layer {
-        cost_model.via_cost[layer as usize][goal_layer as usize]
-    } else {
-        0.0
-    };
+    let layer_diff_cost = min_layer_transition_cost(layer, goal_layer, cost_model);
     geo * min_layer_mult + layer_diff_cost
+}
+
+fn min_layer_transition_cost(from: u8, to: u8, cost_model: &CostModel) -> f64 {
+    if from == to {
+        return 0.0;
+    }
+    let n = cost_model.via_cost.len();
+    let from = from as usize;
+    let to = to as usize;
+    if from >= n || to >= n {
+        return 0.0;
+    }
+
+    let mut dist = vec![f64::INFINITY; n];
+    let mut used = vec![false; n];
+    dist[from] = 0.0;
+    for _ in 0..n {
+        let Some(cur) = (0..n)
+            .filter(|&i| !used[i])
+            .min_by(|&a, &b| dist[a].total_cmp(&dist[b]))
+        else {
+            break;
+        };
+        if !dist[cur].is_finite() {
+            break;
+        }
+        if cur == to {
+            return dist[cur];
+        }
+        used[cur] = true;
+        for (next, edge_cost) in cost_model.via_cost[cur].iter().enumerate() {
+            if !edge_cost.is_finite() || used[next] {
+                continue;
+            }
+            let candidate = dist[cur] + edge_cost;
+            if candidate < dist[next] {
+                dist[next] = candidate;
+            }
+        }
+    }
+    dist[to].min(0.0)
 }
 
 #[derive(Debug, Clone)]

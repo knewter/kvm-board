@@ -2,7 +2,7 @@ use crate::config::PlacerConfig;
 use crate::density::DensityGrid;
 use crate::gradient::{density_tent_grad, module_pair_grad, near_constraint_grad, wl_lse_grad};
 use crate::netlist::PinArrays;
-use crate::types::{PlacerDiagnostics, PlacerInput, PlacerOutput};
+use crate::types::{PlacerDiagnostics, PlacerInput, PlacerOutput, PositionAnchor};
 
 /// Main Nesterov placement optimizer.
 ///
@@ -39,6 +39,16 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
         .module_pairs
         .iter()
         .map(|&(a, b, s)| (a, b, s * 1000.0))
+        .collect();
+    let position_anchors_um: Vec<PositionAnchor> = input
+        .position_anchors
+        .iter()
+        .map(|anchor| PositionAnchor {
+            comp_idx: anchor.comp_idx,
+            x: anchor.x * 1000.0,
+            y: anchor.y * 1000.0,
+            weight: anchor.weight,
+        })
         .collect();
 
     // Convert exclusion zones to µm
@@ -168,12 +178,26 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
         );
         final_area_loss = area_loss;
 
+        // --- Soft position anchors ---
+        let (anchor_gx, anchor_gy, _anchor_loss) =
+            position_anchor_grad(&lookahead, &position_anchors_um);
+
         // --- Combine gradients ---
         let mut grad_x = vec![0.0f64; n];
         let mut grad_y = vec![0.0f64; n];
         for i in 0..n {
-            grad_x[i] = wl_gx[i] + w_dn * dn_gx[i] + w_nr * nr_gx[i] + 10.0 * mp_gx[i] + area_gx[i];
-            grad_y[i] = wl_gy[i] + w_dn * dn_gy[i] + w_nr * nr_gy[i] + 10.0 * mp_gy[i] + area_gy[i];
+            grad_x[i] = wl_gx[i]
+                + w_dn * dn_gx[i]
+                + w_nr * nr_gx[i]
+                + 10.0 * mp_gx[i]
+                + area_gx[i]
+                + anchor_gx[i];
+            grad_y[i] = wl_gy[i]
+                + w_dn * dn_gy[i]
+                + w_nr * nr_gy[i]
+                + 10.0 * mp_gy[i]
+                + area_gy[i]
+                + anchor_gy[i];
         }
 
         // --- Normalize gradient ---
@@ -271,6 +295,28 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
             final_loss: (final_wl + final_area_loss) / 1000.0, // Approximate total loss
         },
     }
+}
+
+fn position_anchor_grad(
+    pos: &[(f64, f64)],
+    anchors: &[PositionAnchor],
+) -> (Vec<f64>, Vec<f64>, f64) {
+    let n = pos.len();
+    let mut grad_x = vec![0.0f64; n];
+    let mut grad_y = vec![0.0f64; n];
+    let mut loss = 0.0f64;
+    for anchor in anchors {
+        if anchor.comp_idx >= n || anchor.weight <= 0.0 {
+            continue;
+        }
+        let (x, y) = pos[anchor.comp_idx];
+        let dx = x - anchor.x;
+        let dy = y - anchor.y;
+        loss += anchor.weight * (dx * dx + dy * dy);
+        grad_x[anchor.comp_idx] += 2.0 * anchor.weight * dx;
+        grad_y[anchor.comp_idx] += 2.0 * anchor.weight * dy;
+    }
+    (grad_x, grad_y, loss)
 }
 
 /// Smoothly minimize the bbox occupied by movable components.

@@ -1,7 +1,7 @@
 //! Post-placement constraint application: edge snapping, module pair
 //! alignment, and BGA exclusion zone generation.
 
-use crate::types::{PlacerInput, PlacerOutput, Rect};
+use crate::types::{PlacerInput, PlacerOutput, Rect, RotationConstraint};
 
 /// Which board edge a component should be snapped to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,39 @@ pub struct ConstraintSet {
     pub module_pairs: Vec<ModulePairConstraint>,
 }
 
+fn norm_deg(angle: f64) -> f64 {
+    angle.rem_euclid(360.0)
+}
+
+fn world_dims(w: f64, h: f64, rot: f64) -> (f64, f64) {
+    let rot = norm_deg(rot);
+    if (rot - 90.0).abs() < 1e-9 || (rot - 270.0).abs() < 1e-9 {
+        (h, w)
+    } else {
+        (w, h)
+    }
+}
+
+fn rotated_origin_offset(origin_to_center_x: f64, origin_to_center_y: f64, rot: f64) -> (f64, f64) {
+    let rad = rot.to_radians();
+    let cos = rad.cos();
+    let sin = rad.sin();
+    (
+        origin_to_center_x * cos + origin_to_center_y * sin,
+        -origin_to_center_x * sin + origin_to_center_y * cos,
+    )
+}
+
+fn component_rotation(input: &PlacerInput, idx: usize) -> f64 {
+    input.rotation_hints.get(&idx).copied().unwrap_or_else(|| {
+        if let RotationConstraint::Fixed(angle) = input.components[idx].rotation_constraint {
+            angle
+        } else {
+            0.0
+        }
+    })
+}
+
 /// Apply edge constraints to placement output.
 ///
 /// For each edge constraint, finds the component by ref_name and snaps
@@ -72,31 +105,63 @@ pub fn apply_constraints(
             continue;
         }
 
-        let w = input.components[idx].width;
-        let h = input.components[idx].height;
+        let rot = component_rotation(input, idx);
+        let (w, h) = world_dims(
+            input.components[idx].width,
+            input.components[idx].height,
+            rot,
+        );
+        let (origin_offset_x, origin_offset_y) = input
+            .component_origin_offsets
+            .get(idx)
+            .copied()
+            .unwrap_or((0.0, 0.0));
+        let (eox, eoy) = rotated_origin_offset(origin_offset_x, origin_offset_y, rot);
 
         let preserve_along = !ec.offset.is_finite();
         let (x, y) = match ec.side {
             Side::Top => {
-                let along = if preserve_along { output.positions[idx].0 } else { ec.offset };
-                (along.clamp(w / 2.0, input.board_width - w / 2.0), h / 2.0)
+                let along = if preserve_along {
+                    output.positions[idx].0
+                } else {
+                    ec.offset
+                };
+                (
+                    along.clamp(w / 2.0 - eox, input.board_width - w / 2.0 - eox),
+                    h / 2.0 - eoy,
+                )
             }
             Side::Bottom => {
-                let along = if preserve_along { output.positions[idx].0 } else { ec.offset };
+                let along = if preserve_along {
+                    output.positions[idx].0
+                } else {
+                    ec.offset
+                };
                 (
-                    along.clamp(w / 2.0, input.board_width - w / 2.0),
-                    input.board_height - h / 2.0,
+                    along.clamp(w / 2.0 - eox, input.board_width - w / 2.0 - eox),
+                    input.board_height - h / 2.0 - eoy,
                 )
             }
             Side::Left => {
-                let along = if preserve_along { output.positions[idx].1 } else { ec.offset };
-                (w / 2.0, along.clamp(h / 2.0, input.board_height - h / 2.0))
+                let along = if preserve_along {
+                    output.positions[idx].1
+                } else {
+                    ec.offset
+                };
+                (
+                    w / 2.0 - eox,
+                    along.clamp(h / 2.0 - eoy, input.board_height - h / 2.0 - eoy),
+                )
             }
             Side::Right => {
-                let along = if preserve_along { output.positions[idx].1 } else { ec.offset };
+                let along = if preserve_along {
+                    output.positions[idx].1
+                } else {
+                    ec.offset
+                };
                 (
-                    input.board_width - w / 2.0,
-                    along.clamp(h / 2.0, input.board_height - h / 2.0),
+                    input.board_width - w / 2.0 - eox,
+                    along.clamp(h / 2.0 - eoy, input.board_height - h / 2.0 - eoy),
                 )
             }
         };
@@ -195,7 +260,9 @@ mod tests {
             exclusion_zones: vec![],
             bga_indices: vec![],
             bga_radii: vec![],
+            component_origin_offsets: vec![],
             initial_positions: None,
+            position_anchors: vec![],
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,
@@ -261,7 +328,9 @@ mod tests {
             exclusion_zones: vec![],
             bga_indices: vec![],
             bga_radii: vec![],
+            component_origin_offsets: vec![],
             initial_positions: None,
+            position_anchors: vec![],
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,

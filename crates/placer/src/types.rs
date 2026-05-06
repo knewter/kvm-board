@@ -36,6 +36,14 @@ pub struct Rect {
     pub h: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct PositionAnchor {
+    pub comp_idx: usize,
+    pub x: f64,
+    pub y: f64,
+    pub weight: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct PlacerInput {
     pub board_width: f64,
@@ -47,7 +55,16 @@ pub struct PlacerInput {
     pub exclusion_zones: Vec<Rect>,
     pub bga_indices: Vec<usize>,
     pub bga_radii: Vec<f64>,
+    /// Per-component offset from footprint origin to the physical
+    /// bounding-box center, in local footprint coordinates. Positions in
+    /// this placer are footprint origins because KiCad places footprints
+    /// by origin, not by courtyard center.
+    pub component_origin_offsets: Vec<(f64, f64)>,
     pub initial_positions: Option<Vec<(f64, f64)>>,
+    /// Soft placement anchors in mm. These preserve useful generated
+    /// seeds such as edge-packed connector slots without making them
+    /// fixed coordinates; HPWL and routing feedback can still move them.
+    pub position_anchors: Vec<PositionAnchor>,
     pub net_weights: Option<Vec<f64>>,
     /// Optional per-component rotation in degrees. The placer applies
     /// these when computing pin world positions (via rotation feedback

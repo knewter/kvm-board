@@ -1267,8 +1267,10 @@ fn component_patch_candidate_geometry_issue(
                 {
                     continue;
                 }
-                let threshold_x = phw + half_w + DRU_MIN_CLEARANCE;
-                let threshold_y = phh + half_w + DRU_MIN_CLEARANCE;
+                let pad_clearance =
+                    crate::obstacles::pth_trace_pad_clearance(DRU_MIN_CLEARANCE, pad_net_raw);
+                let threshold_x = phw + half_w + pad_clearance;
+                let threshold_y = phh + half_w + pad_clearance;
                 for window in route.points.windows(2) {
                     let (ax, ay) = window[0];
                     let (bx, by) = window[1];

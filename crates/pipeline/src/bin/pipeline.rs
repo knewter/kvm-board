@@ -195,6 +195,11 @@ fn main() {
         );
     }
 
+    if result.rounds.iter().any(|r| !r.legalization_ok) {
+        eprintln!("error: pipeline aborted because placement legalization failed");
+        std::process::exit(2);
+    }
+
     if do_finalize {
         finalize_artifacts(&result.output_path, &design);
     }
@@ -251,6 +256,19 @@ fn write_json_summary(
         write!(s, "\"vias\": {}, ", r.vias).ok();
         write!(s, "\"score\": {:.4}, ", r.score).ok();
         write!(s, "\"elapsed_ms\": {}, ", r.elapsed_ms).ok();
+        write!(
+            s,
+            "\"legalization\": {{\"ok\": {}, \"issues\": [",
+            if r.legalization_ok { "true" } else { "false" }
+        )
+        .ok();
+        for (issue_idx, issue) in r.legalization_issues.iter().enumerate() {
+            if issue_idx > 0 {
+                s.push_str(", ");
+            }
+            write!(s, "\"{}\"", json_escape(issue)).ok();
+        }
+        s.push_str("]}, ");
         match &r.drc {
             Some(d) => {
                 write!(
@@ -291,6 +309,22 @@ fn write_json_summary(
         std::fs::create_dir_all(parent).ok();
     }
     std::fs::write(path, s)
+}
+
+fn json_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if ch.is_control() => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out
 }
 
 /// Post-pipeline finalization: rewrite local 3D model paths so

@@ -7,7 +7,8 @@ use std::process::Command;
 use designgraph::DesignGraph;
 use pcb_placer::constraints::{ConstraintSet, EdgeConstraint, ModulePairConstraint, Side};
 use pcb_placer::types::{
-    Component as PlacerComponent, NetPins, Netlist, PinInfo, PlacerInput, Rect, RotationConstraint,
+    Component as PlacerComponent, NetPins, Netlist, PinInfo, PlacerInput, PositionAnchor, Rect,
+    RotationConstraint,
 };
 
 /// Real footprint bounding box extracted from a finalized PCB.
@@ -436,29 +437,35 @@ pub fn build_placer_input(
     let mut ref_to_idx: HashMap<String, usize> = HashMap::new();
 
     let mut components = Vec::with_capacity(design.components.len());
+    let mut component_origin_offsets = Vec::with_capacity(design.components.len());
     let mut bga_indices = Vec::new();
     let mut bga_radii = Vec::new();
 
     for (i, comp) in design.components.iter().enumerate() {
         // Prefer real extents (from finalized PCB) over string heuristics.
         // Try full ref first, then bare ref (suffix after last dot).
-        let (w, h) = if let Some(extents) = real_extents {
+        let (w, h, origin_offset) = if let Some(extents) = real_extents {
             let bare_ref = comp.ref_.rfind('.').map(|p| &comp.ref_[p + 1..]);
             if let Some(ext) = extents
                 .get(&comp.ref_)
                 .or_else(|| bare_ref.and_then(|br| extents.get(br)))
             {
-                (ext.width, ext.height)
+                (
+                    ext.width,
+                    ext.height,
+                    (ext.origin_offset_x, ext.origin_offset_y),
+                )
             } else {
                 let (ew, eh) = estimate_footprint_size(&comp.footprint);
                 eprintln!(
                     "    no real extent for {}, using estimate ({:.1}x{:.1})",
                     comp.ref_, ew, eh
                 );
-                (ew, eh)
+                (ew, eh, (0.0, 0.0))
             }
         } else {
-            estimate_footprint_size(&comp.footprint)
+            let (ew, eh) = estimate_footprint_size(&comp.footprint);
+            (ew, eh, (0.0, 0.0))
         };
         let is_bga = comp.footprint.to_uppercase().contains("BGA");
 
@@ -485,6 +492,7 @@ pub fn build_placer_input(
             fixed: false,
             rotation_constraint: rot_constraint,
         });
+        component_origin_offsets.push(origin_offset);
 
         if is_bga {
             bga_indices.push(i);
@@ -559,16 +567,34 @@ pub fn build_placer_input(
     // Exclusion zones
     let mut exclusion_zones = Vec::new();
 
-    let relax_shrink_constraints = std::env::var("PCB_RELAX_SHRINK_CONSTRAINTS")
-        .map(|v| v != "0")
-        .unwrap_or(false);
+    let relax_mode = std::env::var("PCB_RELAX_SHRINK_CONSTRAINTS").unwrap_or_default();
+    let relax_all = matches!(relax_mode.as_str(), "1" | "true" | "TRUE" | "all");
+    let has_relax_mode =
+        |name: &str| relax_all || relax_mode.split(',').any(|part| part.trim() == name);
+    let relax_cartouche_corridor = has_relax_mode("cartouche");
+    let relax_edge_anchors = has_relax_mode("edge");
+    let relax_static_bga_halo = has_relax_mode("bga");
 
     // Routing-friendly cartouche corridor. The finalizer renders a compact
     // data-sized cartouche, but keeping this bottom corridor clear preserves
     // the known-clean KVM placement/routing pattern. Shrink exploration can
     // disable the broad reservation so placement can use the real board area.
-    if relax_shrink_constraints {
-        eprintln!("  shrink-relax: broad bottom cartouche corridor disabled");
+    if relax_cartouche_corridor {
+        let cartouche_w = (board_w * 0.20).clamp(18.0, 42.0);
+        let cartouche_h = 10.0f64.min(board_h);
+        let margin = 1.4;
+        let x = (board_w - cartouche_w - margin).max(0.0);
+        let y = (board_h - cartouche_h - margin).max(0.0);
+        eprintln!(
+            "  shrink-relax: compact cartouche keepout ({:.1},{:.1}) {:.1}x{:.1}mm",
+            x, y, cartouche_w, cartouche_h
+        );
+        exclusion_zones.push(Rect {
+            x,
+            y,
+            w: cartouche_w,
+            h: cartouche_h,
+        });
     } else {
         exclusion_zones.push(Rect {
             x: 0.0,
@@ -585,6 +611,11 @@ pub fn build_placer_input(
     // Used by shrink relaxation for edge connectors: they start at the
     // edge-packed solution, but the optimizer can slide them along the edge.
     let mut seed_positions: HashMap<usize, (f64, f64)> = HashMap::new();
+    let mut position_anchors: Vec<PositionAnchor> = Vec::new();
+    let edge_seed_anchor_weight = std::env::var("PCB_EDGE_SEED_ANCHOR_WEIGHT")
+        .ok()
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.01);
 
     if let Some(constraints) = &design.constraints {
         // --- Near constraints: soft force pulling ref toward target ---
@@ -1022,12 +1053,22 @@ pub fn build_placer_input(
                             components[item.idx].ref_name, item.base_offset, offset
                         );
                     }
-                    if relax_shrink_constraints {
+                    if relax_edge_anchors {
                         eprintln!(
-                            "    shrink-relax edge-seed: {} at ({:.1}, {:.1}), side={:?}",
-                            components[item.idx].ref_name, pos.0, pos.1, item.side
+                            "    shrink-relax edge-seed: {} at ({:.1}, {:.1}), side={:?}, anchor={:.3}",
+                            components[item.idx].ref_name,
+                            pos.0,
+                            pos.1,
+                            item.side,
+                            edge_seed_anchor_weight
                         );
                         seed_positions.insert(item.idx, pos);
+                        position_anchors.push(PositionAnchor {
+                            comp_idx: item.idx,
+                            x: pos.0,
+                            y: pos.1,
+                            weight: edge_seed_anchor_weight,
+                        });
                     } else {
                         fixed_positions.insert(item.idx, pos);
                     }
@@ -1039,11 +1080,7 @@ pub fn build_placer_input(
                     edge_constraints.push(EdgeConstraint {
                         ref_name: components[item.idx].ref_name.clone(),
                         side: item.side,
-                        offset: if relax_shrink_constraints {
-                            f64::NAN
-                        } else {
-                            offset
-                        },
+                        offset: if relax_edge_anchors { f64::NAN } else { offset },
                     });
                 }
             }
@@ -1123,11 +1160,11 @@ pub fn build_placer_input(
 
     // BGA halo exclusion zones: keep components 3mm away from BGA array
     // so fanout traces and vias have clear escape corridors on all sides.
-    // In shrink-relax mode we disable this static pre-placement halo. Once
-    // edge anchors are allowed to slide, the BGA can move substantially, and
-    // a fixed halo around the initial estimate blocks unrelated space while
-    // failing to protect the final BGA escape area.
-    if relax_shrink_constraints {
+    // In shrink-relax mode this static pre-placement halo can be disabled.
+    // The BGA can move substantially, and a fixed halo around the initial
+    // estimate may block unrelated space while failing to protect the final
+    // BGA escape area.
+    if relax_static_bga_halo {
         if !bga_indices.is_empty() {
             eprintln!(
                 "  shrink-relax: static BGA halo disabled for {} BGA component(s)",
@@ -1189,7 +1226,9 @@ pub fn build_placer_input(
         exclusion_zones,
         bga_indices,
         bga_radii,
+        component_origin_offsets,
         initial_positions,
+        position_anchors,
         net_weights: None,
         // Mirror Fixed-rotation constraints into rotation_hints so the
         // optimizer's HPWL / pin-world calculation sees rotated pin

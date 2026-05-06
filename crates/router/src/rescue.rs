@@ -707,8 +707,6 @@ pub(crate) fn routing_proxy_score(result: &RoutingResult, config: &RoutingConfig
     result.failed.len() * 10 + routing_proxy_conflicts(result, config)
 }
 
-const PIN_ACCESS_HEALTHY_GEOMETRY_MOVE_PENALTY: usize = 10;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PinAccessBoardAcceptance {
     pub(crate) score: usize,
@@ -762,9 +760,7 @@ pub(crate) fn pin_access_board_acceptance(
 
     let failed_nets: Vec<String> = failed_nets.into_iter().collect();
     let proxy_conflicts = routing_proxy_conflicts(post, config);
-    let score = failed_nets.len() * 10
-        + proxy_conflicts
-        + healthy_changed_nets.len() * PIN_ACCESS_HEALTHY_GEOMETRY_MOVE_PENALTY;
+    let score = failed_nets.len() * 10 + proxy_conflicts;
     PinAccessBoardAcceptance {
         score,
         failed_nets,

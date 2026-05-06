@@ -3097,6 +3097,39 @@ fn trace_pad_sweep_drops_trace_on_npth_obstacle() {
 }
 
 #[test]
+fn trace_pad_sweep_uses_kicad_hole_clearance_floor_for_npth() {
+    let stackup = crate::geometry::Stackup {
+        layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+        num_layers: 3,
+        padstacks: Vec::new(),
+    };
+    let pad_pos = std::collections::HashMap::from([(
+        "__pth_obstacle__MH".to_string(),
+        vec![(96.7, 6.0, 1.6, 1.6, crate::obstacles::LAYER_ALL, 3, 0.0)],
+    )]);
+    let mut result = RoutingResult {
+        routes: vec![RouteResult {
+            net_name: "N1".to_string(),
+            points: vec![(98.45, 7.75), (29.5, 7.18)],
+            layer: "In1.Cu".to_string(),
+            width: 0.1,
+        }],
+        vias: Vec::new(),
+        failed: Vec::new(),
+        iterations: 0,
+        fragment_index: NetFragmentIndex::default(),
+        event_records: Vec::new(),
+        blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+        swapped_pairs: Vec::new(),
+    };
+
+    sweep_trace_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
+
+    assert!(result.routes.is_empty());
+    assert_eq!(result.failed, vec!["N1".to_string()]);
+}
+
+#[test]
 fn trace_pad_sweep_drops_connector_pad_near_miss() {
     let stackup = crate::geometry::Stackup {
         layer_names: vec!["F.Cu".to_string(), "B.Cu".to_string()],
@@ -5647,6 +5680,112 @@ fn pin_access_v3_acceptance_detects_split_healthy_bga_blocker() {
     assert!(
         post_acceptance.score >= pre_acceptance.score,
         "board-level acceptance must reject transactions that trade one failed target for a newly fragmented healthy net: {:?} -> {:?}",
+        pre_acceptance,
+        post_acceptance
+    );
+}
+
+#[test]
+fn pin_access_v3_acceptance_allows_connected_healthy_reroute() {
+    let mut config = RoutingConfig::default();
+    config.stackup = crate::geometry::Stackup::synthetic_4layer();
+    config.cost_model = crate::geometry::CostModel::from_stackup(&config.stackup);
+    config.trace_width = 0.10;
+    config.clearance = 0.05;
+    config.bga_pad_nets =
+        std::collections::HashSet::from(["TARGET".to_string(), "BGA_BLOCKER".to_string()]);
+
+    let pad_pos = StdHashMap::from([
+        (
+            "TARGET".to_string(),
+            vec![
+                (0.0, 1.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+                (2.0, 1.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            ],
+        ),
+        (
+            "BGA_BLOCKER".to_string(),
+            vec![
+                (0.0, 0.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+                (2.0, 0.0, 0.15, 0.15, 0u8, 0u8, 0.0),
+            ],
+        ),
+    ]);
+    config.pad_positions = Some(pad_pos.clone());
+
+    let pre = RoutingResult {
+        routes: vec![RouteResult {
+            net_name: "BGA_BLOCKER".to_string(),
+            points: vec![(0.0, 0.0), (2.0, 0.0)],
+            layer: "F.Cu".to_string(),
+            width: 0.10,
+        }],
+        vias: Vec::new(),
+        failed: vec!["TARGET".to_string()],
+        iterations: 0,
+        fragment_index: NetFragmentIndex::default(),
+        event_records: Vec::new(),
+        blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+        swapped_pairs: Vec::new(),
+    };
+    let post = RoutingResult {
+        routes: vec![
+            RouteResult {
+                net_name: "TARGET".to_string(),
+                points: vec![(0.0, 1.0), (2.0, 1.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.10,
+            },
+            RouteResult {
+                net_name: "BGA_BLOCKER".to_string(),
+                points: vec![(0.0, 0.0), (1.0, -0.5), (2.0, 0.0)],
+                layer: "F.Cu".to_string(),
+                width: 0.10,
+            },
+        ],
+        vias: Vec::new(),
+        failed: Vec::new(),
+        iterations: 0,
+        fragment_index: NetFragmentIndex::default(),
+        event_records: Vec::new(),
+        blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
+        swapped_pairs: Vec::new(),
+    };
+
+    let touched_nets = vec!["TARGET".to_string(), "BGA_BLOCKER".to_string()];
+    assert!(
+        crate::rescue::touched_net_component_regressions(
+            &pre,
+            &post,
+            &touched_nets,
+            &pad_pos,
+            &config,
+        )
+        .is_empty(),
+        "connected blocker reroutes should not be treated as component regressions"
+    );
+
+    let pre_acceptance = crate::rescue::pin_access_board_acceptance(
+        &pre,
+        &pre,
+        &pad_pos,
+        &StdHashMap::new(),
+        &config,
+    );
+    let post_acceptance = crate::rescue::pin_access_board_acceptance(
+        &pre,
+        &post,
+        &pad_pos,
+        &StdHashMap::new(),
+        &config,
+    );
+    assert_eq!(
+        post_acceptance.healthy_changed_nets,
+        vec!["BGA_BLOCKER".to_string()]
+    );
+    assert!(
+        post_acceptance.score < pre_acceptance.score,
+        "a transaction that fixes the target and keeps healthy blockers connected should be accepted: {:?} -> {:?}",
         pre_acceptance,
         post_acceptance
     );

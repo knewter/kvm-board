@@ -193,6 +193,24 @@ pub(crate) fn endpoint_total_layer_edges(
         .sum()
 }
 
+fn endpoint_via_site_blacklisted(
+    obstacles: &LayeredObstacles,
+    x: f64,
+    y: f64,
+    radius: f64,
+) -> bool {
+    obstacles.all_obstacles().iter().any(|obstacle| {
+        if obstacle.net != "___blacklist___" {
+            return false;
+        }
+        let nx = x.clamp(obstacle.x_min, obstacle.x_max);
+        let ny = y.clamp(obstacle.y_min, obstacle.y_max);
+        let dx = x - nx;
+        let dy = y - ny;
+        dx * dx + dy * dy <= radius * radius
+    })
+}
+
 pub(crate) fn inject_endpoint_access_nodes(
     graph: &mut crate::vg_3d::ProductGraph,
     cost_model: &CostModel,
@@ -382,42 +400,46 @@ pub(crate) fn inject_endpoint_pad_escape(
         // `route_one_net_3d` without a via keepout hint) we skip the
         // track-vs-phantom-via check and fall back to the old behaviour
         // of unconditional injection.
-        let phantom_clear = if via_keepout_radius > 0.0 {
-            let mut hits = false;
-            'outer: for route in committed_routes {
-                if route.net_name == net_name {
-                    continue;
-                }
-                let threshold = via_keepout_radius + route.width * 0.5;
-                let threshold_sq = threshold * threshold;
-                for seg in &route.segments {
-                    if (seg.layer as usize) >= num_layers {
+        let phantom_blacklisted =
+            endpoint_via_site_blacklisted(obstacles, ep_pos.x, ep_pos.y, via_keepout_radius);
+        let phantom_clear = !phantom_blacklisted
+            && if via_keepout_radius > 0.0 {
+                let mut hits = false;
+                'outer: for route in committed_routes {
+                    if route.net_name == net_name {
                         continue;
                     }
-                    // Phantom via is through-layer so it spans every layer;
-                    // every foreign segment is a candidate collision.
-                    let dx = seg.b.0 - seg.a.0;
-                    let dy = seg.b.1 - seg.a.1;
-                    let len_sq = dx * dx + dy * dy;
-                    let dist_sq = if len_sq < 1e-20 {
-                        (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
-                    } else {
-                        let t = (((ep_pos.x - seg.a.0) * dx + (ep_pos.y - seg.a.1) * dy) / len_sq)
-                            .clamp(0.0, 1.0);
-                        let qx = seg.a.0 + t * dx;
-                        let qy = seg.a.1 + t * dy;
-                        (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
-                    };
-                    if dist_sq < threshold_sq {
-                        hits = true;
-                        break 'outer;
+                    let threshold = via_keepout_radius + route.width * 0.5;
+                    let threshold_sq = threshold * threshold;
+                    for seg in &route.segments {
+                        if (seg.layer as usize) >= num_layers {
+                            continue;
+                        }
+                        // Phantom via is through-layer so it spans every layer;
+                        // every foreign segment is a candidate collision.
+                        let dx = seg.b.0 - seg.a.0;
+                        let dy = seg.b.1 - seg.a.1;
+                        let len_sq = dx * dx + dy * dy;
+                        let dist_sq = if len_sq < 1e-20 {
+                            (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
+                        } else {
+                            let t = (((ep_pos.x - seg.a.0) * dx + (ep_pos.y - seg.a.1) * dy)
+                                / len_sq)
+                                .clamp(0.0, 1.0);
+                            let qx = seg.a.0 + t * dx;
+                            let qy = seg.a.1 + t * dy;
+                            (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
+                        };
+                        if dist_sq < threshold_sq {
+                            hits = true;
+                            break 'outer;
+                        }
                     }
                 }
-            }
-            !hits
-        } else {
-            true
-        };
+                !hits
+            } else {
+                true
+            };
 
         if phantom_clear {
             for from_layer in 0..num_layers as u8 {
@@ -453,43 +475,46 @@ pub(crate) fn inject_endpoint_pad_escape(
             // This is smaller than the through-via keepout used above, so a
             // microvia may fit where a through-via does not.
             let microvia_keepout = micro.pad_diameter * 0.5 + micro.clearance;
-            let micro_clear = {
-                let mut hits = false;
-                'micro_outer: for route in committed_routes {
-                    if route.net_name == net_name {
-                        continue;
-                    }
-                    let threshold = microvia_keepout + route.width * 0.5;
-                    let threshold_sq = threshold * threshold;
-                    for seg in &route.segments {
-                        if (seg.layer as usize) >= num_layers {
-                            continue;
+            let micro_clear =
+                !endpoint_via_site_blacklisted(obstacles, ep_pos.x, ep_pos.y, microvia_keepout)
+                    && {
+                        let mut hits = false;
+                        'micro_outer: for route in committed_routes {
+                            if route.net_name == net_name {
+                                continue;
+                            }
+                            let threshold = microvia_keepout + route.width * 0.5;
+                            let threshold_sq = threshold * threshold;
+                            for seg in &route.segments {
+                                if (seg.layer as usize) >= num_layers {
+                                    continue;
+                                }
+                                // Microvia only spans from_layer..to_layer of padstack[0].
+                                if seg.layer > micro_max_layer {
+                                    continue;
+                                }
+                                let dx = seg.b.0 - seg.a.0;
+                                let dy = seg.b.1 - seg.a.1;
+                                let len_sq = dx * dx + dy * dy;
+                                let dist_sq = if len_sq < 1e-20 {
+                                    (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
+                                } else {
+                                    let t = (((ep_pos.x - seg.a.0) * dx
+                                        + (ep_pos.y - seg.a.1) * dy)
+                                        / len_sq)
+                                        .clamp(0.0, 1.0);
+                                    let qx = seg.a.0 + t * dx;
+                                    let qy = seg.a.1 + t * dy;
+                                    (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
+                                };
+                                if dist_sq < threshold_sq {
+                                    hits = true;
+                                    break 'micro_outer;
+                                }
+                            }
                         }
-                        // Microvia only spans from_layer..to_layer of padstack[0].
-                        if seg.layer > micro_max_layer {
-                            continue;
-                        }
-                        let dx = seg.b.0 - seg.a.0;
-                        let dy = seg.b.1 - seg.a.1;
-                        let len_sq = dx * dx + dy * dy;
-                        let dist_sq = if len_sq < 1e-20 {
-                            (ep_pos.x - seg.a.0).powi(2) + (ep_pos.y - seg.a.1).powi(2)
-                        } else {
-                            let t = (((ep_pos.x - seg.a.0) * dx + (ep_pos.y - seg.a.1) * dy)
-                                / len_sq)
-                                .clamp(0.0, 1.0);
-                            let qx = seg.a.0 + t * dx;
-                            let qy = seg.a.1 + t * dy;
-                            (ep_pos.x - qx).powi(2) + (ep_pos.y - qy).powi(2)
-                        };
-                        if dist_sq < threshold_sq {
-                            hits = true;
-                            break 'micro_outer;
-                        }
-                    }
-                }
-                !hits
-            };
+                        !hits
+                    };
             if micro_clear {
                 // Inject microvia edges: padstack[0] layer pair only.
                 for &(from_layer, to_layer) in &[(micro_f, micro_t), (micro_t, micro_f)] {
@@ -632,5 +657,81 @@ pub(crate) fn inject_endpoint_pad_escape(
                 graph.layer_adj[layer][other_idx as usize].push(LayerEdge { to: endpoint, cost });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::{CostModel, Point, Stackup};
+    use crate::obstacles::{LayeredObstacles, Obstacle, ViaPadstack, LAYER_ALL};
+    use crate::vg_3d::ProductGraph;
+    use std::collections::HashMap;
+
+    fn test_stackup() -> Stackup {
+        Stackup {
+            num_layers: 3,
+            layer_names: vec!["F.Cu".into(), "In1.Cu".into(), "B.Cu".into()],
+            padstacks: vec![
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.25,
+                    drill: 0.15,
+                    clearance: 0.09,
+                },
+                ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 2,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+            ],
+        }
+    }
+
+    fn test_graph() -> ProductGraph {
+        ProductGraph {
+            nodes: vec![Point::new(10.0, 10.0), Point::new(14.0, 10.0)],
+            layer_adj: vec![vec![Vec::new(), Vec::new()]; 3],
+            via_edges: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn endpoint_phantom_vias_respect_retry_blacklist() {
+        let stackup = test_stackup();
+        let cost_model = CostModel::from_stackup(&stackup);
+        let mut graph = test_graph();
+        let obstacles = LayeredObstacles::with_num_layers(
+            stackup.num_layers,
+            vec![Obstacle {
+                x_min: 9.5,
+                y_min: 9.5,
+                x_max: 10.5,
+                y_max: 10.5,
+                net: "___blacklist___".to_string(),
+                layer: LAYER_ALL,
+            }],
+        );
+
+        inject_endpoint_pad_escape(
+            &mut graph,
+            &cost_model,
+            &obstacles,
+            "N1",
+            &[],
+            0.375,
+            &stackup,
+            true,
+            false,
+            false,
+        );
+
+        assert!(
+            !graph.via_edges.contains_key(&(0, 0)),
+            "blacklisted endpoint should not get a phantom via transition"
+        );
     }
 }

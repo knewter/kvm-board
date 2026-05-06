@@ -15,12 +15,13 @@ use pcb_placer::constraints::apply_constraints;
 use pcb_placer::legalize::{clearance_nudge, legalize, sa_refine};
 use pcb_placer::optimizer::place_with_inflation;
 use pcb_router::router::{
-    apply_direct_patch_hints_exact_gated_with_physical_layers, apply_guided_patch_hints,
-    apply_net_component_patch_hints_excluding_with_physical_layers, drop_orphan_via_hints,
-    drop_short_hint_tracks, drop_short_hint_vias, is_power_net, route_design_v2_with_debug,
-    BlockerOracle, DirectPatchHint, EscapeSiteAvoidHint, GuidedRescueHint, GuidedRescueTargetKind,
-    NetComponentPatchCandidateKey, NetComponentPatchHint, OrphanCleanupHint, RoutingConfig,
-    RoutingEventKind, RoutingEventRecord, RoutingResult, ShortRepairHint,
+    apply_direct_patch_hints_exact_gated_with_physical_layers_and_ignored_failures,
+    apply_guided_patch_hints, apply_net_component_patch_hints_excluding_with_physical_layers,
+    drop_orphan_via_hints, drop_short_hint_tracks, drop_short_hint_vias, is_power_net,
+    route_design_v2_with_debug, BlockerOracle, DirectPatchHint, EscapeSiteAvoidHint,
+    GuidedRescueHint, GuidedRescueTargetKind, NetComponentPatchCandidateKey, NetComponentPatchHint,
+    OrphanCleanupHint, RoutingConfig, RoutingEventKind, RoutingEventRecord, RoutingResult,
+    ShortRepairHint,
 };
 
 use crate::feedback::{
@@ -55,6 +56,20 @@ fn physical_copper_layers_for_design(
                 .collect()
         })
         .unwrap_or_else(|| routing_config.stackup.layer_names.clone())
+}
+
+fn plane_nets_for_design(design: &DesignGraph) -> HashSet<String> {
+    design
+        .board
+        .stackup
+        .as_ref()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| entry.split_once(':').map(|(_, net)| net.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 // Per-round stage-time accumulators. We use a thread-local because the
@@ -198,6 +213,8 @@ pub struct RoundResult {
     pub score: f64,
     pub elapsed_ms: u128,
     pub stages: StageTimings,
+    pub legalization_ok: bool,
+    pub legalization_issues: Vec<String>,
 }
 
 /// Result of the full pipeline run.
@@ -1263,6 +1280,7 @@ fn run_iterative_direct_unconnected_patch(
         .unwrap_or(8usize)
         .max(1);
     let physical_copper_layers = physical_copper_layers_for_design(design, routing_config);
+    let ignored_failure_nets = plane_nets_for_design(design);
 
     for pass in 0..max_passes {
         let current_direct_hints = drc
@@ -1283,13 +1301,15 @@ fn run_iterative_direct_unconnected_patch(
         );
         let pre_direct_result = routing_result.clone();
         let mut direct_result = routing_result.clone();
-        let applied = apply_direct_patch_hints_exact_gated_with_physical_layers(
-            &mut direct_result,
-            &current_direct_hints,
-            pad_positions,
-            routing_config,
-            Some(&physical_copper_layers),
-        );
+        let applied =
+            apply_direct_patch_hints_exact_gated_with_physical_layers_and_ignored_failures(
+                &mut direct_result,
+                &current_direct_hints,
+                pad_positions,
+                routing_config,
+                Some(&physical_copper_layers),
+                &ignored_failure_nets,
+            );
         if applied == 0 {
             eprintln!("  {label} direct unconnected patch: no bridges produced");
             break;
@@ -2212,6 +2232,15 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             "  legalization: ok={}, displacement={:.2}mm",
             legal_result.ok, legal_result.total_displacement
         );
+        if !legal_result.ok {
+            eprintln!(
+                "  legalization failed with {} unresolved issue(s):",
+                legal_result.issues.len()
+            );
+            for issue in legal_result.issues.iter().take(12) {
+                eprintln!("    - {issue}");
+            }
+        }
 
         progress_steps.push(serde_json::json!({
             "name": format!("R{} Legalization", round),
@@ -2222,6 +2251,36 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             "details": { "displacement_mm": legal_result.total_displacement }
         }));
         write_progress(&site_pcb, &progress_steps, "running", None, None, None);
+
+        if !legal_result.ok {
+            let elapsed = round_start.elapsed().as_millis();
+            let score = 1_000_000.0 + legal_result.issues.len() as f64;
+            round_results.push(RoundResult {
+                round,
+                routes_ok: 0,
+                routes_failed: placer_input.netlist.nets.len(),
+                vias: 0,
+                drc: None,
+                score,
+                elapsed_ms: elapsed,
+                stages: stage_snapshot(),
+                legalization_ok: false,
+                legalization_issues: legal_result.issues.clone(),
+            });
+            best_round = round;
+            best_score = score;
+            eprintln!(
+                "  round {} aborted before routing: illegal placement (score {:.1})",
+                round + 1,
+                score,
+            );
+            return PipelineResult {
+                rounds: round_results,
+                best_round,
+                best_score,
+                output_path: config.output_path.clone(),
+            };
+        }
 
         // 2b. SA refinement: swap-based annealing to reduce HPWL
         eprintln!("  SA refinement (5000 swap iterations)...");
@@ -2240,6 +2299,14 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         // while retaining the optimized along-edge coordinate.
         if !constraint_set.edge_constraints.is_empty() || !constraint_set.module_pairs.is_empty() {
             apply_constraints(&mut placer_output, &placer_input, &constraint_set);
+            let edge_nudge_d = clearance_nudge(&mut placer_output, &placer_input, 0.25, 20);
+            if edge_nudge_d > 0.01 {
+                eprintln!(
+                    "  post-edge clearance nudge: {:.2}mm displacement",
+                    edge_nudge_d
+                );
+                apply_constraints(&mut placer_output, &placer_input, &constraint_set);
+            }
         }
 
         // 3. Apply fixed rotations from edge constraints, then apply placement
@@ -3455,6 +3522,8 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
             score,
             elapsed_ms: elapsed,
             stages: stage_snapshot(),
+            legalization_ok: true,
+            legalization_issues: Vec::new(),
         });
     }
 

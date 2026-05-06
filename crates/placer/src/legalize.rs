@@ -6,6 +6,32 @@
 
 use crate::types::{Component, PlacerInput, PlacerOutput, RotationConstraint};
 
+#[derive(Debug, Clone, Copy)]
+struct Aabb {
+    cx: f64,
+    cy: f64,
+    hx: f64,
+    hy: f64,
+}
+
+impl Aabb {
+    fn left(self) -> f64 {
+        self.cx - self.hx
+    }
+
+    fn right(self) -> f64 {
+        self.cx + self.hx
+    }
+
+    fn top(self) -> f64 {
+        self.cy - self.hy
+    }
+
+    fn bottom(self) -> f64 {
+        self.cy + self.hy
+    }
+}
+
 /// World-space AABB half-extents of a component, accounting for its
 /// `rotation_constraint`. For `Fixed(angle)` rotations the AABB grows
 /// in both axes per `(|cos|·w + |sin|·h)/2`; at 45° on a square it's
@@ -41,12 +67,60 @@ pub(crate) fn rotated_half_extents(comp: &Component) -> (f64, f64) {
     (hx, hy)
 }
 
+fn rotation_degrees(comp: &Component) -> f64 {
+    match comp.rotation_constraint {
+        RotationConstraint::Fixed(angle) => angle,
+        _ => 0.0,
+    }
+}
+
+fn rotated_origin_offset(offset: (f64, f64), rot_deg: f64) -> (f64, f64) {
+    if rot_deg.abs() < 1e-9 {
+        return offset;
+    }
+    let r = rot_deg.to_radians();
+    let c = r.cos();
+    let s = r.sin();
+    // KiCad footprint local coordinates use screen-style positive-Y-down
+    // rotation. This matches pcb_io.rs edge packing and final placement.
+    (offset.0 * c + offset.1 * s, -offset.0 * s + offset.1 * c)
+}
+
+fn component_origin_offset(input: &PlacerInput, idx: usize) -> (f64, f64) {
+    input
+        .component_origin_offsets
+        .get(idx)
+        .copied()
+        .unwrap_or((0.0, 0.0))
+}
+
+fn component_aabb(input: &PlacerInput, positions: &[(f64, f64)], idx: usize) -> Aabb {
+    let comp = &input.components[idx];
+    let (x, y) = positions[idx];
+    let (hx, hy) = rotated_half_extents(comp);
+    let offset = rotated_origin_offset(component_origin_offset(input, idx), rotation_degrees(comp));
+    Aabb {
+        cx: x + offset.0,
+        cy: y + offset.1,
+        hx,
+        hy,
+    }
+}
+
+fn aabbs_overlap_with_margin(a: Aabb, b: Aabb, margin: f64) -> bool {
+    a.left() < b.right() + margin
+        && a.right() > b.left() - margin
+        && a.top() < b.bottom() + margin
+        && a.bottom() > b.top() - margin
+}
+
 /// Result of a legalization pass.
 #[derive(Debug, Clone)]
 pub struct LegalizeResult {
     pub ok: bool,
     pub iterations: usize,
     pub total_displacement: f64,
+    pub issues: Vec<String>,
 }
 
 /// Extra separation beyond exact contact (mm).
@@ -59,25 +133,18 @@ const NUDGE: f64 = 1.5;
 
 /// Find all overlapping pairs by O(n^2) AABB test.
 /// Returns indices (i, j) with i < j.
-fn find_overlaps(positions: &[(f64, f64)], components: &[Component]) -> Vec<(usize, usize)> {
+fn find_overlaps(positions: &[(f64, f64)], input: &PlacerInput) -> Vec<(usize, usize)> {
     let n = positions.len();
     let mut pairs = Vec::new();
     for i in 0..n {
-        let (ax, ay) = positions[i];
-        let (a_hx, a_hy) = rotated_half_extents(&components[i]);
+        let a = component_aabb(input, positions, i);
         for j in (i + 1)..n {
-            let (bx, by) = positions[j];
-            let (b_hx, b_hy) = rotated_half_extents(&components[j]);
-            // AABB centered at position
-            let a_left = ax - a_hx;
-            let a_right = ax + a_hx;
-            let a_top = ay - a_hy;
-            let a_bottom = ay + a_hy;
-            let b_left = bx - b_hx;
-            let b_right = bx + b_hx;
-            let b_top = by - b_hy;
-            let b_bottom = by + b_hy;
-            if a_left < b_right && a_right > b_left && a_top < b_bottom && a_bottom > b_top {
+            let b = component_aabb(input, positions, j);
+            if a.left() < b.right()
+                && a.right() > b.left()
+                && a.top() < b.bottom()
+                && a.bottom() > b.top()
+            {
                 pairs.push((i, j));
             }
         }
@@ -85,38 +152,109 @@ fn find_overlaps(positions: &[(f64, f64)], components: &[Component]) -> Vec<(usi
     pairs
 }
 
-/// Push two overlapping components apart along the minimum-overlap axis.
-/// Returns displacement applied.
-fn push_apart(
+fn overlap_amount(
+    positions: &[(f64, f64)],
+    input: &PlacerInput,
     i: usize,
     j: usize,
-    positions: &mut [(f64, f64)],
-    components: &[Component],
-    board_w: f64,
-    board_h: f64,
-) -> f64 {
+) -> Option<(f64, f64)> {
+    let a = component_aabb(input, positions, i);
+    let b = component_aabb(input, positions, j);
+    let ox = (a.hx + b.hx) - (b.cx - a.cx).abs();
+    let oy = (a.hy + b.hy) - (b.cy - a.cy).abs();
+    if ox > 0.0 && oy > 0.0 {
+        Some((ox, oy))
+    } else {
+        None
+    }
+}
+
+fn collect_legalize_issues(
+    positions: &[(f64, f64)],
+    input: &PlacerInput,
+    limit: usize,
+) -> Vec<String> {
+    let mut issues = Vec::new();
+    for (i, j) in find_overlaps(positions, input) {
+        if issues.len() >= limit {
+            break;
+        }
+        let Some((ox, oy)) = overlap_amount(positions, input, i, j) else {
+            continue;
+        };
+        let (ax, ay) = positions[i];
+        let (bx, by) = positions[j];
+        issues.push(format!(
+            "overlap {}{} @ ({:.2},{:.2}) vs {}{} @ ({:.2},{:.2}): ox={:.2} oy={:.2}",
+            input.components[i].ref_name,
+            if input.components[i].fixed {
+                "[fixed]"
+            } else {
+                ""
+            },
+            ax,
+            ay,
+            input.components[j].ref_name,
+            if input.components[j].fixed {
+                "[fixed]"
+            } else {
+                ""
+            },
+            bx,
+            by,
+            ox,
+            oy,
+        ));
+    }
+
+    'outer: for (i, comp) in input.components.iter().enumerate() {
+        if comp.fixed {
+            continue;
+        }
+        let aabb = component_aabb(input, positions, i);
+        for (zone_idx, zone) in input.exclusion_zones.iter().enumerate() {
+            let ox = (aabb.right().min(zone.x + zone.w) - aabb.left().max(zone.x)).max(0.0);
+            let oy = (aabb.bottom().min(zone.y + zone.h) - aabb.top().max(zone.y)).max(0.0);
+            if ox > 0.0 && oy > 0.0 {
+                if issues.len() >= limit {
+                    break 'outer;
+                }
+                issues.push(format!(
+                    "exclusion {} @ ({:.2},{:.2}) vs zone#{} ({:.2},{:.2}) {:.2}x{:.2}: ox={:.2} oy={:.2}",
+                    comp.ref_name, positions[i].0, positions[i].1, zone_idx, zone.x, zone.y, zone.w, zone.h, ox, oy,
+                ));
+            }
+        }
+    }
+    issues
+}
+
+/// Push two overlapping components apart along the minimum-overlap axis.
+/// Returns displacement applied.
+fn push_apart(i: usize, j: usize, positions: &mut [(f64, f64)], input: &PlacerInput) -> f64 {
     let (ax, ay) = positions[i];
     let (bx, by) = positions[j];
-    let (a_hx, a_hy) = rotated_half_extents(&components[i]);
-    let (b_hx, b_hy) = rotated_half_extents(&components[j]);
-    // Legacy unrotated dimensions kept for clamp_x/clamp_y board-bounds
-    // checks below — those clamp the component's AABB to the board edge,
-    // and using the rotated half-extents is the correct world-space test.
-    let aw = a_hx * 2.0;
-    let ah = a_hy * 2.0;
-    let bw = b_hx * 2.0;
-    let bh = b_hy * 2.0;
+    let a = component_aabb(input, positions, i);
+    let b = component_aabb(input, positions, j);
+    let a_off = rotated_origin_offset(
+        component_origin_offset(input, i),
+        rotation_degrees(&input.components[i]),
+    );
+    let b_off = rotated_origin_offset(
+        component_origin_offset(input, j),
+        rotation_degrees(&input.components[j]),
+    );
 
     // Overlap amounts on each axis (center-based AABB, rotation-aware)
-    let ox = (a_hx + b_hx) - (bx - ax).abs();
-    let oy = (a_hy + b_hy) - (by - ay).abs();
+    let ox = (a.hx + b.hx) - (b.cx - a.cx).abs();
+    let oy = (a.hy + b.hy) - (b.cy - a.cy).abs();
 
     if ox <= 0.0 || oy <= 0.0 {
         return 0.0; // no actual overlap
     }
 
-    let a_fixed = components[i].fixed;
-    let b_fixed = components[j].fixed;
+    let a_fixed = input.components[i].fixed;
+    let b_fixed = input.components[j].fixed;
     if a_fixed && b_fixed {
         return 0.0;
     }
@@ -126,26 +264,26 @@ fn push_apart(
     let displacement = if ox <= oy {
         // Push on X axis
         if a_fixed {
-            let dir = if bx >= ax { 1.0 } else { -1.0 };
-            let new_bx = clamp_x(bx + dir * total_shift, bw, board_w);
+            let dir = if b.cx >= a.cx { 1.0 } else { -1.0 };
+            let new_bx = clamp_origin_x(bx + dir * total_shift, b.hx, b_off.0, input.board_width);
             positions[j].0 = new_bx;
             (new_bx - bx).abs()
         } else if b_fixed {
-            let dir = if ax <= bx { -1.0 } else { 1.0 };
-            let new_ax = clamp_x(ax + dir * total_shift, aw, board_w);
+            let dir = if a.cx <= b.cx { -1.0 } else { 1.0 };
+            let new_ax = clamp_origin_x(ax + dir * total_shift, a.hx, a_off.0, input.board_width);
             positions[i].0 = new_ax;
             (new_ax - ax).abs()
         } else {
             let half = total_shift / 2.0;
-            let (new_ax, new_bx) = if ax < bx {
+            let (new_ax, new_bx) = if a.cx < b.cx {
                 (
-                    clamp_x(ax - half, aw, board_w),
-                    clamp_x(bx + half, bw, board_w),
+                    clamp_origin_x(ax - half, a.hx, a_off.0, input.board_width),
+                    clamp_origin_x(bx + half, b.hx, b_off.0, input.board_width),
                 )
             } else {
                 (
-                    clamp_x(ax + half, aw, board_w),
-                    clamp_x(bx - half, bw, board_w),
+                    clamp_origin_x(ax + half, a.hx, a_off.0, input.board_width),
+                    clamp_origin_x(bx - half, b.hx, b_off.0, input.board_width),
                 )
             };
             positions[i].0 = new_ax;
@@ -155,26 +293,26 @@ fn push_apart(
     } else {
         // Push on Y axis
         if a_fixed {
-            let dir = if by >= ay { 1.0 } else { -1.0 };
-            let new_by = clamp_y(by + dir * total_shift, bh, board_h);
+            let dir = if b.cy >= a.cy { 1.0 } else { -1.0 };
+            let new_by = clamp_origin_y(by + dir * total_shift, b.hy, b_off.1, input.board_height);
             positions[j].1 = new_by;
             (new_by - by).abs()
         } else if b_fixed {
-            let dir = if ay <= by { -1.0 } else { 1.0 };
-            let new_ay = clamp_y(ay + dir * total_shift, ah, board_h);
+            let dir = if a.cy <= b.cy { -1.0 } else { 1.0 };
+            let new_ay = clamp_origin_y(ay + dir * total_shift, a.hy, a_off.1, input.board_height);
             positions[i].1 = new_ay;
             (new_ay - ay).abs()
         } else {
             let half = total_shift / 2.0;
-            let (new_ay, new_by) = if ay < by {
+            let (new_ay, new_by) = if a.cy < b.cy {
                 (
-                    clamp_y(ay - half, ah, board_h),
-                    clamp_y(by + half, bh, board_h),
+                    clamp_origin_y(ay - half, a.hy, a_off.1, input.board_height),
+                    clamp_origin_y(by + half, b.hy, b_off.1, input.board_height),
                 )
             } else {
                 (
-                    clamp_y(ay + half, ah, board_h),
-                    clamp_y(by - half, bh, board_h),
+                    clamp_origin_y(ay + half, a.hy, a_off.1, input.board_height),
+                    clamp_origin_y(by - half, b.hy, b_off.1, input.board_height),
                 )
             };
             positions[i].1 = new_ay;
@@ -186,33 +324,38 @@ fn push_apart(
     displacement
 }
 
-/// Clamp center X so the component stays within [0, board_w].
 #[inline]
-fn clamp_x(cx: f64, w: f64, board_w: f64) -> f64 {
-    cx.max(w / 2.0).min(board_w - w / 2.0)
+fn clamp_origin_x(origin_x: f64, hx: f64, origin_to_center_x: f64, board_w: f64) -> f64 {
+    let min = hx - origin_to_center_x;
+    let max = board_w - hx - origin_to_center_x;
+    if min <= max {
+        origin_x.clamp(min, max)
+    } else {
+        (min + max) * 0.5
+    }
 }
 
-/// Clamp center Y so the component stays within [0, board_h].
 #[inline]
-fn clamp_y(cy: f64, h: f64, board_h: f64) -> f64 {
-    cy.max(h / 2.0).min(board_h - h / 2.0)
+fn clamp_origin_y(origin_y: f64, hy: f64, origin_to_center_y: f64, board_h: f64) -> f64 {
+    let min = hy - origin_to_center_y;
+    let max = board_h - hy - origin_to_center_y;
+    if min <= max {
+        origin_y.clamp(min, max)
+    } else {
+        (min + max) * 0.5
+    }
 }
 
 /// Check if any movable component overlaps an exclusion zone.
-fn has_exclusion_zone_violation(
-    positions: &[(f64, f64)],
-    components: &[Component],
-    exclusion_zones: &[crate::types::Rect],
-) -> bool {
-    for (i, comp) in components.iter().enumerate() {
+fn has_exclusion_zone_violation(positions: &[(f64, f64)], input: &PlacerInput) -> bool {
+    for (i, comp) in input.components.iter().enumerate() {
         if comp.fixed {
             continue;
         }
-        let (cx, cy) = positions[i];
-        let (hw, hh) = rotated_half_extents(comp);
-        for zone in exclusion_zones {
-            let ox = ((cx + hw).min(zone.x + zone.w) - (cx - hw).max(zone.x)).max(0.0);
-            let oy = ((cy + hh).min(zone.y + zone.h) - (cy - hh).max(zone.y)).max(0.0);
+        let aabb = component_aabb(input, positions, i);
+        for zone in &input.exclusion_zones {
+            let ox = (aabb.right().min(zone.x + zone.w) - aabb.left().max(zone.x)).max(0.0);
+            let oy = (aabb.bottom().min(zone.y + zone.h) - aabb.top().max(zone.y)).max(0.0);
             if ox > 0.0 && oy > 0.0 {
                 return true;
             }
@@ -229,38 +372,45 @@ fn enforce_exclusion_zones(output: &mut PlacerOutput, input: &PlacerInput) -> f6
         if input.components[i].fixed {
             continue;
         }
-        let (cx, cy) = output.positions[i];
-        let hw = input.components[i].width / 2.0;
-        let hh = input.components[i].height / 2.0;
+        let aabb = component_aabb(input, &output.positions, i);
+        let origin_offset = rotated_origin_offset(
+            component_origin_offset(input, i),
+            rotation_degrees(&input.components[i]),
+        );
 
         for zone in &input.exclusion_zones {
-            let comp_left = cx - hw;
-            let comp_right = cx + hw;
-            let comp_top = cy - hh;
-            let comp_bottom = cy + hh;
-
             let zone_right = zone.x + zone.w;
             let zone_bottom = zone.y + zone.h;
 
-            let ox = (comp_right.min(zone_right) - comp_left.max(zone.x)).max(0.0);
-            let oy = (comp_bottom.min(zone_bottom) - comp_top.max(zone.y)).max(0.0);
+            let ox = (aabb.right().min(zone_right) - aabb.left().max(zone.x)).max(0.0);
+            let oy = (aabb.bottom().min(zone_bottom) - aabb.top().max(zone.y)).max(0.0);
 
             if ox > 0.0 && oy > 0.0 {
                 if ox <= oy {
-                    if cx < zone.x + zone.w / 2.0 {
-                        output.positions[i].0 = zone.x - hw - NUDGE;
+                    if aabb.cx < zone.x + zone.w / 2.0 {
+                        output.positions[i].0 = zone.x - aabb.hx - origin_offset.0 - NUDGE;
                     } else {
-                        output.positions[i].0 = zone_right + hw + NUDGE;
+                        output.positions[i].0 = zone_right + aabb.hx - origin_offset.0 + NUDGE;
                     }
                 } else {
-                    if cy < zone.y + zone.h / 2.0 {
-                        output.positions[i].1 = zone.y - hh - NUDGE;
+                    if aabb.cy < zone.y + zone.h / 2.0 {
+                        output.positions[i].1 = zone.y - aabb.hy - origin_offset.1 - NUDGE;
                     } else {
-                        output.positions[i].1 = zone_bottom + hh + NUDGE;
+                        output.positions[i].1 = zone_bottom + aabb.hy - origin_offset.1 + NUDGE;
                     }
                 }
-                output.positions[i].0 = output.positions[i].0.clamp(hw, input.board_width - hw);
-                output.positions[i].1 = output.positions[i].1.clamp(hh, input.board_height - hh);
+                output.positions[i].0 = clamp_origin_x(
+                    output.positions[i].0,
+                    aabb.hx,
+                    origin_offset.0,
+                    input.board_width,
+                );
+                output.positions[i].1 = clamp_origin_y(
+                    output.positions[i].1,
+                    aabb.hy,
+                    origin_offset.1,
+                    input.board_height,
+                );
                 disp += ox.min(oy) + NUDGE;
             }
         }
@@ -281,41 +431,31 @@ pub fn legalize(
     let mut total_displacement = 0.0;
 
     // Fast path: no overlaps AND no exclusion zone violations
-    let overlaps = find_overlaps(&output.positions, &input.components);
-    let has_ez =
-        has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+    let overlaps = find_overlaps(&output.positions, input);
+    let has_ez = has_exclusion_zone_violation(&output.positions, input);
     if overlaps.is_empty() && !has_ez {
         return LegalizeResult {
             ok: true,
             iterations: 0,
             total_displacement: 0.0,
+            issues: Vec::new(),
         };
     }
 
     for iteration in 1..=max_iterations {
-        let overlaps = find_overlaps(&output.positions, &input.components);
-        let has_ez = has_exclusion_zone_violation(
-            &output.positions,
-            &input.components,
-            &input.exclusion_zones,
-        );
+        let overlaps = find_overlaps(&output.positions, input);
+        let has_ez = has_exclusion_zone_violation(&output.positions, input);
         if overlaps.is_empty() && !has_ez {
             return LegalizeResult {
                 ok: true,
                 iterations: iteration - 1,
                 total_displacement,
+                issues: Vec::new(),
             };
         }
 
         for (i, j) in &overlaps {
-            total_displacement += push_apart(
-                *i,
-                *j,
-                &mut output.positions,
-                &input.components,
-                input.board_width,
-                input.board_height,
-            );
+            total_displacement += push_apart(*i, *j, &mut output.positions, input);
         }
 
         // Exclusion zone enforcement: push movable components out of zones.
@@ -323,13 +463,19 @@ pub fn legalize(
     }
 
     // Check final state
-    let overlaps = find_overlaps(&output.positions, &input.components);
-    let has_ez =
-        has_exclusion_zone_violation(&output.positions, &input.components, &input.exclusion_zones);
+    let overlaps = find_overlaps(&output.positions, input);
+    let has_ez = has_exclusion_zone_violation(&output.positions, input);
+    let ok = overlaps.is_empty() && !has_ez;
+    let issues = if ok {
+        Vec::new()
+    } else {
+        collect_legalize_issues(&output.positions, input, 32)
+    };
     LegalizeResult {
-        ok: overlaps.is_empty() && !has_ez,
+        ok,
         iterations: max_iterations,
         total_displacement,
+        issues,
     }
 }
 
@@ -354,16 +500,22 @@ pub fn clearance_nudge(
         let mut any_nudge = false;
         for i in 0..n {
             let (ax, ay) = output.positions[i];
-            let aw = input.components[i].width;
-            let ah = input.components[i].height;
+            let a = component_aabb(input, &output.positions, i);
+            let a_off = rotated_origin_offset(
+                component_origin_offset(input, i),
+                rotation_degrees(&input.components[i]),
+            );
             for j in (i + 1)..n {
                 let (bx, by) = output.positions[j];
-                let bw = input.components[j].width;
-                let bh = input.components[j].height;
-                let dx = (bx - ax).abs();
-                let dy = (by - ay).abs();
-                let gap_x = dx - (aw + bw) / 2.0;
-                let gap_y = dy - (ah + bh) / 2.0;
+                let b = component_aabb(input, &output.positions, j);
+                let b_off = rotated_origin_offset(
+                    component_origin_offset(input, j),
+                    rotation_degrees(&input.components[j]),
+                );
+                let dx = (b.cx - a.cx).abs();
+                let dy = (b.cy - a.cy).abs();
+                let gap_x = dx - (a.hx + b.hx);
+                let gap_y = dy - (a.hy + b.hy);
                 if gap_x >= min_clearance || gap_y >= min_clearance {
                     continue;
                 }
@@ -381,37 +533,45 @@ pub fn clearance_nudge(
                 let push_x = deficit_x < deficit_y;
                 let shift = deficit;
                 if push_x {
-                    let dir = if bx >= ax { 1.0 } else { -1.0 };
+                    let dir = if b.cx >= a.cx { 1.0 } else { -1.0 };
                     if a_fixed {
-                        let new_bx = clamp_x(bx + dir * shift, bw, input.board_width);
+                        let new_bx =
+                            clamp_origin_x(bx + dir * shift, b.hx, b_off.0, input.board_width);
                         total_displacement += (new_bx - bx).abs();
                         output.positions[j].0 = new_bx;
                     } else if b_fixed {
-                        let new_ax = clamp_x(ax - dir * shift, aw, input.board_width);
+                        let new_ax =
+                            clamp_origin_x(ax - dir * shift, a.hx, a_off.0, input.board_width);
                         total_displacement += (new_ax - ax).abs();
                         output.positions[i].0 = new_ax;
                     } else {
                         let half = shift * 0.5;
-                        let new_ax = clamp_x(ax - dir * half, aw, input.board_width);
-                        let new_bx = clamp_x(bx + dir * half, bw, input.board_width);
+                        let new_ax =
+                            clamp_origin_x(ax - dir * half, a.hx, a_off.0, input.board_width);
+                        let new_bx =
+                            clamp_origin_x(bx + dir * half, b.hx, b_off.0, input.board_width);
                         total_displacement += (new_ax - ax).abs() + (new_bx - bx).abs();
                         output.positions[i].0 = new_ax;
                         output.positions[j].0 = new_bx;
                     }
                 } else {
-                    let dir = if by >= ay { 1.0 } else { -1.0 };
+                    let dir = if b.cy >= a.cy { 1.0 } else { -1.0 };
                     if a_fixed {
-                        let new_by = clamp_y(by + dir * shift, bh, input.board_height);
+                        let new_by =
+                            clamp_origin_y(by + dir * shift, b.hy, b_off.1, input.board_height);
                         total_displacement += (new_by - by).abs();
                         output.positions[j].1 = new_by;
                     } else if b_fixed {
-                        let new_ay = clamp_y(ay - dir * shift, ah, input.board_height);
+                        let new_ay =
+                            clamp_origin_y(ay - dir * shift, a.hy, a_off.1, input.board_height);
                         total_displacement += (new_ay - ay).abs();
                         output.positions[i].1 = new_ay;
                     } else {
                         let half = shift * 0.5;
-                        let new_ay = clamp_y(ay - dir * half, ah, input.board_height);
-                        let new_by = clamp_y(by + dir * half, bh, input.board_height);
+                        let new_ay =
+                            clamp_origin_y(ay - dir * half, a.hy, a_off.1, input.board_height);
+                        let new_by =
+                            clamp_origin_y(by + dir * half, b.hy, b_off.1, input.board_height);
                         total_displacement += (new_ay - ay).abs() + (new_by - by).abs();
                         output.positions[i].1 = new_ay;
                         output.positions[j].1 = new_by;
@@ -519,24 +679,20 @@ pub fn sa_refine(output: &mut PlacerOutput, input: &PlacerInput, iterations: usi
 
         // Check that the swapped components don't overlap with neighbors
         // (since sizes may differ slightly, overlap is possible after swap)
-        let overlap_a = input.components.iter().enumerate().any(|(j, cj)| {
+        let a_aabb = component_aabb(input, &output.positions, a);
+        let b_aabb = component_aabb(input, &output.positions, b);
+        let overlap_a = input.components.iter().enumerate().any(|(j, _cj)| {
             if j == a {
                 return false;
             }
-            let (xj, yj) = output.positions[j];
-            let (xa, ya) = output.positions[a];
-            (xa - xj).abs() < (wa + cj.width) / 2.0 + 0.3
-                && (ya - yj).abs() < (ha + cj.height) / 2.0 + 0.3
+            aabbs_overlap_with_margin(a_aabb, component_aabb(input, &output.positions, j), 0.3)
         });
         let overlap_b = !overlap_a
-            && input.components.iter().enumerate().any(|(j, cj)| {
+            && input.components.iter().enumerate().any(|(j, _cj)| {
                 if j == b || j == a {
                     return false;
                 }
-                let (xj, yj) = output.positions[j];
-                let (xb, yb) = output.positions[b];
-                (xb - xj).abs() < (wb + cj.width) / 2.0 + 0.3
-                    && (yb - yj).abs() < (hb + cj.height) / 2.0 + 0.3
+                aabbs_overlap_with_margin(b_aabb, component_aabb(input, &output.positions, j), 0.3)
             });
 
         if overlap_a || overlap_b {
@@ -594,7 +750,9 @@ mod tests {
             exclusion_zones: vec![],
             bga_indices: vec![],
             bga_radii: vec![],
+            component_origin_offsets: vec![],
             initial_positions: None,
+            position_anchors: vec![],
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,
@@ -639,7 +797,9 @@ mod tests {
             }],
             bga_indices: vec![],
             bga_radii: vec![],
+            component_origin_offsets: vec![],
             initial_positions: None,
+            position_anchors: vec![],
             net_weights: None,
             rotation_hints: std::collections::HashMap::new(),
             routing_failure_heatmap: None,

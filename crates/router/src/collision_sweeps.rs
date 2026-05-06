@@ -537,8 +537,10 @@ pub(crate) fn sweep_trace_pad_collisions_with_pad_margin(
                 {
                     continue;
                 }
-                let threshold_x = phw + half_w + DRU_MIN_CLEARANCE + pad_model_margin;
-                let threshold_y = phh + half_w + DRU_MIN_CLEARANCE + pad_model_margin;
+                let pad_clearance =
+                    crate::obstacles::pth_trace_pad_clearance(DRU_MIN_CLEARANCE, pad_net_raw);
+                let threshold_x = phw + half_w + pad_clearance + pad_model_margin;
+                let threshold_y = phh + half_w + pad_clearance + pad_model_margin;
                 for w in route.points.windows(2) {
                     let (ax, ay) = w[0];
                     let (bx, by) = w[1];
@@ -950,8 +952,9 @@ pub(crate) fn route_hits_foreign_pad(
             {
                 continue;
             }
-            let threshold_x = phw + half_w + clearance;
-            let threshold_y = phh + half_w + clearance;
+            let pad_clearance = crate::obstacles::pth_trace_pad_clearance(clearance, pad_net_raw);
+            let threshold_x = phw + half_w + pad_clearance;
+            let threshold_y = phh + half_w + pad_clearance;
             for window in route.points.windows(2) {
                 let (ax, ay) = window[0];
                 let (bx, by) = window[1];

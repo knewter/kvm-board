@@ -532,6 +532,13 @@ struct DirectPatchRejectedCandidateKey {
     vias: Vec<DirectPatchViaKey>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct DirectPatchRejectedEcoKey {
+    candidate: DirectPatchRejectedCandidateKey,
+    blockers: Vec<String>,
+    clearance_um: i64,
+}
+
 fn direct_patch_quantized_mm(value: f64) -> i64 {
     const QUANT_MM: f64 = 0.001;
     (value / QUANT_MM).round() as i64
@@ -589,6 +596,21 @@ fn direct_patch_candidate_rejection_key(
         net_name: net_name.to_string(),
         routes,
         vias,
+    }
+}
+
+fn direct_patch_rejected_eco_key(
+    candidate_key: DirectPatchRejectedCandidateKey,
+    blockers: &[String],
+    patch_clearance: f64,
+) -> DirectPatchRejectedEcoKey {
+    let mut blockers = blockers.to_vec();
+    blockers.sort();
+    blockers.dedup();
+    DirectPatchRejectedEcoKey {
+        candidate: candidate_key,
+        blockers,
+        clearance_um: direct_patch_quantized_mm(patch_clearance),
     }
 }
 
@@ -1018,7 +1040,15 @@ pub fn apply_direct_patch_hints(
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
     config: &RoutingConfig,
 ) -> usize {
-    apply_direct_patch_hints_with_options(result, hints, pad_pos, config, None, false)
+    apply_direct_patch_hints_with_options(
+        result,
+        hints,
+        pad_pos,
+        config,
+        None,
+        false,
+        &std::collections::HashSet::new(),
+    )
 }
 
 pub fn apply_direct_patch_hints_with_physical_layers(
@@ -1028,7 +1058,15 @@ pub fn apply_direct_patch_hints_with_physical_layers(
     config: &RoutingConfig,
     physical_layers: Option<&[String]>,
 ) -> usize {
-    apply_direct_patch_hints_with_options(result, hints, pad_pos, config, physical_layers, false)
+    apply_direct_patch_hints_with_options(
+        result,
+        hints,
+        pad_pos,
+        config,
+        physical_layers,
+        false,
+        &std::collections::HashSet::new(),
+    )
 }
 
 pub fn apply_direct_patch_hints_exact_gated_with_physical_layers(
@@ -1038,7 +1076,53 @@ pub fn apply_direct_patch_hints_exact_gated_with_physical_layers(
     config: &RoutingConfig,
     physical_layers: Option<&[String]>,
 ) -> usize {
-    apply_direct_patch_hints_with_options(result, hints, pad_pos, config, physical_layers, true)
+    apply_direct_patch_hints_with_options(
+        result,
+        hints,
+        pad_pos,
+        config,
+        physical_layers,
+        true,
+        &std::collections::HashSet::new(),
+    )
+}
+
+pub fn apply_direct_patch_hints_with_physical_layers_and_ignored_failures(
+    result: &mut RoutingResult,
+    hints: &[DirectPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    ignored_failure_nets: &std::collections::HashSet<String>,
+) -> usize {
+    apply_direct_patch_hints_with_options(
+        result,
+        hints,
+        pad_pos,
+        config,
+        physical_layers,
+        false,
+        ignored_failure_nets,
+    )
+}
+
+pub fn apply_direct_patch_hints_exact_gated_with_physical_layers_and_ignored_failures(
+    result: &mut RoutingResult,
+    hints: &[DirectPatchHint],
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    ignored_failure_nets: &std::collections::HashSet<String>,
+) -> usize {
+    apply_direct_patch_hints_with_options(
+        result,
+        hints,
+        pad_pos,
+        config,
+        physical_layers,
+        true,
+        ignored_failure_nets,
+    )
 }
 
 fn direct_patch_has_committed_geometry(result: &RoutingResult, net_name: &str) -> bool {
@@ -1052,6 +1136,13 @@ fn direct_patch_eco_max_blockers() -> usize {
         .and_then(|value| value.parse().ok())
         .unwrap_or_else(|| detailed_eco_max_blockers().max(6))
         .min(recursive_shove_max_candidates().max(1))
+}
+
+fn direct_patch_eco_failed_attempt_budget() -> usize {
+    std::env::var("KVM_DIRECT_PATCH_ECO_FAILED_ATTEMPT_BUDGET")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(8)
 }
 
 fn direct_patch_push_blocker(
@@ -1171,6 +1262,151 @@ fn direct_patch_candidate_still_blocked_by(
     }
 }
 
+fn direct_patch_diff_pair_partner(config: &RoutingConfig, net_name: &str) -> Option<String> {
+    config.diff_pairs.iter().find_map(|(p, n, _)| {
+        if p == net_name {
+            Some(n.clone())
+        } else if n == net_name {
+            Some(p.clone())
+        } else {
+            None
+        }
+    })
+}
+
+fn direct_patch_partner_pad_anchor(
+    partner_name: &str,
+    near: (f64, f64, u8),
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    exclude: Option<(f64, f64, u8)>,
+) -> Option<(f64, f64, u8)> {
+    let pads = pad_pos.get(partner_name)?;
+    let compatible_layer = |layer_start: u8, layer_end: u8| {
+        if near.2 >= layer_start.min(layer_end) && near.2 <= layer_start.max(layer_end) {
+            near.2
+        } else {
+            layer_start.min(layer_end)
+        }
+    };
+    pads.iter()
+        .filter_map(|(x, y, _w, _h, layer_start, layer_end, _rot)| {
+            let anchor = (*x, *y, compatible_layer(*layer_start, *layer_end));
+            if exclude.is_some_and(|excluded| {
+                guided_dist_2d((excluded.0, excluded.1), (anchor.0, anchor.1)) <= 0.001
+                    && excluded.2 == anchor.2
+            }) {
+                return None;
+            }
+            Some((
+                guided_dist_2d((near.0, near.1), (anchor.0, anchor.1)),
+                anchor,
+            ))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, anchor)| anchor)
+}
+
+fn direct_patch_partner_hint(
+    hint: &DirectPatchHint,
+    partner_name: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Option<DirectPatchHint> {
+    let a = direct_patch_partner_pad_anchor(partner_name, hint.a, pad_pos, None)?;
+    let b = direct_patch_partner_pad_anchor(partner_name, hint.b, pad_pos, Some(a))?;
+    if guided_dist_2d((a.0, a.1), (b.0, b.1)) <= 0.001 && a.2 == b.2 {
+        return None;
+    }
+    Some(DirectPatchHint {
+        net_name: partner_name.to_string(),
+        a_ref: format!("pair@{}", hint.a_ref),
+        a_pad: hint.a_pad.clone(),
+        a,
+        b_ref: format!("pair@{}", hint.b_ref),
+        b_pad: hint.b_pad.clone(),
+        b,
+        max_distance_mm: hint.max_distance_mm,
+    })
+}
+
+fn direct_patch_route_candidates_for_hint(
+    hint: &DirectPatchHint,
+    result: &RoutingResult,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    patch_clearance: f64,
+) -> Vec<DirectPatchRouteCandidate> {
+    let obstacles = build_rescue_obstacles_with_physical_layers(
+        &hint.net_name,
+        result,
+        pad_pos,
+        config,
+        patch_clearance,
+        physical_layers,
+    );
+    let mut candidates = Vec::new();
+
+    if hint.a.2 != hint.b.2 {
+        candidates.extend(existing_via_endpoint_candidates(
+            &hint.net_name,
+            hint.a,
+            hint.b,
+            result,
+            &obstacles,
+            config,
+            patch_clearance,
+        ));
+        candidates.extend(offset_layer_stitch_candidates(
+            &hint.net_name,
+            hint.a,
+            hint.b,
+            &obstacles,
+            config,
+            patch_clearance,
+        ));
+    }
+
+    if let Some((route3d, vias)) = route_one_net_3d(
+        &hint.net_name,
+        hint.a,
+        hint.b,
+        &obstacles,
+        &config.stackup,
+        &config.cost_model,
+        config.trace_width,
+        patch_clearance,
+    ) {
+        let mut net_routes = Vec::new();
+        let mut net_vias = Vec::new();
+        extend_route_results_from_route3d(
+            &hint.net_name,
+            &route3d,
+            &vias,
+            config,
+            &mut net_routes,
+            &mut net_vias,
+        );
+        if !net_routes.is_empty() || !net_vias.is_empty() {
+            candidates.push(DirectPatchRouteCandidate {
+                routes: net_routes,
+                vias: net_vias,
+                description: None,
+            });
+        }
+    }
+    candidates.extend(pad_edge_access_candidates(
+        &hint.net_name,
+        hint.a,
+        hint.b,
+        pad_pos,
+        &obstacles,
+        config,
+        patch_clearance,
+    ));
+
+    candidates
+}
+
 fn direct_patch_reroute_candidate_in_transaction(
     hint: &DirectPatchHint,
     txn: &RoutingResult,
@@ -1231,12 +1467,29 @@ fn direct_patch_transactional_eco(
     config: &RoutingConfig,
     physical_layers: Option<&[String]>,
     allow_proxy_conflict_increase: bool,
+    ignored_failure_nets: &std::collections::HashSet<String>,
 ) -> bool {
     let Some(initial_blocker) =
         validation_collision_blocker(rejection_reason, &hint.net_name, pad_pos)
     else {
         return false;
     };
+    if direct_patch_diff_pair_partner(config, &hint.net_name).as_deref()
+        == Some(initial_blocker.as_str())
+        && direct_patch_pair_transactional_eco(
+            result,
+            hint,
+            initial_blocker.as_str(),
+            patch_clearance,
+            pad_pos,
+            config,
+            physical_layers,
+            allow_proxy_conflict_increase,
+            ignored_failure_nets,
+        )
+    {
+        return true;
+    }
     let initial_blockers = [initial_blocker];
     direct_patch_transactional_eco_with_blockers(
         result,
@@ -1249,7 +1502,221 @@ fn direct_patch_transactional_eco(
         config,
         physical_layers,
         allow_proxy_conflict_increase,
+        ignored_failure_nets,
     )
+}
+
+fn direct_patch_pair_transactional_eco(
+    result: &mut RoutingResult,
+    hint: &DirectPatchHint,
+    partner_name: &str,
+    patch_clearance: f64,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    allow_proxy_conflict_increase: bool,
+    ignored_failure_nets: &std::collections::HashSet<String>,
+) -> bool {
+    let Some(partner_hint) = direct_patch_partner_hint(hint, partner_name, pad_pos) else {
+        return false;
+    };
+    let pre = result.clone();
+    let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+    let pre_effective_failed_count = pre
+        .failed
+        .iter()
+        .filter(|failed| !ignored_failure_nets.contains(*failed))
+        .count();
+    let pre_conflicts = routing_proxy_conflicts(&pre, config);
+    let pre_target_components =
+        build_net_patch_components(&hint.net_name, &pre, pad_pos, config).len();
+    let pre_partner_components =
+        build_net_patch_components(partner_name, &pre, pad_pos, config).len();
+    let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
+    let partner_previously_failed = pre_failed.contains(partner_name);
+
+    let mut base = pre.clone();
+    remove_net_geometry(&mut base, &hint.net_name);
+    remove_net_geometry(&mut base, partner_name);
+    base.failed
+        .retain(|failed| failed != &hint.net_name && failed != partner_name);
+    base.refresh_fragment_index(config);
+
+    let try_order = |first_hint: &DirectPatchHint,
+                     second_hint: &DirectPatchHint,
+                     result: &mut RoutingResult|
+     -> Option<RoutingResult> {
+        let first_candidates = direct_patch_route_candidates_for_hint(
+            first_hint,
+            &base,
+            pad_pos,
+            config,
+            physical_layers,
+            patch_clearance,
+        );
+        for first in first_candidates {
+            let mut txn = base.clone();
+            if rescue_geometry_validation_enabled()
+                && candidate_geometry_collision(&first.routes, &first.vias, &txn, config).is_some()
+            {
+                continue;
+            }
+            txn.routes.extend(first.routes);
+            txn.vias.extend(first.vias);
+            txn.failed.retain(|failed| failed != &first_hint.net_name);
+            txn.refresh_fragment_index(config);
+
+            let second_candidates = direct_patch_route_candidates_for_hint(
+                second_hint,
+                &txn,
+                pad_pos,
+                config,
+                physical_layers,
+                patch_clearance,
+            );
+            for second in second_candidates {
+                let mut pair_txn = txn.clone();
+                if rescue_geometry_validation_enabled()
+                    && candidate_geometry_collision(&second.routes, &second.vias, &pair_txn, config)
+                        .is_some()
+                {
+                    continue;
+                }
+                pair_txn.routes.extend(second.routes);
+                pair_txn.vias.extend(second.vias);
+                pair_txn
+                    .failed
+                    .retain(|failed| failed != &second_hint.net_name);
+                pair_txn.refresh_fragment_index(config);
+
+                sweep_via_track_collisions_with_physical_layers(
+                    &mut pair_txn,
+                    &config.stackup,
+                    physical_layers,
+                    "post-direct-patch-pair",
+                );
+                sweep_via_via_collisions_with_physical_layers(
+                    &mut pair_txn,
+                    &config.stackup,
+                    physical_layers,
+                    "post-direct-patch-pair",
+                );
+                sweep_via_pad_collisions(
+                    &mut pair_txn,
+                    &config.stackup,
+                    pad_pos,
+                    "post-direct-patch-pair",
+                );
+                sweep_trace_pad_collisions(
+                    &mut pair_txn,
+                    &config.stackup,
+                    pad_pos,
+                    "post-direct-patch-pair",
+                );
+                sweep_trace_trace_collisions(
+                    &mut pair_txn,
+                    &config.stackup,
+                    "post-direct-patch-pair",
+                );
+                pair_txn.refresh_fragment_index(config);
+
+                let post_target_components =
+                    build_net_patch_components(&hint.net_name, &pair_txn, pad_pos, config).len();
+                let post_partner_components =
+                    build_net_patch_components(partner_name, &pair_txn, pad_pos, config).len();
+                let target_joined = direct_patch_endpoints_joined(
+                    &hint.net_name,
+                    hint.a,
+                    hint.b,
+                    &pair_txn,
+                    pad_pos,
+                    config,
+                );
+                let partner_joined = direct_patch_endpoints_joined(
+                    partner_name,
+                    partner_hint.a,
+                    partner_hint.b,
+                    &pair_txn,
+                    pad_pos,
+                    config,
+                );
+                let new_failures: Vec<String> = pair_txn
+                    .failed
+                    .iter()
+                    .filter(|failed| !pre_failed.contains(failed.as_str()))
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
+                    .cloned()
+                    .collect();
+                let post_effective_failed_count = pair_txn
+                    .failed
+                    .iter()
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
+                    .count();
+                let post_conflicts = routing_proxy_conflicts(&pair_txn, config);
+                let proxy_conflicts_ok =
+                    allow_proxy_conflict_increase || post_conflicts <= pre_conflicts;
+                let target_components_ok = post_target_components < pre_target_components
+                    || (target_joined && post_target_components <= pre_target_components);
+                let partner_components_ok = if partner_previously_failed {
+                    post_partner_components < pre_partner_components
+                        || (partner_joined && post_partner_components <= pre_partner_components)
+                } else {
+                    partner_joined && post_partner_components <= pre_partner_components
+                };
+                let target_failure_cleared =
+                    !net_previously_failed || !pair_txn.failed.contains(&hint.net_name);
+                let partner_failure_cleared = !partner_previously_failed
+                    || !pair_txn.failed.iter().any(|f| f == partner_name);
+
+                if new_failures.is_empty()
+                    && proxy_conflicts_ok
+                    && post_effective_failed_count <= pre_effective_failed_count
+                    && target_joined
+                    && partner_joined
+                    && target_components_ok
+                    && partner_components_ok
+                    && target_failure_cleared
+                    && partner_failure_cleared
+                {
+                    eprintln!(
+                        "  direct-patch-pair: {} committed with partner {} order {}→{} (target components {} -> {}, partner components {} -> {}, failed {} -> {}, conflicts {} -> {})",
+                        hint.net_name,
+                        partner_name,
+                        first_hint.net_name,
+                        second_hint.net_name,
+                        pre_target_components,
+                        post_target_components,
+                        pre_partner_components,
+                        post_partner_components,
+                        pre.failed.len(),
+                        pair_txn.failed.len(),
+                        pre_conflicts,
+                        post_conflicts
+                    );
+                    *result = pair_txn.clone();
+                    return Some(pair_txn);
+                }
+            }
+        }
+        None
+    };
+
+    let mut tmp = pre.clone();
+    if try_order(&partner_hint, hint, &mut tmp).is_some() {
+        *result = tmp;
+        return true;
+    }
+    let mut tmp = pre.clone();
+    if try_order(hint, &partner_hint, &mut tmp).is_some() {
+        *result = tmp;
+        return true;
+    }
+
+    eprintln!(
+        "  direct-patch-pair: {} produced no legal coupled repair with partner {}",
+        hint.net_name, partner_name
+    );
+    false
 }
 
 fn direct_patch_transactional_eco_with_blockers(
@@ -1263,6 +1730,7 @@ fn direct_patch_transactional_eco_with_blockers(
     config: &RoutingConfig,
     physical_layers: Option<&[String]>,
     allow_proxy_conflict_increase: bool,
+    ignored_failure_nets: &std::collections::HashSet<String>,
 ) -> bool {
     if !detailed_eco_router_enabled() || initial_blockers.is_empty() {
         return false;
@@ -1276,6 +1744,11 @@ fn direct_patch_transactional_eco_with_blockers(
     let pre = result.clone();
     let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
     let pre_failed_count = pre.failed.len();
+    let pre_effective_failed_count = pre
+        .failed
+        .iter()
+        .filter(|failed| !ignored_failure_nets.contains(*failed))
+        .count();
     let pre_conflicts = routing_proxy_conflicts(&pre, config);
     let pre_components = build_net_patch_components(&hint.net_name, &pre, pad_pos, config).len();
     let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
@@ -1408,6 +1881,11 @@ fn direct_patch_transactional_eco_with_blockers(
         txn.refresh_fragment_index(config);
 
         let post_failed_count = txn.failed.len();
+        let post_effective_failed_count = txn
+            .failed
+            .iter()
+            .filter(|failed| !ignored_failure_nets.contains(*failed))
+            .count();
         let post_conflicts = routing_proxy_conflicts(&txn, config);
         let post_components =
             build_net_patch_components(&hint.net_name, &txn, pad_pos, config).len();
@@ -1417,6 +1895,7 @@ fn direct_patch_transactional_eco_with_blockers(
             .failed
             .iter()
             .filter(|failed| !pre_failed.contains(failed.as_str()))
+            .filter(|failed| !ignored_failure_nets.contains(*failed))
             .cloned()
             .collect();
         let touched_nets: Vec<String> = std::iter::once(hint.net_name.clone())
@@ -1436,7 +1915,7 @@ fn direct_patch_transactional_eco_with_blockers(
             && unresolved_touched.is_empty()
             && component_regressions.is_empty()
             && proxy_conflicts_ok
-            && post_failed_count <= pre_failed_count
+            && post_effective_failed_count <= pre_effective_failed_count
             && if net_previously_failed {
                 components_reduced || (post_endpoint_joined && components_not_worse)
             } else {
@@ -1488,6 +1967,7 @@ fn apply_direct_patch_hints_with_options(
     config: &RoutingConfig,
     physical_layers: Option<&[String]>,
     allow_proxy_conflict_increase: bool,
+    ignored_failure_nets: &std::collections::HashSet<String>,
 ) -> usize {
     if hints.is_empty() {
         return 0;
@@ -1514,6 +1994,12 @@ fn apply_direct_patch_hints_with_options(
     let mut patches_per_net: std::collections::HashMap<String, usize> =
         std::collections::HashMap::new();
     let mut seen = std::collections::HashSet::new();
+    let mut rejected_eco_attempts_by_net = std::collections::HashMap::<
+        String,
+        std::collections::HashSet<DirectPatchRejectedEcoKey>,
+    >::new();
+    let mut failed_eco_attempts_by_net = std::collections::HashMap::<String, usize>::new();
+    let failed_eco_attempt_budget = direct_patch_eco_failed_attempt_budget();
 
     for hint in hints {
         let max_patches_for_net = if is_power_net(&hint.net_name) {
@@ -1644,21 +2130,52 @@ fn apply_direct_patch_hints_with_options(
                         "  direct-patch: {} candidate rejected by pre-commit geometry validation: {}",
                         hint.net_name, reason
                     );
-                    if direct_patch_transactional_eco(
-                        result,
-                        &hint,
-                        &candidate,
-                        &reason,
-                        distance,
-                        patch_clearance,
-                        pad_pos,
-                        config,
-                        physical_layers,
-                        allow_proxy_conflict_increase,
-                    ) {
-                        *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                        applied += 1;
-                        break 'clearance_passes;
+                    if let Some(initial_blocker) =
+                        validation_collision_blocker(&reason, &hint.net_name, pad_pos)
+                    {
+                        let eco_key = direct_patch_rejected_eco_key(
+                            rejected_key.clone(),
+                            &[initial_blocker],
+                            patch_clearance,
+                        );
+                        let failed_eco_attempts = failed_eco_attempts_by_net
+                            .get(&hint.net_name)
+                            .copied()
+                            .unwrap_or(0);
+                        let already_rejected = rejected_eco_attempts_by_net
+                            .get(&hint.net_name)
+                            .is_some_and(|rejected| rejected.contains(&eco_key));
+                        if failed_eco_attempts < failed_eco_attempt_budget && !already_rejected {
+                            if direct_patch_transactional_eco(
+                                result,
+                                &hint,
+                                &candidate,
+                                &reason,
+                                distance,
+                                patch_clearance,
+                                pad_pos,
+                                config,
+                                physical_layers,
+                                allow_proxy_conflict_increase,
+                                ignored_failure_nets,
+                            ) {
+                                *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                                applied += 1;
+                                break 'clearance_passes;
+                            }
+                            *failed_eco_attempts_by_net
+                                .entry(hint.net_name.clone())
+                                .or_default() += 1;
+                            rejected_eco_attempts_by_net
+                                .entry(hint.net_name.clone())
+                                .or_default()
+                                .insert(eco_key);
+                        } else if failed_eco_attempts >= failed_eco_attempt_budget {
+                            eprintln!(
+                                "  direct-patch: {} skipped ECO retry after {} failed transaction attempt(s) in this pass",
+                                hint.net_name, failed_eco_attempts
+                            );
+                        }
                     }
                     rejected_candidates.insert(rejected_key);
                     continue;
@@ -1668,6 +2185,11 @@ fn apply_direct_patch_hints_with_options(
                 let pre_failed: std::collections::HashSet<String> =
                     pre.failed.iter().cloned().collect();
                 let pre_failed_count = pre.failed.len();
+                let pre_effective_failed_count = pre
+                    .failed
+                    .iter()
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
+                    .count();
                 let pre_conflicts = routing_proxy_conflicts(&pre, config);
                 let pre_components =
                     build_net_patch_components(&hint.net_name, &pre, pad_pos, config).len();
@@ -1706,6 +2228,11 @@ fn apply_direct_patch_hints_with_options(
                 sweep_trace_trace_collisions(result, &config.stackup, "post-direct-patch");
 
                 let post_failed_count = result.failed.len();
+                let post_effective_failed_count = result
+                    .failed
+                    .iter()
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
+                    .count();
                 let post_conflicts = routing_proxy_conflicts(result, config);
                 let post_components =
                     build_net_patch_components(&hint.net_name, result, pad_pos, config).len();
@@ -1721,6 +2248,7 @@ fn apply_direct_patch_hints_with_options(
                     .failed
                     .iter()
                     .filter(|failed| !pre_failed.contains(failed.as_str()))
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
                     .cloned()
                     .collect();
                 let net_previously_failed = pre_failed.contains(hint.net_name.as_str());
@@ -1732,7 +2260,7 @@ fn apply_direct_patch_hints_with_options(
                 let endpoint_repaired = post_endpoint_joined && components_not_worse;
                 let accept = new_failures.is_empty()
                     && proxy_conflicts_ok
-                    && post_failed_count <= pre_failed_count
+                    && post_effective_failed_count <= pre_effective_failed_count
                     && if net_previously_failed {
                         components_reduced || (net_cleared && endpoint_repaired)
                     } else {
@@ -1760,23 +2288,50 @@ fn apply_direct_patch_hints_with_options(
                         && (components_reduced || endpoint_repaired)
                         && components_not_worse;
                     if retry_post_sweep_blockers {
-                        let mut retry_result = pre.clone();
-                        if direct_patch_transactional_eco_with_blockers(
-                            &mut retry_result,
-                            &hint,
-                            &candidate,
+                        let eco_key = direct_patch_rejected_eco_key(
+                            rejected_key.clone(),
                             &post_sweep_blockers,
-                            distance,
                             patch_clearance,
-                            pad_pos,
-                            config,
-                            physical_layers,
-                            allow_proxy_conflict_increase,
-                        ) {
-                            *result = retry_result;
-                            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
-                            applied += 1;
-                            break 'clearance_passes;
+                        );
+                        let failed_eco_attempts = failed_eco_attempts_by_net
+                            .get(&hint.net_name)
+                            .copied()
+                            .unwrap_or(0);
+                        let already_rejected = rejected_eco_attempts_by_net
+                            .get(&hint.net_name)
+                            .is_some_and(|rejected| rejected.contains(&eco_key));
+                        if failed_eco_attempts < failed_eco_attempt_budget && !already_rejected {
+                            let mut retry_result = pre.clone();
+                            if direct_patch_transactional_eco_with_blockers(
+                                &mut retry_result,
+                                &hint,
+                                &candidate,
+                                &post_sweep_blockers,
+                                distance,
+                                patch_clearance,
+                                pad_pos,
+                                config,
+                                physical_layers,
+                                allow_proxy_conflict_increase,
+                                ignored_failure_nets,
+                            ) {
+                                *result = retry_result;
+                                *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                                applied += 1;
+                                break 'clearance_passes;
+                            }
+                            *failed_eco_attempts_by_net
+                                .entry(hint.net_name.clone())
+                                .or_default() += 1;
+                            rejected_eco_attempts_by_net
+                                .entry(hint.net_name.clone())
+                                .or_default()
+                                .insert(eco_key);
+                        } else if failed_eco_attempts >= failed_eco_attempt_budget {
+                            eprintln!(
+                                "  direct-patch: {} skipped post-sweep ECO retry after {} failed transaction attempt(s) in this pass",
+                                hint.net_name, failed_eco_attempts
+                            );
                         }
                     }
                     eprintln!(
@@ -1940,6 +2495,7 @@ mod direct_patch_rejection_cache_tests {
             &config,
             Some(&config.stackup.layer_names),
             false,
+            &std::collections::HashSet::new(),
         );
 
         assert!(applied);

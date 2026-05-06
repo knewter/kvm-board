@@ -18,7 +18,9 @@ pub use crate::net_component_patch::{
 pub use crate::offset_twin::offset_twin;
 pub use crate::patch_hints::{
     apply_direct_patch_hints, apply_direct_patch_hints_exact_gated_with_physical_layers,
-    apply_direct_patch_hints_with_physical_layers, apply_guided_patch_hints,
+    apply_direct_patch_hints_exact_gated_with_physical_layers_and_ignored_failures,
+    apply_direct_patch_hints_with_physical_layers,
+    apply_direct_patch_hints_with_physical_layers_and_ignored_failures, apply_guided_patch_hints,
 };
 pub use crate::rescue::{drop_short_hint_tracks, drop_short_hint_vias};
 pub(crate) use crate::route_one_net::{
@@ -348,7 +350,15 @@ pub(crate) fn build_rescue_obstacles_with_physical_layers_excluding_bga_reservat
                 if pad_positions_have_matching_all_layer_pad(pad_pos, net_name, x, y, hw, hh) {
                     continue;
                 }
-                obs_vec.push(Obstacle::from_pad(x, y, hw, hh, inflate, real, LAYER_ALL));
+                obs_vec.push(Obstacle::from_pad(
+                    x,
+                    y,
+                    hw,
+                    hh,
+                    inflate + crate::obstacles::pth_hole_clearance_extra(rescue_clearance),
+                    real,
+                    LAYER_ALL,
+                ));
             }
             continue;
         }

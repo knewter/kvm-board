@@ -17,6 +17,24 @@ use rstar::{RTree, RTreeObject, AABB};
 /// Sentinel meaning "obstacle blocks all layers" (e.g. PTH pads, vias).
 pub const LAYER_ALL: u8 = 255;
 
+/// KiCad's drilled-hole clearance rule is independent of the per-net copper
+/// clearance that dense escape routes may use. Keep PTH/NPTH route obstacles
+/// at least as conservative as the project DRC floor.
+pub(crate) const PTH_HOLE_CLEARANCE_FLOOR_MM: f64 = 0.10;
+pub(crate) const PTH_HOLE_CLEARANCE_GUARD_MM: f64 = 0.02;
+
+pub(crate) fn pth_hole_clearance_extra(default_clearance: f64) -> f64 {
+    (PTH_HOLE_CLEARANCE_FLOOR_MM - default_clearance).max(0.0) + PTH_HOLE_CLEARANCE_GUARD_MM
+}
+
+pub(crate) fn pth_trace_pad_clearance(default_clearance: f64, pad_net_raw: &str) -> f64 {
+    if pad_net_raw.starts_with("__pth_obstacle__") {
+        default_clearance.max(PTH_HOLE_CLEARANCE_FLOOR_MM)
+    } else {
+        default_clearance
+    }
+}
+
 pub(crate) fn obstacle_matches_ignore_net(obstacle_net: &str, ignore_net: Option<&str>) -> bool {
     let Some(ignore_net) = ignore_net else {
         return false;

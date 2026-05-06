@@ -36,6 +36,26 @@ pub(crate) fn parse_pin_ref(pin_ref: &str) -> Option<(&str, &str)> {
     Some((&pin_ref[..last_dot], &pin_ref[last_dot + 1..]))
 }
 
+fn required_signal_bga_pad_count(
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    bga_pad_nets: &std::collections::HashSet<String>,
+    plane_map: &std::collections::HashMap<String, String>,
+) -> usize {
+    let mut count = 0usize;
+    for net_name in bga_pad_nets {
+        if plane_map.contains_key(net_name.as_str()) {
+            continue;
+        }
+        if let Some(pads) = pad_pos.get(net_name.as_str()) {
+            count += pads
+                .iter()
+                .filter(|&&(_, _, hw, hh, layer, _, _)| layer == 0 && hw <= 0.20 && hh <= 0.20)
+                .count();
+        }
+    }
+    count
+}
+
 pub(crate) fn sync_failed_nets_with_fragmented_components(
     result: &mut RoutingResult,
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
@@ -363,8 +383,19 @@ pub fn route_design_v2_with_debug(
                 if hw < 0.05 && hh < 0.05 && !net.starts_with("__") {
                     continue;
                 }
+                let pad_inflate = if net.starts_with("__pth_obstacle__") {
+                    inflate + crate::obstacles::pth_hole_clearance_extra(config.clearance)
+                } else {
+                    inflate
+                };
                 initial_obs.push(crate::obstacles::Obstacle::from_pad(
-                    px, py, hw, hh, inflate, net, layer,
+                    px,
+                    py,
+                    hw,
+                    hh,
+                    pad_inflate,
+                    net,
+                    layer,
                 ));
 
                 // BGA-ball pad: also register a tighter via-footprint
@@ -676,10 +707,12 @@ pub fn route_design_v2_with_debug(
                 .iter()
                 .filter(|e| e.stacked_to_layer.is_some())
                 .count();
+            let required_signal_bga_pads =
+                required_signal_bga_pad_count(pad_pos, &config.bga_pad_nets, &plane_map);
             eprintln!(
-                "  BGA fanout pre-pass: {} escapes emitted (of {} BGA nets), {} stacked escape candidate(s)",
+                "  BGA fanout pre-pass: {} escapes emitted (of {} required signal BGA pad(s)), {} stacked escape candidate(s)",
                 fanout_result.escapes.len(),
-                config.bga_pad_nets.len(),
+                required_signal_bga_pads,
                 stacked_count,
             );
 
@@ -1610,12 +1643,15 @@ pub fn route_design_v2_with_debug(
                 direct_hints.len()
             );
             if !direct_hints.is_empty() {
-                apply_direct_patch_hints_with_physical_layers(
+                let ignored_failures: std::collections::HashSet<String> =
+                    plane_map.keys().cloned().collect();
+                apply_direct_patch_hints_with_physical_layers_and_ignored_failures(
                     &mut result,
                     &direct_hints,
                     pad_pos,
                     config,
                     Some(&all_layers),
+                    &ignored_failures,
                 );
             }
         }
