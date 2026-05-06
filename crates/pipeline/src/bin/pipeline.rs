@@ -1,6 +1,6 @@
 //! CLI entry point for the PCB pipeline.
 //!
-//! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize] [--stage-timing]
+//! Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--area-pressure W] [--json-out PATH] [--no-finalize] [--stage-timing]
 //!
 //! When `--json-out` is given, writes a structured `{"rounds": [...], "best": {...}, "config": {...}, "total_ms": ..., "git_sha": ...}` blob
 //! to the given path on completion. Used by the zero-state benchmark + sweep
@@ -17,7 +17,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     if args.len() < 2 {
-        eprintln!("Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--json-out PATH] [--no-finalize] [--stage-timing]");
+        eprintln!("Usage: pipeline <design.toml> [output.kicad_pcb] [--rounds N] [--max-iters N] [--seed N] [--area-pressure W] [--json-out PATH] [--no-finalize] [--stage-timing]");
         std::process::exit(1);
     }
 
@@ -32,6 +32,7 @@ fn main() {
     let mut rounds = 3usize;
     let mut max_iters = 2000usize;
     let mut seed = 42u64;
+    let mut board_area_pressure = 0.0f64;
     let mut json_out: Option<PathBuf> = None;
     let mut do_finalize = true;
     let mut stage_timing = false;
@@ -50,6 +51,10 @@ fn main() {
             "--seed" => {
                 i += 1;
                 seed = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(42);
+            }
+            "--area-pressure" => {
+                i += 1;
+                board_area_pressure = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0.0);
             }
             "--json-out" => {
                 i += 1;
@@ -115,6 +120,7 @@ fn main() {
         rounds,
         max_iters,
         seed,
+        board_area_pressure,
         output_path: output_path.clone(),
         debug_dir: None,
         design_path: design_path.clone(),
@@ -224,6 +230,12 @@ fn write_json_summary(
     write!(s, "    \"rounds\": {},\n", config.rounds).ok();
     write!(s, "    \"max_iters\": {},\n", config.max_iters).ok();
     write!(s, "    \"seed\": {},\n", config.seed).ok();
+    write!(
+        s,
+        "    \"board_area_pressure\": {:.6},\n",
+        config.board_area_pressure
+    )
+    .ok();
     write!(s, "    \"design\": \"{}\",\n", config.design_path.display()).ok();
     write!(s, "    \"output\": \"{}\"\n", config.output_path.display()).ok();
     s.push_str("  },\n");

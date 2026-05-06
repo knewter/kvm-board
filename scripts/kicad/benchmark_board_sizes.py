@@ -641,6 +641,8 @@ def run_rust_pipeline_candidate(
         "--stage-timing",
         "--no-finalize",
     ]
+    if args.area_pressure:
+        cmd.extend(["--area-pressure", str(args.area_pressure)])
     exit_code = run_logged(cmd, log_path, args.timeout)
     summary = best_pipeline_round(summary_path)
     summary["summary_json"] = str(summary_path)
@@ -739,6 +741,12 @@ def main() -> int:
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-iters", type=int, default=2000)
+    parser.add_argument(
+        "--area-pressure",
+        type=float,
+        default=0.0,
+        help="Rust placer weight for compacting the movable component outline",
+    )
     parser.add_argument("--engine", choices=("rust", "fast-loop"), default="rust")
     parser.add_argument("--pipeline-bin", type=Path, default=ROOT / "target" / "release" / "pipeline")
     parser.add_argument("--timeout", type=int, default=900)
@@ -764,6 +772,7 @@ def main() -> int:
         "base_size": {"width": base_w, "height": base_h, "area": round(base_w * base_h, 2)},
         "rounds": args.rounds,
         "skip_route": args.skip_route,
+        "area_pressure": args.area_pressure,
         "candidates": [],
     }
 

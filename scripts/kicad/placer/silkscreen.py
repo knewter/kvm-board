@@ -54,6 +54,15 @@ _BODY_SIZE = 0.8
 _LABEL_SIZE = 0.8
 _VALUE_SIZE = 1.0
 
+_COMPACT_TITLE_SIZE = 1.8
+_COMPACT_BODY_SIZE = 0.8
+_COMPACT_LABEL_SIZE = 0.8
+_COMPACT_VALUE_SIZE = 0.8
+_COMPACT_MIN_SCALE = 1.0
+_TEXT_WIDTH_FACTOR = 0.62
+_TEXT_PAD_X = 1.0
+_TEXT_PAD_Y = 0.35
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -165,6 +174,101 @@ def compute_cartouche(theme: dict, clear_zone: dict) -> dict:
     texts.append(_text(theme["date"], date_cell_cx, date_value_y, _VALUE_SIZE, bold=True))
 
     return {"box": {"x1": bx1, "y1": by1, "x2": bx2, "y2": by2}, "lines": lines, "texts": texts}
+
+
+def compute_compact_cartouche(
+    theme: dict,
+    board_width: float,
+    board_height: float,
+    corner: str = "br",
+    margin: float = 1.0,
+) -> dict:
+    """Compute the smallest practical cartouche that still fits its text.
+
+    The title block remains data-driven: long board names, URLs, revisions, or
+    dates grow the box; tight boards shrink the font down to a readable floor.
+    """
+
+    def text_w(text: str, size: float) -> float:
+        return len(str(text)) * size * _TEXT_WIDTH_FACTOR
+
+    name = str(theme.get("name", "Board"))
+    subtitle = str(theme.get("subtitle", theme.get("description", ""))).upper()
+    url = str(theme.get("url", ""))
+    rev = str(theme.get("rev", ""))
+    date = str(theme.get("date", ""))
+
+    max_w = max(8.0, board_width - 2.0 * margin)
+    max_h = max(6.0, board_height - 2.0 * margin)
+    scale = 1.0
+    while True:
+        title_size = _COMPACT_TITLE_SIZE * scale
+        body_size = _COMPACT_BODY_SIZE * scale
+        label_size = _COMPACT_LABEL_SIZE * scale
+        value_size = _COMPACT_VALUE_SIZE * scale
+
+        title_w = text_w(name, title_size) + 2.0 * _TEXT_PAD_X
+        desc_w = (
+            text_w(subtitle, body_size)
+            + text_w(url, body_size)
+            + 3.0 * _TEXT_PAD_X
+        )
+        rev_cell_w = max(text_w("REV", label_size), text_w(rev, value_size)) + 2.0 * _TEXT_PAD_X
+        date_cell_w = max(text_w("DATE", label_size), text_w(date, value_size)) + 2.0 * _TEXT_PAD_X
+        bottom_w = max(
+            rev_cell_w / _BOTTOM_SPLIT,
+            date_cell_w / (1.0 - _BOTTOM_SPLIT),
+        )
+
+        title_h = title_size * 1.35 + 2.0 * _TEXT_PAD_Y
+        desc_h = body_size * 1.35 + 2.0 * _TEXT_PAD_Y
+        bottom_h = (label_size + value_size) * 1.15 + 2.0 * _TEXT_PAD_Y
+        body_h = max(
+            title_h / _ROW_HEIGHTS[0],
+            desc_h / _ROW_HEIGHTS[1],
+            bottom_h / _ROW_HEIGHTS[2],
+        )
+
+        cart_w = min(max_w, max(title_w, desc_w, bottom_w) + 2.0 * _ZONE_INSET)
+        cart_h = min(max_h, body_h + 2.0 * _ZONE_INSET)
+
+        if (cart_w < max_w - 1e-9 and cart_h < max_h - 1e-9) or scale <= _COMPACT_MIN_SCALE:
+            break
+        scale *= 0.9
+
+    if corner == "br":
+        zone = {
+            "x1": board_width - cart_w - margin,
+            "y1": board_height - cart_h - margin,
+            "x2": board_width - margin,
+            "y2": board_height - margin,
+        }
+    elif corner == "bl":
+        zone = {"x1": margin, "y1": board_height - cart_h - margin, "x2": margin + cart_w, "y2": board_height - margin}
+    elif corner == "tr":
+        zone = {"x1": board_width - cart_w - margin, "y1": margin, "x2": board_width - margin, "y2": margin + cart_h}
+    else:
+        zone = {"x1": margin, "y1": margin, "x2": margin + cart_w, "y2": margin + cart_h}
+
+    cart = compute_cartouche(theme, zone)
+    for item in cart["texts"]:
+        text = item["text"]
+        if text == name:
+            item["size"] = round(_COMPACT_TITLE_SIZE * scale, 4)
+        elif text in {"REV", "DATE"}:
+            item["size"] = round(_COMPACT_LABEL_SIZE * scale, 4)
+        elif text in {rev, date}:
+            item["size"] = round(_COMPACT_VALUE_SIZE * scale, 4)
+        else:
+            item["size"] = round(_COMPACT_BODY_SIZE * scale, 4)
+    for line in cart["lines"]:
+        line["width"] = round(max(0.08, line["width"] * max(0.65, scale)), 4)
+    cart["compact"] = {
+        "scale": round(scale, 4),
+        "width": round(cart["box"]["x2"] - cart["box"]["x1"], 4),
+        "height": round(cart["box"]["y2"] - cart["box"]["y1"], 4),
+    }
+    return cart
 
 
 def compute_labels(

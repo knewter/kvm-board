@@ -146,6 +146,7 @@ pub struct PipelineConfig {
     pub rounds: usize,
     pub max_iters: usize,
     pub seed: u64,
+    pub board_area_pressure: f64,
     pub output_path: PathBuf,
     pub debug_dir: Option<PathBuf>,
     /// Path to the design TOML (needed for PCB finalization).
@@ -162,6 +163,7 @@ impl Default for PipelineConfig {
             rounds: 5,
             max_iters: 2000,
             seed: 42,
+            board_area_pressure: 0.0,
             output_path: PathBuf::from("output.kicad_pcb"),
             debug_dir: None,
             design_path: PathBuf::from("design.toml"),
@@ -2166,6 +2168,7 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let placer_config = PlacerConfig {
             max_iterations: config.max_iters,
             seed: config.seed + round as u64,
+            board_area_pressure: config.board_area_pressure,
             ..PlacerConfig::default()
         };
 
@@ -2230,6 +2233,13 @@ pub fn run_pipeline(design: &mut DesignGraph, config: &PipelineConfig) -> Pipeli
         let nudge_d = clearance_nudge(&mut placer_output, &placer_input, 0.12, 20);
         if nudge_d > 0.01 {
             eprintln!("  clearance nudge: {:.2}mm displacement", nudge_d);
+        }
+
+        // SA and local nudging can move non-fixed edge-constrained components.
+        // Re-snap after refinement so shrink-relaxed edge parts keep their side
+        // while retaining the optimized along-edge coordinate.
+        if !constraint_set.edge_constraints.is_empty() || !constraint_set.module_pairs.is_empty() {
+            apply_constraints(&mut placer_output, &placer_input, &constraint_set);
         }
 
         // 3. Apply fixed rotations from edge constraints, then apply placement

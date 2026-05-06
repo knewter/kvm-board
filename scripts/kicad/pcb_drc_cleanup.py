@@ -27,7 +27,7 @@ SCRIPTS = ROOT / "scripts" / "kicad"
 sys.path.insert(0, str(SCRIPTS))
 
 from board_config import BoardConfig  # noqa: E402
-from placer.silkscreen import compute_cartouche  # noqa: E402
+from placer.silkscreen import compute_compact_cartouche  # noqa: E402
 
 
 TOP_LEVEL_BLOCKS = (
@@ -981,15 +981,7 @@ def add_cartouche(
     drc_json: Path | None = None,
 ) -> tuple[str, dict[str, int]]:
     cfg = BoardConfig.from_toml(design, constraints)
-    cart_width = cfg.width * 0.4
-    cart_height = cfg.height * 0.25
-    clear_zone = {
-        "x1": cfg.width - cart_width - 1.0,
-        "y1": cfg.height - cart_height - 1.0,
-        "x2": cfg.width - 1.0,
-        "y2": cfg.height - 1.0,
-    }
-    cartouche = compute_cartouche(cfg.theme, clear_zone)
+    cartouche = compute_compact_cartouche(cfg.theme, cfg.width, cfg.height)
     existing_silk_uuids = board_level_silk_uuids(content)
     content, removed = remove_board_level_silk(content)
     bad_silk_uuids = load_bad_silk_uuids(drc_json)

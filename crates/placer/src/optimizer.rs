@@ -114,6 +114,7 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
 
     let mut final_wl = 0.0f64;
     let mut final_overflow = 0.0f64;
+    let mut final_area_loss = 0.0f64;
     let mut iterations_run = 0usize;
 
     for iter in 0..config.max_iterations {
@@ -157,12 +158,22 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
         // --- Module pair gradient ---
         let (mp_gx, mp_gy, _mp_loss) = module_pair_grad(&lookahead, &module_pairs_um);
 
+        // --- Board area pressure gradient ---
+        let (area_gx, area_gy, area_loss) = board_area_pressure_grad(
+            &lookahead,
+            &widths_um,
+            &heights_um,
+            &fixed,
+            config.board_area_pressure,
+        );
+        final_area_loss = area_loss;
+
         // --- Combine gradients ---
         let mut grad_x = vec![0.0f64; n];
         let mut grad_y = vec![0.0f64; n];
         for i in 0..n {
-            grad_x[i] = wl_gx[i] + w_dn * dn_gx[i] + w_nr * nr_gx[i] + 10.0 * mp_gx[i];
-            grad_y[i] = wl_gy[i] + w_dn * dn_gy[i] + w_nr * nr_gy[i] + 10.0 * mp_gy[i];
+            grad_x[i] = wl_gx[i] + w_dn * dn_gx[i] + w_nr * nr_gx[i] + 10.0 * mp_gx[i] + area_gx[i];
+            grad_y[i] = wl_gy[i] + w_dn * dn_gy[i] + w_nr * nr_gy[i] + 10.0 * mp_gy[i] + area_gy[i];
         }
 
         // --- Normalize gradient ---
@@ -257,9 +268,89 @@ pub fn place(input: &PlacerInput, config: &PlacerConfig) -> PlacerOutput {
             iterations: iterations_run,
             final_wl: final_wl / 1000.0, // Convert to mm for reporting
             final_overflow,
-            final_loss: final_wl / 1000.0, // Approximate total loss
+            final_loss: (final_wl + final_area_loss) / 1000.0, // Approximate total loss
         },
     }
+}
+
+/// Smoothly minimize the bbox occupied by movable components.
+///
+/// This is a generic compaction pressure for board-shrink sweeps: components
+/// on the right/bottom edge of the movable outline get pulled inward, and
+/// components on the left/top edge get pulled inward from their side. A
+/// softmax over boundary extents spreads force across near-boundary parts
+/// instead of yanking a single extremal component.
+fn board_area_pressure_grad(
+    pos: &[(f64, f64)],
+    widths_um: &[f64],
+    heights_um: &[f64],
+    fixed: &[bool],
+    pressure: f64,
+) -> (Vec<f64>, Vec<f64>, f64) {
+    let n = pos.len();
+    let mut grad_x = vec![0.0f64; n];
+    let mut grad_y = vec![0.0f64; n];
+    if pressure <= 0.0 || n == 0 {
+        return (grad_x, grad_y, 0.0);
+    }
+
+    let movable: Vec<usize> = (0..n).filter(|&i| !fixed[i]).collect();
+    if movable.len() < 2 {
+        return (grad_x, grad_y, 0.0);
+    }
+
+    let mut left = Vec::with_capacity(movable.len());
+    let mut right = Vec::with_capacity(movable.len());
+    let mut top = Vec::with_capacity(movable.len());
+    let mut bottom = Vec::with_capacity(movable.len());
+    for &i in &movable {
+        left.push(pos[i].0 - widths_um[i] / 2.0);
+        right.push(pos[i].0 + widths_um[i] / 2.0);
+        top.push(pos[i].1 - heights_um[i] / 2.0);
+        bottom.push(pos[i].1 + heights_um[i] / 2.0);
+    }
+
+    let min_left = left.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_right = right.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let min_top = top.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_bottom = bottom.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+
+    let span_x = (max_right - min_left).max(1.0);
+    let span_y = (max_bottom - min_top).max(1.0);
+    let tau_x = (0.15 * span_x).clamp(500.0, 5000.0);
+    let tau_y = (0.15 * span_y).clamp(500.0, 5000.0);
+
+    let right_w = softmax_shifted(&right, tau_x, false);
+    let left_w = softmax_shifted(&left, tau_x, true);
+    let bottom_w = softmax_shifted(&bottom, tau_y, false);
+    let top_w = softmax_shifted(&top, tau_y, true);
+
+    for (local_idx, &i) in movable.iter().enumerate() {
+        grad_x[i] = pressure * (right_w[local_idx] - left_w[local_idx]);
+        grad_y[i] = pressure * (bottom_w[local_idx] - top_w[local_idx]);
+    }
+
+    let loss = pressure * (span_x + span_y);
+    (grad_x, grad_y, loss)
+}
+
+fn softmax_shifted(values: &[f64], tau: f64, negate: bool) -> Vec<f64> {
+    if values.is_empty() {
+        return vec![];
+    }
+    let scores: Vec<f64> = values
+        .iter()
+        .map(|&v| if negate { -v / tau } else { v / tau })
+        .collect();
+    let max_score = scores.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut weights: Vec<f64> = scores.iter().map(|&s| (s - max_score).exp()).collect();
+    let sum: f64 = weights.iter().sum();
+    if sum > 1e-12 {
+        for w in &mut weights {
+            *w /= sum;
+        }
+    }
+    weights
 }
 
 /// Compute RUDY congestion grid (mm-space, 1mm bins) for cell inflation.

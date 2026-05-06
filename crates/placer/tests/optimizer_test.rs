@@ -252,3 +252,56 @@ fn optimizer_handles_near_constraints() {
         dist
     );
 }
+
+fn movable_bbox_span(input: &PlacerInput, positions: &[(f64, f64)]) -> (f64, f64) {
+    let mut left = f64::INFINITY;
+    let mut right = f64::NEG_INFINITY;
+    let mut top = f64::INFINITY;
+    let mut bottom = f64::NEG_INFINITY;
+    for (i, comp) in input.components.iter().enumerate() {
+        if comp.fixed {
+            continue;
+        }
+        let (x, y) = positions[i];
+        left = left.min(x - comp.width / 2.0);
+        right = right.max(x + comp.width / 2.0);
+        top = top.min(y - comp.height / 2.0);
+        bottom = bottom.max(y + comp.height / 2.0);
+    }
+    (right - left, bottom - top)
+}
+
+#[test]
+fn board_area_pressure_compacts_movable_outline() {
+    let mut input = make_4_component_input();
+    input.netlist = Netlist::default();
+    input.initial_positions = Some(vec![(6.0, 6.0), (54.0, 6.0), (6.0, 54.0), (54.0, 54.0)]);
+    input.board_width = 60.0;
+    input.board_height = 60.0;
+
+    let initial_positions = input.initial_positions.clone().unwrap();
+    let (initial_w, initial_h) = movable_bbox_span(&input, &initial_positions);
+
+    let config = PlacerConfig {
+        max_iterations: 300,
+        density_weight: 0.0,
+        near_weight: 0.0,
+        board_area_pressure: 2.0,
+        ..PlacerConfig::default()
+    };
+    let output = place(&input, &config);
+    let (final_w, final_h) = movable_bbox_span(&input, &output.positions);
+
+    assert!(
+        final_w < initial_w * 0.75,
+        "area pressure should reduce width: {:.2} -> {:.2}",
+        initial_w,
+        final_w
+    );
+    assert!(
+        final_h < initial_h * 0.75,
+        "area pressure should reduce height: {:.2} -> {:.2}",
+        initial_h,
+        final_h
+    );
+}

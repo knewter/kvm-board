@@ -316,6 +316,101 @@ def route_bbox(content: str) -> BBox | None:
     return box
 
 
+def graphics_bbox(content: str) -> BBox | None:
+    """Board-level non-Edge.Cuts drawing bbox, including the cartouche."""
+    from sexpr import Symbol, parse as parse_sexpr_typed
+
+    try:
+        tree = parse_sexpr_typed(content)
+    except ValueError:
+        return None
+    if not isinstance(tree, list):
+        return None
+
+    def _flt(node):
+        try:
+            return float(node.name) if isinstance(node, Symbol) else float(node)
+        except (ValueError, AttributeError):
+            return None
+
+    def _xy(a, b):
+        ax, bx = _flt(a), _flt(b)
+        return (ax, bx) if ax is not None and bx is not None else None
+
+    def _layer_is_edge(node: list) -> bool:
+        for child in node[1:]:
+            if (
+                isinstance(child, list)
+                and len(child) >= 2
+                and isinstance(child[0], Symbol)
+                and child[0].name == "layer"
+                and child[1] == "Edge.Cuts"
+            ):
+                return True
+        return False
+
+    box: BBox | None = None
+    for node in tree[1:]:
+        if not isinstance(node, list) or not node:
+            continue
+        head = node[0]
+        if not isinstance(head, Symbol) or not head.name.startswith("gr_"):
+            continue
+        if _layer_is_edge(node):
+            continue
+
+        points: list[Point] = []
+        width = 0.0
+        text_size: tuple[float, float] | None = None
+        for child in node[1:]:
+            if not isinstance(child, list) or not child:
+                continue
+            tag = child[0]
+            if not isinstance(tag, Symbol):
+                continue
+            if tag.name in {"at", "start", "end", "center", "mid"} and len(child) >= 3:
+                pt = _xy(child[1], child[2])
+                if pt:
+                    points.append(pt)
+            elif tag.name == "stroke":
+                for stroke_child in child[1:]:
+                    if (
+                        isinstance(stroke_child, list)
+                        and len(stroke_child) >= 2
+                        and isinstance(stroke_child[0], Symbol)
+                        and stroke_child[0].name == "width"
+                    ):
+                        w = _flt(stroke_child[1])
+                        if w is not None:
+                            width = w
+            elif tag.name == "effects":
+                for effect_child in child[1:]:
+                    if (
+                        isinstance(effect_child, list)
+                        and len(effect_child) >= 3
+                        and isinstance(effect_child[0], Symbol)
+                        and effect_child[0].name == "font"
+                    ):
+                        for font_child in effect_child[1:]:
+                            if (
+                                isinstance(font_child, list)
+                                and len(font_child) >= 3
+                                and isinstance(font_child[0], Symbol)
+                                and font_child[0].name == "size"
+                            ):
+                                size = _xy(font_child[1], font_child[2])
+                                if size:
+                                    text_size = size
+
+        node_box = _grow(_bbox(points), width / 2.0)
+        if head.name == "gr_text" and points and text_size:
+            x, y = points[0]
+            sx, sy = text_size
+            node_box = _merge(node_box, (x - sx, y - sy, x + sx, y + sy))
+        box = _merge(box, node_box)
+    return box
+
+
 def _count_top_level(content: str, tag_name: str) -> int:
     """Count top-level (`<tag_name>` …) blocks in a sexpr file."""
     from sexpr import Symbol, parse as parse_sexpr_typed
@@ -341,7 +436,8 @@ def measure(pcb_path: Path, crop_margin: float) -> dict:
     for fp in footprints:
         fp_box = _merge(fp_box, fp.bbox)
     rt_box = route_bbox(content)
-    occupied = _merge(fp_box, rt_box)
+    gr_box = graphics_bbox(content)
+    occupied = _merge(_merge(fp_box, rt_box), gr_box)
     crop = _grow(occupied, crop_margin)
 
     def edge_refs(which: str) -> list[dict]:
@@ -367,10 +463,12 @@ def measure(pcb_path: Path, crop_margin: float) -> dict:
         "board": _fmt_box(board),
         "footprints": _fmt_box(fp_box),
         "routes": _fmt_box(rt_box),
+        "graphics": _fmt_box(gr_box),
         "occupied": _fmt_box(occupied),
         "margins": {
             "footprints": _margins(fp_box, board),
             "routes": _margins(rt_box, board),
+            "graphics": _margins(gr_box, board),
             "occupied": _margins(occupied, board),
         },
         "crop_with_margin": _fmt_box(crop),

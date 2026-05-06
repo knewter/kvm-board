@@ -75,11 +75,30 @@ pub fn apply_constraints(
         let w = input.components[idx].width;
         let h = input.components[idx].height;
 
+        let preserve_along = !ec.offset.is_finite();
         let (x, y) = match ec.side {
-            Side::Top => (ec.offset, h / 2.0),
-            Side::Bottom => (ec.offset, input.board_height - h / 2.0),
-            Side::Left => (w / 2.0, ec.offset),
-            Side::Right => (input.board_width - w / 2.0, ec.offset),
+            Side::Top => {
+                let along = if preserve_along { output.positions[idx].0 } else { ec.offset };
+                (along.clamp(w / 2.0, input.board_width - w / 2.0), h / 2.0)
+            }
+            Side::Bottom => {
+                let along = if preserve_along { output.positions[idx].0 } else { ec.offset };
+                (
+                    along.clamp(w / 2.0, input.board_width - w / 2.0),
+                    input.board_height - h / 2.0,
+                )
+            }
+            Side::Left => {
+                let along = if preserve_along { output.positions[idx].1 } else { ec.offset };
+                (w / 2.0, along.clamp(h / 2.0, input.board_height - h / 2.0))
+            }
+            Side::Right => {
+                let along = if preserve_along { output.positions[idx].1 } else { ec.offset };
+                (
+                    input.board_width - w / 2.0,
+                    along.clamp(h / 2.0, input.board_height - h / 2.0),
+                )
+            }
         };
 
         output.positions[idx] = (x, y);
@@ -222,6 +241,52 @@ mod tests {
 
         assert!((output.positions[0].0 - 60.0).abs() < 1e-9);
         assert!((output.positions[0].1 - 2.5).abs() < 1e-9); // h/2 = 2.5
+    }
+
+    #[test]
+    fn edge_snap_can_preserve_optimized_along_edge_coordinate() {
+        let input = PlacerInput {
+            board_width: 100.0,
+            board_height: 50.0,
+            components: vec![Component {
+                ref_name: "J1".to_string(),
+                width: 10.0,
+                height: 4.0,
+                fixed: false,
+                rotation_constraint: RotationConstraint::default_orthogonal(),
+            }],
+            netlist: Default::default(),
+            near_pairs: vec![],
+            module_pairs: vec![],
+            exclusion_zones: vec![],
+            bga_indices: vec![],
+            bga_radii: vec![],
+            initial_positions: None,
+            net_weights: None,
+            rotation_hints: std::collections::HashMap::new(),
+            routing_failure_heatmap: None,
+            default_rotation_constraint: RotationConstraint::default_orthogonal(),
+        };
+        let mut output = PlacerOutput {
+            positions: vec![(37.0, 25.0)],
+            rotations: vec![0.0],
+            diagnostics: PlacerDiagnostics {
+                iterations: 0,
+                final_wl: 0.0,
+                final_overflow: 0.0,
+                final_loss: 0.0,
+            },
+        };
+        let cs = ConstraintSet {
+            edge_constraints: vec![EdgeConstraint {
+                ref_name: "J1".to_string(),
+                side: Side::Bottom,
+                offset: f64::NAN,
+            }],
+            module_pairs: vec![],
+        };
+        apply_constraints(&mut output, &input, &cs);
+        assert_eq!(output.positions[0], (37.0, 48.0));
     }
 
     #[test]

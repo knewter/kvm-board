@@ -24,6 +24,65 @@ pub struct FootprintExtent {
     pub pads: HashMap<String, (f64, f64)>,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+struct FixedOutlineReference {
+    width: Option<f64>,
+    height: Option<f64>,
+}
+
+impl FixedOutlineReference {
+    fn from_points(points: &[(f64, f64)]) -> Self {
+        let xs: Vec<f64> = points.iter().map(|p| p.0).collect();
+        let ys: Vec<f64> = points.iter().map(|p| p.1).collect();
+        Self {
+            width: infer_symmetric_outline_size(&xs),
+            height: infer_symmetric_outline_size(&ys),
+        }
+    }
+
+    fn map(&self, x: f64, y: f64, board_w: f64, board_h: f64) -> (f64, f64) {
+        (
+            map_axis_to_candidate_outline(x, board_w, self.width),
+            map_axis_to_candidate_outline(y, board_h, self.height),
+        )
+    }
+}
+
+fn infer_symmetric_outline_size(values: &[f64]) -> Option<f64> {
+    if values.len() < 2 {
+        return None;
+    }
+    let min_v = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_v = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if min_v.is_finite() && max_v.is_finite() && min_v >= 0.0 && max_v > min_v {
+        Some(min_v + max_v)
+    } else {
+        None
+    }
+}
+
+fn map_axis_to_candidate_outline(
+    value: f64,
+    candidate_size: f64,
+    reference_size: Option<f64>,
+) -> f64 {
+    let Some(reference_size) = reference_size else {
+        return value;
+    };
+    if reference_size <= 1e-9 {
+        return value;
+    }
+
+    let near_edge_band = reference_size * 0.35;
+    if value <= near_edge_band {
+        value
+    } else if reference_size - value <= near_edge_band {
+        candidate_size - (reference_size - value)
+    } else {
+        value / reference_size * candidate_size
+    }
+}
+
 /// Locate the extract_extents.py script relative to the design TOML.
 fn find_extract_extents_script(design_path: &Path) -> Option<PathBuf> {
     // design_path is typically: <workspace>/hardware/design/kehvm.toml
@@ -500,17 +559,32 @@ pub fn build_placer_input(
     // Exclusion zones
     let mut exclusion_zones = Vec::new();
 
-    // Cartouche exclusion zone at the bottom of the board (10mm strip)
-    exclusion_zones.push(Rect {
-        x: 0.0,
-        y: board_h - 10.0,
-        w: board_w,
-        h: 10.0,
-    });
+    let relax_shrink_constraints = std::env::var("PCB_RELAX_SHRINK_CONSTRAINTS")
+        .map(|v| v != "0")
+        .unwrap_or(false);
+
+    // Routing-friendly cartouche corridor. The finalizer renders a compact
+    // data-sized cartouche, but keeping this bottom corridor clear preserves
+    // the known-clean KVM placement/routing pattern. Shrink exploration can
+    // disable the broad reservation so placement can use the real board area.
+    if relax_shrink_constraints {
+        eprintln!("  shrink-relax: broad bottom cartouche corridor disabled");
+    } else {
+        exclusion_zones.push(Rect {
+            x: 0.0,
+            y: board_h - 10.0,
+            w: board_w,
+            h: 10.0,
+        });
+    }
 
     // Track which components get fixed positions (edge-snapped)
     // Map: component index → (x, y) fixed position
     let mut fixed_positions: HashMap<usize, (f64, f64)> = HashMap::new();
+    // Seed positions initialize otherwise-movable constrained components.
+    // Used by shrink relaxation for edge connectors: they start at the
+    // edge-packed solution, but the optimizer can slide them along the edge.
+    let mut seed_positions: HashMap<usize, (f64, f64)> = HashMap::new();
 
     if let Some(constraints) = &design.constraints {
         // --- Near constraints: soft force pulling ref toward target ---
@@ -541,9 +615,27 @@ pub fn build_placer_input(
 
         // --- Explicit fixed placements: mechanical anchors, test points, fiducials ---
         if let Some(fixed) = &constraints.fixed {
+            let fixed_outline = FixedOutlineReference::from_points(
+                &fixed.iter().map(|fc| (fc.x, fc.y)).collect::<Vec<_>>(),
+            );
             for fc in fixed {
                 if let Some(&idx) = ref_to_idx.get(&fc.ref_) {
-                    fixed_positions.insert(idx, (fc.x, fc.y));
+                    let (mut x, mut y) = fixed_outline.map(fc.x, fc.y, board_w, board_h);
+                    x = x.clamp(
+                        components[idx].width / 2.0,
+                        board_w - components[idx].width / 2.0,
+                    );
+                    y = y.clamp(
+                        components[idx].height / 2.0,
+                        board_h - components[idx].height / 2.0,
+                    );
+                    if (x - fc.x).abs() > 1e-6 || (y - fc.y).abs() > 1e-6 {
+                        eprintln!(
+                            "    fixed-outline: {} ({:.1}, {:.1}) -> ({:.1}, {:.1})",
+                            fc.ref_, fc.x, fc.y, x, y
+                        );
+                    }
+                    fixed_positions.insert(idx, (x, y));
                     if let Some(rot) = fc.rotation {
                         if rot.abs() > 0.1 {
                             components[idx].rotation_constraint = RotationConstraint::Fixed(rot);
@@ -930,7 +1022,15 @@ pub fn build_placer_input(
                             components[item.idx].ref_name, item.base_offset, offset
                         );
                     }
-                    fixed_positions.insert(item.idx, pos);
+                    if relax_shrink_constraints {
+                        eprintln!(
+                            "    shrink-relax edge-seed: {} at ({:.1}, {:.1}), side={:?}",
+                            components[item.idx].ref_name, pos.0, pos.1, item.side
+                        );
+                        seed_positions.insert(item.idx, pos);
+                    } else {
+                        fixed_positions.insert(item.idx, pos);
+                    }
                     assigned_edge_keepouts.push(rect);
                     if item.rot.abs() > 0.1 {
                         components[item.idx].rotation_constraint =
@@ -939,7 +1039,11 @@ pub fn build_placer_input(
                     edge_constraints.push(EdgeConstraint {
                         ref_name: components[item.idx].ref_name.clone(),
                         side: item.side,
-                        offset,
+                        offset: if relax_shrink_constraints {
+                            f64::NAN
+                        } else {
+                            offset
+                        },
                     });
                 }
             }
@@ -963,13 +1067,24 @@ pub fn build_placer_input(
     }
 
     // Apply fixed positions: mark components as fixed, build initial_positions
-    let initial_positions = if !fixed_positions.is_empty() {
+    let initial_positions = if !fixed_positions.is_empty() || !seed_positions.is_empty() {
         let n = components.len();
         let mut init_pos = vec![(board_w / 2.0, board_h / 2.0); n];
+        let mut initialized = vec![false; n];
+
+        for (&idx, &(x, y)) in &seed_positions {
+            init_pos[idx] = (x, y);
+            initialized[idx] = true;
+            eprintln!(
+                "    seed: {} at ({:.1}, {:.1})",
+                components[idx].ref_name, x, y
+            );
+        }
 
         for (&idx, &(x, y)) in &fixed_positions {
             components[idx].fixed = true;
             init_pos[idx] = (x, y);
+            initialized[idx] = true;
             eprintln!(
                 "    fixed: {} at ({:.1}, {:.1})",
                 components[idx].ref_name, x, y
@@ -977,7 +1092,7 @@ pub fn build_placer_input(
         }
 
         // For non-fixed components, use grid initialization in the interior
-        let free_count = n - fixed_positions.len();
+        let free_count = initialized.iter().filter(|v| !**v).count();
         if free_count > 0 {
             let cols = (free_count as f64).sqrt().ceil() as usize;
             let rows = (free_count + cols - 1) / cols;
@@ -989,7 +1104,7 @@ pub fn build_placer_input(
             let dy = usable_h / (rows as f64 + 1.0);
             let mut free_idx = 0;
             for i in 0..n {
-                if !components[i].fixed {
+                if !initialized[i] {
                     let col = free_idx % cols;
                     let row = free_idx / cols;
                     init_pos[i] = (
@@ -1008,32 +1123,44 @@ pub fn build_placer_input(
 
     // BGA halo exclusion zones: keep components 3mm away from BGA array
     // so fanout traces and vias have clear escape corridors on all sides.
-    // (Cypress ISPD 2025 calls this "macro halo".)
-    for &bga_idx in &bga_indices {
-        let w = components[bga_idx].width;
-        let h = components[bga_idx].height;
-        let halo = 3.0; // mm clearance on each side
-                        // Use initial position if available, otherwise estimate center of board
-        let (cx, cy) = initial_positions
-            .as_ref()
-            .and_then(|pos| pos.get(bga_idx).copied())
-            .unwrap_or((board_w / 3.0, board_h / 3.0));
-        exclusion_zones.push(Rect {
-            x: cx - w / 2.0 - halo,
-            y: cy - h / 2.0 - halo,
-            w: w + 2.0 * halo,
-            h: h + 2.0 * halo,
-        });
-        eprintln!(
-            "  BGA halo: ({:.1},{:.1}) {:.1}x{:.1}mm around {} at ({:.1},{:.1})",
-            cx - w / 2.0 - halo,
-            cy - h / 2.0 - halo,
-            w + 2.0 * halo,
-            h + 2.0 * halo,
-            components[bga_idx].ref_name,
-            cx,
-            cy
-        );
+    // In shrink-relax mode we disable this static pre-placement halo. Once
+    // edge anchors are allowed to slide, the BGA can move substantially, and
+    // a fixed halo around the initial estimate blocks unrelated space while
+    // failing to protect the final BGA escape area.
+    if relax_shrink_constraints {
+        if !bga_indices.is_empty() {
+            eprintln!(
+                "  shrink-relax: static BGA halo disabled for {} BGA component(s)",
+                bga_indices.len()
+            );
+        }
+    } else {
+        for &bga_idx in &bga_indices {
+            let w = components[bga_idx].width;
+            let h = components[bga_idx].height;
+            let halo = 3.0; // mm clearance on each side
+                            // Use initial position if available, otherwise estimate center of board
+            let (cx, cy) = initial_positions
+                .as_ref()
+                .and_then(|pos| pos.get(bga_idx).copied())
+                .unwrap_or((board_w / 3.0, board_h / 3.0));
+            exclusion_zones.push(Rect {
+                x: cx - w / 2.0 - halo,
+                y: cy - h / 2.0 - halo,
+                w: w + 2.0 * halo,
+                h: h + 2.0 * halo,
+            });
+            eprintln!(
+                "  BGA halo: ({:.1},{:.1}) {:.1}x{:.1}mm around {} at ({:.1},{:.1})",
+                cx - w / 2.0 - halo,
+                cy - h / 2.0 - halo,
+                w + 2.0 * halo,
+                h + 2.0 * halo,
+                components[bga_idx].ref_name,
+                cx,
+                cy
+            );
+        }
     }
 
     let n_edge = edge_constraints.len();
@@ -1222,5 +1349,31 @@ mod tests {
         let (w, h) = estimate_footprint_size("Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx");
         assert!(w > 18.0);
         assert!(h > 14.0);
+    }
+
+    #[test]
+    fn fixed_outline_reference_preserves_nearest_edge_margins() {
+        let reference = FixedOutlineReference::from_points(&[
+            (6.0, 6.0),
+            (96.7, 6.0),
+            (6.0, 85.4),
+            (96.7, 85.4),
+        ]);
+
+        assert_eq!(reference.width, Some(102.7));
+        assert_eq!(reference.height, Some(91.4));
+
+        assert_eq!(reference.map(6.0, 6.0, 90.0, 80.0), (6.0, 6.0));
+        assert_eq!(reference.map(96.7, 85.4, 90.0, 80.0), (84.0, 74.0));
+    }
+
+    #[test]
+    fn fixed_outline_reference_scales_interior_points() {
+        let reference = FixedOutlineReference::from_points(&[(10.0, 10.0), (90.0, 50.0)]);
+
+        let (x, y) = reference.map(50.0, 30.0, 80.0, 40.0);
+
+        assert!((x - 40.0).abs() < 1e-9);
+        assert!((y - 20.0).abs() < 1e-9);
     }
 }

@@ -31,6 +31,7 @@ fn full_pipeline_on_kehvm() {
         rounds: 1,
         max_iters: 500, // fewer iterations for test speed
         seed: 42,
+        board_area_pressure: 0.0,
         output_path: output_path.clone(),
         debug_dir: None,
         design_path: design_path.clone(),

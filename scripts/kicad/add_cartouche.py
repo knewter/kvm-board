@@ -5,7 +5,7 @@
 # ///
 """Add the F.SilkS engineering cartouche to a finalized .kicad_pcb.
 
-Uses `placer.silkscreen.compute_cartouche()` — the same function the kvm-board
+Uses `placer.silkscreen.compute_compact_cartouche()` — the same function the kvm-board
 Python pipeline (`layout_board.py` phase 9) uses — so the cartouche box looks
 identical to the one on the kvm-board: border, dividers, board name, URL,
 REV / DATE cells. Placed by default in the bottom-right corner of the board,
@@ -16,12 +16,11 @@ before writing new ones.
 
 Usage:
     add_cartouche.py <pcb_path> <name> [--rev R] [--date D] [--url U] \\
-        [--subtitle S] [--corner br|bl|tr|tl] [--cw N] [--ch N]
+        [--subtitle S] [--corner br|bl|tr|tl] [--fixed-size --cw N --ch N]
 
 Defaults:
     --corner br   bottom-right
-    --cw 0.40     cartouche width = 40% of board width
-    --ch 0.20     cartouche height = 20% of board height
+    compact sizing is enabled by default
 
 After running, re-render with scripts/kicad/render_to.sh.
 """
@@ -33,7 +32,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from placer.silkscreen import compute_cartouche  # noqa: E402
+from placer.silkscreen import compute_cartouche, compute_compact_cartouche  # noqa: E402
 
 CARTOUCHE_MARKER = "cartouche-"
 
@@ -189,6 +188,7 @@ def main():
     p.add_argument("--corner", default="br", choices=["br", "bl", "tr", "tl"])
     p.add_argument("--cw", type=float, default=0.40, help="Cartouche width as fraction of board width")
     p.add_argument("--ch", type=float, default=0.20, help="Cartouche height as fraction of board height")
+    p.add_argument("--fixed-size", action="store_true", help="Use --cw/--ch instead of compact data-driven sizing")
     args = p.parse_args()
 
     pcb_path = Path(args.pcb_path)
@@ -208,55 +208,25 @@ def main():
         "font": "JetBrains Mono",
     }
 
-    cart_w = bw * args.cw
-    cart_h = bh * args.ch
     margin = 1.0
-    if args.corner == "br":
-        zone = {"x1": x_max - cart_w - margin, "y1": y_max - cart_h - margin,
-                "x2": x_max - margin, "y2": y_max - margin}
-    elif args.corner == "bl":
-        zone = {"x1": x_min + margin, "y1": y_max - cart_h - margin,
-                "x2": x_min + cart_w + margin, "y2": y_max - margin}
-    elif args.corner == "tr":
-        zone = {"x1": x_max - cart_w - margin, "y1": y_min + margin,
-                "x2": x_max - margin, "y2": y_min + cart_h + margin}
-    else:  # tl
-        zone = {"x1": x_min + margin, "y1": y_min + margin,
-                "x2": x_min + cart_w + margin, "y2": y_min + cart_h + margin}
-    cart = compute_cartouche(theme, zone)
-
-    # Scale text sizes to fit the cartouche box. compute_cartouche assumes a
-    # ~40mm-wide cartouche (kvm-board sized); on a small board (e.g. 35x25mm
-    # → ~14-19mm cartouche) the default 2mm title overflows. We scale every
-    # text item by:
-    #   - cartouche width relative to a 40mm baseline
-    #   - longest text fitting inside the inner cell (so titles aren't clipped)
-    box = cart["box"]
-    cart_w = box["x2"] - box["x1"]
-    cart_h = box["y2"] - box["y1"]
-
-    # Estimate text width assuming ~0.7mm per character at 1mm font
-    def estimated_width(text: str, size: float) -> float:
-        return len(text) * size * 0.7
-
-    # Width-based scale: title needs to fit in cartouche width (with margin)
-    title_text = args.name
-    title_size = next((t["size"] for t in cart["texts"] if t["text"] == title_text), 2.0)
-    title_w = estimated_width(title_text, title_size)
-    width_scale = (cart_w * 0.85) / title_w if title_w > 0 else 1.0
-
-    # Height-based scale: cartouche height baseline ~16mm, scale linearly
-    height_scale = cart_h / 16.0
-
-    # Pick the more conservative scale; never larger than 1.0
-    scale = min(1.0, width_scale, height_scale)
-
-    if scale < 0.999:
-        for item in cart["texts"]:
-            item["size"] = round(item["size"] * scale, 3)
-        # Also scale the border line width proportionally to keep borders proportional
-        for line in cart["lines"]:
-            line["width"] = round(line["width"] * scale, 3)
+    if args.fixed_size:
+        cart_w = bw * args.cw
+        cart_h = bh * args.ch
+        if args.corner == "br":
+            zone = {"x1": x_max - cart_w - margin, "y1": y_max - cart_h - margin,
+                    "x2": x_max - margin, "y2": y_max - margin}
+        elif args.corner == "bl":
+            zone = {"x1": x_min + margin, "y1": y_max - cart_h - margin,
+                    "x2": x_min + cart_w + margin, "y2": y_max - margin}
+        elif args.corner == "tr":
+            zone = {"x1": x_max - cart_w - margin, "y1": y_min + margin,
+                    "x2": x_max - margin, "y2": y_min + cart_h + margin}
+        else:  # tl
+            zone = {"x1": x_min + margin, "y1": y_min + margin,
+                    "x2": x_min + cart_w + margin, "y2": y_min + cart_h + margin}
+        cart = compute_cartouche(theme, zone)
+    else:
+        cart = compute_compact_cartouche(theme, bw, bh, corner=args.corner, margin=margin)
 
     blocks = []
     for line in cart["lines"]:
