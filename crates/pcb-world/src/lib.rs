@@ -18,8 +18,8 @@ pub mod world;
 
 // Re-exports added by later tasks:
 // pub use arena::Arena;
-// pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
-// pub use meta::{CommitState, Owner, Stage};
+pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
+pub use meta::{CommitState, Owner, Stage};
 // pub use object::WorldObject;
 // pub use rng::WorldRng;
 // pub use snapshot::{Snapshot, SnapshotError};
