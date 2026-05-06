@@ -38,6 +38,7 @@ const totalComponents = parts.reduce((s, p) => s + p.total_qty, 0);
         </p>
         <div class="flex gap-3 mt-8">
           <a href="/projects" class="btn btn-primary btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold">Browse Projects →</a>
+          <a href="/placer-router" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Engine</a>
           <a href="/blueprint-roadmap" class="btn btn-ghost btn-sm uppercase tracking-[0.1em] text-[0.65rem] font-bold border border-base-300">Roadmap</a>
         </div>
       </div>
@@ -157,9 +158,9 @@ const totalComponents = parts.reduce((s, p) => s + p.total_qty, 0);
         </div>
         <div class="p-5 bg-base-100">
           <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-primary mb-2">02 — Generate</div>
-          <div class="text-sm font-bold mb-1">Rust pipeline runs it</div>
+          <div class="text-sm font-bold mb-1">Rust placer/router runs it</div>
           <div class="text-xs opacity-50 leading-relaxed">
-            <code class="text-primary">designgraph + placer + router</code> turn the TOML into a routed .kicad_pcb. KiCad CLI exports PNGs, SVGs, GLB.
+            <code class="text-primary">designgraph + analytical placer + 3D VG router</code> turn TOML into a routed .kicad_pcb. KiCad CLI exports PNGs, SVGs, GLB.
           </div>
         </div>
         <div class="p-5 bg-base-100">

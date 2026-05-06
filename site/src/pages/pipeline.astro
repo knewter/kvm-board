@@ -5,16 +5,16 @@ import Mermaid from '../components/Mermaid.astro';
 const overviewChart = `
 graph TD
   TOML["kehvm.toml<br/><i>Hierarchical board definition</i>"]
-  GEN["gen_schematics.py<br/><i>Generate schematics + constraints</i>"]
-  LAYOUT["layout_board.py<br/><i>GPU analytical placement</i>"]
-  VIAS["add_power_vias.py<br/><i>Per-GND-pad + power plane vias</i>"]
-  ROUTE["run_routing_pipeline.py<br/><i>Rust VG router (2-3s)</i>"]
+  GRAPH["designgraph<br/><i>Typed Rust source of truth</i>"]
+  LAYOUT["crates/placer<br/><i>Rust analytical placement</i>"]
+  VIAS["plane access planner<br/><i>Per-pad GND + power access</i>"]
+  ROUTE["crates/router<br/><i>3D VG + A* + Pathfinder</i>"]
   DRC["kicad-cli pcb drc<br/><i>Design rules check</i>"]
   RENDER["kicad-cli pcb render<br/><i>PNG + GLB export</i>"]
 
-  TOML -->|"Design spec"| GEN
-  GEN -->|"Constraints + .kicad_sch"| LAYOUT
-  LAYOUT -->|"Placed .kicad_pcb"| VIAS
+  TOML -->|"Design spec"| GRAPH
+  GRAPH -->|"DesignGraph"| LAYOUT
+  LAYOUT -->|"Placement"| VIAS
   VIAS -->|"Vias placed"| ROUTE
   ROUTE -->|"Routed .kicad_pcb"| DRC
   DRC -->|"Pass"| RENDER
@@ -92,16 +92,17 @@ graph LR
   end
 `;
 ---
-<Layout title="PCB Pipeline V2 — KVM Board">
+<Layout title="PCB Pipeline - KVM Board">
 
 <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
 
   <!-- Header -->
   <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">DC-05 — PCB Design Automation</div>
-  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Pipeline V2</h1>
+  <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">PCB Pipeline</h1>
   <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-10">
-    The fully automated PCB design pipeline — from TOML board definition through GPU placement,
-    Rust visibility-graph routing, DRC validation, and rendering. No manual KiCad steps. 100x faster than V1.
+    The fully automated PCB design pipeline: TOML board definition, Rust analytical placement,
+    3D visibility-graph routing, KiCad DRC validation, and rendering. No manual KiCad steps.
+    See the product-facing <a href="/placer-router" class="text-primary hover:underline">Placer/Router Engine</a> page for the higher-level story.
   </p>
 
   <!-- V2 Highlights -->
@@ -174,7 +175,7 @@ graph LR
 
   <!-- Layout Detail -->
   <div class="border-b border-primary/30 pb-2 mb-6">
-    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">PLACEMENT — layout_board.py</div>
+    <div class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-primary">PLACEMENT — crates/placer</div>
   </div>
 
   <div class="text-sm font-light opacity-60 leading-relaxed max-w-[720px] space-y-3 mb-6">
@@ -184,7 +185,7 @@ graph LR
       and near-constrained decoupling caps placed by topological sort.
     </p>
     <p>
-      <strong class="font-semibold opacity-80">Phase 2</strong> runs the analytical placer — a PyTorch-based Nesterov gradient descent
+      <strong class="font-semibold opacity-80">Phase 2</strong> runs the canonical Rust analytical placer — a Nesterov gradient descent
       optimizer that simultaneously minimizes wirelength (LSE-smoothed HPWL), density (ePlace electric field),
       BGA escape violations, and near-constraint distances. RUDY congestion feedback steers components
       away from routing bottlenecks. Gamma doubles every 200 iterations for coarse-to-fine refinement.
@@ -255,7 +256,7 @@ graph LR
     </div>
     <div class="border-l-2 border-accent pl-3">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-40 mb-1">PERFORMANCE</div>
-      <p class="text-xs font-light opacity-50">2-3s total route time, 0 failed nets, 0 shorts, 0 unconnected</p>
+      <p class="text-xs font-light opacity-50">Benchmark-backed route closure with KiCad DRC feedback, not hand-routed geometry</p>
     </div>
   </div>
 
@@ -268,11 +269,11 @@ graph LR
   <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-12 font-mono text-xs leading-relaxed opacity-60">
     <div>TOML Design (kehvm.toml — 7 subcircuits)</div>
     <div class="ml-2 border-l border-base-content/10 pl-3 my-1">DesignGraph (Rust crate, PyO3 bindings)</div>
-    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">GPU Analytical Placer (Nesterov, CUDA, 400+ it/s)</div>
-    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Legalize + Module Pairing + Cartouche Push + Placement DRC</div>
-    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Per-GND-Pad Vias + Power Plane Via Drops (Rust)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Rust Analytical Placer (Nesterov, HPWL, density, RUDY)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Legalize + edge/module constraints + clearance nudge</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Plane access planning + per-GND-pad vias</div>
     <div class="ml-2 border-l border-primary/40 pl-3 my-1 text-primary/80">
-      <div class="font-bold mb-1">Rust VG Router (visibility graph + A*)</div>
+      <div class="font-bold mb-1">Rust VG Router (3D visibility graph + A*)</div>
       <div class="ml-2 opacity-70">1. BGA Fanout (classify_net, cumulative stagger, diff pair symmetry)</div>
       <div class="ml-2 opacity-70">2. Differential Pairs (CSI + ETH, impedance-controlled)</div>
       <div class="ml-2 opacity-70">3. Power Routing (+1V2, +2V5 via VG engine)</div>
@@ -310,8 +311,8 @@ graph LR
     <div class="border-l-2 border-info pl-4 py-2">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-info mb-1">RESULT</div>
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        100x faster routing (2-3s vs 300-400s). 0 failed nets (was 22). Shorts reduced from 199 to 0.
-        Unconnected items reduced to 0. Remaining DRC work is non-connectivity cleanup.
+        Continuous geometry, 3D A* routing, and DRC-guided repair replaced the retired grid path.
+        The improvement is measured by isolated pipeline runs, not by manual board editing.
       </p>
     </div>
   </div>
@@ -331,10 +332,10 @@ graph LR
         <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/router/src/bga_fanout.rs</td><td class="text-xs font-light opacity-50">Rust: BGA escape routing with classify_net + cumulative stagger</td></tr>
         <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/router/src/power_vias.rs</td><td class="text-xs font-light opacity-50">Rust: Per-GND-pad vias + power plane via drops</td></tr>
         <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/gen_schematics.py</td><td class="text-xs font-light opacity-50">Generates .kicad_sch files + kvm_constraints()</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/layout_board.py</td><td class="text-xs font-light opacity-50">Placement orchestrator — reads constraints, runs all phases</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/run_routing_pipeline.py</td><td class="text-xs font-light opacity-50">Multi-step routing: BGA fanout, diff pairs, power, signals, fallback</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/placer</td><td class="text-xs font-light opacity-50">Canonical Rust analytical placer used by pipeline:zero</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/router</td><td class="text-xs font-light opacity-50">3D VG router, Pathfinder negotiation, dense escape, repair, and via validation</td></tr>
         <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/convergence.py</td><td class="text-xs font-light opacity-50">Automatic placement/routing/DRC feedback loop</td></tr>
-        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">scripts/kicad/placer/analytical.py</td><td class="text-xs font-light opacity-50">AnalyticalPlacer — PyTorch Nesterov GD with 4 penalty terms</td></tr>
+        <tr class="hover"><td class="text-[0.65rem] font-semibold opacity-60">crates/pipeline</td><td class="text-xs font-light opacity-50">Canonical orchestration from TOML to DRC and bench artifacts</td></tr>
       </tbody>
     </table>
   </div>

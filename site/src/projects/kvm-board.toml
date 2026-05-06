@@ -148,7 +148,7 @@ sheets = [
 
 # ── Mech ──────────────────────────────────────────────────────────────
 [mech]
-notes = "6-layer board, 120 × 92mm. 78 components. GPU analytical placement, Rust VG routing (2-3s). 0 shorts, 0 unconnected."
+notes = "6-layer board, 120 × 92mm. 78 components. Rust analytical placement, 3D visibility-graph routing, KiCad DRC feedback, and generated GLB/SVG/PNG assets."
 pcb_top = "/pcb/pcb-3d-top.png"
 pcb_bottom = "/pcb/pcb-3d-bottom.png"
 copper_layers = "/pcb/pcb-copper.svg"
@@ -306,7 +306,7 @@ text = "QEMU VM simulation with full KVM pipeline"
 [[status_done]]
 text = "KiCad 10 schematics (7 sheets, 0 ERC errors)"
 [[status_done]]
-text = "PCB layout (6-layer, Rust VG router, 0 shorts, 0 unconnected, 2-3s route time)"
+text = "PCB layout (6-layer, Rust analytical placer + 3D VG router, 0 shorts, 0 unconnected)"
 [[status_done]]
 text = "Rust crates: designgraph (TOML→KiCad), router (VG+A*), simulator"
 

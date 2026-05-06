@@ -12,7 +12,8 @@ import Layout from '../layouts/Layout.astro';
       </div>
       <div class="flex items-center gap-4">
         <a href="/converge" class="text-xs text-base-content/40 hover:text-primary transition-colors">Convergence</a>
-        <a href="/router-comparison" class="text-xs text-base-content/40 hover:text-primary transition-colors">Router Comparison</a>
+        <a href="/placer-router" class="text-xs text-base-content/40 hover:text-primary transition-colors">Engine</a>
+        <a href="/router-comparison" class="text-xs text-base-content/40 hover:text-primary transition-colors">Router Note</a>
         <div id="elapsed" class="text-xs font-mono tabular-nums text-base-content/40">--:--</div>
       </div>
     </div>
@@ -93,7 +94,10 @@ import Layout from '../layouts/Layout.astro';
         </div>
       </div>
 
-      <!-- Row 2: Interactive layer viewer -->
+      <!-- Row 2: Interactive layer viewer. This is the live artifact viewer for
+           the canonical pipeline, not a separate routing engine. The public
+           architecture story for placement/routing lives at /placer-router and
+           /architecture; this page watches generated SVG/PNG/GLB artifacts. -->
       <div>
         <div class="text-[0.6rem] font-bold uppercase tracking-widest text-base-content/30 mb-2 px-1">Board Layers</div>
         <div class="bg-base-100 p-3">

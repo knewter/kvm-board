@@ -1,0 +1,221 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const proof = [
+  { value: 'TOML', label: 'Input contract', note: 'board, stackup, components, nets, constraints' },
+  { value: 'Rust', label: 'Canonical engine', note: 'designgraph + placer + router + pipeline' },
+  { value: 'KiCad', label: 'External judge', note: 'kicad-cli DRC and render artifacts close the loop' },
+  { value: '6', label: 'Live projects', note: 'same page template, same generated artifact model' },
+];
+
+const flow = [
+  {
+    k: '01',
+    title: 'Typed DesignGraph',
+    body: 'The board starts as structured TOML, not hand-edited KiCad state. Components, nets, stackup, edge constraints, placement hints, and routing constraints become one Rust data model.',
+  },
+  {
+    k: '02',
+    title: 'Analytical placement',
+    body: 'The placer treats component coordinates as a continuous optimization problem: smooth wirelength, density pressure, constraint springs, routability pressure, then legalization.',
+  },
+  {
+    k: '03',
+    title: 'Plane-aware preparation',
+    body: 'Power and ground access is planned before routing. Plane-backed pads get targeted access instead of burning signal-layer capacity on rails that should be handled by copper pours or internal planes.',
+  },
+  {
+    k: '04',
+    title: '3D visibility routing',
+    body: 'The router builds a continuous-coordinate product graph across signal layers. A* searches real geometry; Pathfinder-style history makes crowded channels more expensive across iterations.',
+  },
+  {
+    k: '05',
+    title: 'Transactional repair',
+    body: 'Failed or DRC-reported sites become generic repair hints. Ripup, shove, direct bridge, ECO, and via validation all run with rollback instead of manual net-specific fixes.',
+  },
+  {
+    k: '06',
+    title: 'DRC-backed output',
+    body: 'The pipeline writes KiCad boards, runs KiCad DRC, exports SVG/PNG/GLB assets, and feeds structured results back into the next round.',
+  },
+];
+
+const capabilities = [
+  ['Routability-first placement', 'Placement sees global congestion and prior-round failures, so it learns to open channels before the detailed router starts.'],
+  ['Continuous geometry', 'Pads, traces, vias, and keepouts stay in board units. The router is not fighting a coarse cell grid when clearances are tight.'],
+  ['Signal-layer stackup support', 'F.Cu, inner signal layers, and B.Cu are modeled as one product graph with via edges and per-layer costs.'],
+  ['BGA and dense escape handling', 'Escape reservations, microvia-sized sites, row-aware endpoint access, and diff-pair-aware fanout are first-class router stages.'],
+  ['Generic DRC feedback', 'KiCad reports become geometry hints: pad-to-pad, track endpoint, component patch, and exact short sites without hardcoded component or net names.'],
+  ['Deterministic benchmark mode', 'Zero-state runs produce isolated /tmp boards plus bench JSON, so claims can be tied to code, seed, and TOML input.'],
+];
+
+const links = [
+  { href: '/placer-math', label: 'Interactive placer math', text: 'Drag through HPWL, density, RUDY, and the Nesterov loop.' },
+  { href: '/router-comparison', label: 'Router engineering note', text: 'Historical grid-router comparison plus current VG/A* architecture.' },
+  { href: '/architecture', label: 'Pipeline architecture', text: 'Canonical end-to-end map from TOML to KiCad DRC.' },
+  { href: '/projects', label: 'Generated boards', text: 'See the routed boards, DRC reports, GLBs, enclosures, and BOMs.' },
+];
+---
+<Layout
+  title="Placer + Router Engine - KV Boards"
+  description="A marketing-oriented overview of the KV Boards Rust PCB placement and routing engine: typed TOML input, analytical placement, 3D visibility routing, Pathfinder negotiation, KiCad DRC feedback, and generated board assets."
+  ogImage="/pcb/pcb-3d-top.png"
+>
+  <main>
+    <section class="relative min-h-[82vh] overflow-hidden border-b border-base-300 flex items-end">
+      <img
+        src="/pcb/pcb-all-layers.svg"
+        alt=""
+        class="absolute inset-0 h-full w-full object-cover opacity-30"
+        loading="eager"
+      />
+      <div class="absolute inset-0 bg-base-100/80"></div>
+      <div class="absolute inset-0" style="background:linear-gradient(to bottom, oklch(var(--color-base-100) / 0.25), oklch(var(--color-base-100)) 78%);"></div>
+      <div class="relative max-w-[1120px] mx-auto px-6 w-full pb-14 pt-24">
+        <div class="max-w-[330px] sm:max-w-[760px]">
+          <div class="text-[0.6rem] font-bold uppercase tracking-[0.24em] opacity-45 mb-4">KV Engine · Autonomous PCB Layout</div>
+          <h1 class="display-serif text-[clamp(2.1rem,8vw,6.4rem)] font-light leading-[0.94] max-w-full">
+            <span class="block">A placer and</span>
+            <span class="block">router that work</span>
+            <span class="block">from intent.</span>
+          </h1>
+          <p class="text-sm sm:text-lg font-light opacity-70 leading-relaxed max-w-[320px] sm:max-w-[680px] mt-7">
+            KV Boards turns structured circuit intent into placed, routed, DRC checked
+            KiCad boards. The core is a Rust analytical placer paired with a 3D visibility
+            router, with KiCad DRC used as the external truth source.
+          </p>
+          <div class="flex flex-col sm:flex-row sm:flex-wrap gap-3 mt-8 max-w-[320px] sm:max-w-none">
+            <a href="/projects" class="btn btn-primary btn-sm uppercase tracking-[0.12em] text-[0.62rem] font-bold w-full sm:w-auto">See Boards</a>
+            <a href="/placer-math" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.12em] text-[0.62rem] font-bold w-full sm:w-auto">Interactive Math</a>
+            <a href="/architecture" class="btn btn-ghost btn-sm border border-base-300 uppercase tracking-[0.12em] text-[0.62rem] font-bold w-full sm:w-auto">Architecture</a>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 border border-base-300 bg-base-100/80 backdrop-blur mt-14">
+          {proof.map((p) => (
+            <div class="p-4 border-b md:border-b-0 md:border-r border-base-300 last:border-r-0 min-w-0">
+              <div class="text-2xl font-light text-primary leading-none">{p.value}</div>
+              <div class="text-[0.55rem] font-bold uppercase tracking-[0.16em] opacity-45 mt-2">{p.label}</div>
+              <div class="text-[0.68rem] font-light opacity-55 leading-snug mt-2 break-words">{p.note}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="max-w-[1120px] mx-auto px-6 py-16">
+      <div class="grid lg:grid-cols-[320px_1fr] gap-10">
+        <div>
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Positioning</div>
+          <h2 class="display-serif text-3xl sm:text-4xl font-light leading-tight max-w-[320px] sm:max-w-none">Not an autorouter bolted onto a CAD file.</h2>
+        </div>
+        <div class="grid md:grid-cols-3 border border-base-300">
+          <div class="p-5 border-b md:border-b-0 md:border-r border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.16em] text-primary mb-3">Input</div>
+            <p class="text-sm font-light opacity-65 leading-relaxed break-words">
+              The user gives electrical intent, board constraints, and component choices. The pipeline owns placement, routing, validation, and generated artifacts.
+            </p>
+          </div>
+          <div class="p-5 border-b md:border-b-0 md:border-r border-base-300">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.16em] text-primary mb-3">Optimization</div>
+            <p class="text-sm font-light opacity-65 leading-relaxed break-words">
+              Placement and routing exchange pressure through congestion maps, failed-route weights, DRC hints, and generic repair passes.
+            </p>
+          </div>
+          <div class="p-5">
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.16em] text-primary mb-3">Output</div>
+            <p class="text-sm font-light opacity-65 leading-relaxed break-words">
+              The result is a real KiCad PCB plus render assets, not a screenshot of a theoretical route.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="border-y border-base-300 bg-base-200/35">
+      <div class="max-w-[1120px] mx-auto px-6 py-16">
+        <div class="flex items-end justify-between gap-6 mb-7">
+          <div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">System Loop</div>
+            <h2 class="display-serif text-3xl sm:text-4xl font-light leading-tight">How the engine closes a board.</h2>
+          </div>
+          <a href="/pipeline" class="hidden sm:inline text-[0.6rem] font-bold uppercase tracking-[0.16em] text-primary hover:underline">Pipeline page</a>
+        </div>
+        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-px bg-base-300 border border-base-300">
+          {flow.map((step) => (
+            <div class="bg-base-100 p-5 min-h-[190px]">
+              <div class="flex items-center justify-between mb-5">
+                <span class="font-mono text-[0.65rem] text-primary">{step.k}</span>
+                <span class="w-10 h-px bg-base-300"></span>
+              </div>
+              <h3 class="text-sm font-bold mb-2">{step.title}</h3>
+              <p class="text-xs font-light opacity-60 leading-relaxed">{step.body}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="max-w-[1120px] mx-auto px-6 py-16">
+      <div class="grid lg:grid-cols-[1fr_360px] gap-10">
+        <div>
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Capabilities</div>
+          <h2 class="display-serif text-3xl sm:text-4xl font-light leading-tight mb-7">Built for generated hardware, not manual babysitting.</h2>
+          <div class="grid md:grid-cols-2 gap-px bg-base-300 border border-base-300">
+            {capabilities.map(([title, body]) => (
+              <div class="bg-base-100 p-5">
+                <div class="text-sm font-bold mb-2">{title}</div>
+                <p class="text-xs font-light opacity-60 leading-relaxed">{body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+        <aside class="border border-base-300 bg-base-100 p-5 self-start lg:sticky lg:top-16">
+          <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Proof path</div>
+          <div class="space-y-4">
+            {links.map((link) => (
+              <a href={link.href} class="block border-l-2 border-base-300 hover:border-primary pl-4 py-1 group">
+                <div class="text-[0.6rem] font-bold uppercase tracking-[0.14em] text-primary/75 group-hover:text-primary">{link.label}</div>
+                <div class="text-xs font-light opacity-55 leading-relaxed mt-1">{link.text}</div>
+              </a>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="max-w-[1120px] mx-auto px-6 pb-20">
+      <div class="border border-base-300 p-6 md:p-8 bg-base-100">
+        <div class="grid md:grid-cols-[1fr_320px] gap-8 items-center">
+          <div>
+            <div class="text-[0.55rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">Roadmap</div>
+            <h2 class="display-serif text-3xl font-light leading-tight">The next frontier is board-area pressure.</h2>
+            <p class="text-sm font-light opacity-65 leading-relaxed mt-4">
+              Now that the placer and router can close small generated boards, the next hard problem is
+              shrinking the outline while preserving DRC. That should be another optimization loop,
+              not a list of hand-picked component positions.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-px bg-base-300 border border-base-300">
+            <div class="bg-base-100 p-4">
+              <div class="text-2xl font-light text-primary">0/0</div>
+              <div class="text-[0.55rem] uppercase tracking-[0.14em] opacity-45">Connectivity target</div>
+            </div>
+            <div class="bg-base-100 p-4">
+              <div class="text-2xl font-light text-primary">DRC</div>
+              <div class="text-[0.55rem] uppercase tracking-[0.14em] opacity-45">Optimization judge</div>
+            </div>
+            <div class="bg-base-100 p-4">
+              <div class="text-2xl font-light text-primary">mm²</div>
+              <div class="text-[0.55rem] uppercase tracking-[0.14em] opacity-45">Future objective</div>
+            </div>
+            <div class="bg-base-100 p-4">
+              <div class="text-2xl font-light text-primary">Nix</div>
+              <div class="text-[0.55rem] uppercase tracking-[0.14em] opacity-45">Toolchain shell</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</Layout>

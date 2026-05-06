@@ -68,7 +68,7 @@ note = "Two isolated rails — logic stays alive if 12V drops"
 key = "Board"
 code = "PB-01"
 value = "2-layer, 100 × 90 mm"
-note = "24 components, auto-routed (3 shorts + 1 unconnected to clean)"
+note = "24 components, auto-routed with 0 shorts and 0 unconnected"
 
 [[feature]]
 id = "GH-F1"
@@ -97,7 +97,7 @@ sheets = [
 ]
 
 [mech]
-notes = "2-layer, 100 × 90 mm. 89 traces routed, 30 vias. Headers now sit cleanly on the board. F.SilkS engineering cartouche in the BR corner."
+notes = "2-layer, 100 × 90 mm. Auto-placed and auto-routed by the Rust placer/router pipeline, with generated 3D, layer, enclosure, and DRC assets."
 pcb_top = "/greenhouse-ctl/pcb-3d-top.png"
 pcb_bottom = "/greenhouse-ctl/pcb-3d-bottom.png"
 copper_layers = "/greenhouse-ctl/pcb-all-layers.svg"

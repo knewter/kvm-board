@@ -1,24 +1,28 @@
 ---
 import Layout from '../layouts/Layout.astro';
 ---
-<Layout title="Router Comparison — kehVM">
+<Layout
+  title="Router Comparison - KV Boards"
+  description="Engineering comparison of the retired grid router and the current Rust visibility-graph router used by the KV Boards pipeline."
+>
 
 <div class="max-w-[960px] mx-auto px-6 pt-12 pb-24">
 
   <!-- Page Header -->
-  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">RT-01 — Autorouter Architecture</div>
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">RT-01 — Router Architecture</div>
   <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Router Comparison</h1>
   <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-10">
-    V2 visibility-graph router vs the old grid router. How the architectural shift
-    from discrete grids to continuous coordinates solved the crossing problem and delivered 100x speedup.
+    The current Rust visibility-graph router compared with the retired grid router.
+    This is the engineering note; the marketing-oriented product page is
+    <a href="/placer-router" class="text-primary hover:underline">Placer/Router Engine</a>.
   </p>
 
   <!-- Current Results (V2) -->
-  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">V2 Results</div>
+  <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">Current Shape</div>
   <div class="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-12">
     <div class="bg-base-100 rounded-lg p-3 text-center border border-success/30">
-      <div class="text-2xl font-light text-success">0</div>
-      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Failed Nets</div>
+      <div class="text-2xl font-light text-success">DRC</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Feedback</div>
     </div>
     <div class="bg-base-100 rounded-lg p-3 text-center border border-success/30">
       <div class="text-2xl font-light text-success">0</div>
@@ -29,8 +33,8 @@ import Layout from '../layouts/Layout.astro';
       <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Unconnected</div>
     </div>
     <div class="bg-base-100 rounded-lg p-3 text-center border border-success/30">
-      <div class="text-2xl font-light text-success">2-3s</div>
-      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Route Time</div>
+      <div class="text-2xl font-light text-success">3D</div>
+      <div class="text-[0.6rem] uppercase tracking-wider opacity-40 mt-1">Signal Stack</div>
     </div>
     <div class="bg-base-100 rounded-lg p-3 text-center border border-base-300">
       <div class="text-2xl font-light">VG+A*</div>
@@ -51,7 +55,7 @@ import Layout from '../layouts/Layout.astro';
         <tr class="text-[0.6rem] uppercase tracking-wider">
           <th class="font-bold opacity-40">Feature</th>
           <th class="font-bold">V1 Grid Router</th>
-          <th class="font-bold">V2 VG Router</th>
+          <th class="font-bold">Current Rust VG Router</th>
         </tr>
       </thead>
       <tbody class="font-light opacity-70">
@@ -63,7 +67,7 @@ import Layout from '../layouts/Layout.astro';
         <tr>
           <td class="font-semibold opacity-100">Pathfinding</td>
           <td>Grid A* (Manhattan neighbors)</td>
-          <td><span class="badge badge-success badge-sm">Visibility Graph</span> obstacle-corner nodes, A* on VG edges</td>
+          <td><span class="badge badge-success badge-sm">Visibility Graph</span> 3D product graph, A* on layer and via edges</td>
         </tr>
         <tr>
           <td class="font-semibold opacity-100">Crossing Prevention</td>
@@ -78,12 +82,12 @@ import Layout from '../layouts/Layout.astro';
         <tr>
           <td class="font-semibold opacity-100">BGA Escape</td>
           <td><span class="badge badge-success badge-sm">Good</span> via-in-pad, graph 2-coloring</td>
-          <td><span class="badge badge-success badge-sm">Better</span> classify_net, cumulative stagger, diff pair awareness</td>
+          <td><span class="badge badge-success badge-sm">Current</span> escape reservations, row-aware endpoint access, diff pair awareness</td>
         </tr>
         <tr>
           <td class="font-semibold opacity-100">Rip-Up</td>
           <td><span class="badge badge-warning badge-sm">Basic</span> top-1 blocker, no history</td>
-          <td><span class="badge badge-success badge-sm">PathFinder</span> multi-iteration, failed-first re-ordering</td>
+          <td><span class="badge badge-success badge-sm">Transactional</span> ripup, shove, ECO repair, rollback</td>
         </tr>
         <tr>
           <td class="font-semibold opacity-100">Congestion</td>
@@ -98,22 +102,22 @@ import Layout from '../layouts/Layout.astro';
         <tr>
           <td class="font-semibold opacity-100">Power Vias</td>
           <td>Post-routing, Python</td>
-          <td><span class="badge badge-success badge-sm">Pre-routing</span> Rust, per-GND-pad targeted</td>
+          <td><span class="badge badge-success badge-sm">Pre-routing</span> plane-backed access planning and targeted GND vias</td>
         </tr>
         <tr>
           <td class="font-semibold opacity-100">Route Time</td>
           <td><span class="badge badge-error badge-sm">300-400s</span></td>
-          <td><span class="badge badge-success badge-sm">2-3s</span> 100x improvement</td>
+          <td><span class="badge badge-success badge-sm">Benchmark-backed</span> varies by board and round count</td>
         </tr>
         <tr>
           <td class="font-semibold opacity-100">Shorts</td>
           <td><span class="badge badge-error badge-sm">199</span></td>
-          <td><span class="badge badge-success badge-sm">0</span> eliminated</td>
+          <td><span class="badge badge-success badge-sm">DRC-guided</span> KiCad reports drive repair hints</td>
         </tr>
         <tr>
           <td class="font-semibold opacity-100">Failed Nets</td>
           <td><span class="badge badge-warning badge-sm">22</span></td>
-          <td><span class="badge badge-success badge-sm">0</span></td>
+          <td><span class="badge badge-success badge-sm">Closed by pipeline</span> no hand-picked net fixes</td>
         </tr>
       </tbody>
     </table>
@@ -158,18 +162,18 @@ import Layout from '../layouts/Layout.astro';
   <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-4">V2 Pipeline</div>
 
   <div class="bg-base-100 rounded-lg border border-base-300 p-5 mb-12 font-mono text-xs leading-relaxed opacity-60">
-    <div>TOML Design (kehvm.toml — 7 subcircuits)</div>
+    <div>TOML Design (board, stackup, components, nets, constraints)</div>
     <div class="ml-2 border-l border-base-content/10 pl-3 my-1">DesignGraph (Rust crate, PyO3 bindings)</div>
-    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">GPU Analytical Placer (Nesterov, CUDA, 400+ it/s)</div>
-    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Legalize + Module Pairing + Cartouche Push + Placement DRC</div>
-    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Per-GND-Pad Vias + Power Plane Via Drops (Rust)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Rust Analytical Placer (Nesterov, HPWL, density, RUDY, feedback weights)</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Legalize + edge/module constraints + clearance nudge</div>
+    <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Plane access planning + per-GND-pad vias</div>
     <div class="ml-2 border-l border-primary/40 pl-3 my-1 text-primary/80">
-      <div class="font-bold mb-1">Rust VG Router (2-3 seconds)</div>
-      <div class="ml-2 opacity-70">1. BGA Fanout (classify_net, cumulative stagger, diff pairs)</div>
-      <div class="ml-2 opacity-70">2. Differential Pairs (CSI + ETH, impedance-controlled)</div>
-      <div class="ml-2 opacity-70">3. Power Routing (+1V2, +2V5)</div>
-      <div class="ml-2 opacity-70">4. Signal Nets (push-and-shove, PathFinder congestion)</div>
-      <div class="ml-2 opacity-70">5. Fallback (full stackup, remaining nets)</div>
+      <div class="font-bold mb-1">Rust VG Router</div>
+      <div class="ml-2 opacity-70">1. Build obstacle model and signal-layer product graph</div>
+      <div class="ml-2 opacity-70">2. Plan dense escapes and endpoint access</div>
+      <div class="ml-2 opacity-70">3. Route nets with A* plus Pathfinder history</div>
+      <div class="ml-2 opacity-70">4. Transactional ripup, shove, ECO, and direct patch repair</div>
+      <div class="ml-2 opacity-70">5. Validate layer transitions and canonicalize vias</div>
     </div>
     <div class="ml-2 border-l border-base-content/10 pl-3 my-1">Add Zones + Cartouche + KiCad DRC + 3D/2D Renders</div>
   </div>

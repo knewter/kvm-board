@@ -99,7 +99,7 @@ const footerSotaLinks = [
     })();
   </script>
 </head>
-<body class="bg-base-100 text-base-content">
+<body class="bg-base-100 text-base-content overflow-x-hidden">
   {nowWorking?.active && (
     <div class="bg-warning/10 border-b border-warning/40 text-warning-content/90">
       <div class="max-w-[960px] mx-auto px-6 py-1.5 flex items-center gap-3 text-[0.6rem] font-bold uppercase tracking-[0.18em]">
@@ -116,14 +116,15 @@ const footerSotaLinks = [
     </div>
   )}
   <!-- Navigation -->
-  <nav class="border-b border-base-300 bg-base-100" style="z-index:50;position:relative;">
-    <div class="max-w-[960px] mx-auto px-6 flex items-center justify-between h-12">
-      <a href="/" class="text-[0.65rem] font-bold uppercase tracking-[0.15em] hover:text-primary transition-colors duration-150">KV Boards</a>
-      <div class="flex items-center gap-4">
+  <nav class="border-b border-base-300 bg-base-100 overflow-hidden" style="z-index:50;position:relative;">
+    <div class="max-w-[960px] mx-auto px-6 flex items-center gap-5 h-12 min-w-0">
+      <a href="/" class="shrink-0 text-[0.65rem] font-bold uppercase tracking-[0.15em] hover:text-primary transition-colors duration-150">KV Boards</a>
+      <div class="flex items-center gap-4 min-w-0 overflow-x-auto whitespace-nowrap">
         <a href="/projects" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Projects</a>
         <a href="/builds" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Builds</a>
         <a href="/parts" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Parts</a>
         <a href="/blueprint-roadmap" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Roadmap</a>
+        <a href="/placer-router" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Engine</a>
         <a href="/docs/setup" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Setup</a>
         <a href="/docs/development" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">Development</a>
         <a href="/docs/api" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all duration-150">API</a>
@@ -155,6 +156,9 @@ const footerSotaLinks = [
             </a>
             <a href="/worklog/router-via-sites" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all">
               Via-Site War Story
+            </a>
+            <a href="/placer-router" class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all">
+              Placer/Router Engine
             </a>
             {footerSotaLinks.map((link) => (
               <a href={link.href} class="text-[0.55rem] font-bold uppercase tracking-[0.15em] opacity-50 hover:opacity-100 hover:text-primary transition-all">

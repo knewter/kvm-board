@@ -9,7 +9,10 @@ import S6_Combined from '../components/math/S6_Combined.astro';
 import S7_Gamma from '../components/math/S7_Gamma.astro';
 import S8_RUDY from '../components/math/S8_RUDY.astro';
 ---
-<Layout title="Analytical Placement — Interactive Math">
+<Layout
+  title="Analytical Placement - Interactive Math"
+  description="Interactive explanation of the Rust analytical PCB placer: smooth wirelength, density, RUDY congestion, Nesterov optimization, legalization, and router handoff."
+>
 
 <script>
   import '../scripts/placer-math'
@@ -21,8 +24,9 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
   <div class="text-[0.6rem] font-bold uppercase tracking-[0.2em] opacity-40 mb-3">PL-04 — Analytical Placement</div>
   <h1 class="text-[2.2rem] font-extralight tracking-[-0.04em] leading-[1.2] mb-2">Interactive Math</h1>
   <p class="text-sm font-light opacity-50 max-w-[640px] leading-relaxed mb-10">
-    The math behind GPU-accelerated analytical PCB placement, explained through
-    interactive visualizations you can drag, slide, and play with.
+    The math behind the canonical Rust analytical PCB placer, explained through
+    interactive visualizations you can drag, slide, and play with. For the product-level
+    story around the placer and router, start with <a href="/placer-router" class="text-primary hover:underline">the engine overview</a>.
   </p>
 
   <!-- ═══ INTRODUCTION — 3 cards ═══ -->
@@ -30,9 +34,9 @@ import S8_RUDY from '../components/math/S8_RUDY.astro';
     <div class="border-l-2 border-error pl-4 py-2">
       <div class="text-[0.55rem] font-bold uppercase tracking-[0.15em] text-error mb-1">THE PROBLEM</div>
       <p class="text-sm font-light opacity-60 leading-relaxed">
-        Given ~40 electronic components — a 30-pin Milk-V Duo S, a 31-ball BGA video bridge,
+        Given dozens of electronic components — module headers, a BGA video bridge,
         an HDMI receptacle, USB and Ethernet jacks, regulators, capacitors — and a
-        <strong class="font-semibold opacity-80">102.7 × 91.4 mm</strong>, 6-layer board, find the position and rotation
+        constrained multi-layer board, find the position and rotation
         for each part that minimizes total wire length, leaves the courtyard around every footprint clear,
         and leaves enough room in every routing channel for a downstream router to actually finish the job.
       </p>

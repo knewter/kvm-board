@@ -111,6 +111,8 @@ mise run pipeline:zero 42 1 2000
     <p class="text-xs font-light opacity-50 max-w-[760px] leading-relaxed mb-10">
       See the worklog entry
       <a href="/worklog/zero-state-baseline" class="text-primary/80 hover:text-primary">zero-state baseline</a>
+      and the
+      <a href="/placer-router" class="text-primary/80 hover:text-primary">placer/router engine page</a>
       for how we got here, and
       <a href="/sota-eda" class="text-primary/80 hover:text-primary">SOTA EDA Survey</a>
       for the gap list.
@@ -493,8 +495,9 @@ mise run pipeline:zero 42 1 2000
       </svg>
     </div>
     <p class="text-xs font-light opacity-55 leading-relaxed mb-12 max-w-[820px]">
-      Continuous-mm coordinates throughout. Obstacles are R-tree-indexed capsules (not AABBs) so
-      the validator catches rectangle-corner false positives on diagonals. Diff-pair coupling bias
+      Continuous-mm coordinates throughout. Spatial indexes keep obstacle queries cheap, and rescue
+      validation checks trace envelopes so diagonal repairs do not slip through corner-case false positives.
+      Diff-pair coupling bias
       lives inside <code class="font-mono">astar_3d::search_biased</code> as a soft reward —
       empirically a no-op on this board's congestion regime, retained as the right shape for
       looser channels. The recursive-shove transaction is the piece that brought the board to
