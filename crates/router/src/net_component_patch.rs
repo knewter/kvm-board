@@ -728,6 +728,7 @@ pub(crate) fn sorted_component_patch_points(
     hint: &NetComponentPatchHint,
 ) -> Vec<NetPatchPoint> {
     const MAX_POINTS_PER_COMPONENT: usize = 10;
+    const MAX_RAIL_POINTS_PER_COMPONENT: usize = 20;
 
     let mut points = component.points.clone();
     points.retain(|point| point.label != "blocked-pad");
@@ -752,7 +753,12 @@ pub(crate) fn sorted_component_patch_points(
 
     let mut seen = std::collections::HashSet::new();
     points.retain(|point| seen.insert(net_patch_quantized_point(point.point)));
-    points.truncate(MAX_POINTS_PER_COMPONENT);
+    let max_points = if is_power_net(&hint.net_name) {
+        MAX_RAIL_POINTS_PER_COMPONENT
+    } else {
+        MAX_POINTS_PER_COMPONENT
+    };
+    points.truncate(max_points);
     points
 }
 
@@ -1825,8 +1831,7 @@ pub fn apply_net_component_patch_hints_excluding_with_physical_layers(
 
     for hint in hints {
         'net_repair: loop {
-            let has_exact_drc_evidence = !hint.evidence.is_empty();
-            let use_rail_budget = has_exact_drc_evidence && is_power_net(&hint.net_name);
+            let use_rail_budget = is_power_net(&hint.net_name);
             let max_patches_for_net = if use_rail_budget {
                 MAX_COMPONENT_PATCHES_PER_RAIL_NET
             } else {

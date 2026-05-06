@@ -1097,23 +1097,25 @@ fn direct_patch_prioritize_blocker(
     blockers.truncate(max_blockers);
 }
 
-fn direct_patch_blocker_order(
+fn direct_patch_blocker_order_from_initial(
     result: &RoutingResult,
     target_net: &str,
-    initial_blocker: &str,
+    initial_blockers: &[String],
     pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
 ) -> Vec<String> {
     let max_blockers = direct_patch_eco_max_blockers();
     let mut blockers = Vec::<String>::new();
 
-    direct_patch_push_blocker(
-        &mut blockers,
-        initial_blocker,
-        target_net,
-        result,
-        pad_pos,
-        max_blockers,
-    );
+    for initial_blocker in initial_blockers {
+        direct_patch_push_blocker(
+            &mut blockers,
+            initial_blocker,
+            target_net,
+            result,
+            pad_pos,
+            max_blockers,
+        );
+    }
 
     for blocker in result
         .blocker_oracle
@@ -1128,18 +1130,20 @@ fn direct_patch_blocker_order(
             max_blockers,
         );
     }
-    for blocker in result
-        .blocker_oracle
-        .blocker_closure(initial_blocker, max_blockers)
-    {
-        direct_patch_push_blocker(
-            &mut blockers,
-            &blocker,
-            target_net,
-            result,
-            pad_pos,
-            max_blockers,
-        );
+    for initial_blocker in initial_blockers {
+        for blocker in result
+            .blocker_oracle
+            .blocker_closure(initial_blocker, max_blockers)
+        {
+            direct_patch_push_blocker(
+                &mut blockers,
+                &blocker,
+                target_net,
+                result,
+                pad_pos,
+                max_blockers,
+            );
+        }
     }
 
     result.blocker_oracle.apply_rebuild_precedence(&blockers)
@@ -1228,16 +1232,43 @@ fn direct_patch_transactional_eco(
     physical_layers: Option<&[String]>,
     allow_proxy_conflict_increase: bool,
 ) -> bool {
-    if !detailed_eco_router_enabled() {
-        return false;
-    }
     let Some(initial_blocker) =
         validation_collision_blocker(rejection_reason, &hint.net_name, pad_pos)
     else {
         return false;
     };
+    let initial_blockers = [initial_blocker];
+    direct_patch_transactional_eco_with_blockers(
+        result,
+        hint,
+        candidate,
+        &initial_blockers,
+        distance,
+        patch_clearance,
+        pad_pos,
+        config,
+        physical_layers,
+        allow_proxy_conflict_increase,
+    )
+}
+
+fn direct_patch_transactional_eco_with_blockers(
+    result: &mut RoutingResult,
+    hint: &DirectPatchHint,
+    candidate: &DirectPatchRouteCandidate,
+    initial_blockers: &[String],
+    distance: f64,
+    patch_clearance: f64,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    allow_proxy_conflict_increase: bool,
+) -> bool {
+    if !detailed_eco_router_enabled() || initial_blockers.is_empty() {
+        return false;
+    }
     let mut blocker_order =
-        direct_patch_blocker_order(result, &hint.net_name, &initial_blocker, pad_pos);
+        direct_patch_blocker_order_from_initial(result, &hint.net_name, initial_blockers, pad_pos);
     if blocker_order.is_empty() {
         return false;
     }
@@ -1654,8 +1685,8 @@ fn apply_direct_patch_hints_with_options(
                     distance,
                     patch_clearance,
                 );
-                result.routes.extend(candidate.routes);
-                result.vias.extend(candidate.vias);
+                result.routes.extend(candidate.routes.clone());
+                result.vias.extend(candidate.vias.clone());
                 result.failed.retain(|failed| failed != &hint.net_name);
                 result.refresh_fragment_index(config);
                 sweep_via_track_collisions_with_physical_layers(
@@ -1724,6 +1755,30 @@ fn apply_direct_patch_hints_with_options(
                     applied += 1;
                     break 'clearance_passes;
                 } else {
+                    let post_sweep_blockers = new_failures.clone();
+                    let retry_post_sweep_blockers = !post_sweep_blockers.is_empty()
+                        && (components_reduced || endpoint_repaired)
+                        && components_not_worse;
+                    if retry_post_sweep_blockers {
+                        let mut retry_result = pre.clone();
+                        if direct_patch_transactional_eco_with_blockers(
+                            &mut retry_result,
+                            &hint,
+                            &candidate,
+                            &post_sweep_blockers,
+                            distance,
+                            patch_clearance,
+                            pad_pos,
+                            config,
+                            physical_layers,
+                            allow_proxy_conflict_increase,
+                        ) {
+                            *result = retry_result;
+                            *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                            applied += 1;
+                            break 'clearance_passes;
+                        }
+                    }
                     eprintln!(
                         "  direct-patch: {} reverted (components {} -> {}, endpoints_joined={}, new_failures={:?}, failed {} -> {}, conflicts {} -> {})",
                         hint.net_name,
