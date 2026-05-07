@@ -8,7 +8,6 @@ pub mod feedback;
 pub mod orchestrator;
 pub mod stage;
 
-// Re-exports added by later tasks:
-// pub use feedback::Feedback;
-// pub use orchestrator::Orchestrator;
-// pub use stage::{Stage, StageOutcome};
+pub use feedback::Feedback;
+pub use orchestrator::{Orchestrator, OrchestratorError, OrchestratorReport};
+pub use stage::{Stage, StageOutcome};
