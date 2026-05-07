@@ -21,6 +21,7 @@ pub use state::{ComponentState, PadOffset, PinRef, PlaceState};
 pub use footprint::{FootprintDatabase, FootprintInfo, FootprintLoadError, KicadModFootprintDb, SyntheticFootprintDb};
 pub use ingest::{ingest_designgraph, IngestError};
 pub use cost::CostFn;
+pub use cost::global_route::GlobalRouteOverflowCost;
 pub use pcb_world::{NetId, RefDes};  // convenience re-exports for tests
 pub use optimizer::{NesterovOptimizer, OptimizerReport};
 pub use legalize::{legalize, legalize_with_bounds};

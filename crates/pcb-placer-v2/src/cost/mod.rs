@@ -4,6 +4,7 @@ pub mod edge_sdf;
 pub mod pin_access;
 pub mod rotation;
 pub mod rudy;
+pub mod global_route;
 
 use crate::PlaceState;
 
