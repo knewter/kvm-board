@@ -17,7 +17,7 @@ pub mod state;
 
 // Re-exports added by later tasks:
 // pub use knobs::Knobs;
-// pub use state::{ComponentState, PadOffset, PinRef, PlaceState};
+pub use state::{ComponentState, PadOffset, PinRef, PlaceState};
 // pub use footprint::{FootprintDatabase, SyntheticFootprintDb};
 // pub use ingest::ingest_designgraph;
 // pub use optimizer::{NesterovOptimizer, OptimizerReport};
