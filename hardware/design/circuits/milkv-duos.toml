@@ -7,6 +7,7 @@ description = "Module socket — 2x 2x13 pin headers (J3/J4 on Duo S board)"
 # CSI, USB, Ethernet are NOT on headers — they use onboard connectors.
 I2C_SDA = "I2C_SDA"
 I2C_SCL = "I2C_SCL"
+TC358743_INT = "TC358743_INT"
 V3_3 = "+3V3"
 V5 = "+5V"
 GND = "GND"
@@ -71,6 +72,14 @@ port = "I2C_SDA"
 # [[net]]
 # name = "DUOS_UART_RX"
 # pins = ["J1.10"]
+
+# TC358743 INT — wired to J1 pin 11 (Duo S J3 pin 11 = XGPIOB6 / UART1_TX alt).
+# Chosen as an unassigned 3.3V expansion GPIO (per wiring audit 2026-05-07).
+# Pull-up to +3V3 is on the hdmi-capture subcircuit (R8 4.7kΩ).
+[[net]]
+name = "TC358743_INT"
+pins = ["J1.11"]
+port = "TC358743_INT"
 
 # -- J2 (carrier) = J4 (Duo S) nets --
 # J4 carries MIPI DSI output, audio, PWR_GPIO — not used for KVM core.

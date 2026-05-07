@@ -24,6 +24,7 @@ DDC_SDA = "DDC_SDA"
 CEC = "CEC"
 HDMI_HPD = "HDMI_HPD"
 TC358743_RESETN = "TC358743_RESETN"
+TC358743_INT = "TC358743_INT"
 V3_3 = "+3V3"
 V2_5 = "+2V5"
 V1_2 = "+1V2"
@@ -90,6 +91,14 @@ ref = "R6"
 value = "10k"
 footprint = "Resistor_SMD:R_0402_1005Metric"
 mpn = "RC0402FR-0710KL"
+
+# -- INT pull-up (TC358743 INT is open-drain, active-low; pull to +3V3) --
+
+[[component]]
+ref = "R8"
+value = "4.7k"
+footprint = "Resistor_SMD:R_0402_1005Metric"
+mpn = "RC0402FR-074K7L"
 
 # -- REXT resistor --
 
@@ -272,8 +281,11 @@ port = "CEC"
 
 [[net]]
 name = "HDMI_HPD"
-pins = ["U5.H1"]
+pins = ["U5.H1", "U5.H2"]
 port = "HDMI_HPD"
+# U5.H1 = HPDO (TC358743 drives HPD line to assert sink-ready)
+# U5.H2 = HPDI (TC358743 reads HPD line; must be connected per datasheet §HPD Interface)
+# Bug fix: H2 (HPDI) was floating, causing unreliable hot-plug detection.
 
 [[net]]
 name = "TC358743_RESETN"
@@ -283,6 +295,21 @@ port = "TC358743_RESETN"
 [[net]]
 name = "RESETN_PULLUP"
 pins = ["R6.2"]
+port = "V3_3"
+
+# ── TC358743 INT (interrupt output, open-drain, active-low) ──
+# U5.B3 = INT. Bug fix: was unconnected; wired to carrier port → Duo S GPIO J1.11
+# (XGPIOB6/UART1_TX, chosen as an unassigned expansion GPIO per wiring audit).
+# Pull-up to +3V3 via R8 (4.7 kΩ) so the open-drain output has a defined idle high.
+
+[[net]]
+name = "TC358743_INT"
+pins = ["U5.B3", "R8.1"]
+port = "TC358743_INT"
+
+[[net]]
+name = "INT_PULLUP"
+pins = ["R8.2"]
 port = "V3_3"
 
 # ── REXT (external reference resistor to GND) ──
@@ -399,5 +426,9 @@ port = "GND"
 
 [[net]]
 name = "IC_GND"
-pins = ["U5.A2", "U5.C4", "U5.C5", "U5.D4", "U5.D5", "U5.D6", "U5.E3", "U5.E4", "U5.E5", "U5.E6", "U5.H8"]
+pins = ["U5.A2", "U5.C4", "U5.C5", "U5.D4", "U5.D5", "U5.D6", "U5.E3", "U5.E4", "U5.E5", "U5.E6", "U5.H8", "U5.TEST"]
 port = "GND"
+# U5.TEST: dedicated test ball (outside 8x8 BGA grid). Toshiba datasheet: "Tie to GND."
+# NOTE: The stock csBGA-64_5x5mm_Layout8x8_P0.5mm footprint has 64 pads (A1-H8) only;
+# the TEST ball has no physical pad in this footprint. This entry is correct intent
+# and will be a no-op at PCB export until a custom footprint with a TEST pad is used.
