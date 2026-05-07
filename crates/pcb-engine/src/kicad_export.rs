@@ -8,6 +8,7 @@ pub fn export_to_kicad_pcb(world: &SpatialWorld) -> String {
     write_layers(&mut s);
     write_board_outline(&mut s, world);
     write_components(&mut s, world);
+    write_vias(&mut s, world);
     s.push_str(")\n");
     s
 }
@@ -73,5 +74,36 @@ fn write_components(s: &mut String, world: &SpatialWorld) {
                 layer = layer,
             ));
         }
+    }
+}
+
+fn write_vias(s: &mut String, world: &SpatialWorld) {
+    for (_, entry) in world.iter() {
+        if let WorldObject::Via {
+            span,
+            pos,
+            padstack_id,
+            ..
+        } = &entry.object
+        {
+            // Phase 2 stub: emit via with size/drill based on padstack_id heuristic.
+            // Phase 4 will wire real net IDs and full padstack resolution.
+            let (size, drill) = via_size_drill(padstack_id);
+            s.push_str(&format!(
+                "  (via (at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\"))\n",
+                pos.0, pos.1, size, drill, span.0, span.1,
+            ));
+        }
+    }
+}
+
+fn via_size_drill(padstack_id: &str) -> (f64, f64) {
+    // Phase 2 stub: default size/drill based on padstack_id heuristic.
+    // If padstack contains "0.30" or "microvia", use the smaller dimensions;
+    // otherwise use the primary signal padstack dimensions.
+    if padstack_id.contains("0.30") || padstack_id.contains("microvia") {
+        (0.30, 0.20)
+    } else {
+        (0.45, 0.25)
     }
 }
