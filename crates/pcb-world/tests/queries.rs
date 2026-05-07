@@ -1,6 +1,6 @@
-use pcb_world::query::{query_edge_sdf, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
+use pcb_world::query::{query_edge_slack, query_edge_sdf, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
 use pcb_world::{
-    CommitState, NetId, Owner, PadId, PadShape, RefDes, SpatialWorld, Stage, WorldObject,
+    CommitState, NetId, Owner, PadId, PadShape, RefDes, SegmentId, SpatialWorld, Stage, WorldObject,
 };
 
 #[test]
@@ -128,4 +128,39 @@ fn edge_sdf_negative_outside_positive_inside() {
 
     assert!(query_edge_sdf(&world, (50.0, 40.0)) > 0.0); // inside
     assert!(query_edge_sdf(&world, (-1.0, 40.0)) < 0.0); // outside
+}
+
+#[test]
+fn edge_slack_reports_per_segment() {
+    use geo_types::{Coord, LineString, Polygon};
+    let outer = LineString(vec![
+        Coord { x: 0.0, y: 0.0 },
+        Coord { x: 100.0, y: 0.0 },
+        Coord { x: 100.0, y: 80.0 },
+        Coord { x: 0.0, y: 80.0 },
+        Coord { x: 0.0, y: 0.0 },
+    ]);
+    let poly = Polygon::new(outer, vec![]);
+    let mut world = SpatialWorld::new();
+    world.set_board_edge(poly);
+    world.insert(
+        WorldObject::Track {
+            net: NetId::from_str("A"),
+            layer: "F.Cu".to_string(),
+            polyline: vec![(50.0, 78.0), (60.0, 78.0)],
+            width: 0.2,
+        },
+        Owner::Net(NetId::from_str("A")),
+        Stage::DetailedRoute,
+        CommitState::Committed,
+    );
+
+    let slacks: Vec<(SegmentId, f64)> = query_edge_slack(&world);
+    // 4 edge segments — bottom, right, top, left
+    assert_eq!(slacks.len(), 4);
+    let min = slacks
+        .iter()
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+        .unwrap();
+    assert!(min.1 < 5.0);
 }
