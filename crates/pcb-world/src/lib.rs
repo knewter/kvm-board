@@ -22,5 +22,5 @@ pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
 pub use meta::{CommitState, Owner, Stage};
 pub use object::WorldObject;
 pub use rng::WorldRng;
-// pub use snapshot::{Snapshot, SnapshotError};
+pub use snapshot::{Snapshot, SnapshotError};
 pub use world::SpatialWorld;

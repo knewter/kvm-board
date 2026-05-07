@@ -4,10 +4,15 @@ use crate::arena::{Arena, ArenaEntry};
 use crate::ids::ObjectId;
 use crate::meta::{CommitState, Owner, Stage};
 use crate::object::WorldObject;
+use crate::snapshot::{Snapshot, SnapshotError};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SpatialWorld {
     arena: Arena,
+    next_snapshot: u64,
+    /// LIFO stack of (snapshot_id, full arena clone) for Phase 0.
+    /// Phase 0 uses deep-clone; later phases switch to structural sharing.
+    snapshots: Vec<(Snapshot, Arena)>,
 }
 
 impl SpatialWorld {
@@ -48,5 +53,25 @@ impl SpatialWorld {
 
     pub fn len(&self) -> usize {
         self.arena.len()
+    }
+
+    pub fn snapshot(&mut self) -> Snapshot {
+        let id = Snapshot(self.next_snapshot);
+        self.next_snapshot += 1;
+        self.snapshots.push((id, self.arena.clone()));
+        id
+    }
+
+    pub fn rollback(&mut self, snap: Snapshot) -> Result<(), SnapshotError> {
+        let pos = self
+            .snapshots
+            .iter()
+            .rposition(|(s, _)| *s == snap)
+            .ok_or(SnapshotError::Stale(snap))?;
+        // Restore the arena from the matched snapshot, drop everything taken later.
+        let (_, restored) = self.snapshots.remove(pos);
+        self.snapshots.truncate(pos);
+        self.arena = restored;
+        Ok(())
     }
 }
