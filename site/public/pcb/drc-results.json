@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-04-26T13:43:48",
+    "date": "2026-05-05T10:49:16",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -28,9 +28,217 @@
         "error",
         "warning"
     ],
-    "kicad_version": "10.99.0",
+    "kicad_version": "10.0.1",
     "schematic_parity": [],
-    "source": "kvm-carrier.kicad_pcb",
+    "source": "board.kicad_pcb",
     "unconnected_items": [],
-    "violations": []
+    "violations": [
+        {
+            "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+            "items": [
+                {
+                    "description": "Zone [GND] on F.Cu, priority 0",
+                    "pos": {
+                        "x": 0.3,
+                        "y": 0.3
+                    },
+                    "uuid": "f346fb1b-0c8a-4b8e-9e2f-9bed308bb581"
+                },
+                {
+                    "description": "Pad A2 [GND] of U5 on F.Cu",
+                    "pos": {
+                        "x": 38.9045,
+                        "y": 44.3745
+                    },
+                    "uuid": "46c59f58-f00a-48a2-b325-7dc2d5ad41f8"
+                }
+            ],
+            "severity": "error",
+            "type": "starved_thermal"
+        },
+        {
+            "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+            "items": [
+                {
+                    "description": "Zone [GND] on F.Cu, priority 0",
+                    "pos": {
+                        "x": 0.3,
+                        "y": 0.3
+                    },
+                    "uuid": "f346fb1b-0c8a-4b8e-9e2f-9bed308bb581"
+                },
+                {
+                    "description": "Pad A4 [GND] of U5 on F.Cu",
+                    "pos": {
+                        "x": 39.9045,
+                        "y": 44.3745
+                    },
+                    "uuid": "1b781963-9920-4223-82fc-09fcf0314cd1"
+                }
+            ],
+            "severity": "error",
+            "type": "starved_thermal"
+        },
+        {
+            "description": "Thermal relief connection to zone incomplete (layer F.Cu; zone min spoke count 2; actual 1)",
+            "items": [
+                {
+                    "description": "Zone [GND] on F.Cu, priority 0",
+                    "pos": {
+                        "x": 0.3,
+                        "y": 0.3
+                    },
+                    "uuid": "f346fb1b-0c8a-4b8e-9e2f-9bed308bb581"
+                },
+                {
+                    "description": "Pad E4 [GND] of U5 on F.Cu",
+                    "pos": {
+                        "x": 39.9045,
+                        "y": 46.3745
+                    },
+                    "uuid": "0f7929c1-5588-4cd7-84a4-8f5fdb745714"
+                }
+            ],
+            "severity": "error",
+            "type": "starved_thermal"
+        },
+        {
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.2162 mm)",
+            "items": [
+                {
+                    "description": "Blind via [GND] on F.Cu - In2.Cu",
+                    "pos": {
+                        "x": 40.3045,
+                        "y": 45.3745
+                    },
+                    "uuid": "3020a0a4-10c3-4a21-9ce1-80a68fc2e462"
+                },
+                {
+                    "description": "Blind via [GND] on F.Cu - In2.Cu",
+                    "pos": {
+                        "x": 40.4045,
+                        "y": 45.6745
+                    },
+                    "uuid": "c4373bc8-08a7-4588-a3d4-037919b63635"
+                }
+            ],
+            "severity": "warning",
+            "type": "hole_to_hole"
+        },
+        {
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.2175 mm)",
+            "items": [
+                {
+                    "description": "Blind via [GND] on F.Cu - In2.Cu",
+                    "pos": {
+                        "x": 40.7045,
+                        "y": 45.8745
+                    },
+                    "uuid": "681db757-c90a-4a5d-8705-4e7f9d940cc8"
+                },
+                {
+                    "description": "Blind via [GND] on F.Cu - In2.Cu",
+                    "pos": {
+                        "x": 41.0055,
+                        "y": 45.7735
+                    },
+                    "uuid": "8a14e14f-fdd2-46eb-b22a-39e40d4931b9"
+                }
+            ],
+            "severity": "warning",
+            "type": "hole_to_hole"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Via [HDMICN] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 21.29,
+                        "y": 13.995
+                    },
+                    "uuid": "3f83b962-2d6a-4241-85bd-9d67b9279202"
+                },
+                {
+                    "description": "Via [HDMICN] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 21.29,
+                        "y": 13.995
+                    },
+                    "uuid": "96e0f120-50d8-444f-9142-80558184ae12"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Blind via [HDMID0N] on In1.Cu - B.Cu",
+                    "pos": {
+                        "x": 38.9045,
+                        "y": 45.8745
+                    },
+                    "uuid": "755f0ea1-f4da-4187-a8b9-94d1e69cec66"
+                },
+                {
+                    "description": "Blind via [HDMID0N] on F.Cu - In1.Cu",
+                    "pos": {
+                        "x": 38.9045,
+                        "y": 45.8745
+                    },
+                    "uuid": "c1d3a814-cfdf-4d7b-82d3-2011d70d6856"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        },
+        {
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.1750 mm)",
+            "items": [
+                {
+                    "description": "Blind via [HDMID0N] on In1.Cu - B.Cu",
+                    "pos": {
+                        "x": 19.79,
+                        "y": 48.4745
+                    },
+                    "uuid": "32b6f9cd-1998-4441-9ea6-a16d3a3f2182"
+                },
+                {
+                    "description": "Blind via [HDMID0N] on F.Cu - In1.Cu",
+                    "pos": {
+                        "x": 19.79,
+                        "y": 48.1745
+                    },
+                    "uuid": "4cf8f650-810c-439a-a5b1-b6e6ba59b942"
+                }
+            ],
+            "severity": "warning",
+            "type": "hole_to_hole"
+        },
+        {
+            "description": "Drilled holes co-located",
+            "items": [
+                {
+                    "description": "Blind via [HDMID0P] on In1.Cu - B.Cu",
+                    "pos": {
+                        "x": 18.79,
+                        "y": 13.995
+                    },
+                    "uuid": "0eb5b7bf-d05b-41ce-bed4-d3258aadfa6f"
+                },
+                {
+                    "description": "Blind via [HDMID0P] on F.Cu - In1.Cu",
+                    "pos": {
+                        "x": 18.79,
+                        "y": 13.995
+                    },
+                    "uuid": "e4a67dde-1804-4651-9993-c5fa2ca43d05"
+                }
+            ],
+            "severity": "warning",
+            "type": "holes_co_located"
+        }
+    ]
 }

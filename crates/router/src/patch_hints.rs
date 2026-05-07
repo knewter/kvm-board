@@ -15,9 +15,9 @@
 
 use crate::collision_sweeps::*;
 use crate::net_component_patch::{
-    build_net_patch_components, detailed_eco_max_blockers, detailed_eco_reroutable_net,
-    detailed_eco_router_enabled, direct_patch_endpoints_joined,
-    direct_patch_synthetic_endpoints_present,
+    apply_net_component_patch_hints_excluding_with_physical_layers, build_net_patch_components,
+    detailed_eco_max_blockers, detailed_eco_reroutable_net, detailed_eco_router_enabled,
+    direct_patch_endpoints_joined, direct_patch_synthetic_endpoints_present,
 };
 use crate::obstacles::LayeredObstacles;
 use crate::rescue::*;
@@ -26,8 +26,8 @@ use crate::router::{
     effective_trace_width_for_net, extend_route_results_from_route3d, guided_dist_2d,
     project_point_onto_segment, remove_net_geometry, rescue_geometry_validation_enabled,
     route_one_net_3d, route_one_net_3d_with_locks, signal_layer_index, DirectPatchHint,
-    GuidedRescueHint, GuidedRescueTargetKind, NetFragmentIndex, RouteResult, RoutingConfig,
-    RoutingResult, ViaResult,
+    GuidedRescueHint, GuidedRescueTargetKind, NetComponentPatchHint, NetFragmentIndex, RouteResult,
+    RoutingConfig, RoutingResult, ViaResult,
 };
 use crate::routing_types::is_power_net;
 
@@ -1145,6 +1145,20 @@ fn direct_patch_eco_failed_attempt_budget() -> usize {
         .unwrap_or(8)
 }
 
+fn direct_patch_cluster_candidate_limit() -> usize {
+    std::env::var("KVM_DIRECT_PATCH_CLUSTER_CANDIDATES")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(6)
+        .max(1)
+}
+
+fn direct_patch_cluster_component_blockers_enabled() -> bool {
+    std::env::var("KVM_DIRECT_PATCH_CLUSTER_COMPONENT_BLOCKERS")
+        .ok()
+        .is_some_and(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"))
+}
+
 fn direct_patch_push_blocker(
     blockers: &mut Vec<String>,
     blocker: &str,
@@ -1206,6 +1220,25 @@ fn direct_patch_blocker_order_from_initial(
             pad_pos,
             max_blockers,
         );
+    }
+
+    for kind in [
+        crate::blocker_oracle::BlockerKind::ValidationCollision,
+        crate::blocker_oracle::BlockerKind::RecursiveShove,
+    ] {
+        for blocker in result
+            .blocker_oracle
+            .ranked_blockers_of_kind(target_net, kind)
+        {
+            direct_patch_push_blocker(
+                &mut blockers,
+                &blocker,
+                target_net,
+                result,
+                pad_pos,
+                max_blockers,
+            );
+        }
     }
 
     for blocker in result
@@ -1325,6 +1358,61 @@ fn direct_patch_partner_hint(
         b_pad: hint.b_pad.clone(),
         b,
         max_distance_mm: hint.max_distance_mm,
+    })
+}
+
+fn direct_patch_two_pad_net_hint(
+    net_name: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Option<DirectPatchHint> {
+    let pads = pad_pos.get(net_name)?;
+    if pads.len() != 2 {
+        return None;
+    }
+    let anchor = |pad: &(f64, f64, f64, f64, u8, u8, f64)| {
+        let layer = pad.4.min(pad.5);
+        (pad.0, pad.1, layer)
+    };
+    let a = anchor(&pads[0]);
+    let b = anchor(&pads[1]);
+    let distance = guided_dist_2d((a.0, a.1), (b.0, b.1));
+    if distance <= 0.001 && a.2 == b.2 {
+        return None;
+    }
+    Some(DirectPatchHint {
+        net_name: net_name.to_string(),
+        a_ref: "cluster".to_string(),
+        a_pad: "A".to_string(),
+        a,
+        b_ref: "cluster".to_string(),
+        b_pad: "B".to_string(),
+        b,
+        max_distance_mm: distance + 5.0,
+    })
+}
+
+fn direct_patch_component_net_hint(
+    net_name: &str,
+    target_net: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+) -> Option<NetComponentPatchHint> {
+    if !detailed_eco_reroutable_net(net_name, target_net, pad_pos) {
+        return None;
+    }
+    let pads = pad_pos.get(net_name)?;
+    if pads.len() <= 2 {
+        return None;
+    }
+    let mut max_span = 0.0f64;
+    for (idx, a) in pads.iter().enumerate() {
+        for b in pads.iter().skip(idx + 1) {
+            max_span = max_span.max(guided_dist_2d((a.0, a.1), (b.0, b.1)));
+        }
+    }
+    Some(NetComponentPatchHint {
+        net_name: net_name.to_string(),
+        evidence: Vec::new(),
+        max_distance_mm: max_span + 5.0,
     })
 }
 
@@ -1719,6 +1807,353 @@ fn direct_patch_pair_transactional_eco(
     false
 }
 
+fn direct_patch_cluster_transactional_eco(
+    result: &mut RoutingResult,
+    hint: &DirectPatchHint,
+    blocker_order: &[String],
+    patch_clearance: f64,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    allow_proxy_conflict_increase: bool,
+    ignored_failure_nets: &std::collections::HashSet<String>,
+) -> bool {
+    if blocker_order.is_empty() {
+        return false;
+    }
+
+    #[derive(Clone)]
+    enum ClusterRouteStep {
+        Direct(DirectPatchHint),
+        Component(NetComponentPatchHint),
+    }
+
+    impl ClusterRouteStep {
+        fn net_name(&self) -> &str {
+            match self {
+                ClusterRouteStep::Direct(hint) => &hint.net_name,
+                ClusterRouteStep::Component(hint) => &hint.net_name,
+            }
+        }
+    }
+
+    let pre = result.clone();
+    let pre_failed: std::collections::HashSet<String> = pre.failed.iter().cloned().collect();
+    let pre_effective_failed_count = pre
+        .failed
+        .iter()
+        .filter(|failed| !ignored_failure_nets.contains(*failed))
+        .count();
+    let pre_conflicts = routing_proxy_conflicts(&pre, config);
+    let candidate_limit = direct_patch_cluster_candidate_limit();
+    let max_blockers = direct_patch_eco_max_blockers().min(blocker_order.len());
+
+    for blocker_count in 1..=max_blockers {
+        let active_blockers = &blocker_order[..blocker_count];
+        let mut route_steps = Vec::<ClusterRouteStep>::new();
+        route_steps.push(ClusterRouteStep::Direct(hint.clone()));
+        let mut all_blockers_have_steps = true;
+        for blocker in active_blockers {
+            if let Some(blocker_hint) = direct_patch_two_pad_net_hint(blocker, pad_pos) {
+                route_steps.push(ClusterRouteStep::Direct(blocker_hint));
+            } else if direct_patch_cluster_component_blockers_enabled() {
+                if let Some(blocker_hint) =
+                    direct_patch_component_net_hint(blocker, &hint.net_name, pad_pos)
+                {
+                    route_steps.push(ClusterRouteStep::Component(blocker_hint));
+                } else {
+                    all_blockers_have_steps = false;
+                    break;
+                }
+            } else {
+                all_blockers_have_steps = false;
+                break;
+            }
+        }
+        if !all_blockers_have_steps {
+            continue;
+        }
+
+        let touched_nets: Vec<String> = route_steps
+            .iter()
+            .map(|route_step| route_step.net_name().to_string())
+            .collect();
+        let touched_set: std::collections::HashSet<String> = touched_nets.iter().cloned().collect();
+        let pre_components: std::collections::HashMap<String, usize> = touched_nets
+            .iter()
+            .map(|net| {
+                (
+                    net.clone(),
+                    build_net_patch_components(net, &pre, pad_pos, config).len(),
+                )
+            })
+            .collect();
+
+        let mut base = pre.clone();
+        for net in &touched_nets {
+            remove_net_geometry(&mut base, net);
+        }
+        base.failed.retain(|failed| !touched_set.contains(failed));
+        base.refresh_fragment_index(config);
+
+        let mut orders = Vec::<Vec<ClusterRouteStep>>::new();
+        orders.push(route_steps.clone());
+        let has_component_blocker = route_steps
+            .iter()
+            .skip(1)
+            .any(|step| matches!(step, ClusterRouteStep::Component(_)));
+        if !has_component_blocker {
+            let blockers_first = route_steps
+                .iter()
+                .skip(1)
+                .cloned()
+                .chain(std::iter::once(route_steps[0].clone()))
+                .collect::<Vec<_>>();
+            orders.push(blockers_first);
+            let mut reverse_blockers = route_steps.iter().skip(1).cloned().collect::<Vec<_>>();
+            reverse_blockers.reverse();
+            reverse_blockers.push(route_steps[0].clone());
+            if reverse_blockers
+                .iter()
+                .map(|step| step.net_name())
+                .ne(orders[1].iter().map(|step| step.net_name()))
+            {
+                orders.push(reverse_blockers);
+            }
+        }
+
+        for order in orders {
+            let mut states = vec![base.clone()];
+            for route_step in &order {
+                let mut next_states = Vec::<RoutingResult>::new();
+                for state in states {
+                    match route_step {
+                        ClusterRouteStep::Direct(route_hint) => {
+                            let candidates = direct_patch_route_candidates_for_hint(
+                                route_hint,
+                                &state,
+                                pad_pos,
+                                config,
+                                physical_layers,
+                                patch_clearance,
+                            );
+                            for candidate in candidates.into_iter().take(candidate_limit) {
+                                if candidate.routes.is_empty() && candidate.vias.is_empty() {
+                                    continue;
+                                }
+                                if rescue_geometry_validation_enabled()
+                                    && candidate_geometry_collision(
+                                        &candidate.routes,
+                                        &candidate.vias,
+                                        &state,
+                                        config,
+                                    )
+                                    .is_some()
+                                {
+                                    continue;
+                                }
+                                let mut next = state.clone();
+                                next.routes.extend(candidate.routes);
+                                next.vias.extend(candidate.vias);
+                                next.failed.retain(|failed| failed != &route_hint.net_name);
+                                next.refresh_fragment_index(config);
+                                next_states.push(next);
+                                if next_states.len() >= candidate_limit {
+                                    break;
+                                }
+                            }
+                        }
+                        ClusterRouteStep::Component(component_hint) => {
+                            let mut next = state.clone();
+                            let outcome =
+                                apply_net_component_patch_hints_excluding_with_physical_layers(
+                                    &mut next,
+                                    std::slice::from_ref(component_hint),
+                                    pad_pos,
+                                    config,
+                                    &std::collections::HashSet::new(),
+                                    physical_layers,
+                                );
+                            next.refresh_fragment_index(config);
+                            if outcome.applied > 0
+                                || build_net_patch_components(
+                                    &component_hint.net_name,
+                                    &next,
+                                    pad_pos,
+                                    config,
+                                )
+                                .len()
+                                    <= 1
+                            {
+                                next.failed
+                                    .retain(|failed| failed != &component_hint.net_name);
+                                next_states.push(next);
+                            }
+                        }
+                    }
+                    if next_states.len() >= candidate_limit {
+                        break;
+                    }
+                }
+                if next_states.is_empty() {
+                    states = Vec::new();
+                    break;
+                }
+                states = next_states;
+            }
+
+            for mut txn in states {
+                sweep_via_track_collisions_with_physical_layers(
+                    &mut txn,
+                    &config.stackup,
+                    physical_layers,
+                    "post-direct-patch-cluster",
+                );
+                sweep_via_via_collisions_with_physical_layers(
+                    &mut txn,
+                    &config.stackup,
+                    physical_layers,
+                    "post-direct-patch-cluster",
+                );
+                sweep_via_pad_collisions(
+                    &mut txn,
+                    &config.stackup,
+                    pad_pos,
+                    "post-direct-patch-cluster",
+                );
+                sweep_trace_pad_collisions(
+                    &mut txn,
+                    &config.stackup,
+                    pad_pos,
+                    "post-direct-patch-cluster",
+                );
+                sweep_trace_trace_collisions(
+                    &mut txn,
+                    &config.stackup,
+                    "post-direct-patch-cluster",
+                );
+                txn.refresh_fragment_index(config);
+
+                let new_failures: Vec<String> = txn
+                    .failed
+                    .iter()
+                    .filter(|failed| !pre_failed.contains(failed.as_str()))
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
+                    .cloned()
+                    .collect();
+                let unresolved_touched: Vec<String> = touched_nets
+                    .iter()
+                    .filter(|net| txn.failed.iter().any(|failed| failed == *net))
+                    .cloned()
+                    .collect();
+                let post_effective_failed_count = txn
+                    .failed
+                    .iter()
+                    .filter(|failed| !ignored_failure_nets.contains(*failed))
+                    .count();
+                let post_conflicts = routing_proxy_conflicts(&txn, config);
+                let proxy_conflicts_ok =
+                    allow_proxy_conflict_increase || post_conflicts <= pre_conflicts;
+                let component_regressions =
+                    touched_net_component_regressions(&pre, &txn, &touched_nets, pad_pos, config);
+                let endpoints_joined = route_steps.iter().all(|route_step| match route_step {
+                    ClusterRouteStep::Direct(route_hint) => direct_patch_endpoints_joined(
+                        &route_hint.net_name,
+                        route_hint.a,
+                        route_hint.b,
+                        &txn,
+                        pad_pos,
+                        config,
+                    ),
+                    ClusterRouteStep::Component(component_hint) => {
+                        build_net_patch_components(&component_hint.net_name, &txn, pad_pos, config)
+                            .len()
+                            <= 1
+                    }
+                });
+                let target_components =
+                    build_net_patch_components(&hint.net_name, &txn, pad_pos, config).len();
+                let pre_target_components = pre_components
+                    .get(&hint.net_name)
+                    .copied()
+                    .unwrap_or(usize::MAX);
+                let target_ok = target_components < pre_target_components
+                    || (endpoints_joined && target_components <= pre_target_components);
+
+                if new_failures.is_empty()
+                    && unresolved_touched.is_empty()
+                    && component_regressions.is_empty()
+                    && proxy_conflicts_ok
+                    && post_effective_failed_count <= pre_effective_failed_count
+                    && endpoints_joined
+                    && target_ok
+                {
+                    eprintln!(
+                        "  direct-patch-cluster: {} committed with blockers {:?} order {:?} (failed {} -> {}, conflicts {} -> {})",
+                        hint.net_name,
+                        active_blockers,
+                        order.iter().map(|step| step.net_name()).collect::<Vec<_>>(),
+                        pre.failed.len(),
+                        txn.failed.len(),
+                        pre_conflicts,
+                        post_conflicts
+                    );
+                    *result = txn;
+                    return true;
+                }
+            }
+        }
+        eprintln!(
+            "  direct-patch-cluster: {} produced no legal repair with blockers {:?}",
+            hint.net_name, active_blockers
+        );
+    }
+
+    false
+}
+
+fn direct_patch_cluster_transactional_eco_from_oracle(
+    result: &mut RoutingResult,
+    hint: &DirectPatchHint,
+    patch_clearance: f64,
+    phase: &str,
+    pad_pos: &std::collections::HashMap<String, Vec<(f64, f64, f64, f64, u8, u8, f64)>>,
+    config: &RoutingConfig,
+    physical_layers: Option<&[String]>,
+    allow_proxy_conflict_increase: bool,
+    ignored_failure_nets: &std::collections::HashSet<String>,
+) -> bool {
+    if !detailed_eco_router_enabled() {
+        return false;
+    }
+
+    let blocker_order =
+        direct_patch_blocker_order_from_initial(result, &hint.net_name, &[], pad_pos);
+    if blocker_order.is_empty() {
+        eprintln!(
+            "  direct-patch-cluster: {} has no oracle blockers after {}",
+            hint.net_name, phase
+        );
+        return false;
+    }
+
+    eprintln!(
+        "  direct-patch-cluster: {} trying oracle blockers after {}: {:?}",
+        hint.net_name, phase, blocker_order
+    );
+    direct_patch_cluster_transactional_eco(
+        result,
+        hint,
+        &blocker_order,
+        patch_clearance,
+        pad_pos,
+        config,
+        physical_layers,
+        allow_proxy_conflict_increase,
+        ignored_failure_nets,
+    )
+}
+
 fn direct_patch_transactional_eco_with_blockers(
     result: &mut RoutingResult,
     hint: &DirectPatchHint,
@@ -1739,6 +2174,19 @@ fn direct_patch_transactional_eco_with_blockers(
         direct_patch_blocker_order_from_initial(result, &hint.net_name, initial_blockers, pad_pos);
     if blocker_order.is_empty() {
         return false;
+    }
+    if direct_patch_cluster_transactional_eco(
+        result,
+        hint,
+        &blocker_order,
+        patch_clearance,
+        pad_pos,
+        config,
+        physical_layers,
+        allow_proxy_conflict_increase,
+        ignored_failure_nets,
+    ) {
+        return true;
     }
 
     let pre = result.clone();
@@ -2107,6 +2555,28 @@ fn apply_direct_patch_hints_with_options(
                 patch_clearance,
             ));
 
+            let has_route_candidate = candidates
+                .iter()
+                .any(|candidate| !candidate.routes.is_empty() || !candidate.vias.is_empty());
+            if !has_route_candidate {
+                if direct_patch_cluster_transactional_eco_from_oracle(
+                    result,
+                    &hint,
+                    patch_clearance,
+                    "no direct bridge candidates",
+                    pad_pos,
+                    config,
+                    physical_layers,
+                    allow_proxy_conflict_increase,
+                    ignored_failure_nets,
+                ) {
+                    *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                    applied += 1;
+                    break 'clearance_passes;
+                }
+                continue;
+            }
+
             for candidate in candidates {
                 if candidate.routes.is_empty() && candidate.vias.is_empty() {
                     continue;
@@ -2349,6 +2819,22 @@ fn apply_direct_patch_hints_with_options(
                     *result = pre;
                     rejected_candidates.insert(rejected_key);
                 }
+            }
+
+            if direct_patch_cluster_transactional_eco_from_oracle(
+                result,
+                &hint,
+                patch_clearance,
+                "direct bridge rejection",
+                pad_pos,
+                config,
+                physical_layers,
+                allow_proxy_conflict_increase,
+                ignored_failure_nets,
+            ) {
+                *patches_per_net.entry(hint.net_name.clone()).or_insert(0) += 1;
+                applied += 1;
+                break 'clearance_passes;
             }
         }
     }

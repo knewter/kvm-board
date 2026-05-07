@@ -1,0 +1,1493 @@
+pipeline: loading design from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml
+pipeline: loading constraints from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/constraints.toml
+  pre-placement: extracting real footprint extents...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.pre.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracted real extents for 21 footprints
+    fixed: mech.MH3 at (5.0, 60.0)
+    fixed: mech.MH2 at (60.0, 5.0)
+    fixed: mech.MH4 at (72.5, 45.0)
+    fixed: rl.J1 at (2.3, 13.0)
+    fixed: rl.J3 at (75.9, 13.0)
+    fixed: rl.J2 at (16.0, 4.1)
+    fixed: rl.J4 at (75.9, 32.5)
+    fixed: mech.MH1 at (8.5, 12.0)
+  constraints: 4 edge, 0 near, 0 module-pair, 1 exclusion, 0 BGA, 8 fixed
+pipeline: 21 components, 16 nets, board 80x65mm, 4 rounds, 0 BGA nets
+
+=== Round 1/4 ===
+  placing (2000 iterations)...
+  inflation: converged at iter 0 (rudy=0.26, l-shape=0.40)
+  placement done: WL=684.3, overflow=84.700
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=9.94mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 2 accepted of 5000 iterations, HPWL 673.2 -> 673.2
+  clearance nudge: 0.11mm displacement
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  L-shape demand seeded: 870 bins, max=4.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 104 initial obstacles
+  Global capacity: seeded 1 branch plan(s), 182 samples, 162 history cells
+  pathfinder: seeded 43500 congestion history cells from L-shape demand
+  pathfinder: seeded 162 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 9 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=344 drc_conflicts=14 routed=16 failed=0 score=14
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 9 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=320 drc_conflicts=11 routed=16 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 9 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=281 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 9 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=274 drc_conflicts=13 routed=16 failed=0 score=13
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+  pair-boundary patch: /rl/K1_LOW added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 7 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 2 via_edges, pos=(22.803,26.861)
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=357 drc_conflicts=0 routed=14 failed=2 score=20000
+  pathfinder selecting best pass 4 (score=20000)
+  ordering attempt 0: 42 routed, 2 failed, score 29999
+  pathfinder: seeded 43500 congestion history cells from L-shape demand
+  pathfinder: seeded 162 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 3 legal offset via node(s) near endpoint 1
+  pathfinder pass 0: overuse_cells=335 drc_conflicts=14 routed=16 failed=0 score=14
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 3 legal offset via node(s) near endpoint 1
+  pathfinder pass 1: overuse_cells=316 drc_conflicts=11 routed=16 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 3 legal offset via node(s) near endpoint 1
+  pathfinder pass 2: overuse_cells=280 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_OUT_TO_GATE1 via (33.496,27.303) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (33.496,27.303) for /rl/U1_OUT_TO_GATE1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 3 legal offset via node(s) near endpoint 1
+  pathfinder pass 3: overuse_cells=275 drc_conflicts=13 routed=16 failed=0 score=13
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+  pair-boundary patch: /rl/K1_LOW added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 7 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 2 via_edges, pos=(22.803,26.861)
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=356 drc_conflicts=0 routed=14 failed=2 score=20000
+  pathfinder selecting best pass 4 (score=20000)
+  ordering attempt 1: 42 routed, 2 failed, score 29999
+  pathfinder: seeded 43500 congestion history cells from L-shape demand
+  pathfinder: seeded 162 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 0: overuse_cells=348 drc_conflicts=15 routed=16 failed=0 score=15
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 9 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 1: overuse_cells=317 drc_conflicts=11 routed=16 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 10 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 2: overuse_cells=282 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 3: overuse_cells=272 drc_conflicts=13 routed=16 failed=0 score=13
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+  pair-boundary patch: /rl/K1_LOW added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=310 drc_conflicts=0 routed=15 failed=2 score=20000
+  pathfinder selecting best pass 4 (score=20000)
+  ordering attempt 2: 40 routed, 2 failed, score 29999
+  ripup check: failed=2 committed_routes=14
+  ripup iter 0: 2 failed nets to recover
+    endpoint escape: +5V added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: +5V added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 7 legal offset via node(s) near endpoint 0
+    ripup: /rl/U1_LED_DRV recovered by ripping +5V
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 47 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 0 via_edges, pos=(22.803,26.861)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN1 added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(20.768,19.450)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 47 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 0 via_edges, pos=(22.803,26.861)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 47 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 0 via_edges, pos=(22.803,26.861)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN1 added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 7 legal offset via node(s) near endpoint 0
+    ripup: IN1 recovered by ripping IN2 + GND (multi-blocker)
+  ripup iter 0 complete: recovered=2 still_failed=0
+  ripup iter 1: all nets routed, stopping
+  ripup TOTAL: 2 recovered across 6 iters, 0 still failed
+  Coarse guides: 15 guide-first attempts, 15 routed branches, 0 generic fallback attempts, 0 recovered branches, 23 cached branch plans
+  via-sweep[pre-pv]: drop /rl/U1_LED_DRV via (23.823,26.861) F.Cu↔B.Cu — hits GND track on B.Cu
+  via-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 1 routes + 0 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (16 total)
+  rescue: attempting 1 nets: ["/rl/U1_LED_DRV"]
+  rescue: /rl/U1_LED_DRV re-routed (1 segs, 0 vias)
+  rescue: retry pass with clearance=0.05
+  rescue: 1 nets recovered (before validation)
+  post-route: added 2 missing layer-transition via(s)
+  routing: 32 traces, 16 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 0 shorts, 4 unconnected, score=4.0
+  same-round net-component patch pass 1: 4 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r0.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r0.scad
+    SVG preview: enclosure/relay4_r0.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 1 done in 26170ms
+  routing-failure heatmap: 36 non-zero bins, peak=0.30
+
+=== Round 2/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.35, re-placing...
+  inflation iter 1: max_cong=0.35, re-placing...
+  inflation iter 2: max_cong=0.36, re-placing...
+  inflation iter 3: max_cong=0.37, re-placing...
+  inflation iter 4: max_cong=0.37, re-placing...
+  placement done: WL=1585.4, overflow=85.551
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=9.96mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 2 accepted of 5000 iterations, HPWL 664.1 -> 664.1
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  escape-site avoid hints: 1
+  L-shape demand seeded: 860 bins, max=12.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 1
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 105 initial obstacles
+  escape-site blocker seeds: 1 nets, 1 blockers
+  Global capacity: seeded 1 branch plan(s), 184 samples, 166 history cells
+  pathfinder: seeded 43000 congestion history cells from L-shape demand
+  pathfinder: seeded 166 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=327 drc_conflicts=25 routed=16 failed=0 score=25
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=311 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=314 drc_conflicts=21 routed=16 failed=0 score=21
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=303 drc_conflicts=20 routed=16 failed=0 score=20
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=330 drc_conflicts=6 routed=15 failed=2 score=20006
+  pathfinder selecting best pass 4 (score=20006)
+  ordering attempt 0: 40 routed, 2 failed, score 29999
+  pathfinder: seeded 43000 congestion history cells from L-shape demand
+  pathfinder: seeded 166 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=331 drc_conflicts=24 routed=16 failed=0 score=24
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=312 drc_conflicts=19 routed=16 failed=0 score=19
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=305 drc_conflicts=19 routed=16 failed=0 score=19
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=297 drc_conflicts=20 routed=16 failed=0 score=20
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=300 drc_conflicts=10 routed=15 failed=2 score=20010
+  pathfinder selecting best pass 4 (score=20010)
+  ordering attempt 1: 41 routed, 2 failed, score 29999
+  pathfinder: seeded 43000 congestion history cells from L-shape demand
+  pathfinder: seeded 166 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 0: overuse_cells=330 drc_conflicts=24 routed=16 failed=0 score=24
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 1: overuse_cells=315 drc_conflicts=19 routed=16 failed=0 score=19
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 2: overuse_cells=305 drc_conflicts=20 routed=16 failed=0 score=20
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 3: overuse_cells=299 drc_conflicts=21 routed=16 failed=0 score=21
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=299 drc_conflicts=10 routed=15 failed=2 score=20010
+  pathfinder selecting best pass 4 (score=20010)
+  ordering attempt 2: 41 routed, 2 failed, score 29999
+  ripup check: failed=2 committed_routes=15
+  ripup iter 0: 2 failed nets to recover
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    ripup: GND recovered by ripping /rl/K2_NC
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 10 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 2 via_edges, pos=(22.656,22.310)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN1 added 8 radial access node(s) near endpoint 1
+    [diag] IN1 tgt node: 0 layer_edges, 2 via_edges, pos=(22.656,22.310)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: +5V added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 7 legal offset via node(s) near endpoint 0
+    ripup: IN1 recovered by ripping +5V
+  ripup iter 0 complete: recovered=2 still_failed=0
+  ripup iter 1: all nets routed, stopping
+  ripup TOTAL: 2 recovered across 6 iters, 0 still failed
+  Coarse guides: 15 guide-first attempts, 15 routed branches, 0 generic fallback attempts, 0 recovered branches, 23 cached branch plans
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (18 total)
+  rescue: attempting 0 nets: []
+  rescue: retry pass with clearance=0.05
+  post-route: added 3 missing layer-transition via(s)
+  routing: 30 traces, 19 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 0 shorts, 4 unconnected, score=4.0
+  same-round net-component patch pass 1: 4 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r1.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r1.scad
+    SVG preview: enclosure/relay4_r1.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 2 regressed (4.0 > best 4.0) — reverting rotations to best state; tabu +0 entries
+  round 2 done in 25585ms
+  routing-failure heatmap: 18 non-zero bins, peak=0.30
+
+=== Round 3/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.31, re-placing...
+  inflation iter 1: max_cong=0.31, re-placing...
+  inflation iter 2: max_cong=0.31, re-placing...
+  inflation iter 3: max_cong=0.32, re-placing...
+  inflation iter 4: max_cong=0.32, re-placing...
+  placement done: WL=1584.7, overflow=84.857
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=9.94mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 2 accepted of 5000 iterations, HPWL 662.9 -> 662.9
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  escape-site avoid hints: 1
+  L-shape demand seeded: 860 bins, max=12.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 1
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 105 initial obstacles
+  escape-site blocker seeds: 1 nets, 1 blockers
+  Global capacity: seeded 1 branch plan(s), 184 samples, 166 history cells
+  pathfinder: seeded 43000 congestion history cells from L-shape demand
+  pathfinder: seeded 166 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=360 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=347 drc_conflicts=24 routed=16 failed=0 score=24
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=300 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=324 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: /rl/K1_LOW added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint access: /rl/U2_LED_DRV added 40 radial access node(s) near endpoint 1
+    [diag] /rl/U2_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(46.150,37.844)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=366 drc_conflicts=0 routed=14 failed=3 score=30000
+  pathfinder selecting best pass 4 (score=30000)
+  ordering attempt 0: 47 routed, 3 failed, score 39999
+  pathfinder: seeded 43000 congestion history cells from L-shape demand
+  pathfinder: seeded 166 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=369 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=335 drc_conflicts=24 routed=16 failed=0 score=24
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=297 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=315 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: /rl/K1_LOW added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint access: /rl/U2_LED_DRV added 40 radial access node(s) near endpoint 1
+    [diag] /rl/U2_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(46.150,37.844)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=367 drc_conflicts=0 routed=14 failed=3 score=30000
+  pathfinder selecting best pass 4 (score=30000)
+  ordering attempt 1: 47 routed, 3 failed, score 39999
+  pathfinder: seeded 43000 congestion history cells from L-shape demand
+  pathfinder: seeded 166 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=350 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 1: overuse_cells=337 drc_conflicts=24 routed=16 failed=0 score=24
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 2: overuse_cells=290 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: +5V added 11 legal offset via node(s) near endpoint 0
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 3: overuse_cells=314 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: /rl/K1_LOW added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 2 waypoints
+    endpoint access: /rl/U2_LED_DRV added 40 radial access node(s) near endpoint 1
+    [diag] /rl/U2_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(46.150,37.844)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=356 drc_conflicts=0 routed=14 failed=3 score=30000
+  pathfinder selecting best pass 4 (score=30000)
+  ordering attempt 2: 47 routed, 3 failed, score 39999
+  ripup check: failed=3 committed_routes=14
+  ripup iter 0: 3 failed nets to recover
+    endpoint access: /rl/U2_LED_DRV added 37 radial access node(s) near endpoint 1
+    [diag] /rl/U2_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(46.150,37.844)
+    ripup: /rl/U2_LED_DRV recovered by ripping /rl/K2_LOW
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 7 legal offset via node(s) near endpoint 0
+    ripup: GND recovered by ripping /rl/U1_OUT_TO_GATE1
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    ripup: IN1 recovered by ripping /rl/U1_LED_DRV
+  ripup iter 0 complete: recovered=3 still_failed=0
+  ripup iter 1: all nets routed, stopping
+  ripup TOTAL: 3 recovered across 6 iters, 0 still failed
+  Coarse guides: 15 guide-first attempts, 15 routed branches, 0 generic fallback attempts, 0 recovered branches, 23 cached branch plans
+  via-sweep[pre-pv]: drop /rl/K1_LOW via (57.285,25.164) F.Cu↔B.Cu — hits +5V track on F.Cu
+  via-sweep[pre-pv]: drop IN2 via (41.374,37.844) F.Cu↔B.Cu — hits /rl/K2_LOW track on B.Cu
+  via-sweep[pre-pv]: drop IN2 via (45.130,37.844) F.Cu↔B.Cu — hits /rl/K2_LOW track on B.Cu
+  via-sweep[pre-pv]: dropped 3 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 7 routes + 3 vias from 2 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (21 total)
+  rescue: attempting 2 nets: ["/rl/K1_LOW", "IN2"]
+  rescue[pass0]: /rl/K1_LOW FAILED (all_ok=false, routes=0)
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  rescue: IN2 re-routed (1 segs, 1 vias)
+  rescue: retry pass with clearance=0.05
+  rescue[pass1]: /rl/K1_LOW FAILED (all_ok=false, routes=0)
+  rescue: 1 nets recovered (before validation)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/K2_LOW (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/K2_NC (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/K2_NO (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/U1_LED_DRV (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/U1_OUT_TO_GATE1 (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/U2_OUT_TO_GATE2 (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker IN2 (depth 2)
+  recursive-shove: /rl/K1_LOW trying blocker /rl/U2_LED_DRV (depth 2)
+  post-route: added 2 missing layer-transition via(s)
+  routing: 30 traces, 23 vias, 1 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 0 shorts, 6 unconnected, score=6.0
+  same-round net-component patch pass 1: 5 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  same-round net-component patch: /rl/K2_LOW produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r2.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r2.scad
+    SVG preview: enclosure/relay4_r2.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 3 regressed (6.0 > best 4.0) — reverting rotations to best state; tabu +0 entries
+  round 3 done in 26070ms
+  routing-failure heatmap: 63 non-zero bins, peak=0.30
+
+=== Round 4/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.56, re-placing...
+  inflation iter 1: max_cong=0.55, re-placing...
+  inflation iter 2: max_cong=0.52, re-placing...
+  inflation iter 3: max_cong=0.51, re-placing...
+  inflation iter 4: max_cong=0.49, re-placing...
+  placement done: WL=2045.1, overflow=86.483
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=9.94mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 38 accepted of 5000 iterations, HPWL 673.6 -> 654.9
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  escape-site avoid hints: 1
+  L-shape demand seeded: 861 bins, max=18.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 1
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 105 initial obstacles
+  escape-site blocker seeds: 1 nets, 1 blockers
+  Global capacity: seeded 1 branch plan(s), 258 samples, 250 history cells
+  pathfinder: seeded 43050 congestion history cells from L-shape demand
+  pathfinder: seeded 250 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=296 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 4 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=285 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 2: p_fac=1.125 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=257 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 3 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=250 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 4 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=265 drc_conflicts=0 routed=15 failed=1 score=10000
+  pathfinder selecting best pass 4 (score=10000)
+  ordering attempt 0: 39 routed, 1 failed, score 19999
+  pathfinder: seeded 43050 congestion history cells from L-shape demand
+  pathfinder: seeded 250 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/U1_LED_DRV added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=295 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 4 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/U1_LED_DRV added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=286 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/U1_LED_DRV added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: /rl/U1_LED_DRV via (23.625,22.098) hits GND track
+    via collision retry 1: blacklisting (23.625,22.098) for /rl/U1_LED_DRV
+    endpoint escape: /rl/U1_LED_DRV added 3 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=260 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 3 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/U1_LED_DRV added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: /rl/U1_OUT_TO_GATE1 added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=252 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 4 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=267 drc_conflicts=0 routed=15 failed=1 score=10000
+  pathfinder selecting best pass 4 (score=10000)
+  ordering attempt 1: 39 routed, 1 failed, score 19999
+  pathfinder: seeded 43050 congestion history cells from L-shape demand
+  pathfinder: seeded 250 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pathfinder pass 0: overuse_cells=291 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 4 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pathfinder pass 1: overuse_cells=280 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+  pathfinder pass 2: overuse_cells=252 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+  pathfinder pass 3: overuse_cells=244 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 4 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-alt with 1 waypoints
+    endpoint escape: /rl/K2_LOW added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=266 drc_conflicts=0 routed=15 failed=1 score=10000
+  pathfinder selecting best pass 4 (score=10000)
+  ordering attempt 2: 39 routed, 1 failed, score 19999
+  ripup check: failed=1 committed_routes=15
+  ripup iter 0: 1 failed nets to recover
+    ripup: /rl/U1_LED_DRV via-collision priority blockers: ["GND"]
+    [diag] +5V tgt node: 0 layer_edges, 2 via_edges, pos=(28.390,19.450)
+    endpoint access: /rl/U1_LED_DRV added 3 radial access node(s) near endpoint 1
+    [diag] /rl/U1_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(23.625,22.098)
+    endpoint access: /rl/U1_LED_DRV added 2 radial access node(s) near endpoint 1
+    [diag] /rl/U1_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(23.625,22.098)
+    endpoint access: /rl/U1_LED_DRV added 2 radial access node(s) near endpoint 1
+    [diag] /rl/U1_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(23.625,22.098)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    ripup: /rl/U1_LED_DRV recovered by ripping GND + +5V (multi-blocker)
+  ripup iter 0 complete: recovered=1 still_failed=0
+  ripup iter 1: all nets routed, stopping
+  ripup TOTAL: 1 recovered across 6 iters, 0 still failed
+  Coarse guides: 15 guide-first attempts, 15 routed branches, 0 generic fallback attempts, 0 recovered branches, 21 cached branch plans
+  via-sweep[pre-pv]: drop GND via (34.870,26.178) F.Cu↔B.Cu — hits +5V track on B.Cu
+  via-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  trace-sweep[pre-pv]: drop /rl/U2_OUT_TO_GATE2 trace on F.Cu seg (56.204,36.724)→(55.850,37.078) — hits __pth_obstacle__U2_3 pad (55.115,36.532)
+  trace-sweep[pre-pv]: dropped 1 traces
+  failed-net rollback[pre-pv]: dropped 8 routes + 4 vias from 2 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (8 total)
+  rescue: attempting 2 nets: ["/rl/U2_OUT_TO_GATE2", "GND"]
+  rescue[pass0]: /rl/U2_OUT_TO_GATE2 FAILED (all_ok=true, routes=3)
+  rescue[pass0]: /rl/U2_OUT_TO_GATE2 rejected by geometry validation: /rl/U2_OUT_TO_GATE2 trace on B.Cu hits __pth_obstacle__U2_3 pad 55.115,36.532
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+  rescue: GND re-routed (9 segs, 3 vias)
+  rescue: retry pass with clearance=0.05
+  rescue[pass1]: /rl/U2_OUT_TO_GATE2 FAILED (all_ok=false, routes=2)
+  rescue: 1 nets recovered (before validation)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/U1_OUT_TO_GATE1 (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/K1_LOW (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/K2_COM (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/K2_LOW (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/K2_NC (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/K2_NO (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker /rl/U2_LED_DRV (depth 2)
+  recursive-shove: /rl/U2_OUT_TO_GATE2 trying blocker IN2 (depth 2)
+  post-route: added 5 missing layer-transition via(s)
+  routing: 34 traces, 11 vias, 1 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round direct unconnected patch: 1 endpoint-pair hints
+  same-round direct unconnected patch: no bridges produced
+  same-round net-component patch pass 1: 5 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+  component-patch: /rl/U2_OUT_TO_GATE2 bridge pad-access L0 → pad L0 (14.12 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/U2_OUT_TO_GATE2 committed (components 3 -> 2, failed 1 -> 1, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 37 traces, 13 vias, 1 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/U2_OUT_TO_GATE2...
+  DRC: 1 shorts, 5 unconnected, score=15.0
+  same-round net-component patch accepted for /rl/U2_OUT_TO_GATE2: score 16.0 -> 15.0
+  same-round net-component patch pass 2: 5 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+  same-round net-component patch: /rl/U2_OUT_TO_GATE2 produced no bridge
+  same-round unconnected patch: 1 current DRC hints (1 total)
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 6 legal offset via node(s) near endpoint 1
+  same-round unconnected patch: no local bridges produced
+  final direct unconnected patch: 1 endpoint-pair hints
+  direct-patch: /rl/U2_OUT_TO_GATE2 candidate rejected by pre-commit geometry validation: /rl/U2_OUT_TO_GATE2 trace on B.Cu hits __pth_obstacle__U2_3 pad 55.115,36.532
+  direct-patch: /rl/U2_OUT_TO_GATE2 candidate rejected by pre-commit geometry validation: /rl/U2_OUT_TO_GATE2 trace on B.Cu hits __pth_obstacle__U2_3 pad 55.115,36.532
+  direct-patch: /rl/U2_OUT_TO_GATE2 candidate rejected by pre-commit geometry validation: /rl/U2_OUT_TO_GATE2 trace on B.Cu hits __pth_obstacle__U2_3 pad 55.115,36.532
+  final direct unconnected patch: no bridges produced
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r3.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r3.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r3.scad
+    SVG preview: enclosure/relay4_r3.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 4 regressed (15.0 > best 4.0) — reverting rotations to best state; tabu +0 entries
+  round 4 done in 27363ms
+
+pipeline: best round 1 with score 4.0
+
+=== Pipeline Summary ===
+  round 1: 32 traces, 16 vias, 0S/4U — 26.2s
+  round 2: 30 traces, 19 vias, 0S/4U — 25.6s
+  round 3: 30 traces, 23 vias, 0S/6U — 26.1s
+  round 4: 37 traces, 13 vias, 1S/5U — 27.4s
+  best: round 1 (score 4.0)
+  output: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.kicad_pcb
+  total: 105.7s
+
+=== Stage Timings ===
+  round 1: place=0.1s route=6.5s drc=1.0s finalize=0.7s extract_pads=0.1s
+  round 2: place=0.4s route=6.5s drc=1.1s finalize=0.7s extract_pads=0.0s
+  round 3: place=0.5s route=6.7s drc=1.1s finalize=0.8s extract_pads=0.0s
+  round 4: place=0.5s route=6.4s drc=2.1s finalize=1.1s extract_pads=0.0s
+  totals: place=1.5s route=26.2s drc=5.3s finalize=3.3s extract=0.2s other=69.1s
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  refreshed /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/src/projects/relay4-placement.json
+=== relay4: cleanup/final DRC ===
+board_silk_removed: 14
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+footprint_layer_rewrites: 346
+footprints_silk_courtyard_suppressed: 21
+gnd_zones_solid_connected: 2
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 1: 8 violations, 4 unconnected
+board_silk_removed: 13
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 25
+dangling_blocks_skipped_connected: 0
+dangling_leaf_blocks_pruned: 21
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 2: 4 violations, 4 unconnected
+board_silk_removed: 13
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 3: 4 violations, 4 unconnected
+board_silk_removed: 13
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 4: 4 violations, 4 unconnected
+board_silk_removed: 13
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 5: 4 violations, 4 unconnected
+board_silk_removed: 13
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0

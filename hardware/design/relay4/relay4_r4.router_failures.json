@@ -1,0 +1,102 @@
+{
+  "blocker_oracle": {
+    "fact_count": 2,
+    "facts": [
+      {
+        "blocked_net": "+5V",
+        "blocker_net": "/rl/U1_OUT_TO_GATE1",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (26.254,20.000)→(26.254,21.000) hits /rl/U1_OUT_TO_GATE1 pad",
+        "location": {
+          "layer": 0,
+          "x": 26.2536,
+          "y": 20.9999
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "+5V",
+        "blocker_net": "/rl/U1_OUT_TO_GATE1",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (26.254,21.000)→(26.254,22.175) hits /rl/U1_OUT_TO_GATE1 pad",
+        "location": {
+          "layer": 0,
+          "x": 26.2536,
+          "y": 21.0295
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      }
+    ],
+    "precedence": [],
+    "precedence_count": 0
+  },
+  "counts_by_kind": {
+    "rescue_failed": 2,
+    "trace_pad_collision_drop": 2
+  },
+  "event_record_count": 4,
+  "failed_nets": [
+    "+5V"
+  ],
+  "fragment_nets": 15,
+  "records": [
+    {
+      "blockers": [
+        "/rl/U1_OUT_TO_GATE1"
+      ],
+      "detail": "trace on F.Cu seg (26.254,20.000)→(26.254,21.000) hits /rl/U1_OUT_TO_GATE1 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 26.2536,
+        "y": 20.9999
+      },
+      "net_name": "+5V",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "/rl/U1_OUT_TO_GATE1"
+      ],
+      "detail": "trace on F.Cu seg (26.254,21.000)→(26.254,22.175) hits /rl/U1_OUT_TO_GATE1 pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 26.2536,
+        "y": 21.0295
+      },
+      "net_name": "+5V",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute rejected by geometry validation: +5V trace on F.Cu hits /rl/U1_OUT_TO_GATE1 pad 26.009,21.029",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 16.0,
+        "y": 4.1
+      },
+      "net_name": "+5V",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute rejected by geometry validation: +5V trace on F.Cu hits /rl/U1_OUT_TO_GATE1 pad 26.009,21.029",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 16.0,
+        "y": 4.1
+      },
+      "net_name": "+5V",
+      "stage": "rescue.pass.01"
+    }
+  ]
+}

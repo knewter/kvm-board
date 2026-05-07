@@ -1,0 +1,19 @@
+{
+  "git_sha": "f160ca50",
+  "config": {
+    "rounds": 4,
+    "max_iters": 1200,
+    "seed": 42,
+    "design": "hardware/design/relay4/main.toml",
+    "output": "hardware/design/relay4/relay4.kicad_pcb"
+  },
+  "total_ms": 123701,
+  "best_round": 1,
+  "best_score": 0.0000,
+  "rounds": [
+    {"round": 0, "routes_ok": 33, "routes_failed": 0, "vias": 18, "score": 50.0000, "elapsed_ms": 29370, "drc": {"shorts": 0, "unconnected": 0, "other": 5, "violations": 5}, "stages": {"placement_ms": 46, "routing_ms": 10427, "drc_ms": 1079, "finalize_ms": 692, "extract_pads_ms": 41}},
+    {"round": 1, "routes_ok": 36, "routes_failed": 1, "vias": 15, "score": 0.0000, "elapsed_ms": 32783, "drc": {"shorts": 0, "unconnected": 0, "other": 0, "violations": 0}, "stages": {"placement_ms": 285, "routing_ms": 14033, "drc_ms": 1054, "finalize_ms": 681, "extract_pads_ms": 42}},
+    {"round": 2, "routes_ok": 36, "routes_failed": 0, "vias": 18, "score": 20.0000, "elapsed_ms": 27311, "drc": {"shorts": 0, "unconnected": 0, "other": 2, "violations": 2}, "stages": {"placement_ms": 276, "routing_ms": 9021, "drc_ms": 1057, "finalize_ms": 785, "extract_pads_ms": 59}},
+    {"round": 3, "routes_ok": 35, "routes_failed": 1, "vias": 15, "score": 0.0000, "elapsed_ms": 33854, "drc": {"shorts": 0, "unconnected": 0, "other": 0, "violations": 0}, "stages": {"placement_ms": 289, "routing_ms": 15448, "drc_ms": 1166, "finalize_ms": 732, "extract_pads_ms": 42}}
+  ]
+}

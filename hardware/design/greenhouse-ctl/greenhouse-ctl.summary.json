@@ -1,0 +1,19 @@
+{
+  "git_sha": "f160ca50",
+  "config": {
+    "rounds": 4,
+    "max_iters": 1200,
+    "seed": 42,
+    "design": "hardware/design/greenhouse-ctl/main.toml",
+    "output": "hardware/design/greenhouse-ctl/greenhouse-ctl.kicad_pcb"
+  },
+  "total_ms": 300380,
+  "best_round": 3,
+  "best_score": 0.0000,
+  "rounds": [
+    {"round": 0, "routes_ok": 50, "routes_failed": 2, "vias": 30, "score": 75.0000, "elapsed_ms": 99925, "drc": {"shorts": 2, "unconnected": 5, "other": 5, "violations": 12}, "stages": {"placement_ms": 52, "routing_ms": 40522, "drc_ms": 7313, "finalize_ms": 3495, "extract_pads_ms": 60}},
+    {"round": 1, "routes_ok": 61, "routes_failed": 1, "vias": 39, "score": 10.0000, "elapsed_ms": 66985, "drc": {"shorts": 0, "unconnected": 0, "other": 1, "violations": 1}, "stages": {"placement_ms": 54, "routing_ms": 27934, "drc_ms": 2324, "finalize_ms": 1523, "extract_pads_ms": 42}},
+    {"round": 2, "routes_ok": 54, "routes_failed": 1, "vias": 36, "score": 86.0000, "elapsed_ms": 74241, "drc": {"shorts": 2, "unconnected": 6, "other": 6, "violations": 14}, "stages": {"placement_ms": 57, "routing_ms": 28899, "drc_ms": 4578, "finalize_ms": 2424, "extract_pads_ms": 43}},
+    {"round": 3, "routes_ok": 62, "routes_failed": 0, "vias": 45, "score": 0.0000, "elapsed_ms": 58675, "drc": {"shorts": 0, "unconnected": 0, "other": 0, "violations": 0}, "stages": {"placement_ms": 55, "routing_ms": 28343, "drc_ms": 2189, "finalize_ms": 1493, "extract_pads_ms": 52}}
+  ]
+}

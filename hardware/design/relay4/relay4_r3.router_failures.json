@@ -1,0 +1,238 @@
+{
+  "blocker_oracle": {
+    "fact_count": 6,
+    "facts": [
+      {
+        "blocked_net": "GND",
+        "blocker_net": "+5V",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 21.56
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/rl/K2_NC",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 21.56
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/rl/K2_NO",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 21.56
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/rl/U1_LED_DRV",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 21.56
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/rl/U1_OUT_TO_GATE1",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 21.56
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "IN2",
+        "count": 5,
+        "kind": "failure_record",
+        "last_detail": "single+multi blocker search exhausted",
+        "location": {
+          "layer": 255,
+          "x": 2.27,
+          "y": 21.56
+        },
+        "stages": [
+          "ripup.iter.00"
+        ]
+      }
+    ],
+    "precedence": [],
+    "precedence_count": 0
+  },
+  "counts_by_kind": {
+    "partial_route_failed": 5,
+    "rescue_failed": 2,
+    "ripup_exhausted": 1
+  },
+  "event_record_count": 8,
+  "failed_nets": [
+    "GND"
+  ],
+  "fragment_nets": 15,
+  "records": [
+    {
+      "blockers": [],
+      "detail": "1 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 55.8499,
+        "y": 32.91
+      },
+      "net_name": "/rl/U2_OUT_TO_GATE2",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "5 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 21.56
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "1 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 55.8499,
+        "y": 32.91
+      },
+      "net_name": "/rl/U2_OUT_TO_GATE2",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "5 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 21.56
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "6 branch(es) routed, 2 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 21.56
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order02.pass04"
+    },
+    {
+      "blockers": [
+        "IN2",
+        "/rl/U1_OUT_TO_GATE1",
+        "IN2",
+        "/rl/K2_NO",
+        "IN2",
+        "+5V",
+        "IN2",
+        "/rl/K2_NC",
+        "IN2",
+        "/rl/U1_LED_DRV",
+        "/rl/U1_OUT_TO_GATE1",
+        "/rl/K2_NO",
+        "/rl/U1_OUT_TO_GATE1",
+        "+5V",
+        "/rl/U1_OUT_TO_GATE1",
+        "/rl/K2_NC",
+        "/rl/U1_OUT_TO_GATE1",
+        "/rl/U1_LED_DRV",
+        "/rl/K2_NO",
+        "+5V",
+        "/rl/K2_NO",
+        "/rl/K2_NC",
+        "/rl/K2_NO",
+        "/rl/U1_LED_DRV",
+        "+5V",
+        "/rl/K2_NC",
+        "+5V",
+        "/rl/U1_LED_DRV",
+        "/rl/K2_NC",
+        "/rl/U1_LED_DRV"
+      ],
+      "detail": "single+multi blocker search exhausted",
+      "kind": "ripup_exhausted",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 21.56
+      },
+      "net_name": "GND",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=7)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 21.56
+      },
+      "net_name": "GND",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=7)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 255,
+        "x": 2.27,
+        "y": 21.56
+      },
+      "net_name": "GND",
+      "stage": "rescue.pass.01"
+    }
+  ]
+}

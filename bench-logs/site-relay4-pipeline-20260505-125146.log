@@ -1,0 +1,2268 @@
+pipeline: loading design from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml
+pipeline: loading constraints from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/constraints.toml
+  pre-placement: extracting real footprint extents...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.pre.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  extracted real extents for 19 footprints
+    no real extent for rl.K1, using estimate (20.5x16.0)
+    no real extent for rl.K2, using estimate (20.5x16.0)
+    fixed: mech.MH2 at (72.5, 21.0)
+    fixed: mech.MH3 at (5.0, 60.0)
+    fixed: mech.MH4 at (72.5, 45.0)
+    fixed: rl.J2 at (16.0, 4.1)
+    fixed: rl.J1 at (2.3, 13.0)
+    fixed: mech.MH1 at (8.5, 12.0)
+    fixed: rl.J3 at (75.9, 13.0)
+    fixed: rl.J4 at (75.9, 32.5)
+  constraints: 4 edge, 0 near, 0 module-pair, 1 exclusion, 0 BGA, 8 fixed
+pipeline: 21 components, 16 nets, board 80x65mm, 3 rounds, 0 BGA nets
+
+=== Round 1/3 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.39, re-placing...
+  inflation iter 1: max_cong=0.38, re-placing...
+  inflation iter 2: max_cong=0.38, re-placing...
+  inflation iter 3: max_cong=0.36, re-placing...
+  inflation iter 4: max_cong=0.33, re-placing...
+  placement done: WL=732.2, overflow=88.958
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=7.27mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 16 accepted of 5000 iterations, HPWL 717.6 -> 711.0
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 10 routable nets, 9 obstacle entries, 34 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.pad_positions.json
+  routing (with real pad positions)...
+  loaded 10 routable nets, 40 obstacle entries from pad positions
+  sibling net groups: 10
+  L-shape demand seeded: 797 bins, max=8.0
+  50 nets from pad positions, 0 plane-backed nets skipped
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 78 initial obstacles
+  Global capacity: seeded 3 branch plan(s), 666 samples, 636 history cells
+  pathfinder: seeded 39850 congestion history cells from L-shape demand
+  pathfinder: seeded 636 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 14 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 14 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 13 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=670 drc_conflicts=37 routed=16 failed=0 score=37
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 13 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 13 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 14 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 14 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=685 drc_conflicts=27 routed=16 failed=0 score=27
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 14 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 14 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 11 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=661 drc_conflicts=26 routed=16 failed=0 score=26
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=686 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NC added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NO added 27 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NC added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 2 legal offset via node(s) near endpoint 0
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-a* with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=206 drc_conflicts=4 routed=14 failed=4 score=40004
+  pathfinder selecting best pass 4 (score=40004)
+  ordering attempt 0: 33 routed, 4 failed, score 49999
+  pathfinder: seeded 39850 congestion history cells from L-shape demand
+  pathfinder: seeded 636 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    endpoint escape: /rl/K2_COM added 13 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 14 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 13 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 14 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=665 drc_conflicts=37 routed=16 failed=0 score=37
+  pathfinder pass 1: p_fac=0.750 (soft)
+    endpoint escape: /rl/K2_COM added 14 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 13 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 14 legal offset via node(s) near endpoint 0
+    via-on-track collision: /rl/K2_NO via (17.192,36.678) hits /rl/K2_COM track
+    via collision retry 1: blacklisting (17.192,36.678) for /rl/K2_NO
+    endpoint escape: /rl/K2_NO added 9 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=681 drc_conflicts=24 routed=16 failed=0 score=24
+  pathfinder pass 2: p_fac=1.125 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 14 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 14 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=623 drc_conflicts=21 routed=16 failed=0 score=21
+  pathfinder pass 3: p_fac=1.688 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 8 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 7 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=362 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NC added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 9 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NC added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=204 drc_conflicts=1 routed=12 failed=5 score=50001
+  pathfinder selecting best pass 4 (score=50001)
+  ordering attempt 1: 34 routed, 5 failed, score 59999
+  pathfinder: seeded 39850 congestion history cells from L-shape demand
+  pathfinder: seeded 636 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    endpoint escape: /rl/K1_COM added 14 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 13 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 13 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 14 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=665 drc_conflicts=37 routed=16 failed=0 score=37
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    endpoint escape: /rl/K1_COM added 13 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 14 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 14 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 13 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=680 drc_conflicts=27 routed=16 failed=0 score=27
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    endpoint escape: /rl/K1_COM added 14 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 10 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 14 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=519 drc_conflicts=21 routed=16 failed=0 score=21
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-alt with 3 waypoints
+    endpoint escape: /rl/K1_COM added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 10 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 7 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=649 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NC added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 9 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NC added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 11 legal offset via node(s) near endpoint 0
+    [guide] /rl/U2_OUT_TO_GATE2 staged coarse-a* with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=187 drc_conflicts=1 routed=12 failed=6 score=60001
+  pathfinder selecting best pass 4 (score=60001)
+  ordering attempt 2: 30 routed, 6 failed, score 69999
+  ripup check: failed=4 committed_routes=14
+  ripup iter 0: 4 failed nets to recover
+    endpoint escape: /rl/K1_NO added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 8 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 37 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_NO via-collision priority blockers: ["/rl/K2_COM"]
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: /rl/U1_OUT_TO_GATE1 recovered by ripping +5V
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/U1_OUT_TO_GATE1 added 9 radial access node(s) near endpoint 1
+    [diag] /rl/U1_OUT_TO_GATE1 tgt node: 0 layer_edges, 2 via_edges, pos=(33.850,26.650)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    ripup: GND recovered by ripping /rl/U1_LED_DRV
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_COM added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 2 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 28 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 8 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 37 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  ripup iter 0 complete: recovered=2 still_failed=2
+  ripup iter 1: 2 failed nets to recover
+    endpoint escape: /rl/K1_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 5 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 37 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 8 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NO added 44 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NO added 44 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_NO via-collision priority blockers: ["/rl/K2_COM"]
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_COM added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 2 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 28 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 9 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 8 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 8 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 37 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 5 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NC added 37 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 8 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K1_NO added 44 radial access node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  ripup iter 1: no nets recovered, stopping
+  ripup TOTAL: 2 recovered across 6 iters, 2 still failed
+  Coarse guides: 45 guide-first attempts, 45 routed branches, 0 generic fallback attempts, 0 recovered branches, 13 cached branch plans
+  via-sweep[pre-pv]: drop /rl/K1_COM via (48.000,8.000) F.Cu↔B.Cu — hits /rl/K1_NC track on F.Cu
+  via-sweep[pre-pv]: drop /rl/K1_COM via (75.900,13.000) F.Cu↔B.Cu — hits /rl/K1_NC track on F.Cu
+  via-sweep[pre-pv]: drop /rl/K2_COM via (75.900,32.500) F.Cu↔B.Cu — hits /rl/K2_NC track on F.Cu
+  via-sweep[pre-pv]: drop IN2 via (45.130,37.790) F.Cu↔B.Cu — hits /rl/K2_NC track on B.Cu
+  via-sweep[pre-pv]: dropped 4 vias (incl. 0 stack members)
+  trace-sweep[pre-pv]: drop /rl/K1_COM trace on B.Cu seg (74.486,11.586)→(75.900,13.000) — hits __pth_obstacle__J3_1 pad (75.900,13.000)
+  trace-sweep[pre-pv]: drop /rl/K1_NC trace on F.Cu seg (74.486,14.414)→(75.900,13.000) — hits __pth_obstacle__J3_1 pad (75.900,13.000)
+  trace-sweep[pre-pv]: drop /rl/K2_COM trace on B.Cu seg (75.900,33.875)→(75.900,32.500) — hits __pth_obstacle__J4_1 pad (75.900,32.500)
+  trace-sweep[pre-pv]: drop /rl/K2_NC trace on F.Cu seg (75.900,34.500)→(75.900,32.500) — hits __pth_obstacle__J4_1 pad (75.900,32.500)
+  trace-sweep[pre-pv]: dropped 4 traces
+  fragment-sync[pre-pv]: cleared 6 resolved failed net marker(s) from component graph
+  failed-net rollback[pre-pv]: dropped 1 routes + 0 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (17 total)
+  rescue: attempting 1 nets: ["IN2"]
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  rescue: IN2 re-routed (1 segs, 1 vias)
+  rescue: retry pass with clearance=0.05
+  rescue: 1 nets recovered (before validation)
+  trace-trace-sweep[post-rescue]: drop /rl/K2_NC trace on F.Cu seg (16.839,37.031)→(16.839,37.195)
+  rescue: post-sweep failed 1 >= pre-rescue 1 — reverting
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  final-shove: IN2 recovered by displacing blockers
+  final-shove: 1 of 1 failed net(s) recovered
+  post-route: added 1 missing layer-transition via(s)
+  dangling-via-cleanup: drop one-sided /rl/K2_NC via (51.4522,38.2110) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K2_COM via (17.5457,36.3241) F.Cu↔B.Cu
+  post-route: dropped 2 one-sided dangling via(s)
+  routing: 26 traces, 16 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 0 shorts, 1 unconnected, score=1.0
+  same-round net-component patch pass 1: 1 net-level hint(s)
+  same-round net-component patch: /rl/K2_COM produced no bridge
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r0.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r0.scad
+    SVG preview: enclosure/relay4_r0.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 1 done in 27264ms
+  routing-failure heatmap: 63 non-zero bins, peak=0.30
+
+=== Round 2/3 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.40, re-placing...
+  inflation iter 1: max_cong=0.41, re-placing...
+  inflation iter 2: max_cong=0.37, re-placing...
+  inflation iter 3: max_cong=0.35, re-placing...
+  inflation iter 4: max_cong=0.35, re-placing...
+  placement done: WL=1062.3, overflow=116.327
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=16.60mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 24 accepted of 5000 iterations, HPWL 737.3 -> 737.3
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 10 routable nets, 9 obstacle entries, 34 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.pad_positions.json
+  routing (with real pad positions)...
+  loaded 10 routable nets, 40 obstacle entries from pad positions
+  sibling net groups: 10
+  escape-site avoid hints: 4
+  L-shape demand seeded: 851 bins, max=12.0
+  50 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 4
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 82 initial obstacles
+  escape-site blocker seeds: 3 nets, 3 blockers
+  Global capacity: seeded 2 branch plan(s), 482 samples, 466 history cells
+  pathfinder: seeded 42550 congestion history cells from L-shape demand
+  pathfinder: seeded 466 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=200 drc_conflicts=10 routed=12 failed=4 score=40010
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=190 drc_conflicts=7 routed=12 failed=4 score=40007
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=189 drc_conflicts=11 routed=12 failed=4 score=40011
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=185 drc_conflicts=7 routed=12 failed=4 score=40007
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_COM added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 23 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.271,36.809)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 28 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.291,36.809)
+    endpoint access: GND added 28 radial access node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN1 added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=190 drc_conflicts=1 routed=11 failed=7 score=70001
+  pathfinder selecting best pass 4 (score=70001)
+  ordering attempt 0: 25 routed, 7 failed, score 79999
+  pathfinder: seeded 42550 congestion history cells from L-shape demand
+  pathfinder: seeded 466 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=203 drc_conflicts=12 routed=12 failed=4 score=40012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 7 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=193 drc_conflicts=9 routed=12 failed=4 score=40009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    endpoint escape: /rl/K2_COM added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.291,36.809) hits /rl/K2_NC track
+    via collision retry 1: blacklisting (57.291,36.809) for GND
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=193 drc_conflicts=11 routed=12 failed=4 score=40011
+  pathfinder pass 3: p_fac=1.688 (soft)
+    endpoint escape: /rl/K2_COM added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 3 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 11 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 7 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.291,36.809) hits /rl/K2_NC track
+    via collision retry 1: blacklisting (57.291,36.809) for GND
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 11 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=190 drc_conflicts=8 routed=12 failed=4 score=40008
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/K2_NC added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 23 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.271,36.809)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 28 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.291,36.809)
+    endpoint access: GND added 28 radial access node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN1 added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=188 drc_conflicts=1 routed=11 failed=7 score=70001
+  pathfinder selecting best pass 4 (score=70001)
+  ordering attempt 1: 25 routed, 7 failed, score 79999
+  pathfinder: seeded 42550 congestion history cells from L-shape demand
+  pathfinder: seeded 466 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=203 drc_conflicts=12 routed=12 failed=4 score=40012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    endpoint escape: /rl/K1_COM added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 7 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=193 drc_conflicts=9 routed=12 failed=4 score=40009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.291,36.809) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (57.291,36.809) for GND
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_COM added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=193 drc_conflicts=11 routed=12 failed=4 score=40011
+  pathfinder pass 3: p_fac=1.688 (soft)
+    endpoint escape: /rl/K1_COM added 11 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.291,36.809) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (57.291,36.809) for GND
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 11 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=190 drc_conflicts=8 routed=12 failed=4 score=40008
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NC added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/K2_NO added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 23 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.271,36.809)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 28 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.291,36.809)
+    endpoint access: GND added 28 radial access node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN1 added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=188 drc_conflicts=1 routed=11 failed=7 score=70001
+  pathfinder selecting best pass 4 (score=70001)
+  ordering attempt 2: 25 routed, 7 failed, score 79999
+  ripup check: failed=7 committed_routes=11
+  ripup iter 0: 7 failed nets to recover
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: /rl/K1_COM via-collision priority blockers: ["/rl/K1_NC"]
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_COM via-collision priority blockers: ["/rl/K2_NC"]
+    endpoint escape: /rl/K2_COM added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 2 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 23 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.271,36.809)
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 4 legal offset via node(s) near endpoint 1
+    ripup: /rl/U2_OUT_TO_GATE2 recovered by ripping /rl/K2_LOW
+    ripup: GND via-collision priority blockers: ["/rl/K2_NC"]
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 2 legal offset via node(s) near endpoint 0
+    ripup: GND recovered by ripping /rl/K2_NC
+    ripup: IN2 via-collision priority blockers: ["/rl/K2_NC"]
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN2 added 2 radial access node(s) near endpoint 1
+    [diag] IN2 tgt node: 0 layer_edges, 0 via_edges, pos=(45.130,37.674)
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN2 added 3 radial access node(s) near endpoint 1
+    [diag] IN2 tgt node: 0 layer_edges, 0 via_edges, pos=(45.130,37.674)
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: IN2 added 3 radial access node(s) near endpoint 1
+    [diag] IN2 tgt node: 0 layer_edges, 0 via_edges, pos=(45.130,37.674)
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    ripup: IN2 recovered by ripping +5V
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_LED_DRV added 3 radial access node(s) near endpoint 1
+    [diag] /rl/U2_LED_DRV tgt node: 0 layer_edges, 2 via_edges, pos=(46.150,37.674)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/K2_NC added 22 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  ripup iter 0 complete: recovered=3 still_failed=4
+  ripup iter 1: 4 failed nets to recover
+    endpoint escape: /rl/K1_NC added 11 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: /rl/K1_COM via-collision priority blockers: ["/rl/K1_NC"]
+    endpoint escape: /rl/K1_NC added 11 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_COM via-collision priority blockers: ["/rl/K2_NC"]
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/K2_NC added 22 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint access: /rl/K2_NC added 22 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  ripup iter 1: no nets recovered, stopping
+  ripup TOTAL: 3 recovered across 6 iters, 4 still failed
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 15 cached branch plans
+  trace-sweep[pre-pv]: drop /rl/K1_NC trace on B.Cu seg (74.525,11.625)→(75.900,13.000) — hits __pth_obstacle__J3_1 pad (75.900,13.000)
+  trace-sweep[pre-pv]: drop /rl/K2_NC trace on B.Cu seg (75.900,33.843)→(75.900,32.500) — hits __pth_obstacle__J4_1 pad (75.900,32.500)
+  trace-sweep[pre-pv]: dropped 2 traces
+  fragment-sync[pre-pv]: cleared 6 resolved failed net marker(s) from component graph
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (19 total)
+  rescue: attempting 0 nets: []
+  rescue: retry pass with clearance=0.05
+  dangling-via-cleanup: drop one-sided /rl/K2_NC via (75.9000,32.5000) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K2_NC via (50.3843,32.5000) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K1_NC via (75.9000,13.0000) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K1_NC via (72.3645,9.4645) F.Cu↔B.Cu
+  post-route: dropped 4 one-sided dangling via(s)
+  routing: 20 traces, 15 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 0 shorts, 2 unconnected, score=2.0
+  same-round net-component patch pass 1: 2 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r1.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r1.scad
+    SVG preview: enclosure/relay4_r1.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 2 regressed (2.0 > best 1.0) — reverting rotations to best state; tabu +0 entries
+  round 2 done in 26449ms
+  routing-failure heatmap: 63 non-zero bins, peak=0.30
+
+=== Round 3/3 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.39, re-placing...
+  inflation iter 1: max_cong=0.40, re-placing...
+  inflation iter 2: max_cong=0.36, re-placing...
+  inflation iter 3: max_cong=0.35, re-placing...
+  inflation iter 4: max_cong=0.35, re-placing...
+  placement done: WL=1250.1, overflow=117.893
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=16.60mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 24 accepted of 5000 iterations, HPWL 737.5 -> 737.5
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 10 routable nets, 9 obstacle entries, 34 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.pad_positions.json
+  routing (with real pad positions)...
+  loaded 10 routable nets, 40 obstacle entries from pad positions
+  sibling net groups: 10
+  escape-site avoid hints: 4
+  L-shape demand seeded: 859 bins, max=13.0
+  50 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 4
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 82 initial obstacles
+  escape-site blocker seeds: 3 nets, 3 blockers
+  Global capacity: seeded 2 branch plan(s), 482 samples, 470 history cells
+  pathfinder: seeded 42950 congestion history cells from L-shape demand
+  pathfinder: seeded 470 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=207 drc_conflicts=12 routed=12 failed=4 score=40012
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=214 drc_conflicts=9 routed=12 failed=4 score=40009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=198 drc_conflicts=12 routed=12 failed=4 score=40012
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 11 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=193 drc_conflicts=7 routed=12 failed=4 score=40007
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 35 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.294,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    endpoint access: GND added 8 radial access node(s) near endpoint 0
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(34.870,26.506)
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    endpoint access: GND added 39 radial access node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=155 drc_conflicts=0 routed=11 failed=7 score=70000
+  pathfinder selecting best pass 4 (score=70000)
+  ordering attempt 0: 22 routed, 7 failed, score 79999
+  pathfinder: seeded 42950 congestion history cells from L-shape demand
+  pathfinder: seeded 470 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=207 drc_conflicts=12 routed=12 failed=4 score=40012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 7 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=210 drc_conflicts=9 routed=12 failed=4 score=40009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.314,36.832) hits /rl/K2_NC track
+    via collision retry 1: blacklisting (57.314,36.832) for GND
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=208 drc_conflicts=13 routed=12 failed=4 score=40013
+  pathfinder pass 3: p_fac=1.688 (soft)
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K1_NC added 11 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K2_NO added 12 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.314,36.832) hits /rl/K2_NC track
+    via collision retry 1: blacklisting (57.314,36.832) for GND
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K1_COM added 11 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=204 drc_conflicts=8 routed=12 failed=4 score=40008
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/K2_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 35 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.294,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    endpoint access: GND added 8 radial access node(s) near endpoint 0
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(34.870,26.506)
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    endpoint access: GND added 39 radial access node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=152 drc_conflicts=0 routed=11 failed=7 score=70000
+  pathfinder selecting best pass 4 (score=70000)
+  ordering attempt 1: 22 routed, 7 failed, score 79999
+  pathfinder: seeded 42950 congestion history cells from L-shape demand
+  pathfinder: seeded 470 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=207 drc_conflicts=12 routed=12 failed=4 score=40012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    endpoint escape: /rl/K1_COM added 7 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 7 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=210 drc_conflicts=9 routed=12 failed=4 score=40009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    endpoint escape: /rl/K1_COM added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.314,36.832) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (57.314,36.832) for GND
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 12 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=208 drc_conflicts=13 routed=12 failed=4 score=40013
+  pathfinder pass 3: p_fac=1.688 (soft)
+    endpoint escape: /rl/K1_COM added 11 legal offset via node(s) near endpoint 0
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: /rl/K2_NC added 12 legal offset via node(s) near endpoint 0
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    via-on-track collision: GND via (57.314,36.832) hits /rl/K2_NO track
+    via collision retry 1: blacklisting (57.314,36.832) for GND
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    endpoint escape: /rl/K2_COM added 12 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NO added 11 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=204 drc_conflicts=8 routed=12 failed=4 score=40008
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K1_LOW staged coarse-a* with 1 waypoints
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [guide] /rl/K2_LOW staged coarse-a* with 2 waypoints
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 35 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.294,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    endpoint access: GND added 8 radial access node(s) near endpoint 0
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(34.870,26.506)
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    endpoint access: GND added 39 radial access node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=152 drc_conflicts=0 routed=11 failed=7 score=70000
+  pathfinder selecting best pass 4 (score=70000)
+  ordering attempt 2: 22 routed, 7 failed, score 79999
+  ripup check: failed=7 committed_routes=11
+  ripup iter 0: 7 failed nets to recover
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: /rl/K1_COM via-collision priority blockers: ["/rl/K1_NC"]
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_COM via-collision priority blockers: ["/rl/K2_NC"]
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/U2_OUT_TO_GATE2 added 35 radial access node(s) near endpoint 1
+    [diag] /rl/U2_OUT_TO_GATE2 tgt node: 0 layer_edges, 0 via_edges, pos=(56.294,36.832)
+    endpoint escape: /rl/U2_OUT_TO_GATE2 added 5 legal offset via node(s) near endpoint 1
+    ripup: /rl/U2_OUT_TO_GATE2 recovered by ripping /rl/K2_LOW
+    ripup: GND via-collision priority blockers: ["/rl/K2_NC"]
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: GND added 8 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(31.703,22.886)
+    ripup: IN2 via-collision priority blockers: ["/rl/K2_NC"]
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN2 added 5 legal offset via node(s) near endpoint 1
+    ripup: IN2 recovered by ripping +5V
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/K2_NC added 31 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+  ripup iter 0 complete: recovered=2 still_failed=5
+  ripup iter 1: 5 failed nets to recover
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: /rl/K1_COM via-collision priority blockers: ["/rl/K1_NC"]
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_COM via-collision priority blockers: ["/rl/K2_NC"]
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: GND via-collision priority blockers: ["/rl/K2_NC"]
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 1 legal offset via node(s) near endpoint 0
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 39 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 0 via_edges, pos=(57.314,36.832)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 6 legal offset via node(s) near endpoint 0
+    ripup: GND recovered by ripping /rl/K2_LOW
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/K2_NC added 31 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K2_NC added 31 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  ripup iter 1 complete: recovered=1 still_failed=4
+  ripup iter 2: 4 failed nets to recover
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    ripup: /rl/K1_COM via-collision priority blockers: ["/rl/K1_NC"]
+    endpoint escape: /rl/K1_NC added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    ripup: /rl/K2_COM via-collision priority blockers: ["/rl/K2_NC"]
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint access: /rl/K2_NC added 31 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_NO added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NO tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    [diag] /rl/K1_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K1_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K1_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,13.000)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint access: /rl/K2_NC added 31 radial access node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K2_NC added 3 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_NC tgt node: 0 layer_edges, 2 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 1 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 10 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+    endpoint escape: /rl/K2_COM added 5 legal offset via node(s) near endpoint 0
+    [diag] /rl/K2_COM tgt node: 0 layer_edges, 0 via_edges, pos=(75.900,32.500)
+  ripup iter 2: no nets recovered, stopping
+  ripup TOTAL: 3 recovered across 6 iters, 4 still failed
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 15 cached branch plans
+  trace-sweep[pre-pv]: drop /rl/K1_NC trace on B.Cu seg (74.525,11.625)→(75.900,13.000) — hits __pth_obstacle__J3_1 pad (75.900,13.000)
+  trace-sweep[pre-pv]: drop /rl/K2_NC trace on B.Cu seg (75.900,34.500)→(75.900,32.500) — hits __pth_obstacle__J4_1 pad (75.900,32.500)
+  trace-sweep[pre-pv]: dropped 2 traces
+  fragment-sync[pre-pv]: cleared 6 resolved failed net marker(s) from component graph
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (18 total)
+  rescue: attempting 0 nets: []
+  rescue: retry pass with clearance=0.05
+  post-route: added 2 missing layer-transition via(s)
+  dangling-via-cleanup: drop one-sided /rl/K2_NC via (75.9000,32.5000) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K2_NC via (16.9341,36.7072) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K1_NC via (75.9000,13.0000) F.Cu↔B.Cu
+  dangling-via-cleanup: drop one-sided /rl/K1_NC via (72.3645,9.4645) F.Cu↔B.Cu
+  post-route: dropped 4 one-sided dangling via(s)
+  routing: 25 traces, 14 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Not found in library: Relay_THT:Relay_SPDT_Songle_SRD-S-1xxxxx
+    Embedded 19 footprints
+    Pads: 0 → 54
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 40 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 54 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 0 shorts, 2 unconnected, score=2.0
+  same-round net-component patch pass 1: 2 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K2_NC produced no bridge
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r2.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r2.scad
+    SVG preview: enclosure/relay4_r2.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 3 regressed (2.0 > best 1.0) — reverting rotations to best state; tabu +0 entries
+  round 3 done in 31461ms
+
+pipeline: best round 1 with score 1.0
+
+=== Pipeline Summary ===
+  round 1: 26 traces, 16 vias, 0S/1U — 27.3s
+  round 2: 20 traces, 15 vias, 0S/2U — 26.4s
+  round 3: 25 traces, 14 vias, 0S/2U — 31.5s
+  best: round 1 (score 1.0)
+  output: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.kicad_pcb
+  total: 85.5s
+
+=== Stage Timings ===
+  round 1: place=0.5s route=6.6s drc=1.1s finalize=0.6s extract_pads=0.0s
+  round 2: place=0.5s route=6.9s drc=1.0s finalize=0.6s extract_pads=0.0s
+  round 3: place=0.5s route=12.4s drc=1.1s finalize=0.6s extract_pads=0.1s
+  totals: place=1.5s route=25.9s drc=3.2s finalize=1.7s extract=0.1s other=53.0s
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  refreshed /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/src/projects/relay4-placement.json
+Rendering 3D PNGs...
+Loading…
+Build board outline
+
+Create layers
+Create tracks and vias
+Create zones
+Build Tech layers
+Build Tech layer 11
+Build Tech layer 9
+Build Tech layer 15
+Build Tech layer 13
+Build Tech layer 7
+Build Tech layer 5
+Build Tech layer 3
+Build Tech layer 1
+Build Tech layer 17
+Build Tech layer 19
+Build Tech layer 21
+Build Tech layer 23
+Build Tech layer 39
+Build Tech layer 41
+Build Tech layer 43
+Build Tech layer 45
+Build Tech layer 47
+Build Tech layer 49
+Build Tech layer 51
+Build Tech layer 53
+Build Tech layer 55
+Build Tech layer 57
+Build Tech layer 59
+Build Tech layer 61
+Build Tech layer 63
+Build Tech layer 65
+Build Tech layer 67
+Build Tech layer 69
+Build Tech layer 71
+Build Tech layer 73
+Build Tech layer 75
+Build Tech layer 77
+Build Tech layer 79
+Build Tech layer 81
+Build Tech layer 83
+Build Tech layer 85
+Build Tech layer 87
+Build Tech layer 89
+Build Tech layer 91
+Build Tech layer 93
+Build Tech layer 95
+Build Tech layer 97
+Build Tech layer 99
+Build Tech layer 101
+Build Tech layer 103
+Build Tech layer 105
+Build Tech layer 107
+Build Tech layer 109
+Build Tech layer 111
+Build Tech layer 113
+Build Tech layer 115
+Build Tech layer 117
+Build Tech layer 119
+Build Tech layer 121
+Build Tech layer 123
+Build Tech layer 125
+Build Tech layer 127
+Simplifying copper layer polygons
+Calculating plated copper
+Simplify holes contours
+Build BVH for holes and vias
+Load Raytracing: board
+Load Raytracing: layers
+Loading 3D models...
+Reload time 0.087 s
+Rendering: 100 %
+Rendering time 0.116 s
+Successfully created 3D render image
+Loading…
+Build board outline
+
+Create layers
+Create tracks and vias
+Create zones
+Build Tech layers
+Build Tech layer 11
+Build Tech layer 9
+Build Tech layer 15
+Build Tech layer 13
+Build Tech layer 7
+Build Tech layer 5
+Build Tech layer 3
+Build Tech layer 1
+Build Tech layer 17
+Build Tech layer 19
+Build Tech layer 21
+Build Tech layer 23
+Build Tech layer 39
+Build Tech layer 41
+Build Tech layer 43
+Build Tech layer 45
+Build Tech layer 47
+Build Tech layer 49
+Build Tech layer 51
+Build Tech layer 53
+Build Tech layer 55
+Build Tech layer 57
+Build Tech layer 59
+Build Tech layer 61
+Build Tech layer 63
+Build Tech layer 65
+Build Tech layer 67
+Build Tech layer 69
+Build Tech layer 71
+Build Tech layer 73
+Build Tech layer 75
+Build Tech layer 77
+Build Tech layer 79
+Build Tech layer 81
+Build Tech layer 83
+Build Tech layer 85
+Build Tech layer 87
+Build Tech layer 89
+Build Tech layer 91
+Build Tech layer 93
+Build Tech layer 95
+Build Tech layer 97
+Build Tech layer 99
+Build Tech layer 101
+Build Tech layer 103
+Build Tech layer 105
+Build Tech layer 107
+Build Tech layer 109
+Build Tech layer 111
+Build Tech layer 113
+Build Tech layer 115
+Build Tech layer 117
+Build Tech layer 119
+Build Tech layer 121
+Build Tech layer 123
+Build Tech layer 125
+Build Tech layer 127
+Simplifying copper layer polygons
+Calculating plated copper
+Simplify holes contours
+Build BVH for holes and vias
+Load Raytracing: board
+Load Raytracing: layers
+Loading 3D models...
+Reload time 0.091 s
+Rendering: 100 %
+Rendering time 0.115 s
+Successfully created 3D render image
+Exporting SVG layer views...
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/pcb-top.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/pcb-bottom.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/pcb-all-layers.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/layer-fcu.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/layer-bcu.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/layer-fsilk.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/layer-bsilk.svg'.
+Done.
+Plotted to '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/layer-edge.svg'.
+Done.
+Exporting GLB...
+Could not add 3D model for J1.
+File not found: ${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x06_P2.54mm_Vertical.step
+Could not add 3D model for J2.
+File not found: ${KICAD10_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-2-2.54_1x02_P2.54mm_Horizontal.step
+Could not add 3D model for U1.
+File not found: ${KICAD10_3DMODEL_DIR}/Package_DIP.3dshapes/DIP-4_W7.62mm.step
+Could not add 3D model for Q1.
+File not found: ${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step
+Could not add 3D model for J3.
+File not found: ${KICAD10_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal.step
+Could not add 3D model for D1.
+File not found: ${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMA.step
+Could not add 3D model for R1.
+File not found: ${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step
+Could not add 3D model for R2.
+File not found: ${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step
+Could not add 3D model for U2.
+File not found: ${KICAD10_3DMODEL_DIR}/Package_DIP.3dshapes/DIP-4_W7.62mm.step
+Could not add 3D model for Q2.
+File not found: ${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step
+Could not add 3D model for J4.
+File not found: ${KICAD10_3DMODEL_DIR}/TerminalBlock_Phoenix.3dshapes/TerminalBlock_Phoenix_MPT-0,5-3-2.54_1x03_P2.54mm_Horizontal.step
+Could not add 3D model for D2.
+File not found: ${KICAD10_3DMODEL_DIR}/Diode_SMD.3dshapes/D_SMA.step
+Could not add 3D model for R3.
+File not found: ${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step
+Could not add 3D model for R4.
+File not found: ${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0402_1005Metric.step
+Could not add 3D model for C1.
+File not found: ${KICAD10_3DMODEL_DIR}/Capacitor_THT.3dshapes/CP_Radial_D6.3mm_P2.50mm.step
+Binary GLTF file '/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/relay4.glb' created.
+
+Export time 0.655 s
+Running DRC...
+Failed to fetch schematic netlist for parity tests.
+Schematic parity tests require a fully annotated schematic.
+Found 22 violations
+Found 1 unconnected items
+Saved DRC Report to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4/drc-results.json
+done -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+[97;20m[INFO    ] main    - Loading pcb from "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.turbocase.kicad_pcb"[0m
+[97;20m[INFO    ] main    - Using case drawing from layer [User.6] and lid features from [User.7][0m
+[97;20m[INFO    ] main    - PCB loaded[0m
+[97;20m[INFO    ] main    -    Case size:         90.4mm x 75.4mm[0m
+[97;20m[INFO    ] main    -    Mounting holes:    4[0m
+[97;20m[INFO    ] main    -    Parts with height: 4[0m
+[97;20m[INFO    ] main    -    Case prefabs:      0[0m
+[97;20m[INFO    ] main    -    Insert sizes:      M3[0m
+[97;20m[INFO    ] main    - Generating output at "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.scad"[0m
+[97;20m[INFO    ] main    - Loading pcb from "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.turbocase.kicad_pcb"[0m
+[97;20m[INFO    ] main    - Using case drawing from layer [User.6] and lid features from [User.7][0m
+[97;20m[INFO    ] main    - PCB loaded[0m
+[97;20m[INFO    ] main    -    Case size:         90.4mm x 75.4mm[0m
+[97;20m[INFO    ] main    -    Mounting holes:    4[0m
+[97;20m[INFO    ] main    -    Parts with height: 4[0m
+[97;20m[INFO    ] main    -    Case prefabs:      0[0m
+[97;20m[INFO    ] main    -    Insert sizes:      M3[0m
+[97;20m[INFO    ] main    - Generating output at "/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.svg"[0m
+[97;20m[INFO    ] svg     - Exporting SVG for case outline[0m
+Prepared TurboCase PCB: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.turbocase.kicad_pcb
+  case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+  connector heights: 4
+  synthetic mounts: 0
+OpenSCAD: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.scad
+SVG preview: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/enclosure/relay4.svg
+Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4

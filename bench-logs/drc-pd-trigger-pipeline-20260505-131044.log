@@ -1,0 +1,1885 @@
+pipeline: loading design from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml
+pipeline: loading constraints from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/constraints.toml
+  pre-placement: extracting real footprint extents...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger.pre.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  extracted real extents for 14 footprints
+    fixed: mech.MH4 at (23.0, 10.0)
+    fixed: pd.J1 at (7.0, 4.7)
+    fixed: pd.J2 at (7.0, 20.9)
+    fixed: mech.MH2 at (32.0, 3.0)
+    fixed: mech.MH1 at (3.0, 13.0)
+    fixed: mech.MH3 at (15.0, 22.0)
+  constraints: 2 edge, 0 near, 0 module-pair, 1 exclusion, 0 BGA, 6 fixed
+pipeline: 14 components, 9 nets, board 35x25mm, 4 rounds, 0 BGA nets
+
+=== Round 1/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=2.05, re-placing...
+  inflation iter 1: max_cong=2.05, re-placing...
+  inflation iter 2: max_cong=2.05, re-placing...
+  inflation iter 3: max_cong=2.05, re-placing...
+  inflation iter 4: max_cong=2.05, re-placing...
+  placement done: WL=165.4, overflow=32.130
+  applying constraints (2 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=85.95mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 111 accepted of 5000 iterations, HPWL 164.4 -> 160.5
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  extracting pad positions from finalized PCB...
+    extracted 9 routable nets, 9 obstacle entries, 12 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.pad_positions.json
+  routing (with real pad positions)...
+  loaded 9 routable nets, 18 obstacle entries from pad positions
+  sibling net groups: 9
+  L-shape demand seeded: 204 bins, max=7.0
+  27 nets from pad positions, 0 plane-backed nets skipped
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 9 nets, 55 initial obstacles
+  Global capacity: seeded 2 branch plan(s), 394 samples, 360 history cells
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=122 drc_conflicts=13 routed=9 failed=0 score=13
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=95 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=95 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=100 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=130 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 0: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=119 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=102 drc_conflicts=9 routed=9 failed=0 score=9
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=99 drc_conflicts=10 routed=9 failed=0 score=10
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=104 drc_conflicts=10 routed=9 failed=0 score=10
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=123 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 1: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=142 drc_conflicts=12 routed=9 failed=0 score=12
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=124 drc_conflicts=10 routed=9 failed=0 score=10
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=121 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 30 radial access node(s) near endpoint 1
+  pathfinder pass 3: overuse_cells=119 drc_conflicts=9 routed=9 failed=0 score=9
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+  pathfinder pass 4: overuse_cells=121 drc_conflicts=0 routed=9 failed=0 score=0
+  pathfinder converged at pass 4
+  pathfinder selecting best pass 4 (score=0)
+  ordering attempt 2: 29 routed, 0 failed, score 0
+  ordering attempt 2 is perfect, stopping early
+  ripup check: failed=0 committed_routes=9
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 2 cached branch plans
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (6.750,8.695) F.Cu↔B.Cu — hits /pd/USB_DP pad (7.250,8.695)
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (7.750,8.695) F.Cu↔B.Cu — hits /pd/CC1 pad (8.250,8.695)
+  via-pad-sweep[pre-pv]: dropped 2 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 1 routes + 0 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (19 total)
+  rescue: attempting 1 nets: ["/pd/USB_DN"]
+  rescue: /pd/USB_DN re-routed (1 segs, 2 vias)
+  rescue: retry pass with clearance=0.05
+  rescue: 1 nets recovered (before validation)
+  routing: 29 traces, 21 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  running DRC...
+  DRC: 1 shorts, 0 unconnected, score=10.0
+  short-via-drop: drop VBUS via (9.096,9.049) F.Cu↔B.Cu from exact DRC short blockers=["/pd/USB_SBU2"]
+  short-via-drop routing: 29 traces, 20 vias, 1 failed (1 via drops)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  running DRC after short via drop...
+  DRC: 0 shorts, 1 unconnected, score=1.0
+  same-round short via drop accepted: score 10.0 -> 1.0
+  same-round direct unconnected patch: 1 endpoint-pair hints
+    endpoint access: VBUS added 40 radial access node(s) near endpoint 1
+    [diag] VBUS tgt node: 0 layer_edges, 2 via_edges, pos=(10.096,9.049)
+    endpoint access: VBUS added 40 radial access node(s) near endpoint 1
+    [diag] VBUS tgt node: 0 layer_edges, 2 via_edges, pos=(10.596,9.049)
+  direct-patch: VBUS reuse existing via (9.450,8.695) L1→L0
+  direct-patch: VBUS bridge track@9.0964,9.0486.B.Cu → track@9.4500,8.6950.F.Cu (0.50 mm, clearance 0.050)
+  direct-patch: VBUS committed (components 2 -> 1, endpoints_joined=true, failed 1 -> 0, conflicts 0 -> 0)
+  direct-patch: committed 1 endpoint bridge(s)
+  direct unconnected patch routing: 30 traces, 20 vias, 0 failed (1 endpoint bridges)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  running DRC after direct unconnected patch...
+  DRC: 0 shorts, 0 unconnected, score=0.0
+  same-round direct unconnected patch accepted: score 1.0 -> 0.0
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r0.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 35.0x25.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: pd-trigger.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/pd-trigger_r0.turbocase.kicad_pcb
+      case inner bounds: -2.0000,-2.0000 -> 37.0000,27.0000
+      connector heights: 2
+      synthetic mounts: 0
+    OpenSCAD: enclosure/pd-trigger_r0.scad
+    SVG preview: enclosure/pd-trigger_r0.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/pd-trigger
+  round 1 done in 25791ms
+  routing-failure heatmap: 19 non-zero bins, peak=0.30
+
+=== Round 2/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=2.05, re-placing...
+  inflation iter 1: max_cong=2.05, re-placing...
+  inflation iter 2: max_cong=2.05, re-placing...
+  inflation iter 3: max_cong=2.05, re-placing...
+  inflation iter 4: max_cong=2.05, re-placing...
+  placement done: WL=165.4, overflow=32.130
+  applying constraints (2 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=85.95mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 111 accepted of 5000 iterations, HPWL 164.4 -> 160.5
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  extracting pad positions from finalized PCB...
+    extracted 9 routable nets, 9 obstacle entries, 12 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.pad_positions.json
+  routing (with real pad positions)...
+  loaded 9 routable nets, 18 obstacle entries from pad positions
+  sibling net groups: 9
+  escape-site avoid hints: 3
+  L-shape demand seeded: 204 bins, max=7.0
+  27 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 3
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 9 nets, 58 initial obstacles
+  escape-site blocker seeds: 2 nets, 3 blockers
+  Global capacity: seeded 2 branch plan(s), 394 samples, 360 history cells
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=123 drc_conflicts=13 routed=9 failed=0 score=13
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=95 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=96 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=96 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=136 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 0: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=115 drc_conflicts=11 routed=8 failed=1 score=10011
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=92 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=91 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=91 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 14 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=136 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 1: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=142 drc_conflicts=12 routed=8 failed=1 score=10012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=116 drc_conflicts=10 routed=8 failed=1 score=10010
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=115 drc_conflicts=10 routed=8 failed=1 score=10010
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 30 radial access node(s) near endpoint 1
+  pathfinder pass 3: overuse_cells=112 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 14 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+  pathfinder pass 4: overuse_cells=121 drc_conflicts=0 routed=9 failed=0 score=0
+  pathfinder converged at pass 4
+  pathfinder selecting best pass 4 (score=0)
+  ordering attempt 2: 27 routed, 0 failed, score 0
+  ordering attempt 2 is perfect, stopping early
+  ripup check: failed=0 committed_routes=9
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 2 cached branch plans
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (6.750,8.695) F.Cu↔B.Cu — hits /pd/USB_DP pad (7.250,8.695)
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (7.750,8.695) F.Cu↔B.Cu — hits /pd/CC1 pad (8.250,8.695)
+  via-pad-sweep[pre-pv]: dropped 2 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 1 routes + 0 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (18 total)
+  rescue: attempting 1 nets: ["/pd/USB_DN"]
+  rescue: /pd/USB_DN re-routed (1 segs, 2 vias)
+  rescue: retry pass with clearance=0.05
+  rescue: 1 nets recovered (before validation)
+  routing: 27 traces, 20 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  running DRC...
+  DRC: 0 shorts, 0 unconnected, score=0.0
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r1.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 35.0x25.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: pd-trigger.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/pd-trigger_r1.turbocase.kicad_pcb
+      case inner bounds: -2.0000,-2.0000 -> 37.0000,27.0000
+      connector heights: 2
+      synthetic mounts: 0
+    OpenSCAD: enclosure/pd-trigger_r1.scad
+    SVG preview: enclosure/pd-trigger_r1.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/pd-trigger
+  round 2 regressed (0.0 > best 0.0) — reverting rotations to best state; tabu +0 entries
+  round 2 done in 20681ms
+  routing-failure heatmap: 12 non-zero bins, peak=0.30
+
+=== Round 3/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=2.05, re-placing...
+  inflation iter 1: max_cong=2.05, re-placing...
+  inflation iter 2: max_cong=2.05, re-placing...
+  inflation iter 3: max_cong=2.05, re-placing...
+  inflation iter 4: max_cong=2.05, re-placing...
+  placement done: WL=165.4, overflow=32.130
+  applying constraints (2 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=85.95mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 111 accepted of 5000 iterations, HPWL 164.4 -> 160.5
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  extracting pad positions from finalized PCB...
+    extracted 9 routable nets, 9 obstacle entries, 12 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.pad_positions.json
+  routing (with real pad positions)...
+  loaded 9 routable nets, 18 obstacle entries from pad positions
+  sibling net groups: 9
+  escape-site avoid hints: 3
+  L-shape demand seeded: 204 bins, max=7.0
+  27 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 3
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 9 nets, 58 initial obstacles
+  escape-site blocker seeds: 2 nets, 3 blockers
+  Global capacity: seeded 2 branch plan(s), 394 samples, 360 history cells
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=123 drc_conflicts=13 routed=9 failed=0 score=13
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=95 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=96 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=96 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=136 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 0: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=115 drc_conflicts=11 routed=8 failed=1 score=10011
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=92 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=91 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=91 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 14 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=136 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 1: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=142 drc_conflicts=12 routed=8 failed=1 score=10012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=116 drc_conflicts=10 routed=8 failed=1 score=10010
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=115 drc_conflicts=10 routed=8 failed=1 score=10010
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 30 radial access node(s) near endpoint 1
+  pathfinder pass 3: overuse_cells=112 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 14 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+  pathfinder pass 4: overuse_cells=121 drc_conflicts=0 routed=9 failed=0 score=0
+  pathfinder converged at pass 4
+  pathfinder selecting best pass 4 (score=0)
+  ordering attempt 2: 27 routed, 0 failed, score 0
+  ordering attempt 2 is perfect, stopping early
+  ripup check: failed=0 committed_routes=9
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 2 cached branch plans
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (6.750,8.695) F.Cu↔B.Cu — hits /pd/USB_DP pad (7.250,8.695)
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (7.750,8.695) F.Cu↔B.Cu — hits /pd/CC1 pad (8.250,8.695)
+  via-pad-sweep[pre-pv]: dropped 2 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 1 routes + 0 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (18 total)
+  rescue: attempting 1 nets: ["/pd/USB_DN"]
+  rescue: /pd/USB_DN re-routed (1 segs, 2 vias)
+  rescue: retry pass with clearance=0.05
+  rescue: 1 nets recovered (before validation)
+  routing: 27 traces, 20 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  running DRC...
+  DRC: 0 shorts, 0 unconnected, score=0.0
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r2.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 35.0x25.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: pd-trigger.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/pd-trigger_r2.turbocase.kicad_pcb
+      case inner bounds: -2.0000,-2.0000 -> 37.0000,27.0000
+      connector heights: 2
+      synthetic mounts: 0
+    OpenSCAD: enclosure/pd-trigger_r2.scad
+    SVG preview: enclosure/pd-trigger_r2.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/pd-trigger
+  round 3 regressed (0.0 > best 0.0) — reverting rotations to best state; tabu +0 entries
+  round 3 done in 21790ms
+  routing-failure heatmap: 12 non-zero bins, peak=0.30
+
+=== Round 4/4 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=2.05, re-placing...
+  inflation iter 1: max_cong=2.05, re-placing...
+  inflation iter 2: max_cong=2.05, re-placing...
+  inflation iter 3: max_cong=2.05, re-placing...
+  inflation iter 4: max_cong=2.05, re-placing...
+  placement done: WL=165.4, overflow=32.130
+  applying constraints (2 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=true, displacement=85.95mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 111 accepted of 5000 iterations, HPWL 164.4 -> 160.5
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  extracting pad positions from finalized PCB...
+    extracted 9 routable nets, 9 obstacle entries, 12 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.pad_positions.json
+  routing (with real pad positions)...
+  loaded 9 routable nets, 18 obstacle entries from pad positions
+  sibling net groups: 9
+  escape-site avoid hints: 3
+  L-shape demand seeded: 204 bins, max=7.0
+  27 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 3
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 9 nets, 58 initial obstacles
+  escape-site blocker seeds: 2 nets, 3 blockers
+  Global capacity: seeded 2 branch plan(s), 394 samples, 360 history cells
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=123 drc_conflicts=13 routed=9 failed=0 score=13
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=95 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=96 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 5 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=96 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=136 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 0: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=115 drc_conflicts=11 routed=8 failed=1 score=10011
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=92 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=91 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 7 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC1 added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=91 drc_conflicts=9 routed=8 failed=1 score=10009
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 14 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 1
+    endpoint escape: VBUS added 1 legal offset via node(s) near endpoint 0
+  pathfinder pass 4: overuse_cells=136 drc_conflicts=2 routed=9 failed=0 score=2
+  pathfinder selecting best pass 4 (score=2)
+  ordering attempt 1: 31 routed, 0 failed, score 2
+  pathfinder: seeded 10200 congestion history cells from L-shape demand
+  pathfinder: seeded 360 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 0: overuse_cells=142 drc_conflicts=12 routed=8 failed=1 score=10012
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=116 drc_conflicts=10 routed=8 failed=1 score=10010
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 1
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 1
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    endpoint escape: /pd/CC2 added 2 legal offset via node(s) near endpoint 0
+  pathfinder pass 2: overuse_cells=115 drc_conflicts=10 routed=8 failed=1 score=10010
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 16 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 3 legal offset via node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    via-on-track collision: /pd/LED_R_TO_VBUS via (15.561,5.149) hits /pd/CC1 track
+    via collision retry 1: blacklisting (15.561,5.149) for /pd/LED_R_TO_VBUS
+    endpoint escape: /pd/PG added 10 legal offset via node(s) near endpoint 1
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DN added 2 legal offset via node(s) near endpoint 0
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 30 radial access node(s) near endpoint 1
+  pathfinder pass 3: overuse_cells=112 drc_conflicts=11 routed=9 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    pin-access oracle: /pd/USB_DN endpoint 1 detected row axis (-0.83,0.56) — restricting access to perpendicular directions
+    endpoint access: /pd/USB_DN added 32 radial access node(s) near endpoint 1
+    pin-access oracle: /pd/CC1 endpoint 0 detected row axis (-0.75,0.66) — restricting access to perpendicular directions
+    endpoint access: /pd/CC1 added 14 radial access node(s) near endpoint 0
+    pin-access oracle: /pd/CFG2_STRAP endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: /pd/CFG2_STRAP added 14 radial access node(s) near endpoint 0
+    [guide] /pd/LED_R_TO_VBUS staged coarse-alt with 2 waypoints
+    [guide] /pd/PG staged coarse-alt with 2 waypoints
+    endpoint escape: /pd/USB_DP added 2 legal offset via node(s) near endpoint 0
+    endpoint escape: GND added 1 legal offset via node(s) near endpoint 1
+  pathfinder pass 4: overuse_cells=121 drc_conflicts=0 routed=9 failed=0 score=0
+  pathfinder converged at pass 4
+  pathfinder selecting best pass 4 (score=0)
+  ordering attempt 2: 27 routed, 0 failed, score 0
+  ordering attempt 2 is perfect, stopping early
+  ripup check: failed=0 committed_routes=9
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 2 cached branch plans
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (6.750,8.695) F.Cu↔B.Cu — hits /pd/USB_DP pad (7.250,8.695)
+  via-pad-sweep[pre-pv]: drop /pd/USB_DN via (7.750,8.695) F.Cu↔B.Cu — hits /pd/CC1 pad (8.250,8.695)
+  via-pad-sweep[pre-pv]: dropped 2 vias (incl. 0 stack members)
+  failed-net rollback[pre-pv]: dropped 1 routes + 0 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (18 total)
+  rescue: attempting 1 nets: ["/pd/USB_DN"]
+  rescue: /pd/USB_DN re-routed (1 segs, 2 vias)
+  rescue: retry pass with clearance=0.05
+  rescue: 1 nets recovered (before validation)
+  routing: 27 traces, 20 vias, 0 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 14 footprints
+    Pads: 0 → 52
+    Step 2: Syncing pad nets...
+    Extracted 39 pin-to-net mappings from TOML
+    Net sync: 38 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 52 pads, 2 zones, 22 nets
+  running DRC...
+  DRC: 0 shorts, 0 unconnected, score=0.0
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger_r3.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 35.0x25.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: pd-trigger.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/pd-trigger_r3.turbocase.kicad_pcb
+      case inner bounds: -2.0000,-2.0000 -> 37.0000,27.0000
+      connector heights: 2
+      synthetic mounts: 0
+    OpenSCAD: enclosure/pd-trigger_r3.scad
+    SVG preview: enclosure/pd-trigger_r3.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/pd-trigger
+  round 4 regressed (0.0 > best 0.0) — reverting rotations to best state; tabu +0 entries
+  round 4 done in 19838ms
+
+pipeline: best round 1 with score 0.0
+
+=== Pipeline Summary ===
+  round 1: 30 traces, 20 vias, 0S/0U — 25.8s
+  round 2: 27 traces, 20 vias, 0S/0U — 20.7s
+  round 3: 27 traces, 20 vias, 0S/0U — 21.8s
+  round 4: 27 traces, 20 vias, 0S/0U — 19.8s
+  best: round 1 (score 0.0)
+  output: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger.kicad_pcb
+  total: 88.7s
+
+=== Stage Timings ===
+  round 1: place=0.1s route=2.6s drc=3.2s finalize=0.8s extract_pads=0.0s
+  round 2: place=0.2s route=2.4s drc=1.0s finalize=0.4s extract_pads=0.0s
+  round 3: place=0.2s route=2.9s drc=1.1s finalize=0.4s extract_pads=0.1s
+  round 4: place=0.1s route=2.6s drc=1.0s finalize=0.4s extract_pads=0.0s
+  totals: place=0.6s route=10.5s drc=6.3s finalize=1.9s extract=0.2s other=69.2s
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/pd-trigger/pd-trigger.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 35.0x25.0mm board
+  refreshed /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/src/projects/pd-trigger-placement.json
+=== pd-trigger: cleanup/final DRC ===
+board_silk_removed: 14
+cartouche_items_added: 13
+cartouche_items_skipped_drc: 0
+footprint_layer_rewrites: 79
+footprints_silk_courtyard_suppressed: 14
+gnd_zones_solid_connected: 2
+layer_transition_vias_added: 1
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 1: 10 violations, 0 unconnected
+board_silk_removed: 13
+cartouche_items_added: 5
+cartouche_items_skipped_drc: 8
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 2: 4 violations, 0 unconnected
+board_silk_removed: 5
+cartouche_items_added: 5
+cartouche_items_skipped_drc: 8
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 3: 4 violations, 0 unconnected
+board_silk_removed: 5
+cartouche_items_added: 5
+cartouche_items_skipped_drc: 8
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 4: 4 violations, 0 unconnected
+board_silk_removed: 5
+cartouche_items_added: 5
+cartouche_items_skipped_drc: 8
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0
+  pass 5: 4 violations, 0 unconnected
+board_silk_removed: 5
+cartouche_items_added: 5
+cartouche_items_skipped_drc: 8
+clearance_elbows_shoved: 0
+dangling_blocks_removed: 0
+dangling_blocks_skipped_connected: 0
+footprint_layer_rewrites: 0
+footprints_silk_courtyard_suppressed: 0
+gnd_zones_solid_connected: 0
+layer_transition_vias_added: 0
+layer_transition_vias_skipped_collision: 0
+near_via_groups_coalesced: 0
+near_via_groups_unknown_layers: 0
+near_vias_removed: 0
+pth_collocated_vias_removed: 0
+segment_endpoints_snapped: 0
+via_groups_coalesced: 0
+via_groups_unknown_layers: 0
+via_kinds_normalized: 0
+vias_removed: 0

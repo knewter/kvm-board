@@ -205,6 +205,20 @@ impl BlockerOracle {
         ranked.into_iter().map(|(net, _)| net).collect()
     }
 
+    pub fn ranked_blockers_of_kind(&self, blocked_net: &str, kind: BlockerKind) -> Vec<String> {
+        let mut counts = BTreeMap::<String, usize>::new();
+        if let Some(keys) = self.by_blocked.get(blocked_net) {
+            for key in keys {
+                if let Some(fact) = self.facts.get(key).filter(|fact| fact.kind == kind) {
+                    *counts.entry(fact.blocker_net.clone()).or_insert(0) += fact.count;
+                }
+            }
+        }
+        let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked.into_iter().map(|(net, _)| net).collect()
+    }
+
     pub fn blocker_closure(&self, blocked_net: &str, budget: usize) -> Vec<String> {
         if budget == 0 {
             return Vec::new();

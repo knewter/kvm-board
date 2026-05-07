@@ -1,0 +1,406 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-05-05T13:29:02",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.1",
+    "schematic_parity": [],
+    "source": "greenhouse-ctl_r5.kicad_pcb",
+    "unconnected_items": [
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "PTH pad 1 [+12V] of J4",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 85.9
+                    },
+                    "uuid": "48dfdfc0-32e1-467c-80c7-c0bfab328af2"
+                },
+                {
+                    "description": "PTH pad 1 [+12V] of J5",
+                    "pos": {
+                        "x": 50.0,
+                        "y": 85.9
+                    },
+                    "uuid": "fb7b9771-6dae-45a5-ae2d-ca07b35172a5"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [+12V] of D2 on F.Cu",
+                    "pos": {
+                        "x": 54.997,
+                        "y": 26.0
+                    },
+                    "uuid": "e092a9e8-b915-4f8c-82db-96bdde4366ac"
+                },
+                {
+                    "description": "PTH pad 1 [+12V] of J5",
+                    "pos": {
+                        "x": 50.0,
+                        "y": 85.9
+                    },
+                    "uuid": "fb7b9771-6dae-45a5-ae2d-ca07b35172a5"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [+12V] of D2 on F.Cu",
+                    "pos": {
+                        "x": 54.997,
+                        "y": 26.0
+                    },
+                    "uuid": "e092a9e8-b915-4f8c-82db-96bdde4366ac"
+                },
+                {
+                    "description": "Pad 1 [+12V] of C1 on F.Cu",
+                    "pos": {
+                        "x": 70.4755,
+                        "y": 51.2935
+                    },
+                    "uuid": "20ea3f46-bfa6-4eab-9bb0-51a786f6ab92"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [+12V] of D2 on F.Cu",
+                    "pos": {
+                        "x": 54.997,
+                        "y": 26.0
+                    },
+                    "uuid": "e092a9e8-b915-4f8c-82db-96bdde4366ac"
+                },
+                {
+                    "description": "Pad 1 [+12V] of C2 on F.Cu",
+                    "pos": {
+                        "x": 70.0293,
+                        "y": 26.0
+                    },
+                    "uuid": "af10809e-7937-4192-a104-cac8b7127f21"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [+12V] of D2 on F.Cu",
+                    "pos": {
+                        "x": 54.997,
+                        "y": 26.0
+                    },
+                    "uuid": "e092a9e8-b915-4f8c-82db-96bdde4366ac"
+                },
+                {
+                    "description": "PTH pad 1 [+12V] of J3",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 4.1
+                    },
+                    "uuid": "0dd5255e-9aaa-4dc7-8a28-080ab917966d"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 1 [+12V] of C1 on F.Cu",
+                    "pos": {
+                        "x": 70.4755,
+                        "y": 51.2935
+                    },
+                    "uuid": "20ea3f46-bfa6-4eab-9bb0-51a786f6ab92"
+                },
+                {
+                    "description": "Pad 1 [+12V] of C2 on F.Cu",
+                    "pos": {
+                        "x": 70.0293,
+                        "y": 26.0
+                    },
+                    "uuid": "af10809e-7937-4192-a104-cac8b7127f21"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Pad 2 [I2C_SDA] of R5 on F.Cu",
+                    "pos": {
+                        "x": 57.51,
+                        "y": 63.9039
+                    },
+                    "uuid": "aa684681-40ce-471b-8d67-abcb82e4d327"
+                },
+                {
+                    "description": "PTH pad 13 [I2C_SDA] of J1",
+                    "pos": {
+                        "x": 2.27,
+                        "y": 48.48
+                    },
+                    "uuid": "b59c06ce-adc8-456e-a91c-9e6a0bd3ac56"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        },
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "PTH pad 3 [I2C_SDA] of J9",
+                    "pos": {
+                        "x": 68.0,
+                        "y": 70.08
+                    },
+                    "uuid": "9492b325-946b-480e-bf4c-c30519c0c122"
+                },
+                {
+                    "description": "Pad 2 [I2C_SDA] of R5 on F.Cu",
+                    "pos": {
+                        "x": 57.51,
+                        "y": 63.9039
+                    },
+                    "uuid": "aa684681-40ce-471b-8d67-abcb82e4d327"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        }
+    ],
+    "violations": [
+        {
+            "description": "Clearance violation (rule 'pipeline_minimums' clearance 0.0500 mm; actual 0.0446 mm)",
+            "items": [
+                {
+                    "description": "PTH pad 1 [+12V] of J3",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 4.1
+                    },
+                    "uuid": "0dd5255e-9aaa-4dc7-8a28-080ab917966d"
+                },
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 18.71,
+                        "y": 2.85
+                    },
+                    "uuid": "192df2f1-7695-4c25-bb0b-571144d437cd"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "Board edge clearance violation (board setup constraints edge clearance 0.5000 mm; actual 0.3950 mm)",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 90.0
+                    },
+                    "uuid": "9d6cd964-bb3c-44bd-9b0c-bba345d5cd0f"
+                },
+                {
+                    "description": "Via [SOIL_A0] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 0.695,
+                        "y": 85.9
+                    },
+                    "uuid": "bed01e38-1289-41ad-8135-368188a31a5d"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    "uuid": "8e984da3-8690-440c-92f6-59f3ad2b6349"
+                },
+                {
+                    "description": "Polygon of J3 on F.Silkscreen",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 0.53
+                    },
+                    "uuid": "130bbacb-ca12-452a-8937-46739fe2ea6e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 100.0,
+                        "y": 90.0
+                    },
+                    "uuid": "30f430aa-cc89-4bfc-a670-ec81457afbb7"
+                },
+                {
+                    "description": "Polygon of J4 on F.Silkscreen",
+                    "pos": {
+                        "x": 20.0,
+                        "y": 89.47
+                    },
+                    "uuid": "5c81d23c-f4a9-4caa-9953-f9f32156a31e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 100.0,
+                        "y": 90.0
+                    },
+                    "uuid": "30f430aa-cc89-4bfc-a670-ec81457afbb7"
+                },
+                {
+                    "description": "Polygon of J5 on F.Silkscreen",
+                    "pos": {
+                        "x": 50.0,
+                        "y": 89.47
+                    },
+                    "uuid": "444ac1f2-c334-49b7-98d1-77017d56e1b4"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    "uuid": "8e984da3-8690-440c-92f6-59f3ad2b6349"
+                },
+                {
+                    "description": "Polygon of J6 on F.Silkscreen",
+                    "pos": {
+                        "x": 50.0,
+                        "y": 0.53
+                    },
+                    "uuid": "70d80fbb-1d96-4aad-a91b-a867c77b60c2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    "uuid": "8e984da3-8690-440c-92f6-59f3ad2b6349"
+                },
+                {
+                    "description": "Polygon of J7 on F.Silkscreen",
+                    "pos": {
+                        "x": 78.0,
+                        "y": 0.53
+                    },
+                    "uuid": "4da61af3-6fa3-41a0-954c-d69c23e1e309"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Drilled hole too close to other hole (board setup constraints min 0.2495 mm; actual 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Via [/gh/LED_K_TO_GPIO] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 29.0079,
+                        "y": 53.56
+                    },
+                    "uuid": "105f6eb5-a1b1-4ae8-bd0c-9dffae5f8beb"
+                },
+                {
+                    "description": "Via [/gh/LED_K_TO_GPIO] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 29.187,
+                        "y": 53.56
+                    },
+                    "uuid": "109945c2-1f0b-48c5-a661-ed71f9b148c4"
+                }
+            ],
+            "severity": "warning",
+            "type": "hole_to_hole"
+        }
+    ]
+}

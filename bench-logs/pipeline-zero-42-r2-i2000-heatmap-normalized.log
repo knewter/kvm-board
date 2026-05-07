@@ -1,0 +1,1662 @@
+[pipeline:zero] $ #!/usr/bin/env bash
+=== Zero-state benchmark ===
+  design   : /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml
+  output   : /tmp/kvm-bench/2fa6a41-s42-r2-i2000-1777844044/board.kicad_pcb (temp, not in tree)
+  result   : /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/bench-results/2fa6a41-s42-r2-i2000-1777844044.json
+  seed=42 rounds=2 max-iters=2000
+
+   Compiling pcb-pipeline v0.1.0 (/mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/crates/pipeline)
+    Finished `release` profile [optimized] target(s) in 5.47s
+pipeline: loading design from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml
+pipeline: loading constraints from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/constraints.toml
+  pre-placement: extracting real footprint extents...
+  Finalizing /tmp/kvm-bench/2fa6a41-s42-r2-i2000-1777844044/board.pre.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml...
+    Step 1: Embedding footprints...
+    Embedded 57 footprints
+    Pads: 0 → 302
+    Step 2: Syncing pad nets...
+    Extracted 229 pin-to-net mappings from TOML
+    Net sync: 238 named, 64 synthetic, 63 nets added
+    Step 3: Adding copper zones...
+    Zones: 5 copper pours added
+  
+  Finalized: 302 pads, 5 zones, 110 nets
+  extracted real extents for 57 footprints
+  module exclusion zone: (52.9,15.2) 44.0x33.0mm
+    fixed: atx.J5 at (51.4, 79.0)
+    fixed: mech.MH3 at (6.0, 85.4)
+    fixed: mech.MH2 at (96.7, 6.0)
+    fixed: duos.J1 at (94.9, 15.2)
+    fixed: duos.J2 at (56.9, 15.2)
+    fixed: conn.J10 at (20.5, 86.0)
+    fixed: conn.J6 at (20.5, 9.0)
+    fixed: mech.MH4 at (96.7, 85.4)
+    fixed: mech.MH1 at (6.0, 6.0)
+    fixed: conn.J8 at (51.4, 4.7)
+  BGA halo: (17.9,39.2) 13.0x13.0mm around hdmi.U5 at (24.4,45.7)
+  constraints: 6 edge, 39 near, 1 module-pair, 3 exclusion, 1 BGA, 10 fixed
+pipeline: 57 components, 46 nets, board 102.7x91.4mm, 2 rounds, 30 BGA nets
+
+=== Round 1/2 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=1.00, re-placing...
+  inflation iter 1: max_cong=0.38, re-placing...
+  inflation iter 2: max_cong=0.41, re-placing...
+  inflation iter 3: max_cong=0.55, re-placing...
+  inflation iter 4: max_cong=0.74, re-placing...
+  placement done: WL=2232.4, overflow=36.861
+  applying constraints (6 edge, 1 module-pair)...
+  legalizing...
+  legalization: ok=false, displacement=150.59mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 467 accepted of 5000 iterations, HPWL 2258.0 -> 2119.1
+  exporting placement to /tmp/kvm-bench/2fa6a41-s42-r2-i2000-1777844044/board_r0.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /tmp/kvm-bench/2fa6a41-s42-r2-i2000-1777844044/board_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/kehvm.toml...
+    Step 1: Embedding footprints...
+    Embedded 57 footprints
+    Pads: 0 → 302
+    Step 2: Syncing pad nets...
+    Extracted 229 pin-to-net mappings from TOML
+    Net sync: 238 named, 64 synthetic, 63 nets added
+    Step 3: Adding copper zones...
+    Zones: 5 copper pours added
+  
+  Finalized: 302 pads, 5 zones, 110 nets
+  extracting pad positions from finalized PCB...
+    plane nets from stackup: ['+1V2', '+3V3', 'GND']
+    diff pairs: 7
+    extracted 43 routable nets, 71 obstacle entries, 73 metadata keys -> /tmp/kvm-bench/2fa6a41-s42-r2-i2000-1777844044/board_r0.pad_positions.json
+  routing (with real pad positions)...
+  loaded 43 routable nets, 140 obstacle entries from pad positions
+  sibling net groups: 43
+  diff pair constraints: 7
+  L-shape demand seeded: 2734 bins, max=17.0
+  183 nets from pad positions, 3 plane-backed nets skipped
+  access-site reservations: 21 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 43 nets, 438 initial obstacles
+  BGA fanout target layers: [(1, 0), (2, 1)]
+  pair-escape POFV: HDMICP / HDMICN L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID0P / HDMID0N L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID1P / HDMID1N L1 (via-in-pad at both balls)
+  pair-escape POFV: HDMID2P / HDMID2N L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_CKN / CSI_CKP L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_D1N / CSI_D1P L1 (via-in-pad at both balls)
+  pair-escape POFV: CSI_D0N / CSI_D0P L1 (via-in-pad at both balls)
+  BGA fanout: substituted 4 multi-ball escape terminal(s) before global routing
+  BGA fanout pre-pass: 29 escapes emitted (of 30 BGA nets), 14 stacked escape candidate(s)
+  BGA fanout: reserved 87 escape-site and 0 offset-site layer obstacle(s)
+  Diff pair coupling bias enabled (strength 0.35)
+  Global capacity: seeded 44 branch plan(s), 19872 samples, 14304 history cells
+  pathfinder: seeded 205050 congestion history cells from L-shape demand
+  pathfinder: seeded 14304 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (43.694,46.634) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (43.694,46.634) for /hdmi/PCKIN_FILT
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=48.291, attempted=[1])
+    via-on-track collision: CSI_CKP via (41.904,45.374) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (41.904,45.374) for CSI_CKP
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=52.099, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=47.866, attempted=[1])
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.514, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.091, attempted=[1])
+    endpoint access: CSI_D1N added 27 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=50.362, attempted=[1])
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.316, attempted=[1])
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=40.152, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=40.257, attempted=[1])
+    endpoint access: HDMID0N added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=87.009, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=41.335, attempted=[1])
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged coarse-a* with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=42.861, attempted=[1])
+    endpoint access: HDMID2N added 25 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=87.603, attempted=[1])
+  pair-boundary patch: HDMID2N added 2 via(s) at MST pin junctions
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    endpoint escape: TC358743_RESETN added 13 legal offset via node(s) near endpoint 1
+    via-on-track collision: TC358743_RESETN via (40.582,51.584) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (40.582,51.584) for TC358743_RESETN
+    endpoint escape: TC358743_RESETN added 7 legal offset via node(s) near endpoint 1
+    via-on-track collision: TC358743_RESETN via (40.582,49.615) hits CSI_D0N track
+    via collision retry 2: blacklisting (40.582,49.615) for TC358743_RESETN (collider=CSI_D0N)
+    endpoint escape: TC358743_RESETN added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 0: overuse_cells=1129 drc_conflicts=135 routed=42 failed=2 score=20135
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (45.045,46.634) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (45.045,46.634) for /hdmi/PCKIN_FILT
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=49.427, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=49.918, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=47.866, attempted=[1])
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.514, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.091, attempted=[1])
+    via-on-track collision: CSI_D1P via (42.354,47.324) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (42.354,47.324) for CSI_D1P
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1P via (41.904,45.874) hits CSI_CKP track
+    via collision retry 2: blacklisting (41.904,45.874) for CSI_D1P (collider=CSI_CKP)
+    endpoint access: CSI_D1P added 14 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1P via (41.904,45.874) hits CSI_CKP track
+    via collision retry stalled for CSI_D1P at (41.904,45.874); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1P (colliders: ["/hdmi/AVDD12_FILT", "CSI_CKP", "CSI_CKP"])
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=50.261, attempted=[1])
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    via-on-track collision: DDC_SCL via (39.083,49.288) hits CSI_D0P track
+    via collision retry 1: blacklisting (39.083,49.288) for DDC_SCL
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    via-on-track collision: DDC_SDA via (37.955,48.324) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.955,48.324) for DDC_SDA
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (42.354,47.374) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (42.354,47.374) for DDC_SDA (collider=/hdmi/AVDD12_FILT)
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (39.404,48.869) hits CSI_D0P track
+    via collision retry 3: blacklisting (39.404,48.869) for DDC_SDA (collider=CSI_D0P)
+    endpoint access: DDC_SDA added 27 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.302, attempted=[1])
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=39.141, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=40.249, attempted=[1])
+    endpoint access: HDMID0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=84.305, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=41.352, attempted=[1])
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged coarse-a* with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=43.926, attempted=[1])
+    endpoint access: HDMID2N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=88.107, attempted=[1])
+  pair-boundary patch: HDMID2N added 2 via(s) at MST pin junctions
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 16 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    via-on-track collision: USB_CC1 via (40.638,16.623) hits /pwr/LED_ANODE track
+    via collision retry 1: blacklisting (40.638,16.623) for USB_CC1
+    endpoint escape: USB_CC1 added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 9 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 1: overuse_cells=1017 drc_conflicts=91 routed=41 failed=3 score=30091
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=50.814, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=49.844, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=48.209, attempted=[1])
+    via-on-track collision: CSI_D0P via (42.354,47.324) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (42.354,47.324) for CSI_D0P
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.514, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.091, attempted=[1])
+    via-on-track collision: CSI_D1P via (42.354,47.324) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (42.354,47.324) for CSI_D1P
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [diag] CSI_D1N locked A* failed from (41.404,45.874) layer=1 → trying unlocked
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (41.404,45.874) layer=0 to tgt (19.540,84.150) layer=0
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    via-on-track collision: DDC_SDA via (37.955,48.324) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.955,48.324) for DDC_SDA
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (42.354,47.374) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (42.354,47.374) for DDC_SDA (collider=/hdmi/AVDD12_FILT)
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.252, attempted=[1])
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=39.817, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=39.968, attempted=[1])
+    endpoint access: HDMID0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=86.043, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=84.966, attempted=[1])
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=42.923, attempted=[1])
+    endpoint access: HDMID2N added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=88.241, attempted=[1])
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    via-on-track collision: HDMI_HPD via (25.511,33.716) hits HDMID1P track
+    via collision retry 1: blacklisting (25.511,33.716) for HDMI_HPD
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 24 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 24 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 24 radial access node(s) near endpoint 0
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 16 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    via-on-track collision: USB_CC1 via (40.638,16.623) hits /pwr/LED_ANODE track
+    via collision retry 1: blacklisting (40.638,16.623) for USB_CC1
+    endpoint escape: USB_CC1 added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 2: overuse_cells=897 drc_conflicts=91 routed=41 failed=3 score=30091
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=50.544, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=49.918, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=47.866, attempted=[1])
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.824, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.536, attempted=[1])
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=50.386, attempted=[1])
+    via-on-track collision: CSI_D1N via (25.370,76.380) hits CSI_CKN track
+    via collision retry 1: blacklisting (25.370,76.380) for CSI_D1N
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1N via (19.540,84.150) hits CSI_CKP track
+    via collision retry 2: blacklisting (19.540,84.150) for CSI_D1N (collider=CSI_CKP)
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 8 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1N via (19.540,84.150) hits CSI_CKP track
+    via collision retry stalled for CSI_D1N at (19.540,84.150); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1N (colliders: ["CSI_CKN", "CSI_CKP", "CSI_CKP"])
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    via-on-track collision: DDC_SCL via (39.083,49.288) hits CSI_D0P track
+    via collision retry 1: blacklisting (39.083,49.288) for DDC_SCL
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    via-on-track collision: DDC_SDA via (37.955,48.324) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.955,48.324) for DDC_SDA
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (42.354,47.374) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (42.354,47.374) for DDC_SDA (collider=/hdmi/AVDD12_FILT)
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (38.854,48.324) hits DDC_SCL track
+    via collision retry 3: blacklisting (38.854,48.324) for DDC_SDA (collider=DDC_SCL)
+    endpoint access: DDC_SDA added 26 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via collision retry exhausted after 3 attempts for DDC_SDA (colliders: ["/hdmi/REXT_PIN", "/hdmi/AVDD12_FILT", "DDC_SCL"])
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.414, attempted=[1])
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=39.817, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=39.968, attempted=[1])
+    endpoint access: HDMID0N added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=85.698, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=41.143, attempted=[1])
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=84.117, attempted=[1])
+    endpoint access: HDMID2N added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=88.116, attempted=[1])
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 29 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 29 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 16 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    via-on-track collision: USB_CC1 via (40.638,16.623) hits /pwr/LED_ANODE track
+    via collision retry 1: blacklisting (40.638,16.623) for USB_CC1
+    endpoint escape: USB_CC1 added 10 legal offset via node(s) near endpoint 0
+    endpoint escape: USB_CC1 added 13 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC2 added 11 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 3: overuse_cells=978 drc_conflicts=98 routed=40 failed=4 score=40098
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint access: I2C_SDA added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.658, attempted=[1])
+    endpoint access: CSI_D1N added 32 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 15 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=53.666, attempted=[1])
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    [guide] +2V5 staged coarse-a* with 3 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 25 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 25 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    via-on-track collision: CEC via (37.775,47.374) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.775,47.374) for CEC
+    endpoint access: CEC added 25 radial access node(s) near endpoint 0
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=53.331, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=53.467, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=56.149, attempted=[1])
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    [diag] CSI_D0N locked A* failed from (41.404,46.374) layer=1 → trying unlocked
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (41.404,46.374) layer=0 to tgt (18.040,84.150) layer=0
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    [diag] HDMICP locked A* failed from (38.404,45.374) layer=1 → trying unlocked
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    [diag] HDMICP unlocked A* also failed → trying from BGA pad (38.404,45.374) layer=0 to tgt (20.290,13.995) layer=0
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    endpoint access: HDMICN added 21 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 21 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [diag] HDMICN locked A* failed from (38.904,45.374) layer=1 → trying unlocked
+    endpoint access: HDMICN added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [diag] HDMICN unlocked A* also failed → trying from BGA pad (38.904,45.374) layer=0 to tgt (21.290,13.995) layer=0
+    endpoint access: HDMICN added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMID0P picked start_layer=1 (cost=58.971, attempted=[1])
+    endpoint access: HDMID0N added 21 radial access node(s) near endpoint 0
+    endpoint access: HDMID0N added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID0N added 21 radial access node(s) near endpoint 0
+    endpoint access: HDMID0N added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID0N locked A* failed from (38.904,45.874) layer=1 → trying unlocked
+    endpoint access: HDMID0N added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID0N unlocked A* also failed → trying from BGA pad (38.904,45.874) layer=0 to tgt (19.790,13.995) layer=0
+    endpoint access: HDMID0N added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1P locked A* failed from (38.404,46.374) layer=1 → trying unlocked
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1P unlocked A* also failed → trying from BGA pad (38.404,46.374) layer=0 to tgt (17.290,13.995) layer=0
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID2P locked A* failed from (38.404,46.874) layer=1 → trying unlocked
+    [diag] HDMID2P unlocked A* also failed → trying from BGA pad (38.404,46.874) layer=0 to tgt (15.790,13.995) layer=0
+    endpoint access: HDMID2N added 20 radial access node(s) near endpoint 0
+    endpoint access: HDMID2N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID2N added 20 radial access node(s) near endpoint 0
+    endpoint access: HDMID2N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID2N locked A* failed from (38.904,46.874) layer=1 → trying unlocked
+    endpoint access: HDMID2N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID2N unlocked A* also failed → trying from BGA pad (38.904,46.874) layer=0 to tgt (16.790,13.995) layer=0
+    endpoint access: HDMID2N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    endpoint escape: HDMI_HPD added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [diag] HDMI_HPD locked A* failed from (38.404,47.874) layer=1 → trying unlocked
+    endpoint escape: HDMI_HPD added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [diag] HDMI_HPD unlocked A* also failed → trying from BGA pad (38.404,47.874) layer=0 to tgt (24.790,13.995) layer=0
+    endpoint escape: HDMI_HPD added 5 legal offset via node(s) near endpoint 1
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [diag] I2C_SCL tgt node: 0 layer_edges, 0 via_edges, pos=(41.504,49.474)
+    [guide] I2C_SCL staged coarse-a* with 1 waypoints
+    endpoint access: TC358743_RESETN added 32 radial access node(s) near endpoint 0
+    endpoint escape: TC358743_RESETN added 8 legal offset via node(s) near endpoint 1
+    [diag] TC358743_RESETN locked A* failed from (40.404,47.374) layer=1 → trying unlocked
+    endpoint access: TC358743_RESETN added 32 radial access node(s) near endpoint 0
+    endpoint escape: TC358743_RESETN added 8 legal offset via node(s) near endpoint 1
+    [diag] TC358743_RESETN unlocked A* also failed → trying from BGA pad (40.404,47.374) layer=0 to tgt (40.582,51.584) layer=0
+    endpoint access: TC358743_RESETN added 32 radial access node(s) near endpoint 0
+    endpoint escape: TC358743_RESETN added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: USB_CC1 added 10 legal offset via node(s) near endpoint 1
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    endpoint escape: USB_CC2 added 7 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 4: overuse_cells=608 drc_conflicts=0 routed=33 failed=11 score=110000
+  pathfinder no improvement for 4 passes, exiting at pass 4
+  pathfinder selecting best pass 4 (score=110000)
+  ordering attempt 0: 87 routed, 11 failed, score 119999
+  pathfinder: seeded 205050 congestion history cells from L-shape demand
+  pathfinder: seeded 14304 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (43.694,46.634) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (43.694,46.634) for /hdmi/PCKIN_FILT
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=48.291, attempted=[1])
+    via-on-track collision: CSI_CKP via (41.904,45.374) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (41.904,45.374) for CSI_CKP
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=52.099, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=47.866, attempted=[1])
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.514, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.091, attempted=[1])
+    endpoint access: CSI_D1N added 27 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=50.362, attempted=[1])
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.316, attempted=[1])
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=40.152, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=40.257, attempted=[1])
+    endpoint access: HDMID0N added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=87.009, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=41.335, attempted=[1])
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged coarse-a* with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=42.861, attempted=[1])
+    endpoint access: HDMID2N added 25 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=87.603, attempted=[1])
+  pair-boundary patch: HDMID2N added 2 via(s) at MST pin junctions
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    endpoint escape: TC358743_RESETN added 13 legal offset via node(s) near endpoint 1
+    via-on-track collision: TC358743_RESETN via (40.582,51.584) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (40.582,51.584) for TC358743_RESETN
+    endpoint escape: TC358743_RESETN added 7 legal offset via node(s) near endpoint 1
+    via-on-track collision: TC358743_RESETN via (40.582,49.615) hits CSI_D0N track
+    via collision retry 2: blacklisting (40.582,49.615) for TC358743_RESETN (collider=CSI_D0N)
+    endpoint escape: TC358743_RESETN added 7 legal offset via node(s) near endpoint 1
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    via-on-track collision: PWR_LED_P via (60.144,66.604) hits RST_BTN_L track
+    via collision retry 1: blacklisting (60.144,66.604) for PWR_LED_P
+    endpoint access: PWR_LED_P added 28 radial access node(s) near endpoint 0
+    via-on-track collision: PWR_LED_P via (60.144,66.604) hits RST_BTN_L track
+    via collision retry stalled for PWR_LED_P at (60.144,66.604); site already blacklisted
+    via collision retry exhausted after 1 attempts for PWR_LED_P (colliders: ["RST_BTN_L", "RST_BTN_L"])
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    endpoint escape: USB_CC2 added 12 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+  pathfinder pass 0: overuse_cells=1143 drc_conflicts=130 routed=41 failed=3 score=30130
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    via-on-track collision: /hdmi/PCKIN_FILT via (45.045,46.634) hits /hdmi/AVDD33_FILT track
+    via collision retry 1: blacklisting (45.045,46.634) for /hdmi/PCKIN_FILT
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=49.427, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=49.918, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=47.866, attempted=[1])
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.514, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.091, attempted=[1])
+    via-on-track collision: CSI_D1P via (42.354,47.324) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (42.354,47.324) for CSI_D1P
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1P via (41.904,45.874) hits CSI_CKP track
+    via collision retry 2: blacklisting (41.904,45.874) for CSI_D1P (collider=CSI_CKP)
+    endpoint access: CSI_D1P added 14 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1P via (41.904,45.874) hits CSI_CKP track
+    via collision retry stalled for CSI_D1P at (41.904,45.874); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1P (colliders: ["/hdmi/AVDD12_FILT", "CSI_CKP", "CSI_CKP"])
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=50.261, attempted=[1])
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    via-on-track collision: DDC_SCL via (39.083,49.288) hits CSI_D0P track
+    via collision retry 1: blacklisting (39.083,49.288) for DDC_SCL
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    via-on-track collision: DDC_SDA via (37.955,48.324) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.955,48.324) for DDC_SDA
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (42.354,47.374) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (42.354,47.374) for DDC_SDA (collider=/hdmi/AVDD12_FILT)
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (39.404,48.869) hits CSI_D0P track
+    via collision retry 3: blacklisting (39.404,48.869) for DDC_SDA (collider=CSI_D0P)
+    endpoint access: DDC_SDA added 27 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.302, attempted=[1])
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 25 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=39.141, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=40.249, attempted=[1])
+    endpoint access: HDMID0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=84.305, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=41.352, attempted=[1])
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 20 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged coarse-a* with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=43.926, attempted=[1])
+    endpoint access: HDMID2N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=88.107, attempted=[1])
+  pair-boundary patch: HDMID2N added 2 via(s) at MST pin junctions
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 27 radial access node(s) near endpoint 0
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    endpoint escape: USB_CC2 added 11 legal offset via node(s) near endpoint 1
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+    via-on-track collision: USB_CC2 via (41.336,18.031) hits /pwr/LED_ANODE track
+    via collision retry 1: blacklisting (41.336,18.031) for USB_CC2
+    endpoint access: USB_CC2 added 28 radial access node(s) near endpoint 0
+    endpoint escape: USB_CC2 added 11 legal offset via node(s) near endpoint 1
+    endpoint escape: PWR_LED_N added 16 legal offset via node(s) near endpoint 0
+  pathfinder pass 1: overuse_cells=973 drc_conflicts=94 routed=41 failed=3 score=30094
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=50.814, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=49.844, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=48.209, attempted=[1])
+    via-on-track collision: CSI_D0P via (42.354,47.324) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (42.354,47.324) for CSI_D0P
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.514, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.091, attempted=[1])
+    via-on-track collision: CSI_D1P via (42.354,47.324) hits /hdmi/AVDD12_FILT track
+    via collision retry 1: blacklisting (42.354,47.324) for CSI_D1P
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [diag] CSI_D1N locked A* failed from (41.404,45.874) layer=1 → trying unlocked
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [diag] CSI_D1N unlocked A* also failed → trying from BGA pad (41.404,45.874) layer=0 to tgt (19.540,84.150) layer=0
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    via-on-track collision: DDC_SDA via (37.955,48.324) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.955,48.324) for DDC_SDA
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (42.354,47.374) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (42.354,47.374) for DDC_SDA (collider=/hdmi/AVDD12_FILT)
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.252, attempted=[1])
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=39.817, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=39.968, attempted=[1])
+    endpoint access: HDMID0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=86.043, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=84.966, attempted=[1])
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=42.923, attempted=[1])
+    endpoint access: HDMID2N added 21 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=88.241, attempted=[1])
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    via-on-track collision: HDMI_HPD via (25.511,33.716) hits HDMID1P track
+    via collision retry 1: blacklisting (25.511,33.716) for HDMI_HPD
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 24 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 24 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 24 radial access node(s) near endpoint 0
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    via-on-track collision: PWR_LED_P via (60.144,66.604) hits RST_BTN_L track
+    via collision retry 1: blacklisting (60.144,66.604) for PWR_LED_P
+    endpoint access: PWR_LED_P added 28 radial access node(s) near endpoint 0
+    via-on-track collision: PWR_LED_P via (60.144,66.604) hits RST_BTN_L track
+    via collision retry stalled for PWR_LED_P at (60.144,66.604); site already blacklisted
+    via collision retry exhausted after 1 attempts for PWR_LED_P (colliders: ["RST_BTN_L", "RST_BTN_L"])
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-a* with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    via-on-track collision: +5V via (42.800,17.195) hits USB_CC1 track
+    via collision retry 1: blacklisting (42.800,17.195) for +5V
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+    via-on-track collision: USB_CC2 via (49.600,8.695) hits +5V track
+    via collision retry 1: blacklisting (49.600,8.695) for USB_CC2
+    endpoint access: USB_CC2 added 24 radial access node(s) near endpoint 1
+  pathfinder pass 2: overuse_cells=988 drc_conflicts=92 routed=40 failed=4 score=40092
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] +2V5 staged coarse-alt with 3 waypoints
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 26 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=50.544, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=49.918, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=47.866, attempted=[1])
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D0N picked start_layer=1 (cost=49.824, attempted=[1])
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.536, attempted=[1])
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=50.386, attempted=[1])
+    via-on-track collision: CSI_D1N via (25.370,76.380) hits CSI_CKN track
+    via collision retry 1: blacklisting (25.370,76.380) for CSI_D1N
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 16 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1N via (19.540,84.150) hits CSI_CKP track
+    via collision retry 2: blacklisting (19.540,84.150) for CSI_D1N (collider=CSI_CKP)
+    endpoint access: CSI_D1N added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 8 radial access node(s) near endpoint 1
+    via-on-track collision: CSI_D1N via (19.540,84.150) hits CSI_CKP track
+    via collision retry stalled for CSI_D1N at (19.540,84.150); site already blacklisted
+    via collision retry exhausted after 2 attempts for CSI_D1N (colliders: ["CSI_CKN", "CSI_CKP", "CSI_CKP"])
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    via-on-track collision: DDC_SCL via (39.083,49.288) hits CSI_D0P track
+    via collision retry 1: blacklisting (39.083,49.288) for DDC_SCL
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    via-on-track collision: DDC_SDA via (37.955,48.324) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.955,48.324) for DDC_SDA
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (42.354,47.374) hits /hdmi/AVDD12_FILT track
+    via collision retry 2: blacklisting (42.354,47.374) for DDC_SDA (collider=/hdmi/AVDD12_FILT)
+    endpoint access: DDC_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via-on-track collision: DDC_SDA via (38.854,48.324) hits DDC_SCL track
+    via collision retry 3: blacklisting (38.854,48.324) for DDC_SDA (collider=DDC_SCL)
+    endpoint access: DDC_SDA added 26 radial access node(s) near endpoint 0
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    via collision retry exhausted after 3 attempts for DDC_SDA (colliders: ["/hdmi/REXT_PIN", "/hdmi/AVDD12_FILT", "DDC_SCL"])
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [guide] HDMICP staged coarse-a* with 1 waypoints
+    [dual-layer] HDMICP picked start_layer=1 (cost=39.414, attempted=[1])
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    endpoint access: HDMICN added 26 radial access node(s) near endpoint 0
+    pin-access oracle: HDMICN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICN added 16 radial access node(s) near endpoint 1
+    [dual-layer] HDMICN picked start_layer=2 (cost=39.817, attempted=[1, 2])
+    pin-access oracle: HDMID0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0P staged coarse-alt with 1 waypoints
+    [dual-layer] HDMID0P picked start_layer=1 (cost=39.968, attempted=[1])
+    endpoint access: HDMID0N added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID0N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID0N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID0N picked start_layer=1 (cost=85.698, attempted=[1])
+    pin-access oracle: HDMID1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1P added 16 radial access node(s) near endpoint 1
+    [guide] HDMID1P staged coarse-alt with 3 waypoints
+    [dual-layer] HDMID1P picked start_layer=1 (cost=41.143, attempted=[1])
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N locked A* failed from (38.904,46.374) layer=1 → trying unlocked
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [diag] HDMID1N unlocked A* also failed → trying from BGA pad (38.904,46.374) layer=0 to tgt (18.290,13.995) layer=0
+    endpoint access: HDMID1N added 22 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID1N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2P staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2P picked start_layer=1 (cost=84.117, attempted=[1])
+    endpoint access: HDMID2N added 24 radial access node(s) near endpoint 0
+    pin-access oracle: HDMID2N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMID2N added 16 radial access node(s) near endpoint 1
+    [guide] HDMID2N staged bundle-lane with 3 waypoints
+    [dual-layer] HDMID2N picked start_layer=1 (cost=88.116, attempted=[1])
+    pin-access oracle: HDMI_HPD endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMI_HPD added 16 radial access node(s) near endpoint 1
+    [guide] HDMI_HPD staged coarse-alt with 2 waypoints
+    [guide] I2C_SCL staged coarse-alt with 2 waypoints
+    endpoint access: I2C_SDA added 29 radial access node(s) near endpoint 0
+    [diag] I2C_SDA locked A* failed from (39.904,47.374) layer=1 → trying unlocked
+    endpoint access: I2C_SDA added 29 radial access node(s) near endpoint 0
+    [diag] I2C_SDA unlocked A* also failed → trying from BGA pad (39.904,47.374) layer=0 to tgt (48.705,25.892) layer=0
+    endpoint access: I2C_SDA added 29 radial access node(s) near endpoint 0
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    [guide] USB_CC1 staged coarse-alt with 3 waypoints
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    via-on-track collision: +5V via (42.800,17.195) hits USB_CC1 track
+    via collision retry 1: blacklisting (42.800,17.195) for +5V
+    [guide] USB_CC2 staged coarse-alt with 3 waypoints
+    via-on-track collision: USB_CC2 via (49.600,8.695) hits +5V track
+    via collision retry 1: blacklisting (49.600,8.695) for USB_CC2
+    endpoint access: USB_CC2 added 24 radial access node(s) near endpoint 1
+    endpoint escape: PWR_LED_N added 17 legal offset via node(s) near endpoint 0
+  pathfinder pass 3: overuse_cells=968 drc_conflicts=94 routed=40 failed=4 score=40094
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+    endpoint access: I2C_SDA added 31 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D1P staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_D1P picked start_layer=1 (cost=48.658, attempted=[1])
+    endpoint access: CSI_D1N added 32 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D1N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D1N added 15 radial access node(s) near endpoint 1
+    [guide] CSI_D1N staged bundle-lane with 3 waypoints
+    [dual-layer] CSI_D1N picked start_layer=1 (cost=53.666, attempted=[1])
+    pin-access oracle: DDC_SDA endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SDA added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SDA staged bundle-lane with 3 waypoints
+    pin-access oracle: +1V8 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint access: +1V8 added 16 radial access node(s) near endpoint 0
+    [guide] +1V8 staged coarse-alt with 3 waypoints
+    [guide] +2V5 staged coarse-a* with 3 waypoints
+    pin-access oracle: +5V endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 1
+    [guide] +5V staged coarse-alt with 3 waypoints
+    pin-access oracle: +5V endpoint 0 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: +5V added 16 radial access node(s) near endpoint 0
+    [guide] +5V staged coarse-alt with 3 waypoints
+    [guide] +5V staged coarse-alt with 4 waypoints
+    pin-access oracle: /atx/PWR_BTN_DRIVE endpoint 1 detected row axis (-1.00,0.01) — restricting access to perpendicular directions
+    endpoint access: /atx/PWR_BTN_DRIVE added 16 radial access node(s) near endpoint 1
+    [guide] /atx/PWR_BTN_DRIVE staged coarse-a* with 1 waypoints
+    pin-access oracle: /atx/RST_BTN_DRIVE endpoint 0 detected row axis (0.05,1.00) — restricting access to perpendicular directions
+    endpoint access: /atx/RST_BTN_DRIVE added 16 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD12_FILT added 24 radial access node(s) near endpoint 0
+    endpoint access: /hdmi/AVDD33_FILT added 25 radial access node(s) near endpoint 1
+    endpoint access: /hdmi/AVDD33_FILT added 25 radial access node(s) near endpoint 0
+    [guide] /hdmi/AVDD33_FILT staged coarse-alt with 3 waypoints
+    pin-access oracle: CEC endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CEC added 16 radial access node(s) near endpoint 1
+    [guide] CEC staged coarse-a* with 1 waypoints
+    pin-access oracle: CSI_CKP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKP added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKP staged coarse-alt with 2 waypoints
+    [dual-layer] CSI_CKP picked start_layer=1 (cost=53.331, attempted=[1])
+    pin-access oracle: CSI_CKN endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_CKN added 16 radial access node(s) near endpoint 1
+    [guide] CSI_CKN staged coarse-alt with 3 waypoints
+    [dual-layer] CSI_CKN picked start_layer=1 (cost=53.485, attempted=[1])
+    pin-access oracle: CSI_D0P endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0P added 16 radial access node(s) near endpoint 1
+    [guide] CSI_D0P staged coarse-a* with 3 waypoints
+    [dual-layer] CSI_D0P picked start_layer=1 (cost=55.271, attempted=[1])
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    [diag] CSI_D0N locked A* failed from (41.404,46.374) layer=1 → trying unlocked
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    [diag] CSI_D0N unlocked A* also failed → trying from BGA pad (41.404,46.374) layer=0 to tgt (18.040,84.150) layer=0
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    pin-access oracle: CSI_D0N endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: CSI_D0N added 15 radial access node(s) near endpoint 1
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    endpoint access: CSI_D0N added 23 radial access node(s) near endpoint 0
+    [diag] CSI_D0N tgt node: 0 layer_edges, 0 via_edges, pos=(42.540,47.874)
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    [guide] DDC_SCL staged coarse-a* with 2 waypoints
+    via-on-track collision: DDC_SCL via (37.040,49.288) hits /hdmi/REXT_PIN track
+    via collision retry 1: blacklisting (37.040,49.288) for DDC_SCL
+    pin-access oracle: DDC_SCL endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: DDC_SCL added 16 radial access node(s) near endpoint 1
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    pin-access oracle: HDMICP endpoint 1 detected row axis (1.00,0.00) — restricting access to perpendicular directions
+    endpoint access: HDMICP added 16 radial access node(s) near endpoint 1
+    [diag] HDMICP tgt node: 0 layer_edges, 0 via_edges, pos=(29.109,35.814)
+    [diag] HDMICP locked A* failed from (38.404,45.374) layer=1 → trying unlocked
+/tmp/.tmpBQ3CQ6/script: line 27: 887896 Killed                     "$ROOT/target/release/pipeline" "$DESIGN" "$PCB_OUT" --rounds "$ROUNDS" --seed "$SEED" --max-iters "$MAX_ITERS" --json-out "$JSON_OUT" --no-finalize
+[pipeline:zero] ERROR task failed

@@ -1,136 +1,59 @@
 {
-  "started_at": 1777329906.1201792,
+  "best_round": 0,
+  "best_score": 0.0,
+  "drc": {
+    "shorts": 0,
+    "unconnected": 0,
+    "violations": 0
+  },
+  "started_at": 1777995387.6606677,
   "status": "done",
   "steps": [
     {
-      "name": "R0 Placement",
-      "tool": "placer",
-      "status": "done",
-      "started_at": 1777329906.1543765,
+      "completed_at": 1777995388.4576538,
       "details": {
         "components": 57
       },
-      "completed_at": 1777329921.2447386
+      "name": "R0 Placement",
+      "started_at": 1777995387.6606677,
+      "status": "done",
+      "tool": "placer"
     },
     {
+      "completed_at": 1777995388.4752057,
+      "details": {
+        "displacement_mm": 150.5908347276918
+      },
       "name": "R0 Legalization",
-      "tool": "legalize",
+      "started_at": 1777995388.4730315,
       "status": "done",
-      "started_at": 1777329921.2665443,
-      "details": {},
-      "completed_at": 1777329921.274497
+      "tool": "legalize"
     },
     {
+      "completed_at": 1777996157.042462,
+      "details": {
+        "failed": 1,
+        "failure_records": 106,
+        "fragment_nets": 46,
+        "traces": 217,
+        "vias": 212
+      },
       "name": "R0 Routing",
-      "tool": "router",
+      "started_at": 1777995390.415588,
       "status": "done",
-      "started_at": 1777329922.5629807,
-      "details": {
-        "traces": 214,
-        "vias": 202,
-        "failed": 6
-      },
-      "completed_at": 1777330420.080358
+      "tool": "router"
     },
     {
+      "completed_at": 1777996157.0872865,
+      "details": {
+        "shorts": 0,
+        "unconnected": 0,
+        "violations": 0
+      },
       "name": "R0 DRC",
-      "tool": "drc",
+      "started_at": 1777996157.087286,
       "status": "done",
-      "started_at": 1777330420.0805044,
-      "details": {
-        "shorts": 199,
-        "unconnected": 1,
-        "total_violations": 1012,
-        "breakdown": {
-          "tracks_crossing": 352,
-          "shorting_items": 199,
-          "holes_co_located": 199,
-          "clearance": 178,
-          "hole_to_hole": 47,
-          "silk_overlap": 11,
-          "silk_over_copper": 10,
-          "pth_inside_courtyard": 4,
-          "via_dangling": 4,
-          "courtyards_overlap": 3
-        }
-      },
-      "completed_at": 1777330423.2786353
-    },
-    {
-      "name": "R0 3D Export",
-      "tool": "render",
-      "status": "done",
-      "started_at": 1777330425.3685517,
-      "details": {
-        "glb": "pipeline-board.glb"
-      },
-      "completed_at": 1777330439.7160678
-    },
-    {
-      "name": "Best Board Render",
-      "tool": "render",
-      "status": "done",
-      "started_at": 1777330439.7217567,
-      "details": {
-        "restored_round": 0,
-        "render": "best-routed.png",
-        "glb": "pipeline-board.glb"
-      },
-      "completed_at": 1777330456.5568738
+      "tool": "drc"
     }
-  ],
-  "renders": [
-    {
-      "filename": "round-0-placed.png",
-      "label": "R0 placed",
-      "step": "R0 placed",
-      "timestamp": 1777329922.562656
-    },
-    {
-      "filename": "round-0-copper.png",
-      "label": "R0 copper",
-      "step": "R0 copper",
-      "timestamp": 1777330424.2591348
-    },
-    {
-      "filename": "round-0-routed.png",
-      "label": "R0 board",
-      "step": "R0 board",
-      "timestamp": 1777330425.3681765
-    },
-    {
-      "filename": "best-routed.png",
-      "label": "R0 best board",
-      "step": "R0 best board",
-      "timestamp": 1777330440.8631613
-    }
-  ],
-  "live_logs": {
-    "round": 0,
-    "status": "done",
-    "router_stdout": "round-0-router-stdout.log",
-    "router_stderr": "round-0-router-stderr.log",
-    "router_debug_dir": "round-0-router-debug",
-    "started_at": 1777329922.5636187,
-    "finished_at": 1777330420.0609953,
-    "route_summary": {
-      "path": "round-0-router-debug/route-summary.json",
-      "failed": 6,
-      "trace_segments": 214,
-      "vias": 202,
-      "failure_records": 102
-    },
-    "route_guides": {
-      "path": "round-0-router-debug/route-guides.json",
-      "generic_fallback_attempts": 0,
-      "generic_fallback_successes": 0,
-      "cached_branch_plans": 52
-    }
-  },
-  "drc": {
-    "shorts": 199,
-    "unconnected": 1,
-    "violations": 1012
-  },
-  "finished_at": 1777330456.5575132
+  ]
 }

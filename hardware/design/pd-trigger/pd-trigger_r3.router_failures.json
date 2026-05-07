@@ -1,0 +1,551 @@
+{
+  "blocker_oracle": {
+    "fact_count": 14,
+    "facts": [
+      {
+        "blocked_net": "/pd/CC1",
+        "blocker_net": "GND",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (13.820,8.695) F.Cu↔B.Cu hits GND track on B.Cu",
+        "location": {
+          "layer": 1,
+          "x": 13.82,
+          "y": 8.695
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "/pd/CC2",
+        "blocker_net": "/pd/CFG2_STRAP",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (20.615,11.008) F.Cu↔B.Cu removed from exact DRC short",
+        "location": {
+          "layer": 0,
+          "x": 20.615,
+          "y": 11.0077
+        },
+        "stages": [
+          "short-via-drop"
+        ]
+      },
+      {
+        "blocked_net": "/pd/CC2",
+        "blocker_net": "GND",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (14.057,11.683) F.Cu↔B.Cu hits GND track on B.Cu",
+        "location": {
+          "layer": 1,
+          "x": 14.0567,
+          "y": 11.6827
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "/pd/LED_R_TO_VBUS",
+        "blocker_net": "/pd/CC1",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "all 1 branch(es) failed to route",
+        "location": {
+          "layer": 0,
+          "x": 12.4516,
+          "y": 10.775
+        },
+        "stages": [
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "/pd/LED_R_TO_VBUS",
+        "blocker_net": "/pd/PG",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "all 1 branch(es) failed to route",
+        "location": {
+          "layer": 0,
+          "x": 12.4516,
+          "y": 10.775
+        },
+        "stages": [
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "/pd/LED_R_TO_VBUS",
+        "blocker_net": "GND",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "all 1 branch(es) failed to route",
+        "location": {
+          "layer": 0,
+          "x": 12.4516,
+          "y": 10.775
+        },
+        "stages": [
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/pd/CC2",
+        "count": 2,
+        "kind": "failure_record",
+        "last_detail": "5 branch(es) routed, 3 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.82,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order00.pass04",
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "GND",
+        "blocker_net": "/pd/CC2",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (20.415,9.600) F.Cu↔B.Cu removed from exact DRC short",
+        "location": {
+          "layer": 0,
+          "x": 20.415,
+          "y": 9.6
+        },
+        "stages": [
+          "short-via-drop"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "/pd/CC2",
+        "count": 2,
+        "kind": "failure_record",
+        "last_detail": "5 branch(es) routed, 1 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.02,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order01.pass04",
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "GND",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (10.120,8.695) F.Cu↔B.Cu hits GND track on B.Cu",
+        "location": {
+          "layer": 1,
+          "x": 10.12,
+          "y": 8.695
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "GND",
+        "count": 3,
+        "kind": "failure_record",
+        "last_detail": "5 branch(es) routed, 1 branch(es) failed",
+        "location": {
+          "layer": 0,
+          "x": 15.02,
+          "y": 8.695
+        },
+        "stages": [
+          "pathfinder.order00.pass04",
+          "pathfinder.order01.pass04",
+          "pathfinder.order02.pass04"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "GND",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (15.020,8.695) F.Cu↔B.Cu hits GND track on B.Cu",
+        "location": {
+          "layer": 1,
+          "x": 15.02,
+          "y": 8.695
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "GND",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "via (15.203,13.040) F.Cu↔B.Cu hits GND track on B.Cu",
+        "location": {
+          "layer": 1,
+          "x": 15.2028,
+          "y": 13.04
+        },
+        "stages": [
+          "via-sweep[pre-pv]"
+        ]
+      },
+      {
+        "blocked_net": "VBUS",
+        "blocker_net": "__pth_obstacle__J1_",
+        "count": 1,
+        "kind": "failure_record",
+        "last_detail": "trace on F.Cu seg (10.120,6.455)→(10.120,8.395) hits __pth_obstacle__J1_ pad",
+        "location": {
+          "layer": 0,
+          "x": 10.12,
+          "y": 7.25
+        },
+        "stages": [
+          "trace-sweep[pre-pv]"
+        ]
+      }
+    ],
+    "precedence": [],
+    "precedence_count": 0
+  },
+  "counts_by_kind": {
+    "main_route_failed": 2,
+    "partial_route_failed": 5,
+    "recovered_by_final_shove": 1,
+    "recovered_by_recursive_shove": 1,
+    "recovered_by_rescue": 1,
+    "recovered_by_ripup": 2,
+    "rescue_failed": 4,
+    "trace_pad_collision_drop": 1,
+    "via_pad_collision_drop": 2,
+    "via_track_collision_drop": 5
+  },
+  "event_record_count": 24,
+  "failed_nets": [
+    "VBUS",
+    "/pd/CC2",
+    "GND"
+  ],
+  "fragment_nets": 9,
+  "records": [
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "5 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.82,
+        "y": 8.695
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order00.pass04"
+    },
+    {
+      "blockers": [],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 12.82,
+        "y": 8.695
+      },
+      "net_name": "/pd/USB_DP",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [
+        "GND",
+        "/pd/CC2"
+      ],
+      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order01.pass04"
+    },
+    {
+      "blockers": [
+        "/pd/CC1",
+        "/pd/PG",
+        "GND"
+      ],
+      "detail": "all 1 branch(es) failed to route",
+      "kind": "main_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 12.4516,
+        "y": 10.775
+      },
+      "net_name": "/pd/LED_R_TO_VBUS",
+      "stage": "pathfinder.order02.pass04"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "5 branch(es) routed, 3 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.82,
+        "y": 8.695
+      },
+      "net_name": "GND",
+      "stage": "pathfinder.order02.pass04"
+    },
+    {
+      "blockers": [
+        "GND",
+        "/pd/CC2"
+      ],
+      "detail": "5 branch(es) routed, 1 branch(es) failed",
+      "kind": "partial_route_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "pathfinder.order02.pass04"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "ripped /pd/CC2",
+      "kind": "recovered_by_ripup",
+      "location": null,
+      "net_name": "VBUS",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "VBUS",
+        "/pd/CC1"
+      ],
+      "detail": "ripped VBUS + /pd/CC1 (multi-blocker)",
+      "kind": "recovered_by_ripup",
+      "location": null,
+      "net_name": "GND",
+      "stage": "ripup.iter.00"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "via (15.020,8.695) F.Cu↔B.Cu hits GND track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "via (10.120,8.695) F.Cu↔B.Cu hits GND track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 10.12,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "via (15.203,13.040) F.Cu↔B.Cu hits GND track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 15.2028,
+        "y": 13.04
+      },
+      "net_name": "VBUS",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "via (14.057,11.683) F.Cu↔B.Cu hits GND track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 14.0567,
+        "y": 11.6827
+      },
+      "net_name": "/pd/CC2",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "GND"
+      ],
+      "detail": "via (13.820,8.695) F.Cu↔B.Cu hits GND track on B.Cu",
+      "kind": "via_track_collision_drop",
+      "location": {
+        "layer": 1,
+        "x": 13.82,
+        "y": 8.695
+      },
+      "net_name": "/pd/CC1",
+      "stage": "via-sweep[pre-pv]"
+    },
+    {
+      "blockers": [
+        "__pth_obstacle__J1_"
+      ],
+      "detail": "trace on F.Cu seg (10.120,6.455)→(10.120,8.395) hits __pth_obstacle__J1_ pad",
+      "kind": "trace_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 10.12,
+        "y": 7.25
+      },
+      "net_name": "VBUS",
+      "stage": "trace-sweep[pre-pv]"
+    },
+    {
+      "blockers": [],
+      "detail": "4 segs, 4 vias",
+      "kind": "recovered_by_rescue",
+      "location": null,
+      "net_name": "/pd/CC1",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=3)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 10.82,
+        "y": 8.695
+      },
+      "net_name": "/pd/CC2",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "rescue.pass.00"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=3)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 10.82,
+        "y": 8.695
+      },
+      "net_name": "/pd/CC2",
+      "stage": "rescue.pass.01"
+    },
+    {
+      "blockers": [],
+      "detail": "pair reroute failed (all_ok=false, routes=0)",
+      "kind": "rescue_failed",
+      "location": {
+        "layer": 0,
+        "x": 15.02,
+        "y": 8.695
+      },
+      "net_name": "VBUS",
+      "stage": "rescue.pass.01"
+    },
+    {
+      "blockers": [
+        "/pd/CFG2_STRAP"
+      ],
+      "detail": "moved /pd/CFG2_STRAP",
+      "kind": "recovered_by_recursive_shove",
+      "location": null,
+      "net_name": "/pd/CC2",
+      "stage": "recursive-shove"
+    },
+    {
+      "blockers": [],
+      "detail": "recovered by displacing blockers",
+      "kind": "recovered_by_final_shove",
+      "location": null,
+      "net_name": "/pd/CC2",
+      "stage": "final-shove"
+    },
+    {
+      "blockers": [
+        "/pd/CFG2_STRAP"
+      ],
+      "detail": "via (20.615,11.008) F.Cu↔B.Cu removed from exact DRC short",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 20.615,
+        "y": 11.0077
+      },
+      "net_name": "/pd/CC2",
+      "stage": "short-via-drop"
+    },
+    {
+      "blockers": [
+        "/pd/CC2"
+      ],
+      "detail": "via (20.415,9.600) F.Cu↔B.Cu removed from exact DRC short",
+      "kind": "via_pad_collision_drop",
+      "location": {
+        "layer": 0,
+        "x": 20.415,
+        "y": 9.6
+      },
+      "net_name": "GND",
+      "stage": "short-via-drop"
+    }
+  ]
+}

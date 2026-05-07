@@ -1,0 +1,19 @@
+{
+  "git_sha": "f160ca50",
+  "config": {
+    "rounds": 4,
+    "max_iters": 1200,
+    "seed": 42,
+    "design": "hardware/design/pd-trigger/main.toml",
+    "output": "hardware/design/pd-trigger/pd-trigger.kicad_pcb"
+  },
+  "total_ms": 123956,
+  "best_round": 1,
+  "best_score": 0.0000,
+  "rounds": [
+    {"round": 0, "routes_ok": 22, "routes_failed": 1, "vias": 12, "score": 40.0000, "elapsed_ms": 27053, "drc": {"shorts": 2, "unconnected": 0, "other": 2, "violations": 4}, "stages": {"placement_ms": 79, "routing_ms": 4261, "drc_ms": 3061, "finalize_ms": 843, "extract_pads_ms": 39}},
+    {"round": 1, "routes_ok": 30, "routes_failed": 0, "vias": 17, "score": 0.0000, "elapsed_ms": 27574, "drc": {"shorts": 0, "unconnected": 0, "other": 0, "violations": 0}, "stages": {"placement_ms": 79, "routing_ms": 3705, "drc_ms": 3129, "finalize_ms": 750, "extract_pads_ms": 41}},
+    {"round": 2, "routes_ok": 15, "routes_failed": 2, "vias": 8, "score": 74.0000, "elapsed_ms": 35618, "drc": {"shorts": 2, "unconnected": 4, "other": 5, "violations": 11}, "stages": {"placement_ms": 79, "routing_ms": 2882, "drc_ms": 12311, "finalize_ms": 2488, "extract_pads_ms": 40}},
+    {"round": 3, "routes_ok": 24, "routes_failed": 3, "vias": 19, "score": 4.0000, "elapsed_ms": 33493, "drc": {"shorts": 0, "unconnected": 4, "other": 0, "violations": 4}, "stages": {"placement_ms": 79, "routing_ms": 5039, "drc_ms": 7103, "finalize_ms": 1591, "extract_pads_ms": 41}}
+  ]
+}

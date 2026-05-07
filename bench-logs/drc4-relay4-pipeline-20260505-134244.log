@@ -1,0 +1,1742 @@
+pipeline: loading design from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml
+pipeline: loading constraints from /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/constraints.toml
+  pre-placement: extracting real footprint extents...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4.pre.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracted real extents for 21 footprints
+    fixed: rl.J2 at (16.0, 4.1)
+    fixed: mech.MH4 at (72.5, 45.0)
+    fixed: rl.J1 at (2.3, 13.0)
+    fixed: mech.MH1 at (8.5, 12.0)
+    fixed: rl.J3 at (75.9, 13.0)
+    fixed: mech.MH3 at (5.0, 60.0)
+    fixed: rl.J4 at (75.9, 32.5)
+    fixed: rl.K2 at (66.0, 36.0)
+    fixed: mech.MH2 at (60.0, 5.0)
+  constraints: 4 edge, 2 near, 0 module-pair, 1 exclusion, 0 BGA, 9 fixed
+pipeline: 21 components, 16 nets, board 80x65mm, 3 rounds, 0 BGA nets
+
+=== Round 1/3 ===
+  placing (2000 iterations)...
+  inflation: converged at iter 0 (rudy=0.28, l-shape=0.40)
+  placement done: WL=525.5, overflow=83.223
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=false, displacement=21.12mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 16 accepted of 5000 iterations, HPWL 499.2 -> 458.8
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  L-shape demand seeded: 685 bins, max=4.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 104 initial obstacles
+  Global capacity: seeded 2 branch plan(s), 462 samples, 426 history cells
+  pathfinder: seeded 34250 congestion history cells from L-shape demand
+  pathfinder: seeded 426 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=284 drc_conflicts=20 routed=16 failed=0 score=20
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=267 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=261 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=261 drc_conflicts=13 routed=16 failed=0 score=13
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=323 drc_conflicts=1 routed=16 failed=0 score=1
+  pathfinder selecting best pass 4 (score=1)
+  ordering attempt 0: 42 routed, 0 failed, score 1
+  pathfinder: seeded 34250 congestion history cells from L-shape demand
+  pathfinder: seeded 426 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+  pathfinder pass 0: overuse_cells=284 drc_conflicts=20 routed=16 failed=0 score=20
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+  pathfinder pass 1: overuse_cells=267 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+  pathfinder pass 2: overuse_cells=261 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+  pathfinder pass 3: overuse_cells=261 drc_conflicts=13 routed=16 failed=0 score=13
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=323 drc_conflicts=1 routed=16 failed=0 score=1
+  pathfinder selecting best pass 4 (score=1)
+  ordering attempt 1: 42 routed, 0 failed, score 1
+  pathfinder: seeded 34250 congestion history cells from L-shape demand
+  pathfinder: seeded 426 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=284 drc_conflicts=20 routed=16 failed=0 score=20
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=265 drc_conflicts=16 routed=16 failed=0 score=16
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=261 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=260 drc_conflicts=13 routed=16 failed=0 score=13
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=326 drc_conflicts=1 routed=16 failed=0 score=1
+  pathfinder selecting best pass 4 (score=1)
+  ordering attempt 2: 42 routed, 0 failed, score 1
+  ripup check: failed=0 committed_routes=16
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 16 cached branch plans
+  via-sweep[pre-pv]: drop GND via (25.231,23.542) F.Cu↔B.Cu — hits /rl/U1_LED_DRV track on F.Cu
+  via-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  via-pad-sweep[pre-pv]: drop GND via (45.788,33.850) F.Cu↔B.Cu — hits /rl/U2_OUT_TO_GATE2 pad (46.050,33.043)
+  via-pad-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  trace-sweep[pre-pv]: drop GND trace on B.Cu seg (47.125,33.850)→(45.788,33.850) — hits /rl/U2_OUT_TO_GATE2 pad (46.050,33.043)
+  trace-sweep[pre-pv]: drop GND trace on B.Cu seg (45.788,33.850)→(47.125,33.850) — hits /rl/U2_OUT_TO_GATE2 pad (46.050,33.043)
+  trace-sweep[pre-pv]: dropped 2 traces
+  failed-net rollback[pre-pv]: dropped 10 routes + 6 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (9 total)
+  rescue: attempting 1 nets: ["GND"]
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  rescue[pass0]: GND FAILED (all_ok=true, routes=13)
+  rescue[pass0]: GND rejected by geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  rescue: retry pass with clearance=0.05
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  rescue[pass1]: GND FAILED (all_ok=true, routes=12)
+  rescue[pass1]: GND rejected by geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND validation identified additional blocker /rl/U2_OUT_TO_GATE2 (GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043)
+  recursive-shove: GND trying blocker /rl/U1_LED_DRV (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker /rl/U2_OUT_TO_GATE2 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker /rl/K1_LOW (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker /rl/K2_LOW (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker /rl/U1_OUT_TO_GATE1 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker IN1 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker IN2 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  recursive-shove: GND trying blocker /rl/U2_LED_DRV (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.050,33.043
+  post-route: added 2 missing layer-transition via(s)
+  routing: 30 traces, 9 vias, 1 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 4 shorts, 4 unconnected, score=44.0
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (71.672,19.205)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,40.050)→(75.900,35.858) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,42.050)→(80.150,40.050) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop routing: 31 traces, 9 vias, 3 failed (3 track drops)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after short track drop...
+  DRC: 3 shorts, 6 unconnected, score=36.0
+  same-round short track drop accepted: score 44.0 -> 36.0
+  same-round direct unconnected patch: 1 endpoint-pair hints
+  direct-patch: /rl/K1_COM bridge track@71.6719,21.9500.F.Cu → track@75.9000,15.0000.F.Cu (8.14 mm, clearance 0.050)
+  direct-patch: /rl/K1_COM committed (components 2 -> 1, endpoints_joined=true, failed 3 -> 2, conflicts 0 -> 0)
+  direct-patch: committed 1 endpoint bridge(s)
+  direct unconnected patch routing: 32 traces, 9 vias, 2 failed (1 endpoint bridges)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after direct unconnected patch...
+  DRC: 5 shorts, 5 unconnected, score=55.0
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (71.672,23.950)→(71.672,21.950) from exact DRC short blockers=["/rl/K1_NO"]
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (75.900,15.000)→(75.900,14.375) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (71.672,21.950)→(75.900,17.675) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,35.858)→(75.900,33.875) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round direct unconnected patch short cleanup routing: 32 traces, 9 vias, 3 failed (0 vias, 4 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round direct unconnected patch short cleanup...
+  DRC: 2 shorts, 8 unconnected, score=28.0
+  same-round direct unconnected patch accepted: score 36.0 -> 28.0
+  same-round net-component patch pass 1: 6 net-level hint(s)
+  component-patch: /rl/K1_COM bridge track L0 → track L0 (0.62 mm, clearance 0.050, 4 component(s))
+  component-patch: /rl/K1_COM committed (components 4 -> 3, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 3 shorts, 7 unconnected, score=37.0
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (75.900,14.375)→(75.900,13.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (75.900,17.675)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  same-round net-component patch short cleanup routing: 31 traces, 9 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 7 unconnected, score=17.0
+  same-round net-component patch accepted for /rl/K1_COM: score 28.0 -> 17.0
+  same-round net-component patch pass 2: 6 net-level hint(s)
+  component-patch: /rl/K1_COM bridge track L0 → pad L0 (2.00 mm, clearance 0.050, 4 component(s))
+  component-patch: /rl/K1_COM committed (components 4 -> 3, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 32 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch accepted for /rl/K1_COM: score 17.0 -> 16.0
+  same-round net-component patch pass 3: 6 net-level hint(s)
+  component-patch: /rl/K1_COM bridge pad L0 → track L0 (1.38 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K1_COM committed (components 3 -> 2, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (75.900,14.375)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  same-round net-component patch short cleanup routing: 32 traces, 9 vias, 3 failed (0 vias, 1 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch rejected for /rl/K1_COM candidate 1: score 16.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K1_COM candidate rejected by hole spacing: via (75.900,13.000) too close to PTH pad __pth_obstacle__J3_1 (75.900,13.000)
+  component-patch: /rl/K1_COM bridge pad L0 → track L0 (2.00 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K1_COM committed (components 3 -> 2, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 3 shorts, 6 unconnected, score=36.0
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (75.900,13.000)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on F.Cu seg (75.900,14.375)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  same-round net-component patch short cleanup routing: 31 traces, 9 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch rejected for /rl/K1_COM candidate 2: score 16.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K1_COM candidate rejected by hole spacing: via (75.900,13.000) too close to PTH pad __pth_obstacle__J3_1 (75.900,13.000)
+  component-patch: /rl/K1_COM hint exhausted budget (24 attempts) — abandoning further candidates
+  same-round net-component patch: /rl/K1_COM exhausted after 2 exact rejection(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  component-patch: /rl/K2_COM bridge track L0 → pad L0 (9.21 mm, clearance 0.050, 2 component(s))
+  component-patch: /rl/K2_COM committed (components 2 -> 1, failed 3 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 9 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 3 shorts, 5 unconnected, score=35.0
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,33.875)→(75.900,32.500) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,33.875)→(75.900,35.775) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 32 traces, 9 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 1: score 26.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K2_COM bridge track L0 → pad L1 (9.21 mm, clearance 0.050, 2 component(s))
+  component-patch: /rl/K2_COM committed (components 2 -> 1, failed 3 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 10 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 4 shorts, 5 unconnected, score=45.0
+  short-via-drop: drop /rl/K2_COM via (75.900,33.875) F.Cu↔B.Cu from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,33.875)→(75.900,35.775) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,35.775)→(80.150,40.050) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 33 traces, 9 vias, 3 failed (1 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 2: score 16.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K2_COM bridge pad L0 → pad L0 (10.45 mm, clearance 0.050, 2 component(s))
+  component-patch: /rl/K2_COM committed (components 2 -> 1, failed 3 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 9 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 4 shorts, 5 unconnected, score=45.0
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,33.875)→(75.900,32.500) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,32.500)→(75.900,34.500) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,34.500)→(75.900,35.775) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 32 traces, 9 vias, 3 failed (0 vias, 3 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 3: score 26.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K2_COM bridge pad L1 → pad L1 (10.45 mm, clearance 0.050, 2 component(s))
+  component-patch: /rl/K2_COM committed (components 2 -> 1, failed 3 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 33 traces, 9 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 4 shorts, 5 unconnected, score=45.0
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,32.500)→(75.900,34.500) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,34.500)→(75.900,35.775) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,35.775)→(80.150,40.050) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 33 traces, 9 vias, 3 failed (0 vias, 3 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 4: score 16.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K2_COM candidate rejected by hole spacing: via (75.900,32.500) too close to PTH pad __pth_obstacle__J4_1 (75.900,32.500)
+  same-round net-component patch: /rl/K2_COM exhausted after 4 exact rejection(s)
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+  same-round unconnected patch: 2 current DRC hints (2 total)
+    endpoint escape: /rl/K1_NC added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 3 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 3 legal offset via node(s) near endpoint 0
+  same-round unconnected patch: no local bridges produced
+  final direct unconnected patch: 1 endpoint-pair hints
+  direct-patch: /rl/K1_NC skipped stale synthetic endpoint track@75.9000,14.3750.F.Cu → track@74.3750,11.9000.B.Cu
+  final direct unconnected patch: no bridges produced
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r0.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r0.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r0.scad
+    SVG preview: enclosure/relay4_r0.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 1 done in 62804ms
+  routing-failure heatmap: 66 non-zero bins, peak=0.30
+
+=== Round 2/3 ===
+  placing (2000 iterations)...
+  inflation iter 0: max_cong=0.30, re-placing...
+  placement done: WL=1528.2, overflow=83.220
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=false, displacement=18.71mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 38 accepted of 5000 iterations, HPWL 490.2 -> 457.3
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  guided rescue hints: 2
+  escape-site avoid hints: 2
+  L-shape demand seeded: 677 bins, max=26.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 2
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 106 initial obstacles
+  escape-site blocker seeds: 1 nets, 2 blockers
+  Global capacity: seeded 2 branch plan(s), 466 samples, 444 history cells
+  pathfinder: seeded 33850 congestion history cells from L-shape demand
+  pathfinder: seeded 444 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=291 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=276 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=264 drc_conflicts=19 routed=16 failed=0 score=19
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=249 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=285 drc_conflicts=5 routed=16 failed=0 score=5
+  pathfinder selecting best pass 4 (score=5)
+  ordering attempt 0: 42 routed, 0 failed, score 5
+  pathfinder: seeded 33850 congestion history cells from L-shape demand
+  pathfinder: seeded 444 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pathfinder pass 0: overuse_cells=291 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder pass 1: p_fac=0.750 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pathfinder pass 1: overuse_cells=271 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder pass 2: p_fac=1.125 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pathfinder pass 2: overuse_cells=271 drc_conflicts=19 routed=16 failed=0 score=19
+  pathfinder pass 3: p_fac=1.688 (soft)
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+  pathfinder pass 3: overuse_cells=249 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=285 drc_conflicts=5 routed=16 failed=0 score=5
+  pathfinder selecting best pass 4 (score=5)
+  ordering attempt 1: 42 routed, 0 failed, score 5
+  pathfinder: seeded 33850 congestion history cells from L-shape demand
+  pathfinder: seeded 444 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=291 drc_conflicts=22 routed=16 failed=0 score=22
+  pathfinder pass 1: p_fac=0.750 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 1: overuse_cells=276 drc_conflicts=17 routed=16 failed=0 score=17
+  pathfinder pass 2: p_fac=1.125 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 2: overuse_cells=264 drc_conflicts=19 routed=16 failed=0 score=19
+  pathfinder pass 3: p_fac=1.688 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: /rl/U2_OUT_TO_GATE2 added 1 via(s) at MST pin junctions
+  pathfinder pass 3: overuse_cells=249 drc_conflicts=18 routed=16 failed=0 score=18
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-a* with 1 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 3 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=285 drc_conflicts=5 routed=16 failed=0 score=5
+  pathfinder selecting best pass 4 (score=5)
+  ordering attempt 2: 42 routed, 0 failed, score 5
+  ripup check: failed=0 committed_routes=16
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 30 guide-first attempts, 30 routed branches, 0 generic fallback attempts, 0 recovered branches, 16 cached branch plans
+  via-sweep[pre-pv]: drop /rl/U1_OUT_TO_GATE1 via (32.346,30.635) F.Cu↔B.Cu — hits GND track on B.Cu
+  via-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  via-pad-sweep[pre-pv]: drop GND via (43.927,33.862) F.Cu↔B.Cu — hits /rl/U2_OUT_TO_GATE2 pad (44.370,34.825)
+  via-pad-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  trace-sweep[pre-pv]: drop GND trace on B.Cu seg (43.927,33.862)→(43.927,35.862) — hits /rl/U2_OUT_TO_GATE2 pad (44.370,34.825)
+  trace-sweep[pre-pv]: dropped 1 traces
+  failed-net rollback[pre-pv]: dropped 14 routes + 4 vias from 2 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (8 total)
+  rescue: attempting 2 nets: ["/rl/U1_OUT_TO_GATE1", "GND"]
+  rescue: /rl/U1_OUT_TO_GATE1 re-routed (4 segs, 2 vias)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 4 legal offset via node(s) near endpoint 0
+    endpoint access: GND added 35 radial access node(s) near endpoint 1
+    [diag] GND tgt node: 0 layer_edges, 2 via_edges, pos=(45.902,43.169)
+  rescue[pass0]: GND FAILED (all_ok=false, routes=9)
+  rescue: retry pass with clearance=0.05
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  rescue[pass1]: GND FAILED (all_ok=true, routes=12)
+  rescue[pass1]: GND rejected by geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  rescue: 1 nets recovered (before validation)
+    endpoint escape: /rl/K1_NC added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 1 legal offset via node(s) near endpoint 0
+  rescue: /rl/K1_NC guided pad→track bridge from track@75.9000,14.3750 pad F.Cu to track-proj (target 0.15 mm, anchor 2.83 mm)
+  patch: /rl/K1_NC bridge added from track@75.9000,14.3750 pad F.Cu
+  patch: /rl/K1_NC reverted (new_failures=[], failed 1 -> 1, conflicts 0 -> 0)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND validation identified additional blocker /rl/U2_OUT_TO_GATE2 (GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825)
+  recursive-shove: GND trying blocker /rl/U2_OUT_TO_GATE2 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker /rl/K1_LOW (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker /rl/K2_LOW (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND via 43.927,33.862 violates /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker /rl/U1_OUT_TO_GATE1 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker IN1 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker IN2 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker /rl/U1_LED_DRV (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  recursive-shove: GND trying blocker /rl/U2_LED_DRV (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 1
+    endpoint escape: GND added 8 legal offset via node(s) near endpoint 0
+  repair: GND rejected by pre-commit geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 44.370,34.825
+  post-route: added 2 missing layer-transition via(s)
+  routing: 31 traces, 10 vias, 1 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 4 shorts, 4 unconnected, score=44.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (72.699,21.950)→(72.699,17.625) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,38.165)→(75.900,33.970) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,40.050)→(80.150,38.165) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop routing: 33 traces, 10 vias, 3 failed (3 track drops)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after short track drop...
+  DRC: 3 shorts, 6 unconnected, score=36.0
+  same-round short track drop accepted: score 44.0 -> 36.0
+  same-round direct unconnected patch: 2 endpoint-pair hints
+  direct-patch: /rl/K1_COM bridge track@72.6991,17.6250.B.Cu → track@72.6991,23.9500.B.Cu (6.32 mm, clearance 0.050)
+  direct-patch: /rl/K1_COM committed (components 2 -> 1, endpoints_joined=true, failed 3 -> 2, conflicts 0 -> 0)
+  direct-patch: /rl/K2_COM bridge track@80.1500,42.0500.F.Cu → track@75.9000,33.9700.F.Cu (9.13 mm, clearance 0.050)
+  direct-patch: /rl/K2_COM committed (components 2 -> 1, endpoints_joined=true, failed 2 -> 1, conflicts 0 -> 0)
+  direct-patch: committed 2 endpoint bridge(s)
+  direct unconnected patch routing: 35 traces, 10 vias, 1 failed (2 endpoint bridges)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after direct unconnected patch...
+  DRC: 4 shorts, 4 unconnected, score=44.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (72.699,17.625)→(72.699,22.300) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,33.970)→(75.900,32.500) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,40.050)→(80.150,38.215) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round direct unconnected patch short cleanup routing: 35 traces, 10 vias, 3 failed (0 vias, 3 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round direct unconnected patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round direct unconnected patch accepted: score 36.0 -> 26.0
+  same-round net-component patch pass 1: 6 net-level hint(s)
+  component-patch: /rl/K1_COM bridge track L1 → track L1 (4.33 mm, clearance 0.050, 2 component(s))
+  component-patch: /rl/K1_COM committed (components 2 -> 1, failed 3 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 36 traces, 10 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 2 shorts, 5 unconnected, score=25.0
+  same-round net-component patch accepted for /rl/K1_COM: score 26.0 -> 25.0
+  same-round net-component patch pass 2: 5 net-level hint(s)
+  same-round net-component patch: /rl/K1_NC produced no bridge
+  same-round net-component patch: /rl/K1_NO produced no bridge
+  component-patch: /rl/K2_COM bridge track L0 → track L0 (1.83 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K2_COM committed (components 3 -> 2, failed 2 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 37 traces, 10 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 3 shorts, 5 unconnected, score=35.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (72.699,17.625)→(72.699,21.950) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,38.215)→(75.900,33.970) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 35 traces, 10 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 1: score 26.0 >= 25.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 2 shorts, 5 unconnected, score=25.0
+  component-patch: /rl/K2_COM bridge pad L0 → track L0 (1.47 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K2_COM committed (components 3 -> 2, failed 2 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 37 traces, 10 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 4 shorts, 5 unconnected, score=45.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (72.699,17.625)→(72.699,21.950) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (75.900,32.500)→(75.900,33.970) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,38.215)→(75.900,33.970) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 34 traces, 10 vias, 3 failed (0 vias, 3 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 2: score 26.0 >= 25.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 2 shorts, 5 unconnected, score=25.0
+  component-patch: /rl/K2_COM bridge track L0 → pad L0 (3.83 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K2_COM committed (components 3 -> 2, failed 2 -> 2, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 37 traces, 10 vias, 2 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K2_COM...
+  DRC: 3 shorts, 5 unconnected, score=35.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (72.699,17.625)→(72.699,21.950) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on F.Cu seg (80.150,38.215)→(75.900,33.970) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round net-component patch short cleanup routing: 35 traces, 10 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round net-component patch rejected for /rl/K2_COM candidate 3: score 26.0 >= 25.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 2 shorts, 5 unconnected, score=25.0
+  component-patch: /rl/K2_COM candidate rejected by hole spacing: via (75.900,32.500) too close to PTH pad __pth_obstacle__J4_1 (75.900,32.500)
+  component-patch: /rl/K2_COM candidate rejected by hole spacing: via (80.150,42.050) too close to PTH pad __pth_obstacle__K2_3 (80.150,42.050)
+  component-patch: /rl/K2_COM hint exhausted budget (24 attempts) — abandoning further candidates
+  same-round net-component patch: /rl/K2_COM exhausted after 3 exact rejection(s)
+  same-round net-component patch: /rl/K2_NC produced no bridge
+  same-round net-component patch: /rl/K2_NO produced no bridge
+  same-round unconnected patch: 2 current DRC hints (4 total)
+    endpoint escape: /rl/K1_NC added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 1 legal offset via node(s) near endpoint 0
+  rescue: /rl/K1_NC guided pad→track bridge from track@75.9000,14.3750 pad F.Cu to track-proj (target 0.15 mm, anchor 2.83 mm)
+  patch: /rl/K1_NC bridge added from track@75.9000,14.3750 pad F.Cu
+  patch: /rl/K1_NC reverted (new_failures=[], failed 2 -> 2, conflicts 0 -> 0)
+  same-round unconnected patch: no local bridges produced
+  final direct unconnected patch: 1 endpoint-pair hints
+  direct-patch: /rl/K2_NC skipped stale synthetic endpoint track@77.2750,28.5850.F.Cu → track@80.1500,38.2153.F.Cu
+  final direct unconnected patch: no bridges produced
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (72.699,17.625)→(72.699,21.950) from exact DRC short blockers=["/rl/K1_NC"]
+  post-patch short cleanup routing: 35 traces, 10 vias, 3 failed (0 vias, 1 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after post-patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  post-patch short cleanup rejected: score 26.0 >= 25.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 2 shorts, 5 unconnected, score=25.0
+patch_local_3d_models: rewrote 0 model path(s) in /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb
+added engineering cartouche to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r1.kicad_pcb: 7 lines, 7 texts on F.SilkS in br corner of 80.0x65.0mm board
+  render: pipeline-render.svg written
+  render: pcb-top.svg written
+  render: pcb-bottom.svg written
+  render: pcb-all-layers.svg written
+  render: layer-fcu.svg written
+  render: layer-bcu.svg written
+  render: layer-fsilk.svg written
+  render: layer-bsilk.svg written
+  render: layer-edge.svg written
+  render: pcb-3d-top.png written
+  render: pcb-3d-bottom.png written
+  render: relay4.glb written
+  enclosure: enclosure.scad written
+    Prepared TurboCase PCB: enclosure/relay4_r1.turbocase.kicad_pcb
+      case inner bounds: -4.0000,-4.0000 -> 84.0000,69.0000
+      connector heights: 4
+      synthetic mounts: 0
+    OpenSCAD: enclosure/relay4_r1.scad
+    SVG preview: enclosure/relay4_r1.svg
+    Site enclosure artifacts: /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/site/public/relay4
+  round 2 regressed (25.0 > best 16.0) — reverting rotations to best state; tabu +0 entries
+  round 2 done in 47710ms
+  routing-failure heatmap: 48 non-zero bins, peak=0.30
+
+=== Round 3/3 ===
+  placing (2000 iterations)...
+  placement done: WL=1548.3, overflow=83.223
+  applying constraints (4 edge, 0 module-pair)...
+  legalizing...
+  legalization: ok=false, displacement=21.12mm
+  SA refinement (5000 swap iterations)...
+  SA refine: 16 accepted of 5000 iterations, HPWL 498.9 -> 458.6
+  exporting placement to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing PCB (embed footprints + net sync + zones)...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  extracting pad positions from finalized PCB...
+    extracted 16 routable nets, 9 obstacle entries, 44 metadata keys -> /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.pad_positions.json
+  routing (with real pad positions)...
+  loaded 16 routable nets, 50 obstacle entries from pad positions
+  sibling net groups: 16
+  guided rescue hints: 2
+  escape-site avoid hints: 2
+  L-shape demand seeded: 683 bins, max=18.0
+  66 nets from pad positions, 0 plane-backed nets skipped
+  escape-site avoid reservations: 2
+  access-site reservations: 0 on signal layers (endpoint-envelope, selected-site, direct-layer-only)
+  V2 router: 16 nets, 106 initial obstacles
+  escape-site blocker seeds: 1 nets, 2 blockers
+  Global capacity: seeded 2 branch plan(s), 462 samples, 426 history cells
+  pathfinder: seeded 34150 congestion history cells from L-shape demand
+  pathfinder: seeded 426 global guide reservation cells
+  pathfinder: soft obstacles enabled, MAX_PASSES=5
+  pathfinder pass 0: p_fac=0.500 (soft)
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 0: overuse_cells=286 drc_conflicts=15 routed=16 failed=0 score=15
+  pathfinder pass 1: p_fac=0.750 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 2 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 1: overuse_cells=260 drc_conflicts=12 routed=16 failed=0 score=12
+  pathfinder pass 2: p_fac=1.125 (soft)
+  pair-boundary patch: +5V added 1 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 2: overuse_cells=249 drc_conflicts=12 routed=16 failed=0 score=12
+  pathfinder pass 3: p_fac=1.688 (soft)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 3: overuse_cells=253 drc_conflicts=11 routed=16 failed=0 score=11
+  pathfinder HARDENING pass 4 (hard obstacles, order=hardest)
+  pair-boundary patch: +5V added 2 via(s) at MST pin junctions
+    [guide] /rl/K2_LOW staged coarse-alt with 3 waypoints
+    [guide] /rl/U1_OUT_TO_GATE1 staged coarse-alt with 3 waypoints
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pair-boundary patch: GND added 1 via(s) at MST pin junctions
+    pin-access oracle: IN1 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+    endpoint escape: IN1 added 1 legal offset via node(s) near endpoint 1
+    pin-access oracle: IN2 endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  pathfinder pass 4: overuse_cells=280 drc_conflicts=0 routed=16 failed=0 score=0
+  pathfinder converged at pass 4
+  pathfinder selecting best pass 4 (score=0)
+  ordering attempt 0: 47 routed, 0 failed, score 0
+  ordering attempt 0 is perfect, stopping early
+  ripup check: failed=0 committed_routes=16
+  ripup iter 0: all nets routed, stopping
+  Coarse guides: 10 guide-first attempts, 10 routed branches, 0 generic fallback attempts, 0 recovered branches, 16 cached branch plans
+  via-pad-sweep[pre-pv]: drop GND via (45.789,33.850) F.Cu↔B.Cu — hits /rl/U2_OUT_TO_GATE2 pad (46.051,33.043)
+  via-pad-sweep[pre-pv]: dropped 1 vias (incl. 0 stack members)
+  trace-sweep[pre-pv]: drop GND trace on B.Cu seg (45.789,31.850)→(45.789,33.850) — hits /rl/U2_OUT_TO_GATE2 pad (46.051,33.043)
+  trace-sweep[pre-pv]: drop GND trace on F.Cu seg (45.789,33.850)→(45.789,34.350) — hits /rl/U2_OUT_TO_GATE2 pad (46.051,33.043)
+  trace-sweep[pre-pv]: dropped 2 traces
+  failed-net rollback[pre-pv]: dropped 14 routes + 9 vias from 1 failed nets
+  Power plane map: {}
+  power_vias: 0 in-pad, 0 escape-then-plane, 0 radial (0 stubs), 0 failed
+  Power vias: 0 added (9 total)
+  rescue: attempting 1 nets: ["GND"]
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  rescue[pass0]: GND FAILED (all_ok=true, routes=13)
+  rescue[pass0]: GND rejected by geometry validation: GND trace on B.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.051,33.043
+  rescue: retry pass with clearance=0.05
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  rescue[pass1]: GND FAILED (all_ok=true, routes=11)
+  rescue[pass1]: GND rejected by geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+    endpoint escape: /rl/K1_NC added 1 legal offset via node(s) near endpoint 0
+    endpoint escape: /rl/K1_NC added 1 legal offset via node(s) near endpoint 0
+  rescue: /rl/K1_NC guided pad→track bridge from track@75.9000,14.3750 pad F.Cu to track-proj (target 0.88 mm, anchor 3.45 mm)
+  patch: /rl/K1_NC bridge added from track@75.9000,14.3750 pad F.Cu
+  patch: /rl/K1_NC reverted (new_failures=[], failed 1 -> 1, conflicts 0 -> 0)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  recursive-shove: GND trying blocker /rl/U2_OUT_TO_GATE2 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.051,33.043
+  recursive-shove: GND validation identified additional blocker /rl/U2_OUT_TO_GATE2 (GND trace on F.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.051,33.043)
+  recursive-shove: GND trying blocker /rl/K1_LOW (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  recursive-shove: GND trying blocker /rl/U1_LED_DRV (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  recursive-shove: GND trying blocker /rl/U1_OUT_TO_GATE1 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  recursive-shove: GND trying blocker IN1 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  recursive-shove: GND trying blocker IN2 (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  recursive-shove: GND trying blocker /rl/K2_LOW (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits /rl/U2_OUT_TO_GATE2 pad 46.051,33.043
+  recursive-shove: GND trying blocker /rl/U2_LED_DRV (depth 2)
+    pin-access oracle: GND endpoint 0 detected row axis (0.00,1.00) — restricting access to perpendicular directions
+  repair: GND rejected by pre-commit geometry validation: GND trace on F.Cu hits +5V pad 46.051,35.583
+  post-route: added 2 missing layer-transition via(s)
+  routing: 31 traces, 9 vias, 1 failed
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC...
+  DRC: 7 shorts, 4 unconnected, score=74.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (71.672,21.950)→(71.672,19.205) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (71.672,19.205)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,34.629)→(75.900,34.508) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,35.858)→(75.900,34.629) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (80.150,42.050)→(80.150,40.050) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop routing: 33 traces, 9 vias, 3 failed (5 track drops)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after short track drop...
+  DRC: 4 shorts, 7 unconnected, score=47.0
+  same-round short track drop accepted: score 74.0 -> 47.0
+  same-round direct unconnected patch: 2 endpoint-pair hints
+  direct-patch: /rl/K1_COM bridge track@71.6719,23.9500.B.Cu → track@75.9000,15.0000.B.Cu (9.90 mm, clearance 0.050)
+  direct-patch: /rl/K1_COM committed (components 2 -> 1, endpoints_joined=true, failed 3 -> 2, conflicts 0 -> 0)
+  direct-patch: /rl/K2_COM bridge track@75.9000,34.5084.B.Cu → track@80.1500,40.0500.B.Cu (6.98 mm, clearance 0.050)
+  direct-patch: /rl/K2_COM committed (components 3 -> 2, endpoints_joined=true, failed 2 -> 1, conflicts 0 -> 0)
+  direct-patch: committed 2 endpoint bridge(s)
+  direct unconnected patch routing: 35 traces, 9 vias, 1 failed (2 endpoint bridges)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after direct unconnected patch...
+  DRC: 7 shorts, 5 unconnected, score=75.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (71.672,21.950)→(71.672,20.520) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,15.000)→(75.900,14.375) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (71.672,20.520)→(75.900,16.250) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (75.900,34.508)→(75.900,33.875) from exact DRC short blockers=["/rl/K2_NC"]
+  short-track-drop: drop /rl/K2_COM trace on B.Cu seg (80.150,40.050)→(75.900,35.858) from exact DRC short blockers=["/rl/K2_NC"]
+  same-round direct unconnected patch short cleanup routing: 35 traces, 9 vias, 3 failed (0 vias, 5 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round direct unconnected patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round direct unconnected patch accepted: score 47.0 -> 16.0
+  same-round net-component patch pass 1: 6 net-level hint(s)
+  component-patch: /rl/K1_COM bridge track L1 → track L1 (0.62 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K1_COM committed (components 3 -> 2, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 36 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 3 shorts, 6 unconnected, score=36.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,14.375)→(75.900,13.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,16.250)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  same-round net-component patch short cleanup routing: 34 traces, 9 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch rejected for /rl/K1_COM candidate 1: score 16.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K1_COM bridge track L1 → track L1 (1.87 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K1_COM committed (components 3 -> 2, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 36 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 3 shorts, 6 unconnected, score=36.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,14.375)→(75.900,13.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,16.250)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  same-round net-component patch short cleanup routing: 34 traces, 9 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  same-round net-component patch rejected for /rl/K1_COM candidate 2: score 16.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  rerunning DRC after restoring original route...
+  DRC: 1 shorts, 6 unconnected, score=16.0
+  component-patch: /rl/K1_COM bridge pad L1 → track L1 (2.00 mm, clearance 0.050, 3 component(s))
+  component-patch: /rl/K1_COM committed (components 3 -> 2, failed 3 -> 3, conflicts 0 -> 0)
+  component-patch: committed 1 net-level bridge(s)
+  net-component patch routing: 36 traces, 9 vias, 3 failed (1 bridge)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after net-component patch for /rl/K1_COM...
+  DRC: 3 shorts, 6 unconnected, score=36.0
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,14.375)→(75.900,13.000) from exact DRC short blockers=["/rl/K1_NC"]
+  short-track-drop: drop /rl/K1_COM trace on B.Cu seg (75.900,16.250)→(75.900,15.000) from exact DRC short blockers=["/rl/K1_NC"]
+  same-round net-component patch short cleanup routing: 34 traces, 9 vias, 3 failed (0 vias, 2 tracks dropped)
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...
+  Finalizing /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb with /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/main.toml...
+    Step 1: Embedding footprints...
+    Embedded 21 footprints
+    Pads: 0 → 64
+    Step 2: Syncing pad nets...
+    Extracted 50 pin-to-net mappings from TOML
+    Net sync: 50 named, 14 synthetic, 9 nets added
+    Step 3: Adding copper zones...
+    Zones: 2 copper pours added
+  
+  Finalized: 64 pads, 2 zones, 29 nets
+  running DRC after same-round net-component patch short cleanup...
+  DRC: 2 shorts, 6 unconnected, score=26.0
+  same-round net-component patch rejected for /rl/K1_COM candidate 3: score 26.0 >= 16.0
+  exporting routed PCB to /mnt/MediaVolume/home/jadams/src/gitlab.daringbit.com/josh/kvm-board/hardware/design/relay4/relay4_r2.kicad_pcb...
+  finalizing routed PCB...

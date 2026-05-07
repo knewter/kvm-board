@@ -1,0 +1,17 @@
+{
+  "git_sha": "f160ca50",
+  "config": {
+    "rounds": 2,
+    "max_iters": 1200,
+    "seed": 42,
+    "design": "hardware/design/robocar/main.toml",
+    "output": "hardware/design/robocar/robocar.kicad_pcb"
+  },
+  "total_ms": 126897,
+  "best_round": 1,
+  "best_score": 0.0000,
+  "rounds": [
+    {"round": 0, "routes_ok": 53, "routes_failed": 4, "vias": 26, "score": 9.0000, "elapsed_ms": 75549, "drc": {"shorts": 0, "unconnected": 9, "other": 0, "violations": 9}, "stages": {"placement_ms": 43, "routing_ms": 26656, "drc_ms": 2221, "finalize_ms": 939, "extract_pads_ms": 41}},
+    {"round": 1, "routes_ok": 41, "routes_failed": 1, "vias": 26, "score": 0.0000, "elapsed_ms": 50997, "drc": {"shorts": 0, "unconnected": 0, "other": 0, "violations": 0}, "stages": {"placement_ms": 44, "routing_ms": 31782, "drc_ms": 1127, "finalize_ms": 613, "extract_pads_ms": 42}}
+  ]
+}

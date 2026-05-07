@@ -100,43 +100,27 @@ module connector(min_x, min_y, max_x, max_y, height) {
         cube([size_x, size_y, height], center=true);
 }
 
-module Cutout_TypeC_substract() {
-    width = 10;
-    length = 10;
-    height = 3.5;
-    translate([-length/2, 0, height/2])
-    rotate([0,90,0])
-        union() {
-            translate([0, -(width/2 - height/2), 0])
-                cylinder(length, height/2, height/2);
-            translate([0, (width/2 - height/2), 0])
-                cylinder(length, height/2, height/2);
-            translate([0, 0, length/2])
-                cube([height, width-height, length], center=true);
-        }
-}
-
 module pcb() {
     thickness = 1.6;
 
     color("#009900")
     difference() {
         linear_extrude(thickness) {
-            polygon(points = [[0.0,0.0], [102.7,0.0], [102.7,91.4], [0.0,91.4], [0.0,0.0]]);
+            polygon(points = [[0.0,0.0], [102.7,0.0], [102.7,91.2], [0.0,91.2], [0.0,0.0]]);
         }
-    translate([1.6, 1.6, -1])
-        cylinder(thickness+2, 1.6, 1.6);
-    translate([101.1, 1.6, -1])
-        cylinder(thickness+2, 1.6, 1.6);
-    translate([1.6, 89.8, -1])
+    translate([6, 6, -1])
+        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
+    translate([96.7, 6, -1])
+        cylinder(thickness+2, 1.5999999999999996, 1.5999999999999996);
+    translate([6, 85.2, -1])
         cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
-    translate([101.1, 89.8, -1])
+    translate([96.7, 85.2, -1])
         cylinder(thickness+2, 1.5999999999999943, 1.5999999999999943);
     }
 }
 
 module case_outline() {
-    polygon(points = [[-5.0,-5.0], [107.7,-5.0], [107.7,96.4], [-5.0,96.4]]);
+    polygon(points = [[-3.0,-3.0], [105.7,-3.0], [105.7,94.2], [-3.0,94.2]]);
 }
 
 module Insert_M3() {
@@ -148,7 +132,7 @@ module Insert_M3() {
 
 rotate([render == "lid" ? 180 : 0, 0, 0])
 scale([1, -1, 1])
-translate([-51.35, -45.7, 0]) {
+translate([-51.35, -45.6, 0]) {
     pcb_top = floor_height + standoff_height + pcb_thickness;
 
     difference() {
@@ -156,30 +140,35 @@ translate([-51.35, -45.7, 0]) {
             case_outline();
         }
 
-    // J10 Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal
-    translate([9.5, 88.7, pcb_top])
+    // J1 PinHeader_2x13_P2.54mm_Vertical PinHeader_2x13_P2.54mm_Vertical
+    translate([94.8525, 15.14, pcb_top])
     rotate([0, 0, 0])
-        #connector(-6.81,-3,6.81,13.9,2.7);
+        #connector(-1.77,-1.78,4.32,32.25,8.7);
+
+    // J10 Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal Hirose_FH12-15S-0.5SH_1x15-1MP_P0.50mm_Horizontal
+    translate([42.5185, 86.3, pcb_top])
+    rotate([0, 0, 0])
+        #connector(-6.81,-3,6.81,4.9,2.7);
+
+    // J2 PinHeader_2x13_P2.54mm_Vertical PinHeader_2x13_P2.54mm_Vertical
+    translate([56.8525, 15.14, pcb_top])
+    rotate([0, 0, 0])
+        #connector(-1.77,-1.78,4.32,32.25,8.7);
 
     // J5 PinHeader_2x05_P2.54mm_Vertical PinHeader_2x05_P2.54mm_Vertical
-    translate([45.5, 80.19, pcb_top])
+    translate([51.3435, 79.27, pcb_top])
     rotate([0, 0, 0])
-        #connector(-1.77,-1.77,4.32,20.93,8.7);
+        #connector(-1.77,-1.77,4.32,11.93,8.7);
 
     // J6 HDMI_A_Amphenol_10029449-x01xLF_Horizontal 
-    translate([9.5, 5.495, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-9.25,-6.45,9.25,14.0,6.2);
+    translate([21.3549, 4.995, pcb_top])
+    rotate([0, 0, -180])
+        #connector(-9.25,-6.45,9.25,5,6.2);
 
     // J8 USB_C_Receptacle_HRO_TYPE-C-31-M-12 
-    translate([45.5, 2.05, pcb_top])
-    rotate([0, 0, -180.0])
-        #connector(-5.32,-5.27,5.32,13.15,3.7);
-
-    // Substract: Hole to fit the plug of a Type-C connector
-    translate([45.5, -5.0, pcb_top])
-    rotate([0, 0, -270.0])
-        Cutout_TypeC_substract();
+    translate([21.0521, 4.15, pcb_top])
+    rotate([0, 0, -180])
+        #connector(-5.32,-5.27,5.32,4.15,3.7);
 
     }
 
@@ -189,21 +178,21 @@ translate([-51.35, -45.7, 0]) {
     }
 
     if (render == "all" || render == "case") {
-        // TC_MH1 [('M3', 3)]
-        translate([1.6, 1.6, floor_height])
-        mount(3.2, 8.0, standoff_height)
+        // MH1 [('M3', 3)]
+        translate([6, 6, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH2 [('M3', 3)]
-        translate([101.1, 1.6, floor_height])
-        mount(3.2, 8.0, standoff_height)
+        // MH2 [('M3', 3)]
+        translate([96.7, 6, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH3 [('M3', 3)]
-        translate([1.6, 89.8, floor_height])
-        mount(3.2, 8.0, standoff_height)
+        // MH3 [('M3', 3)]
+        translate([6, 85.2, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
-        // TC_MH4 [('M3', 3)]
-        translate([101.1, 89.8, floor_height])
-        mount(3.2, 8.0, standoff_height)
+        // MH4 [('M3', 3)]
+        translate([96.7, 85.2, floor_height])
+        mount(3.2, 5.2, standoff_height)
             Insert_M3();
     }
 }
