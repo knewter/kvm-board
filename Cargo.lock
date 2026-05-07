@@ -755,6 +755,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pcb-escape"
+version = "0.1.0"
+dependencies = [
+ "designgraph",
+ "ordered-float",
+ "pcb-placer-v2",
+ "pcb-world",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "pcb-pipeline"
 version = "0.1.0"
 dependencies = [

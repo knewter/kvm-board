@@ -14,7 +14,7 @@ pub mod solver;
 pub mod stage;
 
 // Re-exports added by later tasks:
-// pub use candidate::{CandidateCost, EscapeAllocation, EscapeCandidate, EscapeKind};
+pub use candidate::{CandidateCost, EscapeAllocation, EscapeCandidate, EscapeKind};
 // pub use classify::{classify_pad, PadClass, PadClassifier};
 // pub use diff_pair::{DiffPairDetector, DiffPairKind};
 // pub use generator::generate_candidates_for_pad;
