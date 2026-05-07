@@ -20,4 +20,4 @@ pub use diff_pair::DiffPairDetector;
 pub use generator::{generate_candidates_for_pad, GeneratorParams};
 pub use solver::greedy_allocate;
 pub use commit::commit_allocation;
-// pub use stage::Phase2EscapeStage;
+pub use stage::Phase2EscapeStage;
