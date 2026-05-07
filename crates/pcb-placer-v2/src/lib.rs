@@ -23,6 +23,6 @@ pub use ingest::{ingest_designgraph, IngestError};
 pub use cost::CostFn;
 pub use pcb_world::{NetId, RefDes};  // convenience re-exports for tests
 pub use optimizer::{NesterovOptimizer, OptimizerReport};
-// pub use legalize::legalize;
+pub use legalize::legalize;
 // pub use commit::commit_to_world;
 // pub use stage::Phase1PlaceStage;
