@@ -20,4 +20,4 @@ pub use maze::maze_route;
 pub use pathfinder::{pathfinder_route, NetPath, PathFinderConfig, PathFinderResult};
 pub use layer_assign::assign_layers;
 pub use commit::{commit_global_routes, CommitConfig};
-// pub use stage::Phase3GlobalRouteStage;
+pub use stage::Phase3GlobalRouteStage;
