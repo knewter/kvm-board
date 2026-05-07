@@ -118,6 +118,21 @@ pub fn load_design(path: &Path) -> Result<DesignGraph, LoadError> {
         }
     }
 
+    // Populate component.pins from nets.pins (reverse mapping).
+    // For each net, iterate its pins (in "ref.pad_name" format) and add to component.pins.
+    for net in &nets {
+        for pin_str in &net.pins {
+            // Parse "ref.pad_name" format: split on last dot.
+            if let Some(last_dot) = pin_str.rfind('.') {
+                let (comp_ref, pad_name) = pin_str.split_at(last_dot);
+                let pad_name = &pad_name[1..]; // skip the dot
+                if let Some(comp) = components.iter_mut().find(|c| c.ref_ == comp_ref) {
+                    comp.pins.insert(pad_name.to_string(), net.name.clone());
+                }
+            }
+        }
+    }
+
     Ok(DesignGraph {
         board,
         components,

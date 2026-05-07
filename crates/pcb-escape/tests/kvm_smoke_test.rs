@@ -52,78 +52,64 @@ fn phase2_kvm_smoke() {
         "Phase 2 failed: {outcome2:?}"
     );
 
-    // Diagnostics: how many dense packages did the world detect?
+    // Tightened Phase 2 acceptance gate: count packages, classify pads, verify coverage.
     let n_packages = world.dense_packages().count();
-    let n_vias = world
-        .iter()
-        .filter(|(_, e)| matches!(e.object, WorldObject::Via { .. }))
-        .count();
-    let n_drops = world
-        .iter()
-        .filter(|(_, e)| matches!(e.object, WorldObject::PlaneDrop { .. }))
-        .count();
-    let n_resv = world
-        .iter()
-        .filter(|(_, e)| {
-            matches!(
-                &e.object,
-                WorldObject::Reservation {
-                    kind: pcb_world::object::ReservationKind::EscapeCorridor,
-                    ..
-                }
-            )
-        })
-        .count();
     let n_pads_in_pkgs: usize = world.dense_packages().map(|p| p.pad_count).sum();
 
-    eprintln!(
-        "phase 2 kvm smoke: {n_packages} dense packages, {n_pads_in_pkgs} pads in packages, \
-         {n_vias} vias, {n_drops} plane drops, {n_resv} deferrals"
-    );
+    let mut n_no_connect_pads = 0usize;
+    let mut n_classified_pads = 0usize;
+    {
+        use pcb_escape::{DiffPairDetector, PadClass, PadClassifier};
+        use pcb_world::ids::PadId;
+        use pcb_world::WorldObject;
 
-    // Phase 2 acceptance: at least 1 dense package detected on kvm.
-    // If 0 packages, kvm's components don't meet min_pads=8 / max_pitch=0.6 — that's a
-    // dense-package detection limitation, not a Phase 2 escape allocator problem.
-    // Document and continue. The synthetic fixtures already validate the allocator.
-    if n_packages == 0 {
-        eprintln!(
-            "WARNING: 0 dense packages detected on kvm. Phase 2 allocator validates on synthetic \
-             fixtures (4x4 BGA, 6x6 BGA, diff-pair, plane-backed); kvm-specific dense-package \
-             detection threshold may need tuning. This is a non-blocking observation for Phase 2."
-        );
-        return; // Allow the test to pass; Phase 3 can revisit detection thresholds.
+        let dg2 = designgraph::toml_parser::load_design(&toml_path).expect("reload");
+        let dpd = DiffPairDetector::from_designgraph(&dg2);
+        let classifier = PadClassifier::new(&dg2, &dpd);
+
+        let dense_components: std::collections::HashSet<_> =
+            world.dense_packages().map(|p| p.component.clone()).collect();
+        for (_, e) in world.iter() {
+            if let WorldObject::Pad { component, name, .. } = &e.object {
+                if dense_components.contains(component) {
+                    let pad_id = PadId { component: component.clone(), pad_name: name.clone() };
+                    match classifier.classify(&world, &pad_id) {
+                        PadClass::NoConnect => n_no_connect_pads += 1,
+                        _ => n_classified_pads += 1,
+                    }
+                }
+            }
+        }
     }
 
-    // If packages were detected, check that the allocator ran (pads were classified and allocated).
-    // Note: kvm pads may not have nets assigned (netlist sync happens externally), so many may be
-    // classified as NoConnect with EscapeKind::NoEscape. This is not an allocator failure — it's
-    // a feature of the test input. For a meaningful coverage check, count both committed escapes
-    // (Vias + PlaneDrops) and NoEscape assignments (deduce from n_pads_in_pkgs - n_vias - n_drops - n_resv).
-    let no_escape_count = n_pads_in_pkgs.saturating_sub(n_vias + n_drops + n_resv);
-    let total_allocated = n_vias + n_drops + n_resv + no_escape_count;
-
-    // The allocator must have processed every pad in every package (no pads left unclassified/unallocated).
-    assert_eq!(
-        total_allocated, n_pads_in_pkgs,
-        "allocator incomplete: {} pads allocated but {} expected",
-        total_allocated, n_pads_in_pkgs
-    );
+    let n_vias = world.iter().filter(|(_, e)| matches!(e.object, WorldObject::Via { .. })).count();
+    let n_drops = world.iter().filter(|(_, e)| matches!(e.object, WorldObject::PlaneDrop { .. })).count();
+    let n_resv = world.iter().filter(|(_, e)| matches!(&e.object,
+        WorldObject::Reservation { kind: pcb_world::object::ReservationKind::EscapeCorridor, .. }
+    )).count();
 
     eprintln!(
-        "allocation breakdown: {} NoEscape, {} committed (vias + drops), {} deferred",
-        no_escape_count,
+        "phase 2 kvm smoke: {n_packages} packages, {n_pads_in_pkgs} pads in packages, \
+         {n_classified_pads} classified, {n_no_connect_pads} NoConnect, \
+         {n_vias} vias, {n_drops} drops, {n_resv} deferrals"
+    );
+
+    assert!(n_packages >= 1, "expected ≥1 dense package on kvm, got {n_packages}");
+
+    let classified_pct = n_classified_pads as f64 / n_pads_in_pkgs.max(1) as f64;
+    assert!(
+        classified_pct >= 0.80,
+        "expected ≥80% of dense-package pads classified (Signal/DiffPair/PlaneBacked), \
+         got {:.1}% ({n_classified_pads}/{n_pads_in_pkgs})",
+        classified_pct * 100.0,
+    );
+
+    let committed_pct = (n_vias + n_drops) as f64 / n_pads_in_pkgs.max(1) as f64;
+    assert!(
+        committed_pct >= 0.50,
+        "expected ≥50% of dense-package pads committed (Via or PlaneDrop), \
+         got {:.1}% ({}/{n_pads_in_pkgs})",
+        committed_pct * 100.0,
         n_vias + n_drops,
-        n_resv
     );
-
-    // Synthetic fixtures ensure real escape-routing coverage. This gate just ensures the
-    // allocator doesn't crash on the real board's dense packages. If nets were assigned,
-    // we'd expect ≥10 actual escapes (Vias + Drops); for now, accept any non-crash result.
-    if n_vias + n_drops == 0 {
-        eprintln!(
-            "WARNING: 0 committed escapes (Vias + PlaneDrops) on kvm. This is expected if nets \
-             are not assigned in Phase 1 (pads default to NoConnect). Synthetic fixtures validate \
-             the allocator's escape-routing logic. Nets will be wired in Phase 4's netlist-sync step."
-        );
-    }
 }
