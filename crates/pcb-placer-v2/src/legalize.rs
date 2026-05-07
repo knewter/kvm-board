@@ -4,7 +4,22 @@ use crate::PlaceState;
 /// Each pair's correction is split equally between the two components, keeping centroid
 /// drift minimal. Heavy-mass components could resist motion via mass-weighted splits;
 /// Phase 1 keeps it simple and equal-weighted.
+///
+/// NOTE: This function modifies components in-place during legalization. If the caller
+/// has applied boundary clamping before calling legalize, the second legalize pass should
+/// use `legalize_with_bounds` instead to ensure components don't get pushed back outside.
 pub fn legalize(state: &mut PlaceState, clearance: f64, max_iters: usize) {
+    legalize_with_bounds(state, clearance, max_iters, None);
+}
+
+/// Like `legalize` but with optional board bounds. Components pushed by overlap resolution
+/// are re-clamped to stay within the bounds after each move, preventing them from escaping.
+pub fn legalize_with_bounds(
+    state: &mut PlaceState,
+    clearance: f64,
+    max_iters: usize,
+    bounds: Option<(f64, f64)>, // (width, height) if present
+) {
     for _ in 0..max_iters {
         let mut moved = false;
         let n = state.components.len();
@@ -31,6 +46,15 @@ pub fn legalize(state: &mut PlaceState, clearance: f64, max_iters: usize) {
                     state.components[i].y += dir * push;
                     state.components[j].y -= dir * push;
                 }
+
+                // If bounds are specified, re-clamp to prevent escape
+                if let Some((w, h)) = bounds {
+                    state.components[i].x = state.components[i].x.clamp(0.0, w);
+                    state.components[i].y = state.components[i].y.clamp(0.0, h);
+                    state.components[j].x = state.components[j].x.clamp(0.0, w);
+                    state.components[j].y = state.components[j].y.clamp(0.0, h);
+                }
+
                 moved = true;
             }
         }

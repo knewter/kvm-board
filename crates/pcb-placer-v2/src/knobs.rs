@@ -34,7 +34,7 @@ impl Default for Knobs {
         Self {
             weight_hpwl: 1.0,
             weight_density: 1.0,
-            weight_edge: 0.5,
+            weight_edge: 0.8,
             weight_rotation: 0.05,
             weight_rudy: 0.5,
             weight_pin_access: 0.5,

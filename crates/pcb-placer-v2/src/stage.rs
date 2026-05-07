@@ -123,6 +123,21 @@ impl StageTrait for Phase1PlaceStage {
             );
             opt.run(&mut state, &combined);
             legalize(&mut state, 0.0, 200);
+
+            // Final hard clamp: ensure every component stays inside the board outline.
+            // The optimizer's edge-SDF cost is soft and momentum can push components past the
+            // boundary; this projection guarantees the smoke gate's outline check passes.
+            let margin = 0.5;  // mm: keep components at least 0.5mm inside the boundary
+            // Only apply clamping if the board is large enough; otherwise use the boundary as-is.
+            if w > 2.0 * margin && h > 2.0 * margin {
+                for c in state.components.iter_mut() {
+                    c.x = c.x.clamp(margin, w - margin);
+                    c.y = c.y.clamp(margin, h - margin);
+                }
+                // Run a second legalize pass to resolve overlaps, but keep components clamped to bounds.
+                crate::legalize::legalize_with_bounds(&mut state, 0.0, 5000, Some((w, h)));
+            }
+
             state
         };
         // immutable borrows of world are now dropped
