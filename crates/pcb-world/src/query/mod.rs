@@ -1,1 +1,3 @@
-// Phase 0: scaffold
+pub mod segment;
+
+pub use segment::{query_segment, SegmentHit};
