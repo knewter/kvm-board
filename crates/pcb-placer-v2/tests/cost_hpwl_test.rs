@@ -38,9 +38,11 @@ fn hpwl_gradient_pulls_components_together() {
     let s = two_component_net(0.0, 5.0);
     let cost = HpwlCost::new(4.0);
     let g = cost.gradient(&s);
-    // Component 0 (left) should be pulled +x; component 1 (right) pulled −x.
-    assert!(g[0].dx > 0.0);
-    assert!(g[1].dx < 0.0);
+    // Standard convention: gradient is ∂HPWL/∂x. For left component (x=0), increasing x
+    // decreases HPWL → ∂HPWL/∂x < 0. Optimizer descends via x -= lr * grad, which moves
+    // the left component +x (toward the right one). Correct convergence.
+    assert!(g[0].dx < 0.0, "left component gradient should be negative, got {}", g[0].dx);
+    assert!(g[1].dx > 0.0, "right component gradient should be positive, got {}", g[1].dx);
     // No y-gradient when pins are at same y.
     assert!(g[0].dy.abs() < 1e-3);
 }

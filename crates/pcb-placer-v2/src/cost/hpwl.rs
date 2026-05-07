@@ -44,11 +44,12 @@ impl CostFn for HpwlCost {
             let wmin_y = soft_weights(&ys.iter().map(|y| -y).collect::<Vec<_>>(), self.beta);
 
             for (i, pin) in pins.iter().enumerate() {
-                // For minimizing HPWL: gradient = −∂HPWL/∂x = softmax(-x) − softmax(x)
-                // This points in the direction to reduce HPWL (pulls components together).
-                // wmin_x = softmax(-x), so we want wmin_x[i] - wmax_x[i]
-                let dwx = wmin_x[i] - wmax_x[i];
-                let dwy = wmin_y[i] - wmax_y[i];
+                // Standard gradient convention: return ∂HPWL/∂x directly.
+                // HPWL = max(x) - min(x). For left component: ∂HPWL/∂x = -1 (negative).
+                // Optimizer does x -= lr * grad, so negative gradient moves left component right.
+                // ∂softmax(x)/∂x_i - ∂softmin(x)/∂x_i = softmax(x) - softmax(-x)
+                let dwx = wmax_x[i] - wmin_x[i];
+                let dwy = wmax_y[i] - wmin_y[i];
 
                 // Pin world position is (cx + R(θ)·pad_off).x. Chain rule:
                 //   ∂(pin.x)/∂cx = 1
