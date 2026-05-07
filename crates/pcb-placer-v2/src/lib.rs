@@ -20,6 +20,8 @@ pub use knobs::Knobs;
 pub use state::{ComponentState, PadOffset, PinRef, PlaceState};
 pub use footprint::{FootprintDatabase, FootprintInfo, FootprintLoadError, KicadModFootprintDb, SyntheticFootprintDb};
 pub use ingest::{ingest_designgraph, IngestError};
+pub use cost::CostFn;
+pub use pcb_world::{NetId, RefDes};  // convenience re-exports for tests
 // pub use optimizer::{NesterovOptimizer, OptimizerReport};
 // pub use legalize::legalize;
 // pub use commit::commit_to_world;
