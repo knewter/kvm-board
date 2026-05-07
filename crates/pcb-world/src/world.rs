@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::arena::{Arena, ArenaEntry};
+use crate::dense_package::DensePackage;
 use crate::gcell::GCellGrid;
 use crate::ids::{GCellCoord, ObjectId};
 use crate::meta::{CommitState, Owner, Stage};
@@ -18,6 +19,7 @@ pub struct SpatialWorld {
     snapshots: Vec<(Snapshot, Arena)>,
     pub(crate) board_edge: BoardEdgePolygon,
     pub(crate) gcell_grid: GCellGrid,
+    pub(crate) dense_packages: Vec<DensePackage>,
 }
 
 impl SpatialWorld {
@@ -103,4 +105,87 @@ impl SpatialWorld {
     pub fn gcell_bump_history(&mut self, c: GCellCoord, amount: f64) {
         self.gcell_grid.bump_history(c, amount);
     }
+
+    pub fn detect_dense_packages(&mut self, min_pads: usize, max_pitch_mm: f64) {
+        use std::collections::BTreeMap;
+        let mut pads_by_comp: BTreeMap<crate::RefDes, Vec<crate::object::Point>> = BTreeMap::new();
+        for (_id, entry) in self.iter() {
+            if let crate::WorldObject::Pad { component, .. } = &entry.object {
+                // Phase 0 stub: pad world position approximated by component origin.
+                // Phase 1 placer will commit real pad coordinates.
+                pads_by_comp.entry(component.clone()).or_default().push((0.0, 0.0));
+            }
+        }
+        let mut next = 0u32;
+        let mut out = Vec::new();
+        for (component, pads) in pads_by_comp {
+            if pads.len() < min_pads {
+                continue;
+            }
+            let pitch = estimate_pitch(&pads);
+            if pitch > max_pitch_mm {
+                continue;
+            }
+            let bbox = bbox_of(&pads);
+            out.push(DensePackage {
+                id: crate::ids::PkgId(next),
+                component,
+                pad_count: pads.len(),
+                min_pitch_mm: pitch,
+                bbox,
+            });
+            next += 1;
+        }
+        self.dense_packages = out;
+    }
+
+    pub fn dense_packages(&self) -> impl Iterator<Item = &DensePackage> {
+        self.dense_packages.iter()
+    }
+
+    pub fn dense_package(&self, id: crate::ids::PkgId) -> Option<&DensePackage> {
+        self.dense_packages.iter().find(|p| p.id == id)
+    }
+}
+
+fn estimate_pitch(pads: &[crate::object::Point]) -> f64 {
+    let mut min = f64::INFINITY;
+    for i in 0..pads.len() {
+        for j in (i + 1)..pads.len() {
+            let d = ((pads[i].0 - pads[j].0).powi(2) + (pads[i].1 - pads[j].1).powi(2)).sqrt();
+            if d > 0.0 && d < min {
+                min = d;
+            }
+        }
+    }
+    if min.is_finite() {
+        min
+    } else {
+        0.5
+    }
+}
+
+fn bbox_of(pads: &[crate::object::Point]) -> ((f64, f64), (f64, f64)) {
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for &(x, y) in pads {
+        if x < min_x {
+            min_x = x;
+        }
+        if y < min_y {
+            min_y = y;
+        }
+        if x > max_x {
+            max_x = x;
+        }
+        if y > max_y {
+            max_y = y;
+        }
+    }
+    if !min_x.is_finite() {
+        return ((0.0, 0.0), (0.0, 0.0));
+    }
+    ((min_x, min_y), (max_x, max_y))
 }

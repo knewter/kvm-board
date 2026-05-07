@@ -1,6 +1,6 @@
-use pcb_world::query::{query_edge_slack, query_edge_sdf, query_gcell, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
+use pcb_world::query::{query_dense_package, query_edge_slack, query_edge_sdf, query_gcell, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
 use pcb_world::{
-    CommitState, GCellCoord, GCellState, NetId, Owner, PadId, PadShape, RefDes, SegmentId, SpatialWorld, Stage, WorldObject,
+    CommitState, DensePackage, EscapeState, GCellCoord, GCellState, NetId, Owner, PadId, PadShape, PkgId, RefDes, SegmentId, SpatialWorld, Stage, WorldObject,
 };
 
 #[test]
@@ -178,4 +178,50 @@ fn gcell_demand_and_history_track() {
     assert_eq!(s.demand, 2);
     assert!((s.history - 0.5).abs() < 1e-9);
     assert!(s.capacity > 0);
+}
+
+#[test]
+fn dense_package_detected_by_pad_pitch_and_count() {
+    let mut world = SpatialWorld::new();
+    let comp = RefDes::from_str("U5");
+    for r in 0..4 {
+        for c in 0..4 {
+            world.insert(
+                WorldObject::Pad {
+                    component: comp.clone(),
+                    name: format!("{}{}", (b'A' + r) as char, c + 1),
+                    net: Some(NetId::from_str(&format!("N{r}{c}"))),
+                    layer_set: vec!["F.Cu".to_string()],
+                    shape: PadShape::Round { d: 0.25 },
+                    plane_drop_layer: None,
+                },
+                Owner::Component(comp.clone()),
+                Stage::Place,
+                CommitState::Committed,
+            );
+        }
+    }
+    world.insert(
+        WorldObject::Component {
+            ref_des: comp.clone(),
+            footprint_id: "BGA-16-0.5mm".to_string(),
+            pos: (0.0, 0.0),
+            rotation_rad: 0.0,
+            layer: "F.Cu".to_string(),
+            courtyard: vec![],
+            pads: vec![],
+        },
+        Owner::Component(comp.clone()),
+        Stage::Place,
+        CommitState::Committed,
+    );
+
+    world.detect_dense_packages(8, 0.6);
+
+    let packages: Vec<&DensePackage> = world.dense_packages().collect();
+    assert_eq!(packages.len(), 1);
+    let pkg_id: PkgId = packages[0].id;
+    let state: EscapeState = query_dense_package(&world, pkg_id).unwrap();
+    assert_eq!(state.pkg_id, pkg_id);
+    assert!(state.pad_count >= 8);
 }

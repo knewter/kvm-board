@@ -18,6 +18,7 @@ pub mod world;
 
 // Re-exports added by later tasks:
 pub use arena::{Arena, ArenaEntry};
+pub use dense_package::{DensePackage, EscapeState};
 pub use gcell::{GCellGrid, GCellState};
 pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
 pub use meta::{CommitState, Owner, Stage};
