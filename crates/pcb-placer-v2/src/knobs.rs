@@ -1,1 +1,51 @@
-// Phase 1: scaffold; populated by later tasks.
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Knobs {
+    // Cost weights — Phase 1 layered routability signal.
+    pub weight_hpwl: f64,
+    pub weight_density: f64,
+    pub weight_edge: f64,
+    pub weight_rotation: f64,
+    pub weight_rudy: f64,
+    pub weight_pin_access: f64,
+
+    // Optimizer parameters.
+    pub seed: u64,
+    pub max_iters: usize,
+    pub initial_lr: f64,
+    pub nesterov_momentum: f64,
+
+    // Density / RUDY discretization.
+    pub gcell_pitch_mm: f64,
+    pub target_overflow: f64,
+
+    // Pin-access cost: minimum number of feasible escape directions per dense-package pad
+    // before this term contributes nonzero cost.
+    pub pin_access_min_required: u8,
+
+    // Cost-term ramp schedule. Cost terms scale linearly from `cold` to `hot` over
+    // `ramp_iters` iterations; afterwards stay at `hot`.
+    pub ramp_iters: usize,
+}
+
+impl Default for Knobs {
+    fn default() -> Self {
+        Self {
+            weight_hpwl: 1.0,
+            weight_density: 1.0,
+            weight_edge: 0.5,
+            weight_rotation: 0.05,
+            weight_rudy: 0.5,
+            weight_pin_access: 0.5,
+            seed: 42,
+            max_iters: 2000,
+            initial_lr: 0.05,
+            nesterov_momentum: 0.9,
+            gcell_pitch_mm: 1.0,
+            target_overflow: 0.1,
+            pin_access_min_required: 2,
+            ramp_iters: 200,
+        }
+    }
+}

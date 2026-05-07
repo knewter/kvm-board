@@ -86,3 +86,23 @@ fn pin_ref_is_resolvable_via_state() {
     assert!((x - 1.0).abs() < 1e-9);
     assert!(y.abs() < 1e-9);
 }
+
+use pcb_placer_v2::Knobs;
+
+#[test]
+fn knobs_default_is_well_formed() {
+    let k = Knobs::default();
+    assert!(k.weight_hpwl > 0.0);
+    assert!(k.weight_density > 0.0);
+    assert!(k.weight_edge > 0.0);
+    assert!(k.max_iters > 0);
+    assert!(k.target_overflow > 0.0 && k.target_overflow < 1.0);
+}
+
+#[test]
+fn knobs_round_trips_serde() {
+    let k = Knobs::default();
+    let s = serde_json::to_string(&k).unwrap();
+    let back: Knobs = serde_json::from_str(&s).unwrap();
+    assert_eq!(k, back);
+}
