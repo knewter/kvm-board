@@ -60,3 +60,225 @@ impl FootprintDatabase for SyntheticFootprintDb {
         self.map.get(footprint_id)
     }
 }
+
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, thiserror::Error)]
+pub enum FootprintLoadError {
+    #[error("io error reading {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("parse error in {path}: {message}")]
+    Parse { path: PathBuf, message: String },
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct KicadModFootprintDb {
+    map: FxHashMap<String, FootprintInfo>,
+}
+
+impl KicadModFootprintDb {
+    pub fn from_pretty_dirs(dirs: &[impl AsRef<Path>]) -> Result<Self, FootprintLoadError> {
+        let mut db = Self::default();
+        for d in dirs {
+            db.load_pretty_dir(d.as_ref())?;
+        }
+        Ok(db)
+    }
+
+    fn load_pretty_dir(&mut self, dir: &Path) -> Result<(), FootprintLoadError> {
+        let lib_name = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|s| s.trim_end_matches(".pretty").to_string())
+            .unwrap_or_else(|| "lib".to_string());
+        let entries = std::fs::read_dir(dir).map_err(|e| FootprintLoadError::Io {
+            path: dir.to_path_buf(),
+            source: e,
+        })?;
+        for entry in entries {
+            let entry = entry.map_err(|e| FootprintLoadError::Io {
+                path: dir.to_path_buf(),
+                source: e,
+            })?;
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("kicad_mod") {
+                continue;
+            }
+            let footprint_name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
+            let id = format!("{}:{}", lib_name, footprint_name);
+            let text = std::fs::read_to_string(&path).map_err(|e| FootprintLoadError::Io {
+                path: path.clone(),
+                source: e,
+            })?;
+            let info = parse_kicad_mod(&text).map_err(|m| FootprintLoadError::Parse {
+                path: path.clone(),
+                message: m,
+            })?;
+            self.map.insert(id, info);
+        }
+        Ok(())
+    }
+}
+
+impl FootprintDatabase for KicadModFootprintDb {
+    fn lookup(&self, footprint_id: &str) -> Option<&FootprintInfo> {
+        self.map.get(footprint_id)
+    }
+}
+
+/// Minimal s-expression parser sufficient for extracting pads and CrtYd lines from a
+/// .kicad_mod file. Not a full KiCad parser; rejects malformed input by returning
+/// the partial result we managed to scrape, which is fine for Phase 1 — KiCad's own
+/// libraries are well-formed by construction.
+fn parse_kicad_mod(text: &str) -> Result<FootprintInfo, String> {
+    let mut pad_offsets: Vec<PadOffset> = Vec::new();
+    let mut courtyard_lines: Vec<((f64, f64), (f64, f64))> = Vec::new();
+
+    let mut chars = text.chars().peekable();
+    let mut depth: i32 = 0;
+    let mut atom_buf = String::new();
+    let mut atoms_this_block: Vec<String> = Vec::new();
+
+    // Walk tokens, tracking parenthesis depth. At depth=2 (inside a top-level form like
+    // `(pad ...)` or `(fp_line ...)`), accumulate atoms; on close-paren, dispatch.
+    while let Some(c) = chars.next() {
+        match c {
+            '(' => {
+                depth += 1;
+                if depth == 2 {
+                    atoms_this_block.clear();
+                }
+            }
+            ')' => {
+                if !atom_buf.is_empty() {
+                    atoms_this_block.push(std::mem::take(&mut atom_buf));
+                }
+                if depth == 2 && !atoms_this_block.is_empty() {
+                    let head = atoms_this_block[0].as_str();
+                    if head == "pad" {
+                        if let Some(p) = extract_pad_offset(&atoms_this_block) {
+                            pad_offsets.push(p);
+                        }
+                    } else if head == "fp_line" {
+                        if let Some(seg) = extract_fp_line_on_crtyd(&atoms_this_block) {
+                            courtyard_lines.push(seg);
+                        }
+                    }
+                }
+                depth -= 1;
+            }
+            c if c.is_whitespace() => {
+                if !atom_buf.is_empty() {
+                    atoms_this_block.push(std::mem::take(&mut atom_buf));
+                }
+            }
+            '"' => {
+                // String token: take until matching quote.
+                let mut s = String::new();
+                while let Some(&n) = chars.peek() {
+                    chars.next();
+                    if n == '"' {
+                        break;
+                    }
+                    s.push(n);
+                }
+                atoms_this_block.push(s);
+            }
+            _ => atom_buf.push(c),
+        }
+    }
+
+    let courtyard = courtyard_polyline_from_lines(courtyard_lines);
+    Ok(FootprintInfo {
+        pad_offsets,
+        courtyard,
+    })
+}
+
+fn extract_pad_offset(atoms: &[String]) -> Option<PadOffset> {
+    // atoms looks like ["pad", "<num>", "smd"|"thru_hole"|..., "rect"|..., "at", "<x>", "<y>", maybe rot, ...]
+    let name = atoms.get(1)?.clone();
+    let mut i = 0;
+    while i + 2 < atoms.len() {
+        if atoms[i] == "at" {
+            let x: f64 = atoms.get(i + 1)?.parse().ok()?;
+            let y: f64 = atoms.get(i + 2)?.parse().ok()?;
+            return Some(PadOffset { name, dx: x, dy: y });
+        }
+        i += 1;
+    }
+    None
+}
+
+fn extract_fp_line_on_crtyd(atoms: &[String]) -> Option<((f64, f64), (f64, f64))> {
+    // Look for "(layer \"...CrtYd\")" — represented in our atom stream as adjacent
+    // "layer" + a layer-name string.
+    let mut on_crtyd = false;
+    let mut start: Option<(f64, f64)> = None;
+    let mut end: Option<(f64, f64)> = None;
+    let mut i = 0;
+    while i < atoms.len() {
+        match atoms[i].as_str() {
+            "layer" if i + 1 < atoms.len() => {
+                if atoms[i + 1].ends_with(".CrtYd") {
+                    on_crtyd = true;
+                }
+            }
+            "start" if i + 2 < atoms.len() => {
+                let x: f64 = atoms[i + 1].parse().ok()?;
+                let y: f64 = atoms[i + 2].parse().ok()?;
+                start = Some((x, y));
+            }
+            "end" if i + 2 < atoms.len() => {
+                let x: f64 = atoms[i + 1].parse().ok()?;
+                let y: f64 = atoms[i + 2].parse().ok()?;
+                end = Some((x, y));
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if on_crtyd {
+        Some((start?, end?))
+    } else {
+        None
+    }
+}
+
+/// Best-effort: chain segment endpoints into a closed polyline. Returns the chained
+/// vertices in encounter order; if segments don't form a closed loop, returns whatever
+/// vertices were collected (callers tolerate rough courtyards).
+fn courtyard_polyline_from_lines(
+    lines: Vec<((f64, f64), (f64, f64))>,
+) -> Vec<(f64, f64)> {
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    out.push(lines[0].0);
+    out.push(lines[0].1);
+    let mut remaining: Vec<((f64, f64), (f64, f64))> = lines.into_iter().skip(1).collect();
+    while !remaining.is_empty() {
+        let last = *out.last().unwrap();
+        let pos = remaining.iter().position(|s| pts_close(s.0, last) || pts_close(s.1, last));
+        let Some(p) = pos else { break };
+        let seg = remaining.remove(p);
+        let next = if pts_close(seg.0, last) { seg.1 } else { seg.0 };
+        if !pts_close(next, *out.first().unwrap()) {
+            out.push(next);
+        }
+    }
+    out
+}
+
+fn pts_close(a: (f64, f64), b: (f64, f64)) -> bool {
+    (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6
+}
