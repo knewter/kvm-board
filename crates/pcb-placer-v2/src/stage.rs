@@ -3,6 +3,8 @@ use pcb_world::{StageTrait, StageOutcome, SpatialWorld};
 
 use crate::cost::density::DensityCost;
 use crate::cost::edge_sdf::EdgeSdfCost;
+use crate::cost::failure_heatmap::FailureHeatmapCost;
+use crate::cost::global_route::GlobalRouteOverflowCost;
 use crate::cost::hpwl::HpwlCost;
 use crate::cost::pin_access::PinAccessCost;
 use crate::cost::rotation::RotationCost;
@@ -92,13 +94,15 @@ impl StageTrait for Phase1PlaceStage {
 
         // Run optimizer in a scoped block so immutable borrows of `world` end before commit.
         let final_state = {
-            // Combined cost: HPWL + Density + EdgeSDF + Rotation + RUDY + PinAccess
+            // Combined cost: HPWL + Density + EdgeSDF + Rotation + RUDY + PinAccess + GlobalRoute + FailureHeatmap
             let hpwl = HpwlCost::new(4.0);
             let density = DensityCost::new(bbox.0, bbox.1, self.knobs.gcell_pitch_mm, self.knobs.target_overflow);
             let edge = EdgeSdfCost::new(world);
             let rotation = RotationCost::new();
             let rudy = RudyCost::new(bbox.0, bbox.1, self.knobs.gcell_pitch_mm, 1.0);
             let pin_access = PinAccessCost::new(world, self.knobs.pin_access_min_required);
+            let global_route = GlobalRouteOverflowCost::new(world);
+            let failure_heatmap = FailureHeatmapCost::new(world);
 
             let combined = WeightedSumScoped {
                 hpwl,
@@ -107,6 +111,8 @@ impl StageTrait for Phase1PlaceStage {
                 rotation,
                 rudy,
                 pin_access,
+                global_route,
+                failure_heatmap,
                 weights: (
                     self.knobs.weight_hpwl,
                     self.knobs.weight_density,
@@ -114,6 +120,8 @@ impl StageTrait for Phase1PlaceStage {
                     self.knobs.weight_rotation,
                     self.knobs.weight_rudy,
                     self.knobs.weight_pin_access,
+                    self.knobs.weight_gr,
+                    self.knobs.weight_heat,
                 ),
             };
 
@@ -185,7 +193,9 @@ pub struct WeightedSumScoped<'w> {
     rotation: RotationCost,
     rudy: RudyCost,
     pin_access: PinAccessCost<'w>,
-    weights: (f64, f64, f64, f64, f64, f64),
+    global_route: GlobalRouteOverflowCost<'w>,
+    failure_heatmap: FailureHeatmapCost<'w>,
+    weights: (f64, f64, f64, f64, f64, f64, f64, f64),
 }
 
 impl<'w> CostFn for WeightedSumScoped<'w> {
@@ -196,6 +206,8 @@ impl<'w> CostFn for WeightedSumScoped<'w> {
             + self.rotation.energy(state) * self.weights.3
             + self.rudy.energy(state) * self.weights.4
             + self.pin_access.energy(state) * self.weights.5
+            + self.global_route.energy(state) * self.weights.6
+            + self.failure_heatmap.energy(state) * self.weights.7
     }
 
     fn gradient(&self, state: &PlaceState) -> crate::cost::GradientVec {
@@ -219,6 +231,12 @@ impl<'w> CostFn for WeightedSumScoped<'w> {
 
         let g6 = self.pin_access.gradient(state);
         acc.add_assign_scaled(&g6, self.weights.5);
+
+        let g7 = self.global_route.gradient(state);
+        acc.add_assign_scaled(&g7, self.weights.6);
+
+        let g8 = self.failure_heatmap.gradient(state);
+        acc.add_assign_scaled(&g8, self.weights.7);
 
         acc
     }

@@ -10,6 +10,10 @@ pub struct Knobs {
     pub weight_rudy: f64,
     pub weight_pin_access: f64,
 
+    // Phase 3 global router feedback costs (default 0.0, inert in Phase 1 mode).
+    pub weight_gr: f64,
+    pub weight_heat: f64,
+
     // Optimizer parameters.
     pub seed: u64,
     pub max_iters: usize,
@@ -38,6 +42,8 @@ impl Default for Knobs {
             weight_rotation: 0.05,
             weight_rudy: 0.5,
             weight_pin_access: 0.5,
+            weight_gr: 0.0,
+            weight_heat: 0.0,
             seed: 42,
             max_iters: 2000,
             initial_lr: 0.05,
