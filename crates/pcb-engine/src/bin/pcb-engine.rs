@@ -47,7 +47,7 @@ fn main() {
         knobs.seed = seed;
 
         let mut world = SpatialWorld::new();
-        // TODO: load board outline from dg.board into world.set_board_edge().
+        // Board outline is set by Phase1PlaceStage::run from DesignGraph dimensions.
         let stage: Box<dyn Stage> = Box::new(Phase1PlaceStage::new(dg, fp_db, knobs));
         let mut orch = Orchestrator::new();
         orch.add_stage(stage);

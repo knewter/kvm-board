@@ -37,6 +37,22 @@ impl StageTrait for Phase1PlaceStage {
     }
 
     fn run(&mut self, world: &mut SpatialWorld) -> StageOutcome {
+        // Set board edge from DesignGraph dimensions before any cost-evaluation code.
+        use geo_types::{Coord, LineString, Polygon};
+        let w = self.designgraph.board.width;
+        let h = self.designgraph.board.height;
+        let outline = Polygon::new(
+            LineString(vec![
+                Coord { x: 0.0, y: 0.0 },
+                Coord { x: w, y: 0.0 },
+                Coord { x: w, y: h },
+                Coord { x: 0.0, y: h },
+                Coord { x: 0.0, y: 0.0 },
+            ]),
+            vec![],
+        );
+        world.set_board_edge(outline);
+
         let mut state = match ingest_designgraph(&self.designgraph, &*self.footprint_db) {
             Ok(s) => s,
             Err(e) => return StageOutcome::HardFailure(format!("ingest failed: {e}")),
