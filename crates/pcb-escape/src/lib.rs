@@ -17,7 +17,7 @@ pub mod stage;
 pub use candidate::{CandidateCost, EscapeAllocation, EscapeCandidate, EscapeKind};
 pub use classify::{PadClass, PadClassifier};
 pub use diff_pair::DiffPairDetector;
-// pub use generator::generate_candidates_for_pad;
+pub use generator::{generate_candidates_for_pad, GeneratorParams};
 // pub use solver::greedy_allocate;
 // pub use commit::commit_allocation;
 // pub use stage::Phase2EscapeStage;
