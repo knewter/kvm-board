@@ -1,0 +1,20 @@
+[package]
+name = "pcb-placer-v2"
+version = "0.1.0"
+edition = "2021"
+description = "Routability-aware analytical placer for the unified PCB engine"
+
+[dependencies]
+pcb-world = { path = "../pcb-world" }
+designgraph = { path = "../designgraph" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+rustc-hash = "2"
+ordered-float = "4"
+geo = "0.28"
+geo-types = "0.7"
+nalgebra = "0.33"
+
+[dev-dependencies]
+tempfile = "3"
