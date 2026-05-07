@@ -1,15 +1,23 @@
 use geo_types::{Coord, LineString, Polygon};
 use pcb_world::{
-    ids::{NetId, PkgId},
+    ids::{NetId, PadId, PkgId},
     object::{ReservationKind, WorldObject},
     CommitState, Owner, SpatialWorld, Stage,
 };
 
 use crate::candidate::{EscapeAllocation, EscapeKind};
 
+/// Check if a pad already has a via in the world (idempotency guard for round loops).
+fn pad_already_has_via(world: &SpatialWorld, pad_id: &PadId) -> bool {
+    world.iter().any(|(_, e)| {
+        matches!(&e.object,
+            WorldObject::Via { drilled_pad: Some(p), .. } if p == pad_id)
+    })
+}
+
 /// Look up the pad's world position by finding the matching Pad's owning Component
 /// and returning the Component's position.
-fn pad_world_pos(world: &SpatialWorld, pad_id: &pcb_world::ids::PadId) -> (f64, f64) {
+fn pad_world_pos(world: &SpatialWorld, pad_id: &PadId) -> (f64, f64) {
     for (_, e) in world.iter() {
         if let WorldObject::Component { ref_des, pos, .. } = &e.object {
             if ref_des == &pad_id.component {
@@ -21,7 +29,7 @@ fn pad_world_pos(world: &SpatialWorld, pad_id: &pcb_world::ids::PadId) -> (f64, 
 }
 
 /// Look up the pad's net, returning either the pad's assigned net or a sentinel "/no-net".
-fn pad_net(world: &SpatialWorld, pad_id: &pcb_world::ids::PadId) -> NetId {
+fn pad_net(world: &SpatialWorld, pad_id: &PadId) -> NetId {
     for (_, e) in world.iter() {
         if let WorldObject::Pad {
             component,
@@ -61,6 +69,21 @@ pub fn commit_allocation(
     pkg_id: PkgId,
     allocation: &EscapeAllocation,
 ) {
+    // Deduplicate: remove any existing Phase 2 objects for this package to ensure idempotency
+    // across multiple rounds in the orchestrator round loop.
+    let ids_to_remove: Vec<_> = world
+        .iter()
+        .filter(|(_, e)| {
+            matches!(e.source, Stage::Escape)
+                && matches!(e.owner, Owner::DensePackage(pid) if pid == pkg_id)
+        })
+        .map(|(id, _)| id)
+        .collect();
+
+    for id in ids_to_remove {
+        world.remove(id);
+    }
+
     for (pad_id, candidate) in allocation.iter() {
         let net = pad_net(world, pad_id);
         let pad_world_pos_val = pad_world_pos(world, pad_id);
