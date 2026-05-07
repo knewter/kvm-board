@@ -2,8 +2,48 @@ use std::path::PathBuf;
 
 use designgraph::toml_parser::load_design;
 use pcb_engine::{kicad_export::export_to_kicad_pcb, Orchestrator, Stage};
-use pcb_placer_v2::{KicadModFootprintDb, Knobs, Phase1PlaceStage};
+use pcb_placer_v2::{KicadModFootprintDb, Knobs, Phase1PlaceStage, SyntheticFootprintDb};
 use pcb_world::SpatialWorld;
+
+fn default_footprint_search_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+
+    // System KiCad footprints
+    let sys = PathBuf::from("/usr/share/kicad/footprints");
+    if sys.exists() {
+        dirs.push(sys);
+    }
+
+    // User-local KiCad footprints
+    if let Some(home) = std::env::var_os("HOME") {
+        let user = PathBuf::from(home).join(".local/share/kicad/footprints");
+        if user.exists() {
+            dirs.push(user);
+        }
+    }
+
+    // Flatpak runtime fallback
+    if let Ok(home) = std::env::var("HOME") {
+        let flatpak_stable = PathBuf::from(format!(
+            "{}/.local/share/flatpak/runtime/org.kicad.KiCad.Library.Footprints/x86_64/stable",
+            home
+        ));
+        if flatpak_stable.exists() {
+            // Find the latest version directory and append /files/footprints.
+            if let Ok(entries) = std::fs::read_dir(&flatpak_stable) {
+                for entry in entries.flatten() {
+                    let p = entry.path().join("files/footprints");
+                    if p.exists() {
+                        dirs.push(p);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    dirs
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,11 +76,20 @@ fn main() {
         std::fs::create_dir_all(out_path.parent().unwrap()).expect("mkdir out");
 
         let dg = load_design(&design_path).expect("read design TOML");
-        let fp_db: Box<dyn pcb_placer_v2::FootprintDatabase> = if footprint_dirs.is_empty() {
-            // Fall back to a synthetic db; integration test supplies fixtures.
-            Box::new(pcb_placer_v2::SyntheticFootprintDb::with_fixtures())
+
+        // Use default search dirs if none provided via --footprint-dir
+        let footprint_dirs = if footprint_dirs.is_empty() {
+            default_footprint_search_dirs()
         } else {
-            Box::new(KicadModFootprintDb::from_pretty_dirs(&footprint_dirs).expect("load footprints"))
+            footprint_dirs
+        };
+
+        let fp_db: Box<dyn pcb_placer_v2::FootprintDatabase> = if footprint_dirs.is_empty() {
+            eprintln!("warning: no footprint dirs found; falling back to SyntheticFootprintDb");
+            Box::new(SyntheticFootprintDb::with_fixtures())
+        } else {
+            eprintln!("footprint search dirs: {footprint_dirs:?}");
+            Box::new(KicadModFootprintDb::with_search_dirs(footprint_dirs))
         };
 
         let mut knobs = Knobs::default();
