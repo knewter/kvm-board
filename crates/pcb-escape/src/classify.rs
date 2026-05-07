@@ -140,6 +140,7 @@ mod tests {
                 layer_set: layers,
                 shape: PadShape::Round { d: 0.5 },
                 plane_drop_layer: None,
+                offset: (0.0, 0.0),  // test helper: pads at component origin
             };
             world.insert(obj, Owner::Stage(Stage::Place), Stage::Place, CommitState::Committed);
         }

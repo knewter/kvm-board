@@ -40,6 +40,7 @@ fn phase2_escape_stage_commits_for_synthetic_4x4_bga() {
                     layer_set: vec!["F.Cu".to_string()],
                     shape: PadShape::Round { d: 0.25 },
                     plane_drop_layer: None,
+                    offset: (c as f64 * 0.5, r as f64 * 0.5),
                 },
                 Owner::Stage(Stage::Place),
                 Stage::Place,

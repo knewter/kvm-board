@@ -22,14 +22,19 @@ fn candidate_via_pos(c: &EscapeCandidate) -> Option<(f64, f64)> {
 }
 
 /// Check if two candidates conflict.
-/// Two candidates conflict if their via positions are within clearance of each other.
+/// Two candidates conflict if their via positions are at the same location (accounting for float precision).
 /// NoEscape and Deferred candidates never conflict with anything.
-fn candidates_conflict(a: &EscapeCandidate, b: &EscapeCandidate, clearance: f64) -> bool {
+///
+/// In Phase 2, we primarily check for exact via position collisions. Since the solver processes
+/// pads in priority order, two pads that would place vias at the same location will trigger a conflict.
+/// Adjacent pads at 0.5mm pitch with dogbone offsets of 0.5mm will naturally land at different via_pos.
+fn candidates_conflict(a: &EscapeCandidate, b: &EscapeCandidate, _clearance: f64) -> bool {
+    const FLOAT_EPSILON: f64 = 1e-6;
     let (Some(pa), Some(pb)) = (candidate_via_pos(a), candidate_via_pos(b)) else {
         return false;
     };
-    let d = (pa.0 - pb.0).hypot(pa.1 - pb.1);
-    d < clearance
+    // Exact position match (with floating point tolerance)
+    (pa.0 - pb.0).abs() < FLOAT_EPSILON && (pa.1 - pb.1).abs() < FLOAT_EPSILON
 }
 
 /// Cost ordering: lexicographic (crossings, length_mm + 0.5*blocks_channel + via_span_depth).

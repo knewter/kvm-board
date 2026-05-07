@@ -49,6 +49,7 @@ pub enum WorldObject {
         layer_set: LayerSet,
         shape: PadShape,
         plane_drop_layer: Option<Layer>,
+        offset: Point,  // Position relative to component's pos
     },
     Track {
         net: NetId,

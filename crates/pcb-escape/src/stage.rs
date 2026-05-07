@@ -75,6 +75,7 @@ impl StageTrait for Phase2EscapeStage {
                     component,
                     name,
                     layer_set,
+                    offset,
                     ..
                 } = &e.object
                 {
@@ -88,7 +89,9 @@ impl StageTrait for Phase2EscapeStage {
                             .cloned()
                             .unwrap_or_else(|| "F.Cu".to_string());
                         let class = classifier.classify(world, &pad_id);
-                        pads_in_package.push((pad_id, comp_pos, layer, class));
+                        // Calculate absolute pad position: component position + offset
+                        let pad_pos = (comp_pos.0 + offset.0, comp_pos.1 + offset.1);
+                        pads_in_package.push((pad_id, pad_pos, layer, class));
                     }
                 }
             }

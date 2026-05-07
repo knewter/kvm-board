@@ -21,6 +21,7 @@ fn make_world_with_pads(
             layer_set: layers,
             shape: PadShape::Round { d: 0.5 },
             plane_drop_layer: None,
+            offset: (0.0, 0.0),
         };
         world.insert(obj, Owner::Stage(Stage::Place), Stage::Place, CommitState::Committed);
     }

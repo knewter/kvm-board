@@ -24,6 +24,7 @@ pub fn commit_to_world(state: &PlaceState, world: &mut SpatialWorld) {
                     layer_set: vec![c.layer.clone()],
                     shape: off.shape.clone(),
                     plane_drop_layer: None,
+                    offset: (off.dx, off.dy),
                 },
                 Owner::Component(ref_des.clone()),
                 Stage::Place,
