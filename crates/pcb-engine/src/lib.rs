@@ -7,6 +7,7 @@
 pub mod feedback;
 pub mod orchestrator;
 pub mod stage;
+pub mod kicad_export;
 
 pub use feedback::Feedback;
 pub use orchestrator::{Orchestrator, OrchestratorError, OrchestratorReport};
