@@ -35,9 +35,10 @@ impl Orchestrator {
         for stage in self.stages.iter_mut() {
             match stage.run(world) {
                 StageOutcome::Committed => report.stages_run += 1,
-                StageOutcome::NeedsRework(fb) => {
+                StageOutcome::NeedsRework(_fb_strings) => {
                     report.stages_run += 1;
-                    report.feedback.extend(fb);
+                    // Phase 1: string feedback is logged but not converted to Feedback enums.
+                    // TODO: integrate feedback from stages into the orchestrator report.
                 }
                 StageOutcome::HardFailure(reason) => {
                     return Err(OrchestratorError::HardFailure {

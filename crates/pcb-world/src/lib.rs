@@ -21,7 +21,7 @@ pub use arena::{Arena, ArenaEntry};
 pub use dense_package::{DensePackage, EscapeState};
 pub use gcell::{GCellGrid, GCellState};
 pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
-pub use meta::{CommitState, Owner, Stage};
+pub use meta::{CommitState, Owner, Stage, StageOutcome, StageTrait};
 pub use object::{KeepoutSource, PadShape, ReservationKind, WorldObject};
 pub use rng::WorldRng;
 pub use snapshot::{Snapshot, SnapshotError};
