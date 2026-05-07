@@ -52,7 +52,7 @@ fn build_world(seed: u64) -> SpatialWorld {
             CommitState::Committed,
         );
     }
-    world.init_gcell_grid(10, 10, 1, 1.0);
+    world.init_gcell_grid(10, 10, 1, 1.0, (0.0, 0.0));
     world
 }
 

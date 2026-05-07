@@ -15,12 +15,23 @@ pub struct GCellGrid {
     pub height: u16,
     pub layers: u8,
     pub pitch_mm: f64,
+    pub origin: (f64, f64),
     /// Indexed by layer * (w*h) + y*w + x.
     pub cells: Vec<GCellState>,
 }
 
 impl GCellGrid {
     pub fn new(width: u16, height: u16, layers: u8, pitch_mm: f64) -> Self {
+        Self::with_origin(width, height, layers, pitch_mm, (0.0, 0.0))
+    }
+
+    pub fn with_origin(
+        width: u16,
+        height: u16,
+        layers: u8,
+        pitch_mm: f64,
+        origin: (f64, f64),
+    ) -> Self {
         let n = width as usize * height as usize * layers as usize;
         let cells = vec![
             GCellState {
@@ -35,6 +46,7 @@ impl GCellGrid {
             height,
             layers,
             pitch_mm,
+            origin,
             cells,
         }
     }

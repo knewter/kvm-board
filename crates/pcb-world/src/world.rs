@@ -92,8 +92,15 @@ impl SpatialWorld {
         &self.board_edge
     }
 
-    pub fn init_gcell_grid(&mut self, w: u16, h: u16, layers: u8, pitch_mm: f64) {
-        self.gcell_grid = GCellGrid::new(w, h, layers, pitch_mm);
+    pub fn init_gcell_grid(
+        &mut self,
+        w: u16,
+        h: u16,
+        layers: u8,
+        pitch_mm: f64,
+        origin: (f64, f64),
+    ) {
+        self.gcell_grid = GCellGrid::with_origin(w, h, layers, pitch_mm, origin);
     }
 
     pub fn gcell_grid(&self) -> &GCellGrid {

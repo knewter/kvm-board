@@ -169,7 +169,7 @@ fn edge_slack_reports_per_segment() {
 #[test]
 fn gcell_demand_and_history_track() {
     let mut world = SpatialWorld::new();
-    world.init_gcell_grid(10, 8, 1, 1.0);
+    world.init_gcell_grid(10, 8, 1, 1.0, (0.0, 0.0));
     let coord = GCellCoord { layer: 0, x: 3, y: 5 };
 
     world.gcell_bump_demand(coord, 2);

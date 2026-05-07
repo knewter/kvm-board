@@ -11,7 +11,7 @@ fn straight_path(layer: u8, len: u16) -> Vec<GCellCoord> {
 #[test]
 fn commit_writes_provisional_tracks_per_path_segment() {
     let mut world = SpatialWorld::new();
-    world.init_gcell_grid(5, 5, 1, 1.0);
+    world.init_gcell_grid(5, 5, 1, 1.0, (0.0, 0.0));
     let grid = GCellEdgeGrid::new(5, 5, 1, 4);
     let paths = vec![NetPath {
         net: NetId::from_str("/A"),
@@ -40,7 +40,7 @@ fn commit_writes_provisional_tracks_per_path_segment() {
 #[test]
 fn commit_bumps_per_cell_demand() {
     let mut world = SpatialWorld::new();
-    world.init_gcell_grid(5, 5, 1, 1.0);
+    world.init_gcell_grid(5, 5, 1, 1.0, (0.0, 0.0));
     let grid = GCellEdgeGrid::new(5, 5, 1, 4);
     let paths = vec![NetPath {
         net: NetId::from_str("/A"),
@@ -64,7 +64,7 @@ fn commit_bumps_per_cell_demand() {
 #[test]
 fn commit_no_op_for_empty_paths() {
     let mut world = SpatialWorld::new();
-    world.init_gcell_grid(5, 5, 1, 1.0);
+    world.init_gcell_grid(5, 5, 1, 1.0, (0.0, 0.0));
     let grid = GCellEdgeGrid::new(5, 5, 1, 4);
     let paths: Vec<NetPath> = vec![];
     let cfg = CommitConfig {

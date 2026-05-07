@@ -29,7 +29,7 @@ fn one_component(x: f64, y: f64) -> PlaceState {
 #[test]
 fn global_route_cost_zero_when_no_overflow() {
     let mut w = SpatialWorld::new();
-    w.init_gcell_grid(10, 10, 1, 1.0);
+    w.init_gcell_grid(10, 10, 1, 1.0, (0.0, 0.0));
     let cost = GlobalRouteOverflowCost::new(&w);
     let s = one_component(5.0, 5.0);
     assert_eq!(cost.energy(&s), 0.0);
@@ -38,7 +38,7 @@ fn global_route_cost_zero_when_no_overflow() {
 #[test]
 fn global_route_cost_positive_with_overflow() {
     let mut w = SpatialWorld::new();
-    w.init_gcell_grid(10, 10, 1, 1.0);
+    w.init_gcell_grid(10, 10, 1, 1.0, (0.0, 0.0));
     // Pump demand on a cell to over capacity.
     let c = GCellCoord {
         layer: 0,
@@ -53,7 +53,7 @@ fn global_route_cost_positive_with_overflow() {
 #[test]
 fn global_route_cost_gradient_pushes_away_from_overflow() {
     let mut w = SpatialWorld::new();
-    w.init_gcell_grid(10, 10, 1, 1.0);
+    w.init_gcell_grid(10, 10, 1, 1.0, (0.0, 0.0));
     // Bump cell at x=8 to overload.
     let c = GCellCoord {
         layer: 0,

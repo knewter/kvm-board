@@ -136,7 +136,7 @@ impl StageTrait for Phase3GlobalRouteStage {
 
         // 6. Initialize world's gcell grid if needed.
         if world.gcell_grid().width != grid_w || world.gcell_grid().height != grid_h {
-            world.init_gcell_grid(grid_w, grid_h, n_layers, self.gcell_pitch_mm);
+            world.init_gcell_grid(grid_w, grid_h, n_layers, self.gcell_pitch_mm, (min_x, min_y));
         }
 
         // 7. Commit.

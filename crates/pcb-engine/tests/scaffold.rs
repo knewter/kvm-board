@@ -48,7 +48,7 @@ fn run_with_rounds_returns_after_one_round_when_score_zero() {
 #[test]
 fn run_with_rounds_terminates_at_max_rounds() {
     let mut world = SpatialWorld::new();
-    world.init_gcell_grid(5, 5, 1, 1.0);
+    world.init_gcell_grid(5, 5, 1, 1.0, (0.0, 0.0));
     // Pump a cell to over-capacity so score > 0 and stays constant.
     world.gcell_bump_demand(GCellCoord { layer: 0, x: 2, y: 2 }, 100);
 

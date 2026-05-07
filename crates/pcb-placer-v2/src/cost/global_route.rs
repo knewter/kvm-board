@@ -8,13 +8,6 @@ use pcb_world::SpatialWorld;
 ///
 /// The placer uses the numerical gradient (central differences) to push
 /// components away from regions known to have high routing congestion.
-///
-/// PHASE_3_LIMITATION: This implementation assumes the gcell grid's origin
-/// is (0, 0) and pitch is stored in grid.pitch_mm. The actual origin comes
-/// from Phase3GlobalRouteStage::run which uses the board's min_x, min_y.
-/// Phase 3.5 polish can plumb the origin through GCellGrid. For now, the
-/// gradient direction is preserved; only absolute energy values may be
-/// slightly off if the board's origin is not (0, 0).
 pub struct GlobalRouteOverflowCost<'w> {
     world: &'w SpatialWorld,
 }
@@ -99,18 +92,21 @@ impl<'w> CostFn for GlobalRouteOverflowCost<'w> {
 
 impl<'w> GlobalRouteOverflowCost<'w> {
     fn sample_overflow_at(&self, world_x: f64, world_y: f64) -> f64 {
-        // Map world position to g-cell coordinates.
-        // Assume origin=(0,0) and pitch from grid.pitch_mm.
-        //
-        // PHASE_3_LIMITATION: If the board's actual origin is not (0,0),
-        // this mapping will be off by a constant offset. However, for gradient
-        // computation, we only care about the spatial derivative, so the offset
-        // doesn't affect the direction of the gradient.
+        // Map world position to g-cell coordinates using grid origin and pitch.
         let grid = self.world.gcell_grid();
-        let pitch = grid.pitch_mm;
+        if grid.pitch_mm <= 0.0 {
+            return 0.0;
+        }
 
-        let gx = (world_x / pitch).floor().max(0.0) as u32;
-        let gy = (world_y / pitch).floor().max(0.0) as u32;
+        let gx = ((world_x - grid.origin.0) / grid.pitch_mm).floor();
+        let gy = ((world_y - grid.origin.1) / grid.pitch_mm).floor();
+
+        if gx < 0.0 || gy < 0.0 {
+            return 0.0;
+        }
+
+        let gx = gx as u32;
+        let gy = gy as u32;
 
         if gx >= grid.width as u32 || gy >= grid.height as u32 {
             return 0.0;
