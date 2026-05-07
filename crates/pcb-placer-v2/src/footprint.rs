@@ -1,5 +1,7 @@
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 
 use crate::state::PadOffset;
 
@@ -10,7 +12,7 @@ pub struct FootprintInfo {
 }
 
 pub trait FootprintDatabase {
-    fn lookup(&self, footprint_id: &str) -> Option<&FootprintInfo>;
+    fn lookup(&self, footprint_id: &str) -> Option<FootprintInfo>;
 }
 
 #[derive(Debug, Clone, Default)]
@@ -56,12 +58,10 @@ impl SyntheticFootprintDb {
 }
 
 impl FootprintDatabase for SyntheticFootprintDb {
-    fn lookup(&self, footprint_id: &str) -> Option<&FootprintInfo> {
-        self.map.get(footprint_id)
+    fn lookup(&self, footprint_id: &str) -> Option<FootprintInfo> {
+        self.map.get(footprint_id).cloned()
     }
 }
-
-use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum FootprintLoadError {
@@ -75,9 +75,24 @@ pub enum FootprintLoadError {
     Parse { path: PathBuf, message: String },
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct KicadModFootprintDb {
-    map: FxHashMap<String, FootprintInfo>,
+    /// Search dirs (in priority order). Looked up lazily on lookup().
+    search_dirs: Vec<PathBuf>,
+    /// Eager-loaded entries from `from_pretty_dirs` (Phase 1 path).
+    eager: FxHashMap<String, FootprintInfo>,
+    /// Lazy lookup cache: maps "Lib:Name" → resolved info, OR None if previously not-found.
+    cache: RefCell<FxHashMap<String, Option<FootprintInfo>>>,
+}
+
+impl Default for KicadModFootprintDb {
+    fn default() -> Self {
+        Self {
+            search_dirs: Vec::new(),
+            eager: FxHashMap::default(),
+            cache: RefCell::new(FxHashMap::default()),
+        }
+    }
 }
 
 impl KicadModFootprintDb {
@@ -87,6 +102,14 @@ impl KicadModFootprintDb {
             db.load_pretty_dir(d.as_ref())?;
         }
         Ok(db)
+    }
+
+    pub fn with_search_dirs(dirs: Vec<PathBuf>) -> Self {
+        Self {
+            search_dirs: dirs,
+            eager: FxHashMap::default(),
+            cache: RefCell::new(FxHashMap::default()),
+        }
     }
 
     fn load_pretty_dir(&mut self, dir: &Path) -> Result<(), FootprintLoadError> {
@@ -122,15 +145,41 @@ impl KicadModFootprintDb {
                 path: path.clone(),
                 message: m,
             })?;
-            self.map.insert(id, info);
+            self.eager.insert(id, info);
         }
         Ok(())
+    }
+
+    fn resolve_lazy(&self, footprint_id: &str) -> Option<FootprintInfo> {
+        let (lib, name) = footprint_id.split_once(':')?;
+        for dir in &self.search_dirs {
+            let path = dir.join(format!("{lib}.pretty")).join(format!("{name}.kicad_mod"));
+            if path.exists() {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Ok(info) = parse_kicad_mod(&text) {
+                        return Some(info);
+                    }
+                }
+            }
+        }
+        None
     }
 }
 
 impl FootprintDatabase for KicadModFootprintDb {
-    fn lookup(&self, footprint_id: &str) -> Option<&FootprintInfo> {
-        self.map.get(footprint_id)
+    fn lookup(&self, footprint_id: &str) -> Option<FootprintInfo> {
+        // 1. Eager hit.
+        if let Some(info) = self.eager.get(footprint_id) {
+            return Some(info.clone());
+        }
+        // 2. Cache hit (incl. cached None).
+        if let Some(cached) = self.cache.borrow().get(footprint_id) {
+            return cached.clone();
+        }
+        // 3. Lazy resolve.
+        let resolved = self.resolve_lazy(footprint_id);
+        self.cache.borrow_mut().insert(footprint_id.to_string(), resolved.clone());
+        resolved
     }
 }
 

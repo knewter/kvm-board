@@ -23,7 +23,7 @@ pub fn ingest_designgraph(
 
     // Components: stable order from DesignGraph's iteration.
     for comp in &dg.components {
-        let info: &FootprintInfo =
+        let info: FootprintInfo =
             fp_db
                 .lookup(&comp.footprint)
                 .ok_or_else(|| IngestError::FootprintMissing {
@@ -39,8 +39,8 @@ pub fn ingest_designgraph(
             layer: "F.Cu".to_string(),
             rotation_free: true,
             mass: 1.0,
-            pad_offsets: info.pad_offsets.clone(),
-            courtyard: info.courtyard.clone(),
+            pad_offsets: info.pad_offsets,
+            courtyard: info.courtyard,
         });
     }
 

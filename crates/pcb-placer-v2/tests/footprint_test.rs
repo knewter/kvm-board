@@ -61,3 +61,39 @@ fn kicad_mod_parser_extracts_pad_offsets() {
     assert!(info.pad_offsets.iter().any(|p| p.name == "1" && p.dx == -1.0 && p.dy == -1.0));
     assert!(info.courtyard.len() >= 4);
 }
+
+#[test]
+fn kicad_mod_db_resolves_lib_colon_name_from_search_dirs() {
+    use pcb_placer_v2::KicadModFootprintDb;
+    use std::io::Write;
+
+    let dir = tempfile::tempdir().unwrap();
+    // Lay out a "Resistor_SMD.pretty/R_0402_1005Metric.kicad_mod" under a search dir.
+    let lib_dir = dir.path().join("Resistor_SMD.pretty");
+    std::fs::create_dir_all(&lib_dir).unwrap();
+    let mod_path = lib_dir.join("R_0402_1005Metric.kicad_mod");
+    let mut f = std::fs::File::create(&mod_path).unwrap();
+    write!(
+        f,
+        "(footprint \"R_0402\" (layer \"F.Cu\")
+  (pad \"1\" smd rect (at -0.5 0) (size 0.4 0.5) (layers \"F.Cu\"))
+  (pad \"2\" smd rect (at 0.5 0) (size 0.4 0.5) (layers \"F.Cu\"))
+)"
+    ).unwrap();
+
+    let db = KicadModFootprintDb::with_search_dirs(vec![dir.path().to_path_buf()]);
+    let info = db.lookup("Resistor_SMD:R_0402_1005Metric").expect("resolved");
+    assert_eq!(info.pad_offsets.len(), 2);
+
+    // Unknown libraries return None.
+    assert!(db.lookup("Nonexistent:foo").is_none());
+}
+
+#[test]
+fn kicad_mod_db_caches_resolved_lookups() {
+    use pcb_placer_v2::KicadModFootprintDb;
+    let db = KicadModFootprintDb::with_search_dirs(vec![]);
+    // Looking up the same nonexistent name twice doesn't panic; second call uses cache miss.
+    assert!(db.lookup("Foo:Bar").is_none());
+    assert!(db.lookup("Foo:Bar").is_none());
+}
