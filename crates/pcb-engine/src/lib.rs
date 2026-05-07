@@ -12,3 +12,4 @@ pub mod kicad_export;
 pub use feedback::Feedback;
 pub use orchestrator::{Orchestrator, OrchestratorError, OrchestratorReport};
 pub use stage::{Stage, StageOutcome};
+pub use pcb_world::StageTrait;

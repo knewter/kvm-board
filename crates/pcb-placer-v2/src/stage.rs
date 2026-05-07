@@ -2,7 +2,9 @@ use designgraph::DesignGraph;
 use pcb_world::{StageTrait, StageOutcome, SpatialWorld};
 
 use crate::cost::density::DensityCost;
+use crate::cost::edge_sdf::EdgeSdfCost;
 use crate::cost::hpwl::HpwlCost;
+use crate::cost::pin_access::PinAccessCost;
 use crate::cost::rotation::RotationCost;
 use crate::cost::rudy::RudyCost;
 use crate::cost::CostFn;
@@ -71,32 +73,45 @@ impl StageTrait for Phase1PlaceStage {
             c.y = cy + r * angle.sin();
         }
 
-        // Combined cost: HPWL + Density + Rotation + RUDY
-        // EdgeSDF and PinAccess require world references which conflict with final commit,
-        // deferred to Phase 2 integration.
-        let hpwl = HpwlCost::new(4.0);
-        let density = DensityCost::new(bbox.0, bbox.1, self.knobs.gcell_pitch_mm, self.knobs.target_overflow);
-        let rotation = RotationCost::new();
-        let rudy = RudyCost::new(bbox.0, bbox.1, self.knobs.gcell_pitch_mm, 1.0);
+        // Run optimizer in a scoped block so immutable borrows of `world` end before commit.
+        let final_state = {
+            // Combined cost: HPWL + Density + EdgeSDF + Rotation + RUDY + PinAccess
+            let hpwl = HpwlCost::new(4.0);
+            let density = DensityCost::new(bbox.0, bbox.1, self.knobs.gcell_pitch_mm, self.knobs.target_overflow);
+            let edge = EdgeSdfCost::new(world);
+            let rotation = RotationCost::new();
+            let rudy = RudyCost::new(bbox.0, bbox.1, self.knobs.gcell_pitch_mm, 1.0);
+            let pin_access = PinAccessCost::new(world, self.knobs.pin_access_min_required);
 
-        let combined: Box<dyn CostFn> = Box::new(WeightedSum {
-            terms: vec![
-                (Box::new(hpwl), self.knobs.weight_hpwl),
-                (Box::new(density), self.knobs.weight_density),
-                (Box::new(rotation), self.knobs.weight_rotation),
-                (Box::new(rudy), self.knobs.weight_rudy),
-            ],
-        });
+            let combined = WeightedSumScoped {
+                hpwl,
+                density,
+                edge,
+                rotation,
+                rudy,
+                pin_access,
+                weights: (
+                    self.knobs.weight_hpwl,
+                    self.knobs.weight_density,
+                    self.knobs.weight_edge,
+                    self.knobs.weight_rotation,
+                    self.knobs.weight_rudy,
+                    self.knobs.weight_pin_access,
+                ),
+            };
 
-        let opt = NesterovOptimizer::new(
-            self.knobs.initial_lr,
-            self.knobs.nesterov_momentum,
-            self.knobs.max_iters,
-        );
-        opt.run(&mut state, &*combined);
-        legalize(&mut state, 0.0, 200);
+            let opt = NesterovOptimizer::new(
+                self.knobs.initial_lr,
+                self.knobs.nesterov_momentum,
+                self.knobs.max_iters,
+            );
+            opt.run(&mut state, &combined);
+            legalize(&mut state, 0.0, 200);
+            state
+        };
+        // immutable borrows of world are now dropped
 
-        crate::commit::commit_to_world(&state, world);
+        crate::commit::commit_to_world(&final_state, world);
         StageOutcome::Committed
     }
 }
@@ -120,6 +135,55 @@ impl CostFn for WeightedSum {
             let g = t.gradient(state);
             acc.add_assign_scaled(&g, *w);
         }
+        acc
+    }
+}
+
+/// WeightedSum with scoped lifetime, allowing immutable borrows of SpatialWorld.
+/// This avoids the 'static constraint that prevents mixing borrowed references
+/// with dyn trait objects.
+pub struct WeightedSumScoped<'w> {
+    hpwl: HpwlCost,
+    density: DensityCost,
+    edge: EdgeSdfCost<'w>,
+    rotation: RotationCost,
+    rudy: RudyCost,
+    pin_access: PinAccessCost<'w>,
+    weights: (f64, f64, f64, f64, f64, f64),
+}
+
+impl<'w> CostFn for WeightedSumScoped<'w> {
+    fn energy(&self, state: &PlaceState) -> f64 {
+        self.hpwl.energy(state) * self.weights.0
+            + self.density.energy(state) * self.weights.1
+            + self.edge.energy(state) * self.weights.2
+            + self.rotation.energy(state) * self.weights.3
+            + self.rudy.energy(state) * self.weights.4
+            + self.pin_access.energy(state) * self.weights.5
+    }
+
+    fn gradient(&self, state: &PlaceState) -> crate::cost::GradientVec {
+        let n = state.components.len();
+        let mut acc = crate::cost::GradientVec::zeros(n);
+
+        let g1 = self.hpwl.gradient(state);
+        acc.add_assign_scaled(&g1, self.weights.0);
+
+        let g2 = self.density.gradient(state);
+        acc.add_assign_scaled(&g2, self.weights.1);
+
+        let g3 = self.edge.gradient(state);
+        acc.add_assign_scaled(&g3, self.weights.2);
+
+        let g4 = self.rotation.gradient(state);
+        acc.add_assign_scaled(&g4, self.weights.3);
+
+        let g5 = self.rudy.gradient(state);
+        acc.add_assign_scaled(&g5, self.weights.4);
+
+        let g6 = self.pin_access.gradient(state);
+        acc.add_assign_scaled(&g6, self.weights.5);
+
         acc
     }
 }
