@@ -1,6 +1,6 @@
-use pcb_world::query::{query_edge_slack, query_edge_sdf, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
+use pcb_world::query::{query_edge_slack, query_edge_sdf, query_gcell, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
 use pcb_world::{
-    CommitState, NetId, Owner, PadId, PadShape, RefDes, SegmentId, SpatialWorld, Stage, WorldObject,
+    CommitState, GCellCoord, GCellState, NetId, Owner, PadId, PadShape, RefDes, SegmentId, SpatialWorld, Stage, WorldObject,
 };
 
 #[test]
@@ -163,4 +163,19 @@ fn edge_slack_reports_per_segment() {
         .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
         .unwrap();
     assert!(min.1 < 5.0);
+}
+
+#[test]
+fn gcell_demand_and_history_track() {
+    let mut world = SpatialWorld::new();
+    world.init_gcell_grid(10, 8, 1, 1.0);
+    let coord = GCellCoord { layer: 0, x: 3, y: 5 };
+
+    world.gcell_bump_demand(coord, 2);
+    world.gcell_bump_history(coord, 0.5);
+
+    let s: GCellState = query_gcell(&world, coord).unwrap();
+    assert_eq!(s.demand, 2);
+    assert!((s.history - 0.5).abs() < 1e-9);
+    assert!(s.capacity > 0);
 }

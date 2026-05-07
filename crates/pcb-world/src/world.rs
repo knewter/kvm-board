@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::arena::{Arena, ArenaEntry};
-use crate::ids::ObjectId;
+use crate::gcell::GCellGrid;
+use crate::ids::{GCellCoord, ObjectId};
 use crate::meta::{CommitState, Owner, Stage};
 use crate::object::WorldObject;
 use crate::polygon::BoardEdgePolygon;
@@ -16,6 +17,7 @@ pub struct SpatialWorld {
     /// Phase 0 uses deep-clone; later phases switch to structural sharing.
     snapshots: Vec<(Snapshot, Arena)>,
     pub(crate) board_edge: BoardEdgePolygon,
+    pub(crate) gcell_grid: GCellGrid,
 }
 
 impl SpatialWorld {
@@ -84,5 +86,21 @@ impl SpatialWorld {
 
     pub fn board_edge(&self) -> &BoardEdgePolygon {
         &self.board_edge
+    }
+
+    pub fn init_gcell_grid(&mut self, w: u16, h: u16, layers: u8, pitch_mm: f64) {
+        self.gcell_grid = GCellGrid::new(w, h, layers, pitch_mm);
+    }
+
+    pub fn gcell_grid(&self) -> &GCellGrid {
+        &self.gcell_grid
+    }
+
+    pub fn gcell_bump_demand(&mut self, c: GCellCoord, amount: i32) {
+        self.gcell_grid.bump_demand(c, amount);
+    }
+
+    pub fn gcell_bump_history(&mut self, c: GCellCoord, amount: f64) {
+        self.gcell_grid.bump_history(c, amount);
     }
 }
