@@ -19,6 +19,7 @@ pub struct Phase1PlaceStage {
     designgraph: DesignGraph,
     footprint_db: Box<dyn FootprintDatabase>,
     knobs: Knobs,
+    pub last_hpwl: f64,
 }
 
 impl Phase1PlaceStage {
@@ -27,7 +28,7 @@ impl Phase1PlaceStage {
         footprint_db: Box<dyn FootprintDatabase>,
         knobs: Knobs,
     ) -> Self {
-        Self { designgraph, footprint_db, knobs }
+        Self { designgraph, footprint_db, knobs, last_hpwl: f64::NAN }
     }
 }
 
@@ -141,6 +142,10 @@ impl StageTrait for Phase1PlaceStage {
             state
         };
         // immutable borrows of world are now dropped
+
+        // Compute and store final HPWL for the smoke gate.
+        let hpwl_cost = HpwlCost::new(4.0);
+        self.last_hpwl = hpwl_cost.energy(&final_state);
 
         crate::commit::commit_to_world(&final_state, world);
         StageOutcome::Committed
