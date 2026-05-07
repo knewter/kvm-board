@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::arena::{Arena, ArenaEntry};
 use crate::dense_package::DensePackage;
 use crate::gcell::GCellGrid;
+use crate::heatmap::FailureHeatmap;
 use crate::ids::{GCellCoord, ObjectId};
 use crate::meta::{CommitState, Owner, Stage};
 use crate::object::WorldObject;
@@ -20,6 +21,7 @@ pub struct SpatialWorld {
     pub(crate) board_edge: BoardEdgePolygon,
     pub(crate) gcell_grid: GCellGrid,
     pub(crate) dense_packages: Vec<DensePackage>,
+    pub(crate) heatmap: FailureHeatmap,
 }
 
 impl SpatialWorld {
@@ -145,6 +147,18 @@ impl SpatialWorld {
 
     pub fn dense_package(&self, id: crate::ids::PkgId) -> Option<&DensePackage> {
         self.dense_packages.iter().find(|p| p.id == id)
+    }
+
+    pub fn init_heatmap(&mut self, width: u16, height: u16, origin: (f64, f64), pitch_mm: f64) {
+        self.heatmap = FailureHeatmap::new(width, height, origin, pitch_mm);
+    }
+
+    pub fn heatmap(&self) -> &FailureHeatmap {
+        &self.heatmap
+    }
+
+    pub fn heatmap_mut(&mut self) -> &mut FailureHeatmap {
+        &mut self.heatmap
     }
 }
 

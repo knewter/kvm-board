@@ -7,6 +7,7 @@
 pub mod arena;
 pub mod dense_package;
 pub mod gcell;
+pub mod heatmap;
 pub mod ids;
 pub mod meta;
 pub mod object;
@@ -20,6 +21,7 @@ pub mod world;
 pub use arena::{Arena, ArenaEntry};
 pub use dense_package::{DensePackage, EscapeState};
 pub use gcell::{GCellGrid, GCellState};
+pub use heatmap::FailureHeatmap;
 pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
 pub use meta::{CommitState, Feedback, Owner, Stage, StageOutcome, StageTrait};
 pub use object::{KeepoutSource, PadShape, ReservationKind, WorldObject};
