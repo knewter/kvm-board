@@ -773,6 +773,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pcb-global-router"
+version = "0.1.0"
+dependencies = [
+ "designgraph",
+ "geo",
+ "geo-types",
+ "ordered-float",
+ "pcb-world",
+ "rustc-hash",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "pcb-pipeline"
 version = "0.1.0"
 dependencies = [

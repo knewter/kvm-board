@@ -17,7 +17,7 @@ pub mod topology;
 pub use edge_grid::{EdgeDir, EdgeState, GCellEdgeGrid, GCellEdgeId};
 pub use topology::{build_topology, NetTopology};
 pub use maze::maze_route;
-// pub use pathfinder::{pathfinder_route, NetPath, PathFinderConfig, PathFinderResult};
+pub use pathfinder::{pathfinder_route, NetPath, PathFinderConfig, PathFinderResult};
 // pub use layer_assign::assign_layers;
 // pub use commit::commit_global_routes;
 // pub use stage::Phase3GlobalRouteStage;
