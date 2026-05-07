@@ -1,6 +1,6 @@
-use pcb_world::query::{query_segment, query_via, SegmentHit, ViaHit};
+use pcb_world::query::{query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
 use pcb_world::{
-    CommitState, NetId, Owner, SpatialWorld, Stage, WorldObject,
+    CommitState, NetId, Owner, PadId, PadShape, RefDes, SpatialWorld, Stage, WorldObject,
 };
 
 #[test]
@@ -85,4 +85,29 @@ fn via_query_ignores_far_via() {
         0.30,
     );
     assert!(hits.is_empty());
+}
+
+#[test]
+fn pad_access_reports_legal_directions() {
+    let mut world = SpatialWorld::new();
+    let pad_id = PadId {
+        component: RefDes::from_str("U5"),
+        pad_name: "A1".to_string(),
+    };
+    world.insert(
+        WorldObject::Pad {
+            component: pad_id.component.clone(),
+            name: pad_id.pad_name.clone(),
+            net: Some(NetId::from_str("A")),
+            layer_set: vec!["F.Cu".to_string()],
+            shape: PadShape::Round { d: 0.25 },
+            plane_drop_layer: None,
+        },
+        Owner::Component(pad_id.component.clone()),
+        Stage::Place,
+        CommitState::Committed,
+    );
+    // No obstacles: all 8 directions feasible.
+    let access: PadAccess = query_pad_access(&world, &pad_id, (0.0, 0.0), &"F.Cu".to_string());
+    assert_eq!(access.legal_escape_dirs.len(), 8);
 }
