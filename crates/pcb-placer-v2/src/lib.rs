@@ -22,6 +22,7 @@ pub use footprint::{FootprintDatabase, FootprintInfo, FootprintLoadError, KicadM
 pub use ingest::{ingest_designgraph, IngestError};
 pub use cost::CostFn;
 pub use cost::global_route::GlobalRouteOverflowCost;
+pub use cost::failure_heatmap::FailureHeatmapCost;
 pub use pcb_world::{NetId, RefDes};  // convenience re-exports for tests
 pub use optimizer::{NesterovOptimizer, OptimizerReport};
 pub use legalize::{legalize, legalize_with_bounds};

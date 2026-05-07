@@ -5,6 +5,7 @@ pub mod pin_access;
 pub mod rotation;
 pub mod rudy;
 pub mod global_route;
+pub mod failure_heatmap;
 
 use crate::PlaceState;
 
