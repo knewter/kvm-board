@@ -1,5 +1,6 @@
 use pcb_placer_v2::cost::{rotation::RotationCost, CostFn};
 use pcb_placer_v2::{ComponentState, PadOffset, PlaceState, RefDes};
+use pcb_world::object::PadShape;
 
 fn comp_with_theta(theta: f64, rotation_free: bool) -> PlaceState {
     let mut s = PlaceState::new();
@@ -10,7 +11,7 @@ fn comp_with_theta(theta: f64, rotation_free: bool) -> PlaceState {
         layer: "F.Cu".to_string(),
         rotation_free,
         mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     });
     s

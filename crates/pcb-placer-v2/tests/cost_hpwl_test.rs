@@ -1,5 +1,6 @@
 use pcb_placer_v2::cost::{hpwl::HpwlCost, CostFn};
 use pcb_placer_v2::{ComponentState, NetId, PadOffset, PinRef, PlaceState, RefDes};
+use pcb_world::object::PadShape;
 
 fn two_component_net(x1: f64, x2: f64) -> PlaceState {
     let mut s = PlaceState::new();
@@ -9,7 +10,7 @@ fn two_component_net(x1: f64, x2: f64) -> PlaceState {
         x, y: 0.0, theta: 0.0,
         layer: "F.Cu".to_string(),
         rotation_free: false, mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     };
     s.add_component(mk("R1", x1));

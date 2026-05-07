@@ -1,5 +1,6 @@
 use pcb_placer_v2::cost::{density::DensityCost, CostFn};
 use pcb_placer_v2::{ComponentState, PadOffset, PlaceState, RefDes};
+use pcb_world::object::PadShape;
 
 fn one_component(x: f64, y: f64) -> PlaceState {
     let mut s = PlaceState::new();
@@ -9,7 +10,7 @@ fn one_component(x: f64, y: f64) -> PlaceState {
         x, y, theta: 0.0,
         layer: "F.Cu".to_string(),
         rotation_free: false, mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)],
     });
     s
@@ -36,7 +37,7 @@ fn density_grows_when_many_components_overlap() {
             x: 5.0, y: 5.0, theta: 0.0,
             layer: "F.Cu".to_string(),
             rotation_free: false, mass: 1.0,
-            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
             courtyard: vec![(-1.5, -1.5), (1.5, -1.5), (1.5, 1.5), (-1.5, 1.5)],
         });
     }

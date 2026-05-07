@@ -1,7 +1,7 @@
 use geo_types::{Coord, LineString, Polygon};
 use pcb_placer_v2::cost::{edge_sdf::EdgeSdfCost, CostFn};
 use pcb_placer_v2::{ComponentState, PadOffset, PlaceState, RefDes};
-use pcb_world::SpatialWorld;
+use pcb_world::{SpatialWorld, object::PadShape};
 
 fn world_with_unit_square() -> SpatialWorld {
     let outer = LineString(vec![
@@ -31,6 +31,7 @@ fn one_component(x: f64, y: f64) -> PlaceState {
             name: "1".to_string(),
             dx: 0.0,
             dy: 0.0,
+            shape: PadShape::Round { d: 0.25 },
         }],
         courtyard: vec![],
     });

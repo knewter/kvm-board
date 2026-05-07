@@ -1,7 +1,7 @@
 use pcb_placer_v2::{commit_to_world, ComponentState, PadOffset, PlaceState, RefDes};
 use pcb_world::{
     ids::PadId,
-    SpatialWorld, WorldObject,
+    SpatialWorld, WorldObject, object::PadShape,
 };
 
 #[test]
@@ -14,8 +14,8 @@ fn commit_writes_components_and_pads() {
         layer: "F.Cu".to_string(),
         rotation_free: true, mass: 1.0,
         pad_offsets: vec![
-            PadOffset { name: "1".to_string(), dx: 1.0, dy: 0.0 },
-            PadOffset { name: "2".to_string(), dx: -1.0, dy: 0.0 },
+            PadOffset { name: "1".to_string(), dx: 1.0, dy: 0.0, shape: PadShape::Rect { w: 0.5, h: 0.4 } },
+            PadOffset { name: "2".to_string(), dx: -1.0, dy: 0.0, shape: PadShape::Rect { w: 0.5, h: 0.4 } },
         ],
         courtyard: vec![(-1.5, -1.0), (1.5, -1.0), (1.5, 1.0), (-1.5, 1.0)],
     });

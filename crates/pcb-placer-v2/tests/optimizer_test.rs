@@ -2,6 +2,7 @@ use pcb_placer_v2::cost::hpwl::HpwlCost;
 use pcb_placer_v2::{
     ComponentState, NesterovOptimizer, NetId, PadOffset, PinRef, PlaceState, RefDes,
 };
+use pcb_world::object::PadShape;
 
 #[test]
 fn optimizer_pulls_two_connected_components_together() {
@@ -12,7 +13,7 @@ fn optimizer_pulls_two_connected_components_together() {
         x, y: 0.0, theta: 0.0,
         layer: "F.Cu".to_string(),
         rotation_free, mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     };
     s.add_component(mk("R1", -5.0, false));
@@ -43,7 +44,7 @@ fn optimizer_is_deterministic_for_same_initial_state() {
             x: -5.0, y: 0.0, theta: 0.0,
             layer: "F.Cu".to_string(),
             rotation_free: false, mass: 1.0,
-            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
             courtyard: vec![],
         });
         s.add_component(ComponentState {
@@ -52,7 +53,7 @@ fn optimizer_is_deterministic_for_same_initial_state() {
             x: 5.0, y: 0.0, theta: 0.0,
             layer: "F.Cu".to_string(),
             rotation_free: false, mass: 1.0,
-            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
             courtyard: vec![],
         });
         s.add_net(

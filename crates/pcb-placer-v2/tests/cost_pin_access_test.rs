@@ -1,7 +1,7 @@
 use pcb_placer_v2::cost::{pin_access::PinAccessCost, CostFn};
 use pcb_placer_v2::{ComponentState, PadOffset, PlaceState, RefDes};
 use pcb_world::{
-    CommitState, NetId, Owner, SpatialWorld, Stage, WorldObject,
+    CommitState, NetId, Owner, SpatialWorld, Stage, WorldObject, object::PadShape,
 };
 
 fn world_with_blocking_track(layer: &str, x: f64) -> SpatialWorld {
@@ -34,7 +34,7 @@ fn pin_access_zero_when_unobstructed() {
         x: 0.0, y: 0.0, theta: 0.0,
         layer: "F.Cu".to_string(),
         rotation_free: false, mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     });
     let cost = PinAccessCost::new(&w, 2);
@@ -51,7 +51,7 @@ fn pin_access_positive_when_pad_surrounded() {
         x: 0.0, y: 0.0, theta: 0.0,
         layer: "F.Cu".to_string(),
         rotation_free: false, mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     });
     let cost = PinAccessCost::new(&w, 2);

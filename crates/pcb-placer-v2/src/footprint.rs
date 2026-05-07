@@ -26,15 +26,17 @@ impl SyntheticFootprintDb {
     }
 
     pub fn with_fixtures() -> Self {
+        use pcb_world::object::PadShape;
+
         let mut db = Self::new();
         db.register(
             "test:QFN-4".to_string(),
             FootprintInfo {
                 pad_offsets: vec![
-                    PadOffset { name: "1".to_string(), dx: -1.0, dy: -1.0 },
-                    PadOffset { name: "2".to_string(), dx: 1.0, dy: -1.0 },
-                    PadOffset { name: "3".to_string(), dx: 1.0, dy: 1.0 },
-                    PadOffset { name: "4".to_string(), dx: -1.0, dy: 1.0 },
+                    PadOffset { name: "1".to_string(), dx: -1.0, dy: -1.0, shape: PadShape::Rect { w: 0.4, h: 0.4 } },
+                    PadOffset { name: "2".to_string(), dx: 1.0, dy: -1.0, shape: PadShape::Rect { w: 0.4, h: 0.4 } },
+                    PadOffset { name: "3".to_string(), dx: 1.0, dy: 1.0, shape: PadShape::Rect { w: 0.4, h: 0.4 } },
+                    PadOffset { name: "4".to_string(), dx: -1.0, dy: 1.0, shape: PadShape::Rect { w: 0.4, h: 0.4 } },
                 ],
                 courtyard: vec![(-1.5, -1.5), (1.5, -1.5), (1.5, 1.5), (-1.5, 1.5)],
             },
@@ -43,8 +45,8 @@ impl SyntheticFootprintDb {
             "test:R0402".to_string(),
             FootprintInfo {
                 pad_offsets: vec![
-                    PadOffset { name: "1".to_string(), dx: -0.5, dy: 0.0 },
-                    PadOffset { name: "2".to_string(), dx: 0.5, dy: 0.0 },
+                    PadOffset { name: "1".to_string(), dx: -0.5, dy: 0.0, shape: PadShape::Rect { w: 0.5, h: 0.4 } },
+                    PadOffset { name: "2".to_string(), dx: 0.5, dy: 0.0, shape: PadShape::Rect { w: 0.5, h: 0.4 } },
                 ],
                 courtyard: vec![(-0.6, -0.3), (0.6, -0.3), (0.6, 0.3), (-0.6, 0.3)],
             },
@@ -253,18 +255,61 @@ fn parse_kicad_mod(text: &str) -> Result<FootprintInfo, String> {
 }
 
 fn extract_pad_offset(atoms: &[String]) -> Option<PadOffset> {
-    // atoms looks like ["pad", "<num>", "smd"|"thru_hole"|..., "rect"|..., "at", "<x>", "<y>", maybe rot, ...]
+    use pcb_world::object::PadShape;
+
+    // atoms looks like ["pad", "<num>", "smd"|"thru_hole"|..., "rect"|"circle"|"oval"|...,
+    //                   "at", "<x>", "<y>", maybe rot, "size", "<w>", "<h>", ...]
     let name = atoms.get(1)?.clone();
+
+    // Extract shape (typically 4th element, but we search for it to be safe).
+    let mut shape_type: Option<&str> = None;
+    for i in 2..std::cmp::min(5, atoms.len()) {
+        match atoms[i].as_str() {
+            "rect" | "circle" | "oval" | "roundrect" => {
+                shape_type = Some(atoms[i].as_str());
+                break;
+            }
+            _ => {}
+        }
+    }
+
+    // Extract size (size w h).
+    let mut width = 0.25f64;
+    let mut height = 0.25f64;
     let mut i = 0;
     while i + 2 < atoms.len() {
-        if atoms[i] == "at" {
-            let x: f64 = atoms.get(i + 1)?.parse().ok()?;
-            let y: f64 = atoms.get(i + 2)?.parse().ok()?;
-            return Some(PadOffset { name, dx: x, dy: y });
+        if atoms[i] == "size" {
+            if let (Ok(w), Ok(h)) = (atoms.get(i + 1)?.parse::<f64>(), atoms.get(i + 2)?.parse::<f64>()) {
+                width = w;
+                height = h;
+            }
+            break;
         }
         i += 1;
     }
-    None
+
+    // Extract position (at x y).
+    let mut dx = 0.0;
+    let mut dy = 0.0;
+    let mut i = 0;
+    while i + 2 < atoms.len() {
+        if atoms[i] == "at" {
+            dx = atoms.get(i + 1)?.parse().ok()?;
+            dy = atoms.get(i + 2)?.parse().ok()?;
+            break;
+        }
+        i += 1;
+    }
+
+    // Map shape type to PadShape.
+    let shape = match shape_type {
+        Some("circle") => PadShape::Round { d: width },
+        Some("rect") | Some("roundrect") => PadShape::Rect { w: width, h: height },
+        Some("oval") => PadShape::Oval { w: width, h: height },
+        _ => PadShape::Round { d: 0.25 }, // Default fallback
+    };
+
+    Some(PadOffset { name, dx, dy, shape })
 }
 
 fn extract_fp_line_on_crtyd(atoms: &[String]) -> Option<((f64, f64), (f64, f64))> {

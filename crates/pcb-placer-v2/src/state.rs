@@ -1,4 +1,4 @@
-use pcb_world::{NetId, RefDes};
+use pcb_world::{NetId, RefDes, object::PadShape};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6,6 +6,7 @@ pub struct PadOffset {
     pub name: String,
     pub dx: f64,
     pub dy: f64,
+    pub shape: PadShape,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

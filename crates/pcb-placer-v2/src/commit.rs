@@ -1,6 +1,6 @@
 use pcb_world::{
     ids::PadId,
-    object::{PadShape, WorldObject},
+    object::WorldObject,
     CommitState, Owner, SpatialWorld, Stage,
 };
 
@@ -22,7 +22,7 @@ pub fn commit_to_world(state: &PlaceState, world: &mut SpatialWorld) {
                     name: off.name.clone(),
                     net: None,
                     layer_set: vec![c.layer.clone()],
-                    shape: PadShape::Round { d: 0.25 }, // Phase 1 stub: real shapes come from footprint info
+                    shape: off.shape.clone(),
                     plane_drop_layer: None,
                 },
                 Owner::Component(ref_des.clone()),

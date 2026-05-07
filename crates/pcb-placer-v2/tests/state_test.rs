@@ -1,5 +1,5 @@
 use pcb_placer_v2::{ComponentState, PadOffset, PinRef, PlaceState};
-use pcb_world::RefDes;
+use pcb_world::{RefDes, object::PadShape};
 
 #[test]
 fn place_state_round_trips_serde() {
@@ -14,8 +14,8 @@ fn place_state_round_trips_serde() {
         rotation_free: true,
         mass: 1.0,
         pad_offsets: vec![
-            PadOffset { name: "1".to_string(), dx: -1.0, dy: 0.0 },
-            PadOffset { name: "2".to_string(), dx: 1.0, dy: 0.0 },
+            PadOffset { name: "1".to_string(), dx: -1.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } },
+            PadOffset { name: "2".to_string(), dx: 1.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } },
         ],
         courtyard: vec![(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)],
     };
@@ -37,7 +37,7 @@ fn pad_world_position_with_zero_rotation() {
         layer: "F.Cu".to_string(),
         rotation_free: false,
         mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 1.5, dy: -0.5 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 1.5, dy: -0.5, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     };
     let (x, y) = cs.pad_world_position(0);
@@ -57,7 +57,7 @@ fn pad_world_position_with_90_degree_rotation() {
         layer: "F.Cu".to_string(),
         rotation_free: true,
         mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 1.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 1.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     };
     // (1, 0) rotated by 90° → (0, 1)
@@ -75,7 +75,7 @@ fn pin_ref_is_resolvable_via_state() {
         x: 0.0, y: 0.0, theta: 0.0,
         layer: "F.Cu".to_string(),
         rotation_free: false, mass: 1.0,
-        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 1.0, dy: 0.0 }],
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 1.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
         courtyard: vec![],
     });
     let pin = PinRef {
