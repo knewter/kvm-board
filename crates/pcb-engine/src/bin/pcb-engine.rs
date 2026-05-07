@@ -4,6 +4,7 @@ use designgraph::toml_parser::load_design;
 use pcb_engine::{kicad_export::export_to_kicad_pcb, Orchestrator, Stage};
 use pcb_placer_v2::{KicadModFootprintDb, Knobs, Phase1PlaceStage, SyntheticFootprintDb};
 use pcb_world::SpatialWorld;
+use pcb_escape::Phase2EscapeStage;
 
 fn default_footprint_search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -102,6 +103,49 @@ fn main() {
         orch.add_stage(stage);
         let report = orch.run(&mut world).expect("orchestrator");
         println!("pcb-engine phase 1: ran {} stages", report.stages_run);
+
+        let pcb = export_to_kicad_pcb(&world);
+        std::fs::write(&out_path, pcb).expect("write pcb");
+        println!("wrote {}", out_path.display());
+    } else if phase == 2 {
+        let design_path = design_path.expect("--design required");
+        let out_path = out_path.unwrap_or_else(|| PathBuf::from("/tmp/pcb-engine-phase2/board.kicad_pcb"));
+        std::fs::create_dir_all(out_path.parent().unwrap()).expect("mkdir out");
+
+        let dg = load_design(&design_path).expect("read design TOML");
+
+        // Use default search dirs if none provided via --footprint-dir
+        let footprint_dirs = if footprint_dirs.is_empty() {
+            default_footprint_search_dirs()
+        } else {
+            footprint_dirs
+        };
+
+        let fp_db: Box<dyn pcb_placer_v2::FootprintDatabase> = if footprint_dirs.is_empty() {
+            eprintln!("warning: no footprint dirs found; falling back to SyntheticFootprintDb");
+            Box::new(SyntheticFootprintDb::with_fixtures())
+        } else {
+            eprintln!("footprint search dirs: {footprint_dirs:?}");
+            Box::new(KicadModFootprintDb::with_search_dirs(footprint_dirs))
+        };
+
+        let mut knobs = Knobs::default();
+        knobs.seed = seed;
+
+        let mut world = SpatialWorld::new();
+        let stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        let stage_p2 = Phase2EscapeStage::new(dg);
+
+        let mut orch = Orchestrator::new();
+        orch.add_stage(Box::new(stage_p1));
+        orch.add_stage(Box::new(stage_p2));
+        let report = orch.run(&mut world).expect("orchestrator");
+        println!("pcb-engine phase 2: ran {} stages", report.stages_run);
+
+        let n_vias = world.iter().filter(|(_, e)| matches!(e.object, pcb_world::WorldObject::Via { .. })).count();
+        let n_drops = world.iter().filter(|(_, e)| matches!(e.object, pcb_world::WorldObject::PlaneDrop { .. })).count();
+        let n_resv = world.iter().filter(|(_, e)| matches!(e.object, pcb_world::WorldObject::Reservation { .. })).count();
+        println!("phase 2 emitted: {n_vias} vias, {n_drops} plane drops, {n_resv} deferrals");
 
         let pcb = export_to_kicad_pcb(&world);
         std::fs::write(&out_path, pcb).expect("write pcb");

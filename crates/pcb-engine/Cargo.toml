@@ -7,6 +7,7 @@ description = "Unified PCB place-and-route engine (orchestrator + stages)"
 [dependencies]
 pcb-world = { path = "../pcb-world" }
 pcb-placer-v2 = { path = "../pcb-placer-v2" }
+pcb-escape = { path = "../pcb-escape" }
 designgraph = { path = "../designgraph" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
