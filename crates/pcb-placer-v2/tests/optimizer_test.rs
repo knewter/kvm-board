@@ -1,0 +1,73 @@
+use pcb_placer_v2::cost::hpwl::HpwlCost;
+use pcb_placer_v2::{
+    ComponentState, NesterovOptimizer, NetId, PadOffset, PinRef, PlaceState, RefDes,
+};
+
+#[test]
+fn optimizer_pulls_two_connected_components_together() {
+    let mut s = PlaceState::new();
+    let mk = |refdes: &str, x: f64, rotation_free: bool| ComponentState {
+        ref_des: RefDes::from_str(refdes),
+        footprint_id: "test:R0402".to_string(),
+        x, y: 0.0, theta: 0.0,
+        layer: "F.Cu".to_string(),
+        rotation_free, mass: 1.0,
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+        courtyard: vec![],
+    };
+    s.add_component(mk("R1", -5.0, false));
+    s.add_component(mk("R2", 5.0, false));
+    s.add_net(
+        NetId::from_str("/N"),
+        vec![
+            PinRef { component_idx: 0, pad_idx: 0 },
+            PinRef { component_idx: 1, pad_idx: 0 },
+        ],
+    );
+
+    let opt = NesterovOptimizer::new(0.05, 0.9, 200);
+    let cost = HpwlCost::new(4.0);
+    let _report = opt.run(&mut s, &cost);
+
+    let separation = (s.components[0].x - s.components[1].x).abs();
+    assert!(separation < 1.0, "expected components to converge, got separation {}", separation);
+}
+
+#[test]
+fn optimizer_is_deterministic_for_same_initial_state() {
+    let make_state = || {
+        let mut s = PlaceState::new();
+        s.add_component(ComponentState {
+            ref_des: RefDes::from_str("R1"),
+            footprint_id: "test:R0402".to_string(),
+            x: -5.0, y: 0.0, theta: 0.0,
+            layer: "F.Cu".to_string(),
+            rotation_free: false, mass: 1.0,
+            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+            courtyard: vec![],
+        });
+        s.add_component(ComponentState {
+            ref_des: RefDes::from_str("R2"),
+            footprint_id: "test:R0402".to_string(),
+            x: 5.0, y: 0.0, theta: 0.0,
+            layer: "F.Cu".to_string(),
+            rotation_free: false, mass: 1.0,
+            pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0 }],
+            courtyard: vec![],
+        });
+        s.add_net(
+            NetId::from_str("/N"),
+            vec![
+                PinRef { component_idx: 0, pad_idx: 0 },
+                PinRef { component_idx: 1, pad_idx: 0 },
+            ],
+        );
+        s
+    };
+    let mut s_a = make_state();
+    let mut s_b = make_state();
+    let cost = HpwlCost::new(4.0);
+    NesterovOptimizer::new(0.05, 0.9, 50).run(&mut s_a, &cost);
+    NesterovOptimizer::new(0.05, 0.9, 50).run(&mut s_b, &cost);
+    assert_eq!(s_a, s_b);
+}
