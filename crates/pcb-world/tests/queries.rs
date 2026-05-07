@@ -1,4 +1,4 @@
-use pcb_world::query::{query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
+use pcb_world::query::{query_edge_sdf, query_pad_access, query_segment, query_via, PadAccess, SegmentHit, ViaHit};
 use pcb_world::{
     CommitState, NetId, Owner, PadId, PadShape, RefDes, SpatialWorld, Stage, WorldObject,
 };
@@ -110,4 +110,22 @@ fn pad_access_reports_legal_directions() {
     // No obstacles: all 8 directions feasible.
     let access: PadAccess = query_pad_access(&world, &pad_id, (0.0, 0.0), &"F.Cu".to_string());
     assert_eq!(access.legal_escape_dirs.len(), 8);
+}
+
+#[test]
+fn edge_sdf_negative_outside_positive_inside() {
+    use geo_types::{Coord, LineString, Polygon};
+    let outer = LineString(vec![
+        Coord { x: 0.0, y: 0.0 },
+        Coord { x: 100.0, y: 0.0 },
+        Coord { x: 100.0, y: 80.0 },
+        Coord { x: 0.0, y: 80.0 },
+        Coord { x: 0.0, y: 0.0 },
+    ]);
+    let poly = Polygon::new(outer, vec![]);
+    let mut world = SpatialWorld::new();
+    world.set_board_edge(poly);
+
+    assert!(query_edge_sdf(&world, (50.0, 40.0)) > 0.0); // inside
+    assert!(query_edge_sdf(&world, (-1.0, 40.0)) < 0.0); // outside
 }

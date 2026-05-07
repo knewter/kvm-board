@@ -4,7 +4,9 @@ use crate::arena::{Arena, ArenaEntry};
 use crate::ids::ObjectId;
 use crate::meta::{CommitState, Owner, Stage};
 use crate::object::WorldObject;
+use crate::polygon::BoardEdgePolygon;
 use crate::snapshot::{Snapshot, SnapshotError};
+use geo_types::Polygon;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SpatialWorld {
@@ -13,6 +15,7 @@ pub struct SpatialWorld {
     /// LIFO stack of (snapshot_id, full arena clone) for Phase 0.
     /// Phase 0 uses deep-clone; later phases switch to structural sharing.
     snapshots: Vec<(Snapshot, Arena)>,
+    pub(crate) board_edge: BoardEdgePolygon,
 }
 
 impl SpatialWorld {
@@ -73,5 +76,13 @@ impl SpatialWorld {
         self.snapshots.truncate(pos);
         self.arena = restored;
         Ok(())
+    }
+
+    pub fn set_board_edge(&mut self, polygon: Polygon<f64>) {
+        self.board_edge.set(polygon);
+    }
+
+    pub fn board_edge(&self) -> &BoardEdgePolygon {
+        &self.board_edge
     }
 }
