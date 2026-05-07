@@ -73,3 +73,48 @@ fn world_object_board_edge_polygon() {
     let s = serde_json::to_string(&obj).unwrap();
     let _back: WorldObject = serde_json::from_str(&s).unwrap();
 }
+
+use pcb_world::SpatialWorld;
+
+#[test]
+fn arena_insert_and_get() {
+    let mut world = SpatialWorld::new();
+    let id = world.insert(
+        WorldObject::Via {
+            net: pcb_world::NetId::from_str("VCC"),
+            span: ("F.Cu".to_string(), "B.Cu".to_string()),
+            pos: (0.0, 0.0),
+            padstack_id: "v".to_string(),
+            drilled_pad: None,
+        },
+        pcb_world::Owner::Stage(Stage::DetailedRoute),
+        Stage::DetailedRoute,
+        CommitState::Committed,
+    );
+    let obj = world.get(id).expect("inserted");
+    assert!(matches!(obj.object, WorldObject::Via { .. }));
+    assert_eq!(obj.commit, CommitState::Committed);
+}
+
+#[test]
+fn arena_iter_is_sorted_by_id() {
+    let mut world = SpatialWorld::new();
+    let ids: Vec<_> = (0..10)
+        .map(|i| {
+            world.insert(
+                WorldObject::Via {
+                    net: pcb_world::NetId::from_str(&format!("N{i}")),
+                    span: ("F.Cu".to_string(), "B.Cu".to_string()),
+                    pos: (i as f64, 0.0),
+                    padstack_id: "v".to_string(),
+                    drilled_pad: None,
+                },
+                pcb_world::Owner::Stage(Stage::DetailedRoute),
+                Stage::DetailedRoute,
+                CommitState::Provisional,
+            )
+        })
+        .collect();
+    let observed: Vec<_> = world.iter().map(|(id, _)| id).collect();
+    assert_eq!(observed, ids);
+}
