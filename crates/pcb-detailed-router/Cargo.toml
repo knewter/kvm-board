@@ -17,3 +17,6 @@ indexmap = { version = "2", features = ["serde"] }
 [dev-dependencies]
 tempfile = "3"
 geo-types = { version = "0.7", features = ["serde"] }
+pcb-escape = { path = "../pcb-escape" }
+pcb-global-router = { path = "../pcb-global-router" }
+pcb-placer-v2 = { path = "../pcb-placer-v2" }
