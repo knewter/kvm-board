@@ -127,9 +127,14 @@ pub fn run_phase5_shrink(
     eprintln!("phase 5 shrink loop starting...");
 
     // Run Phase 1-4 initially (should already be clean before calling this).
-    let (initial_clean, _cov) = run_phases_1_through_4_inline(world, dg, footprint_dirs, knobs);
+    let (initial_clean, initial_coverage) =
+        run_phases_1_through_4_inline(world, dg, footprint_dirs, knobs);
+    final_coverage = initial_coverage;
     if !initial_clean {
-        eprintln!("phase 5: initial routing not clean; aborting shrink");
+        eprintln!(
+            "phase 5: initial routing not clean (coverage {:.1}%); aborting shrink",
+            initial_coverage * 100.0
+        );
         if let Some(poly) = world.board_edge().polygon.as_ref() {
             initial_bbox = Some(polygon_bbox(poly));
             final_bbox = initial_bbox;
