@@ -14,6 +14,7 @@ pub mod object;
 pub mod polygon;
 pub mod query;
 pub mod rng;
+pub mod shrink;
 pub mod snapshot;
 pub mod world;
 
@@ -26,5 +27,6 @@ pub use ids::{GCellCoord, NetId, ObjectId, PadId, PkgId, RefDes, SegmentId};
 pub use meta::{CommitState, Feedback, Owner, Stage, StageOutcome, StageTrait};
 pub use object::{KeepoutSource, PadShape, ReservationKind, WorldObject};
 pub use rng::WorldRng;
+pub use shrink::{ShrinkBudget, ShrinkMode};
 pub use snapshot::{Snapshot, SnapshotError};
 pub use world::SpatialWorld;
