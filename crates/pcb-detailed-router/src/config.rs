@@ -17,6 +17,7 @@ pub struct Knobs {
     pub clearance: f64,
     pub trace_width: f64,
     pub via_cost: f64,
+    pub max_router_rounds: usize,
 }
 
 impl Default for Knobs {
@@ -28,6 +29,7 @@ impl Default for Knobs {
             clearance: 0.1,
             trace_width: 0.1,
             via_cost: 5.0,
+            max_router_rounds: 4,
         }
     }
 }

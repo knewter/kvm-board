@@ -9,6 +9,7 @@ pub mod config;
 pub mod result_to_world;
 pub mod stage;
 pub mod world_to_designgraph;
+pub mod hint_builders;
 
 // Re-exports added by later tasks:
 pub use world_to_designgraph::snapshot_to_designgraph;
