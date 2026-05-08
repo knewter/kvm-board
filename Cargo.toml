@@ -1,4 +1,4 @@
 [workspace]
-members = ["crates/designgraph", "crates/router", "crates/router-wasm", "crates/simulator", "crates/placer", "crates/pipeline", "crates/pcb-world", "crates/pcb-engine", "crates/pcb-placer-v2", "crates/pcb-escape", "crates/pcb-global-router"]
+members = ["crates/designgraph", "crates/router", "crates/router-wasm", "crates/simulator", "crates/placer", "crates/pipeline", "crates/pcb-world", "crates/pcb-engine", "crates/pcb-placer-v2", "crates/pcb-escape", "crates/pcb-global-router", "crates/pcb-detailed-router"]
 exclude = ["firmware/esp32-hid-rs/crates/kvm-firmware"]
 resolver = "2"
