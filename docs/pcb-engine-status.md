@@ -53,6 +53,7 @@ After Phase 6 cleanup (NOT YET RUN): `pipeline:zero` and `kicad:pipeline` will r
 | Phase 4 (kvm gate) | **12.8%** (6/47) | 75 | 14 | initial run; adapter incomplete |
 | Phase 4.5 — original report | "85.1%" (40/47) | 201 | 248 | **INFLATED** — original implementer's claim was incorrect (see correction commit) |
 | Phase 4.5 — verified rerun | **55.3%** (26/47) | 245 | 185 | identical result on two reruns; this is the real number |
+| Phase 4.6 (rerun after wiring) | **55.3%** (26/47) | 245 | 185 | NO change — adapter-completeness fields don't move the needle; the gap is multi-round routing |
 | Phase 5 (kvm gate) | aborted | — | — | aborted because Phase 4 below the 75% clean threshold |
 | Legacy `pipeline:zero` | (killed; was stuck on HDMID1N direct-patch) | — | — | needs another run on a quiet machine to get a clean baseline |
 
