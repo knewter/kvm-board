@@ -1,8 +1,9 @@
 // Configuration for Phase 4 detailed router stage
 
 use designgraph::DesignGraph;
-use pcb_world::{SpatialWorld, WorldObject};
-use pcb_router::routing_types::RoutingConfig;
+use pcb_world::{SpatialWorld, WorldObject, Stage, ReservationKind};
+use pcb_router::routing_types::{RoutingConfig, BgaEscapeTerminal};
+use pcb_router::obstacles::Obstacle;
 use pcb_router::geometry::{CostModel, Stackup};
 use std::collections::{HashMap, HashSet};
 
@@ -170,6 +171,147 @@ fn diff_pairs_from_dg(dg: &DesignGraph) -> Vec<(String, String, f64)> {
     pairs
 }
 
+/// Extract BGA escape terminals from Phase 2's committed escape vias.
+/// Each Via with Source=Stage::Escape becomes one BgaEscapeTerminal.
+fn bga_escape_terminals_from_world(world: &SpatialWorld) -> Vec<BgaEscapeTerminal> {
+    let mut terminals: Vec<BgaEscapeTerminal> = Vec::new();
+    for (_, e) in world.iter() {
+        if let WorldObject::Via {
+            net,
+            span,
+            pos,
+            ..
+        } = &e.object
+        {
+            // Only Phase 2 (Stage::Escape) vias become terminals.
+            if e.source != Stage::Escape {
+                continue;
+            }
+
+            // Build a terminal. For Phase 4.6, use minimal fields that match the via's properties.
+            // The via span gives us the layer range.
+            let (layer_a, layer_b) = span;
+            let fanout_layer = if layer_a == "F.Cu" {
+                0
+            } else if layer_a == "B.Cu" {
+                1
+            } else {
+                0 // default to first signal layer
+            };
+            let inner_layer = if layer_b == "In1.Cu" {
+                1
+            } else if layer_b == "In2.Cu" {
+                2
+            } else if layer_b == "In3.Cu" {
+                3
+            } else {
+                1 // default
+            };
+
+            let terminal = BgaEscapeTerminal {
+                net_name: net.as_str().to_string(),
+                pad_position: (0.0, 0.0), // Phase 4.6 placeholder; could populate from drilled_pad if needed
+                escape_position: (pos.0, pos.1),
+                fanout_layer,
+                inner_layer,
+                via_padstack_idx: 0, // Phase 4.6 placeholder
+                mid_point: None,
+                stacked_to_layer: None,
+                stacked_via_padstack_idx: None,
+            };
+            terminals.push(terminal);
+        }
+    }
+
+    // Sort by net name for determinism
+    terminals.sort_by(|a, b| a.net_name.cmp(&b.net_name));
+    terminals
+}
+
+/// Extract escape corridor reservations from Phase 2 output.
+/// Each Reservation with kind=EscapeCorridor and owner_stage=Stage::Escape becomes an Obstacle.
+fn escape_reservations_from_world(world: &SpatialWorld) -> Vec<Obstacle> {
+    let mut obstacles: Vec<Obstacle> = Vec::new();
+    for (_, e) in world.iter() {
+        if let WorldObject::Reservation {
+            owner_stage,
+            region,
+            kind,
+            layers,
+            ..
+        } = &e.object
+        {
+            // Only Phase 2 (Stage::Escape) escape corridors become obstacles.
+            if *owner_stage != Stage::Escape || *kind != ReservationKind::EscapeCorridor {
+                continue;
+            }
+
+            // Convert the polygon region to an AABB obstacle for each layer.
+            // Extract bounds from the polygon's exterior coordinates.
+            let exterior_pts: Vec<_> = region.exterior().points().collect();
+            if exterior_pts.is_empty() {
+                continue;
+            }
+
+            let mut x_min = exterior_pts[0].x();
+            let mut x_max = x_min;
+            let mut y_min = exterior_pts[0].y();
+            let mut y_max = y_min;
+
+            for pt in &exterior_pts {
+                x_min = x_min.min(pt.x());
+                x_max = x_max.max(pt.x());
+                y_min = y_min.min(pt.y());
+                y_max = y_max.max(pt.y());
+            }
+
+            // Create one obstacle per layer in the reservation.
+            for layer_name in layers {
+                // Map layer name to layer index. Phase 4.6 simplification: use layer 0 for all.
+                let layer_idx = if layer_name == "F.Cu" {
+                    0
+                } else if layer_name == "B.Cu" {
+                    1
+                } else if layer_name == "In1.Cu" {
+                    2
+                } else {
+                    0 // default
+                };
+
+                let obs = Obstacle {
+                    x_min,
+                    y_min,
+                    x_max,
+                    y_max,
+                    net: "ESCAPERESV".to_string(),
+                    layer: layer_idx,
+                };
+                obstacles.push(obs);
+            }
+        }
+    }
+    obstacles
+}
+
+/// Extract allowed pad-swap pairs from DesignGraph using DiffPairDetector.
+/// Returns a HashSet of net names that are part of detected diff pairs.
+fn pad_swap_allowed_pairs_from_dg(dg: &DesignGraph) -> HashSet<String> {
+    use pcb_escape::DiffPairDetector;
+
+    let detector = DiffPairDetector::from_designgraph(dg);
+    let mut pairs: HashSet<String> = HashSet::new();
+
+    for net in &dg.nets {
+        let net_id = pcb_world::NetId::from_str(&net.name);
+        if detector.partner(&net_id).is_some() {
+            // Phase 4.6: enable swap for all detected pairs.
+            // Phase 4.7+ may filter to only TMDS / specific schemes.
+            pairs.insert(net.name.clone());
+        }
+    }
+    pairs
+}
+
 /// Build a RoutingConfig from a world and design graph, using knobs to override defaults.
 /// Mirrors the legacy pipeline:zero behavior at line 2376 of orchestrate.rs.
 ///
@@ -244,6 +386,17 @@ pub fn build_routing_config(world: &SpatialWorld, dg: &DesignGraph, knobs: &Knob
     if !diff_pairs.is_empty() {
         config.diff_pairs = diff_pairs;
     }
+
+    // Phase 4.6: Wire Phase 2 escape output into routing config.
+    config.bga_escape_terminals = bga_escape_terminals_from_world(world);
+    config.bga_escape_site_reservations = escape_reservations_from_world(world);
+
+    // Phase 4.6: Wire pad-swap allowed pairs from DiffPairDetector.
+    config.pad_swap_allowed_pairs = pad_swap_allowed_pairs_from_dg(dg);
+
+    // TODO Phase 4.7: initial_layer_history should be populated from Phase 3's
+    // gcell_grid history once Phase 3 writes history into the world's gcell_grid
+    // in a routerly-consumable form.
 
     // Apply env overrides on routing_constraints (mirror legacy).
     if let Some(rc) = dg.routing_constraints.clone() {
@@ -567,5 +720,206 @@ mod tests {
         // (default constraints with env overrides applied)
         // Just check that constraints object exists and was created
         assert_eq!(cfg.via_cost, 10.0); // mirror legacy via_cost
+    }
+
+    #[test]
+    fn phase4_6_bga_escape_terminals_test() {
+        use pcb_world::{Owner, PkgId};
+
+        // Build a synthetic world with a dense package and Phase 2 vias
+        let mut world = SpatialWorld::new();
+        let comp = RefDes::from_str("U5");
+
+        // Register as a dense package (PkgId is just a u32 wrapper)
+        let pkg_id = PkgId(0);
+        world.insert(
+            WorldObject::Component {
+                ref_des: comp.clone(),
+                footprint_id: "test:BGA-64".to_string(),
+                pos: (10.0, 10.0),
+                rotation_rad: 0.0,
+                layer: "F.Cu".to_string(),
+                courtyard: vec![],
+                pads: vec![],
+            },
+            Owner::DensePackage(pkg_id),
+            Stage::Place,
+            CommitState::Committed,
+        );
+        world.detect_dense_packages(8, 0.6);
+
+        // Insert 2 Phase 2 escape vias (Stage::Escape)
+        world.insert(
+            WorldObject::Via {
+                net: NetId::from_str("/NET_A"),
+                span: ("F.Cu".to_string(), "In1.Cu".to_string()),
+                pos: (10.5, 10.5),
+                padstack_id: "test_via".to_string(),
+                drilled_pad: None,
+            },
+            Owner::DensePackage(pkg_id),
+            Stage::Escape,
+            CommitState::Committed,
+        );
+
+        world.insert(
+            WorldObject::Via {
+                net: NetId::from_str("/NET_B"),
+                span: ("F.Cu".to_string(), "In1.Cu".to_string()),
+                pos: (11.0, 11.0),
+                padstack_id: "test_via".to_string(),
+                drilled_pad: None,
+            },
+            Owner::DensePackage(pkg_id),
+            Stage::Escape,
+            CommitState::Committed,
+        );
+
+        // Insert 1 non-Phase-2 via (should be ignored)
+        let comp2 = RefDes::from_str("U1");
+        world.insert(
+            WorldObject::Via {
+                net: NetId::from_str("/NET_C"),
+                span: ("F.Cu".to_string(), "B.Cu".to_string()),
+                pos: (20.0, 20.0),
+                padstack_id: "test_via".to_string(),
+                drilled_pad: None,
+            },
+            Owner::Component(comp2),
+            Stage::GlobalRoute,
+            CommitState::Committed,
+        );
+
+        let template = template_dg();
+        let knobs = Knobs::default();
+        let cfg = build_routing_config(&world, &template, &knobs);
+
+        // Assert: exactly 2 Phase 2 vias become terminals
+        assert_eq!(
+            cfg.bga_escape_terminals.len(),
+            2,
+            "expected 2 Phase 2 escape terminals, got {}",
+            cfg.bga_escape_terminals.len()
+        );
+        assert!(
+            cfg.bga_escape_terminals
+                .iter()
+                .any(|t| t.net_name == "/NET_A"),
+            "/NET_A terminal missing"
+        );
+        assert!(
+            cfg.bga_escape_terminals
+                .iter()
+                .any(|t| t.net_name == "/NET_B"),
+            "/NET_B terminal missing"
+        );
+    }
+
+    #[test]
+    fn phase4_6_escape_reservations_test() {
+        use geo_types::Polygon;
+        use geo_types::coord;
+
+        // Build a synthetic world with escape corridor reservations
+        let mut world = SpatialWorld::new();
+
+        // Create a simple rectangular polygon: (0,0) -> (1,0) -> (1,1) -> (0,1) -> close
+        let polygon = Polygon::new(
+            vec![
+                coord! { x: 0.0, y: 0.0 },
+                coord! { x: 1.0, y: 0.0 },
+                coord! { x: 1.0, y: 1.0 },
+                coord! { x: 0.0, y: 1.0 },
+                coord! { x: 0.0, y: 0.0 },
+            ]
+            .into(),
+            vec![],
+        );
+
+        // Insert 1 Phase 2 escape corridor reservation
+        world.insert(
+            WorldObject::Reservation {
+                owner_stage: Stage::Escape,
+                region: polygon.clone(),
+                layers: vec!["F.Cu".to_string()],
+                kind: ReservationKind::EscapeCorridor,
+                expires_at: Stage::DetailedRoute,
+            },
+            Owner::Stage(Stage::Escape),
+            Stage::Escape,
+            CommitState::Committed,
+        );
+
+        // Insert 1 non-EscapeCorridor reservation (should be ignored)
+        world.insert(
+            WorldObject::Reservation {
+                owner_stage: Stage::Escape,
+                region: polygon.clone(),
+                layers: vec!["F.Cu".to_string()],
+                kind: ReservationKind::Mechanical,
+                expires_at: Stage::DetailedRoute,
+            },
+            Owner::Stage(Stage::Escape),
+            Stage::Escape,
+            CommitState::Committed,
+        );
+
+        let template = template_dg();
+        let knobs = Knobs::default();
+        let cfg = build_routing_config(&world, &template, &knobs);
+
+        // Assert: exactly 1 escape corridor becomes an obstacle
+        assert_eq!(
+            cfg.bga_escape_site_reservations.len(),
+            1,
+            "expected 1 escape corridor obstacle, got {}",
+            cfg.bga_escape_site_reservations.len()
+        );
+
+        let obs = &cfg.bga_escape_site_reservations[0];
+        assert_eq!(obs.x_min, 0.0);
+        assert_eq!(obs.x_max, 1.0);
+        assert_eq!(obs.y_min, 0.0);
+        assert_eq!(obs.y_max, 1.0);
+    }
+
+    #[test]
+    fn phase4_6_pad_swap_allowed_pairs_test() {
+        let mut dg = template_dg();
+
+        // Add diff-pair nets to the design graph
+        dg.nets.push(Net {
+            name: "/HDMI_D1_P".to_string(),
+            pins: vec![],
+            port: Some("HDMI_D1_P".to_string()),
+            class: Some("signal".to_string()),
+        });
+        dg.nets.push(Net {
+            name: "/HDMI_D1_N".to_string(),
+            pins: vec![],
+            port: Some("HDMI_D1_N".to_string()),
+            class: Some("signal".to_string()),
+        });
+
+        // Add the nets to a component's pins so DiffPairDetector finds them
+        let mut pins = IndexMap::new();
+        pins.insert("P1".to_string(), "/HDMI_D1_P".to_string());
+        pins.insert("P2".to_string(), "/HDMI_D1_N".to_string());
+        dg.components[0].pins = pins;
+
+        let world = SpatialWorld::new();
+        let knobs = Knobs::default();
+        let cfg = build_routing_config(&world, &dg, &knobs);
+
+        // Assert: pad_swap_allowed_pairs should contain both P and N nets
+        assert!(
+            !cfg.pad_swap_allowed_pairs.is_empty(),
+            "expected non-empty pad_swap_allowed_pairs"
+        );
+        assert!(
+            cfg.pad_swap_allowed_pairs.contains("/HDMI_D1_P")
+                || cfg.pad_swap_allowed_pairs.contains("/HDMI_D1_N"),
+            "expected at least one of P/N pair in pad_swap_allowed_pairs"
+        );
     }
 }
