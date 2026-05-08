@@ -301,5 +301,47 @@ fn main() {
         let pcb = export_to_kicad_pcb(&world);
         std::fs::write(&out_path, pcb).expect("write pcb");
         println!("wrote {}", out_path.display());
+    } else if phase == 7 {
+        use pcb_engine::run_phase4_7_with_feedback;
+
+        let design_path = design_path.expect("--design required");
+        let out_path = out_path.unwrap_or_else(|| PathBuf::from("/tmp/pcb-engine-phase4.7/board.kicad_pcb"));
+        std::fs::create_dir_all(out_path.parent().unwrap()).expect("mkdir out");
+
+        let dg = load_design(&design_path).expect("load design TOML");
+        let footprint_dirs = if footprint_dirs.is_empty() {
+            default_footprint_search_dirs()
+        } else {
+            footprint_dirs
+        };
+
+        let mut knobs = Knobs::default();
+        knobs.seed = seed;
+        // weight_heat / weight_gr will be bumped by run_phase4_7_with_feedback if 0.0.
+
+        let mut world = SpatialWorld::new();
+        let report = run_phase4_7_with_feedback(&mut world, &dg, &footprint_dirs, &knobs, 4);
+
+        eprintln!("phase 4.7 final report:");
+        eprintln!("  rounds executed: {}", report.round_results.len());
+        eprintln!("  final coverage: {:.1}%", report.final_coverage * 100.0);
+        eprintln!("  final failed nets: {}", report.final_failed);
+        eprintln!("  converged: {}", report.converged);
+        eprintln!("  per-round summary:");
+        for r in &report.round_results {
+            eprintln!(
+                "    round {}: coverage {:.1}%, failed {}, feedback {} (R/C/E/H = {}/{}/{}/{}, heat += {:.2})",
+                r.round, r.coverage * 100.0, r.failed_nets, r.feedback_count,
+                r.feedback_applied.respread_regions,
+                r.feedback_applied.respread_clusters,
+                r.feedback_applied.reescape_packages,
+                r.feedback_applied.history_bumps,
+                r.feedback_applied.heatmap_total_added,
+            );
+        }
+
+        let pcb = export_to_kicad_pcb(&world);
+        std::fs::write(&out_path, pcb).expect("write pcb");
+        println!("wrote {}", out_path.display());
     }
 }
