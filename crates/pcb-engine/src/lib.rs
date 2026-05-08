@@ -11,7 +11,7 @@ pub mod stage;
 pub mod kicad_export;
 
 pub use feedback::Feedback;
-pub use orchestrator::{Orchestrator, OrchestratorConfig, OrchestratorError, OrchestratorReport};
+pub use orchestrator::{AppliedSummary, Orchestrator, OrchestratorConfig, OrchestratorError, OrchestratorReport};
 pub use phase5::{run_phase5_shrink, run_phases_1_through_4_inline, Phase5Report};
 pub use stage::{Stage, StageOutcome};
 pub use pcb_world::StageTrait;
