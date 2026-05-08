@@ -13,5 +13,5 @@ pub mod world_to_designgraph;
 // Re-exports added by later tasks:
 pub use world_to_designgraph::snapshot_to_designgraph;
 pub use config::{build_routing_config, Knobs};
-// pub use result_to_world::apply_result_to_world;
+pub use result_to_world::apply_result_to_world;
 // pub use stage::Phase4DetailedRouterStage;
