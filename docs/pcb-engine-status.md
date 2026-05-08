@@ -103,3 +103,14 @@ docs/superpowers/plans/2026-05-07-pcb-engine-phase5-shrink.md
 docs/superpowers/plans/2026-05-07-pcb-engine-phase5.5-shape-aware-shrink.md
 docs/superpowers/plans/2026-05-07-pcb-engine-phase6-cleanup.md
 ```
+
+## Phase 4.8 Layer A result (overnight 2026-05-08)
+
+**No improvement.** kvm coverage stayed at 55.3%. Round 1 produced byte-identical output to round 0 (`185 routes / 178 vias / 25 failed`). The 7 `escape_site_avoid_hints` derived from round 0's event records had zero effect on the legacy router's behavior — PathFinder already considers the same blockers internally.
+
+Conclusion: detailed-router-internal multi-round with internal-state hints does not break the structural BGA-escape wall on kvm. Tag NOT created. The remaining feedback paths:
+
+- **Layer B (kicad-cli DRC)**: requires kicad_export to emit `(net N)` on tracks/vias (currently a Phase 4 stub limitation), then `world → .kicad_pcb → kicad-cli pcb drc → DrcResult → hint builders → reroute`. Mirrors the legacy `pipeline:zero` pattern. Estimated ~1 week.
+- **Phase 4.7 (cross-stage feedback — the spec's actual promise)**: orchestrator applies `Feedback::RespreadRegion`/`RespreadCluster`/`ReescapePackage` to the placer/escape allocator between Phase 4 rounds, so the placer re-places components around the wall. This is what the user has been asking for. Estimated ~2 weeks.
+
+Phase 4.8 commit `0a9009a8` is sound code (multi-round loop machinery + max_router_rounds knob); the wiring works, just doesn't help on this board. Keep it for when Layer B or Phase 4.7 lands and the multi-round structure becomes useful.
