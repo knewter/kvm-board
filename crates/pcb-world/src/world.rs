@@ -56,6 +56,13 @@ impl SpatialWorld {
         self.arena.remove(id)
     }
 
+    pub fn remove_where<F>(&mut self, predicate: F) -> usize
+    where
+        F: FnMut(ObjectId, &ArenaEntry) -> bool,
+    {
+        self.arena.remove_where(predicate)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = (ObjectId, &ArenaEntry)> {
         self.arena.iter()
     }

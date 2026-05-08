@@ -1,4 +1,4 @@
-use pcb_world::{CommitState, NetId, ObjectId, Owner, RefDes, Stage};
+use pcb_world::{CommitState, NetId, ObjectId, Owner, PadShape, RefDes, Stage};
 
 #[test]
 fn ids_are_distinct_and_orderable() {
@@ -117,4 +117,34 @@ fn arena_iter_is_sorted_by_id() {
         .collect();
     let observed: Vec<_> = world.iter().map(|(id, _)| id).collect();
     assert_eq!(observed, ids);
+}
+
+#[test]
+fn remove_where_drops_matching_entries_in_single_pass() {
+    let mut world = SpatialWorld::new();
+    for i in 0..100 {
+        world.insert(
+            WorldObject::Pad {
+                component: RefDes::from_str(&format!("U{i}")),
+                name: "1".to_string(),
+                net: Some(NetId::from_str(&format!("/N{i}"))),
+                layer_set: vec!["F.Cu".to_string()],
+                shape: PadShape::Round { d: 0.25 },
+                offset: (0.0, 0.0),
+                plane_drop_layer: None,
+            },
+            Owner::Stage(if i % 2 == 0 { Stage::Place } else { Stage::Escape }),
+            if i % 2 == 0 { Stage::Place } else { Stage::Escape },
+            CommitState::Committed,
+        );
+    }
+    assert_eq!(world.len(), 100);
+
+    let removed = world.remove_where(|_, e| matches!(e.source, Stage::Escape));
+    assert_eq!(removed, 50);
+    assert_eq!(world.len(), 50);
+    // Survivors are all Place-source.
+    for (_, e) in world.iter() {
+        assert!(matches!(e.source, Stage::Place));
+    }
 }

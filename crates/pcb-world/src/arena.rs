@@ -65,4 +65,21 @@ impl Arena {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+
+    /// Remove all entries for which `predicate(id, entry)` returns true.
+    /// Single-pass O(arena_size); preferable to repeated `remove(id)` for batch operations.
+    pub fn remove_where<F>(&mut self, mut predicate: F) -> usize
+    where
+        F: FnMut(ObjectId, &ArenaEntry) -> bool,
+    {
+        let mut removed = 0;
+        self.entries.retain(|(id, entry)| {
+            let drop_it = predicate(*id, entry);
+            if drop_it {
+                removed += 1;
+            }
+            !drop_it
+        });
+        removed
+    }
 }
