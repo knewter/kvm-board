@@ -1,1 +1,66 @@
-// Phase4DetailedRouterStage: main routing stage implementation
+//! Phase4DetailedRouterStage: wires the legacy pcb-router into SpatialWorld.
+
+use designgraph::DesignGraph;
+use pcb_world::{Feedback, NetId, SpatialWorld, StageOutcome, StageTrait};
+use pcb_router::route_design::route_design_v2;
+
+use crate::config::Knobs;
+use crate::result_to_world::apply_result_to_world;
+use crate::world_to_designgraph::snapshot_to_designgraph;
+use crate::config::build_routing_config;
+
+/// Phase4DetailedRouterStage: Orchestrates the legacy pcb-router's route_design_v2
+/// to read from and write to a SpatialWorld.
+///
+/// Workflow:
+/// 1. Snapshot the world to a DesignGraph (Task 2).
+/// 2. Build a RoutingConfig from world state + knobs (Task 3).
+/// 3. Call the legacy router.
+/// 4. Apply the result back to the world (Task 4).
+/// 5. Return Committed if no failures, or NeedsRework with structured feedback.
+pub struct Phase4DetailedRouterStage {
+    template: DesignGraph,
+    pub knobs: Knobs,
+}
+
+impl Phase4DetailedRouterStage {
+    pub fn new(template: DesignGraph) -> Self {
+        Self {
+            template,
+            knobs: Knobs::default(),
+        }
+    }
+}
+
+impl StageTrait for Phase4DetailedRouterStage {
+    fn name(&self) -> &'static str {
+        "phase4-detailed-route"
+    }
+
+    fn run(&mut self, world: &mut SpatialWorld) -> StageOutcome {
+        // 1. Snapshot the world to a DesignGraph.
+        let dg = snapshot_to_designgraph(world, &self.template);
+
+        // 2. Build a RoutingConfig.
+        let config = build_routing_config(world, &dg, &self.knobs);
+
+        // 3. Call the legacy router.
+        let result = route_design_v2(&dg, &config);
+
+        // 4. Apply the result to the world.
+        apply_result_to_world(world, &result);
+
+        // 5. Return outcome.
+        if result.failed.is_empty() {
+            StageOutcome::Committed
+        } else {
+            // Convert failed net names to NetIds.
+            let failing: Vec<NetId> = result
+                .failed
+                .iter()
+                .map(|n| NetId::from_str(n))
+                .collect();
+            StageOutcome::NeedsRework(vec![Feedback::ReorderNets(failing)])
+        }
+    }
+}
