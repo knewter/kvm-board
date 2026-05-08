@@ -1046,6 +1046,23 @@ cargo run --release -p pcb-engine --bin pcb-engine -- \
 echo "Output: $OUT_DIR/board.kicad_pcb"
 """
 
+[tasks."pcb-engine:phase5"]
+description = "Run pcb-engine Phase 1+2+3+4+5 (place + escape + global + detailed + shrink) on the kvm board"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+SEED="${1:-42}"
+RUN_ID="phase5-$(date +%s)"
+OUT_DIR="/tmp/kvm-bench/$RUN_ID"
+mkdir -p "$OUT_DIR"
+cargo run --release -p pcb-engine --bin pcb-engine -- \
+  --phase 5 \
+  --seed "$SEED" \
+  --design hardware/design/kehvm.toml \
+  --out "$OUT_DIR/board.kicad_pcb"
+echo "Output: $OUT_DIR/board.kicad_pcb"
+"""
+
 [tasks."pipeline:zero"]
 description = "Zero-state benchmark: clean Rust pipeline from TOML to a TEMP PCB, no in-tree mutation. Args: SEED ROUNDS MAX_ITERS AREA_PRESSURE (defaults 42 1 2000 0)."
 run = """

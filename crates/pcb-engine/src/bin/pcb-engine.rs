@@ -48,6 +48,80 @@ fn default_footprint_search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// Run Phase 1+2+3+4 once and return whether the result is clean enough.
+/// `is_clean = coverage >= 0.75` (threshold from Phase 4.5 work).
+fn run_phases_1_through_4_inline(
+    world: &mut SpatialWorld,
+    dg: &designgraph::DesignGraph,
+    footprint_dirs: &[PathBuf],
+    knobs: &pcb_placer_v2::Knobs,
+) -> bool {
+    use pcb_world::{StageTrait, StageOutcome, WorldObject, Stage as WorldStage};
+
+    let fp_db: Box<dyn pcb_placer_v2::FootprintDatabase> = if footprint_dirs.is_empty() {
+        Box::new(SyntheticFootprintDb::with_fixtures())
+    } else {
+        Box::new(KicadModFootprintDb::with_search_dirs(footprint_dirs.to_vec()))
+    };
+
+    // Phase 1
+    let mut p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs.clone());
+    if !matches!(p1.run(world), StageOutcome::Committed) {
+        return false;
+    }
+
+    // Phase 2
+    let mut p2 = Phase2EscapeStage::new(dg.clone());
+    if !matches!(p2.run(world), StageOutcome::Committed) {
+        return false;
+    }
+
+    // Phase 3
+    let mut p3 = Phase3GlobalRouteStage::new(dg.clone());
+    if !matches!(p3.run(world), StageOutcome::Committed) {
+        return false;
+    }
+
+    // Phase 4
+    let mut p4 = Phase4DetailedRouterStage::new(dg.clone());
+    let p4_outcome = p4.run(world);
+    // Phase 4 may return NeedsRework with failed nets but still produce useful tracks.
+    // Coverage threshold is the actual gate.
+    let _ = p4_outcome;
+
+    // Coverage check: count nets with ≥2 pads that have at least one DetailedRoute track.
+    let mut nets_with_pads: std::collections::BTreeMap<pcb_world::NetId, usize> = Default::default();
+    let mut nets_with_tracks: std::collections::BTreeSet<pcb_world::NetId> = Default::default();
+    for (_, e) in world.iter() {
+        match &e.object {
+            WorldObject::Pad {
+                net: Some(n),
+                ..
+            } => {
+                *nets_with_pads.entry(n.clone()).or_insert(0) += 1;
+            }
+            WorldObject::Track { net, .. } if matches!(e.source, WorldStage::DetailedRoute) => {
+                nets_with_tracks.insert(net.clone());
+            }
+            _ => {}
+        }
+    }
+    let routable: usize = nets_with_pads.values().filter(|c| **c >= 2).count();
+    let routed: usize = nets_with_pads
+        .iter()
+        .filter(|(_, c)| **c >= 2)
+        .filter(|(n, _)| nets_with_tracks.contains(n))
+        .count();
+    let coverage = routed as f64 / routable.max(1) as f64;
+    eprintln!(
+        "  attempt coverage: {:.1}% ({}/{})",
+        coverage * 100.0,
+        routed,
+        routable
+    );
+    coverage >= 0.75
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut phase: u32 = 0;
@@ -264,6 +338,90 @@ fn main() {
         let n_resv = world.iter().filter(|(_, e)| matches!(e.object, pcb_world::WorldObject::Reservation { .. })).count();
 
         println!("phase 4 emitted: {n_vias} vias, {n_drops} plane drops, {n_tracks_global} global tracks, {n_detailed_tracks} detailed tracks, {n_resv} reservations");
+
+        let pcb = export_to_kicad_pcb(&world);
+        std::fs::write(&out_path, pcb).expect("write pcb");
+        println!("wrote {}", out_path.display());
+    } else if phase == 5 {
+        use pcb_world::{propose_uniform_shrink, polygon_bbox};
+
+        let design_path = design_path.expect("--design required");
+        let out_path = out_path.unwrap_or_else(|| PathBuf::from("/tmp/pcb-engine-phase5/board.kicad_pcb"));
+        std::fs::create_dir_all(out_path.parent().unwrap()).expect("mkdir out");
+
+        let dg = load_design(&design_path).expect("read design TOML");
+
+        // Use default search dirs if none provided via --footprint-dir
+        let footprint_dirs = if footprint_dirs.is_empty() {
+            default_footprint_search_dirs()
+        } else {
+            footprint_dirs
+        };
+
+        let mut knobs = Knobs::default();
+        knobs.seed = seed;
+
+        let budget = pcb_world::ShrinkBudget {
+            min_step_mm: 0.1,
+            initial_step_mm: 1.0,
+            min_bbox: (50.0, 50.0),
+            mode: pcb_world::ShrinkMode::UniformOffset,
+            max_attempts: 12,
+        };
+
+        let mut world = SpatialWorld::new();
+        let mut current_step = budget.initial_step_mm;
+        let mut attempts = 0usize;
+        let mut total_committed_shrinks = 0usize;
+        let mut last_bbox: Option<((f64, f64), (f64, f64))> = None;
+
+        eprintln!("phase 5 shrink loop starting...");
+
+        let initial_clean = run_phases_1_through_4_inline(&mut world, &dg, &footprint_dirs, &knobs);
+        if !initial_clean {
+            eprintln!("phase 5: initial routing not clean; aborting shrink");
+        } else {
+            last_bbox = world.board_edge().polygon.as_ref().map(|p| polygon_bbox(p));
+            eprintln!("phase 5: initial bbox {:?}", last_bbox);
+
+            loop {
+                if attempts >= budget.max_attempts {
+                    eprintln!("phase 5: max attempts reached");
+                    break;
+                }
+                if current_step < budget.min_step_mm {
+                    eprintln!("phase 5: step below min");
+                    break;
+                }
+
+                let Some(current_poly) = world.board_edge().polygon.clone() else {
+                    break;
+                };
+                let Some(new_poly) = propose_uniform_shrink(&current_poly, current_step, budget.min_bbox) else {
+                    eprintln!("phase 5: hit min_bbox");
+                    break;
+                };
+
+                let snapshot = world.snapshot();
+                world.set_board_edge(new_poly);
+
+                let attempt_clean = run_phases_1_through_4_inline(&mut world, &dg, &footprint_dirs, &knobs);
+                if attempt_clean {
+                    let new_bbox = world.board_edge().polygon.as_ref().map(|p| polygon_bbox(p));
+                    eprintln!("phase 5: shrink committed, step={current_step:.2}mm, bbox={:?}", new_bbox);
+                    last_bbox = new_bbox;
+                    total_committed_shrinks += 1;
+                    attempts += 1;
+                } else {
+                    eprintln!("phase 5: rollback at step={current_step:.2}mm");
+                    world.rollback(snapshot).expect("rollback");
+                    current_step *= 0.5;
+                    attempts += 1;
+                }
+            }
+        }
+
+        eprintln!("phase 5: {total_committed_shrinks} successful shrinks; final bbox {:?}", last_bbox);
 
         let pcb = export_to_kicad_pcb(&world);
         std::fs::write(&out_path, pcb).expect("write pcb");
