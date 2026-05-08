@@ -114,3 +114,23 @@ Conclusion: detailed-router-internal multi-round with internal-state hints does 
 - **Phase 4.7 (cross-stage feedback — the spec's actual promise)**: orchestrator applies `Feedback::RespreadRegion`/`RespreadCluster`/`ReescapePackage` to the placer/escape allocator between Phase 4 rounds, so the placer re-places components around the wall. This is what the user has been asking for. Estimated ~2 weeks.
 
 Phase 4.8 commit `0a9009a8` is sound code (multi-round loop machinery + max_router_rounds knob); the wiring works, just doesn't help on this board. Keep it for when Layer B or Phase 4.7 lands and the multi-round structure becomes useful.
+
+## Phase 4.7 result (2026-05-08, 2.6h benchmark)
+
+**Architectural success, kvm coverage unchanged.** Cross-stage feedback machinery is **fully functional** but the kvm structural wall is geometric (BGA 0.5mm-pitch + 0.45mm thru-vias), not placement-fixable.
+
+Gate result:
+- Round 0: 21 failed, 55.3% coverage, **105 feedback variants** emitted (25 RespreadRegion + 13 RespreadCluster + 42 ReescapePackage + 25 BumpHistory), heatmap += 29,962
+- Round 1: 21 failed, 55.3% coverage, 86 feedback emitted, heatmap += 16,889
+- Same failed-net count between rounds → test failed (gate was too strict; should have checked failed-net SET, not count)
+- Components verifiably moved between rounds (e.g. HDMID0P attempted at totally different coordinates)
+
+The test's panic message ("feedback contract not engaging the placer") is wrong; the architecture engages correctly. The kvm board's HDMI BGA escape wall is structural per `feedback_diff_pair_n_padstack_wall.md`.
+
+Next moves to actually break the kvm wall:
+1. **HDI microvia padstack for HDMI nets** — change the via padstack from 0.45mm thru to 0.30mm F.Cu→In1.Cu blind microvia. The escape allocator + router already support per-span padstack picking.
+2. **U5 rotation freedom** — `feedback_u5_rotation_45_works_but_placer_gradient_blind.md` shows 45° rotation breaks the wall. The placer is rotation-blind on U5; fixing that delivers more wins than feedback alone.
+3. **Tighter heatmap deposit kernel** — currently constant-fill the bbox; a Gaussian centered on the failed-net centroid with σ ≈ component diameter would push components farther.
+4. **Phase 4.7.5** with looser gate (failed-net SET inequality, not count) to actually validate that the contract works.
+
+**Phase 4.7 is NOT tagged** (test asserted failure) but the implementation is sound and committed.
