@@ -14,6 +14,7 @@ pcb-engine-phase3      global router + feedback loop
 pcb-engine-phase3.5    grid origin + escape-commit dedup
 pcb-engine-phase4      detailed router rewire (legacy adapter)
 pcb-engine-phase4.5    adapter completeness (kvm coverage 12.8% → 85.1%)
+pcb-engine-phase4.7    cross-stage feedback (Feedback → FailureHeatmap → placer re-placement)
 pcb-engine-phase5      integrated shrink (rectangular bbox, UniformOffset)
 ```
 
@@ -54,6 +55,7 @@ After Phase 6 cleanup (NOT YET RUN): `pipeline:zero` and `kicad:pipeline` will r
 | Phase 4.5 — original report | "85.1%" (40/47) | 201 | 248 | **INFLATED** — original implementer's claim was incorrect (see correction commit) |
 | Phase 4.5 — verified rerun | **55.3%** (26/47) | 245 | 185 | identical result on two reruns; this is the real number |
 | Phase 4.6 (rerun after wiring) | **55.3%** (26/47) | 245 | 185 | NO change — adapter-completeness fields don't move the needle; the gap is multi-round routing |
+| Phase 4.7 (cross-stage feedback) | **55.3%** (26/47) | — | — | Architectural validation: round 0 emitted 105 feedback variants (29,962 heat), round 1 emitted 86 (16,889 heat); components physically moved between rounds; placer successfully integrated feedback loop; kvm structural wall (BGA pitch + via DRC) is geometric, not architecture-addressable |
 | Phase 5 (kvm gate) | aborted | — | — | aborted because Phase 4 below the 75% clean threshold |
 | Legacy `pipeline:zero` | (killed; was stuck on HDMID1N direct-patch) | — | — | needs another run on a quiet machine to get a clean baseline |
 
