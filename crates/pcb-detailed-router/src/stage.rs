@@ -1,7 +1,7 @@
 //! Phase4DetailedRouterStage: wires the legacy pcb-router into SpatialWorld.
 
 use designgraph::DesignGraph;
-use pcb_world::{Feedback, NetId, SpatialWorld, StageOutcome, StageTrait};
+use pcb_world::{SpatialWorld, StageOutcome, StageTrait};
 use pcb_router::route_design::route_design_v2;
 use pcb_router::routing_types::RoutingResult;
 
@@ -99,16 +99,23 @@ impl StageTrait for Phase4DetailedRouterStage {
         apply_result_to_world(world, &result);
 
         // 5. Return outcome.
-        if result.failed.is_empty() {
-            StageOutcome::Committed
+        let best_failed_count = result.failed.len();
+
+        if best_failed_count > 0 {
+            // Build structured feedback from the failed result.
+            let feedback_list = crate::feedback_builder::build_feedback_from_result(
+                world,
+                &self.template,
+                &result,
+            );
+            eprintln!(
+                "phase4: emitting {} feedback variants for {} failed nets",
+                feedback_list.len(),
+                best_failed_count
+            );
+            StageOutcome::NeedsRework(feedback_list)
         } else {
-            // Convert failed net names to NetIds.
-            let failing: Vec<NetId> = result
-                .failed
-                .iter()
-                .map(|n| NetId::from_str(n))
-                .collect();
-            StageOutcome::NeedsRework(vec![Feedback::ReorderNets(failing)])
+            StageOutcome::Committed
         }
     }
 }

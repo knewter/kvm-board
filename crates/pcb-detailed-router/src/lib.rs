@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod config;
+pub mod feedback_builder;
 pub mod result_to_world;
 pub mod stage;
 pub mod world_to_designgraph;
@@ -16,3 +17,4 @@ pub use world_to_designgraph::snapshot_to_designgraph;
 pub use config::{build_routing_config, Knobs};
 pub use result_to_world::apply_result_to_world;
 pub use stage::Phase4DetailedRouterStage;
+pub use feedback_builder::build_feedback_from_result;
