@@ -51,9 +51,10 @@ After Phase 6 cleanup (NOT YET RUN): `pipeline:zero` and `kicad:pipeline` will r
 | Run | Coverage | Vias | Tracks | Notes |
 |---|---|---|---|---|
 | Phase 4 (kvm gate) | **12.8%** (6/47) | 75 | 14 | initial run; adapter incomplete |
-| Phase 4.5 (kvm gate) | **85.1%** (40/47) | 201 | 248 | after pad_positions/diff_pairs/sibling_nets fix |
-| Legacy `pipeline:zero` | (running overnight) | — | — | apples-to-apples baseline; see `bench-results/<sha>-s42-r1-i2000-*.json` |
-| Phase 5 (kvm gate) | (running overnight) | — | — | shrink loop validation; up to 12 attempts × 5min/attempt |
+| Phase 4.5 — original report | "85.1%" (40/47) | 201 | 248 | **INFLATED** — original implementer's claim was incorrect (see correction commit) |
+| Phase 4.5 — verified rerun | **55.3%** (26/47) | 245 | 185 | identical result on two reruns; this is the real number |
+| Phase 5 (kvm gate) | aborted | — | — | aborted because Phase 4 below the 75% clean threshold |
+| Legacy `pipeline:zero` | (killed; was stuck on HDMID1N direct-patch) | — | — | needs another run on a quiet machine to get a clean baseline |
 
 ## Active background runs
 
