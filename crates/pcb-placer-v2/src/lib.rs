@@ -6,6 +6,7 @@
 #![allow(dead_code)] // Phase 1 scaffold: re-exports come online task-by-task.
 
 pub mod commit;
+pub mod constraints;
 pub mod cost;
 pub mod footprint;
 pub mod ingest;

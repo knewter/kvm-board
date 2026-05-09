@@ -1,6 +1,7 @@
 use designgraph::DesignGraph;
 use pcb_world::{StageTrait, StageOutcome, SpatialWorld};
 
+use crate::constraints::{apply_pinned, build_pinned_components, clamp_pads_to_board};
 use crate::cost::density::DensityCost;
 use crate::cost::edge_sdf::EdgeSdfCost;
 use crate::cost::failure_heatmap::FailureHeatmapCost;
@@ -92,6 +93,16 @@ impl StageTrait for Phase1PlaceStage {
             c.y = cy + r * angle.sin();
         }
 
+        // Build pinned positions from DesignGraph constraints (edge + fixed).
+        // These are applied before the optimizer (initial positions) and again
+        // after optimisation + legalize (hard re-snap) so momentum drift cannot
+        // displace edge connectors off the board.
+        let pins = build_pinned_components(&self.designgraph, &state, w, h);
+        if !pins.is_empty() {
+            eprintln!("  [phase1] {} pinned components (edge/fixed constraints)", pins.len());
+            apply_pinned(&mut state, &pins);
+        }
+
         // Run optimizer in a scoped block so immutable borrows of `world` end before commit.
         let final_state = {
             // Combined cost: HPWL + Density + EdgeSDF + Rotation + RUDY + PinAccess + GlobalRoute + FailureHeatmap
@@ -131,9 +142,20 @@ impl StageTrait for Phase1PlaceStage {
                 self.knobs.max_iters,
             );
             opt.run(&mut state, &combined);
+
+            // Re-snap pinned components after optimization (momentum drift correction).
+            if !pins.is_empty() {
+                apply_pinned(&mut state, &pins);
+            }
+
             legalize(&mut state, 0.0, 200);
 
-            // Final hard clamp: ensure every component stays inside the board outline.
+            // Re-snap pinned components again after legalize (legalize may push them).
+            if !pins.is_empty() {
+                apply_pinned(&mut state, &pins);
+            }
+
+            // Final hard clamp: ensure every component centroid stays inside the board outline.
             // The optimizer's edge-SDF cost is soft and momentum can push components past the
             // boundary; this projection guarantees the smoke gate's outline check passes.
             let margin = 0.5;  // mm: keep components at least 0.5mm inside the boundary
@@ -145,6 +167,25 @@ impl StageTrait for Phase1PlaceStage {
                 }
                 // Run a second legalize pass to resolve overlaps, but keep components clamped to bounds.
                 crate::legalize::legalize_with_bounds(&mut state, 0.0, 5000, Some((w, h)));
+
+                // Re-snap pinned components one final time after the second legalize.
+                if !pins.is_empty() {
+                    apply_pinned(&mut state, &pins);
+                }
+            }
+
+            // Hard pad-world-position clamp: ensure no pad goes outside the board boundary.
+            // This is the correctness backstop for edge connectors with large pad overhangs
+            // (e.g. HDMI TX pads at negative x coordinates).  Moves the component centroid
+            // inward by the minimum amount needed to bring all its pads inside the board.
+            // Guard: only meaningful when the board is larger than 2×margin.
+            if w > 2.0 * margin && h > 2.0 * margin {
+                clamp_pads_to_board(&mut state, w, h, margin);
+
+                // Re-snap pinned components after pad clamping (pad clamping may shift them).
+                if !pins.is_empty() {
+                    apply_pinned(&mut state, &pins);
+                }
             }
 
             state
