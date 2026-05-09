@@ -67,6 +67,8 @@ impl StageTrait for Phase4DetailedRouterStage {
         let mut best_drc_shorts = usize::MAX;
         let mut best_drc_unconnected = usize::MAX;
         let mut kicad_cli_available = true;
+        // Set to true if the world already has a result applied (rollback failed).
+        let mut result_already_applied = false;
 
         let max_rounds = self.knobs.max_router_rounds;
         let tmpdir = std::env::temp_dir()
@@ -155,8 +157,9 @@ impl StageTrait for Phase4DetailedRouterStage {
                     Ok(()) => {}
                     Err(e) => {
                         eprintln!("phase4: rollback failed: {e}; stopping early");
-                        // Apply best result from scratch — we can't rollback any more.
-                        // The current world state has last round's result. Keep it.
+                        // The world already has this round's result applied.
+                        // Mark it and break — we'll skip the re-apply below.
+                        result_already_applied = true;
                         break;
                     }
                 }
@@ -190,6 +193,7 @@ impl StageTrait for Phase4DetailedRouterStage {
         }
 
         // Apply the best result we found across all rounds.
+        // (Skip if the world already has a result due to rollback failure.)
         let result = best_result.unwrap_or_else(|| RoutingResult {
             routes: vec![],
             vias: vec![],
@@ -201,7 +205,9 @@ impl StageTrait for Phase4DetailedRouterStage {
             swapped_pairs: vec![],
         });
 
-        apply_result_to_world(world, &result);
+        if !result_already_applied {
+            apply_result_to_world(world, &result);
+        }
 
         // Return outcome.
         let final_failed = result.failed.len();
