@@ -1,0 +1,495 @@
+//! DRC runner and minimal KiCad PCB exporter for Phase 4.8 multi-round loop.
+//!
+//! The minimal exporter here produces just enough of a KiCad PCB file for
+//! kicad-cli DRC to evaluate connectivity — net declarations, pads with net IDs,
+//! segments, and vias. It mirrors pcb-engine's kicad_export.rs but lives here
+//! to avoid a circular dependency (pcb-engine depends on pcb-detailed-router).
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use pcb_pipeline::feedback::DrcResult;
+use pcb_world::{SpatialWorld, WorldObject};
+
+// ─── DRC runner ──────────────────────────────────────────────────────────────
+
+/// Run kicad-cli DRC on a PCB file and return the parsed result.
+///
+/// Returns `None` if kicad-cli is not available or the run fails.
+///
+/// Looks for kicad-cli in order:
+/// 1. `KICAD_CLI_CMD` env var (e.g. `flatpak run --command=kicad-cli org.kicad.KiCad`)
+/// 2. `kicad-cli` on PATH (delegates to pcb_pipeline::feedback::run_drc)
+///
+/// If the system kicad-cli has missing shared libraries (common on Manjaro),
+/// set `KICAD_CLI_CMD=flatpak run --command=kicad-cli org.kicad.KiCad` to use
+/// the flatpak build instead.
+pub fn run_drc(pcb_path: &Path) -> Option<DrcResult> {
+    // Check if user has overridden the kicad-cli command.
+    if let Ok(cmd_str) = std::env::var("KICAD_CLI_CMD") {
+        return run_drc_with_cmd(pcb_path, &cmd_str);
+    }
+
+    // Default: use pcb_pipeline's run_drc which calls `kicad-cli` directly.
+    let result = pcb_pipeline::feedback::run_drc(pcb_path);
+
+    // If that fails (e.g. missing shared libs), try flatpak as fallback.
+    if result.is_none() {
+        eprintln!("phase4: kicad-cli failed; trying flatpak fallback...");
+        return run_drc_with_cmd(
+            pcb_path,
+            "flatpak run --command=kicad-cli org.kicad.KiCad",
+        );
+    }
+
+    result
+}
+
+/// Run DRC using an explicit command string (may include arguments like flatpak wrapper).
+fn run_drc_with_cmd(pcb_path: &Path, cmd_str: &str) -> Option<DrcResult> {
+    use std::process::Command;
+
+    let mut parts = cmd_str.split_whitespace();
+    let bin = parts.next()?;
+    let prefix_args: Vec<&str> = parts.collect();
+
+    let report_path = pcb_path.with_extension("drc.json");
+
+    let output = Command::new(bin)
+        .args(&prefix_args)
+        .args([
+            "pcb",
+            "drc",
+            "--format",
+            "json",
+            "--output",
+            report_path.to_str()?,
+            pcb_path.to_str()?,
+        ])
+        .output();
+
+    let output = match output {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("phase4: kicad-cli ({bin}) not available: {e}");
+            return None;
+        }
+    };
+
+    if !output.status.success() && !report_path.exists() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        eprintln!("phase4: kicad-cli DRC failed: {stderr}");
+        return None;
+    }
+
+    // Parse the JSON report using the same parser pcb_pipeline uses.
+    // We re-implement a minimal call here since we can't call the private parse_drc_json.
+    // Instead, call pcb_pipeline::feedback::run_drc on an already-written JSON file
+    // by using a trick: write a minimal wrapper that just reads the file.
+    // Actually pcb_pipeline::feedback has parse_drc_json as private, so we'll
+    // just have the DRC run write the JSON and then call the public run_drc
+    // which will see the already-written JSON and return it.
+    //
+    // Since pcb_pipeline::feedback::run_drc re-runs kicad-cli from scratch,
+    // we instead parse the JSON ourselves using serde_json.
+    parse_drc_json_from_file(&report_path)
+}
+
+/// Parse a kicad-cli DRC JSON output file.
+///
+/// This is a simplified version of pcb_pipeline::feedback's parse_drc_json
+/// that we need here to avoid re-running kicad-cli.
+fn parse_drc_json_from_file(path: &Path) -> Option<DrcResult> {
+    use pcb_pipeline::feedback::{
+        DrcResult, FailedConnection, FailedConnectionEndpoint,
+        FailedRefPair, ShortingItem,
+    };
+
+    let text = std::fs::read_to_string(path).ok()?;
+    let doc: serde_json::Value = serde_json::from_str(&text).ok()?;
+
+    let mut shorts = 0usize;
+    let mut unconnected_from_violations = 0usize;
+    let mut failed_nets: Vec<String> = Vec::new();
+    let mut failed_ref_pairs: Vec<FailedRefPair> = Vec::new();
+    let mut failed_connections: Vec<FailedConnection> = Vec::new();
+    let mut shorting_items: Vec<ShortingItem> = Vec::new();
+    let mut other_violations = 0usize;
+    let mut violation_points: Vec<(f64, f64)> = Vec::new();
+
+    if let Some(violations) = doc.get("violations").and_then(|v| v.as_array()) {
+        for v in violations {
+            let type_name = v.get("type").and_then(|s| s.as_str()).unwrap_or("");
+            if type_name == "shorting_items" {
+                shorts += 1;
+            }
+            if type_name == "unconnected_items" {
+                unconnected_from_violations += 1;
+            }
+            let is_connectivity = type_name == "shorting_items" || type_name == "unconnected_items";
+            if !type_name.is_empty() && !is_connectivity {
+                other_violations += 1;
+            }
+
+            if let Some(items) = v.get("items").and_then(|i| i.as_array()) {
+                for item in items {
+                    if let Some(net) = item.get("net").and_then(|n| n.as_str()) {
+                        if !net.is_empty() && !failed_nets.contains(&net.to_string()) {
+                            failed_nets.push(net.to_string());
+                        }
+                    }
+                    if !is_connectivity {
+                        if let Some((x, y)) = item.get("pos").and_then(|pos| {
+                            Some((pos.get("x")?.as_f64()?, pos.get("y")?.as_f64()?))
+                        }) {
+                            violation_points.push((x, y));
+                        }
+                    }
+                }
+            }
+
+            if type_name == "shorting_items" {
+                let mut net_names: Vec<String> = Vec::new();
+                let mut endpoints: Vec<FailedConnectionEndpoint> = Vec::new();
+                if let Some(items) = v.get("items").and_then(|i| i.as_array()) {
+                    for item in items {
+                        let ep = parse_endpoint(item);
+                        if let Some(net) = ep.net_name.clone() {
+                            if !net_names.contains(&net) {
+                                net_names.push(net.clone());
+                            }
+                            if !failed_nets.contains(&net) {
+                                failed_nets.push(net);
+                            }
+                        }
+                        endpoints.push(ep);
+                    }
+                }
+                net_names.sort();
+                net_names.dedup();
+                if !endpoints.is_empty() {
+                    shorting_items.push(ShortingItem { net_names, endpoints });
+                }
+            }
+        }
+    }
+
+    let unconnected = if let Some(items) = doc.get("unconnected_items").and_then(|v| v.as_array()) {
+        for item in items {
+            if let Some(entries) = item.get("items").and_then(|v| v.as_array()) {
+                let mut refs: Vec<String> = Vec::new();
+                let mut endpoints: Vec<FailedConnectionEndpoint> = Vec::new();
+                for entry in entries {
+                    let ep = parse_endpoint(entry);
+                    if let Some(net) = ep.net_name.clone() {
+                        if !failed_nets.contains(&net) {
+                            failed_nets.push(net);
+                        }
+                    }
+                    if let Some(reference) = ep.ref_name.clone() {
+                        refs.push(reference);
+                    }
+                    endpoints.push(ep);
+                }
+                refs.sort();
+                refs.dedup();
+                if refs.len() == 2 {
+                    let pair = FailedRefPair {
+                        a_ref: refs[0].clone(),
+                        b_ref: refs[1].clone(),
+                    };
+                    if !failed_ref_pairs.contains(&pair) {
+                        failed_ref_pairs.push(pair);
+                    }
+                }
+                let item_net = endpoints.iter().find_map(|ep| ep.net_name.clone());
+                if !endpoints.is_empty() {
+                    failed_connections.push(FailedConnection {
+                        net_name: item_net,
+                        endpoints,
+                    });
+                }
+            }
+        }
+        items.len()
+    } else {
+        unconnected_from_violations
+    };
+
+    Some(DrcResult {
+        shorts,
+        unconnected,
+        other_violations,
+        failed_nets,
+        failed_ref_pairs,
+        failed_connections,
+        shorting_items,
+        violation_points,
+    })
+}
+
+fn parse_endpoint(item: &serde_json::Value) -> pcb_pipeline::feedback::FailedConnectionEndpoint {
+    use pcb_pipeline::feedback::{FailedConnectionEndpoint, FailedEndpointKind};
+
+    let desc = item.get("description").and_then(|s| s.as_str()).unwrap_or("");
+    let net_name = item.get("net").and_then(|n| n.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+
+    // Detect kind from description
+    let kind = if desc.contains("Via") || desc.contains("via") {
+        FailedEndpointKind::Via
+    } else if desc.contains("Track") || desc.contains("track") || desc.contains("Segment") {
+        FailedEndpointKind::Track
+    } else if desc.contains("Pad") || desc.contains("pad") {
+        FailedEndpointKind::Pad
+    } else if desc.contains("Zone") || desc.contains("zone") {
+        FailedEndpointKind::Zone
+    } else {
+        FailedEndpointKind::Unknown
+    };
+
+    // Extract ref/pad from description like "Pad U5[A1]" or "Via at (x, y) on net /A"
+    let ref_name = {
+        if kind == FailedEndpointKind::Pad {
+            // "Pad U5[A1] Net: /NET" -> ref="U5", pad="A1"
+            desc.split_whitespace().nth(1).map(|s| {
+                s.split('[').next().unwrap_or(s).to_string()
+            })
+        } else {
+            None
+        }
+    };
+    let pad_name = {
+        if kind == FailedEndpointKind::Pad {
+            if let Some(bracket_start) = desc.find('[') {
+                if let Some(bracket_end) = desc.find(']') {
+                    Some(desc[bracket_start + 1..bracket_end].to_string())
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+
+    let pos = item.get("pos").and_then(|pos| {
+        Some((pos.get("x")?.as_f64()?, pos.get("y")?.as_f64()?))
+    });
+
+    let layers = item.get("layers")
+        .and_then(|l| l.as_array())
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+
+    FailedConnectionEndpoint {
+        kind,
+        net_name,
+        ref_name,
+        pad_name,
+        pos,
+        layers,
+    }
+}
+
+// ─── Minimal KiCad PCB exporter ──────────────────────────────────────────────
+
+/// Export a SpatialWorld to a minimal KiCad PCB string for DRC purposes.
+///
+/// Emits:
+/// - Net declarations (net 0 "", net 1 "/A", ...)
+/// - Board outline (Edge.Cuts)
+/// - Footprints with SMD pads carrying (net N "name") references
+/// - Segment tracks with (net N)
+/// - Vias with (net N)
+///
+/// This is sufficient for kicad-cli to compute connectivity and report
+/// shorts and unconnected items.
+pub fn export_world_for_drc(world: &SpatialWorld) -> String {
+    let net_table = build_net_table(world);
+
+    let mut s = String::new();
+    s.push_str("(kicad_pcb (version 20240108) (generator pcb_engine_drc_export)\n");
+    s.push_str("  (general (thickness 1.6))\n");
+    write_layers(&mut s);
+    write_net_declarations(&mut s, &net_table);
+    write_board_outline(&mut s, world);
+    write_components(&mut s, world, &net_table);
+    write_tracks(&mut s, world, &net_table);
+    write_vias(&mut s, world, &net_table);
+    s.push_str(")\n");
+    s
+}
+
+fn build_net_table(world: &SpatialWorld) -> BTreeMap<String, usize> {
+    use std::collections::BTreeSet;
+    let mut net_names: BTreeSet<String> = BTreeSet::new();
+
+    for (_, entry) in world.iter() {
+        match &entry.object {
+            WorldObject::Pad { net: Some(n), .. } => {
+                net_names.insert(n.as_str().to_string());
+            }
+            WorldObject::Track { net, .. } => {
+                net_names.insert(net.as_str().to_string());
+            }
+            WorldObject::Via { net, .. } => {
+                net_names.insert(net.as_str().to_string());
+            }
+            _ => {}
+        }
+    }
+
+    let mut table: BTreeMap<String, usize> = BTreeMap::new();
+    table.insert(String::new(), 0);
+    let mut id = 1usize;
+    for name in net_names {
+        if !name.is_empty() {
+            table.insert(name, id);
+            id += 1;
+        }
+    }
+    table
+}
+
+fn write_layers(s: &mut String) {
+    s.push_str("  (layers\n");
+    s.push_str("    (0 \"F.Cu\" signal)\n");
+    s.push_str("    (1 \"In1.Cu\" signal)\n");
+    s.push_str("    (2 \"In2.Cu\" power)\n");
+    s.push_str("    (3 \"In3.Cu\" power)\n");
+    s.push_str("    (4 \"In4.Cu\" power)\n");
+    s.push_str("    (31 \"B.Cu\" signal)\n");
+    s.push_str("    (44 \"Edge.Cuts\" user)\n");
+    s.push_str("    (49 \"F.Fab\" user)\n");
+    s.push_str("  )\n");
+}
+
+fn write_net_declarations(s: &mut String, net_table: &BTreeMap<String, usize>) {
+    let mut pairs: Vec<(usize, &str)> = net_table.iter().map(|(n, &id)| (id, n.as_str())).collect();
+    pairs.sort_by_key(|&(id, _)| id);
+    for (id, name) in pairs {
+        s.push_str(&format!("  (net {} \"{}\")\n", id, name));
+    }
+}
+
+fn write_board_outline(s: &mut String, world: &SpatialWorld) {
+    use geo_types::Polygon;
+    let Some(poly): &Option<Polygon<f64>> = &world.board_edge().polygon else {
+        return;
+    };
+    let pts: Vec<(f64, f64)> = poly.exterior().points().map(|p| (p.x(), p.y())).collect();
+    for w in pts.windows(2) {
+        s.push_str(&format!(
+            "  (gr_line (start {} {}) (end {} {}) (width 0.05) (layer \"Edge.Cuts\"))\n",
+            w[0].0, w[0].1, w[1].0, w[1].1
+        ));
+    }
+}
+
+fn write_components(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
+    use pcb_world::RefDes;
+    use std::collections::HashMap;
+
+    // Build map: ref_des -> [(pad_name, net_name_opt, offset_x, offset_y, layer, size)]
+    type PadInfo = (String, Option<String>, f64, f64, String, f64);
+    let mut comp_pads: HashMap<RefDes, Vec<PadInfo>> = HashMap::new();
+
+    for (_, entry) in world.iter() {
+        if let WorldObject::Pad {
+            component, name, net, offset, shape, layer_set, ..
+        } = &entry.object
+        {
+            let layer = layer_set.first().cloned().unwrap_or_else(|| "F.Cu".to_string());
+            let size = match shape {
+                pcb_world::PadShape::Rect { w, h } => (w + h) / 2.0,
+                pcb_world::PadShape::Round { d } => *d,
+                pcb_world::PadShape::Oval { w, h } => (w + h) / 2.0,
+            };
+            comp_pads.entry(component.clone()).or_default().push((
+                name.clone(),
+                net.as_ref().map(|n| n.as_str().to_string()),
+                offset.0,
+                offset.1,
+                layer,
+                size,
+            ));
+        }
+    }
+
+    for (_, entry) in world.iter() {
+        if let WorldObject::Component {
+            ref_des, footprint_id, pos, rotation_rad, layer, ..
+        } = &entry.object
+        {
+            let rotation_deg = rotation_rad.to_degrees();
+            s.push_str(&format!(
+                "  (footprint \"{footprint_id}\" (layer \"{layer}\")\n    (at {} {} {})\n",
+                pos.0, pos.1, rotation_deg,
+            ));
+            s.push_str(&format!(
+                "    (fp_text reference \"{ref}\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
+                ref = ref_des.as_str(), layer = layer,
+            ));
+
+            if let Some(pads) = comp_pads.get(ref_des) {
+                let mut sorted_pads = pads.clone();
+                sorted_pads.sort_by(|a, b| a.0.cmp(&b.0));
+                for (pad_name, pad_net, ox, oy, pad_layer, size) in &sorted_pads {
+                    let net_id = pad_net
+                        .as_deref()
+                        .and_then(|n| net_table.get(n))
+                        .copied()
+                        .unwrap_or(0);
+                    let net_clause = if net_id > 0 {
+                        format!(" (net {} \"{}\")", net_id, pad_net.as_deref().unwrap_or(""))
+                    } else {
+                        String::new()
+                    };
+                    s.push_str(&format!(
+                        "    (pad \"{pad_name}\" smd rect (at {ox} {oy}) (size {size} {size}) (layers \"{pad_layer}\"){net_clause})\n",
+                    ));
+                }
+            }
+            s.push_str("  )\n");
+        }
+    }
+}
+
+fn write_tracks(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
+    for (_, entry) in world.iter() {
+        if let WorldObject::Track { net, layer, polyline, width } = &entry.object {
+            let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
+            for w in polyline.windows(2) {
+                s.push_str(&format!(
+                    "  (segment (start {} {}) (end {} {}) (width {}) (layer \"{}\") (net {}))\n",
+                    w[0].0, w[0].1, w[1].0, w[1].1, width, layer, net_id
+                ));
+            }
+        }
+    }
+}
+
+fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
+    for (_, entry) in world.iter() {
+        if let WorldObject::Via { span, pos, padstack_id, net, .. } = &entry.object {
+            let (size, drill) = via_size_drill(padstack_id);
+            let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
+            s.push_str(&format!(
+                "  (via (at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\") (net {}))\n",
+                pos.0, pos.1, size, drill, span.0, span.1, net_id,
+            ));
+        }
+    }
+}
+
+fn via_size_drill(padstack_id: &str) -> (f64, f64) {
+    if padstack_id.contains("0.30") || padstack_id.contains("microvia") {
+        (0.30, 0.20)
+    } else {
+        (0.45, 0.25)
+    }
+}

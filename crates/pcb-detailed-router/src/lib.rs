@@ -6,11 +6,12 @@
 #![allow(dead_code)]
 
 pub mod config;
+pub mod drc;
 pub mod feedback_builder;
+pub mod hint_builders;
 pub mod result_to_world;
 pub mod stage;
 pub mod world_to_designgraph;
-pub mod hint_builders;
 
 // Re-exports added by later tasks:
 pub use world_to_designgraph::snapshot_to_designgraph;

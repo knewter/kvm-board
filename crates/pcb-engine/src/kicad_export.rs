@@ -1,16 +1,59 @@
+use std::collections::BTreeMap;
 use geo_types::Polygon;
 use pcb_world::{SpatialWorld, WorldObject};
 
+/// Export the world to a KiCad PCB file string.
+///
+/// Phase 4.8: emits net declarations and `(net N)` references on pads, vias,
+/// and segment tracks so kicad-cli DRC can compute connectivity.
 pub fn export_to_kicad_pcb(world: &SpatialWorld) -> String {
+    let net_table = build_net_table(world);
+
     let mut s = String::new();
     s.push_str("(kicad_pcb (version 20240108) (generator pcb_engine_phase1)\n");
     s.push_str("  (general (thickness 1.6))\n");
     write_layers(&mut s);
+    write_net_declarations(&mut s, &net_table);
     write_board_outline(&mut s, world);
-    write_components(&mut s, world);
-    write_vias(&mut s, world);
+    write_components(&mut s, world, &net_table);
+    write_tracks(&mut s, world, &net_table);
+    write_vias(&mut s, world, &net_table);
     s.push_str(")\n");
     s
+}
+
+/// Build a deterministic net-id table: net_name -> net_id.
+/// Net 0 is always the empty/unconnected net "".
+/// All other nets are assigned IDs starting from 1, sorted by net name.
+fn build_net_table(world: &SpatialWorld) -> BTreeMap<String, usize> {
+    use std::collections::BTreeSet;
+    let mut net_names: BTreeSet<String> = BTreeSet::new();
+
+    for (_, entry) in world.iter() {
+        match &entry.object {
+            WorldObject::Pad { net: Some(n), .. } => {
+                net_names.insert(n.as_str().to_string());
+            }
+            WorldObject::Track { net, .. } => {
+                net_names.insert(net.as_str().to_string());
+            }
+            WorldObject::Via { net, .. } => {
+                net_names.insert(net.as_str().to_string());
+            }
+            _ => {}
+        }
+    }
+
+    let mut table: BTreeMap<String, usize> = BTreeMap::new();
+    table.insert(String::new(), 0);
+    let mut id = 1usize;
+    for name in net_names {
+        if !name.is_empty() {
+            table.insert(name, id);
+            id += 1;
+        }
+    }
+    table
 }
 
 fn write_layers(s: &mut String) {
@@ -32,6 +75,15 @@ fn write_layers(s: &mut String) {
     s.push_str("  )\n");
 }
 
+fn write_net_declarations(s: &mut String, net_table: &BTreeMap<String, usize>) {
+    // Emit in net-id order (BTreeMap<name, id> → sort by id)
+    let mut pairs: Vec<(usize, &str)> = net_table.iter().map(|(n, &id)| (id, n.as_str())).collect();
+    pairs.sort_by_key(|&(id, _)| id);
+    for (id, name) in pairs {
+        s.push_str(&format!("  (net {} \"{}\")\n", id, name));
+    }
+}
+
 fn write_board_outline(s: &mut String, world: &SpatialWorld) {
     let Some(poly): &Option<Polygon<f64>> = &world.board_edge().polygon else {
         return;
@@ -45,7 +97,47 @@ fn write_board_outline(s: &mut String, world: &SpatialWorld) {
     }
 }
 
-fn write_components(s: &mut String, world: &SpatialWorld) {
+fn write_components(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
+    // Build a map of component ref_des -> list of pads (name, net, offset, shape, layer_set)
+    use pcb_world::RefDes;
+    use std::collections::HashMap;
+
+    type PadInfo = (String, Option<String>, (f64, f64), String, String);
+    let mut comp_pads: HashMap<RefDes, Vec<PadInfo>> = HashMap::new();
+
+    for (_, entry) in world.iter() {
+        if let WorldObject::Pad {
+            component,
+            name,
+            net,
+            offset,
+            shape,
+            layer_set,
+            ..
+        } = &entry.object
+        {
+            let layer = layer_set.first().cloned().unwrap_or_else(|| "F.Cu".to_string());
+            let shape_str = match shape {
+                pcb_world::PadShape::Rect { w, h } => {
+                    format!("rect {:.4} {:.4}", w, h)
+                }
+                pcb_world::PadShape::Round { d } => {
+                    format!("circle {:.4}", d)
+                }
+                pcb_world::PadShape::Oval { w, h } => {
+                    format!("oval {:.4} {:.4}", w, h)
+                }
+            };
+            comp_pads.entry(component.clone()).or_default().push((
+                name.clone(),
+                net.as_ref().map(|n| n.as_str().to_string()),
+                *offset,
+                layer.clone(),
+                shape_str,
+            ));
+        }
+    }
+
     for (_, entry) in world.iter() {
         if let WorldObject::Component {
             ref_des,
@@ -57,41 +149,107 @@ fn write_components(s: &mut String, world: &SpatialWorld) {
         } = &entry.object
         {
             let rotation_deg = rotation_rad.to_degrees();
-            // Phase 1 emits a minimal footprint reference. KiCad accepts an empty
-            // footprint with just (at ...) and reference text; the actual library
-            // footprint is resolved by KiCad on load if the libraries are configured.
-            // For test purposes, this stub-style is fine.
             s.push_str(&format!(
-                "  (footprint \"{footprint_id}\" (layer \"{layer}\")
-    (at {} {} {})
-    (fp_text reference \"{ref}\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))
-    (fp_text value \"\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))
-  )\n",
+                "  (footprint \"{footprint_id}\" (layer \"{layer}\")\n    (at {} {} {})\n",
                 pos.0,
                 pos.1,
                 rotation_deg,
+            ));
+            s.push_str(&format!(
+                "    (fp_text reference \"{ref}\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
                 ref = ref_des.as_str(),
                 layer = layer,
             ));
+            s.push_str(&format!(
+                "    (fp_text value \"\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
+                layer = layer,
+            ));
+
+            // Emit pads with net assignments
+            if let Some(pads) = comp_pads.get(ref_des) {
+                let mut sorted_pads = pads.clone();
+                sorted_pads.sort_by(|a, b| a.0.cmp(&b.0));
+                for (pad_name, pad_net, offset, pad_layer, shape_str) in &sorted_pads {
+                    let net_id = pad_net
+                        .as_deref()
+                        .and_then(|n| net_table.get(n))
+                        .copied()
+                        .unwrap_or(0);
+                    let net_clause = if net_id > 0 {
+                        let net_name = pad_net.as_deref().unwrap_or("");
+                        format!(" (net {} \"{}\")", net_id, net_name)
+                    } else {
+                        String::new()
+                    };
+
+                    // Determine pad type (smd vs thru_hole) and size from shape_str
+                    let (pad_type, size_clause) = if shape_str.starts_with("circle") {
+                        let d: f64 = shape_str
+                            .trim_start_matches("circle ")
+                            .parse()
+                            .unwrap_or(0.25);
+                        ("smd", format!("(size {} {})", d, d))
+                    } else if shape_str.starts_with("rect") {
+                        let parts: Vec<&str> = shape_str.trim_start_matches("rect ").split(' ').collect();
+                        let w: f64 = parts.first().and_then(|x| x.parse().ok()).unwrap_or(0.25);
+                        let h: f64 = parts.get(1).and_then(|x| x.parse().ok()).unwrap_or(0.25);
+                        ("smd", format!("(size {} {})", w, h))
+                    } else if shape_str.starts_with("oval") {
+                        let parts: Vec<&str> = shape_str.trim_start_matches("oval ").split(' ').collect();
+                        let w: f64 = parts.first().and_then(|x| x.parse().ok()).unwrap_or(0.25);
+                        let h: f64 = parts.get(1).and_then(|x| x.parse().ok()).unwrap_or(0.25);
+                        ("smd", format!("(size {} {})", w, h))
+                    } else {
+                        ("smd", "(size 0.25 0.25)".to_string())
+                    };
+
+                    s.push_str(&format!(
+                        "    (pad \"{pad_name}\" {pad_type} rect (at {} {}) {size_clause} (layers \"{pad_layer}\"){net_clause})\n",
+                        offset.0, offset.1
+                    ));
+                }
+            }
+
+            s.push_str("  )\n");
         }
     }
 }
 
-fn write_vias(s: &mut String, world: &SpatialWorld) {
+fn write_tracks(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
+    for (_, entry) in world.iter() {
+        if let WorldObject::Track {
+            net,
+            layer,
+            polyline,
+            width,
+        } = &entry.object
+        {
+            let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
+            for w in polyline.windows(2) {
+                s.push_str(&format!(
+                    "  (segment (start {} {}) (end {} {}) (width {}) (layer \"{}\") (net {}))\n",
+                    w[0].0, w[0].1, w[1].0, w[1].1, width, layer, net_id
+                ));
+            }
+        }
+    }
+}
+
+fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
     for (_, entry) in world.iter() {
         if let WorldObject::Via {
             span,
             pos,
             padstack_id,
+            net,
             ..
         } = &entry.object
         {
-            // Phase 2 stub: emit via with size/drill based on padstack_id heuristic.
-            // Phase 4 will wire real net IDs and full padstack resolution.
             let (size, drill) = via_size_drill(padstack_id);
+            let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
             s.push_str(&format!(
-                "  (via (at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\"))\n",
-                pos.0, pos.1, size, drill, span.0, span.1,
+                "  (via (at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\") (net {}))\n",
+                pos.0, pos.1, size, drill, span.0, span.1, net_id,
             ));
         }
     }

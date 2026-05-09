@@ -1,4 +1,7 @@
 //! Phase4DetailedRouterStage: wires the legacy pcb-router into SpatialWorld.
+//!
+//! Phase 4.8 Layer B: adds kicad-cli DRC integration and cross-round hint builders
+//! to drive the multi-round loop toward 0 shorts / 0 unconnected.
 
 use designgraph::DesignGraph;
 use pcb_world::{SpatialWorld, StageOutcome, StageTrait};
@@ -9,17 +12,22 @@ use crate::config::Knobs;
 use crate::result_to_world::apply_result_to_world;
 use crate::world_to_designgraph::snapshot_to_designgraph;
 use crate::config::build_routing_config;
-use crate::hint_builders::build_escape_site_avoid_hints;
+use crate::hint_builders::{
+    build_escape_site_avoid_hints, build_guided_rescue_hints, build_short_repair_hints,
+    build_direct_patch_hints, build_net_component_patch_hints, pad_refs_from_world,
+};
+use crate::drc::{export_world_for_drc, run_drc};
 
 /// Phase4DetailedRouterStage: Orchestrates the legacy pcb-router's route_design_v2
 /// to read from and write to a SpatialWorld.
 ///
-/// Workflow:
-/// 1. Snapshot the world to a DesignGraph (Task 2).
-/// 2. Build a RoutingConfig from world state + knobs (Task 3).
-/// 3. Call the legacy router.
-/// 4. Apply the result back to the world (Task 4).
-/// 5. Return Committed if no failures, or NeedsRework with structured feedback.
+/// Phase 4.8 Layer B adds a full DRC-driven multi-round loop:
+/// 1. Snapshot world before routing.
+/// 2. Route (no hints on round 0).
+/// 3. Write temp .kicad_pcb, run kicad-cli DRC.
+/// 4. Build guided rescue, short repair, direct patch, and net-component patch hints.
+/// 5. Rollback world to pre-route snapshot; apply hints to config; repeat.
+/// 6. Stop when DRC reports 0 shorts and 0 unconnected, or max_router_rounds reached.
 pub struct Phase4DetailedRouterStage {
     template: DesignGraph,
     pub knobs: Knobs,
@@ -40,69 +48,164 @@ impl StageTrait for Phase4DetailedRouterStage {
     }
 
     fn run(&mut self, world: &mut SpatialWorld) -> StageOutcome {
-        // 1. Snapshot the world to a DesignGraph.
+        // 1. Snapshot the world to a DesignGraph (reflects placement + escapes).
         let dg = snapshot_to_designgraph(world, &self.template);
 
         // 2. Build initial routing config.
         let mut config = build_routing_config(world, &dg, &self.knobs);
 
-        // 3. Multi-round routing loop.
+        // 3. Build pad_refs from world (used by DRC hint builders).
+        let pad_refs = pad_refs_from_world(world, &config.stackup);
+
+        // 4. Multi-round DRC-driven routing loop.
+        //
+        // We take a snapshot BEFORE applying each round's result.  After DRC,
+        // we roll back to that snapshot and take a fresh one for the next round.
+        // The final round's result is applied permanently.
         let mut best_result: Option<RoutingResult> = None;
         let mut best_failed = usize::MAX;
+        let mut best_drc_shorts = usize::MAX;
+        let mut best_drc_unconnected = usize::MAX;
+        let mut kicad_cli_available = true;
 
-        for round in 0..self.knobs.max_router_rounds {
-            eprintln!("phase4: routing round {round}");
+        let max_rounds = self.knobs.max_router_rounds;
+        let tmpdir = std::env::temp_dir()
+            .join(format!("pcb-engine-phase4b-{}", std::process::id()));
+        std::fs::create_dir_all(&tmpdir).unwrap_or_else(|e| {
+            eprintln!("phase4: warning: failed to create tmpdir {}: {e}", tmpdir.display());
+        });
+
+        for round in 0..max_rounds {
+            eprintln!("phase4 layer B: round {round}/{max_rounds}");
+
+            // Take a snapshot of the clean (pre-route) world state.
+            let pre_route_snap = world.snapshot();
+
             let result = route_design_v2(&dg, &config);
             let failed_count = result.failed.len();
             eprintln!(
-                "phase4: round {round} produced {} routes, {} vias, {} failed",
+                "phase4: round {round} -> {} routes, {} vias, {} failed",
                 result.routes.len(),
                 result.vias.len(),
                 failed_count
             );
 
-            if failed_count == 0 {
-                best_result = Some(result);
-                break;
-            }
-
-            if failed_count < best_failed {
+            // Track the best result by router-reported failure count first.
+            let is_router_better = failed_count < best_failed;
+            if is_router_better {
                 best_result = Some(result.clone());
                 best_failed = failed_count;
-            } else {
-                // No improvement; stop early.
-                eprintln!("phase4: no improvement in round {round}, stopping");
-                break;
             }
 
-            // Build internal-state-only hints from the failed result.
-            let avoid_hints = build_escape_site_avoid_hints(&result.event_records, &config.stackup);
-            eprintln!("phase4: round {round} built {} avoid hints", avoid_hints.len());
-            config.escape_site_avoid_hints = avoid_hints;
+            // Apply this round's result temporarily so we can export for DRC.
+            apply_result_to_world(world, &result);
+
+            // Try kicad-cli DRC if available.
+            let drc_result = if kicad_cli_available {
+                let tmp_pcb = tmpdir.join(format!("round-{round}.kicad_pcb"));
+                let pcb_str = export_world_for_drc(world);
+                match std::fs::write(&tmp_pcb, &pcb_str) {
+                    Err(e) => {
+                        eprintln!("phase4: failed to write tmp pcb: {e}");
+                        None
+                    }
+                    Ok(()) => {
+                        let drc = run_drc(&tmp_pcb);
+                        if drc.is_none() {
+                            eprintln!("phase4: kicad-cli not available; falling back to internal hints only");
+                            kicad_cli_available = false;
+                        }
+                        drc
+                    }
+                }
+            } else {
+                None
+            };
+
+            if let Some(ref drc) = drc_result {
+                eprintln!(
+                    "phase4: round {round} DRC: {} shorts, {} unconnected, {} other",
+                    drc.shorts, drc.unconnected, drc.other_violations
+                );
+
+                // Track best by DRC score (shorts weighted 1000x heavier than unconnected).
+                let drc_score = drc.shorts * 1000 + drc.unconnected;
+                let prev_best_score = best_drc_shorts * 1000 + best_drc_unconnected;
+                if drc_score < prev_best_score {
+                    best_result = Some(result.clone());
+                    best_drc_shorts = drc.shorts;
+                    best_drc_unconnected = drc.unconnected;
+                }
+
+                if drc.shorts == 0 && drc.unconnected == 0 {
+                    eprintln!("phase4: 0S/0U achieved at round {round} — committing");
+                    // Current world state already has the result applied. Done.
+                    return StageOutcome::Committed;
+                }
+            } else if failed_count == 0 && !kicad_cli_available {
+                // Router says 0 failures and DRC isn't available; treat as good enough.
+                eprintln!("phase4: router 0 failures, no DRC — committing");
+                return StageOutcome::Committed;
+            }
+
+            // Rollback the world to the pre-route snapshot before the next round.
+            // (This removes the snapshot, so we'll take a new one at top of loop.)
+            if round + 1 < max_rounds {
+                match world.rollback(pre_route_snap) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        eprintln!("phase4: rollback failed: {e}; stopping early");
+                        // Apply best result from scratch — we can't rollback any more.
+                        // The current world state has last round's result. Keep it.
+                        break;
+                    }
+                }
+
+                // Build hints from event records and DRC for the next round.
+                let avoid_hints = build_escape_site_avoid_hints(&result.event_records, &config.stackup);
+                eprintln!("phase4: round {round} built {} escape avoid hints", avoid_hints.len());
+                config.escape_site_avoid_hints = avoid_hints;
+
+                if let Some(ref drc) = drc_result {
+                    let guided = build_guided_rescue_hints(drc, &pad_refs, &config.stackup);
+                    let short = build_short_repair_hints(drc);
+                    let direct = build_direct_patch_hints(drc, &pad_refs, &config.stackup);
+                    let net_comp = build_net_component_patch_hints(drc, &pad_refs, &config.stackup);
+                    eprintln!(
+                        "phase4: hints for round {}: {} guided, {} short, {} direct, {} net_comp",
+                        round + 1,
+                        guided.len(), short.len(), direct.len(), net_comp.len()
+                    );
+                    config.guided_rescue_hints = guided;
+                    config.short_repair_hints = short;
+                    config.direct_patch_hints = direct;
+                    config.net_component_patch_hints = net_comp;
+                }
+                // else: only escape avoid hints for next round.
+
+            } else {
+                // Last round: rollback still needed so we can apply best_result.
+                let _ = world.rollback(pre_route_snap);
+            }
         }
 
-        let result = best_result.unwrap_or_else(|| {
-            // Fallback: empty result with no routes (router never produced anything; rare).
-            RoutingResult {
-                routes: vec![],
-                vias: vec![],
-                failed: vec![],
-                iterations: 0,
-                fragment_index: Default::default(),
-                event_records: vec![],
-                blocker_oracle: Default::default(),
-                swapped_pairs: vec![],
-            }
+        // Apply the best result we found across all rounds.
+        let result = best_result.unwrap_or_else(|| RoutingResult {
+            routes: vec![],
+            vias: vec![],
+            failed: vec![],
+            iterations: 0,
+            fragment_index: Default::default(),
+            event_records: vec![],
+            blocker_oracle: Default::default(),
+            swapped_pairs: vec![],
         });
 
-        // 4. Apply the best result to the world.
         apply_result_to_world(world, &result);
 
-        // 5. Return outcome.
-        let best_failed_count = result.failed.len();
-
-        if best_failed_count > 0 {
-            // Build structured feedback from the failed result.
+        // Return outcome.
+        let final_failed = result.failed.len();
+        if final_failed > 0 {
             let feedback_list = crate::feedback_builder::build_feedback_from_result(
                 world,
                 &self.template,
@@ -111,7 +214,7 @@ impl StageTrait for Phase4DetailedRouterStage {
             eprintln!(
                 "phase4: emitting {} feedback variants for {} failed nets",
                 feedback_list.len(),
-                best_failed_count
+                final_failed
             );
             StageOutcome::NeedsRework(feedback_list)
         } else {
