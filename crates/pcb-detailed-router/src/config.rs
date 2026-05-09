@@ -22,7 +22,7 @@ pub struct Knobs {
 
 impl Default for Knobs {
     fn default() -> Self {
-        Self {
+        let mut k = Self {
             max_iterations: 10,
             multilayer: true,
             num_signal_layers: 2,
@@ -30,6 +30,50 @@ impl Default for Knobs {
             trace_width: 0.1,
             via_cost: 5.0,
             max_router_rounds: 4,
+        };
+        k.apply_env_overrides();
+        k
+    }
+}
+
+impl Knobs {
+    /// Override fields from `PCB_ENGINE_*` environment variables. Used by the
+    /// multi-seed benchmark harness to fork N pipelines with different
+    /// configurations from a shell wrapper, no source edits required.
+    ///
+    /// Recognized variables (all parsed with `f64::parse` / `usize::parse`;
+    /// invalid values are silently ignored so a typo in a bench script
+    /// degrades to the default rather than panicking mid-bench):
+    /// - `PCB_ENGINE_VIA_COST` (f64)
+    /// - `PCB_ENGINE_MAX_ROUTER_ROUNDS` (usize)
+    /// - `PCB_ENGINE_MAX_ITERATIONS` (usize)
+    /// - `PCB_ENGINE_CLEARANCE` (f64, mm)
+    /// - `PCB_ENGINE_TRACE_WIDTH` (f64, mm)
+    pub fn apply_env_overrides(&mut self) {
+        if let Ok(s) = std::env::var("PCB_ENGINE_VIA_COST") {
+            if let Ok(v) = s.parse::<f64>() {
+                self.via_cost = v;
+            }
+        }
+        if let Ok(s) = std::env::var("PCB_ENGINE_MAX_ROUTER_ROUNDS") {
+            if let Ok(v) = s.parse::<usize>() {
+                self.max_router_rounds = v;
+            }
+        }
+        if let Ok(s) = std::env::var("PCB_ENGINE_MAX_ITERATIONS") {
+            if let Ok(v) = s.parse::<usize>() {
+                self.max_iterations = v;
+            }
+        }
+        if let Ok(s) = std::env::var("PCB_ENGINE_CLEARANCE") {
+            if let Ok(v) = s.parse::<f64>() {
+                self.clearance = v;
+            }
+        }
+        if let Ok(s) = std::env::var("PCB_ENGINE_TRACE_WIDTH") {
+            if let Ok(v) = s.parse::<f64>() {
+                self.trace_width = v;
+            }
         }
     }
 }

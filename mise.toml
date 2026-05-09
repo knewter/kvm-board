@@ -1080,6 +1080,13 @@ cargo run --release -p pcb-engine --bin pcb-engine -- \
 echo "Output: $OUT_DIR/board.kicad_pcb"
 """
 
+[tasks."pcb-engine:sweep"]
+description = "Multi-variant parallel pcb-engine kvm Phase 4 sweep — forks 4 benches in parallel, each pinned to a CPU subset and a different Knobs config (PCB_ENGINE_VIA_COST, etc.). Useful tuning harness on multi-core machines. Edit scripts/bench/pcb-engine-sweep.sh to change the variant matrix."
+run = """
+#!/usr/bin/env bash
+exec "{{config_root}}/scripts/bench/pcb-engine-sweep.sh" "$@"
+"""
+
 [tasks."pipeline:zero"]
 description = "Zero-state benchmark: clean Rust pipeline from TOML to a TEMP PCB, no in-tree mutation. Args: SEED ROUNDS MAX_ITERS AREA_PRESSURE (defaults 42 1 2000 0)."
 run = """

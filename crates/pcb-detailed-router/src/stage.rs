@@ -2,11 +2,18 @@
 //!
 //! Phase 4.8 Layer B: adds kicad-cli DRC integration and cross-round hint builders
 //! to drive the multi-round loop toward 0 shorts / 0 unconnected.
+//!
+//! Round 0 runs N parallel `route_design_v2` invocations with different `Knobs`
+//! variants and keeps the best — the legacy router itself stays sequential, but
+//! we exploit parallelism at the orchestrator level so 32-core machines aren't
+//! sitting idle on a 1-core legacy A* search. Subsequent rounds remain
+//! sequential (each consumes hints from the previous round's DRC).
 
 use designgraph::DesignGraph;
 use pcb_world::{SpatialWorld, StageOutcome, StageTrait};
 use pcb_router::route_design::route_design_v2;
-use pcb_router::routing_types::RoutingResult;
+use pcb_router::routing_types::{RoutingConfig, RoutingResult};
+use rayon::prelude::*;
 
 use crate::config::Knobs;
 use crate::result_to_world::apply_result_to_world;
@@ -17,6 +24,44 @@ use crate::hint_builders::{
     build_direct_patch_hints, build_net_component_patch_hints, pad_refs_from_world,
 };
 use crate::drc::{export_world_for_drc, run_drc};
+
+/// Score a result for the round-0 variant pick: failed nets dominate, vias as
+/// secondary tie-breaker (more compact route is preferred among equal failure
+/// counts because subsequent rounds have less collision space to recover from).
+fn variant_score(r: &RoutingResult) -> usize {
+    r.failed.len() * 1_000_000 + r.vias.len()
+}
+
+/// Build the Knobs variants for round-0 parallel search. Each variant explores
+/// a different point in the cost-knob space; lowest-failed wins. Variants are
+/// derived from the user-supplied base knobs so test-set values still take
+/// precedence.
+fn round0_variants(base: &Knobs) -> Vec<(&'static str, Knobs)> {
+    vec![
+        ("via_cost=base", base.clone()),
+        (
+            "via_cost=8",
+            Knobs {
+                via_cost: 8.0,
+                ..base.clone()
+            },
+        ),
+        (
+            "via_cost=12",
+            Knobs {
+                via_cost: 12.0,
+                ..base.clone()
+            },
+        ),
+        (
+            "via_cost=20",
+            Knobs {
+                via_cost: 20.0,
+                ..base.clone()
+            },
+        ),
+    ]
+}
 
 /// Phase4DetailedRouterStage: Orchestrates the legacy pcb-router's route_design_v2
 /// to read from and write to a SpatialWorld.
@@ -83,7 +128,54 @@ impl StageTrait for Phase4DetailedRouterStage {
             // Take a snapshot of the clean (pre-route) world state.
             let pre_route_snap = world.snapshot();
 
-            let result = route_design_v2(&dg, &config);
+            // Round 0 explores N Knobs variants in parallel and keeps the
+            // best. Subsequent rounds use the winning variant's config plus
+            // hints from its DRC, so the parallel work pays for itself once.
+            let result = if round == 0 {
+                let variants = round0_variants(&self.knobs);
+                eprintln!(
+                    "phase4: round 0 parallel variant search ({} variants)",
+                    variants.len()
+                );
+
+                // Build per-variant configs serially (mut-borrows via build_routing_config),
+                // then run route_design_v2 in parallel — it's pure (`&dg`, `&config`) and Send.
+                let configs: Vec<(&'static str, RoutingConfig)> = variants
+                    .iter()
+                    .map(|(label, knobs)| (*label, build_routing_config(world, &dg, knobs)))
+                    .collect();
+
+                let results: Vec<(&'static str, RoutingResult)> = configs
+                    .par_iter()
+                    .map(|(label, cfg)| (*label, route_design_v2(&dg, cfg)))
+                    .collect();
+
+                for (label, r) in &results {
+                    eprintln!(
+                        "phase4: round 0 variant {label}: {} routes, {} vias, {} failed",
+                        r.routes.len(),
+                        r.vias.len(),
+                        r.failed.len()
+                    );
+                }
+
+                let (best_idx, _) = results
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, (_, r))| variant_score(r))
+                    .expect("at least one round-0 variant");
+                let (best_label, best_result) = &results[best_idx];
+                eprintln!(
+                    "phase4: round 0 winner: {best_label} ({} failed)",
+                    best_result.failed.len()
+                );
+                // Adopt the winner's config so rounds 1..N inherit its knobs
+                // when DRC hints are layered on.
+                config = configs[best_idx].1.clone();
+                best_result.clone()
+            } else {
+                route_design_v2(&dg, &config)
+            };
             let failed_count = result.failed.len();
             eprintln!(
                 "phase4: round {round} -> {} routes, {} vias, {} failed",
