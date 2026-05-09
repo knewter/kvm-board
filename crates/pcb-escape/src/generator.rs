@@ -3,7 +3,7 @@
 //! For each pad, given its class and the world's current obstacles,
 //! generates all viable escape candidates with their costs.
 
-use designgraph::model::board::ViaPadstackSpec;
+use designgraph::model::board::{layer_index_in, ViaPadstackSpec};
 use pcb_world::{
     ids::PadId,
     object::Layer,
@@ -21,12 +21,15 @@ pub struct GeneratorParams {
     pub clearance: f64,
     /// Default trace width (for dogbone cost), mm.
     pub trace_width: f64,
-    /// Default via padstack id (phase 2 stub: unused, we inspect available padstacks).
-    pub default_padstack: String,
     /// Dogbone offset from pad center, mm.
     pub dogbone_offset: f64,
-    /// Maximum padstack diameter for in-pad microvia, mm.
+    /// Maximum padstack diameter (mm) for an in-pad microvia. Padstacks larger
+    /// than this won't be drilled into pads (would require HDI fab tier).
     pub microvia_max_diameter: f64,
+    /// Board stackup (layer names, in order, with optional `:net` plane
+    /// annotations). Used to compute via span depth without hardcoding layer
+    /// names so the engine works for any board.
+    pub stackup: Vec<String>,
 }
 
 impl Default for GeneratorParams {
@@ -34,24 +37,45 @@ impl Default for GeneratorParams {
         Self {
             clearance: 0.10,
             trace_width: 0.15,
-            default_padstack: "v0.45_d0.25".to_string(),
             dogbone_offset: 0.5,
             microvia_max_diameter: 0.30,
+            stackup: Vec::new(),
         }
     }
 }
 
-/// Layer index in the stackup (used for via span depth cost).
-/// Returns 0-5 for standard KiCad layers, 5 as default for unknown.
-fn layer_index(layer: &str) -> u8 {
-    match layer {
-        "F.Cu" => 0,
-        "In1.Cu" => 1,
-        "In2.Cu" => 2,
-        "In3.Cu" => 3,
-        "In4.Cu" => 4,
-        "B.Cu" => 5,
-        _ => 5,
+/// Span depth between two layers in the configured stackup. Falls back to 0
+/// if either layer is missing from the stackup.
+fn span_depth(stackup: &[String], from: &str, to: &str) -> u8 {
+    let a = layer_index_in(stackup, from).unwrap_or(0);
+    let b = layer_index_in(stackup, to).unwrap_or(0);
+    a.max(b) - a.min(b)
+}
+
+/// Pick the smallest catalog padstack whose `from` layer is `pad_layer`. Used
+/// by Dogbone candidate generation to choose where to drop the via off-pad.
+/// Returns None if no padstack starts at `pad_layer`.
+fn smallest_padstack_from<'a>(
+    catalog: &'a [ViaPadstackSpec],
+    pad_layer: &str,
+) -> Option<&'a ViaPadstackSpec> {
+    catalog
+        .iter()
+        .filter(|ps| ps.from == pad_layer || ps.to == pad_layer)
+        .min_by(|a, b| {
+            a.pad_diameter
+                .partial_cmp(&b.pad_diameter)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+}
+
+/// Resolve a padstack's destination layer, given that one end of the span is
+/// `pad_layer`. (`from`/`to` direction is symmetric for via specs.)
+fn other_end<'a>(spec: &'a ViaPadstackSpec, pad_layer: &str) -> &'a str {
+    if spec.from == pad_layer {
+        &spec.to
+    } else {
+        &spec.from
     }
 }
 
@@ -102,23 +126,25 @@ pub fn generate_candidates_for_pad(
         }
         PadClass::Signal => {
             let mut candidates = Vec::new();
+            let dogbone_padstack = smallest_padstack_from(available_padstacks, pad_layer);
 
-            // Emit 8 dogbone candidates.
-            for &dir_deg in &DIRS_DEG {
-                let (dx, dy) = dir_unit(dir_deg);
-                let via_pos = (
-                    pad_pos.0 + dx * params.dogbone_offset,
-                    pad_pos.1 + dy * params.dogbone_offset,
-                );
-
-                // Find the best padstack for this direction (prefer deep spans).
-                if let Some(padstack) = available_padstacks.first() {
-                    let crossings = count_crossings(world, &(pad_layer.clone(), padstack.to.clone()), via_pos, params.clearance);
-
+            // Emit 8 dogbone candidates using the smallest catalog padstack
+            // that starts at this pad's layer.
+            if let Some(padstack) = dogbone_padstack {
+                let target = other_end(padstack, pad_layer);
+                let via_span = (pad_layer.clone(), target.to_string());
+                let depth = span_depth(&params.stackup, pad_layer, target);
+                for &dir_deg in &DIRS_DEG {
+                    let (dx, dy) = dir_unit(dir_deg);
+                    let via_pos = (
+                        pad_pos.0 + dx * params.dogbone_offset,
+                        pad_pos.1 + dy * params.dogbone_offset,
+                    );
+                    let crossings = count_crossings(world, &via_span, via_pos, params.clearance);
                     candidates.push(EscapeCandidate {
                         kind: EscapeKind::Dogbone {
                             direction_deg: dir_deg,
-                            via_span: (pad_layer.clone(), padstack.to.clone()),
+                            via_span: via_span.clone(),
                             via_pos,
                         },
                         layer: pad_layer.clone(),
@@ -126,27 +152,30 @@ pub fn generate_candidates_for_pad(
                             length_mm: params.dogbone_offset,
                             crossings,
                             blocks_channel: 0.0,
-                            via_span_depth: layer_index(&padstack.to) - layer_index(pad_layer),
+                            via_span_depth: depth,
                         },
                     });
                 }
             }
 
-            // Emit in-pad microvia if a small enough padstack is available.
-            if let Some(microvia_padstack) = available_padstacks
+            // Emit in-pad microvia if a small enough padstack starts at this layer.
+            if let Some(microvia) = available_padstacks
                 .iter()
-                .find(|ps| ps.pad_diameter <= params.microvia_max_diameter)
+                .filter(|ps| (ps.from == *pad_layer || ps.to == *pad_layer)
+                    && ps.pad_diameter <= params.microvia_max_diameter)
+                .min_by(|a, b| a.pad_diameter.partial_cmp(&b.pad_diameter).unwrap_or(std::cmp::Ordering::Equal))
             {
+                let target = other_end(microvia, pad_layer);
                 candidates.push(EscapeCandidate {
                     kind: EscapeKind::InPadMicrovia {
-                        via_span: (pad_layer.clone(), microvia_padstack.to.clone()),
+                        via_span: (pad_layer.clone(), target.to_string()),
                     },
                     layer: pad_layer.clone(),
                     cost: CandidateCost {
                         length_mm: 0.0,
                         crossings: 0,
                         blocks_channel: 0.0,
-                        via_span_depth: layer_index(&microvia_padstack.to) - layer_index(pad_layer),
+                        via_span_depth: span_depth(&params.stackup, pad_layer, target),
                     },
                 });
             }
@@ -155,52 +184,55 @@ pub fn generate_candidates_for_pad(
         }
         PadClass::DiffPair { .. } => {
             let mut candidates = Vec::new();
+            let dogbone_padstack = smallest_padstack_from(available_padstacks, pad_layer);
 
             // Phase 2 stub: emit all 8 directions (Phase 3+ will be partner-aware).
-            for &dir_deg in &DIRS_DEG {
-                let (dx, dy) = dir_unit(dir_deg);
-                let via_pos = (
-                    pad_pos.0 + dx * params.dogbone_offset,
-                    pad_pos.1 + dy * params.dogbone_offset,
-                );
-
-                // Find the best padstack for this direction.
-                if let Some(padstack) = available_padstacks.first() {
-                    let crossings = count_crossings(world, &(pad_layer.clone(), padstack.to.clone()), via_pos, params.clearance);
-                    let cost = CandidateCost {
-                        length_mm: params.dogbone_offset,
-                        crossings,
-                        blocks_channel: 0.0,
-                        via_span_depth: layer_index(&padstack.to) - layer_index(pad_layer),
-                    };
-
+            if let Some(padstack) = dogbone_padstack {
+                let target = other_end(padstack, pad_layer);
+                let via_span = (pad_layer.clone(), target.to_string());
+                let depth = span_depth(&params.stackup, pad_layer, target);
+                for &dir_deg in &DIRS_DEG {
+                    let (dx, dy) = dir_unit(dir_deg);
+                    let via_pos = (
+                        pad_pos.0 + dx * params.dogbone_offset,
+                        pad_pos.1 + dy * params.dogbone_offset,
+                    );
+                    let crossings = count_crossings(world, &via_span, via_pos, params.clearance);
                     candidates.push(EscapeCandidate {
                         kind: EscapeKind::Dogbone {
                             direction_deg: dir_deg,
-                            via_span: (pad_layer.clone(), padstack.to.clone()),
+                            via_span: via_span.clone(),
                             via_pos,
                         },
                         layer: pad_layer.clone(),
-                        cost,
+                        cost: CandidateCost {
+                            length_mm: params.dogbone_offset,
+                            crossings,
+                            blocks_channel: 0.0,
+                            via_span_depth: depth,
+                        },
                     });
                 }
             }
 
-            // Emit in-pad microvia if a small enough padstack is available.
-            if let Some(microvia_padstack) = available_padstacks
+            // Emit in-pad microvia if a small enough padstack starts at this layer.
+            if let Some(microvia) = available_padstacks
                 .iter()
-                .find(|ps| ps.pad_diameter <= params.microvia_max_diameter)
+                .filter(|ps| (ps.from == *pad_layer || ps.to == *pad_layer)
+                    && ps.pad_diameter <= params.microvia_max_diameter)
+                .min_by(|a, b| a.pad_diameter.partial_cmp(&b.pad_diameter).unwrap_or(std::cmp::Ordering::Equal))
             {
+                let target = other_end(microvia, pad_layer);
                 candidates.push(EscapeCandidate {
                     kind: EscapeKind::InPadMicrovia {
-                        via_span: (pad_layer.clone(), microvia_padstack.to.clone()),
+                        via_span: (pad_layer.clone(), target.to_string()),
                     },
                     layer: pad_layer.clone(),
                     cost: CandidateCost {
                         length_mm: 0.0,
                         crossings: 0,
                         blocks_channel: 0.0,
-                        via_span_depth: layer_index(&microvia_padstack.to) - layer_index(pad_layer),
+                        via_span_depth: span_depth(&params.stackup, pad_layer, target),
                     },
                 });
             }
@@ -209,27 +241,27 @@ pub fn generate_candidates_for_pad(
         }
         PadClass::PowerNonPlane => {
             let mut candidates = Vec::new();
+            let dogbone_padstack = smallest_padstack_from(available_padstacks, pad_layer);
+            let cardinal_bonus = 0.05;
 
-            // Emit 8 dogbone directions, prefer cardinals (N/E/S/W).
-            let cardinal_bonus = 0.05; // Small cost reduction for cardinal directions.
-            for &dir_deg in &DIRS_DEG {
-                let (dx, dy) = dir_unit(dir_deg);
-                let via_pos = (
-                    pad_pos.0 + dx * params.dogbone_offset,
-                    pad_pos.1 + dy * params.dogbone_offset,
-                );
-
-                // Check if this is a cardinal direction (0, 90, 180, 270).
-                let is_cardinal = (dir_deg % 90.0).abs() < 1e-3 || ((dir_deg - 180.0) % 90.0).abs() < 1e-3;
-
-                if let Some(padstack) = available_padstacks.first() {
-                    let crossings = count_crossings(world, &(pad_layer.clone(), padstack.to.clone()), via_pos, params.clearance);
+            if let Some(padstack) = dogbone_padstack {
+                let target = other_end(padstack, pad_layer);
+                let via_span = (pad_layer.clone(), target.to_string());
+                let depth = span_depth(&params.stackup, pad_layer, target);
+                for &dir_deg in &DIRS_DEG {
+                    let (dx, dy) = dir_unit(dir_deg);
+                    let via_pos = (
+                        pad_pos.0 + dx * params.dogbone_offset,
+                        pad_pos.1 + dy * params.dogbone_offset,
+                    );
+                    let is_cardinal =
+                        (dir_deg % 90.0).abs() < 1e-3 || ((dir_deg - 180.0) % 90.0).abs() < 1e-3;
+                    let crossings = count_crossings(world, &via_span, via_pos, params.clearance);
                     let blocks_channel = if is_cardinal { -cardinal_bonus } else { 0.0 };
-
                     candidates.push(EscapeCandidate {
                         kind: EscapeKind::Dogbone {
                             direction_deg: dir_deg,
-                            via_span: (pad_layer.clone(), padstack.to.clone()),
+                            via_span: via_span.clone(),
                             via_pos,
                         },
                         layer: pad_layer.clone(),
@@ -237,7 +269,7 @@ pub fn generate_candidates_for_pad(
                             length_mm: params.dogbone_offset,
                             crossings,
                             blocks_channel,
-                            via_span_depth: layer_index(&padstack.to) - layer_index(pad_layer),
+                            via_span_depth: depth,
                         },
                     });
                 }
@@ -258,7 +290,7 @@ fn generate_plane_drop_candidates(
     pad_layer: &Layer,
     plane_layer: &Layer,
     available_padstacks: &[ViaPadstackSpec],
-    _params: &GeneratorParams,
+    params: &GeneratorParams,
 ) -> Vec<EscapeCandidate> {
     let matching_padstacks: Vec<_> = available_padstacks
         .iter()
@@ -295,7 +327,7 @@ fn generate_plane_drop_candidates(
                 length_mm: 0.0,
                 crossings: 0,
                 blocks_channel: 0.0,
-                via_span_depth: layer_index(&via_span.1) - layer_index(&via_span.0),
+                via_span_depth: span_depth(&params.stackup, &via_span.0, &via_span.1),
             },
         });
     }

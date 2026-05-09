@@ -26,16 +26,30 @@ pub struct Phase3GlobalRouteStage {
 
 impl Phase3GlobalRouteStage {
     pub fn new(designgraph: DesignGraph) -> Self {
+        let stackup = designgraph
+            .board
+            .stackup
+            .clone()
+            .unwrap_or_default();
+        // Treat any layer without a `:net` plane annotation as a signal layer.
+        // Layer indices are positions within the stackup, so they remain valid
+        // for any board topology (4-layer, 6-layer, blind/buried, etc.).
+        let signal_layers = designgraph::model::board::signal_layer_indices(&stackup);
+        let layer_names = designgraph::model::board::signal_layer_names(&stackup);
+        // Fall back to a 2-layer F/B board if the design didn't declare a
+        // stackup; matches the synthetic-test default and avoids a panic.
+        let (signal_layers, layer_names) = if signal_layers.is_empty() {
+            (vec![0u8, 1], vec!["F.Cu".to_string(), "B.Cu".to_string()])
+        } else {
+            (signal_layers, layer_names)
+        };
+
         Self {
             designgraph,
             pathfinder_config: PathFinderConfig::default(),
             gcell_pitch_mm: 1.0,
-            signal_layers: vec![0, 1, 2],
-            layer_names: vec![
-                "F.Cu".to_string(),
-                "In1.Cu".to_string(),
-                "B.Cu".to_string(),
-            ],
+            signal_layers,
+            layer_names,
             track_width: 0.15,
         }
     }

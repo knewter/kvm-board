@@ -256,12 +256,9 @@ fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String,
 }
 
 fn via_size_drill(padstack_id: &str) -> (f64, f64) {
-    // Phase 2 stub: default size/drill based on padstack_id heuristic.
-    // If padstack contains "0.30" or "microvia", use the smaller dimensions;
-    // otherwise use the primary signal padstack dimensions.
-    if padstack_id.contains("0.30") || padstack_id.contains("microvia") {
-        (0.30, 0.20)
-    } else {
-        (0.45, 0.25)
-    }
+    // padstack_id is `v{pad:.2}_d{drill:.2}` written by the escape stage's
+    // padstack lookup against the design's stackup_vias catalog. Parse it
+    // back so the exported (size drill) matches whichever padstack the
+    // catalog supplied for the via's actual layer span.
+    designgraph::model::board::parse_padstack_id(padstack_id).unwrap_or((0.45, 0.20))
 }

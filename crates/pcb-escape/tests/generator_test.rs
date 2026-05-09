@@ -26,6 +26,27 @@ fn empty_world() -> SpatialWorld {
     SpatialWorld::new()
 }
 
+/// Test stackup matching the kvm 6-layer build: signal/signal/plane/plane/plane/signal.
+/// Generator span_depth lookups need a stackup; tests that exercise depth values
+/// must pass a non-empty one.
+fn test_stackup() -> Vec<String> {
+    vec![
+        "F.Cu".into(),
+        "In1.Cu".into(),
+        "In2.Cu:GND".into(),
+        "In3.Cu:+3V3".into(),
+        "In4.Cu:+1V2".into(),
+        "B.Cu".into(),
+    ]
+}
+
+fn params_with_stackup() -> GeneratorParams {
+    GeneratorParams {
+        stackup: test_stackup(),
+        ..GeneratorParams::default()
+    }
+}
+
 #[test]
 fn no_connect_pad_returns_no_escape() {
     let world = empty_world();
@@ -292,7 +313,7 @@ fn plane_drop_cost_includes_via_span_depth() {
             plane_layer: "In2.Cu".to_string(),
         },
         &padstacks,
-        &GeneratorParams::default(),
+        &params_with_stackup(),
     );
 
     // PlaneDrop should have via_span_depth = 2 (F.Cu=0, In2.Cu=2)

@@ -28,9 +28,17 @@ pub struct Phase2EscapeStage {
 impl Phase2EscapeStage {
     /// Create a new escape stage from a DesignGraph.
     pub fn new(designgraph: DesignGraph) -> Self {
+        let stackup = designgraph
+            .board
+            .stackup
+            .clone()
+            .unwrap_or_default();
         Self {
+            params: GeneratorParams {
+                stackup,
+                ..GeneratorParams::default()
+            },
             designgraph,
-            params: GeneratorParams::default(),
         }
     }
 }
@@ -98,7 +106,7 @@ impl StageTrait for Phase2EscapeStage {
 
             // Run greedy allocator and commit.
             let allocation = greedy_allocate(world, &pads_in_package, &padstacks, &self.params);
-            commit_allocation(world, pkg_id, &allocation);
+            commit_allocation(world, pkg_id, &allocation, &padstacks);
         }
 
         StageOutcome::Committed

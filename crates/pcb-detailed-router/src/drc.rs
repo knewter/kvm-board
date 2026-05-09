@@ -487,9 +487,8 @@ fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String,
 }
 
 fn via_size_drill(padstack_id: &str) -> (f64, f64) {
-    if padstack_id.contains("0.30") || padstack_id.contains("microvia") {
-        (0.30, 0.20)
-    } else {
-        (0.45, 0.25)
-    }
+    // Padstack ids encoded by the escape stage are `v{pad}_d{drill}`. Parse
+    // back instead of pattern-matching substrings so DRC export matches the
+    // actual catalog padstack that produced the via.
+    designgraph::model::board::parse_padstack_id(padstack_id).unwrap_or((0.45, 0.20))
 }

@@ -97,13 +97,16 @@ fn export_emits_vias_when_world_has_them() {
 
 #[test]
 fn export_emits_microvia_size_for_microvia_padstack() {
+    // The padstack_id schema is `v{pad}_d{drill}` set by the escape stage's
+    // catalog lookup. A 0.23mm BGA microvia should round-trip through the
+    // exporter as a 0.23 / 0.10 via in the .kicad_pcb output.
     let mut world = SpatialWorld::new();
     world.insert(
         WorldObject::Via {
             net: NetId::from_str("/N"),
             span: ("F.Cu".to_string(), "In1.Cu".to_string()),
             pos: (1.0, 1.0),
-            padstack_id: "microvia_v0.30_d0.20".to_string(),
+            padstack_id: "v0.23_d0.10".to_string(),
             drilled_pad: None,
         },
         Owner::Net(NetId::from_str("/N")),
@@ -112,8 +115,8 @@ fn export_emits_microvia_size_for_microvia_padstack() {
     );
     let pcb = export_to_kicad_pcb(&world);
     assert!(
-        pcb.contains("0.3") || pcb.contains("0.30"),
-        "expected microvia size 0.30; got:\n{pcb}"
+        pcb.contains("(size 0.23)") && pcb.contains("(drill 0.1)"),
+        "expected microvia size 0.23 / drill 0.10; got:\n{pcb}"
     );
 }
 
