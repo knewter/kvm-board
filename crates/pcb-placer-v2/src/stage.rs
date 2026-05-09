@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use designgraph::DesignGraph;
 use pcb_world::{StageTrait, StageOutcome, SpatialWorld};
 
@@ -22,6 +24,10 @@ pub struct Phase1PlaceStage {
     designgraph: DesignGraph,
     footprint_db: Box<dyn FootprintDatabase>,
     knobs: Knobs,
+    /// Optional path to a constraints TOML file.  When set, the stage loads
+    /// and applies it before running the optimizer.  This fills the gap when
+    /// callers use `load_design()` without a subsequent `load_constraints()`.
+    pub constraints_path: Option<PathBuf>,
     pub last_hpwl: f64,
 }
 
@@ -31,7 +37,20 @@ impl Phase1PlaceStage {
         footprint_db: Box<dyn FootprintDatabase>,
         knobs: Knobs,
     ) -> Self {
-        Self { designgraph, footprint_db, knobs, last_hpwl: f64::NAN }
+        Self {
+            designgraph,
+            footprint_db,
+            knobs,
+            constraints_path: None,
+            last_hpwl: f64::NAN,
+        }
+    }
+
+    /// Attach an explicit constraints TOML path.  The file is loaded on the
+    /// first call to `run()` and merged into the internal DesignGraph.
+    pub fn with_constraints_path(mut self, path: PathBuf) -> Self {
+        self.constraints_path = Some(path);
+        self
     }
 }
 
@@ -41,6 +60,17 @@ impl StageTrait for Phase1PlaceStage {
     }
 
     fn run(&mut self, world: &mut SpatialWorld) -> StageOutcome {
+        // Load constraints from TOML if a path was provided and the DesignGraph
+        // doesn't already have constraints loaded (e.g. from load_design() only).
+        if self.designgraph.constraints.is_none() {
+            if let Some(ref cp) = self.constraints_path.clone() {
+                match designgraph::toml_parser::load_constraints(&mut self.designgraph, cp) {
+                    Ok(()) => eprintln!("  [phase1] loaded constraints from {}", cp.display()),
+                    Err(e) => eprintln!("  [phase1] WARNING: failed to load constraints from {}: {}", cp.display(), e),
+                }
+            }
+        }
+
         // Set board edge from DesignGraph dimensions before any cost-evaluation code.
         use geo_types::{Coord, LineString, Polygon};
         let w = self.designgraph.board.width;

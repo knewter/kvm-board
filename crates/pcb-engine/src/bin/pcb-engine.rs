@@ -8,6 +8,22 @@ use pcb_escape::Phase2EscapeStage;
 use pcb_global_router::Phase3GlobalRouteStage;
 use pcb_detailed_router::Phase4DetailedRouterStage;
 
+/// Find the constraints.toml adjacent to a design TOML.
+/// Checks: <design_dir>/constraints.toml then <design_dir>/../constraints.toml.
+fn find_constraints_toml(design_path: &std::path::Path) -> Option<PathBuf> {
+    let design_dir = design_path.parent()?;
+    let local = design_dir.join("constraints.toml");
+    if local.exists() {
+        return Some(local);
+    }
+    let parent = design_dir.parent().map(|p| p.join("constraints.toml"))?;
+    if parent.exists() {
+        Some(parent)
+    } else {
+        None
+    }
+}
+
 fn default_footprint_search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
 
@@ -100,7 +116,12 @@ fn main() {
 
         let mut world = SpatialWorld::new();
         // Board outline is set by Phase1PlaceStage::run from DesignGraph dimensions.
-        let stage: Box<dyn Stage> = Box::new(Phase1PlaceStage::new(dg, fp_db, knobs));
+        let mut p1 = Phase1PlaceStage::new(dg, fp_db, knobs);
+        if let Some(cp) = find_constraints_toml(&design_path) {
+            eprintln!("phase 1: loading constraints from {}", cp.display());
+            p1 = p1.with_constraints_path(cp);
+        }
+        let stage: Box<dyn Stage> = Box::new(p1);
         let mut orch = Orchestrator::new();
         orch.add_stage(stage);
         let report = orch.run(&mut world).expect("orchestrator");
@@ -135,7 +156,11 @@ fn main() {
         knobs.seed = seed;
 
         let mut world = SpatialWorld::new();
-        let stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        let mut stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        if let Some(cp) = find_constraints_toml(&design_path) {
+            eprintln!("phase 2: loading constraints from {}", cp.display());
+            stage_p1 = stage_p1.with_constraints_path(cp);
+        }
         let stage_p2 = Phase2EscapeStage::new(dg);
 
         let mut orch = Orchestrator::new();
@@ -178,7 +203,11 @@ fn main() {
         knobs.seed = seed;
 
         let mut world = SpatialWorld::new();
-        let stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        let mut stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        if let Some(cp) = find_constraints_toml(&design_path) {
+            eprintln!("phase 3: loading constraints from {}", cp.display());
+            stage_p1 = stage_p1.with_constraints_path(cp);
+        }
         let stage_p2 = Phase2EscapeStage::new(dg.clone());
         let stage_p3 = Phase3GlobalRouteStage::new(dg);
 
@@ -233,7 +262,11 @@ fn main() {
         knobs.seed = seed;
 
         let mut world = SpatialWorld::new();
-        let stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        let mut stage_p1 = Phase1PlaceStage::new(dg.clone(), fp_db, knobs);
+        if let Some(cp) = find_constraints_toml(&design_path) {
+            eprintln!("phase 4: loading constraints from {}", cp.display());
+            stage_p1 = stage_p1.with_constraints_path(cp);
+        }
         let stage_p2 = Phase2EscapeStage::new(dg.clone());
         let stage_p3 = Phase3GlobalRouteStage::new(dg.clone());
         let stage_p4 = Phase4DetailedRouterStage::new(dg);
@@ -273,7 +306,13 @@ fn main() {
         let out_path = out_path.unwrap_or_else(|| PathBuf::from("/tmp/pcb-engine-phase5/board.kicad_pcb"));
         std::fs::create_dir_all(out_path.parent().unwrap()).expect("mkdir out");
 
-        let dg = load_design(&design_path).expect("read design TOML");
+        let mut dg = load_design(&design_path).expect("read design TOML");
+        if let Some(cp) = find_constraints_toml(&design_path) {
+            eprintln!("phase 5: loading constraints from {}", cp.display());
+            if let Err(e) = designgraph::toml_parser::load_constraints(&mut dg, &cp) {
+                eprintln!("phase 5: WARNING: failed to load constraints: {e}");
+            }
+        }
 
         // Use default search dirs if none provided via --footprint-dir
         let footprint_dirs = if footprint_dirs.is_empty() {
@@ -308,7 +347,13 @@ fn main() {
         let out_path = out_path.unwrap_or_else(|| PathBuf::from("/tmp/pcb-engine-phase4.7/board.kicad_pcb"));
         std::fs::create_dir_all(out_path.parent().unwrap()).expect("mkdir out");
 
-        let dg = load_design(&design_path).expect("load design TOML");
+        let mut dg = load_design(&design_path).expect("load design TOML");
+        if let Some(cp) = find_constraints_toml(&design_path) {
+            eprintln!("phase 7: loading constraints from {}", cp.display());
+            if let Err(e) = designgraph::toml_parser::load_constraints(&mut dg, &cp) {
+                eprintln!("phase 7: WARNING: failed to load constraints: {e}");
+            }
+        }
         let footprint_dirs = if footprint_dirs.is_empty() {
             default_footprint_search_dirs()
         } else {

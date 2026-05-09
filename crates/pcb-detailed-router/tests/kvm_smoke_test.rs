@@ -54,12 +54,28 @@ fn phase4_kvm_smoke() {
 
     let dg = designgraph::toml_parser::load_design(&toml_path).expect("load kvm TOML");
 
+    // Constraints TOML: hardware/constraints.toml lives one level above the design dir.
+    // Path: ../../hardware/design/../constraints.toml = ../../hardware/constraints.toml
+    let constraints_path = toml_path
+        .parent() // hardware/design/
+        .and_then(|p| p.parent()) // hardware/
+        .map(|hw| hw.join("constraints.toml"))
+        .filter(|p| p.exists());
+    if let Some(ref cp) = constraints_path {
+        eprintln!("phase4_kvm_smoke: using constraints from {}", cp.display());
+    } else {
+        eprintln!("phase4_kvm_smoke: WARNING: no constraints.toml found — edge connectors will be free-placed");
+    }
+
     let mut world = SpatialWorld::new();
     let fp = KicadModFootprintDb::with_search_dirs(dirs);
 
     eprintln!("phase4_kvm_smoke: starting Phase 1...");
     let t = std::time::Instant::now();
     let mut p1 = Phase1PlaceStage::new(dg.clone(), Box::new(fp), Knobs::default());
+    if let Some(cp) = constraints_path {
+        p1 = p1.with_constraints_path(cp);
+    }
     let outcome1 = p1.run(&mut world);
     eprintln!("Phase 1: {:?} in {:?}", outcome1, t.elapsed());
     assert!(
