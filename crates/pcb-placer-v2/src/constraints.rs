@@ -260,6 +260,71 @@ pub fn apply_pinned(state: &mut PlaceState, pins: &[PinnedComponent]) {
     }
 }
 
+/// Apply initial position hints derived from [[near]] and [[groups]] constraints.
+///
+/// For each component referenced in a `near` constraint, if its target has a
+/// pinned position (from edge/fixed constraints), nudge the component's initial
+/// position toward the midpoint between its current position and the target.
+/// This prevents BGA components from starting far from their HDMI/CSI connectors
+/// when the optimizer needs to minimize HPWL.
+///
+/// Also: components in a `[[groups]]` with `zone = "center"` are nudged toward
+/// the board center.
+pub fn apply_near_hints(
+    state: &mut PlaceState,
+    dg: &DesignGraph,
+    pins: &[PinnedComponent],
+    board_w: f64,
+    board_h: f64,
+) {
+    let ref_map = build_ref_map(state);
+    // Build map: comp_idx → pinned (x, y)
+    let pin_map: std::collections::HashMap<usize, (f64, f64)> =
+        pins.iter().map(|p| (p.comp_idx, (p.x, p.y))).collect();
+
+    let Some(constraints) = &dg.constraints else {
+        return;
+    };
+
+    // --- [[near]] constraints: nudge comp toward target ---
+    if let Some(nears) = &constraints.near {
+        for nc in nears {
+            let Some(&ci) = ref_map.get(&nc.ref_)
+                .or_else(|| nc.ref_.rfind('.').and_then(|p| ref_map.get(&nc.ref_[p+1..])))
+            else { continue };
+            let Some(&ti) = ref_map.get(&nc.target)
+                .or_else(|| nc.target.rfind('.').and_then(|p| ref_map.get(&nc.target[p+1..])))
+            else { continue };
+            // If the target is pinned, use its pinned position; otherwise current.
+            let (tx, ty) = pin_map.get(&ti).copied().unwrap_or_else(|| {
+                (state.components[ti].x, state.components[ti].y)
+            });
+            // Nudge comp halfway toward target.
+            state.components[ci].x = (state.components[ci].x + tx) * 0.5;
+            state.components[ci].y = (state.components[ci].y + ty) * 0.5;
+        }
+    }
+
+    // --- [[groups]] with zone="center": nudge toward board center ---
+    if let Some(groups) = &constraints.group {
+        let cx = board_w * 0.5;
+        let cy = board_h * 0.5;
+        for gc in groups {
+            let zone = gc.zone.as_deref().unwrap_or("");
+            if !zone.eq_ignore_ascii_case("center") { continue; }
+            for r in &gc.refs {
+                let Some(&ci) = ref_map.get(r)
+                    .or_else(|| r.rfind('.').and_then(|p| ref_map.get(&r[p+1..])))
+                else { continue };
+                // Only move non-pinned components.
+                if pin_map.contains_key(&ci) { continue; }
+                state.components[ci].x = (state.components[ci].x + cx) * 0.5;
+                state.components[ci].y = (state.components[ci].y + cy) * 0.5;
+            }
+        }
+    }
+}
+
 /// Hard-clamp pad world positions to the board polygon.
 ///
 /// For each pad in each component, if the pad's world position is outside

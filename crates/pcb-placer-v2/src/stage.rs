@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use designgraph::DesignGraph;
 use pcb_world::{StageTrait, StageOutcome, SpatialWorld};
 
-use crate::constraints::{apply_pinned, build_pinned_components, clamp_pads_to_board};
+use crate::constraints::{apply_near_hints, apply_pinned, build_pinned_components, clamp_pads_to_board};
 use crate::cost::density::DensityCost;
 use crate::cost::edge_sdf::EdgeSdfCost;
 use crate::cost::failure_heatmap::FailureHeatmapCost;
@@ -132,6 +132,11 @@ impl StageTrait for Phase1PlaceStage {
             eprintln!("  [phase1] {} pinned components (edge/fixed constraints)", pins.len());
             apply_pinned(&mut state, &pins);
         }
+
+        // Apply near/group hints: nudge BGA and other key components toward
+        // their constrained neighbors' pinned positions so the HPWL cost
+        // starts from a favorable initial configuration.
+        apply_near_hints(&mut state, &self.designgraph, &pins, w, h);
 
         // Run optimizer in a scoped block so immutable borrows of `world` end before commit.
         let final_state = {
