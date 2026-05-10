@@ -50,6 +50,49 @@ indexes markdown only by default. The router/placer source under
 
 Treat PCB design like software engineering. The user provides aesthetic direction and functional feedback. Everything else is automated. No manual KiCad steps except reviewing renders.
 
+## Architectural direction — v2 (today) → v3 (target)
+
+**Today (v2):** `pcb-engine` orchestrates Phase 1-5 stages with cross-stage
+feedback at outer-round boundaries (Phase 4.7). The router (`crates/router/`
+— our 3D-VG + A* + PathFinder + PNS shove; *not* third-party legacy) runs
+as a synchronous batch call inside each Phase 4 round. The placer reads
+Feedback variants from Phase 4 and adjusts its failure-heatmap between
+outer rounds. This is **round-fluid**, ahead of every OSS PCB tool surveyed
+in `docs/superpowers/specs/2026-05-10-pcb-engine-vs-sota-positioning.md`,
+but not net-fluid.
+
+**Target (v3):** **Full net-fluid co-optimization** — placement, escape,
+and routing run as concurrent step-callable iterators sharing the
+`SpatialWorld` continuously. Router emits `RouteEvent::{NetRouted,
+NetFailed, CongestionHotspot}` as it works; placer reads forces and
+adjusts position mid-route; escape allocator re-runs incrementally per
+dirty component. Estimated ~10× speedup at equal/better quality. Full
+vision in
+`docs/superpowers/specs/2026-05-10-pcb-engine-v3-full-unification-vision.md`
+with a 6-step milestone plan (~6-10 weeks).
+
+**Strategy:** continue investing in v2 quality work (Phase 4.10:
+rotation-aware gradients, BB-Nesterov, HDI padstacks, PinSwap
+orchestrator). The v3 refactor is **eligible for background work** —
+its biggest piece (the router state-machine / threaded-step
+refactor in v3.1) is independent of v2 plans and can land
+incrementally without breaking v2 benches. When the user signals
+go-ahead, dispatch a subagent for v3.0 (streaming placer wrapper —
+lowest risk, 1 week) as the first step.
+
+**When to escalate to v3 explicitly:** v2 plateaus on wall-time
+(currently ~2-4h per kvm Phase 4.7 bench after Phase 4.9.7 speed
+knobs land) OR on quality (currently capped at the kvm structural
+BGA wall, fab-tier limited per
+`feedback_diff_pair_n_padstack_wall.md`). Neither is the case right
+now — Phase 4.10 + Phase 4.9.7 completion still has measurable
+returns at v2 cost.
+
+**Anti-pattern:** don't say "unified engine" without qualifying.
+v2 is **orchestrator-unified at round granularity**, not algorithm-
+unified at net granularity. Memory:
+`feedback_v2_is_round_fluid_not_net_fluid.md`.
+
 ## PCB Pipeline (canonical: pure Rust, deterministic)
 
 ```
