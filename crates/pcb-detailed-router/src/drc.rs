@@ -365,7 +365,7 @@ mod parse_endpoint_tests {
 ///
 /// This is sufficient for kicad-cli to compute connectivity and report
 /// shorts and unconnected items.
-pub fn export_world_for_drc(world: &SpatialWorld) -> String {
+pub fn export_world_for_drc(world: &SpatialWorld, dg: &designgraph::DesignGraph) -> String {
     let net_table = build_net_table(world);
 
     let mut s = String::new();
@@ -373,12 +373,41 @@ pub fn export_world_for_drc(world: &SpatialWorld) -> String {
     s.push_str("  (general (thickness 1.6))\n");
     write_layers(&mut s);
     write_net_declarations(&mut s, &net_table);
+    write_net_classes(&mut s, dg);
     write_board_outline(&mut s, world);
     write_components(&mut s, world, &net_table);
     write_tracks(&mut s, world, &net_table);
     write_vias(&mut s, world, &net_table);
     s.push_str(")\n");
     s
+}
+
+/// Emit `(net_class …)` blocks from `dg.board.net_classes` so kicad-cli DRC
+/// uses the same clearance / trace_width / via_dia rules the router targeted.
+/// Without this, KiCad falls back to board defaults (typically 0.20mm
+/// clearance) and floods the report with thousands of false-positive
+/// "annular_width" / "clearance" violations on routes the router placed
+/// correctly per its own (tighter) per-class rules.
+fn write_net_classes(s: &mut String, dg: &designgraph::DesignGraph) {
+    for nc in &dg.board.net_classes {
+        // KiCad format: (net_class "NAME" "optional description"
+        let desc = nc.description.as_deref().unwrap_or("");
+        s.push_str(&format!("  (net_class \"{}\" \"{}\"\n", nc.name, desc));
+        s.push_str(&format!("    (clearance {})\n", nc.clearance));
+        s.push_str(&format!("    (trace_width {})\n", nc.trace_width));
+        s.push_str(&format!("    (via_dia {})\n", nc.via_dia));
+        s.push_str(&format!("    (via_drill {})\n", nc.via_drill));
+        if let Some(uvia_dia) = nc.uvia_dia {
+            s.push_str(&format!("    (uvia_dia {})\n", uvia_dia));
+        }
+        if let Some(uvia_drill) = nc.uvia_drill {
+            s.push_str(&format!("    (uvia_drill {})\n", uvia_drill));
+        }
+        for net in &nc.nets {
+            s.push_str(&format!("    (add_net \"{}\")\n", net));
+        }
+        s.push_str("  )\n");
+    }
 }
 
 fn build_net_table(world: &SpatialWorld) -> BTreeMap<String, usize> {

@@ -186,7 +186,7 @@ impl StageTrait for Phase4DetailedRouterStage {
             // Try kicad-cli DRC if available.
             let drc_result = if kicad_cli_available {
                 let tmp_pcb = tmpdir.join(format!("round-{round}.kicad_pcb"));
-                let pcb_str = export_world_for_drc(world);
+                let pcb_str = export_world_for_drc(world, &self.template);
                 match std::fs::write(&tmp_pcb, &pcb_str) {
                     Err(e) => {
                         eprintln!("phase4: failed to write tmp pcb: {e}");
