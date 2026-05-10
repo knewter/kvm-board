@@ -500,6 +500,10 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
             std::collections::HashMap::new();
         let mut ordering_rescue_budget_hits: Vec<String> = Vec::new();
         let mut ordering_total_rescue_iters: usize = 0;
+        // Set to true when max_total fires; checked at end of each per-net
+        // iteration to break the outer net loop and prevent subsequent nets
+        // from burning wasted rescue cycles.
+        let mut total_budget_exhausted: bool = false;
 
         // Pathfinder-style negotiated congestion loop. Each pass rips up all
         // routes (by rebuilding `obstacles` from the snapshot) and re-routes every
@@ -2139,7 +2143,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                         "rescue: budget hit for {} after {} retries — adding to failed set",
                                         net_name, net_retry_count
                                     );
-                                    if !ordering_rescue_budget_hits.contains(&net_name.to_string()) {
+                                    if !ordering_rescue_budget_hits.contains(&net_name.to_string())
+                                    {
                                         ordering_rescue_budget_hits.push(net_name.to_string());
                                     }
                                     break;
@@ -2154,6 +2159,15 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                                         "rescue: total budget {} reached — exiting rescue phase",
                                         config.rescue_budget.max_total
                                     );
+                                    // Record the current net as a budget-cap victim so it is
+                                    // visible in rescue_budget_hits (not just max_per_net hits).
+                                    if !ordering_rescue_budget_hits.contains(&net_name.to_string())
+                                    {
+                                        ordering_rescue_budget_hits.push(net_name.to_string());
+                                    }
+                                    // Signal the outer per-net loop to stop so subsequent nets
+                                    // don't each burn one wasted retry before seeing the cap.
+                                    total_budget_exhausted = true;
                                     break;
                                 }
                                 let retry = route_one_net_3d_with_pair_reference(
@@ -2594,6 +2608,13 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                             entry.push(c);
                         }
                     }
+                }
+
+                // RescueBudget: if max_total fired during via-collision retries for
+                // this net, stop iterating over further nets in this pass so they
+                // don't each burn one wasted rescue cycle before seeing the cap.
+                if total_budget_exhausted {
+                    break;
                 }
             }
 
