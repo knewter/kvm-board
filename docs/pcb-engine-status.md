@@ -1,6 +1,24 @@
 # pcb-engine — Build Status
 
-Last updated: 2026-05-10 (Phase 4.9 Layer B Maturation landed).
+Last updated: 2026-05-10 (Phase 4.9 + 4.9.7 partial + speed knobs landed).
+
+## Architectural disclaimer (read this first)
+
+**This is v2 = round-fluid cross-stage feedback. Not net-fluid co-optimization.**
+
+Placement and routing communicate at outer-round boundaries (Phase 4.7),
+not in real-time during a route. The router (`crates/router/`, our 3D-VG
++ A* + PathFinder + PNS shove) runs as a synchronous batch call inside
+each Phase 4 round; the orchestrator reads its result and feeds the
+placer's failure-heatmap between rounds. That IS more unified than any
+OSS PCB tool (per `2026-05-10-pcb-engine-vs-sota-positioning.md`), but
+it's NOT "the placer reacts while the router is routing a net."
+
+The vision for v3 (full net-fluid co-optimization, ~6-10 weeks of work
+with non-trivial router-refactor risk) is captured in
+`docs/superpowers/specs/2026-05-10-pcb-engine-v3-full-unification-vision.md`.
+v2 is the cheaper validation of the cross-stage feedback architecture
+before committing to that.
 
 ## Tags
 

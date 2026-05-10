@@ -104,6 +104,11 @@ impl StageTrait for Phase4DetailedRouterStage {
         let mut kicad_cli_available = true;
         // Set to true if the world already has a result applied (rollback failed).
         let mut result_already_applied = false;
+        // For inner-round plateau early-exit: stop iterating when failed_count
+        // stops decreasing. Bench data (memory: project_phase4.9_layer_b_maturation)
+        // shows rounds after the first plateau typically regress or stay flat,
+        // so spending another ~25-58 min of route_design_v2 is wasted work.
+        let mut prev_failed: Option<usize> = None;
 
         let max_rounds = self.knobs.max_router_rounds;
         let tmpdir = std::env::temp_dir()
@@ -183,6 +188,25 @@ impl StageTrait for Phase4DetailedRouterStage {
                 best_result = Some(result.clone());
                 best_failed = failed_count;
             }
+
+            // Inner-round plateau early-exit: if this round didn't strictly
+            // improve over the prior, further rounds are unlikely to help.
+            // The world is still at the pre-route snapshot here (apply
+            // happens below), so no rollback is needed. Round 0 always runs
+            // (no prior); plateau only triggers from round ≥ 1.
+            if let Some(prev) = prev_failed {
+                if failed_count >= prev {
+                    eprintln!(
+                        "phase4: round {round} failed_count {failed_count} \
+                         did not improve over round {} ({prev}); exiting early",
+                        round - 1
+                    );
+                    // Discard the unused snapshot so we don't leak it.
+                    drop(pre_route_snap);
+                    break;
+                }
+            }
+            prev_failed = Some(failed_count);
 
             // Apply this round's result temporarily so we can export for DRC.
             apply_result_to_world(world, &result);

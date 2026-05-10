@@ -126,6 +126,19 @@ pub fn run_phase4_7_with_feedback(
             report.final_failed = failed_nets;
             return report;
         }
+
+        // Empty-feedback guard: if Phase 4 didn't emit any actionable
+        // Feedback variants, re-running Phase 1 with no heatmap delta will
+        // produce the same placement → same routing → same failures. Save
+        // a ~2-hour outer iteration and stop here.
+        if feedback_list.is_empty() {
+            eprintln!(
+                "phase 4.7: no feedback emitted by round {round} — stopping outer loop"
+            );
+            report.final_coverage = coverage;
+            report.final_failed = failed_nets;
+            return report;
+        }
         last_failed = failed_nets;
 
         // Clear prior round's Provisional Tracks/Vias before re-running Phase 1.

@@ -29,7 +29,12 @@ impl Default for Knobs {
             clearance: 0.1,
             trace_width: 0.1,
             via_cost: 5.0,
-            max_router_rounds: 4,
+            // 2 rounds covers the bulk of feasible DRC-feedback improvement on
+            // kvm; rounds 2-3 typically saw zero or negative progress in benches
+            // (memory: project_phase4.9_layer_b_maturation), so the default cut
+            // from 4 → 2 to halve Phase 4 wall time. Override via
+            // PCB_ENGINE_MAX_ROUTER_ROUNDS for deeper feedback exploration.
+            max_router_rounds: 2,
         };
         k.apply_env_overrides();
         k
