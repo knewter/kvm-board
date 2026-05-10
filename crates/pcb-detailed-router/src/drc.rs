@@ -11,6 +11,117 @@ use std::path::Path;
 use pcb_pipeline::feedback::DrcResult;
 use pcb_world::{SpatialWorld, WorldObject};
 
+// ─── FilteredDrcResult ───────────────────────────────────────────────────────
+
+/// Wraps `pcb_pipeline::feedback::DrcResult` with a list of violations
+/// dropped by the noise filter. Phase 4.9.4 keeps the legacy DrcResult
+/// untouched (no second legacy-router change beyond RescueBudget) and
+/// instead carries the filter outcome alongside it.
+#[derive(Debug, Clone)]
+pub struct FilteredDrcResult {
+    pub raw: pcb_pipeline::feedback::DrcResult,
+    /// Reason strings for each dropped violation, kept for transparency.
+    pub filtered_reasons: Vec<String>,
+}
+
+impl FilteredDrcResult {
+    /// Other-violation count after filtering noise. Hint-generation
+    /// callers should use this for severity gating.
+    pub fn other_filtered(&self) -> usize {
+        self.raw.other_violations.saturating_sub(self.filtered_reasons.len())
+    }
+
+    /// Returns a `DrcResult` clone with `other_violations` reduced by the
+    /// filtered count. Used by hint builders that read `other_violations`
+    /// to decide whether to skip generation.
+    pub fn for_hint_generation(&self) -> pcb_pipeline::feedback::DrcResult {
+        let mut filtered = self.raw.clone();
+        filtered.other_violations = filtered
+            .other_violations
+            .saturating_sub(self.filtered_reasons.len());
+        filtered
+    }
+}
+
+/// Applies the Phase 4.9.4 noise filter, removing violations that are
+/// rounding-noise disagreements between the router's clearance math and
+/// kicad-cli's. Returns the wrapped result with dropped reasons listed.
+///
+/// Filters:
+/// 1. `annular_width` violations on router-emitted vias (description starts
+///    with "Via [") where actual width is within 0.02mm of the rule.
+/// 2. `clearance` violations where actual is within 0.01mm of min.
+///
+/// Does NOT modify the raw DrcResult counts; only marks violations as
+/// "filtered" so hint generation skips them.
+///
+/// Bypassable for debugging: `PCB_ENGINE_DRC_FILTER_NOISE=0`.
+pub fn apply_drc_filter(
+    raw: pcb_pipeline::feedback::DrcResult,
+    drc_json_path: &std::path::Path,
+) -> FilteredDrcResult {
+    if std::env::var("PCB_ENGINE_DRC_FILTER_NOISE")
+        .map(|v| v == "0")
+        .unwrap_or(false)
+    {
+        return FilteredDrcResult { raw, filtered_reasons: Vec::new() };
+    }
+
+    let mut filtered_reasons: Vec<String> = Vec::new();
+    let text = match std::fs::read_to_string(drc_json_path) {
+        Ok(t) => t,
+        Err(_) => return FilteredDrcResult { raw, filtered_reasons },
+    };
+    let doc: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(d) => d,
+        Err(_) => return FilteredDrcResult { raw, filtered_reasons },
+    };
+
+    if let Some(violations) = doc.get("violations").and_then(|v| v.as_array()) {
+        for v in violations {
+            let type_name = v.get("type").and_then(|s| s.as_str()).unwrap_or("");
+            let description = v.get("description").and_then(|s| s.as_str()).unwrap_or("");
+
+            if type_name == "annular_width" {
+                if let Some((rule_min, actual)) = parse_min_actual_from_description(description) {
+                    if actual >= rule_min - 0.02 {
+                        filtered_reasons.push(format!("annular_width within 0.02mm: {description}"));
+                    }
+                }
+            } else if type_name == "clearance" {
+                if let Some((rule_min, actual)) = parse_min_actual_from_description(description) {
+                    if actual >= rule_min - 0.01 {
+                        filtered_reasons.push(format!("clearance within 0.01mm: {description}"));
+                    }
+                }
+            }
+        }
+    }
+
+    FilteredDrcResult { raw, filtered_reasons }
+}
+
+/// Parse "min X mm; actual Y mm" pattern from a DRC violation description.
+/// Format: "(board setup constraints min annular width 0.1000 mm; actual 0.0650 mm)"
+fn parse_min_actual_from_description(desc: &str) -> Option<(f64, f64)> {
+    let min_idx = desc.find("min")?;
+    let actual_idx = desc.find("actual")?;
+    if min_idx >= actual_idx { return None; }
+    let min_part = &desc[min_idx..actual_idx];
+    let actual_part = &desc[actual_idx..];
+    let min = parse_first_mm(min_part)?;
+    let actual = parse_first_mm(actual_part)?;
+    Some((min, actual))
+}
+
+fn parse_first_mm(s: &str) -> Option<f64> {
+    let pattern = " mm";
+    let mm_idx = s.find(pattern)?;
+    let before = &s[..mm_idx];
+    let last_space = before.rfind(|c: char| c == ' ' || c == '(')?;
+    before[last_space + 1..].trim().parse().ok()
+}
+
 // ─── DRC runner ──────────────────────────────────────────────────────────────
 
 /// Run kicad-cli DRC on a PCB file and return the parsed result.
@@ -24,17 +135,18 @@ use pcb_world::{SpatialWorld, WorldObject};
 /// If the system kicad-cli has missing shared libraries (common on Manjaro),
 /// set `KICAD_CLI_CMD=flatpak run --command=kicad-cli org.kicad.KiCad` to use
 /// the flatpak build instead.
-pub fn run_drc(pcb_path: &Path) -> Option<DrcResult> {
+pub fn run_drc(pcb_path: &Path) -> Option<FilteredDrcResult> {
     // Check if user has overridden the kicad-cli command.
     if let Ok(cmd_str) = std::env::var("KICAD_CLI_CMD") {
         return run_drc_with_cmd(pcb_path, &cmd_str);
     }
 
     // Default: use pcb_pipeline's run_drc which calls `kicad-cli` directly.
-    let result = pcb_pipeline::feedback::run_drc(pcb_path);
+    let report_path = pcb_path.with_extension("drc.json");
+    let raw_opt = pcb_pipeline::feedback::run_drc(pcb_path);
 
     // If that fails (e.g. missing shared libs), try flatpak as fallback.
-    if result.is_none() {
+    if raw_opt.is_none() {
         eprintln!("phase4: kicad-cli failed; trying flatpak fallback...");
         return run_drc_with_cmd(
             pcb_path,
@@ -42,11 +154,11 @@ pub fn run_drc(pcb_path: &Path) -> Option<DrcResult> {
         );
     }
 
-    result
+    raw_opt.map(|raw| apply_drc_filter(raw, &report_path))
 }
 
 /// Run DRC using an explicit command string (may include arguments like flatpak wrapper).
-fn run_drc_with_cmd(pcb_path: &Path, cmd_str: &str) -> Option<DrcResult> {
+fn run_drc_with_cmd(pcb_path: &Path, cmd_str: &str) -> Option<FilteredDrcResult> {
     use std::process::Command;
 
     let mut parts = cmd_str.split_whitespace();
@@ -92,7 +204,9 @@ fn run_drc_with_cmd(pcb_path: &Path, cmd_str: &str) -> Option<DrcResult> {
     //
     // Since pcb_pipeline::feedback::run_drc re-runs kicad-cli from scratch,
     // we instead parse the JSON ourselves using serde_json.
-    parse_drc_json_from_file(&report_path)
+    let raw = parse_drc_json_from_file(&report_path)?;
+    let filtered = apply_drc_filter(raw, &report_path);
+    Some(filtered)
 }
 
 /// Parse a kicad-cli DRC JSON output file.

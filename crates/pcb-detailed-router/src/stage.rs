@@ -207,20 +207,21 @@ impl StageTrait for Phase4DetailedRouterStage {
 
             if let Some(ref drc) = drc_result {
                 eprintln!(
-                    "phase4: round {round} DRC: {} shorts, {} unconnected, {} other",
-                    drc.shorts, drc.unconnected, drc.other_violations
+                    "phase4: round {round} DRC: {} shorts, {} unconnected, {} other ({} filtered)",
+                    drc.raw.shorts, drc.raw.unconnected, drc.raw.other_violations, drc.filtered_reasons.len()
                 );
 
                 // Track best by DRC score (shorts weighted 1000x heavier than unconnected).
-                let drc_score = drc.shorts * 1000 + drc.unconnected;
+                // Use raw counts for transparency; other_violations not included so already noise-immune.
+                let drc_score = drc.raw.shorts * 1000 + drc.raw.unconnected;
                 let prev_best_score = best_drc_shorts * 1000 + best_drc_unconnected;
                 if drc_score < prev_best_score {
                     best_result = Some(result.clone());
-                    best_drc_shorts = drc.shorts;
-                    best_drc_unconnected = drc.unconnected;
+                    best_drc_shorts = drc.raw.shorts;
+                    best_drc_unconnected = drc.raw.unconnected;
                 }
 
-                if drc.shorts == 0 && drc.unconnected == 0 {
+                if drc.raw.shorts == 0 && drc.raw.unconnected == 0 {
                     eprintln!("phase4: 0S/0U achieved at round {round} — committing");
                     // Current world state already has the result applied. Done.
                     return StageOutcome::Committed;
@@ -251,8 +252,9 @@ impl StageTrait for Phase4DetailedRouterStage {
                 config.escape_site_avoid_hints = avoid_hints;
 
                 if let Some(ref drc) = drc_result {
+                    let drc_for_hints = drc.for_hint_generation();
                     let selected = select_hints_with_budget(
-                        drc,
+                        &drc_for_hints,
                         &pad_refs,
                         &config.stackup,
                         &mut self.hint_history,
