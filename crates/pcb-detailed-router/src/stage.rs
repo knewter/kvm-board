@@ -23,7 +23,7 @@ use crate::hint_builders::{
     build_escape_site_avoid_hints, pad_refs_from_world,
     HintBudget, HintHistory, select_hints_with_budget,
 };
-use crate::drc::{export_world_for_drc, run_drc};
+use crate::drc::{export_kicad_pro_for_drc, export_world_for_drc, run_drc};
 use crate::round_summary::{DrcStats, HintStats, ResultStats, RoundSummary};
 
 /// Score a result for the round-0 variant pick: failed nets dominate, vias as
@@ -190,7 +190,14 @@ impl StageTrait for Phase4DetailedRouterStage {
             // Try kicad-cli DRC if available.
             let drc_result = if kicad_cli_available {
                 let tmp_pcb = tmpdir.join(format!("round-{round}.kicad_pcb"));
+                let tmp_pro = tmpdir.join(format!("round-{round}.kicad_pro"));
                 let pcb_str = export_world_for_drc(world, &self.template);
+                let pro_str = export_kicad_pro_for_drc(&self.template);
+                // Write the .kicad_pro companion FIRST so kicad-cli reads
+                // the router-targeted DRC minimums when it processes the
+                // .kicad_pcb. Without this, KiCad falls back to its
+                // built-in defaults (min_via_diameter 0.5mm etc.).
+                let _ = std::fs::write(&tmp_pro, &pro_str);
                 match std::fs::write(&tmp_pcb, &pcb_str) {
                     Err(e) => {
                         eprintln!("phase4: failed to write tmp pcb: {e}");

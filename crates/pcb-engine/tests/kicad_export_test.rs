@@ -159,6 +159,48 @@ fn export_tags_thru_via_as_bare_via() {
 }
 
 #[test]
+fn export_skips_global_route_tracks() {
+    // Phase 3 GlobalRoute writes 1mm-gcell tracks as routing intent.
+    // These must NOT be exported to the .kicad_pcb because kicad-cli
+    // would flag overlapping power-net global routes as tracks_crossing.
+    let mut world = SpatialWorld::new();
+    world.insert(
+        WorldObject::Track {
+            net: NetId::from_str("/A"),
+            layer: "F.Cu".to_string(),
+            polyline: vec![(0.0, 0.0), (1.0, 0.0)],
+            width: 0.15,
+        },
+        Owner::Net(NetId::from_str("/A")),
+        Stage::GlobalRoute,
+        CommitState::Committed,
+    );
+    world.insert(
+        WorldObject::Track {
+            net: NetId::from_str("/B"),
+            layer: "F.Cu".to_string(),
+            polyline: vec![(5.0, 0.0), (6.0, 0.0)],
+            width: 0.15,
+        },
+        Owner::Net(NetId::from_str("/B")),
+        Stage::DetailedRoute,
+        CommitState::Committed,
+    );
+
+    let pcb = export_to_kicad_pcb(&world);
+    // The DetailedRoute track is at x=5 — must be in the export.
+    assert!(
+        pcb.contains("(start 5 0)") || pcb.contains("(start 5.0 0.0)"),
+        "DetailedRoute track must be exported; got:\n{pcb}"
+    );
+    // The GlobalRoute track is at x=0..1 — must NOT be in the export.
+    assert!(
+        !pcb.contains("(start 0 0)") && !pcb.contains("(start 0.0 0.0)"),
+        "GlobalRoute track must NOT be exported; got:\n{pcb}"
+    );
+}
+
+#[test]
 fn export_tags_partial_span_as_blind_via() {
     // Span In1.Cu↔B.Cu (skipping plane layers) — partial span, not adjacent
     // signal layers. Must be `blind`, not `micro` (KiCad reserves `micro`

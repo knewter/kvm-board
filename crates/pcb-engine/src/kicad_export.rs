@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use geo_types::Polygon;
-use pcb_world::{SpatialWorld, WorldObject};
+use pcb_world::{SpatialWorld, Stage, WorldObject};
 
 /// Export the world to a KiCad PCB file string.
 ///
@@ -155,14 +155,18 @@ fn write_components(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<S
                 pos.1,
                 rotation_deg,
             ));
+            // Reference + value text live on the silkscreen layer, not on
+            // copper. Emitting them on F.Cu / B.Cu makes kicad-cli flag
+            // every refdes-over-trace overlap as a clearance violation.
+            let silk_layer = if layer == "B.Cu" { "B.SilkS" } else { "F.SilkS" };
             s.push_str(&format!(
-                "    (fp_text reference \"{ref}\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
+                "    (fp_text reference \"{ref}\" (at 0 0) (layer \"{silk_layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
                 ref = ref_des.as_str(),
-                layer = layer,
+                silk_layer = silk_layer,
             ));
             s.push_str(&format!(
-                "    (fp_text value \"\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
-                layer = layer,
+                "    (fp_text value \"\" (at 0 0) (layer \"{silk_layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
+                silk_layer = silk_layer,
             ));
 
             // Emit pads with net assignments
@@ -217,6 +221,13 @@ fn write_components(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<S
 
 fn write_tracks(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
     for (_, entry) in world.iter() {
+        // Phase 3 GlobalRoute tracks are 1mm-gcell routing INTENT, not
+        // physical copper. Emitting them confuses kicad-cli into reporting
+        // power-net gcell overlap as tracks_crossing violations. Mirror of
+        // pcb-detailed-router's drc.rs filter.
+        if !matches!(entry.source, Stage::Escape | Stage::DetailedRoute) {
+            continue;
+        }
         if let WorldObject::Track {
             net,
             layer,

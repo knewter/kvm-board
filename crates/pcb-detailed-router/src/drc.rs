@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use pcb_pipeline::feedback::DrcResult;
-use pcb_world::{SpatialWorld, WorldObject};
+use pcb_world::{SpatialWorld, Stage, WorldObject};
 
 // ─── FilteredDrcResult ───────────────────────────────────────────────────────
 
@@ -498,6 +498,7 @@ pub fn export_world_for_drc(world: &SpatialWorld, dg: &designgraph::DesignGraph)
     s.push_str("(kicad_pcb (version 20240108) (generator pcb_engine_drc_export)\n");
     s.push_str("  (general (thickness 1.6))\n");
     write_layers(&mut s);
+    write_setup(&mut s, dg);
     write_net_declarations(&mut s, &net_table);
     write_net_classes(&mut s, dg);
     write_board_outline(&mut s, world);
@@ -506,6 +507,134 @@ pub fn export_world_for_drc(world: &SpatialWorld, dg: &designgraph::DesignGraph)
     write_vias(&mut s, world, &net_table);
     s.push_str(")\n");
     s
+}
+
+/// Emit a minimal `(setup …)` block. Most DRC rule values live in the
+/// companion `.kicad_pro` file (see `export_kicad_pro_for_drc`), not in
+/// the `.kicad_pcb`. KiCad rejects `(rules …)` inside this block.
+fn write_setup(s: &mut String, _dg: &designgraph::DesignGraph) {
+    s.push_str("  (setup\n");
+    s.push_str("    (pad_to_mask_clearance 0)\n");
+    s.push_str("    (allow_soldermask_bridges_in_footprints no)\n");
+    s.push_str("  )\n");
+}
+
+/// Emit a `.kicad_pro` companion JSON file carrying router-targeted DRC
+/// minimums. kicad-cli reads `<basename>.kicad_pro` alongside the
+/// `<basename>.kicad_pcb` it's checking; without it, KiCad falls back to
+/// its built-in defaults (`min_via_diameter` 0.5 mm, `min_track_width` 0.2
+/// mm, etc.) and flags every microvia, every fine trace, and every PCB-edge
+/// clearance as a false-positive violation.
+///
+/// Values are derived from `dg.board.stackup_vias` (smallest catalog entry
+/// → microvia minimums) and `dg.board.net_classes` (smallest trace_width
+/// → min_track_width).
+pub fn export_kicad_pro_for_drc(dg: &designgraph::DesignGraph) -> String {
+    let mut min_via_dia = f64::MAX;
+    let mut min_via_drill = f64::MAX;
+    let mut min_uvia_dia = f64::MAX;
+    let mut min_uvia_drill = f64::MAX;
+    let mut min_clearance = f64::MAX;
+    for v in &dg.board.stackup_vias {
+        let is_micro = (v.from == "F.Cu" && v.to == "In1.Cu")
+            || (v.from == "In1.Cu" && v.to == "F.Cu");
+        if is_micro {
+            min_uvia_dia = min_uvia_dia.min(v.pad_diameter);
+            min_uvia_drill = min_uvia_drill.min(v.drill);
+        } else {
+            min_via_dia = min_via_dia.min(v.pad_diameter);
+            min_via_drill = min_via_drill.min(v.drill);
+        }
+        min_clearance = min_clearance.min(v.clearance);
+    }
+    let mut min_track_width: f64 = f64::MAX;
+    for nc in &dg.board.net_classes {
+        min_track_width = min_track_width.min(nc.trace_width);
+        min_clearance = min_clearance.min(nc.clearance);
+    }
+    if !min_via_dia.is_finite() { min_via_dia = 0.30; }
+    if !min_via_drill.is_finite() { min_via_drill = 0.15; }
+    if !min_uvia_dia.is_finite() { min_uvia_dia = 0.20; }
+    if !min_uvia_drill.is_finite() { min_uvia_drill = 0.08; }
+    if !min_track_width.is_finite() { min_track_width = 0.10; }
+    if !min_clearance.is_finite() { min_clearance = 0.05; }
+    let min_hole_to_hole = 0.20_f64.min(min_via_drill);
+
+    // Emit the JSON manually to avoid pulling in serde_json schema. KiCad
+    // reads the rules nested under board.design_settings.rules. Other
+    // fields are required for a valid project file but minimal here.
+    format!(
+r#"{{
+  "board": {{
+    "design_settings": {{
+      "rules": {{
+        "min_clearance": {min_clearance},
+        "min_track_width": {min_track_width},
+        "min_via_diameter": {min_via_dia},
+        "min_via_drill": {min_via_drill},
+        "min_microvia_diameter": {min_uvia_dia},
+        "min_microvia_drill": {min_uvia_drill},
+        "min_through_hole_diameter": {min_via_drill},
+        "min_hole_to_hole": {min_hole_to_hole},
+        "min_copper_edge_clearance": 0.30,
+        "min_via_annular_width": 0.05,
+        "min_resolved_spokes": 2,
+        "min_silk_clearance": 0.0,
+        "min_text_height": 0.8,
+        "min_text_thickness": 0.08,
+        "max_error": 0.005,
+        "min_connection": 0.0,
+        "min_groove_width": 0.0,
+        "min_hole_clearance": 0.15,
+        "use_height_for_length_calcs": true,
+        "solder_mask_to_copper_clearance": 0.0
+      }},
+      "rule_severities": {{
+        "annular_width": "error",
+        "clearance": "error",
+        "copper_edge_clearance": "error",
+        "courtyards_overlap": "error",
+        "duplicate_footprints": "error",
+        "footprint": "error",
+        "footprint_symbol_mismatch": "ignore",
+        "footprint_type_mismatch": "ignore",
+        "hole_clearance": "error",
+        "hole_to_hole": "error",
+        "holes_co_located": "error",
+        "isolated_copper": "warning",
+        "library_footprint_issues": "ignore",
+        "library_footprint_mismatch": "ignore",
+        "malformed_courtyard": "error",
+        "missing_courtyard": "ignore",
+        "missing_footprint": "warning",
+        "net_conflict": "warning",
+        "padstack": "warning",
+        "shorting_items": "error",
+        "silk_edge_clearance": "warning",
+        "silk_overlap": "warning",
+        "skew_out_of_range": "warning",
+        "solder_mask_bridge": "error",
+        "starved_thermal": "error",
+        "text_height": "warning",
+        "text_thickness": "warning",
+        "track_dangling": "warning",
+        "track_width": "error",
+        "tracks_crossing": "error",
+        "unconnected_items": "error",
+        "unresolved_variable": "error",
+        "via_dangling": "warning",
+        "zone_has_empty_net": "error",
+        "zones_intersect": "error"
+      }}
+    }}
+  }},
+  "meta": {{ "version": 3 }},
+  "net_settings": {{ "classes": [] }},
+  "schematic": {{}},
+  "sheets": [],
+  "text_variables": {{}}
+}}"#
+    )
 }
 
 /// Emit `(net_class …)` blocks from `dg.board.net_classes` so kicad-cli DRC
@@ -642,9 +771,15 @@ fn write_components(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<S
                 "  (footprint \"{footprint_id}\" (layer \"{layer}\")\n    (at {} {} {})\n",
                 pos.0, pos.1, rotation_deg,
             ));
+            // Reference designators MUST live on F.SilkS / B.SilkS, not on
+            // a copper layer. Putting them on F.Cu (the prior bug here)
+            // makes kicad-cli flag every overlap with a routed trace as a
+            // clearance violation, contributing ~500 false positives on
+            // kvm round 0.
+            let silk_layer = if layer == "B.Cu" { "B.SilkS" } else { "F.SilkS" };
             s.push_str(&format!(
-                "    (fp_text reference \"{ref}\" (at 0 0) (layer \"{layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
-                ref = ref_des.as_str(), layer = layer,
+                "    (fp_text reference \"{ref}\" (at 0 0) (layer \"{silk_layer}\") (effects (font (size 1 1) (thickness 0.15))))\n",
+                ref = ref_des.as_str(), silk_layer = silk_layer,
             ));
 
             if let Some(pads) = comp_pads.get(ref_des) {
@@ -673,6 +808,15 @@ fn write_components(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<S
 
 fn write_tracks(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String, usize>) {
     for (_, entry) in world.iter() {
+        // Phase 3 GlobalRoute writes 1mm-gcell tracks as routing INTENT,
+        // not physical copper. Emitting them produces ~1500 false-positive
+        // `tracks_crossing` violations because power-net global routes
+        // share gcells (Phase 4 resolves them via vias to plane layers,
+        // but kicad-cli sees raw overlap on F.Cu).
+        // See docs/superpowers/specs/2026-05-10-tracks-crossing-rootcause.md
+        if !matches!(entry.source, Stage::Escape | Stage::DetailedRoute) {
+            continue;
+        }
         if let WorldObject::Track { net, layer, polyline, width } = &entry.object {
             let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
             for w in polyline.windows(2) {
