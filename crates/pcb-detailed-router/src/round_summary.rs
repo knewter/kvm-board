@@ -51,7 +51,10 @@ pub struct DrcStats {
     pub unconnected: usize,
     /// Raw `other_violations` count before noise filtering.
     pub other_raw: usize,
-    /// Violations dropped by the DRC filter (annular-width noise etc.).
+    /// Other-violation count REMAINING after the DRC filter dropped noise
+    /// (e.g., annular_width within 0.02mm of rule). Equals
+    /// `raw.other_violations - filtered_reasons.len()`. Smaller = cleaner
+    /// signal. Phase 4.9 gate: kvm round 0 should have other_filtered < 300.
     pub other_filtered: usize,
 }
 

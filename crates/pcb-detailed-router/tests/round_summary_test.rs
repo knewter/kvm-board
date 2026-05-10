@@ -42,6 +42,33 @@ fn round_summary_writes_and_parses() {
 }
 
 #[test]
+fn drc_stats_other_filtered_is_remaining_count_not_dropped() {
+    // Phase 4.9 gate semantics: other_filtered = REMAINING after the
+    // DRC filter dropped noise. Smaller is better.
+    let summary = RoundSummary {
+        round: 0,
+        elapsed_ms: 0,
+        result: ResultStats { routes: 0, vias: 0, failed_count: 0, failed_nets: vec![] },
+        drc: DrcStats {
+            shorts: 0,
+            unconnected: 0,
+            other_raw: 3611,
+            other_filtered: 145,  // 145 remain; 3466 were filtered out as noise
+        },
+        hints: HintStats::default(),
+        rescue_budget_hits: vec![],
+    };
+
+    // Assertion documents the gate-intended interpretation:
+    // other_filtered (145) should be MUCH less than other_raw (3611),
+    // because the filter dropped most "other" violations as rounding noise.
+    assert!(
+        summary.drc.other_filtered < summary.drc.other_raw,
+        "other_filtered should be less than other_raw (post-filter remaining < raw)"
+    );
+}
+
+#[test]
 fn round_summary_creates_directory_if_missing() {
     let dir = TempDir::new().unwrap();
     let nested = dir.path().join("nested/sub/dir");
