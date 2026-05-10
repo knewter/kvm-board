@@ -20,8 +20,8 @@ use crate::result_to_world::apply_result_to_world;
 use crate::world_to_designgraph::snapshot_to_designgraph;
 use crate::config::build_routing_config;
 use crate::hint_builders::{
-    build_escape_site_avoid_hints, build_guided_rescue_hints, build_short_repair_hints,
-    build_direct_patch_hints, build_net_component_patch_hints, pad_refs_from_world,
+    build_escape_site_avoid_hints, pad_refs_from_world,
+    HintBudget, HintHistory, select_hints_with_budget,
 };
 use crate::drc::{export_world_for_drc, run_drc};
 
@@ -61,6 +61,8 @@ fn round0_variants(base: &Knobs) -> Vec<(&'static str, Knobs)> {
 pub struct Phase4DetailedRouterStage {
     template: DesignGraph,
     pub knobs: Knobs,
+    pub hint_history: HintHistory,
+    pub hint_budget: HintBudget,
 }
 
 impl Phase4DetailedRouterStage {
@@ -68,6 +70,8 @@ impl Phase4DetailedRouterStage {
         Self {
             template,
             knobs: Knobs::default(),
+            hint_history: HintHistory::default(),
+            hint_budget: HintBudget::default(),
         }
     }
 }
@@ -247,19 +251,26 @@ impl StageTrait for Phase4DetailedRouterStage {
                 config.escape_site_avoid_hints = avoid_hints;
 
                 if let Some(ref drc) = drc_result {
-                    let guided = build_guided_rescue_hints(drc, &pad_refs, &config.stackup);
-                    let short = build_short_repair_hints(drc);
-                    let direct = build_direct_patch_hints(drc, &pad_refs, &config.stackup);
-                    let net_comp = build_net_component_patch_hints(drc, &pad_refs, &config.stackup);
-                    eprintln!(
-                        "phase4: hints for round {}: {} guided, {} short, {} direct, {} net_comp",
-                        round + 1,
-                        guided.len(), short.len(), direct.len(), net_comp.len()
+                    let selected = select_hints_with_budget(
+                        drc,
+                        &pad_refs,
+                        &config.stackup,
+                        &mut self.hint_history,
+                        self.hint_budget,
                     );
-                    config.guided_rescue_hints = guided;
-                    config.short_repair_hints = short;
-                    config.direct_patch_hints = direct;
-                    config.net_component_patch_hints = net_comp;
+                    eprintln!(
+                        "phase4: hints for round {}: {} guided ({} emitted), {} short ({} emitted), {} direct ({} emitted), {} net_comp ({} emitted), history={}",
+                        round + 1,
+                        selected.guided.len(), selected.guided_emitted,
+                        selected.short.len(), selected.short_emitted,
+                        selected.direct.len(), selected.direct_emitted,
+                        selected.net_comp.len(), selected.net_comp_emitted,
+                        self.hint_history.seen.len()
+                    );
+                    config.guided_rescue_hints = selected.guided;
+                    config.short_repair_hints = selected.short;
+                    config.direct_patch_hints = selected.direct;
+                    config.net_component_patch_hints = selected.net_comp;
                 }
                 // else: only escape avoid hints for next round.
 
@@ -280,6 +291,7 @@ impl StageTrait for Phase4DetailedRouterStage {
             event_records: vec![],
             blocker_oracle: Default::default(),
             swapped_pairs: vec![],
+            rescue_budget_hits: vec![],
         });
 
         if !result_already_applied {

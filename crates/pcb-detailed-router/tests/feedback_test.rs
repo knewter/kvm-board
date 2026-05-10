@@ -18,6 +18,7 @@ fn empty_result() -> RoutingResult {
         event_records: vec![],
         blocker_oracle: Default::default(),
         swapped_pairs: vec![],
+        rescue_budget_hits: vec![],
     }
 }
 

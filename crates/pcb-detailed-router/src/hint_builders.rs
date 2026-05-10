@@ -628,6 +628,263 @@ pub fn build_net_component_patch_hints(
     hints
 }
 
+// ─── Phase 4.9.2: HintBudget + HintHistory + HintScorer ──────────────────────
+
+/// Per-category cap on hints emitted to the legacy router. Defaults sized
+/// against kvm: 60 total is more than the typical failed-net count but few
+/// enough that the rescue phase can attempt all of them within budget.
+#[derive(Debug, Clone, Copy)]
+pub struct HintBudget {
+    pub max_guided: usize,
+    pub max_short: usize,
+    pub max_direct: usize,
+    pub max_net_comp: usize,
+}
+
+impl Default for HintBudget {
+    fn default() -> Self {
+        Self { max_guided: 20, max_short: 10, max_direct: 15, max_net_comp: 15 }
+    }
+}
+
+/// Tracks `(net, position_quantized, layer)` keys of hints applied in prior
+/// rounds. Used by HintScorer to deprioritize repeats.
+#[derive(Debug, Default)]
+pub struct HintHistory {
+    pub seen: std::collections::HashSet<(String, i32, i32, String)>,
+}
+
+impl HintHistory {
+    pub fn record_hint(&mut self, net: &str, pos: (f64, f64), layer: &str) {
+        self.seen.insert((
+            net.to_string(),
+            (pos.0 * 100.0).round() as i32,
+            (pos.1 * 100.0).round() as i32,
+            layer.to_string(),
+        ));
+    }
+
+    pub fn has_seen(&self, net: &str, pos: (f64, f64), layer: &str) -> bool {
+        self.seen.contains(&(
+            net.to_string(),
+            (pos.0 * 100.0).round() as i32,
+            (pos.1 * 100.0).round() as i32,
+            layer.to_string(),
+        ))
+    }
+}
+
+/// Scores a candidate hint by `severity × density × novelty`.
+pub struct HintScorer<'a> {
+    pub history: &'a HintHistory,
+}
+
+/// Inputs to the hint scorer.
+#[derive(Debug, Clone, Copy)]
+pub struct ScoreInputs<'a> {
+    pub severity: &'a str,
+    pub net: &'a str,
+    pub pos: (f64, f64),
+    pub layer: &'a str,
+    pub spatial_density: f64,
+}
+
+impl<'a> HintScorer<'a> {
+    pub fn score(&self, inp: ScoreInputs<'_>) -> f64 {
+        let severity = match inp.severity {
+            "error" => 2.0,
+            "warning" => 1.0,
+            _ => 0.5,
+        };
+        let density = 1.0 + 0.1 * inp.spatial_density;
+        let novelty = if self.history.has_seen(inp.net, inp.pos, inp.layer) { 0.3 } else { 1.0 };
+        severity * density * novelty
+    }
+}
+
+// ─── Phase 4.9.2: select_hints_with_budget ────────────────────────────────────
+
+/// Output of `select_hints_with_budget`.
+#[derive(Debug, Default)]
+pub struct SelectedHints {
+    pub guided: Vec<GuidedRescueHint>,
+    pub short: Vec<ShortRepairHint>,
+    pub direct: Vec<DirectPatchHint>,
+    pub net_comp: Vec<NetComponentPatchHint>,
+    /// Total candidates built before budget cap (guided).
+    pub guided_emitted: usize,
+    /// Total candidates built before budget cap (short).
+    pub short_emitted: usize,
+    /// Total candidates built before budget cap (direct).
+    pub direct_emitted: usize,
+    /// Total candidates built before budget cap (net_comp).
+    pub net_comp_emitted: usize,
+}
+
+/// Single orchestrator: build all 4 hint categories, score each hint by
+/// `severity × novelty`, take top-N per category (per `budget`), record
+/// kept hints into `history`, and return the selected set with emitted counts.
+///
+/// `escape_site_avoid_hints` stays separate (internal-state, not DRC-derived)
+/// and is NOT passed through this function.
+pub fn select_hints_with_budget(
+    drc: &pcb_pipeline::feedback::DrcResult,
+    pad_refs: &[PadRefPosition],
+    stackup: &pcb_router::geometry::Stackup,
+    history: &mut HintHistory,
+    budget: HintBudget,
+) -> SelectedHints {
+    // Build all candidates with the existing builders.
+    let guided_all = build_guided_rescue_hints(drc, pad_refs, stackup);
+    let short_all = build_short_repair_hints(drc);
+    let direct_all = build_direct_patch_hints(drc, pad_refs, stackup);
+    let net_comp_all = build_net_component_patch_hints(drc, pad_refs, stackup);
+
+    let scorer = HintScorer { history };
+
+    // ── Guided rescue hints ──────────────────────────────────────────────────
+    let guided_emitted = guided_all.len();
+    let mut guided_scored: Vec<(f64, GuidedRescueHint)> = guided_all
+        .into_iter()
+        .map(|h| {
+            let layer_name = stackup
+                .layer_name_at(h.anchor.2)
+                .unwrap_or("unknown")
+                .to_string();
+            let score = scorer.score(ScoreInputs {
+                severity: "error",
+                net: &h.net_name,
+                pos: (h.anchor.0, h.anchor.1),
+                layer: &layer_name,
+                spatial_density: 0.0,
+            });
+            (score, h)
+        })
+        .collect();
+    guided_scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let guided: Vec<GuidedRescueHint> = guided_scored
+        .into_iter()
+        .take(budget.max_guided)
+        .map(|(_, h)| h)
+        .collect();
+
+    // ── Short repair hints ───────────────────────────────────────────────────
+    let short_emitted = short_all.len();
+    let mut short_scored: Vec<(f64, ShortRepairHint)> = short_all
+        .into_iter()
+        .map(|h| {
+            let layer_name = stackup
+                .layer_name_at(h.location.2)
+                .unwrap_or("unknown")
+                .to_string();
+            let score = scorer.score(ScoreInputs {
+                severity: "error",
+                net: &h.net_name,
+                pos: (h.location.0, h.location.1),
+                layer: &layer_name,
+                spatial_density: 0.0,
+            });
+            (score, h)
+        })
+        .collect();
+    short_scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let short: Vec<ShortRepairHint> = short_scored
+        .into_iter()
+        .take(budget.max_short)
+        .map(|(_, h)| h)
+        .collect();
+
+    // ── Direct patch hints ───────────────────────────────────────────────────
+    let direct_emitted = direct_all.len();
+    let mut direct_scored: Vec<(f64, DirectPatchHint)> = direct_all
+        .into_iter()
+        .map(|h| {
+            // Use midpoint of a and b as the representative position.
+            let pos = ((h.a.0 + h.b.0) / 2.0, (h.a.1 + h.b.1) / 2.0);
+            let layer_name = stackup
+                .layer_name_at(h.a.2)
+                .unwrap_or("unknown")
+                .to_string();
+            let score = scorer.score(ScoreInputs {
+                severity: "error",
+                net: &h.net_name,
+                pos,
+                layer: &layer_name,
+                spatial_density: 0.0,
+            });
+            (score, h)
+        })
+        .collect();
+    direct_scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let direct: Vec<DirectPatchHint> = direct_scored
+        .into_iter()
+        .take(budget.max_direct)
+        .map(|(_, h)| h)
+        .collect();
+
+    // ── Net-component patch hints ────────────────────────────────────────────
+    let net_comp_emitted = net_comp_all.len();
+    let mut net_comp_scored: Vec<(f64, NetComponentPatchHint)> = net_comp_all
+        .into_iter()
+        .map(|h| {
+            // Use first evidence point as representative position.
+            let (pos, layer_name) = if let Some(&(ex, ey, el)) = h.evidence.first() {
+                let ln = stackup.layer_name_at(el).unwrap_or("unknown").to_string();
+                ((ex, ey), ln)
+            } else {
+                ((0.0, 0.0), "unknown".to_string())
+            };
+            let score = scorer.score(ScoreInputs {
+                severity: "error",
+                net: &h.net_name,
+                pos,
+                layer: &layer_name,
+                spatial_density: 0.0,
+            });
+            (score, h)
+        })
+        .collect();
+    net_comp_scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let net_comp: Vec<NetComponentPatchHint> = net_comp_scored
+        .into_iter()
+        .take(budget.max_net_comp)
+        .map(|(_, h)| h)
+        .collect();
+
+    // ── Record kept hints into history ───────────────────────────────────────
+    // We rebuild history entries from the kept (post-budget) hints only.
+    for h in &guided {
+        let layer_name = stackup.layer_name_at(h.anchor.2).unwrap_or("unknown");
+        history.record_hint(&h.net_name, (h.anchor.0, h.anchor.1), layer_name);
+    }
+    for h in &short {
+        let layer_name = stackup.layer_name_at(h.location.2).unwrap_or("unknown");
+        history.record_hint(&h.net_name, (h.location.0, h.location.1), layer_name);
+    }
+    for h in &direct {
+        let layer_name = stackup.layer_name_at(h.a.2).unwrap_or("unknown");
+        let pos = ((h.a.0 + h.b.0) / 2.0, (h.a.1 + h.b.1) / 2.0);
+        history.record_hint(&h.net_name, pos, layer_name);
+    }
+    for h in &net_comp {
+        if let Some(&(ex, ey, el)) = h.evidence.first() {
+            let layer_name = stackup.layer_name_at(el).unwrap_or("unknown");
+            history.record_hint(&h.net_name, (ex, ey), layer_name);
+        }
+    }
+
+    SelectedHints {
+        guided,
+        short,
+        direct,
+        net_comp,
+        guided_emitted,
+        short_emitted,
+        direct_emitted,
+        net_comp_emitted,
+    }
+}
+
 /// Check if a net name is a power/rail net (e.g. GND, 3V3, 1V2, VDD).
 fn is_power_net(name: &str) -> bool {
     let lower = name.to_lowercase();
