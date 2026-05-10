@@ -67,7 +67,10 @@ pub struct RescueBudget {
 
 impl Default for RescueBudget {
     fn default() -> Self {
-        Self { max_per_net: 8, max_total: 200 }
+        Self {
+            max_per_net: 8,
+            max_total: 200,
+        }
     }
 }
 
