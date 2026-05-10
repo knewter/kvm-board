@@ -36,31 +36,16 @@ fn variant_score(r: &RoutingResult) -> usize {
 /// a different point in the cost-knob space; lowest-failed wins. Variants are
 /// derived from the user-supplied base knobs so test-set values still take
 /// precedence.
+///
+/// Currently a single variant: a 2026-05-09 4-way `via_cost ∈ {5,8,12,20}`
+/// sweep on kvm produced byte-identical results (160 routes, 163 vias, 25
+/// failed) across every variant — confirming the kvm BGA escape wall is
+/// structural, not cost-knob driven (matches `feedback_seed_sweep_proves_
+/// structural_wall.md`). Keeping the parallel-variant scaffolding so future
+/// sweeps over topology-affecting knobs (clearance, trace_width, layer
+/// assignment) can drop in without re-architecting Phase 4 round 0.
 fn round0_variants(base: &Knobs) -> Vec<(&'static str, Knobs)> {
-    vec![
-        ("via_cost=base", base.clone()),
-        (
-            "via_cost=8",
-            Knobs {
-                via_cost: 8.0,
-                ..base.clone()
-            },
-        ),
-        (
-            "via_cost=12",
-            Knobs {
-                via_cost: 12.0,
-                ..base.clone()
-            },
-        ),
-        (
-            "via_cost=20",
-            Knobs {
-                via_cost: 20.0,
-                ..base.clone()
-            },
-        ),
-    ]
+    vec![("base", base.clone())]
 }
 
 /// Phase4DetailedRouterStage: Orchestrates the legacy pcb-router's route_design_v2

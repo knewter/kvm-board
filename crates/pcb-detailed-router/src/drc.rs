@@ -232,48 +232,60 @@ fn parse_endpoint(item: &serde_json::Value) -> pcb_pipeline::feedback::FailedCon
     use pcb_pipeline::feedback::{FailedConnectionEndpoint, FailedEndpointKind};
 
     let desc = item.get("description").and_then(|s| s.as_str()).unwrap_or("");
-    let net_name = item.get("net").and_then(|n| n.as_str())
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string());
 
-    // Detect kind from description
-    let kind = if desc.contains("Via") || desc.contains("via") {
+    // Detect kind from description prefix.
+    let kind = if desc.starts_with("Via") {
         FailedEndpointKind::Via
-    } else if desc.contains("Track") || desc.contains("track") || desc.contains("Segment") {
+    } else if desc.starts_with("Track") || desc.starts_with("Segment") {
         FailedEndpointKind::Track
-    } else if desc.contains("Pad") || desc.contains("pad") {
+    } else if desc.starts_with("Pad") {
         FailedEndpointKind::Pad
-    } else if desc.contains("Zone") || desc.contains("zone") {
+    } else if desc.starts_with("Zone") || desc.contains("Zone") {
         FailedEndpointKind::Zone
     } else {
         FailedEndpointKind::Unknown
     };
 
-    // Extract ref/pad from description like "Pad U5[A1]" or "Via at (x, y) on net /A"
-    let ref_name = {
-        if kind == FailedEndpointKind::Pad {
-            // "Pad U5[A1] Net: /NET" -> ref="U5", pad="A1"
-            desc.split_whitespace().nth(1).map(|s| {
-                s.split('[').next().unwrap_or(s).to_string()
-            })
-        } else {
-            None
-        }
-    };
-    let pad_name = {
-        if kind == FailedEndpointKind::Pad {
-            if let Some(bracket_start) = desc.find('[') {
-                if let Some(bracket_end) = desc.find(']') {
-                    Some(desc[bracket_start + 1..bracket_end].to_string())
-                } else {
-                    None
-                }
+    // KiCad 10's drc.v1 schema embeds the net name inside the description:
+    //   Track [+1V2] on F.Cu, length 1.0000 mm
+    //   Via   [PWR_BTN_L] on F.Cu - B.Cu
+    //   Pad 2 [+1V2] of pwr.U3 on F.Cu
+    // The first `[…]` group is always the net. Older schemas used a separate
+    // `item.net` field, which we still honor as a fallback.
+    let net_from_brackets: Option<String> = {
+        if let (Some(start), Some(end)) = (desc.find('['), desc.find(']')) {
+            if start < end {
+                Some(desc[start + 1..end].to_string())
             } else {
                 None
             }
         } else {
             None
         }
+    };
+    let net_name = item
+        .get("net")
+        .and_then(|n| n.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .or(net_from_brackets);
+
+    // For pads, KiCad 10 emits "Pad <pad_name> [<net>] of <ref> on <layer>".
+    // Extract pad_name (token before `[`) and ref_name (token after `of`).
+    let (ref_name, pad_name) = if kind == FailedEndpointKind::Pad {
+        let pad = desc.strip_prefix("Pad ").and_then(|rest| {
+            rest.split_whitespace()
+                .next()
+                .map(|s| s.trim_end_matches('[').to_string())
+        });
+        let r = desc
+            .split(" of ")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(|s| s.to_string());
+        (r, pad)
+    } else {
+        (None, None)
     };
 
     let pos = item.get("pos").and_then(|pos| {
@@ -292,6 +304,51 @@ fn parse_endpoint(item: &serde_json::Value) -> pcb_pipeline::feedback::FailedCon
         pad_name,
         pos,
         layers,
+    }
+}
+
+#[cfg(test)]
+mod parse_endpoint_tests {
+    use super::*;
+    use pcb_pipeline::feedback::FailedEndpointKind;
+
+    fn endpoint(desc: &str) -> pcb_pipeline::feedback::FailedConnectionEndpoint {
+        let v = serde_json::json!({"description": desc, "pos": {"x": 0, "y": 0}});
+        parse_endpoint(&v)
+    }
+
+    #[test]
+    fn extracts_net_from_track_description() {
+        let ep = endpoint("Track [+1V2] on F.Cu, length 1.0000 mm");
+        assert_eq!(ep.kind, FailedEndpointKind::Track);
+        assert_eq!(ep.net_name.as_deref(), Some("+1V2"));
+    }
+
+    #[test]
+    fn extracts_net_from_via_description() {
+        let ep = endpoint("Via [PWR_BTN_L] on F.Cu - B.Cu");
+        assert_eq!(ep.kind, FailedEndpointKind::Via);
+        assert_eq!(ep.net_name.as_deref(), Some("PWR_BTN_L"));
+    }
+
+    #[test]
+    fn extracts_net_ref_pad_from_pad_description() {
+        let ep = endpoint("Pad 2 [+1V2] of pwr.U3 on F.Cu");
+        assert_eq!(ep.kind, FailedEndpointKind::Pad);
+        assert_eq!(ep.net_name.as_deref(), Some("+1V2"));
+        assert_eq!(ep.ref_name.as_deref(), Some("pwr.U3"));
+        assert_eq!(ep.pad_name.as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn falls_back_to_item_net_field_when_no_brackets() {
+        let v = serde_json::json!({
+            "description": "Some legacy short",
+            "net": "/SLASH_NET",
+            "pos": {"x": 0, "y": 0},
+        });
+        let ep = parse_endpoint(&v);
+        assert_eq!(ep.net_name.as_deref(), Some("/SLASH_NET"));
     }
 }
 
