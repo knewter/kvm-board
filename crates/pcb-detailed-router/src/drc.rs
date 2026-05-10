@@ -83,9 +83,21 @@ pub fn apply_drc_filter(
             let description = v.get("description").and_then(|s| s.as_str()).unwrap_or("");
 
             if type_name == "annular_width" {
-                if let Some((rule_min, actual)) = parse_min_actual_from_description(description) {
-                    if actual >= rule_min - 0.02 {
-                        filtered_reasons.push(format!("annular_width within 0.02mm: {description}"));
+                // Only filter annular_width violations on router-emitted vias
+                // (KiCad's "Via [NET]" item description). Footprint pad annular
+                // violations are real bugs and shouldn't be silently dropped.
+                let on_router_via = v.get("items").and_then(|a| a.as_array()).map_or(false, |items| {
+                    items.iter().any(|it| {
+                        it.get("description")
+                            .and_then(|s| s.as_str())
+                            .map_or(false, |desc| desc.trim_start().starts_with("Via ["))
+                    })
+                });
+                if on_router_via {
+                    if let Some((rule_min, actual)) = parse_min_actual_from_description(description) {
+                        if actual >= rule_min - 0.02 {
+                            filtered_reasons.push(format!("annular_width within 0.02mm: {description}"));
+                        }
                     }
                 }
             } else if type_name == "clearance" {
