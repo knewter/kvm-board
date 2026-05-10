@@ -22,6 +22,19 @@ TS="$(date +%Y%m%d-%H%M%S)"
 OUT_DIR="/tmp/kvm-bench/${TAG}-${TS}"
 mkdir -p "$OUT_DIR"
 
+# Resolve a working kicad-cli for Phase 4 DRC. The system kicad-cli on Manjaro
+# is built against protobuf 33 but the repo ships protobuf 34, so it can't load
+# its own libs. The nix flake's #kicad shell provides a self-contained 10.0.1
+# kicad-cli with all libs patchelf'd to nix-store paths — works standalone.
+echo "Resolving nix kicad-cli (for Phase 4 DRC)..."
+NIX_KICAD_CLI="$(nix develop "$ROOT#kicad" --command which kicad-cli 2>/dev/null || true)"
+if [[ -n "$NIX_KICAD_CLI" && -x "$NIX_KICAD_CLI" ]]; then
+    echo "  kicad-cli: $NIX_KICAD_CLI"
+    export KICAD_CLI_CMD="$NIX_KICAD_CLI"
+else
+    echo "  WARNING: nix kicad-cli not available — Phase 4 will fall back to internal-state hints (Layer A)"
+fi
+
 # Total cores; rayon's per-process pool is sized so N variants don't exceed it.
 TOTAL_CORES="$(nproc)"
 NUM_VARIANTS=4
@@ -76,9 +89,11 @@ for i in "${!VARIANTS[@]}"; do
 
     # Each variant gets RAYON_NUM_THREADS bounded so the round-0 parallel
     # variant search inside Phase 4 doesn't oversubscribe.
+    # KICAD_CLI_CMD inherits from outer env (resolved nix kicad-cli above).
     (
         # shellcheck disable=SC2086
         env $env_assigns RAYON_NUM_THREADS="$PER_VARIANT_CORES" \
+            ${KICAD_CLI_CMD:+KICAD_CLI_CMD="$KICAD_CLI_CMD"} \
             taskset -c "$cpu_list" \
             "$TEST_BIN" --ignored --nocapture phase4_kvm_smoke \
             > "$log_file" 2>&1
