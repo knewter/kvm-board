@@ -690,12 +690,39 @@ fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String,
         if let WorldObject::Via { span, pos, padstack_id, net, .. } = &entry.object {
             let (size, drill) = via_size_drill(padstack_id);
             let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
+            let kind = via_kind_keyword(&span.0, &span.1, drill);
             s.push_str(&format!(
-                "  (via (at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\") (net {}))\n",
-                pos.0, pos.1, size, drill, span.0, span.1, net_id,
+                "  (via {}(at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\") (net {}))\n",
+                kind, pos.0, pos.1, size, drill, span.0, span.1, net_id,
             ));
         }
     }
+}
+
+/// Pick the right via kind keyword for the KiCad PCB sexpr based on layer
+/// span and drill. Without this, every emitted via reads as a thru-via to
+/// kicad-cli — which then rule-checks our 0.23 mm BGA microvias against the
+/// 0.5 mm `min_via_diameter` and floods the DRC report with false positives.
+///
+/// Returns either `""` (bare `(via ...)` = thru), `"micro "` (microvia,
+/// laser-drilled, adjacent layers), or `"blind "` (any other partial-span
+/// via). Layer-span semantics:
+/// - F.Cu ↔ B.Cu, drill ≥ 0.20 mm  → thru
+/// - F.Cu ↔ In1.Cu (or any single-step adjacent signal-layer pair) and
+///   drill ≤ 0.15 mm                → micro
+/// - else                            → blind
+fn via_kind_keyword(layer_a: &str, layer_b: &str, drill: f64) -> &'static str {
+    let is_full_thru = (layer_a == "F.Cu" && layer_b == "B.Cu")
+        || (layer_a == "B.Cu" && layer_b == "F.Cu");
+    if is_full_thru && drill >= 0.18 {
+        return "";
+    }
+    let is_outer_to_first_inner = (layer_a == "F.Cu" && layer_b == "In1.Cu")
+        || (layer_a == "In1.Cu" && layer_b == "F.Cu");
+    if is_outer_to_first_inner && drill <= 0.15 {
+        return "micro ";
+    }
+    "blind "
 }
 
 fn via_size_drill(padstack_id: &str) -> (f64, f64) {

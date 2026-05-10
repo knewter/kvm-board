@@ -118,6 +118,69 @@ fn export_emits_microvia_size_for_microvia_padstack() {
         pcb.contains("(size 0.23)") && pcb.contains("(drill 0.1)"),
         "expected microvia size 0.23 / drill 0.10; got:\n{pcb}"
     );
+    // Span F.Cu↔In1.Cu with drill ≤ 0.15 must be tagged `micro` so kicad-cli
+    // checks against min_uvia_diameter rather than min_via_diameter.
+    assert!(
+        pcb.contains("(via micro "),
+        "expected `(via micro ` keyword on F.Cu↔In1.Cu microvia; got:\n{pcb}"
+    );
+}
+
+#[test]
+fn export_tags_thru_via_as_bare_via() {
+    // Full F.Cu↔B.Cu span with default thru-via drill (≥0.18) gets bare
+    // `(via ` (KiCad's thru-via keyword).
+    let mut world = SpatialWorld::new();
+    world.insert(
+        WorldObject::Via {
+            net: NetId::from_str("/N"),
+            span: ("F.Cu".to_string(), "B.Cu".to_string()),
+            pos: (5.0, 5.0),
+            padstack_id: "v0.45_d0.20".to_string(),
+            drilled_pad: None,
+        },
+        Owner::Net(NetId::from_str("/N")),
+        Stage::DetailedRoute,
+        CommitState::Committed,
+    );
+    let pcb = export_to_kicad_pcb(&world);
+    assert!(
+        pcb.contains("(via (at 5 5)"),
+        "expected bare `(via ` for F→B thru-via; got:\n{pcb}"
+    );
+    assert!(
+        !pcb.contains("(via micro "),
+        "thru-via must NOT be tagged micro; got:\n{pcb}"
+    );
+    assert!(
+        !pcb.contains("(via blind "),
+        "thru-via must NOT be tagged blind; got:\n{pcb}"
+    );
+}
+
+#[test]
+fn export_tags_partial_span_as_blind_via() {
+    // Span In1.Cu↔B.Cu (skipping plane layers) — partial span, not adjacent
+    // signal layers. Must be `blind`, not `micro` (KiCad reserves `micro`
+    // for adjacent-layer laser-drilled vias).
+    let mut world = SpatialWorld::new();
+    world.insert(
+        WorldObject::Via {
+            net: NetId::from_str("/N"),
+            span: ("In1.Cu".to_string(), "B.Cu".to_string()),
+            pos: (3.0, 3.0),
+            padstack_id: "v0.25_d0.15".to_string(),
+            drilled_pad: None,
+        },
+        Owner::Net(NetId::from_str("/N")),
+        Stage::DetailedRoute,
+        CommitState::Committed,
+    );
+    let pcb = export_to_kicad_pcb(&world);
+    assert!(
+        pcb.contains("(via blind "),
+        "expected `(via blind ` for In1↔B partial-span via; got:\n{pcb}"
+    );
 }
 
 #[test]

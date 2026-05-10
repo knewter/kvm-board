@@ -247,12 +247,32 @@ fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String,
         {
             let (size, drill) = via_size_drill(padstack_id);
             let net_id = net_table.get(net.as_str()).copied().unwrap_or(0);
+            let kind = via_kind_keyword(&span.0, &span.1, drill);
             s.push_str(&format!(
-                "  (via (at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\") (net {}))\n",
-                pos.0, pos.1, size, drill, span.0, span.1, net_id,
+                "  (via {}(at {} {}) (size {}) (drill {}) (layers \"{}\" \"{}\") (net {}))\n",
+                kind, pos.0, pos.1, size, drill, span.0, span.1, net_id,
             ));
         }
     }
+}
+
+/// Pick the right via kind keyword for the KiCad PCB sexpr based on layer
+/// span and drill. Without this, every emitted via reads as a thru-via to
+/// kicad-cli, which rule-checks fine-pitch microvias against the wrong
+/// minimum-diameter constraint. Mirror of pcb-detailed-router's drc.rs
+/// version — see that file for the full rationale.
+fn via_kind_keyword(layer_a: &str, layer_b: &str, drill: f64) -> &'static str {
+    let is_full_thru = (layer_a == "F.Cu" && layer_b == "B.Cu")
+        || (layer_a == "B.Cu" && layer_b == "F.Cu");
+    if is_full_thru && drill >= 0.18 {
+        return "";
+    }
+    let is_outer_to_first_inner = (layer_a == "F.Cu" && layer_b == "In1.Cu")
+        || (layer_a == "In1.Cu" && layer_b == "F.Cu");
+    if is_outer_to_first_inner && drill <= 0.15 {
+        return "micro ";
+    }
+    "blind "
 }
 
 fn via_size_drill(padstack_id: &str) -> (f64, f64) {
