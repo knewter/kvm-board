@@ -10,6 +10,7 @@ pub mod drc;
 pub mod feedback_builder;
 pub mod hint_builders;
 pub mod result_to_world;
+pub mod round_summary;
 pub mod stage;
 pub mod world_to_designgraph;
 

@@ -24,6 +24,7 @@ use crate::hint_builders::{
     HintBudget, HintHistory, select_hints_with_budget,
 };
 use crate::drc::{export_world_for_drc, run_drc};
+use crate::round_summary::{DrcStats, HintStats, ResultStats, RoundSummary};
 
 /// Score a result for the round-0 variant pick: failed nets dominate, vias as
 /// secondary tie-breaker (more compact route is preferred among equal failure
@@ -113,6 +114,9 @@ impl StageTrait for Phase4DetailedRouterStage {
 
         for round in 0..max_rounds {
             eprintln!("phase4 layer B: round {round}/{max_rounds}");
+
+            // Timer starts here — includes routing + DRC + hint selection.
+            let round_start = std::time::Instant::now();
 
             // Take a snapshot of the clean (pre-route) world state.
             let pre_route_snap = world.snapshot();
@@ -223,12 +227,50 @@ impl StageTrait for Phase4DetailedRouterStage {
 
                 if drc.raw.shorts == 0 && drc.raw.unconnected == 0 {
                     eprintln!("phase4: 0S/0U achieved at round {round} — committing");
+                    // Write summary before early return (hints not yet computed; use defaults).
+                    let summary = RoundSummary {
+                        round,
+                        elapsed_ms: round_start.elapsed().as_millis() as u64,
+                        result: ResultStats {
+                            routes: result.routes.len(),
+                            vias: result.vias.len(),
+                            failed_count,
+                            failed_nets: result.failed.clone(),
+                        },
+                        drc: DrcStats {
+                            shorts: drc.raw.shorts,
+                            unconnected: drc.raw.unconnected,
+                            other_raw: drc.raw.other_violations,
+                            other_filtered: drc.filtered_reasons.len(),
+                        },
+                        hints: HintStats { history_size: self.hint_history.seen.len(), ..Default::default() },
+                        rescue_budget_hits: result.rescue_budget_hits.clone(),
+                    };
+                    if let Err(e) = summary.write_to(&tmpdir) {
+                        eprintln!("phase4: failed to write round summary: {e}");
+                    }
                     // Current world state already has the result applied. Done.
                     return StageOutcome::Committed;
                 }
             } else if failed_count == 0 && !kicad_cli_available {
                 // Router says 0 failures and DRC isn't available; treat as good enough.
                 eprintln!("phase4: router 0 failures, no DRC — committing");
+                let summary = RoundSummary {
+                    round,
+                    elapsed_ms: round_start.elapsed().as_millis() as u64,
+                    result: ResultStats {
+                        routes: result.routes.len(),
+                        vias: result.vias.len(),
+                        failed_count,
+                        failed_nets: result.failed.clone(),
+                    },
+                    drc: DrcStats { shorts: 0, unconnected: 0, other_raw: 0, other_filtered: 0 },
+                    hints: HintStats { history_size: self.hint_history.seen.len(), ..Default::default() },
+                    rescue_budget_hits: result.rescue_budget_hits.clone(),
+                };
+                if let Err(e) = summary.write_to(&tmpdir) {
+                    eprintln!("phase4: failed to write round summary: {e}");
+                }
                 return StageOutcome::Committed;
             }
 
@@ -239,6 +281,28 @@ impl StageTrait for Phase4DetailedRouterStage {
                     Ok(()) => {}
                     Err(e) => {
                         eprintln!("phase4: rollback failed: {e}; stopping early");
+                        // Write summary before break (hints not yet computed).
+                        let summary = RoundSummary {
+                            round,
+                            elapsed_ms: round_start.elapsed().as_millis() as u64,
+                            result: ResultStats {
+                                routes: result.routes.len(),
+                                vias: result.vias.len(),
+                                failed_count,
+                                failed_nets: result.failed.clone(),
+                            },
+                            drc: DrcStats {
+                                shorts: drc_result.as_ref().map(|d| d.raw.shorts).unwrap_or(0),
+                                unconnected: drc_result.as_ref().map(|d| d.raw.unconnected).unwrap_or(0),
+                                other_raw: drc_result.as_ref().map(|d| d.raw.other_violations).unwrap_or(0),
+                                other_filtered: drc_result.as_ref().map(|d| d.filtered_reasons.len()).unwrap_or(0),
+                            },
+                            hints: HintStats { history_size: self.hint_history.seen.len(), ..Default::default() },
+                            rescue_budget_hits: result.rescue_budget_hits.clone(),
+                        };
+                        if let Err(e) = summary.write_to(&tmpdir) {
+                            eprintln!("phase4: failed to write round summary: {e}");
+                        }
                         // The world already has this round's result applied.
                         // Mark it and break — we'll skip the re-apply below.
                         result_already_applied = true;
@@ -251,7 +315,8 @@ impl StageTrait for Phase4DetailedRouterStage {
                 eprintln!("phase4: round {round} built {} escape avoid hints", avoid_hints.len());
                 config.escape_site_avoid_hints = avoid_hints;
 
-                if let Some(ref drc) = drc_result {
+                // hint_stats reflects what is generated for round+1 (from this round's DRC).
+                let hint_stats = if let Some(ref drc) = drc_result {
                     let drc_for_hints = drc.for_hint_generation();
                     let selected = select_hints_with_budget(
                         &drc_for_hints,
@@ -269,16 +334,76 @@ impl StageTrait for Phase4DetailedRouterStage {
                         selected.net_comp.len(), selected.net_comp_emitted,
                         self.hint_history.seen.len()
                     );
+                    let stats = HintStats {
+                        guided_emitted: selected.guided_emitted,
+                        guided_kept: selected.guided.len(),
+                        short_emitted: selected.short_emitted,
+                        short_kept: selected.short.len(),
+                        direct_emitted: selected.direct_emitted,
+                        direct_kept: selected.direct.len(),
+                        net_comp_emitted: selected.net_comp_emitted,
+                        net_comp_kept: selected.net_comp.len(),
+                        history_size: self.hint_history.seen.len(),
+                    };
                     config.guided_rescue_hints = selected.guided;
                     config.short_repair_hints = selected.short;
                     config.direct_patch_hints = selected.direct;
                     config.net_component_patch_hints = selected.net_comp;
+                    stats
+                } else {
+                    // Only escape avoid hints for next round; no DRC-derived hints.
+                    HintStats { history_size: self.hint_history.seen.len(), ..Default::default() }
+                };
+
+                // Write per-round JSON summary (after hints computed so counts are final).
+                let summary = RoundSummary {
+                    round,
+                    elapsed_ms: round_start.elapsed().as_millis() as u64,
+                    result: ResultStats {
+                        routes: result.routes.len(),
+                        vias: result.vias.len(),
+                        failed_count,
+                        failed_nets: result.failed.clone(),
+                    },
+                    drc: DrcStats {
+                        shorts: drc_result.as_ref().map(|d| d.raw.shorts).unwrap_or(0),
+                        unconnected: drc_result.as_ref().map(|d| d.raw.unconnected).unwrap_or(0),
+                        other_raw: drc_result.as_ref().map(|d| d.raw.other_violations).unwrap_or(0),
+                        other_filtered: drc_result.as_ref().map(|d| d.filtered_reasons.len()).unwrap_or(0),
+                    },
+                    hints: hint_stats,
+                    rescue_budget_hits: result.rescue_budget_hits.clone(),
+                };
+                if let Err(e) = summary.write_to(&tmpdir) {
+                    eprintln!("phase4: failed to write round summary: {e}");
                 }
-                // else: only escape avoid hints for next round.
 
             } else {
                 // Last round: rollback still needed so we can apply best_result.
                 let _ = world.rollback(pre_route_snap);
+
+                // Write summary for the last round (no hints selected — loop ends).
+                let summary = RoundSummary {
+                    round,
+                    elapsed_ms: round_start.elapsed().as_millis() as u64,
+                    result: ResultStats {
+                        routes: result.routes.len(),
+                        vias: result.vias.len(),
+                        failed_count,
+                        failed_nets: result.failed.clone(),
+                    },
+                    drc: DrcStats {
+                        shorts: drc_result.as_ref().map(|d| d.raw.shorts).unwrap_or(0),
+                        unconnected: drc_result.as_ref().map(|d| d.raw.unconnected).unwrap_or(0),
+                        other_raw: drc_result.as_ref().map(|d| d.raw.other_violations).unwrap_or(0),
+                        other_filtered: drc_result.as_ref().map(|d| d.filtered_reasons.len()).unwrap_or(0),
+                    },
+                    hints: HintStats { history_size: self.hint_history.seen.len(), ..Default::default() },
+                    rescue_budget_hits: result.rescue_budget_hits.clone(),
+                };
+                if let Err(e) = summary.write_to(&tmpdir) {
+                    eprintln!("phase4: failed to write round summary: {e}");
+                }
             }
         }
 
