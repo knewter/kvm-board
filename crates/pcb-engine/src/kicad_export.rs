@@ -267,11 +267,9 @@ fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String,
     }
 }
 
-/// Pick the right via kind keyword for the KiCad PCB sexpr based on layer
-/// span and drill. Without this, every emitted via reads as a thru-via to
-/// kicad-cli, which rule-checks fine-pitch microvias against the wrong
-/// minimum-diameter constraint. Mirror of pcb-detailed-router's drc.rs
-/// version — see that file for the full rationale.
+/// Pick the right via kind keyword. Mirror of pcb-detailed-router's
+/// drc.rs version — see that file for the holes_co_located rationale
+/// for `via micro` on F.Cu↔In1.Cu vias.
 fn via_kind_keyword(layer_a: &str, layer_b: &str, drill: f64) -> &'static str {
     let is_full_thru = (layer_a == "F.Cu" && layer_b == "B.Cu")
         || (layer_a == "B.Cu" && layer_b == "F.Cu");

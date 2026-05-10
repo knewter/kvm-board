@@ -118,11 +118,11 @@ fn export_emits_microvia_size_for_microvia_padstack() {
         pcb.contains("(size 0.23)") && pcb.contains("(drill 0.1)"),
         "expected microvia size 0.23 / drill 0.10; got:\n{pcb}"
     );
-    // Span F.Cu↔In1.Cu with drill ≤ 0.15 must be tagged `micro` so kicad-cli
-    // checks against min_uvia_diameter rather than min_via_diameter.
+    // F.Cu↔In1.Cu vias get `via micro` (not `via blind`) so kicad-cli's
+    // holes_co_located check tolerates legitimate stacked-microvia chains.
     assert!(
         pcb.contains("(via micro "),
-        "expected `(via micro ` keyword on F.Cu↔In1.Cu microvia; got:\n{pcb}"
+        "expected `(via micro ` on F.Cu↔In1.Cu fine-drill via; got:\n{pcb}"
     );
 }
 

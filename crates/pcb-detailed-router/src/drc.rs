@@ -552,10 +552,16 @@ pub fn export_kicad_pro_for_drc(dg: &designgraph::DesignGraph) -> String {
         min_track_width = min_track_width.min(nc.trace_width);
         min_clearance = min_clearance.min(nc.clearance);
     }
-    if !min_via_dia.is_finite() { min_via_dia = 0.30; }
-    if !min_via_drill.is_finite() { min_via_drill = 0.15; }
+    if !min_via_dia.is_finite() { min_via_dia = 0.20; }
+    if !min_via_drill.is_finite() { min_via_drill = 0.08; }
     if !min_uvia_dia.is_finite() { min_uvia_dia = 0.20; }
     if !min_uvia_drill.is_finite() { min_uvia_drill = 0.08; }
+    // KiCad checks blind/microvia geometry against `min_via_diameter` (not
+    // `min_microvia_diameter`) when the via is tagged `via blind`. Pull the
+    // umbrella min_via_diameter down to match microvia minimums so 0.23 mm
+    // BGA microvias don't trigger false-positive `via_diameter` violations.
+    min_via_dia = min_via_dia.min(min_uvia_dia);
+    min_via_drill = min_via_drill.min(min_uvia_drill);
     if !min_track_width.is_finite() { min_track_width = 0.10; }
     if !min_clearance.is_finite() { min_clearance = 0.05; }
     let min_hole_to_hole = 0.20_f64.min(min_via_drill);
@@ -844,17 +850,20 @@ fn write_vias(s: &mut String, world: &SpatialWorld, net_table: &BTreeMap<String,
 }
 
 /// Pick the right via kind keyword for the KiCad PCB sexpr based on layer
-/// span and drill. Without this, every emitted via reads as a thru-via to
-/// kicad-cli — which then rule-checks our 0.23 mm BGA microvias against the
-/// 0.5 mm `min_via_diameter` and floods the DRC report with false positives.
+/// span. We use a hybrid scheme empirically verified against kicad-cli 10:
 ///
-/// Returns either `""` (bare `(via ...)` = thru), `"micro "` (microvia,
-/// laser-drilled, adjacent layers), or `"blind "` (any other partial-span
-/// via). Layer-span semantics:
-/// - F.Cu ↔ B.Cu, drill ≥ 0.20 mm  → thru
-/// - F.Cu ↔ In1.Cu (or any single-step adjacent signal-layer pair) and
-///   drill ≤ 0.15 mm                → micro
-/// - else                            → blind
+/// - F.Cu ↔ B.Cu, drill ≥ 0.18 mm     → bare `(via …)` (thru-via)
+/// - F.Cu ↔ In1.Cu (or In1↔F), drill ≤ 0.15 mm → `(via micro …)`
+/// - else                              → `(via blind …)`
+///
+/// Why both micro and blind: `via micro` tells KiCad to allow co-located
+/// stacking with a sibling micro at the same XY (otherwise we'd see
+/// `holes_co_located` violations on every BGA microvia stack). `via blind`
+/// is for the deeper In1↔B span where KiCad applies its blind/buried rules.
+/// The reference `kvm-carrier_r3.kicad_pcb` happens to use `via blind` for
+/// everything, but kicad-cli 10's holes_co_located check fires on co-located
+/// `via blind`s and is silent on `via micro`s — so we deviate from the
+/// reference here intentionally.
 fn via_kind_keyword(layer_a: &str, layer_b: &str, drill: f64) -> &'static str {
     let is_full_thru = (layer_a == "F.Cu" && layer_b == "B.Cu")
         || (layer_a == "B.Cu" && layer_b == "F.Cu");
