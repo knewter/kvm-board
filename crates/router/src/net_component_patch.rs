@@ -500,6 +500,7 @@ pub(crate) fn build_net_patch_components(
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let static_pad_access_obstacles = build_rescue_obstacles_with_physical_layers(
         net_name,
@@ -2404,6 +2405,7 @@ mod rejected_hole_site_tests {
             event_records: Vec::new(),
             blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
             swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
         };
         let pad_pos = std::collections::HashMap::new();
         let hint = DirectPatchHint {

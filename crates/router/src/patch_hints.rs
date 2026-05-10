@@ -2945,6 +2945,7 @@ mod direct_patch_rejection_cache_tests {
             event_records: Vec::new(),
             blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
             swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
         };
         let hint = DirectPatchHint {
             net_name: "TARGET".to_string(),

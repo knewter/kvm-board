@@ -468,6 +468,8 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
     let mut guide_first_attempts: usize = 0;
     let mut guide_first_successes: usize = 0;
     let mut guide_records: Vec<serde_json::Value> = Vec::new();
+    // RescueBudget: accumulates across all ordering attempts.
+    let mut all_rescue_budget_hits: Vec<String> = Vec::new();
 
     for ordering_attempt in 0..ORDERING_ATTEMPTS {
         // Restore ordering for each attempt
@@ -488,6 +490,16 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 enforce_diff_pair_order(&mut ordered_pins);
             }
         }
+
+        // RescueBudget: per-net via-collision-retry counter that resets with
+        // each ordering attempt. Prevents a stuck net from consuming unlimited
+        // rescue iterations across all pathfinder passes. When a net exceeds
+        // max_per_net, it is added to rescue_budget_hits and the retry loop
+        // breaks early (the net stays in `failed`).
+        let mut rescue_retries_per_net: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+        let mut ordering_rescue_budget_hits: Vec<String> = Vec::new();
+        let mut ordering_total_rescue_iters: usize = 0;
 
         // Pathfinder-style negotiated congestion loop. Each pass rips up all
         // routes (by rebuilding `obstacles` from the snapshot) and re-routes every
@@ -2112,6 +2124,38 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
 
                             let mut branch_ok = false;
                             for retry_iter in 1..=MAX_VIA_RETRIES {
+                                // RescueBudget: cap per-net via-collision-retry
+                                // attempts across all passes within this ordering
+                                // attempt. Prevents a stuck net (e.g. CSI_D1P)
+                                // from consuming unlimited retries when its escape
+                                // corridor is structurally blocked.
+                                let net_retry_count = rescue_retries_per_net
+                                    .entry(net_name.to_string())
+                                    .or_insert(0);
+                                if config.rescue_budget.max_per_net > 0
+                                    && *net_retry_count >= config.rescue_budget.max_per_net
+                                {
+                                    eprintln!(
+                                        "rescue: budget hit for {} after {} retries — adding to failed set",
+                                        net_name, net_retry_count
+                                    );
+                                    if !ordering_rescue_budget_hits.contains(&net_name.to_string()) {
+                                        ordering_rescue_budget_hits.push(net_name.to_string());
+                                    }
+                                    break;
+                                }
+                                *net_retry_count += 1;
+                                ordering_total_rescue_iters += 1;
+                                // RescueBudget: max_total cap — abort rescue phase globally.
+                                if config.rescue_budget.max_total > 0
+                                    && ordering_total_rescue_iters >= config.rescue_budget.max_total
+                                {
+                                    eprintln!(
+                                        "rescue: total budget {} reached — exiting rescue phase",
+                                        config.rescue_budget.max_total
+                                    );
+                                    break;
+                                }
                                 let retry = route_one_net_3d_with_pair_reference(
                                     net_name,
                                     (src.x, src.y, src_layer),
@@ -2677,7 +2721,19 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
                 "  ordering attempt {} is perfect, stopping early",
                 ordering_attempt
             );
+            // Merge budget hits from this (winning) ordering attempt.
+            for hit in &ordering_rescue_budget_hits {
+                if !all_rescue_budget_hits.contains(hit) {
+                    all_rescue_budget_hits.push(hit.clone());
+                }
+            }
             break;
+        }
+        // Merge budget hits from this ordering attempt into the global set.
+        for hit in &ordering_rescue_budget_hits {
+            if !all_rescue_budget_hits.contains(hit) {
+                all_rescue_budget_hits.push(hit.clone());
+            }
         }
     } // end ordering attempt loop
 
@@ -2930,6 +2986,7 @@ pub fn route_all_nets_3d_with_overrides_and_suppression(
         event_records,
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+        rescue_budget_hits: all_rescue_budget_hits,
     };
     result.canonicalize_vias(config);
     result.dedup_vias_against_pth_and_clusters(config);

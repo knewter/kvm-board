@@ -56,6 +56,21 @@ pub(crate) fn net_patch_quantized_point(point: (f64, f64, u8)) -> (i64, i64, u8)
     )
 }
 
+/// Per-round rescue budget. When exceeded, the offending net is added to the
+/// `failed` set and rescue continues on the next net. `0` disables the cap
+/// (legacy behavior).
+#[derive(Debug, Clone, Copy)]
+pub struct RescueBudget {
+    pub max_per_net: usize,
+    pub max_total: usize,
+}
+
+impl Default for RescueBudget {
+    fn default() -> Self {
+        Self { max_per_net: 8, max_total: 200 }
+    }
+}
+
 /// Configuration for the sequential router.
 #[derive(Debug, Clone)]
 pub struct RoutingConfig {
@@ -186,6 +201,12 @@ pub struct RoutingConfig {
     /// runtime via the same env vars (applied on top of TOML defaults via
     /// `RoutingConstraints::apply_env_overrides`).
     pub constraints: designgraph::RoutingConstraints,
+    /// Per-round rescue budget. Caps the number of via-collision retry attempts
+    /// per net (`max_per_net`) and in total across all nets (`max_total`).
+    /// When a net hits `max_per_net`, it is force-added to `failed` and the
+    /// retry loop moves on. `0` in either field disables that cap (legacy
+    /// behavior). Defaults to `RescueBudget { max_per_net: 8, max_total: 200 }`.
+    pub rescue_budget: RescueBudget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -332,6 +353,7 @@ impl Default for RoutingConfig {
             direct_patch_hints: Vec::new(),
             net_component_patch_hints: Vec::new(),
             constraints: designgraph::RoutingConstraints::default(),
+            rescue_budget: RescueBudget::default(),
         }
     }
 }
@@ -533,6 +555,10 @@ pub struct RoutingResult {
     /// footprints to match this, otherwise the PCB-level connectivity
     /// check will fail.
     pub swapped_pairs: Vec<(String, String)>,
+    /// Names of nets that hit `RescueBudget::max_per_net` during this round
+    /// and were force-added to `failed`. Empty when the budget is disabled
+    /// or no net needed more rescue retries than allowed.
+    pub rescue_budget_hits: Vec<String>,
 }
 
 // ============================================================================

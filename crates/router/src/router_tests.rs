@@ -66,6 +66,7 @@ fn failed_net_geometry_is_transactionally_rolled_back() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     assert_eq!(drop_failed_net_geometry(&mut result, "unit"), (1, 1));
@@ -119,6 +120,7 @@ fn stale_failed_marker_is_cleared_before_destructive_rollback() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let removed = clear_resolved_failed_nets_with_fragmented_components(
@@ -166,6 +168,7 @@ fn plane_net_failure_markers_do_not_trigger_whole_net_rollback() {
         }],
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let plane_map = StdHashMap::from([("+3V3".to_string(), "In3.Cu".to_string())]);
 
@@ -188,6 +191,7 @@ fn routing_result_failure_record_updates_blocker_oracle() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     result.push_failure_record(
@@ -461,6 +465,7 @@ fn pin_access_power_preflight_flags_new_plane_pad_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let after = RoutingResult {
         routes: vec![RouteResult {
@@ -476,6 +481,7 @@ fn pin_access_power_preflight_flags_new_plane_pad_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let failures = crate::rescue::pin_access_new_power_access_failures(
@@ -2527,6 +2533,7 @@ fn guided_bridge_candidates_include_midsegment_track_projection() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = GuidedRescueHint {
         net_name: "N1".to_string(),
@@ -2569,6 +2576,7 @@ fn guided_bridge_candidates_allow_track_fallback_for_via_hint() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = GuidedRescueHint {
         net_name: "N2".to_string(),
@@ -2610,6 +2618,7 @@ fn guided_bridge_candidates_allow_far_target_match() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = GuidedRescueHint {
         net_name: "N3".to_string(),
@@ -2659,6 +2668,7 @@ fn guided_bridge_candidates_keep_synthetic_anchors_local() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = GuidedRescueHint {
         net_name: "N4".to_string(),
@@ -2736,6 +2746,7 @@ fn select_blocker_repair_records_uses_latest_failed_collision() {
         ],
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let selected = select_blocker_repair_records(&result, &pad_pos);
@@ -2776,6 +2787,7 @@ fn via_sweep_event_records_use_signal_layer_indices() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_via_track_collisions(&mut result, &stackup, "unit");
@@ -2822,6 +2834,7 @@ fn via_sweep_projects_plane_layer_spans_to_signal_layers() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_via_track_collisions_with_physical_layers(
@@ -2867,6 +2880,7 @@ fn via_sweep_preserves_reserved_bga_escape_via_by_failing_blocking_route() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let reservations = vec![Obstacle::from_pad(
         38.9045,
@@ -2932,6 +2946,7 @@ fn via_sweep_preserves_reserved_signal_bga_escape_via_by_failing_blocking_route(
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let reservations = vec![Obstacle::from_pad(
         38.4045, 45.3745, 0.125, 0.125, 0.05, "HDMICP", 2,
@@ -2995,6 +3010,7 @@ fn via_sweep_catches_csi_patch_crossing_gnd_plane_via_on_in1() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_via_track_collisions_with_physical_layers(
@@ -3041,6 +3057,7 @@ fn via_pad_sweep_drops_via_on_foreign_unconnected_pad() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_via_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
@@ -3083,6 +3100,7 @@ fn trace_pad_sweep_drops_trace_on_npth_obstacle() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_trace_pad_collisions_with_pad_margin(&mut result, &stackup, &pad_pos, "unit", 0.20);
@@ -3121,6 +3139,7 @@ fn trace_pad_sweep_uses_kicad_hole_clearance_floor_for_npth() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_trace_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
@@ -3154,6 +3173,7 @@ fn trace_pad_sweep_drops_connector_pad_near_miss() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_trace_pad_collisions_with_pad_margin(&mut result, &stackup, &pad_pos, "unit", 0.20);
@@ -3188,6 +3208,7 @@ fn trace_pad_sweep_preserves_trace_to_own_pth_pad() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_trace_pad_collisions(&mut result, &stackup, &pad_pos, "unit");
@@ -3230,6 +3251,7 @@ fn trace_via_sweep_drops_trace_and_preserves_via() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_trace_via_collisions(&mut result, &stackup, "unit");
@@ -3282,6 +3304,7 @@ fn trace_via_sweep_for_nets_limits_drops_to_targeted_rescues() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let target_nets = std::collections::HashSet::from(["RESCUED".to_string()]);
 
@@ -3326,6 +3349,7 @@ fn trace_trace_sweep_drops_shorter_crossing_segment() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     sweep_trace_trace_collisions(&mut result, &stackup, "unit");
@@ -3369,6 +3393,7 @@ fn candidate_validation_rejects_trace_via_collision() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let candidate = vec![RouteResult {
         net_name: "+2V5".to_string(),
@@ -3413,6 +3438,7 @@ fn candidate_validation_rejects_trace_pad_collision() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let candidate = vec![RouteResult {
         net_name: "+5V".to_string(),
@@ -3457,6 +3483,7 @@ fn candidate_validation_rejects_exact_pad_collision() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let candidate = vec![RouteResult {
         net_name: "CANDIDATE".to_string(),
@@ -3498,6 +3525,7 @@ fn candidate_validation_rejects_via_pad_collision() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let candidate_vias = vec![ViaResult {
         net_name: "CANDIDATE".to_string(),
@@ -3547,6 +3575,7 @@ fn candidate_validation_allows_own_pth_obstacle_trace() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let candidate = vec![RouteResult {
         net_name: "+5V".to_string(),
@@ -3658,6 +3687,7 @@ fn candidate_validation_rejects_trace_trace_collision() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let candidate = vec![RouteResult {
         net_name: "SHORT_PATCH".to_string(),
@@ -3720,6 +3750,7 @@ fn exact_short_via_drop_removes_matching_stack_only() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![ShortRepairHint {
         net_name: "N1".to_string(),
@@ -3763,6 +3794,7 @@ fn exact_short_track_drop_splits_polyline() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![ShortRepairHint {
         net_name: "N1".to_string(),
@@ -3803,6 +3835,7 @@ fn direct_patch_hint_adds_endpoint_bridge() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![DirectPatchHint {
         net_name: "N1".to_string(),
@@ -3851,6 +3884,7 @@ fn direct_patch_hint_accepts_via_only_layer_stitch() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![DirectPatchHint {
         net_name: "N0".to_string(),
@@ -3905,6 +3939,7 @@ fn direct_patch_hint_offsets_blocked_colocated_layer_stitch() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![DirectPatchHint {
         net_name: "N0".to_string(),
@@ -3959,6 +3994,7 @@ fn direct_patch_hint_offsets_short_cross_layer_gap() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![DirectPatchHint {
         net_name: "N0".to_string(),
@@ -4023,6 +4059,7 @@ fn direct_patch_hint_reuses_existing_endpoint_via() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![DirectPatchHint {
         net_name: "N0".to_string(),
@@ -4082,6 +4119,7 @@ fn direct_patch_hint_skips_stale_synthetic_endpoint() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![DirectPatchHint {
         net_name: "N0".to_string(),
@@ -4172,6 +4210,7 @@ fn orphan_cleanup_drops_isolated_via_only_component() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![OrphanCleanupHint {
         net_name: "N3".to_string(),
@@ -4217,6 +4256,7 @@ fn auto_component_patch_discovers_split_signal_net() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let hints = build_auto_net_component_patch_hints(&result, &pad_pos, &config);
@@ -4250,6 +4290,7 @@ fn rescue_obstacles_match_via_track_sweep_clearance() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let obstacles = build_rescue_obstacles(
         "ROUTE",
@@ -4285,6 +4326,7 @@ fn rescue_obstacles_match_trace_trace_sweep_clearance() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let obstacles = build_rescue_obstacles(
         "ROUTE",
@@ -4317,6 +4359,7 @@ fn rescue_obstacles_preserve_bga_escape_site_reservations() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let pad_pos = std::collections::HashMap::new();
 
@@ -4398,6 +4441,7 @@ fn rescue_obstacles_can_exclude_moved_bga_escape_site_reservations() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let pad_pos = StdHashMap::from([(
         "BLOCK".to_string(),
@@ -4509,6 +4553,7 @@ fn repair_route_attempt_preserves_validation_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let obstacles = LayeredObstacles::with_num_layers(config.stackup.num_layers, Vec::new());
 
@@ -4560,6 +4605,7 @@ fn recursive_shove_reports_new_proxy_conflict_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let after = RoutingResult {
         routes: vec![RouteResult {
@@ -4582,6 +4628,7 @@ fn recursive_shove_reports_new_proxy_conflict_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let attribution =
@@ -4615,6 +4662,7 @@ fn recursive_shove_reports_raw_proxy_conflict_for_non_reroutable_net() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let after = RoutingResult {
         routes: vec![RouteResult {
@@ -4637,6 +4685,7 @@ fn recursive_shove_reports_raw_proxy_conflict_for_non_reroutable_net() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let attribution =
@@ -4689,6 +4738,7 @@ fn recursive_shove_promotes_direct_power_proxy_conflict_despite_pin_count() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let after = RoutingResult {
         routes: vec![RouteResult {
@@ -4711,6 +4761,7 @@ fn recursive_shove_promotes_direct_power_proxy_conflict_despite_pin_count() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let attribution = crate::rescue::new_proxy_conflict_attribution(
@@ -4745,6 +4796,7 @@ fn recursive_shove_does_not_promote_plane_like_power_without_pad_positions() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let after = RoutingResult {
         routes: vec![RouteResult {
@@ -4767,6 +4819,7 @@ fn recursive_shove_does_not_promote_plane_like_power_without_pad_positions() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let attribution = crate::rescue::new_proxy_conflict_attribution(
@@ -4809,6 +4862,7 @@ fn pin_access_proxy_attribution_can_promote_plane_access_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let after = RoutingResult {
         routes: vec![RouteResult {
@@ -4831,6 +4885,7 @@ fn pin_access_proxy_attribution_can_promote_plane_access_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let direct_proxy_blockers =
         std::collections::HashSet::from(["+1V2".to_string(), "GND".to_string()]);
@@ -4871,6 +4926,7 @@ fn failed_pin_access_transaction_preserves_learned_oracle_facts() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let pad_pos = StdHashMap::new();
     let plane_map = StdHashMap::new();
@@ -5296,6 +5352,7 @@ fn pin_access_v3_prefers_offset_escape_to_moving_site_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let escape_overrides = StdHashMap::from([(
         "BGA_NET".to_string(),
@@ -5394,6 +5451,7 @@ fn pin_access_v3_pair_transaction_reroutes_bga_partner_atomically() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let recovered = crate::rescue::try_pin_access_v3_pair_blocker_transaction(
@@ -5526,6 +5584,7 @@ fn pin_access_v3_transaction_reroutes_bga_blocker_as_cluster_member() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let escape_overrides = StdHashMap::from([(
@@ -5616,6 +5675,7 @@ fn pin_access_v3_acceptance_detects_split_healthy_bga_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let post = RoutingResult {
         routes: vec![RouteResult {
@@ -5631,6 +5691,7 @@ fn pin_access_v3_acceptance_detects_split_healthy_bga_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     assert!(
@@ -5727,6 +5788,7 @@ fn pin_access_v3_acceptance_allows_connected_healthy_reroute() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let post = RoutingResult {
         routes: vec![
@@ -5750,6 +5812,7 @@ fn pin_access_v3_acceptance_allows_connected_healthy_reroute() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let touched_nets = vec!["TARGET".to_string(), "BGA_BLOCKER".to_string()];
@@ -5830,6 +5893,7 @@ fn pin_access_v3_restores_primary_bga_escape_after_failed_geometry_rollback() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let escape_overrides = StdHashMap::from([(
         "BGA_NET".to_string(),
@@ -5942,6 +6006,7 @@ fn pin_access_v3_uses_offset_when_center_transaction_traps_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let escape_overrides = StdHashMap::from([(
         "BGA_NET".to_string(),
@@ -6022,6 +6087,7 @@ fn pin_access_v3_uses_offset_stacked_escape_when_center_is_blocked() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let escape_overrides = StdHashMap::from([(
         "BGA_NET".to_string(),
@@ -6138,6 +6204,7 @@ fn pin_access_v3_uses_diagonal_offset_between_adjacent_bga_balls() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let escape_overrides = StdHashMap::from([(
         "BGA_NET".to_string(),
@@ -6261,6 +6328,7 @@ fn net_component_patch_joins_disconnected_same_net_fragments() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![NetComponentPatchHint {
         net_name: "N1".to_string(),
@@ -6295,6 +6363,7 @@ fn net_component_patch_components_include_pad_access_points() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let components = build_net_patch_components("N1", &result, &pad_pos, &config);
@@ -6327,6 +6396,7 @@ fn net_component_patch_filters_blocked_pad_access_points() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let components = build_net_patch_components("N1", &result, &pad_pos, &config);
@@ -6371,6 +6441,7 @@ fn net_component_patch_filters_via_hostile_pad_access_points() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let components = build_net_patch_components("N1", &result, &pad_pos, &config);
@@ -6432,6 +6503,7 @@ fn net_component_patch_does_not_route_from_blocked_smd_pad_center() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = NetComponentPatchHint {
         net_name: "N1".to_string(),
@@ -6471,6 +6543,7 @@ fn net_component_patch_prefers_pad_access_over_raw_pad_center() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = NetComponentPatchHint {
         net_name: "N1".to_string(),
@@ -6512,6 +6585,7 @@ fn net_component_patch_treats_pth_as_connected_barrel() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let components = build_net_patch_components("N1", &result, &pad_pos, &config);
@@ -6565,6 +6639,7 @@ fn net_component_patch_prefers_bga_escape_anchor_over_top_pad_access() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = NetComponentPatchHint {
         net_name: "HDMID0N".to_string(),
@@ -6633,6 +6708,7 @@ fn net_component_patch_recovers_synthetic_bga_escape_after_failed_geometry_rollb
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hint = NetComponentPatchHint {
         net_name: "HDMID1N".to_string(),
@@ -6693,6 +6769,7 @@ fn component_patch_rejects_via_too_close_to_pth_hole() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let vias = vec![ViaResult {
         net_name: "N1".to_string(),
@@ -6727,6 +6804,7 @@ fn component_patch_allows_same_net_via_at_pth_barrel_center() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let vias = vec![ViaResult {
         net_name: "+12V".to_string(),
@@ -6758,6 +6836,7 @@ fn component_patch_allows_dense_vias_outside_drill_scale_spacing() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let vias = vec![ViaResult {
         net_name: "N2".to_string(),
@@ -6826,6 +6905,7 @@ fn component_patch_precommit_rejects_bridge_through_pth_or_endpoint_via() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let pth_crossing = vec![RouteResult {
@@ -6895,6 +6975,7 @@ fn net_component_patch_excluding_rejected_candidate_tries_next_bridge() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![NetComponentPatchHint {
         net_name: "N1".to_string(),
@@ -6983,6 +7064,7 @@ fn fragment_sync_marks_real_split_nets_and_clears_stale_failures() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
 
     let (added, removed) = sync_failed_nets_with_fragmented_components(
@@ -7032,6 +7114,7 @@ fn net_component_patch_preserves_selected_padstack_geometry() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![NetComponentPatchHint {
         net_name: "N2".to_string(),
@@ -7095,6 +7178,7 @@ fn component_patch_detailed_eco_reroutes_via_blocker() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     let hints = vec![NetComponentPatchHint {
         net_name: "N1".to_string(),
@@ -7196,6 +7280,7 @@ fn component_patch_detailed_eco_learns_chained_validation_blockers() {
         event_records: Vec::new(),
         blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
         swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
     };
     pre.refresh_fragment_index(&config);
     let hint = NetComponentPatchHint {

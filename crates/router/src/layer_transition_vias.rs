@@ -313,6 +313,7 @@ mod tests {
             event_records: Vec::new(),
             blocker_oracle: crate::blocker_oracle::BlockerOracle::default(),
             swapped_pairs: Vec::new(),
+            rescue_budget_hits: Vec::new(),
         }
     }
 
