@@ -872,4 +872,82 @@ mod tests {
 
         assert_eq!(state_node(path.states[1]), 2);
     }
+
+    #[test]
+    fn astar_prefers_hdi_stacked_microvias_over_through_via() {
+        // Phase 4.10.C: verify A* picks stacked HDI microvias for the
+        // full F.Cu → B.Cu span when the HDI catalog is present.
+        //
+        // Signal-only stackup (post plane-strip):
+        //   layer 0  F.Cu
+        //   layer 1  In1.Cu
+        //   layer 2  B.Cu
+        //
+        // Padstacks (catalog index):
+        //   0: HDI microvia F→In1, pad 0.175, cost 1.5  (span 1)
+        //   1: HDI microvia In1→B, pad 0.175, cost 1.5  (span 1)
+        //   2: Through via  F→B,   pad 0.45,  cost 6.0  (span 2)
+        //
+        // Stacked HDI path total: 1.5 + 1.5 = 3.0
+        // Through via:                              6.0
+        // A* should pick [0, 1] (stacked).
+        let mut graph = ProductGraph::with_num_layers(3);
+        graph.nodes = vec![Point::new(0.0, 0.0)];
+        for layer_adj in &mut graph.layer_adj {
+            layer_adj.push(Vec::new());
+        }
+
+        // From F.Cu: HDI F→In1 (cost 1.5) OR thru-via F→B (cost 6.0).
+        graph.via_edges.insert(
+            (0, 0),
+            vec![
+                ViaEdge { to_layer: 1, padstack_idx: 0, cost: 1.5 },
+                ViaEdge { to_layer: 2, padstack_idx: 2, cost: 6.0 },
+            ],
+        );
+        // From In1.Cu: HDI In1→B (cost 1.5).
+        graph.via_edges.insert(
+            (0, 1),
+            vec![ViaEdge { to_layer: 2, padstack_idx: 1, cost: 1.5 }],
+        );
+
+        let cost_model = CostModel {
+            layer_trace_cost: vec![1.0, 1.0, 1.0],
+            via_cost: {
+                let mut m = vec![vec![0.0; 3]; 3];
+                for i in 0..3 {
+                    for j in 0..3 {
+                        if i != j {
+                            let span = (i as f64 - j as f64).abs();
+                            m[i][j] = (1.5 * span * span).max(1.5);
+                        }
+                    }
+                }
+                m
+            },
+            bga_via_discount: 1.0,
+            power_via_discount: 1.0,
+            bend_cost_45: 0.0,
+            bend_cost_90: 0.0,
+            negotiation_multiplier: 1.0,
+        };
+
+        let path = search(&graph, 0, 0, 0, 2, &cost_model, None, 0.0)
+            .expect("F.Cu → B.Cu single-node HDI path should exist");
+
+        // A* should pick the 2-hop HDI stack (padstacks [0, 1]) at cost 3.0,
+        // not the single thru-via (padstack 2) at cost 6.0.
+        let via_padstacks: Vec<u32> = path.via_padstacks.iter().filter_map(|&p| p).collect();
+        assert_eq!(
+            via_padstacks,
+            vec![0, 1],
+            "A* should pick stacked HDI microvias [0, 1], got {:?}",
+            via_padstacks
+        );
+        assert!(
+            (path.g_cost - 3.0).abs() < 0.01,
+            "expected g_cost ≈ 3.0 (stacked HDI path), got {}",
+            path.g_cost
+        );
+    }
 }
