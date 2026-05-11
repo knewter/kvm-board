@@ -87,21 +87,38 @@ impl CostFn for RudyCost {
 
     fn gradient(&self, state: &PlaceState) -> GradientVec {
         // Numerical gradient (RUDY's discontinuities at bbox boundaries make analytic
-        // gradients ugly for Phase 1).
+        // gradients ugly for Phase 1). Now full (x, y, θ) — Phase 4.10.A.
         let mut g = GradientVec::zeros(state.components.len());
-        let h = self.pitch_mm * 0.25;
+        let h_xy = self.pitch_mm * 0.25;
+        // Rotation step: small enough that R(θ ± h_θ) doesn't slew the pin by
+        // more than one cell at the max pad-offset radius commonly seen in
+        // dense packages (~3mm). h_θ = 0.05 rad ≈ 2.86° gives ≤ 0.15mm pin
+        // displacement at 3mm radius, well below the 1mm pitch default.
+        let h_theta = 0.05_f64;
         for i in 0..state.components.len() {
+            // dx, dy via central differences.
             for axis in 0..2 {
                 let mut perturbed = state.clone();
                 let c = &mut perturbed.components[i];
-                if axis == 0 { c.x += h; } else { c.y += h; }
+                if axis == 0 { c.x += h_xy; } else { c.y += h_xy; }
                 let ep = self.energy(&perturbed);
                 let mut perturbed = state.clone();
                 let c = &mut perturbed.components[i];
-                if axis == 0 { c.x -= h; } else { c.y -= h; }
+                if axis == 0 { c.x -= h_xy; } else { c.y -= h_xy; }
                 let em = self.energy(&perturbed);
-                let d = (ep - em) / (2.0 * h);
+                let d = (ep - em) / (2.0 * h_xy);
                 if axis == 0 { g.0[i].dx = d; } else { g.0[i].dy = d; }
+            }
+            // dtheta — only for rotation-free components; saves work on
+            // pinned components and matches HPWL's optimizer-side handling.
+            if state.components[i].rotation_free {
+                let mut perturbed = state.clone();
+                perturbed.components[i].theta += h_theta;
+                let ep = self.energy(&perturbed);
+                let mut perturbed = state.clone();
+                perturbed.components[i].theta -= h_theta;
+                let em = self.energy(&perturbed);
+                g.0[i].dtheta = (ep - em) / (2.0 * h_theta);
             }
         }
         g
