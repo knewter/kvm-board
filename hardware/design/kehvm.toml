@@ -253,6 +253,50 @@ pad_diameter = 0.25
 drill = 0.15
 clearance = 0.09
 
+# ── HDI tier: laser-drilled microvias for 0.5mm BGA fanout ──────────────────
+# JLCPCB JLC0416H / PCBWay HDI minimums:
+#   - microvia drill ≥ 0.075mm, pad ≥ 0.175mm, ann ring ≥ 0.05mm
+#   - microvia hole-to-hole ≥ 0.175mm
+# These padstacks beat the standard 0.10mm-drill `BGA microvia` on
+# hole-to-hole spacing at 0.5mm BGA pitch by ~0.05mm per neighbor pair.
+
+[[stackup_vias]]
+name = "HDI microvia F-In1 (tight)"
+from = "F.Cu"
+to = "In1.Cu"
+pad_diameter = 0.175
+drill = 0.075
+clearance = 0.05
+
+[[stackup_vias]]
+name = "HDI microvia In1-B (tight, stacked-capable)"
+from = "In1.Cu"
+to = "B.Cu"
+pad_diameter = 0.175
+drill = 0.075
+clearance = 0.05
+
+# Mid-tier HDI: 0.10mm drill but smaller pad than the existing
+# `Stacked microvia In1-B`. Lets pick_padstack_for_span land on a
+# 0.20mm pad when the 0.175mm pad's clearance is too aggressive for
+# the routing density (some standard JLCPCB tiers).
+
+[[stackup_vias]]
+name = "HDI microvia F-In1 (mid)"
+from = "F.Cu"
+to = "In1.Cu"
+pad_diameter = 0.20
+drill = 0.10
+clearance = 0.06
+
+[[stackup_vias]]
+name = "HDI microvia In1-B (mid)"
+from = "In1.Cu"
+to = "B.Cu"
+pad_diameter = 0.20
+drill = 0.10
+clearance = 0.06
+
 # ── KiCad net classes — tighter DRC for coupled routing ────────────────────
 # Diff-pair members route at 0.05mm edge-to-edge (half the default 0.10mm
 # clearance). Without a per-class clearance override, KiCad's DRC flags
