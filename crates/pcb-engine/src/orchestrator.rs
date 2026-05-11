@@ -74,16 +74,6 @@ impl PinSwapHistory {
     ) {
         self.applied.push(Self::key(component, pad_a, pad_b));
     }
-
-    pub fn forget(
-        &mut self,
-        component: &pcb_world::RefDes,
-        pad_a: &str,
-        pad_b: &str,
-    ) {
-        let k = Self::key(component, pad_a, pad_b);
-        self.applied.retain(|e| e != &k);
-    }
 }
 
 #[derive(Debug, Error)]
