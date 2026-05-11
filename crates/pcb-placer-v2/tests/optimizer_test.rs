@@ -1,5 +1,4 @@
 use pcb_placer_v2::cost::hpwl::HpwlCost;
-use pcb_placer_v2::cost::CostFn;
 use pcb_placer_v2::{
     ComponentState, NesterovOptimizer, NetId, OptimizerReport, PadOffset, PinRef, PlaceState,
     RefDes,
@@ -141,4 +140,68 @@ fn bb_step_diverges_from_fixed_lr_after_warmup() {
         "BB and fixed-LR should produce different trajectories after warmup; dx={}",
         dx
     );
+}
+
+use std::sync::Mutex;
+
+#[test]
+fn overflow_early_stop_terminates_when_probe_drops_below_threshold() {
+    // Probe returns a sequence that drops below `overflow_terminate=0.10`
+    // at iteration 4. Optimizer should exit at iter 4 (report.iters == 4,
+    // early_stopped == true) instead of completing all 100.
+    let mut s = PlaceState::new();
+    s.add_component(ComponentState {
+        ref_des: RefDes::from_str("R1"),
+        footprint_id: "test".to_string(),
+        x: 0.0, y: 0.0, theta: 0.0,
+        layer: "F.Cu".to_string(),
+        rotation_free: false, mass: 1.0,
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
+        courtyard: vec![],
+    });
+    let cost = HpwlCost::new(4.0);
+    let counter = std::sync::Arc::new(Mutex::new(0u32));
+    let counter_ref = counter.clone();
+    let opt = NesterovOptimizer::new(0.05, 0.9, 100).with_overflow_probe(
+        move |_s: &PlaceState| {
+            let mut c = counter_ref.lock().unwrap();
+            *c += 1;
+            // Sequence: 1.0, 0.5, 0.2, 0.05 — drops below 0.10 at call #4.
+            match *c {
+                1 => 1.0,
+                2 => 0.5,
+                3 => 0.2,
+                _ => 0.05,
+            }
+        },
+    );
+    let report = opt.run(&mut s, &cost);
+    assert!(report.early_stopped, "expected early_stopped=true; got false");
+    assert!(report.iters <= 4, "expected early exit at ≤4 iters; got {}", report.iters);
+}
+
+#[test]
+fn overflow_plateau_stop_triggers_after_window() {
+    // Probe returns a flat value (no improvement). After
+    // plateau_window=10 consecutive non-improvements (override the
+    // default 50 via the struct), optimizer should stop.
+    let mut s = PlaceState::new();
+    s.add_component(ComponentState {
+        ref_des: RefDes::from_str("R1"),
+        footprint_id: "test".to_string(),
+        x: 0.0, y: 0.0, theta: 0.0,
+        layer: "F.Cu".to_string(),
+        rotation_free: false, mass: 1.0,
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
+        courtyard: vec![],
+    });
+    let cost = HpwlCost::new(4.0);
+    let mut opt = NesterovOptimizer::new(0.05, 0.9, 200).with_overflow_probe(
+        |_s: &PlaceState| 0.5_f64,  // constant — never improves
+    );
+    opt.plateau_window = 10;
+    opt.overflow_terminate = 0.0;  // disable threshold path
+    let report = opt.run(&mut s, &cost);
+    assert!(report.early_stopped);
+    assert!(report.iters <= 12, "expected plateau exit at ≤12 iters; got {}", report.iters);
 }
