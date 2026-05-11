@@ -23,31 +23,58 @@ impl DensityCost {
     fn rasterize(&self, state: &PlaceState) -> Vec<f64> {
         let mut grid = vec![0.0; self.width * self.height];
         for c in &state.components {
-            // Estimate footprint area from courtyard bbox; mass = area.
-            let area = courtyard_area(&c.courtyard).max(self.pitch_mm * self.pitch_mm);
+            // Project courtyard through component rotation, take its
+            // axis-aligned bbox, and splat mass uniformly over the bbox cells.
+            // This makes rasterized density θ-dependent for non-square courtyards.
+            let (cx, cy) = (c.x, c.y);
+            let (s, co) = c.theta.sin_cos();
+            let mut min_x = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            let mut min_y = f64::INFINITY;
+            let mut max_y = f64::NEG_INFINITY;
+            for &(px, py) in &c.courtyard {
+                let wx = cx + co * px - s * py;
+                let wy = cy + s * px + co * py;
+                if wx < min_x { min_x = wx; }
+                if wx > max_x { max_x = wx; }
+                if wy < min_y { min_y = wy; }
+                if wy > max_y { max_y = wy; }
+            }
+            let area = if c.courtyard.is_empty() {
+                self.pitch_mm * self.pitch_mm
+            } else {
+                ((max_x - min_x) * (max_y - min_y)).max(self.pitch_mm * self.pitch_mm)
+            };
             let mass = c.mass * area;
-
-            // Splat as a 3x3 stencil centered on the component cell, weights summing to 1.
-            let (gx, gy) = self.world_to_grid(c.x, c.y);
-            for dy in -1..=1i32 {
-                for dx in -1..=1i32 {
-                    let ix = gx + dx;
-                    let iy = gy + dy;
-                    if ix < 0 || iy < 0 || ix >= self.width as i32 || iy >= self.height as i32 {
+            // For empty courtyards, splat at the component centroid (a single cell).
+            if c.courtyard.is_empty() {
+                let gx = ((cx - self.origin.0) / self.pitch_mm).floor() as i32;
+                let gy = ((cy - self.origin.1) / self.pitch_mm).floor() as i32;
+                if gx >= 0 && gy >= 0 && gx < self.width as i32 && gy < self.height as i32 {
+                    grid[gy as usize * self.width + gx as usize] += mass;
+                }
+                continue;
+            }
+            // Cell count covered by the axis-aligned bbox.
+            let gx_min = ((min_x - self.origin.0) / self.pitch_mm).floor() as i32;
+            let gy_min = ((min_y - self.origin.1) / self.pitch_mm).floor() as i32;
+            let gx_max = ((max_x - self.origin.0) / self.pitch_mm).ceil() as i32;
+            let gy_max = ((max_y - self.origin.1) / self.pitch_mm).ceil() as i32;
+            let cells = ((gx_max - gx_min).max(1) * (gy_max - gy_min).max(1)) as f64;
+            let per_cell = mass / cells;
+            for gy in gy_min..gy_max {
+                if gy < 0 || gy >= self.height as i32 {
+                    continue;
+                }
+                for gx in gx_min..gx_max {
+                    if gx < 0 || gx >= self.width as i32 {
                         continue;
                     }
-                    let w = stencil_weight(dx, dy);
-                    grid[iy as usize * self.width + ix as usize] += mass * w;
+                    grid[gy as usize * self.width + gx as usize] += per_cell;
                 }
             }
         }
         grid
-    }
-
-    fn world_to_grid(&self, x: f64, y: f64) -> (i32, i32) {
-        let gx = ((x - self.origin.0) / self.pitch_mm).floor() as i32;
-        let gy = ((y - self.origin.1) / self.pitch_mm).floor() as i32;
-        (gx, gy)
     }
 }
 
@@ -66,45 +93,35 @@ impl CostFn for DensityCost {
     fn gradient(&self, state: &PlaceState) -> GradientVec {
         // Numerical gradient via central differences. For modest component counts
         // (under a few hundred) this is fine; a future optimization can do analytical
-        // density gradients via FFT poisson-style.
+        // density gradients via FFT poisson-style. Now full (x, y, θ) — Phase 4.10.A.
         let mut g = GradientVec::zeros(state.components.len());
-        let h = self.pitch_mm * 0.25;
+        let h_xy = self.pitch_mm * 0.25;
+        let h_theta = 0.05_f64;
         for i in 0..state.components.len() {
             for axis in 0..2 {
                 let mut perturbed = state.clone();
                 let c = &mut perturbed.components[i];
-                if axis == 0 { c.x += h; } else { c.y += h; }
+                if axis == 0 { c.x += h_xy; } else { c.y += h_xy; }
                 let ep = self.energy(&perturbed);
 
                 let mut perturbed = state.clone();
                 let c = &mut perturbed.components[i];
-                if axis == 0 { c.x -= h; } else { c.y -= h; }
+                if axis == 0 { c.x -= h_xy; } else { c.y -= h_xy; }
                 let em = self.energy(&perturbed);
 
-                let d = (ep - em) / (2.0 * h);
+                let d = (ep - em) / (2.0 * h_xy);
                 if axis == 0 { g.0[i].dx = d; } else { g.0[i].dy = d; }
+            }
+            if state.components[i].rotation_free {
+                let mut perturbed = state.clone();
+                perturbed.components[i].theta += h_theta;
+                let ep = self.energy(&perturbed);
+                let mut perturbed = state.clone();
+                perturbed.components[i].theta -= h_theta;
+                let em = self.energy(&perturbed);
+                g.0[i].dtheta = (ep - em) / (2.0 * h_theta);
             }
         }
         g
     }
-}
-
-fn stencil_weight(dx: i32, dy: i32) -> f64 {
-    match (dx.abs(), dy.abs()) {
-        (0, 0) => 0.5,
-        (1, 0) | (0, 1) => 0.1,
-        _ => 0.025,
-    }
-}
-
-fn courtyard_area(pts: &[(f64, f64)]) -> f64 {
-    if pts.len() < 3 {
-        return 0.0;
-    }
-    let mut a = 0.0;
-    for i in 0..pts.len() {
-        let j = (i + 1) % pts.len();
-        a += pts[i].0 * pts[j].1 - pts[j].0 * pts[i].1;
-    }
-    a.abs() * 0.5
 }
