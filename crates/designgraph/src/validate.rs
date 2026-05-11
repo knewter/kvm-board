@@ -245,6 +245,7 @@ mod tests {
             model: None,
             subcircuit: None,
             pins: IndexMap::new(),
+            swappable_pad_groups: Vec::new(),
         }
     }
 
@@ -451,6 +452,7 @@ mod tests {
                 model: None,
                 subcircuit: Some("psu".into()),
                 pins: IndexMap::new(),
+                swappable_pad_groups: Vec::new(),
             }],
             nets: vec![Net {
                 name: "VCC".into(),

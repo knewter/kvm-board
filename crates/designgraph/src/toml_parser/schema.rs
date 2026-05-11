@@ -91,6 +91,10 @@ pub struct ComponentDef {
     pub model: Option<String>,
     #[serde(default)]
     pub pins: IndexMap<String, String>,
+    /// Pads in each inner Vec are electrically interchangeable. See
+    /// `Component::swappable_pad_groups` for semantics.
+    #[serde(default)]
+    pub swappable_pad_groups: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]

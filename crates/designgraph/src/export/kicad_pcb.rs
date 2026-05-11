@@ -450,6 +450,7 @@ mod tests {
                     model: None,
                     subcircuit: None,
                     pins: IndexMap::new(),
+                    swappable_pad_groups: Vec::new(),
                 },
                 Component {
                     ref_: "R1".into(),
@@ -459,6 +460,7 @@ mod tests {
                     model: None,
                     subcircuit: None,
                     pins: IndexMap::new(),
+                    swappable_pad_groups: Vec::new(),
                 },
             ],
             nets: vec![
@@ -613,6 +615,7 @@ mod tests {
                 model: None,
                 subcircuit: None,
                 pins: IndexMap::new(),
+                swappable_pad_groups: Vec::new(),
             }],
             nets: vec![],
             constraints: None,

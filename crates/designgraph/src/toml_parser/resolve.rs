@@ -55,6 +55,7 @@ fn resolve_components(sub: &SubcircuitToml, alias: &str) -> Vec<Component> {
                 model: c.model.clone(),
                 subcircuit: Some(alias.to_string()),
                 pins,
+                swappable_pad_groups: c.swappable_pad_groups.clone(),
             }
         })
         .collect()

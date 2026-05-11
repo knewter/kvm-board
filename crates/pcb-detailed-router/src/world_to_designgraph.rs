@@ -85,6 +85,9 @@ pub fn snapshot_to_designgraph(world: &SpatialWorld, template: &DesignGraph) -> 
             model: template_comp.and_then(|c| c.model.clone()),
             subcircuit: template_comp.and_then(|c| c.subcircuit.clone()),
             pins: pin_map,
+            swappable_pad_groups: template_comp
+                .map(|c| c.swappable_pad_groups.clone())
+                .unwrap_or_default(),
         });
     }
 

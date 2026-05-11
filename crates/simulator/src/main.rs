@@ -59,6 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             model: None,
             subcircuit: None,
             pins: indexmap::IndexMap::new(),
+            swappable_pad_groups: Vec::new(),
         })
         .collect();
 
