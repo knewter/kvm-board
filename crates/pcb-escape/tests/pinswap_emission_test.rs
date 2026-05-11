@@ -4,8 +4,8 @@ use designgraph::model::{Board, Component, DesignGraph};
 use indexmap::IndexMap;
 use pcb_escape::Phase2EscapeStage;
 use pcb_world::{
-    object::KeepoutSource, CommitState, Feedback, NetId, Owner, PadShape, RefDes, SpatialWorld,
-    Stage, StageOutcome, StageTrait, WorldObject,
+    CommitState, Feedback, NetId, Owner, PadShape, RefDes, SpatialWorld, Stage, StageOutcome,
+    StageTrait, WorldObject,
 };
 
 fn make_dg_with_swappable_pads() -> DesignGraph {
@@ -92,7 +92,6 @@ fn make_world_with_one_blocked_pad() -> SpatialWorld {
     }
     // Force dense-package detection on the tiny 2-pad cluster.
     world.detect_dense_packages(2, 5.0);
-    let _ = KeepoutSource::UserConstraint; // silence unused import in this fixture
     world
 }
 
