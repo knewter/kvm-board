@@ -1038,6 +1038,7 @@ fn route_simple_two_component_net() {
                 model: None,
                 subcircuit: None,
                 pins: r1_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R2".to_string(),
@@ -1047,6 +1048,7 @@ fn route_simple_two_component_net() {
                 model: None,
                 subcircuit: None,
                 pins: r2_pins,
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![Net {
@@ -1162,6 +1164,7 @@ fn route_multilayer_simple() {
                 model: None,
                 subcircuit: None,
                 pins: r1_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R2".to_string(),
@@ -1171,6 +1174,7 @@ fn route_multilayer_simple() {
                 model: None,
                 subcircuit: None,
                 pins: r2_pins,
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![Net {
@@ -1314,6 +1318,7 @@ fn routed_traces_block_subsequent_nets() {
                 model: None,
                 subcircuit: None,
                 pins: r1_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R2".to_string(),
@@ -1323,6 +1328,7 @@ fn routed_traces_block_subsequent_nets() {
                 model: None,
                 subcircuit: None,
                 pins: r2_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R3".to_string(),
@@ -1332,6 +1338,7 @@ fn routed_traces_block_subsequent_nets() {
                 model: None,
                 subcircuit: None,
                 pins: r3_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R4".to_string(),
@@ -1341,6 +1348,7 @@ fn routed_traces_block_subsequent_nets() {
                 model: None,
                 subcircuit: None,
                 pins: r4_pins,
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![
@@ -1473,6 +1481,7 @@ fn third_net_routes_around_two_blocking_traces() {
                 model: None,
                 subcircuit: None,
                 pins: mk("n1"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "A2".to_string(),
@@ -1482,6 +1491,7 @@ fn third_net_routes_around_two_blocking_traces() {
                 model: None,
                 subcircuit: None,
                 pins: mk("n1"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "B1".to_string(),
@@ -1491,6 +1501,7 @@ fn third_net_routes_around_two_blocking_traces() {
                 model: None,
                 subcircuit: None,
                 pins: mk("n2"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "B2".to_string(),
@@ -1500,6 +1511,7 @@ fn third_net_routes_around_two_blocking_traces() {
                 model: None,
                 subcircuit: None,
                 pins: mk("n2"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "C1".to_string(),
@@ -1509,6 +1521,7 @@ fn third_net_routes_around_two_blocking_traces() {
                 model: None,
                 subcircuit: None,
                 pins: mk("n3"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "C2".to_string(),
@@ -1518,6 +1531,7 @@ fn third_net_routes_around_two_blocking_traces() {
                 model: None,
                 subcircuit: None,
                 pins: mk("n3"),
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![
@@ -1608,6 +1622,7 @@ fn five_parallel_nets_all_route() {
             model: None,
             subcircuit: None,
             pins: pl,
+            swappable_pad_groups: vec![],
         });
         components.push(Component {
             ref_: ref_r.clone(),
@@ -1617,6 +1632,7 @@ fn five_parallel_nets_all_route() {
             model: None,
             subcircuit: None,
             pins: pr,
+            swappable_pad_groups: vec![],
         });
         nets.push(Net {
             name: net,
@@ -1657,6 +1673,7 @@ fn five_parallel_nets_all_route() {
         model: None,
         subcircuit: None,
         pins: pvt,
+        swappable_pad_groups: vec![],
     });
     components.push(Component {
         ref_: "VB".to_string(),
@@ -1666,6 +1683,7 @@ fn five_parallel_nets_all_route() {
         model: None,
         subcircuit: None,
         pins: pvb,
+        swappable_pad_groups: vec![],
     });
     nets.push(Net {
         name: "vert".to_string(),
@@ -1798,6 +1816,7 @@ fn crossing_nets_use_via_in_multilayer() {
                 model: None,
                 subcircuit: None,
                 pins: r1_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R2".to_string(),
@@ -1807,6 +1826,7 @@ fn crossing_nets_use_via_in_multilayer() {
                 model: None,
                 subcircuit: None,
                 pins: r2_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R3".to_string(),
@@ -1816,6 +1836,7 @@ fn crossing_nets_use_via_in_multilayer() {
                 model: None,
                 subcircuit: None,
                 pins: r3_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R4".to_string(),
@@ -1825,6 +1846,7 @@ fn crossing_nets_use_via_in_multilayer() {
                 model: None,
                 subcircuit: None,
                 pins: r4_pins,
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![
@@ -1932,6 +1954,7 @@ fn diagonal_traces_no_crossing() {
                 model: None,
                 subcircuit: None,
                 pins: mk("d1"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "D2".to_string(),
@@ -1941,6 +1964,7 @@ fn diagonal_traces_no_crossing() {
                 model: None,
                 subcircuit: None,
                 pins: mk("d1"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "D3".to_string(),
@@ -1950,6 +1974,7 @@ fn diagonal_traces_no_crossing() {
                 model: None,
                 subcircuit: None,
                 pins: mk("d2"),
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "D4".to_string(),
@@ -1959,6 +1984,7 @@ fn diagonal_traces_no_crossing() {
                 model: None,
                 subcircuit: None,
                 pins: mk("d2"),
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![
@@ -2099,6 +2125,7 @@ fn four_nets_star_pattern_all_route_no_crossings() {
             model: None,
             subcircuit: None,
             pins: mk(net),
+            swappable_pad_groups: vec![],
         });
         components.push(Component {
             ref_: r2.to_string(),
@@ -2108,6 +2135,7 @@ fn four_nets_star_pattern_all_route_no_crossings() {
             model: None,
             subcircuit: None,
             pins: mk(net),
+            swappable_pad_groups: vec![],
         });
         nets.push(Net {
             name: net.to_string(),
@@ -2198,6 +2226,7 @@ fn eight_nets_grid_all_route() {
             model: None,
             subcircuit: None,
             pins: mk(&net),
+            swappable_pad_groups: vec![],
         });
         components.push(Component {
             ref_: rr.clone(),
@@ -2207,6 +2236,7 @@ fn eight_nets_grid_all_route() {
             model: None,
             subcircuit: None,
             pins: mk(&net),
+            swappable_pad_groups: vec![],
         });
         nets.push(Net {
             name: net,
@@ -2250,6 +2280,7 @@ fn eight_nets_grid_all_route() {
             model: None,
             subcircuit: None,
             pins: mk(&net),
+            swappable_pad_groups: vec![],
         });
         components.push(Component {
             ref_: rb.clone(),
@@ -2259,6 +2290,7 @@ fn eight_nets_grid_all_route() {
             model: None,
             subcircuit: None,
             pins: mk(&net),
+            swappable_pad_groups: vec![],
         });
         nets.push(Net {
             name: net,
@@ -2365,6 +2397,7 @@ fn bga_like_hub_routes_all_spokes() {
         model: None,
         subcircuit: None,
         pins: hub_pins,
+        swappable_pad_groups: vec![],
     });
 
     // Add blocking components between hub and spokes (simulates board density)
@@ -2430,6 +2463,7 @@ fn bga_like_hub_routes_all_spokes() {
             model: None,
             subcircuit: None,
             pins: pl,
+            swappable_pad_groups: vec![],
         });
         components.push(Component {
             ref_: r.to_string(),
@@ -2439,6 +2473,7 @@ fn bga_like_hub_routes_all_spokes() {
             model: None,
             subcircuit: None,
             pins: pr,
+            swappable_pad_groups: vec![],
         });
         nets.push(Net {
             name: net.to_string(),
@@ -2460,6 +2495,7 @@ fn bga_like_hub_routes_all_spokes() {
             model: None,
             subcircuit: None,
             pins,
+            swappable_pad_groups: vec![],
         });
         nets.push(Net {
             name: format!("spoke_{i}"),

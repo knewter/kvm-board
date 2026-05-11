@@ -49,6 +49,7 @@ fn template_dg() -> DesignGraph {
                     m.insert("1".to_string(), "/A".to_string());
                     m
                 },
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "U2".to_string(),
@@ -62,6 +63,7 @@ fn template_dg() -> DesignGraph {
                     m.insert("1".to_string(), "/A".to_string());
                     m
                 },
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![Net {

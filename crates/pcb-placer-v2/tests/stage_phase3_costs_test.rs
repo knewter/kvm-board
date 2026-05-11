@@ -28,6 +28,7 @@ fn build_minimal_dg() -> designgraph::DesignGraph {
                     "1".to_string() => "/A".to_string(),
                     "2".to_string() => "/B".to_string(),
                 },
+                swappable_pad_groups: vec![],
             },
             designgraph::Component {
                 ref_: "R2".to_string(),
@@ -40,6 +41,7 @@ fn build_minimal_dg() -> designgraph::DesignGraph {
                     "1".to_string() => "/A".to_string(),
                     "2".to_string() => "/C".to_string(),
                 },
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![],

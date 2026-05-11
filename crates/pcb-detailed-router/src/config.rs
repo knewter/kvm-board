@@ -490,6 +490,7 @@ mod tests {
                 model: None,
                 subcircuit: None,
                 pins: IndexMap::new(),
+                swappable_pad_groups: vec![],
             }],
             nets: vec![Net {
                 name: "/A".to_string(),

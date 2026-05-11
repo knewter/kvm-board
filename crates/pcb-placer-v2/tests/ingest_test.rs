@@ -32,6 +32,7 @@ fn minimal_designgraph() -> DesignGraph {
         model: None,
         subcircuit: None,
         pins: pins_u1,
+        swappable_pad_groups: vec![],
     });
 
     let mut pins_u2 = IndexMap::new();
@@ -48,6 +49,7 @@ fn minimal_designgraph() -> DesignGraph {
         model: None,
         subcircuit: None,
         pins: pins_u2,
+        swappable_pad_groups: vec![],
     });
     dg
 }

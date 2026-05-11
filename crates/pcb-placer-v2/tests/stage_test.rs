@@ -19,6 +19,7 @@ fn phase1_stage_runs_to_committed_on_synthetic_input() {
                     "1".to_string() => "/A".to_string(),
                     "2".to_string() => "/B".to_string(),
                 },
+                swappable_pad_groups: vec![],
             },
             designgraph::Component {
                 ref_: "R2".to_string(),
@@ -31,6 +32,7 @@ fn phase1_stage_runs_to_committed_on_synthetic_input() {
                     "1".to_string() => "/A".to_string(),
                     "2".to_string() => "/C".to_string(),
                 },
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![],
@@ -81,6 +83,7 @@ fn phase1_stage_sets_board_edge_from_designgraph() {
                     "1".to_string() => "/A".to_string(),
                     "2".to_string() => "/B".to_string(),
                 },
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![],

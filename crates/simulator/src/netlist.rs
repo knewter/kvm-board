@@ -167,6 +167,7 @@ mod tests {
                 model: None,
                 subcircuit: None,
                 pins: u1_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "U2".into(),
@@ -176,6 +177,7 @@ mod tests {
                 model: None,
                 subcircuit: None,
                 pins: u2_pins,
+                swappable_pad_groups: vec![],
             },
         ]);
 
@@ -233,6 +235,7 @@ mod tests {
                 model: None,
                 subcircuit: None,
                 pins: u1_pins,
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "R1".into(),
@@ -242,6 +245,7 @@ mod tests {
                 model: None,
                 subcircuit: None,
                 pins: r1_pins,
+                swappable_pad_groups: vec![],
             },
         ]);
 

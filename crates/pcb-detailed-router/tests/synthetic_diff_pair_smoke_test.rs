@@ -86,6 +86,7 @@ fn synthetic_diff_pair_dg() -> DesignGraph {
                     m.insert("4".into(), "/B_N".into());
                     m
                 },
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "J1".into(),
@@ -100,6 +101,7 @@ fn synthetic_diff_pair_dg() -> DesignGraph {
                     m.insert("2".into(), "/A_N".into());
                     m
                 },
+                swappable_pad_groups: vec![],
             },
             Component {
                 ref_: "J2".into(),
@@ -114,6 +116,7 @@ fn synthetic_diff_pair_dg() -> DesignGraph {
                     m.insert("2".into(), "/B_N".into());
                     m
                 },
+                swappable_pad_groups: vec![],
             },
         ],
         nets: vec![
