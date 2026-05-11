@@ -148,8 +148,30 @@ impl Orchestrator {
     ) -> Result<OrchestratorReport, OrchestratorError> {
         let mut last_score = f64::INFINITY;
         let mut last_report: Option<OrchestratorReport> = None;
+        let mut pin_swap_history = PinSwapHistory::default();
         for round in 0..cfg.max_rounds {
+            // Snapshot score *before* the round so any PinSwap feedback
+            // emitted by the stages this round is gated against the
+            // pre-round baseline.
+            let prior_score = world_score(world);
             let r = self.run(world)?;
+            // Apply PinSwap feedback (with revert safety) using the prior
+            // score as the strict-decrease threshold.
+            let pin_swap_fbs: Vec<Feedback> = r
+                .feedback
+                .iter()
+                .filter(|fb| matches!(fb, Feedback::PinSwap { .. }))
+                .cloned()
+                .collect();
+            if !pin_swap_fbs.is_empty() {
+                Self::apply_pinswap_with_revert(
+                    world,
+                    &pin_swap_fbs,
+                    &mut pin_swap_history,
+                    prior_score,
+                    &world_score,
+                );
+            }
             let score = world_score(world);
             if score < 1e-9 {
                 return Ok(r); // converged
