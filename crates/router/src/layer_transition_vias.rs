@@ -466,4 +466,83 @@ mod tests {
         assert_eq!(dropped, 1);
         assert!(result.vias.is_empty());
     }
+
+    #[test]
+    fn pick_padstack_for_span_prefers_hdi_variant_when_present() {
+        // Stackup: F.Cu (0), In1.Cu (1), B.Cu (2). Two F→In1 padstacks:
+        // the legacy 0.23 BGA microvia and the new 0.175 HDI variant.
+        // pick_padstack_for_span("F.Cu", "In1.Cu") should return 0.175.
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: vec![
+                crate::geometry::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.23,
+                    drill: 0.10,
+                    clearance: 0.07,
+                },
+                crate::geometry::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.175,
+                    drill: 0.075,
+                    clearance: 0.05,
+                },
+            ],
+        };
+        let pick = pick_padstack_for_span(&stackup, 0, 1, 0.45, 0.20)
+            .expect("padstack pick should succeed");
+        let (pad_diameter, drill, lo_name, hi_name) = pick;
+        assert!((pad_diameter - 0.175).abs() < 1e-9, "got {}", pad_diameter);
+        assert!((drill - 0.075).abs() < 1e-9, "got {}", drill);
+        assert_eq!(lo_name, "F.Cu");
+        assert_eq!(hi_name, "In1.Cu");
+    }
+
+    #[test]
+    fn pick_padstack_for_span_full_layer_span_uses_thru_when_no_stack_path_exists() {
+        // Edge case: pick_padstack_for_span is span-based — for F.Cu(0) → B.Cu(2)
+        // it looks for any padstack covering the span, not a 2-hop stack. So
+        // it should still return the 0.45 through-via even when only HDI
+        // microvias are present. (The 2-hop stacked path is constructed by
+        // A* via_edges, not by pick_padstack_for_span — verified separately.)
+        let stackup = crate::geometry::Stackup {
+            layer_names: vec!["F.Cu".to_string(), "In1.Cu".to_string(), "B.Cu".to_string()],
+            num_layers: 3,
+            padstacks: vec![
+                crate::geometry::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 1,
+                    pad_diameter: 0.175,
+                    drill: 0.075,
+                    clearance: 0.05,
+                },
+                crate::geometry::ViaPadstack {
+                    from_layer: 1,
+                    to_layer: 2,
+                    pad_diameter: 0.175,
+                    drill: 0.075,
+                    clearance: 0.05,
+                },
+                crate::geometry::ViaPadstack {
+                    from_layer: 0,
+                    to_layer: 2,
+                    pad_diameter: 0.45,
+                    drill: 0.20,
+                    clearance: 0.15,
+                },
+            ],
+        };
+        let pick = pick_padstack_for_span(&stackup, 0, 2, 0.45, 0.20)
+            .expect("padstack pick should succeed");
+        // Full F→B span: the 0.45 through-via is the only single-padstack
+        // that covers it; HDI microvias only cover a sub-span.
+        assert!(
+            (pick.0 - 0.45).abs() < 1e-9,
+            "expected 0.45 thru-via, got {}",
+            pick.0
+        );
+    }
 }
