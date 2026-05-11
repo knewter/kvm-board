@@ -13,6 +13,21 @@ pub struct DensityCost {
     pub height: usize,
 }
 
+/// Compute the true (rotation-invariant) area of a polygon via the shoelace formula.
+/// The polygon is given as a slice of (x, y) pairs in local (unrotated) coordinates.
+fn polygon_area_shoelace(poly: &[(f64, f64)]) -> f64 {
+    if poly.len() < 3 {
+        return 0.0;
+    }
+    let mut a = 0.0_f64;
+    for i in 0..poly.len() {
+        let (x0, y0) = poly[i];
+        let (x1, y1) = poly[(i + 1) % poly.len()];
+        a += x0 * y1 - x1 * y0;
+    }
+    (a / 2.0).abs()
+}
+
 impl DensityCost {
     pub fn new(origin: (f64, f64), size: (f64, f64), pitch_mm: f64, target_density: f64) -> Self {
         let width = (size.0 / pitch_mm).ceil() as usize;
@@ -40,12 +55,16 @@ impl DensityCost {
                 if wy < min_y { min_y = wy; }
                 if wy > max_y { max_y = wy; }
             }
-            let area = if c.courtyard.is_empty() {
+            // Rotation-invariant true area via shoelace on the UNROTATED courtyard.
+            // This prevents mass from swelling non-monotonically with θ (e.g. a
+            // 10×2 rect's AABB area grows 3.6× at θ=π/4 — false anti-rotation bias).
+            // The rotated AABB computed above is kept solely for cell-coverage selection.
+            let true_area = if c.courtyard.is_empty() {
                 self.pitch_mm * self.pitch_mm
             } else {
-                ((max_x - min_x) * (max_y - min_y)).max(self.pitch_mm * self.pitch_mm)
+                polygon_area_shoelace(&c.courtyard).max(self.pitch_mm * self.pitch_mm)
             };
-            let mass = c.mass * area;
+            let mass = c.mass * true_area;
             // For empty courtyards, splat at the component centroid (a single cell).
             if c.courtyard.is_empty() {
                 let gx = ((cx - self.origin.0) / self.pitch_mm).floor() as i32;
