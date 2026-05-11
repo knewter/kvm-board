@@ -171,12 +171,28 @@ impl StageTrait for Phase1PlaceStage {
                 ),
             };
 
-            let opt = NesterovOptimizer::new(
+            // Build a separate DensityCost instance to feed the early-stop
+            // probe. DensityCost holds only owned scalars (origin, size,
+            // pitch, target, width, height) so cloning the config is free.
+            let probe_density = DensityCost::new(
+                bbox.0,
+                bbox.1,
+                self.knobs.gcell_pitch_mm,
+                self.knobs.target_overflow,
+            );
+            let opt = NesterovOptimizer::adaptive_bb(
                 self.knobs.initial_lr,
                 self.knobs.nesterov_momentum,
                 self.knobs.max_iters,
-            );
-            opt.run(&mut state, &combined);
+            )
+            .with_overflow_probe(move |s: &PlaceState| probe_density.energy(s));
+            let report = opt.run(&mut state, &combined);
+            if report.early_stopped {
+                eprintln!(
+                    "  [phase1] BB-Nesterov early-stopped at iter {} / {} (final_energy={:.4})",
+                    report.iters, self.knobs.max_iters, report.final_energy
+                );
+            }
 
             // Re-snap pinned components after optimization (momentum drift correction).
             if !pins.is_empty() {
