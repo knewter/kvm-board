@@ -1,5 +1,5 @@
 use pcb_world::{
-    CommitState, NetId, Owner, SpatialWorld, Stage, WorldObject,
+    ids::GCellCoord, CommitState, NetId, Owner, SpatialWorld, Stage, WorldObject,
 };
 
 fn make_via(net: &str) -> WorldObject {
@@ -34,6 +34,53 @@ fn snapshot_then_rollback_restores_arena() {
     world.rollback(snap).expect("rollback");
     assert_eq!(world.len(), 1);
     assert!(world.get(id_a).is_some());
+}
+
+#[test]
+fn snapshot_then_rollback_restores_gcell_grid_demand() {
+    // Issue #1 regression test: prior to the snapshot-scope fix,
+    // `SpatialWorld::snapshot()` only cloned the arena, so mutations to
+    // the gcell_grid would survive rollback.
+    let mut world = SpatialWorld::new();
+    world.init_gcell_grid(4, 4, 1, 1.0, (0.0, 0.0));
+    let coord = GCellCoord { layer: 0, x: 1, y: 1 };
+    world.gcell_bump_demand(coord, 5);
+    let before = world.gcell_grid().get(coord).map(|s| s.demand).unwrap_or(0);
+    assert_eq!(before, 5);
+
+    let snap = world.snapshot();
+    // Mutate after snapshot.
+    world.gcell_bump_demand(coord, 11);
+    assert_eq!(world.gcell_grid().get(coord).map(|s| s.demand).unwrap_or(0), 16);
+
+    world.rollback(snap).expect("rollback");
+    assert_eq!(
+        world.gcell_grid().get(coord).map(|s| s.demand).unwrap_or(0),
+        5,
+        "rollback must restore gcell demand to pre-snapshot value"
+    );
+}
+
+#[test]
+fn snapshot_then_rollback_restores_heatmap_and_dense_packages() {
+    // Issue #1 regression test (continued): heatmap and dense_packages
+    // must also be captured by snapshots.
+    let mut world = SpatialWorld::new();
+    world.init_heatmap(10, 10, (0.0, 0.0), 1.0);
+    world.heatmap_mut().add_at((2.5, 2.5), 3.0);
+    let pre_total = world.heatmap().total();
+    assert!(pre_total > 0.0);
+
+    let snap = world.snapshot();
+    world.heatmap_mut().add_at((4.5, 4.5), 7.0);
+    assert!(world.heatmap().total() > pre_total);
+
+    world.rollback(snap).expect("rollback");
+    assert_eq!(
+        world.heatmap().total(),
+        pre_total,
+        "rollback must restore heatmap totals"
+    );
 }
 
 #[test]

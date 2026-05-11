@@ -15,13 +15,30 @@ use geo_types::Polygon;
 pub struct SpatialWorld {
     arena: Arena,
     next_snapshot: u64,
-    /// LIFO stack of (snapshot_id, full arena clone) for Phase 0.
+    /// LIFO stack of (snapshot_id, deep-cloned world state) for Phase 0.
     /// Phase 0 uses deep-clone; later phases switch to structural sharing.
-    snapshots: Vec<(Snapshot, Arena)>,
+    ///
+    /// The snapshot now covers every mutable field on `SpatialWorld`
+    /// (arena + gcell_grid + heatmap + dense_packages + board_edge), so a
+    /// later stage that mutates the heatmap or g-cell grid (e.g.
+    /// re-running Phase 2 inside `apply_pinswap_with_revert`) can be
+    /// rolled back atomically.
+    snapshots: Vec<(Snapshot, SnapshotState)>,
     pub(crate) board_edge: BoardEdgePolygon,
     pub(crate) gcell_grid: GCellGrid,
     pub(crate) dense_packages: Vec<DensePackage>,
     pub(crate) heatmap: FailureHeatmap,
+}
+
+/// Captures every mutable field on `SpatialWorld` that a stage might
+/// touch. Deep-cloned at snapshot time and restored verbatim on rollback.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SnapshotState {
+    arena: Arena,
+    board_edge: BoardEdgePolygon,
+    gcell_grid: GCellGrid,
+    dense_packages: Vec<DensePackage>,
+    heatmap: FailureHeatmap,
 }
 
 impl SpatialWorld {
@@ -74,7 +91,14 @@ impl SpatialWorld {
     pub fn snapshot(&mut self) -> Snapshot {
         let id = Snapshot(self.next_snapshot);
         self.next_snapshot += 1;
-        self.snapshots.push((id, self.arena.clone()));
+        let state = SnapshotState {
+            arena: self.arena.clone(),
+            board_edge: self.board_edge.clone(),
+            gcell_grid: self.gcell_grid.clone(),
+            dense_packages: self.dense_packages.clone(),
+            heatmap: self.heatmap.clone(),
+        };
+        self.snapshots.push((id, state));
         id
     }
 
@@ -84,10 +108,15 @@ impl SpatialWorld {
             .iter()
             .rposition(|(s, _)| *s == snap)
             .ok_or(SnapshotError::Stale(snap))?;
-        // Restore the arena from the matched snapshot, drop everything taken later.
+        // Restore every mutable field from the matched snapshot and drop
+        // everything taken later.
         let (_, restored) = self.snapshots.remove(pos);
         self.snapshots.truncate(pos);
-        self.arena = restored;
+        self.arena = restored.arena;
+        self.board_edge = restored.board_edge;
+        self.gcell_grid = restored.gcell_grid;
+        self.dense_packages = restored.dense_packages;
+        self.heatmap = restored.heatmap;
         Ok(())
     }
 
