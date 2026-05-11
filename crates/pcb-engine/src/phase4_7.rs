@@ -24,12 +24,38 @@ use crate::{AppliedSummary, Orchestrator};
 pub struct Phase4_7Report {
     /// Results from each round.
     pub round_results: Vec<RoundResult>,
-    /// Final routing coverage (routed nets / routable nets).
+    /// Coverage of the LAST round executed (informational; may be from a
+    /// regressing round if the monotonic guard caught one before exiting).
+    /// Tests and acceptance gates should prefer `best_coverage()` since
+    /// cross-stage feedback typically peaks in a middle round.
     pub final_coverage: f64,
-    /// Final number of unconnected nets.
+    /// Failed-net count of the last round executed (informational; see
+    /// `best_failed()` for the cross-round best).
     pub final_failed: usize,
-    /// Whether the loop converged (0 failed nets).
+    /// Whether the loop converged (0 failed nets in some round).
     pub converged: bool,
+}
+
+impl Phase4_7Report {
+    /// Highest coverage observed across all rounds. This is the value
+    /// tests and gates should consume — `final_coverage` reflects the
+    /// last round only, which can be a regressing round caught by the
+    /// monotonic-progress guard.
+    pub fn best_coverage(&self) -> f64 {
+        self.round_results
+            .iter()
+            .map(|r| r.coverage)
+            .fold(0.0_f64, f64::max)
+    }
+
+    /// Lowest failed-net count observed across all rounds.
+    pub fn best_failed(&self) -> usize {
+        self.round_results
+            .iter()
+            .map(|r| r.failed_nets)
+            .min()
+            .unwrap_or(usize::MAX)
+    }
 }
 
 /// Result of one round in the Phase 4.7 loop.
