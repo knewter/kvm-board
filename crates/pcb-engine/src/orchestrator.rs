@@ -141,6 +141,16 @@ impl Orchestrator {
     /// across all g-cells); if the score doesn't improve from one round to the next,
     /// returns HardFailure with reason "no monotonic progress". Returns the most-recent
     /// OrchestratorReport.
+    ///
+    /// PinSwap feedback emitted by any stage is funneled through
+    /// `apply_pinswap_with_revert`, which re-runs Phase 2 (the escape
+    /// allocator — the stage whose `name()` is `"phase2-escape"`) on the
+    /// post-swap world so the score reflects what the swap actually
+    /// achieved, not merely the prior round's stage progress. If no
+    /// stage in the pipeline is named `"phase2-escape"` the post-swap
+    /// re-run is skipped and the swap is gated solely on the
+    /// pad-net-only score delta (which for the synthetic test stage is
+    /// effectively a no-op).
     pub fn run_with_rounds(
         &mut self,
         world: &mut SpatialWorld,
@@ -150,13 +160,12 @@ impl Orchestrator {
         let mut last_report: Option<OrchestratorReport> = None;
         let mut pin_swap_history = PinSwapHistory::default();
         for round in 0..cfg.max_rounds {
-            // Snapshot score *before* the round so any PinSwap feedback
-            // emitted by the stages this round is gated against the
-            // pre-round baseline.
-            let prior_score = world_score(world);
             let r = self.run(world)?;
-            // Apply PinSwap feedback (with revert safety) using the prior
-            // score as the strict-decrease threshold.
+            // Score *after the round's stages have run* but *before any
+            // pin-swap is applied*. This is the baseline the swap must
+            // strictly beat; the swap then re-runs Phase 2 to produce a
+            // genuinely post-swap measurement.
+            let prior_score = world_score(world);
             let pin_swap_fbs: Vec<Feedback> = r
                 .feedback
                 .iter()
@@ -164,13 +173,40 @@ impl Orchestrator {
                 .cloned()
                 .collect();
             if !pin_swap_fbs.is_empty() {
-                Self::apply_pinswap_with_revert(
-                    world,
-                    &pin_swap_fbs,
-                    &mut pin_swap_history,
-                    prior_score,
-                    &world_score,
-                );
+                // Locate the Phase 2 escape stage so we can re-run it
+                // after each tentative swap. Search by stable name.
+                let phase2_idx = self
+                    .stages
+                    .iter()
+                    .position(|s| s.name() == "phase2-escape");
+                if let Some(idx) = phase2_idx {
+                    // Split-mut trick: hand a mutable ref to the Phase 2
+                    // stage into the closure without aliasing the rest
+                    // of `self`.
+                    let (head, tail) = self.stages.split_at_mut(idx);
+                    let _ = head; // unused; kept for symmetry/clarity
+                    let phase2: &mut Box<dyn Stage> = &mut tail[0];
+                    let mut re_run = |w: &mut SpatialWorld| {
+                        let _ = phase2.run(w);
+                    };
+                    Self::apply_pinswap_with_revert(
+                        world,
+                        &pin_swap_fbs,
+                        &mut pin_swap_history,
+                        prior_score,
+                        &world_score,
+                        Some(&mut re_run),
+                    );
+                } else {
+                    Self::apply_pinswap_with_revert(
+                        world,
+                        &pin_swap_fbs,
+                        &mut pin_swap_history,
+                        prior_score,
+                        &world_score,
+                        None::<&mut dyn FnMut(&mut SpatialWorld)>,
+                    );
+                }
             }
             let score = world_score(world);
             if score < 1e-9 {
@@ -383,12 +419,22 @@ fn world_score(world: &SpatialWorld) -> f64 {
 impl Orchestrator {
     /// Apply PinSwap feedback with strict-decrease safety.
     ///
-    /// `prior_score` is the world's score *before* the swap; `post_score_fn`
-    /// computes the score *after* a tentative swap. If `post_score < prior_score`
-    /// (strict decrease), the swap is kept and recorded in `history`. Otherwise
-    /// the world is rolled back to its pre-swap state and history is NOT
-    /// updated, allowing a later round to retry once the heatmap/placement
-    /// landscape has shifted.
+    /// For each PinSwap:
+    /// 1. Snapshot the world.
+    /// 2. Swap the two pad nets.
+    /// 3. If `post_swap_action` is `Some`, invoke it on the mutated
+    ///    world. The intent is to re-run the Phase 2 escape allocator
+    ///    so the post-swap score reflects what the swap actually
+    ///    achieved (escape allocations may now succeed where they were
+    ///    previously Deferred). Without this, the score delta would
+    ///    only measure the bare pad-net rename, which is invisible to
+    ///    the g-cell-overflow scoring proxy.
+    /// 4. Score the world via `post_score_fn`.
+    /// 5. If `post_score < prior_score` (strict decrease), keep the swap
+    ///    and record it in `history`. Otherwise roll back the snapshot
+    ///    (which also reverts the Phase 2 re-run output) and do NOT
+    ///    record history, allowing a later round to retry once the
+    ///    heatmap/placement landscape has shifted.
     ///
     /// Non-PinSwap entries in `feedback` are silently ignored — feed the same
     /// vec into `apply_feedback_with_history` for the rest.
@@ -398,6 +444,7 @@ impl Orchestrator {
         history: &mut PinSwapHistory,
         prior_score: f64,
         post_score_fn: &F,
+        mut post_swap_action: Option<&mut dyn FnMut(&mut pcb_world::SpatialWorld)>,
     ) -> AppliedSummary
     where
         F: Fn(&pcb_world::SpatialWorld) -> f64,
@@ -419,6 +466,9 @@ impl Orchestrator {
                 let did_swap = swap_pad_nets_in_world(world, component, pad_a, pad_b);
                 if !did_swap {
                     continue;
+                }
+                if let Some(action) = post_swap_action.as_deref_mut() {
+                    action(world);
                 }
                 let post = post_score_fn(world);
                 if post < prior_score {
