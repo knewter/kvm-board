@@ -37,6 +37,21 @@ ref = "U5"
 value = "TC358743XBG"
 footprint = "Package_BGA:csBGA-64_5x5mm_Layout8x8_P0.5mm"
 mpn = "TC358743XBG"
+# TC358743 P/N diff-pair pads are electrically interchangeable:
+# both pads of each pair connect to the same internal receiver
+# (the differential amplifier doesn't care which side is "+").
+# Declaring them swappable lets the placer/router exchange P/N
+# net assignments when the geometry favors one column-2 escape
+# over the other.
+swappable_pad_groups = [
+    ["D1", "D2"],  # HDMID0P / HDMID0N
+    ["E1", "E2"],  # HDMID1P / HDMID1N
+    ["F1", "F2"],  # HDMID2P / HDMID2N
+    ["C1", "C2"],  # HDMICP  / HDMICN
+    ["E8", "E7"],  # CSI_D0P / CSI_D0N
+    ["D8", "D7"],  # CSI_D1P / CSI_D1N
+    ["C8", "C7"],  # CSI_CKP / CSI_CKN
+]
 
 # -- 27MHz reference crystal --
 
