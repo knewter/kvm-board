@@ -25,7 +25,7 @@ pub use cost::CostFn;
 pub use cost::global_route::GlobalRouteOverflowCost;
 pub use cost::failure_heatmap::FailureHeatmapCost;
 pub use pcb_world::{NetId, RefDes};  // convenience re-exports for tests
-pub use optimizer::{NesterovOptimizer, OptimizerReport, PlacerStream, StepReport};
+pub use optimizer::{NesterovOptimizer, OptimizerReport, OverflowProbe, PlacerStream, StepReport};
 pub use legalize::{legalize, legalize_with_bounds};
 pub use commit::commit_to_world;
 pub use stage::Phase1PlaceStage;

@@ -1,6 +1,8 @@
 use pcb_placer_v2::cost::hpwl::HpwlCost;
+use pcb_placer_v2::cost::CostFn;
 use pcb_placer_v2::{
-    ComponentState, NesterovOptimizer, NetId, PadOffset, PinRef, PlaceState, RefDes,
+    ComponentState, NesterovOptimizer, NetId, OptimizerReport, PadOffset, PinRef, PlaceState,
+    RefDes,
 };
 use pcb_world::object::PadShape;
 
@@ -71,4 +73,25 @@ fn optimizer_is_deterministic_for_same_initial_state() {
     NesterovOptimizer::new(0.05, 0.9, 50).run(&mut s_a, &cost);
     NesterovOptimizer::new(0.05, 0.9, 50).run(&mut s_b, &cost);
     assert_eq!(s_a, s_b);
+}
+
+#[test]
+fn report_includes_actual_iters_run() {
+    // Existing optimizer always sets `iters = max_iters`. After Task 1,
+    // it should report the actual loop count — which equals max_iters
+    // when no early-exit triggers but is queryable separately.
+    let mut s = PlaceState::new();
+    s.add_component(ComponentState {
+        ref_des: RefDes::from_str("R1"),
+        footprint_id: "test:R0402".to_string(),
+        x: 0.0, y: 0.0, theta: 0.0,
+        layer: "F.Cu".to_string(),
+        rotation_free: false, mass: 1.0,
+        pad_offsets: vec![PadOffset { name: "1".to_string(), dx: 0.0, dy: 0.0, shape: PadShape::Round { d: 0.25 } }],
+        courtyard: vec![],
+    });
+    // 1-component, no nets → gradient is zero, optimizer just spins.
+    let cost = HpwlCost::new(4.0);
+    let report: OptimizerReport = NesterovOptimizer::new(0.05, 0.9, 17).run(&mut s, &cost);
+    assert_eq!(report.iters, 17, "expected exact iter count; got {}", report.iters);
 }

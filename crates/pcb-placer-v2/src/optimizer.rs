@@ -8,36 +8,241 @@ pub struct OptimizerReport {
     pub iters: usize,
     pub final_energy: f64,
     pub initial_energy: f64,
+    /// True when the loop exited via overflow-based early-stop, false
+    /// when it ran the full max_iters.
+    #[serde(default)]
+    pub early_stopped: bool,
+}
+
+/// Caller-supplied probe that returns a scalar "overflow" reading per
+/// iteration. Typical implementation: a closure that calls
+/// `DensityCost::energy(state)`. Trait-object so we don't drag a generic
+/// parameter through the optimizer.
+pub trait OverflowProbe: Send + Sync {
+    fn measure(&self, state: &PlaceState) -> f64;
+}
+
+impl<F: Fn(&PlaceState) -> f64 + Send + Sync> OverflowProbe for F {
+    fn measure(&self, state: &PlaceState) -> f64 {
+        (self)(state)
+    }
 }
 
 pub struct NesterovOptimizer {
     pub lr: f64,
     pub momentum: f64,
     pub max_iters: usize,
+    /// When Some, the optimizer evaluates this cost on each iteration and
+    /// stops when it plateaus or drops below the threshold. When None,
+    /// no early stopping (preserves old behavior).
+    pub overflow_probe: Option<Box<dyn OverflowProbe>>,
+    pub overflow_terminate: f64,
+    pub plateau_window: usize,
+    /// When true, the BB1 adaptive step rule is applied after the first
+    /// `bb_warmup_iters`. When false, lr is fixed forever (legacy).
+    pub use_bb: bool,
+    pub bb_warmup_iters: usize,
+    pub bb_alpha_min: f64,
+    pub bb_alpha_max: f64,
 }
 
 impl NesterovOptimizer {
+    /// Legacy constructor: fixed LR, no early-stop, no BB.
     pub fn new(lr: f64, momentum: f64, max_iters: usize) -> Self {
-        Self { lr, momentum, max_iters }
-    }
-
-    /// Batch entry point — semantically identical to v2, but now implemented as
-    /// a thin "step until convergence" shim over `PlacerStream`. The byte-for-
-    /// byte equivalence is asserted by
-    /// `streaming_placer_byte_identical_to_batch` in `optimizer.rs` tests.
-    pub fn run(&self, state: &mut PlaceState, cost: &dyn CostFn) -> OptimizerReport {
-        let initial = cost.energy(state);
-        let mut stream =
-            PlacerStream::new(state, cost, self.max_iters, self.lr, self.momentum);
-        while stream.step().is_some() {}
-        let iters = stream.iter();
-        let final_energy = cost.energy(state);
-        OptimizerReport {
-            iters,
-            initial_energy: initial,
-            final_energy,
+        Self {
+            lr,
+            momentum,
+            max_iters,
+            overflow_probe: None,
+            overflow_terminate: 0.10,
+            plateau_window: 50,
+            use_bb: false,
+            bb_warmup_iters: 5,
+            bb_alpha_min: 1e-5,
+            bb_alpha_max: 1e-1,
         }
     }
+
+    /// Adaptive BB-Nesterov with overflow-based early stop. The `lr`
+    /// argument seeds the first `bb_warmup_iters` iterations before BB
+    /// takes over.
+    pub fn adaptive_bb(lr: f64, momentum: f64, max_iters: usize) -> Self {
+        Self {
+            lr,
+            momentum,
+            max_iters,
+            overflow_probe: None,
+            overflow_terminate: 0.10,
+            plateau_window: 50,
+            use_bb: true,
+            bb_warmup_iters: 5,
+            bb_alpha_min: 1e-5,
+            bb_alpha_max: 1e-1,
+        }
+    }
+
+    pub fn with_overflow_probe<P: OverflowProbe + 'static>(mut self, probe: P) -> Self {
+        self.overflow_probe = Some(Box::new(probe));
+        self
+    }
+
+    /// Batch entry point. When no adaptive features are enabled, delegates
+    /// to `PlacerStream` for byte-identical behavior with v3.0. Otherwise
+    /// runs the inline BB / early-stop loop.
+    pub fn run(&self, state: &mut PlaceState, cost: &dyn CostFn) -> OptimizerReport {
+        let initial = cost.energy(state);
+
+        // Fast path: legacy behavior — delegate to PlacerStream so the
+        // streaming and batch APIs stay byte-identical.
+        if !self.use_bb && self.overflow_probe.is_none() {
+            let mut stream =
+                PlacerStream::new(state, cost, self.max_iters, self.lr, self.momentum);
+            while stream.step().is_some() {}
+            let iters = stream.iter();
+            let final_energy = cost.energy(state);
+            return OptimizerReport {
+                iters,
+                initial_energy: initial,
+                final_energy,
+                early_stopped: false,
+            };
+        }
+
+        // Adaptive path: inline loop with BB1 step and / or early stop.
+        let n = state.components.len();
+        let mut velocity = GradientVec::zeros(n);
+        let mut prev_pos: Option<Vec<(f64, f64, f64)>> = None;
+        let mut prev_grad: Option<GradientVec> = None;
+        let mut current_alpha = self.lr;
+        let mut best_overflow = f64::INFINITY;
+        let mut plateau_counter = 0usize;
+        let mut early_stopped = false;
+        let mut iters_run = 0usize;
+
+        for it in 0..self.max_iters {
+            iters_run = it + 1;
+            // Nesterov lookahead.
+            let mut lookahead = state.clone();
+            for i in 0..n {
+                lookahead.components[i].x += self.momentum * velocity.0[i].dx;
+                lookahead.components[i].y += self.momentum * velocity.0[i].dy;
+                if lookahead.components[i].rotation_free {
+                    lookahead.components[i].theta += self.momentum * velocity.0[i].dtheta;
+                }
+            }
+            let grad = cost.gradient(&lookahead);
+
+            // Compute step size.
+            let alpha = if self.use_bb && it >= self.bb_warmup_iters {
+                let new_alpha = compute_bb1_step(
+                    state,
+                    &grad,
+                    prev_pos.as_deref(),
+                    prev_grad.as_ref(),
+                    current_alpha,
+                );
+                new_alpha.clamp(self.bb_alpha_min, self.bb_alpha_max)
+            } else {
+                self.lr
+            };
+            current_alpha = alpha;
+
+            // Snapshot (x_k, g_k) BEFORE the update — these become
+            // (x_{k-1}, g_{k-1}) for next iteration.
+            let pos_snapshot: Vec<(f64, f64, f64)> = state
+                .components
+                .iter()
+                .map(|c| (c.x, c.y, c.theta))
+                .collect();
+            prev_pos = Some(pos_snapshot);
+            prev_grad = Some(grad.clone());
+
+            // Update velocity and apply.
+            for i in 0..n {
+                velocity.0[i].dx = self.momentum * velocity.0[i].dx - alpha * grad.0[i].dx;
+                velocity.0[i].dy = self.momentum * velocity.0[i].dy - alpha * grad.0[i].dy;
+                if state.components[i].rotation_free {
+                    velocity.0[i].dtheta =
+                        self.momentum * velocity.0[i].dtheta - alpha * grad.0[i].dtheta;
+                }
+            }
+            for i in 0..n {
+                state.components[i].x += velocity.0[i].dx;
+                state.components[i].y += velocity.0[i].dy;
+                if state.components[i].rotation_free {
+                    state.components[i].theta += velocity.0[i].dtheta;
+                }
+            }
+
+            // Overflow-based early stop.
+            if let Some(probe) = &self.overflow_probe {
+                let ov = probe.measure(state);
+                if ov < self.overflow_terminate {
+                    early_stopped = true;
+                    break;
+                }
+                if ov + 1e-9 < best_overflow {
+                    best_overflow = ov;
+                    plateau_counter = 0;
+                } else {
+                    plateau_counter += 1;
+                    if plateau_counter >= self.plateau_window {
+                        early_stopped = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let final_energy = cost.energy(state);
+        OptimizerReport {
+            iters: iters_run,
+            initial_energy: initial,
+            final_energy,
+            early_stopped,
+        }
+    }
+}
+
+/// BB1 step: α_k = (s_k · s_k) / (s_k · y_k) where
+///   s_k = x_k − x_{k-1},   y_k = g_k − g_{k-1}.
+/// Returns `fallback` when prev_pos / prev_grad are None or when
+/// s·y is too small (degenerate direction).
+fn compute_bb1_step(
+    state: &PlaceState,
+    grad: &GradientVec,
+    prev_pos: Option<&[(f64, f64, f64)]>,
+    prev_grad: Option<&GradientVec>,
+    fallback: f64,
+) -> f64 {
+    let (Some(prev_pos), Some(prev_grad)) = (prev_pos, prev_grad) else {
+        return fallback;
+    };
+    let n = state.components.len();
+    let mut s_dot_s = 0.0;
+    let mut s_dot_y = 0.0;
+    for i in 0..n {
+        let (px, py, pt) = prev_pos[i];
+        let sx = state.components[i].x - px;
+        let sy = state.components[i].y - py;
+        let st = if state.components[i].rotation_free {
+            state.components[i].theta - pt
+        } else {
+            0.0
+        };
+        let yx = grad.0[i].dx - prev_grad.0[i].dx;
+        let yy = grad.0[i].dy - prev_grad.0[i].dy;
+        let yt = if state.components[i].rotation_free {
+            grad.0[i].dtheta - prev_grad.0[i].dtheta
+        } else {
+            0.0
+        };
+        s_dot_s += sx * sx + sy * sy + st * st;
+        s_dot_y += sx * yx + sy * yy + st * yt;
+    }
+    if s_dot_y.abs() < 1e-12 {
+        return fallback;
+    }
+    s_dot_s / s_dot_y
 }
 
 /// One report record per `PlacerStream::step()` call. Useful for outer-loop
@@ -64,7 +269,7 @@ pub struct StepReport {
 ///
 /// One step = one forward pass + one gradient evaluation + one velocity and
 /// state update. The semantics are byte-identical to
-/// `NesterovOptimizer::run`'s inner loop body.
+/// `NesterovOptimizer::run`'s inner loop body (fixed-LR path).
 pub struct PlacerStream<'a> {
     state: &'a mut PlaceState,
     cost: &'a dyn CostFn,
