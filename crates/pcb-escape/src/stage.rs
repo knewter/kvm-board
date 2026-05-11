@@ -59,6 +59,22 @@ impl StageTrait for Phase2EscapeStage {
         let classifier = PadClassifier::new(&self.designgraph, &diff_pairs);
         let padstacks = self.designgraph.board.stackup_vias.clone();
 
+        // Build a flat (component ref → swappable pad groups) lookup so the
+        // emit pass below doesn't re-scan self.designgraph.components.
+        let swap_groups: rustc_hash::FxHashMap<pcb_world::RefDes, Vec<Vec<String>>> = self
+            .designgraph
+            .components
+            .iter()
+            .map(|c| {
+                (
+                    pcb_world::RefDes::from_str(&c.ref_),
+                    c.swappable_pad_groups.clone(),
+                )
+            })
+            .collect();
+
+        let mut emitted: Vec<pcb_world::Feedback> = Vec::new();
+
         // 3. For each dense package: collect pads, classify, allocate, commit.
         let pkg_ids: Vec<_> = world
             .dense_packages()
@@ -104,11 +120,49 @@ impl StageTrait for Phase2EscapeStage {
                 }
             }
 
-            // Run greedy allocator and commit.
+            // Run greedy allocator and inspect for Deferred candidates on
+            // swappable pads before committing.
             let allocation = greedy_allocate(world, &pads_in_package, &padstacks, &self.params);
+
+            let groups = swap_groups.get(&comp_ref).cloned().unwrap_or_default();
+            if !groups.is_empty() {
+                for (pad_id, _, _, _) in &pads_in_package {
+                    let kind = allocation.get(pad_id).map(|c| &c.kind);
+                    if !matches!(kind, Some(crate::candidate::EscapeKind::Deferred)) {
+                        continue;
+                    }
+                    // Find a partner pad inside any swap group containing this pad.
+                    for group in &groups {
+                        if !group.contains(&pad_id.pad_name) {
+                            continue;
+                        }
+                        for partner_name in group {
+                            if partner_name == &pad_id.pad_name {
+                                continue;
+                            }
+                            emitted.push(pcb_world::Feedback::PinSwap {
+                                component: comp_ref.clone(),
+                                pad_a: pad_id.pad_name.clone(),
+                                pad_b: partner_name.clone(),
+                                reason: format!(
+                                    "pad {} escape Deferred; swappable group with {}",
+                                    pad_id.pad_name, partner_name
+                                ),
+                            });
+                            break; // emit one swap per deferred pad
+                        }
+                        break;
+                    }
+                }
+            }
+
             commit_allocation(world, pkg_id, &allocation, &padstacks);
         }
 
-        StageOutcome::Committed
+        if emitted.is_empty() {
+            StageOutcome::Committed
+        } else {
+            StageOutcome::NeedsRework(emitted)
+        }
     }
 }

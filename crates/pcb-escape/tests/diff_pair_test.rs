@@ -20,6 +20,7 @@ fn build_dg_with_nets(nets: &[&str]) -> DesignGraph {
             model: None,
             subcircuit: None,
             pins,
+            swappable_pad_groups: vec![],
         });
     }
 
