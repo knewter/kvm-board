@@ -358,6 +358,62 @@ fn world_score(world: &SpatialWorld) -> f64 {
     total
 }
 
+impl Orchestrator {
+    /// Apply PinSwap feedback with strict-decrease safety.
+    ///
+    /// `prior_score` is the world's score *before* the swap; `post_score_fn`
+    /// computes the score *after* a tentative swap. If `post_score < prior_score`
+    /// (strict decrease), the swap is kept and recorded in `history`. Otherwise
+    /// the world is rolled back to its pre-swap state and history is NOT
+    /// updated, allowing a later round to retry once the heatmap/placement
+    /// landscape has shifted.
+    ///
+    /// Non-PinSwap entries in `feedback` are silently ignored — feed the same
+    /// vec into `apply_feedback_with_history` for the rest.
+    pub fn apply_pinswap_with_revert<F>(
+        world: &mut pcb_world::SpatialWorld,
+        feedback: &[Feedback],
+        history: &mut PinSwapHistory,
+        prior_score: f64,
+        post_score_fn: &F,
+    ) -> AppliedSummary
+    where
+        F: Fn(&pcb_world::SpatialWorld) -> f64,
+    {
+        let mut summary = AppliedSummary::default();
+        for fb in feedback {
+            if let Feedback::PinSwap {
+                component,
+                pad_a,
+                pad_b,
+                ..
+            } = fb
+            {
+                if history.already_applied(component, pad_a, pad_b) {
+                    summary.pin_swaps_skipped_due_to_history += 1;
+                    continue;
+                }
+                let snap = world.snapshot();
+                let did_swap = swap_pad_nets_in_world(world, component, pad_a, pad_b);
+                if !did_swap {
+                    continue;
+                }
+                let post = post_score_fn(world);
+                if post < prior_score {
+                    history.record(component, pad_a, pad_b);
+                    summary.pin_swaps_applied += 1;
+                } else {
+                    world
+                        .rollback(snap)
+                        .expect("snapshot must still be valid (just taken)");
+                    summary.pin_swaps_reverted += 1;
+                }
+            }
+        }
+        summary
+    }
+}
+
 impl Default for Orchestrator {
     fn default() -> Self {
         Self::new()
