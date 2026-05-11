@@ -747,4 +747,77 @@ mod from_design_tests {
         assert_eq!(stackup.padstacks.len(), 1);
         assert!((stackup.padstacks[0].pad_diameter - 0.45).abs() < 1e-9);
     }
+
+    #[test]
+    fn from_design_picks_up_hdi_microvia_variants_for_existing_spans() {
+        // Simulates the post-Phase-4.10.C kehvm catalog: 6-layer stackup
+        // with 3 planes; signal-layer spans F.Cu↔In1.Cu and In1.Cu↔B.Cu
+        // each have BOTH the legacy 0.23/0.10 padstack AND a new 0.175/0.075
+        // HDI variant.
+        let design = minimal_design_with_stackup(
+            vec![
+                "F.Cu".into(),
+                "In1.Cu".into(),
+                "In2.Cu:GND".into(),
+                "In3.Cu:+3V3".into(),
+                "In4.Cu:+1V2".into(),
+                "B.Cu".into(),
+            ],
+            vec![
+                // Legacy F→In1
+                ViaPadstackSpec {
+                    from: "F.Cu".into(),
+                    to: "In1.Cu".into(),
+                    pad_diameter: 0.23,
+                    drill: 0.10,
+                    clearance: 0.07,
+                    name: Some("BGA microvia".into()),
+                },
+                // New HDI F→In1
+                ViaPadstackSpec {
+                    from: "F.Cu".into(),
+                    to: "In1.Cu".into(),
+                    pad_diameter: 0.175,
+                    drill: 0.075,
+                    clearance: 0.05,
+                    name: Some("HDI microvia F-In1 (tight)".into()),
+                },
+                // Legacy In1→B
+                ViaPadstackSpec {
+                    from: "In1.Cu".into(),
+                    to: "B.Cu".into(),
+                    pad_diameter: 0.25,
+                    drill: 0.15,
+                    clearance: 0.09,
+                    name: Some("Stacked microvia In1-B (HDI)".into()),
+                },
+                // New HDI In1→B
+                ViaPadstackSpec {
+                    from: "In1.Cu".into(),
+                    to: "B.Cu".into(),
+                    pad_diameter: 0.175,
+                    drill: 0.075,
+                    clearance: 0.05,
+                    name: Some("HDI microvia In1-B (tight)".into()),
+                },
+            ],
+        );
+        let stackup = Stackup::from_design(&design);
+        // 6-layer TOML with 3 planes → 3 signal layers F, In1, B at signal indices 0, 1, 2.
+        assert_eq!(stackup.layer_names, vec!["F.Cu", "In1.Cu", "B.Cu"]);
+        assert_eq!(stackup.num_layers, 3);
+        // All 4 padstacks resolve (none reference planes).
+        assert_eq!(stackup.padstacks.len(), 4);
+
+        // Verify each HDI variant survives the resolution.
+        let tight_f_in1 = stackup.padstacks.iter().find(|p| {
+            p.from_layer == 0 && p.to_layer == 1 && (p.pad_diameter - 0.175).abs() < 1e-9
+        });
+        assert!(tight_f_in1.is_some(), "tight F→In1 HDI padstack missing");
+
+        let tight_in1_b = stackup.padstacks.iter().find(|p| {
+            p.from_layer == 1 && p.to_layer == 2 && (p.pad_diameter - 0.175).abs() < 1e-9
+        });
+        assert!(tight_in1_b.is_some(), "tight In1→B HDI padstack missing");
+    }
 }
