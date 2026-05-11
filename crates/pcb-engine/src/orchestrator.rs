@@ -21,6 +21,69 @@ pub struct AppliedSummary {
     pub reescape_packages: usize,
     pub history_bumps: usize,
     pub heatmap_total_added: f64,
+    /// Phase 4.10.D — PinSwap feedback applied this round.
+    pub pin_swaps_applied: usize,
+    /// Phase 4.10.D — PinSwap feedback rejected because PinSwapHistory
+    /// already recorded the canonical (component, pad_lo, pad_hi).
+    pub pin_swaps_skipped_due_to_history: usize,
+    /// Phase 4.10.D — PinSwap feedback applied then reverted because the
+    /// post-swap score did not strictly decrease.
+    pub pin_swaps_reverted: usize,
+}
+
+/// Records pin swaps already applied to a given world, so the
+/// orchestrator can refuse to apply the inverse on the next round
+/// (preventing A↔B↔A loops). Lives in the orchestrator's per-run
+/// state; serialized into the report for diagnostics.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PinSwapHistory {
+    /// Each entry is a canonical-ordered (component, pad_lo, pad_hi).
+    /// Insertion-ordered so we can replay in case of revert.
+    pub applied: Vec<(String, String, String)>,
+}
+
+impl PinSwapHistory {
+    fn key(
+        component: &pcb_world::RefDes,
+        pad_a: &str,
+        pad_b: &str,
+    ) -> (String, String, String) {
+        let (lo, hi) = if pad_a < pad_b {
+            (pad_a, pad_b)
+        } else {
+            (pad_b, pad_a)
+        };
+        (component.as_str().to_string(), lo.to_string(), hi.to_string())
+    }
+
+    pub fn already_applied(
+        &self,
+        component: &pcb_world::RefDes,
+        pad_a: &str,
+        pad_b: &str,
+    ) -> bool {
+        let k = Self::key(component, pad_a, pad_b);
+        self.applied.contains(&k)
+    }
+
+    pub fn record(
+        &mut self,
+        component: &pcb_world::RefDes,
+        pad_a: &str,
+        pad_b: &str,
+    ) {
+        self.applied.push(Self::key(component, pad_a, pad_b));
+    }
+
+    pub fn forget(
+        &mut self,
+        component: &pcb_world::RefDes,
+        pad_a: &str,
+        pad_b: &str,
+    ) {
+        let k = Self::key(component, pad_a, pad_b);
+        self.applied.retain(|e| e != &k);
+    }
 }
 
 #[derive(Debug, Error)]
@@ -105,11 +168,23 @@ impl Orchestrator {
         Ok(last_report.unwrap_or_default())
     }
 
-    /// Apply feedback to the world, modifying heatmaps, escape allocations, and g-cell history.
-    /// Returns an AppliedSummary with counts of each feedback type applied.
+    /// Backward-compatible wrapper that runs `apply_feedback_with_history` with
+    /// a throwaway history. Use this from call-sites that don't care about
+    /// pin-swap loop prevention.
     pub fn apply_feedback(
         world: &mut SpatialWorld,
         feedback: &[Feedback],
+    ) -> AppliedSummary {
+        let mut hist = PinSwapHistory::default();
+        Self::apply_feedback_with_history(world, feedback, &mut hist)
+    }
+
+    /// Apply feedback to the world, modifying heatmaps, escape allocations, and g-cell history.
+    /// Returns an AppliedSummary with counts of each feedback type applied.
+    pub fn apply_feedback_with_history(
+        world: &mut SpatialWorld,
+        feedback: &[Feedback],
+        history: &mut PinSwapHistory,
     ) -> AppliedSummary {
         let mut summary = AppliedSummary::default();
         let mut total_added = 0.0;
@@ -234,7 +309,23 @@ impl Orchestrator {
                     }
                     summary.history_bumps += 1;
                 }
-                Feedback::ReorderNets(_) | Feedback::PinSwap { .. } => {
+                Feedback::PinSwap {
+                    component,
+                    pad_a,
+                    pad_b,
+                    reason: _,
+                } => {
+                    if history.already_applied(component, pad_a, pad_b) {
+                        summary.pin_swaps_skipped_due_to_history += 1;
+                        continue;
+                    }
+                    let did_swap = swap_pad_nets_in_world(world, component, pad_a, pad_b);
+                    if did_swap {
+                        history.record(component, pad_a, pad_b);
+                        summary.pin_swaps_applied += 1;
+                    }
+                }
+                Feedback::ReorderNets(_) => {
                     // Deferred: not applied in Phase 4.7 MVP.
                 }
             }
@@ -271,4 +362,56 @@ impl Default for Orchestrator {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Exchange the `net` field on two pads of the same component.
+/// Returns true if both pads were found and exchanged. The exchange is
+/// unconditional once both pads are located (we don't compare nets,
+/// since a pre-applied swap may legally land them in the "wrong" order
+/// from the caller's perspective and an inverse-swap is the correct
+/// reaction).
+fn swap_pad_nets_in_world(
+    world: &mut pcb_world::SpatialWorld,
+    component: &pcb_world::RefDes,
+    pad_a: &str,
+    pad_b: &str,
+) -> bool {
+    let mut id_a = None;
+    let mut id_b = None;
+    for (id, e) in world.iter() {
+        if let pcb_world::WorldObject::Pad {
+            component: c, name, ..
+        } = &e.object
+        {
+            if c == component {
+                if name == pad_a {
+                    id_a = Some(id);
+                } else if name == pad_b {
+                    id_b = Some(id);
+                }
+            }
+        }
+    }
+    let (Some(id_a), Some(id_b)) = (id_a, id_b) else {
+        return false;
+    };
+    let net_a = match world.get(id_a).map(|e| &e.object) {
+        Some(pcb_world::WorldObject::Pad { net, .. }) => net.clone(),
+        _ => return false,
+    };
+    let net_b = match world.get(id_b).map(|e| &e.object) {
+        Some(pcb_world::WorldObject::Pad { net, .. }) => net.clone(),
+        _ => return false,
+    };
+    if let Some(entry) = world.get_mut(id_a) {
+        if let pcb_world::WorldObject::Pad { net, .. } = &mut entry.object {
+            *net = net_b;
+        }
+    }
+    if let Some(entry) = world.get_mut(id_b) {
+        if let pcb_world::WorldObject::Pad { net, .. } = &mut entry.object {
+            *net = net_a;
+        }
+    }
+    true
 }
